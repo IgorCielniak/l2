@@ -3,6 +3,7 @@
 #   l2db PROGRAM [ARGS...]        (l2 db FILE.sl builds with --debug and runs it)
 #   l2db --ct COMPILER FILE.sl    its compile-time code (l2 db --ct; l2db_ct.sl)
 #   l2db --attach PID             a program that runs already: stopped where it is
+#   l2db --core FILE [PROGRAM]    a program that crashed, from its core file (l2db_core.sl)
 #   l2db --trace WORD... -- PROGRAM [ARGS]
 #                                 every call of a word, without a stop (l2 trace; l2db_trace.sl)
 #
@@ -54,6 +55,8 @@
 #   goto N | start | end [g]            to place N of history, the recording's start, the present
 #   history [hist]                      the places shown since the recording started
 #   attach PID [at]                     a program that runs already
+#   core FILE [PROGRAM]                 a program that crashed, from its core file (l2db_core.sl)
+#   gcore [FILE]                        write a core file of the program as it is
 #   detach [de]                         leave the program running
 #   kill [k]                            end the program
 #   quit [q]                            end the program and l2db; one attached to is left running
@@ -268,7 +271,7 @@ word say-hex "0x" put int>hex put end
 # ---------------------------------------------------------------------------
 
 #pt [*, request, pid, addr | data] -> [* | result]
-word pt syscall.ptrace end
+word pt g_core @ if core-pt else syscall.ptrace end end
 
 #peek [* | addr] -> [* | cell]
 # The cell at the address in the program (0 when it cannot be read).
@@ -327,6 +330,7 @@ end
 
 import ./l2db_record.sl
 import ./l2db_trace.sl
+import ./l2db_core.sl
 
 #thr-count [*] -> [* | n]
 word thr-count g_thrs @ da_len end
@@ -657,7 +661,7 @@ end
 #it-is-gone [*] -> [*]
 # No program is there any more.
 word it-is-gone
-    0 g_pid! 0 g_tid! 0 g_said! 0 g_attached! thrs-clear bps-forget
+    core-forget 0 g_pid! 0 g_tid! 0 g_said! 0 g_attached! thrs-clear bps-forget
 end
 
 #thr-report [* | thr] -> [* | why]
@@ -778,6 +782,7 @@ end
 word kill-it
     rc-gone
     g_pid @ not if ret end
+    g_core @ if it-is-gone ret end
     g_pid @ 9 kill ignore
     begin
         -1 WAIT_ALL waitpid
@@ -792,6 +797,7 @@ end
 word leave-it
     rc-off
     g_pid @ not if ret end
+    g_core @ if it-is-gone ret end
     thrs-stop bps-remove
     thr-count for i in
         i thr-at
@@ -843,8 +849,13 @@ end
 word place-program
     g_elf @ Elf.data@ 16 + u16@ 3 != if ret end
     g_pid @ base-of g_bias @ -
+    dup if program-moved else drop end
+end
+
+#program-moved [* | by] -> [*]
+# Every address known moved.
+word program-moved
     let d in
-        d 0 == if ret end
         g_elf @ g_lines @ g_inl @ d elf_move
         d g_bias+! d g_text_lo+! d g_text_hi+! d g_main_dtop+! d g_main_rtop+!
         bp-count for i in g_bps @ i bp-addr d + i 4 * da_set end
@@ -1001,8 +1012,13 @@ word said-changes
             else put " is there no more: the program is debugged as it was" say end
         end
     end
-    g_lines @ not if ret end
-    g_pid @ "exe" proc-path file_mtime_ns
+    g_pid @ "exe" proc-path file_mtime_ns said-sources
+end
+
+#said-sources [* | built] -> [*]
+# Says so when a source is newer than the program.
+word said-sources
+    g_lines @ not if drop ret end
     let built in
         g_lines @ elf_line_files for i in
             g_lines @ i 1 + elf_line_file
@@ -1061,6 +1077,7 @@ end
 #cmd-detach [*] -> [*]
 word cmd-detach
     running? not if ret end
+    g_core @ if it-is-gone "The core file is closed" say ret end
     g_pid @ leave-it
     "Detached from " put say-int ": it runs on" say
     1 g_left!
@@ -2894,7 +2911,7 @@ word cmd-x
         let a n in
             n upto
                 let i in
-                    a i 8 * + dup say-hex ": " put peek dup say-hex "  " put say-int "" say
+                    a i 8 * + dup say-hex ": " put cell-at if dup say-hex "  " put say-int "" say else drop "cannot be read" say end
                 end
             end
         end
@@ -2938,6 +2955,8 @@ word help-text
   finish (f)            until the word returns, or the macro's code ends
   stepi (si)            one instruction
   attach PID (at)       debug a program that runs already
+  core FILE [PROGRAM]   look at a program that crashed, from its core file
+  gcore [FILE]          write a core file of the program as it is now
   detach (de)           leave the program running
   kill (k)              end the program
   quit (q)              end the program and l2db
@@ -3018,8 +3037,9 @@ word command
         let ca cn aa an in
             # (no program yet: only what needs none)
             g_elf @ not if
-                "attach at quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
+                "attach at core quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
             end
+            ca cn core-refuses? if 0 ret end
             ca cn "break" "b" is? if aa an cmd-break 0 ret end
             ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
             ca cn "info" "i" is? if cmd-info 0 ret end
@@ -3044,6 +3064,8 @@ word command
             ca cn "threads" "th" is? if running? if cmd-threads end 0 ret end
             ca cn "thread" "t" is? if running? if aa an cmd-thread end 0 ret end
             ca cn "attach" "at" is? if aa an cmd-attach 0 ret end
+            ca cn "core" "core" is? if aa an cmd-core 0 ret end
+            ca cn "gcore" "gcore" is? if running? if aa an cmd-gcore end 0 ret end
             ca cn "detach" "de" is? if cmd-detach 0 ret end
             ca cn "record" "rec" is? if aa an cmd-record 0 ret end
             ca cn "history" "hist" is? if rc-any? if cmd-history look-end end 0 ret end
@@ -3439,6 +3461,7 @@ word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
        l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
        l2db --attach PID
+       l2db --core FILE [PROGRAM]
        l2db --trace [OPTIONS] WORD... [--attach PID | -- PROGRAM [ARGS]]
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands.  --ct: the compile-time code the compiler
@@ -3493,6 +3516,9 @@ word main
             n 0 == g_ctl @ not and if usage eputs 2 ret end
             n if a n cmd-attach g_pid @ not if 1 ret end end
         end
+    elif first arg "--core" streq if
+        argc first 2 + < if core-help say 2 ret end
+        first 1 + arg first 2 + argc < if first 2 + arg else "" end core-open not if g_ctl @ not if 1 ret end end
     else
     first arg
     let a n in

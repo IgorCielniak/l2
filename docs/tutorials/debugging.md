@@ -474,6 +474,24 @@ commands.
 
 `gdb` works too: `l2 debug crash.sl` starts it. Words are functions there, with their lines.
 
+### After the crash
+
+A program that crashed somewhere else, or once in a week, leaves a core file, when the shell that started it
+allows that:
+
+<!-- not run: whether and where the kernel writes the file depends on the machine -->
+
+```bash
+ulimit -c unlimited
+./crash
+l2 db --core core.48213
+```
+
+Then `where`, `locals`, `print` and `stack` show the program as it was at its end, all
+threads too. Nothing runs any more, so `step` and `continue` do not work. `run` starts the
+program again, with the arguments it had. Keep the program you built: the core file has its memory, but not its
+code. [The tools](../tools.md#a-program-that-crashed) says where core files go on your system.
+
 ### Going back
 
 The place of a crash is often not the place of the mistake. This program divides by a limit that

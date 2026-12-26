@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 db --core FILE [PROGRAM]`: a program that crashed, from its core file: the signal and the address, the place, the stacks, locals, memory and all threads; `run` starts it anew with the arguments it had. `gcore [FILE]` in l2db writes a core file of a stopped program. See `docs/tools.md`.
+- `l2db`: `x` says that an address cannot be read; it showed 0.
 - `l2 trace WORD... [-- FILE [ARGS]]`: every call of a word while the program runs, with its inputs and results by the names and kinds of its effect comment, calls inside others indented, throws, and the time each took. `--if EXPR`, `--failed`, `--first N`, `--summary`, and `--attach PID` for a program that runs. The plugin `-p trace=WORD,...` keeps the words out of line. See `docs/tools.md`.
 - `l2db` and `l2 trace` show an address with its length beside it (`name len`, `buf n`, `path path_len`) as the text that is there; `l2 trace WORD... FILE.sl` needs no `--` before a FILE at the end.
 - Fixed: at `-O3` a word that compile-time code took `inline` from (`"inline" 0 ct-def-set-flag`) was still put in place of its calls.

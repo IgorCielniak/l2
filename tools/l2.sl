@@ -31,6 +31,7 @@ word usage
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
+    l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
     l2 db --ct [OPTIONS] [FILE]        the same for its compile-time code: macros, compile-time
                                        words, event handlers, as the compiler runs them
     l2 trace [OPTIONS] WORD... [-- [OPTIONS] [FILE [ARGS]]]
@@ -1026,7 +1027,7 @@ end
 
 #cmd-db [* | args] -> [* | code]
 # Builds with source line info and no optimization, and runs l2db on it; or
-# l2db on a program that runs (--attach PID), or on the compile of the file
+# l2db on a program that runs (--attach PID), on one that crashed (--core FILE), or on the compile of the file
 # (--ct first).
 word cmd-db
     "" let args ca cn in
@@ -1038,7 +1039,7 @@ word cmd-db
         end end
         args first-ct? ct or if args ca cn db-ct ret end
     end
-    args strlist_len if args 0 strlist_get "--attach" streq if
+    args strlist_len if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
         "l2db" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push
         cn if "--control" strlist_push ca cn strlist_push end

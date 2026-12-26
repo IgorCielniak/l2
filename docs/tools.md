@@ -26,7 +26,7 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
@@ -660,6 +660,56 @@ nothing, and a program can allow it for itself with
 `0x59616d61 -1 0 0 0 syscall.prctl drop` (PR_SET_PTRACER, any process).
 
 A process the program forks runs on without the debugger.
+
+### A program that crashed
+
+`l2 db --core FILE [PROGRAM]` shows a program as it was when it crashed, from the core file the
+kernel wrote: why it ended, where, the stacks, locals, memory and all threads:
+
+```
+$ ulimit -c unlimited
+$ ./server
+Segmentation fault (core dumped)
+$ l2 db --core core.48213
+Core file of process 48213: ./server (4 threads)
+Ended by SIGSEGV: address 0x10, where nothing is mapped
+handle at server.sl:31
+31              req.path@ route
+(l2db) locals
+req = Req(<cannot read 0x10>)
+(l2db) threads
+  1  48213  threads.sl:__thread_wait
+  2  48214  sleep_ns
+* 3  48215  handle at server.sl:31
+```
+
+The commands that look work as on a live program (`where`, `frame`, `locals`, `print`, `watch`, `stack`,
+`rstack`, `regs`, `x`, `list`, `threads`, `thread`); those that would run it say why they cannot. `run`
+starts the program anew with the arguments it had, and `kill`, `record`, `run` lets you go back
+from the crash. `core FILE [PROGRAM]` does the same at the prompt.
+
+A core file has the memory, not the code or the lines: those come from the program. Without
+PROGRAM it is the one the core file names. l2db compares where it starts, its parts and the first page of
+its code with what the core file has of them, and refuses another program or one that was built
+differently since. A change that leaves all of those as they were is not seen; when the program is
+newer than the core file, l2db says that. So keep the program with its core file, or build it
+from the same source. Build with `--debug` for lines and locals; without it there are the words' names.
+
+**Getting a core file.** Most shells turn them off: `ulimit -c unlimited` turns them on for what is
+started from that shell. Where they go is in `/proc/sys/kernel/core_pattern`:
+
+| It says | The core file |
+|---|---|
+| `core`, or a name with `%p` | in the directory the program was in, often with the process's number: `core.48213` |
+| `/some/path/...` | there |
+| `\|/usr/lib/systemd/systemd-coredump ...` | systemd has it: `coredumpctl list`, then `coredumpctl dump PID -o core` |
+| `\|...` another program | that program has it (Ubuntu's apport: `/var/crash`, `apport-unpack`) |
+
+`l2 db --core` without a FILE says which it is on your machine. A program of another user's or a setuid
+one leaves none. `gcore [FILE]` in l2db writes a core file of the program it has stopped, also one
+attached to, which then runs on; gdb reads those files too. Memory the program never touched is
+left out, so 16 GB reserved and hardly used take some KB. A core file has all that was in memory,
+passwords and keys too: think before you send one to somebody.
 
 ### Going back
 

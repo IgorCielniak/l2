@@ -177,7 +177,7 @@ test "a signal, stepi, regs and x"
     out "(l2db) 0x" assert-contains
     out "rip  0x" assert-contains
     out "r12  0x" assert-contains
-    out "0x0: 0x0  0\n" assert-contains
+    out "0x0: cannot be read\n" assert-contains
     out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 @\n" assert-contains
     out "#0  bad at p.sl:5\n#1  main at p.sl:12\n" assert-contains
     # (the crash handler's report, then the signal again)

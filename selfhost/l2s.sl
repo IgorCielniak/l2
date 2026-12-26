@@ -25203,6 +25203,18 @@ word text-defines-main?
     end
 end
 
+#in-stdlib-copy? [*] -> [* | flag]
+# The file being read is in a stdlib, l2s's own or another (a checkout's
+# while an installed l2s compiles in it): its imports mean the files beside it.
+word in-stdlib-copy?
+    ct-tb-n @
+    let s in
+        file @ dup File.path@ swap dup File.path@ swap File.path_len@ dir-length tb-append "linux.sl" tb-append 0 tb-byte
+        ct-tb s + 0 syscall.access 0 ==
+        ct-tb-n s !
+    end
+end
+
 #shadow-check [* | fd:int] -> [*]
 # The import (the token) found next to its file: an include
 # directory's file of that name, another, is hidden by it, told once for
@@ -25238,6 +25250,7 @@ word shadow-check
                     fd2 0 >= if
                         fd2 statbuf syscall.fstat drop
                         statbuf Stat.dev@ dev != statbuf Stat.ino@ ino != or if
+                            in-stdlib-copy? if fd2 syscall.close drop ret end
                             shadows nshadows @ Shadow.[]
                             let h:Shadow in
                                 file @ h.file! tok @ h.name! tok-len @ h.name_len!

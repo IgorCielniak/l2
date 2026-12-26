@@ -97,3 +97,10 @@ test "a program beside the importer is imported by ./, and a library that only s
     scratch "bare.sl" "--no-cache" script
     err scratch warning assert-contains
 end
+
+test "another stdlib in the directory: its files mean each other"
+    "cp -r " "stdlib" root-path str_cat " stdlib" str_cat sh-ok
+    "p.sl" "import stdlib.sl\nimport str.sl\nword main 42 puti cr 0 end\n" write-scratch 2drop
+    scratch "p.sl" "--no-cache" script
+    err "hides" assert-not-contains
+end

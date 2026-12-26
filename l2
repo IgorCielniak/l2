@@ -10,6 +10,7 @@ if [ ! -x "$driver" ] || [ "$root/tools/l2.sl" -nt "$driver" ] || [ "$root/libs/
         echo "l2: $root/selfhost/l2s is missing (./build.sh builds it)" >&2
         exit 1
     fi
-    "$root/selfhost/l2s" "$root/tools/l2.sl" --no-cache --temp-dir "$root/build/tools" -o "$driver" >/dev/null || exit 1
+    # (in $root: a stdlib/ in the directory it is run in is not its own)
+    (cd "$root" && ./selfhost/l2s tools/l2.sl --no-cache --temp-dir "$root/build/tools" -o "$driver" >/dev/null) || exit 1
 fi
 exec "$driver" "$@"

@@ -1203,6 +1203,15 @@ word __take_input
     end
 end
 
+#__seen_changes [* | c:MuxClient] -> [* | n:int]
+# Another number when something changed that the client shows.
+word __seen_changes
+    let c_:MuxClient in
+        c_.m@ Mux.changes@ 1000003 *
+        c_.s@ if c_ mux_window_of let w:MuxWindow in w if w.changes@ + w.id@ 40 shl + end end end
+    end
+end
+
 #mux_input [*, c:MuxClient | s:str] -> [*]
 # Bytes from the client's terminal.
 word mux_input
@@ -1212,9 +1221,13 @@ word mux_input
             c_.s@ if c_.s@ m mux_use MuxSession.used! end
             # (the window is as large as the one that is used wants)
             c_ mux_fit
+            c_.in@ s strbuf_append c_.in!
+            c_ __seen_changes let before in
+                c_ 0 __take_input
+                # (the picture that follows is not to wait, see mux_picture)
+                m.clients@ c_ da_find 0 >= if m.now@ c_.typed! c_ __seen_changes before != if 1 c_.at_once! end end
+            end
         end
-        c_.in@ s strbuf_append c_.in!
-        c_ 0 __take_input
     end
 end
 

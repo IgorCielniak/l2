@@ -32,7 +32,9 @@ import ./mux_copy.sl
 
 # What gives a terminal back.
 const MUX_TERM_END "\e[r\e]8;;\e\\\e[m\e[?1003l\e[?1002l\e[?1000l\e[?1006l\e[?1004l\e[?2004l\e[?2026l\e[0 q\e[?25h\e[?1049l"
-const MUX_FRAME_NS 16000000     # at least so long between two pictures
+const MUX_FRAME_NS 16000000     # at least so long between two pictures of a flood,
+const MUX_FEW 4                 # but so many small ones may come in that time,
+const MUX_FEW_BYTES 1024        # of so many bytes together
 const MUX_HELD_NS 1000000000    # a picture held back (synchronized output) is shown after that
 
 const __BLANK 32

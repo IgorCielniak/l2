@@ -696,6 +696,14 @@ word learn_compiles?
     end
 end
 
+const __LEARN_XFSZ 25           # SIGXFSZ
+
+#learn_can_stop [*] -> [*]
+# Before a program is started with a limit for what it prints: the signal that
+# stops it has its default action.  A program that Python started (a CI's
+# script) ignores it, and so would all that it starts.
+word learn_can_stop __LEARN_XFSZ signal_default ignore end
+
 #learn_compiler [*, compiler:ptr | len:int] -> [*, path:ptr | len:int]
 # The compiler for a program in any folder: its path made absolute, or the
 # name that is looked up in the PATH (a new string).
@@ -781,6 +789,7 @@ word __learn_run
     let r:LearnResult e:LearnExercise exe:str path:str compiler:str in
         # (what a main or a test prints goes to a file, 1 MB at most: one that
         # never ends printing is stopped)
+        learn_can_stop
         "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\" 2> \"$0.err\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -t 600; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
         exe cmd_arg "" cmd_stdin __LEARN_TESTS_MS cmd_timeout cmd_group

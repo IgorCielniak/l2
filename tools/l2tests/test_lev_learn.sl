@@ -213,6 +213,8 @@ test "a program that crashes or never ends: said in plain words, and one goes on
     "one" "Sdouble 1 +\e\n" lev-on out "A word calls itself again and again." assert-contains
     out "!! segmentation fault (native stack" assert-contains
     "one" "S0 @\e\n" lev-on out "It crashed: it read or wrote at a place that" assert-contains
+    # (also when the signal that stops it was ignored where lev was started)
+    25 signal_ignore ignore
     "one" "Sbegin \"0123456789012345678901234567890123456789\" puts again\e0\n" lev-on out "It printed and printed, so it was stopped." assert-contains
 end
 

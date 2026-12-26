@@ -23,7 +23,10 @@ is an error (`emission-main-missing`) unless it is built as a library
 (`--artifact shared`, `static`, `obj` or `module`).
 
 Only the words `main` reaches are emitted; `--no-dce` emits every word, and
-`preserve` keeps one.
+`preserve` keeps one. The data nothing names is left out with them: the globals and
+tables of an imported file none of whose data is used, the cells of a `q( ... )` in a
+dropped word. A library that is imported and not used so adds nothing to the program. The globals that the program's own file
+declares stay ([what stays](compile_time_api.md#assembly-output-control)).
 
 ## `import`
 

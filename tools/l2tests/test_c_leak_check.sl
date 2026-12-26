@@ -7,7 +7,8 @@
 # mode runs: a tests/**/X.sl with an X.expected, no X.c or X.stdin, not
 # in a build directory, whose meta file asks for none of compile_only,
 # expect_compile_error, expected_exit, args, compile_args, libs,
-# native_only, use_l2, nor sets ct_run_main false.  Each is run from the root as `L2C X.sl --leak-check
+# native_only, use_l2, nor sets ct_run_main false.  (Not process_late: how often it
+# opens /proc's files while it waits depends on the machine's load.)  Each is run from the root as `L2C X.sl --leak-check
 # --temp-dir DIR`; its report is the lines of stdout then stderr without
 # the compiler's and the assembler's warnings and notes, addresses (0x...)
 # written as 0x?, DIR as <tmp> and the root as <root>, then "exit STATUS".
@@ -31,6 +32,7 @@ word programs
                 t tn meta-of
                 let m in
                     t tn in-build? not
+                    t tn "tests/general/process_late.sl" streq not and
                     t tn ".expected" with-suffix exists? and
                     m "compile_only" meta? not and
                     m "expect_compile_error" meta? not and

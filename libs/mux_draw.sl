@@ -169,6 +169,7 @@ end
 word mux_client_free
     let c_:MuxClient in
         c_.m@ let m:Mux in
+            m MuxEvent.client_detached c_.s@ 0 as MuxWindow 0 as MuxPane c_.name@ mux_event
             m.pool@ c_.front@ vt_pool_forget m.pool@ c_.back@ vt_pool_forget
             m.clients@ dup c_ da_find da_remove drop m.clients!
             m mux_changed
@@ -187,6 +188,7 @@ word mux_client_resize
     let c_:MuxClient rows cols in
         c_ rows cols __client_grids
         c_.m@ mux_changed
+        c_.m@ MuxEvent.client_resized c_.s@ 0 as MuxWindow 0 as MuxPane c_.name@ mux_event
     end
 end
 

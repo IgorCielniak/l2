@@ -2713,7 +2713,7 @@ end
 test "a script sets options, binds keys and defines commands"
     "\"base-index\" \"3\" set
 \"status-left\" \"it's mine \" set
-\"b\" q( \"rename-window scripted\" mux \"b\" type ) bind
+\"b\" q( \"rename-window scripted\" mux this-pane \"b\" type-text ) bind
 \"M-b\" q( \"root key\" message ) bind-root
 \"hello\" q( \"hello \" cmd-arg str_cat puts ) command
 \"ask\" q( \"display-message -p #{window_name}\" mux-out write_buf ) command
@@ -2872,5 +2872,123 @@ test "scripts in plugins/, and a mux.conf that nobody reads"
             said "mux.conf is not read by itself any more" assert-contains
             said "/.config/l2/mux.conf\" source-tmux" assert-contains
         end
+    ) with-server
+end
+
+test "a script is told what happens"
+    "64 strbuf_new seen!
+\"seen\" q( seen @ strbuf_str write_buf ) command
+word note let what:str in seen @ what this-session as int this-window as int this-pane as int cmd-arg \"%s $%d @%d %%%d %s\\n\" strbuf_printf seen! end end
+global seen
+\"session-created\" q( \"session-created\" note ) on
+\"session-closed\" q( \"session-closed\" note ) on
+\"session-renamed\" q( \"session-renamed\" note ) on
+\"window-created\" q( \"window-created\" note ) on
+\"window-closed\" q( \"window-closed\" note ) on
+\"window-renamed\" q( \"window-renamed\" note cmd-arg \"x\" streq not if \"rename-window x\" mux end ) on
+\"window-selected\" q( \"window-selected\" note ) on
+\"pane-created\" q( \"pane-created\" note ) on
+\"pane-closed\" q( \"pane-closed\" note ) on
+\"copied\" q( \"copied\" note ) on
+\"bell\" q( \"bell\" note ) on
+\"client-attached\" q( \"client-attached\" note ) on" script
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "split-window -t one top" mux-ok "" assert-str=
+        "rename-window y" mux-ok "" assert-str=
+        "rename two" mux-ok "" assert-str=
+        "new-window -n three cat" mux-ok "" assert-str=
+        "set-buffer text" mux-ok "" assert-str=
+        "kill-window" mux-ok "" assert-str=
+        "seen" "window-closed" until-out
+        "seen" mux-ok "session-created $0 @-1 %-1 one
+window-created $0 @0 %0 shell
+pane-created $0 @0 %0 
+pane-created $0 @0 %1 top
+window-renamed $0 @0 %1 y
+window-renamed $0 @0 %1 x
+session-renamed $0 @-1 %-1 two
+window-created $0 @1 %2 three
+pane-created $0 @1 %2 cat
+window-selected $0 @1 %2 three
+copied $-1 @-1 %-1 text
+window-closed $0 @1 %-1 three
+pane-closed $0 @1 %2 cat
+window-selected $0 @0 %1 x
+" assert-str=
+        "new -s three" 8 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "printf '\\a'\r" types
+            "seen" "bell $1" until-out
+            "seen" "client-attached $1" until-out
+            master "exit\r" types pid wait_code 0 assert=
+        end ) attached
+        "seen" "session-closed $1" until-out
+    ) with-server
+end
+
+test "a script reads and changes what there is, later and beside"
+    "\"status-left\" \"#{ticks}|\" set
+global n
+\"ticks\" 50 q( 1 n+! n @ int>str ) status-part
+\"all\" q(
+    sessions let l in l da_len for i in
+        l i da_get as Session let s in
+            s \"#S:\" session-format write_buf
+            s windows let w in w da_len for j in w j da_get as Window let one in one \"#W\" window-format write_buf one panes da_len puti \";\" write_buf end end end
+        end
+    end end cr
+) command
+\"project\" q(
+    \"proj\" \"/\" new-session let s in
+        s \"edit it\" \"cat\" new-window let w in
+            w panes 0 da_get as Pane \"-h -d -l 10\" \"\" new-pane drop
+            w panes 0 da_get as Pane let p in
+                p \"typed\" type-text 50 for p pane-text \"typed\" streq if \"there\" puts break end 20 sleep_ms end
+                p \"#{pane_current_path}\" pane-format puts
+            end
+        end
+    end
+) command
+\"soon\" q( 30 q( \"rename-session later\" mux ) after ) command
+\"beside\" q( \"echo out; echo err >&2; exit 3\" q( let out:str code in out trim code \"<%s> %d\" sprintf message end ) run-out ) command
+\"long\" q( \"seq 100000\" q( drop nip int>str message ) run-out ) command" script
+    q(
+        "new -d -s one -n w" mux-ok "" assert-str=
+        "display -p #{ticks}" mux-ok trim parse_int drop let before in
+            500 for "display -p #{ticks}" mux-ok trim parse_int drop before 3 + > if break end 20 sleep_ms end
+            "display -p #{ticks}" mux-ok trim parse_int drop before > assert-true
+        end
+        "project" mux-ok "there\n/\n" assert-str=
+        "all" mux-ok let all:str in all "one:w1;" assert-starts-with all "edit it2;\n" assert-contains end
+        "kill-session -t proj ; soon" mux-ok "" assert-str=
+        "ls" "later:" until-out
+        "beside" mux-ok "" assert-str=
+        "show-messages" "<out> 3" until-out
+        "long" mux-ok "" assert-str=
+        "show-messages" "588895" until-out
+        "unload mux.sl ; display -p <#{ticks}>" mux-ok "<>\n" assert-str=
+    ) with-server
+end
+
+test "a line of L2 at the prompt and in a shell"
+    "" script
+    q(
+        "new -s one" 8 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "^B:l2 \"a;b\" puts 3 4 +\r" types
+            vt master "a;b" shows? drop
+            vt master "\n7" shows? drop
+            master "q^B:l2 \"status-left\" \"set here\" set\r" types
+            vt master "set here" shows? drop
+            master "^B:l2 1 nonsense\r" types
+            vt master "unknown word 'nonsense'" shows? drop
+            master "q^Bd" types pid wait_code 0 assert=
+        end ) attached
+        "l2 this-pane \"#{pane_id}\" pane-format puts" mux-ok "%0\n" assert-str=
+        "l2 1 2" mux-ok "1 2\n" assert-str=
+        "l2 \"o\" throw_msg" mux code 1 assert= err ": o\n" assert-contains
+        "list-scripts" mux-ok '\n' count_byte 1 assert=
+        ".cache/l2/mux" scratch-path listdir let d in d dl_len for i in d i dl_name "l2-" starts_with? 0 assert= end d dl_free end
     ) with-server
 end

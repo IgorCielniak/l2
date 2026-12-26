@@ -462,7 +462,7 @@ word __options
             128 for i in i 0 k.opts![] end
             1 k.first!
             # (what follows a script's own command is for the script)
-            q.script@ if 1 ret end
+            q.script@ q.opts@ "*" streq or if 1 ret end
             begin
                 k.first@ k.words@ strlist_len >= if break end
                 k.words@ k.first@ strlist_get let s:str in
@@ -532,6 +532,20 @@ word __default_aim
     end
 end
 
+#__code_line [*, text:str | words:ptr] -> [* | rest:str]
+# `l2 CODE`: the words become `l2` and the line's rest; what is left are the
+# lines after it.
+word __code_line
+    let text:str l in
+        # (the words are the list's own)
+        while l strlist_len 1 > do l l strlist_len 1 - 2 * da_get as ptr hfree l l da_len 2 - da_truncate drop end
+        text '\n' str_cut drop let line:str rest:str in
+            line ltrim line! line.ptr 2 + line.len 2 - trim str_copy let code:str in l code strlist_push drop end
+            rest
+        end
+    end
+end
+
 #mux_run_in [*, k:MuxCall | text:str] -> [*]
 # Runs the commands of a text, the answers in k.out: up to the first that
 # fails (k.failed).
@@ -543,6 +557,10 @@ word mux_run_in
             begin
                 text.len 0 == k.failed@ or if break end
                 text mux_split_words let l rest:str ok in
+                    # (code is no words: the line as it was typed)
+                    l strlist_len 1 > if l 0 strlist_get "l2" streq k.shell@ k.file@ not and not and else 0 end if
+                        text l __code_line rest! 1 ok!
+                    end
                     rest text!
                     ok not if k "a quote is not closed" mux_fail
                     elif l strlist_len if
@@ -1685,7 +1703,10 @@ end
 # The client shows another session.
 word mux_show
     let c_:MuxClient s:MuxSession in
-        c_.s@ s != if c_.s@ c_.before! s c_.s! end
+        c_.s@ 0 == let first in
+            c_.s@ s != if c_.s@ c_.before! s c_.s! end
+            first if s.m@ MuxEvent.client_attached s s.cur@ as MuxWindow 0 as MuxPane c_.name@ mux_event end
+        end
         s.m@ mux_use s.used!
         c_ mux_fit
         s.m@ let m:Mux in
@@ -2032,7 +2053,7 @@ word __do_rename_session
             k.m@ name mux_session_named let other:MuxSession in
                 name.len 0 == if k "a session needs a name" mux_fail
                 elif other other k.s@ != and if "there is already a session " name str_cat let t:str in k t mux_fail t str_free end
-                else k.s@ MuxSession.name.addr name mux_reset_str k.m@ mux_changed end
+                else k.s@ MuxSession.name.addr name mux_reset_str k.m@ mux_changed k.m@ MuxEvent.session_renamed k.s@ 0 as MuxWindow 0 as MuxPane name mux_event end
             end
             name str_free
         end
@@ -2177,10 +2198,9 @@ word __do_rename_window
     let k:MuxCall in
         k MuxWhat.window mux_aimed not if ret end
         k 0 mux_word mux_clean_name let name:str in
-            k.w@ let w:MuxWindow in w.name.addr name mux_reset_str 0 w.auto! end
+            k.w@ 0 MuxWindow.auto! k.w@ name mux_window_rename
             name str_free
         end
-        k.m@ mux_changed
     end
 end
 

@@ -66,5 +66,8 @@ word main
     100 swap qcall puti cr qfree
     q( q( 7 ) qcall 1 + ) qcall puti cr
     -4 classify puts 0 classify puts 9 classify puts
+    # one block, whatever it captured
+    halloc_count 1 2 "abc" let a b s:str in q( a b s | a @ b @ - s nip + puti cr ) end
+    dup qlen puti cr dup qcall qfree halloc_count == puti cr
     0
 end

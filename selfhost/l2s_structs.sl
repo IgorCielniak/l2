@@ -248,6 +248,31 @@ word sf-type
     0 0 0 0 0
 end
 
+#field-count [*] -> [*, count:int | given:flag]
+# The count after a field's type, read when there is one: a number, or a
+# const that is one (0: what stands there is no count).
+word field-count
+    peek-token let a n in
+        n 0 == if 0 0 ret end
+        a c@ digit-value 10 < if token parse-number not if drop 0 end 1 ret end
+        a n find-name as Entry let e:Entry in
+            e if e.kind@ 1 != else 1 end if 0 0 ret end
+            token tok @ tok-len @ let t tn in
+                # (a const's value is a token's text, maybe another const's
+                # name; its own ends nowhere)
+                16 for
+                    e if e.kind@ 1 == else 0 end not if break end
+                    tok e.body@ ! tok-len e.body_n@ !
+                    tok @ tok-len @ find-name as Entry e!
+                end
+                parse-number not if drop 0 end
+                tok t ! tok-len tn !
+            end
+            1
+        end
+    end
+end
+
 #field-read [* | off:int] -> [* | off':int]
 # A struct's field, its name the token, read: the field at the offset off
 # added, the offset after it.
@@ -266,8 +291,7 @@ word field-read
             ok not if fa fn sf-type-error off ret end
             fa fn off size acc -1 st tok @ tok-len @ sf-add
             sf-n @ 1 - sf-ent new FieldRec.lazy!
-            peek-token 0 > if c@ digit-value 10 < else drop 0 end if
-                token parse-number not if drop 0 end
+            field-count if
                 let count in
                     count 0 <= if
                         ct-tb-n @ "[parser-struct-invalid] the field '" tb-append fa fn tb-append "' of '" tb-append
@@ -277,7 +301,7 @@ word field-read
                     sf-n @ 1 - sf-ent dup count FieldRec.count! 1 FieldRec.lazy!
                     size count * size!
                 end
-            end
+            else drop end
             off size +
         end
     end

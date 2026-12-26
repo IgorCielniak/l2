@@ -104,6 +104,21 @@ word signal_name
     end
 end
 
+#signal_number [*, addr:ptr | len:int] -> [* | sig:int]
+# The signal with that name, "SIGTERM" or "term", or that number: 0 when
+# there is none.
+word signal_number
+    let name:str in
+        name parse_int if dup signal_name nip 0 == if drop 0 end ret end drop
+        1 32 range sig in
+            sig signal_name let full:str in
+                full name streq_ci full.ptr 3 + full.len 3 - name streq_ci or if sig ret end
+            end
+        end
+        0
+    end
+end
+
 # Scratch memory for system calls that write results to memory: two pipes
 # (two 4-byte descriptors each), a wait status and a struct sigaction.
 #__process_reserve [*] -> [*]

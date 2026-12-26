@@ -213,10 +213,10 @@ end
 
 # ── Task creation ─────────────────────────────────────────────
 
-#__task_init [*, task:ptr, fn:WordAddr | base:ptr] -> [*]
+#_task_init [*, task:ptr, fn:WordAddr | base:ptr] -> [*]
 # Fills in the zeroed record of a task that will run fn on the stacks at
 # base.
-word __task_init
+word _task_init
     let task fn base in
         task 24 + base !
         task 32 + ASYNC_STACK_SIZE !
@@ -240,7 +240,7 @@ word task_new
         base __async_guard
         base ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
         base ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + __async_guard
-        task fn base __task_init
+        task fn base _task_init
         task
     end
 end
@@ -485,7 +485,7 @@ word _sched_task
             let task base in
                 base if
                     task __TASK_STATE memzero
-                    task fn base __task_init
+                    task fn base _task_init
                     task 144 + sched !
                     task ret
                 end
@@ -511,10 +511,10 @@ end
 
 # ── Context switch ───────────────────────────────────────────
 
-#__async_resume [* | task:ptr] -> [*]
+#_async_resume [* | task:ptr] -> [*]
 # Scheduler side: saves the scheduler's stacks and runs the task until it
 # yields or finishes.
-:asm __async_resume {
+:asm _async_resume {
     mov rax, [r12]              ; task
     add r12, 8
     lea rcx, [rel __tls_main]
@@ -678,7 +678,7 @@ end
     mov r13, [rcx + 48]
     mov rbp, [rcx + 72]
     mov rsp, [rcx + 32]
-    pop rdx                     ; out of __async_resume, into the scheduler
+    pop rdx                     ; out of _async_resume, into the scheduler
     jmp rdx                     ; (no ret, as there)
 .none:
     mov edi, 2
@@ -719,10 +719,10 @@ word _sched_live
     end
 end
 
-#__sched_poll [* | sched:ptr] -> [*]
+#_sched_poll [* | sched:ptr] -> [*]
 # Polls the fds of the waiting tasks and makes the ready ones runnable.
 # Blocks when no task is ready to run.
-word __sched_poll
+word _sched_poll
     let sched in
         # Gather a pollfd (fd, events) for each waiting task.
         0
@@ -765,9 +765,9 @@ word __sched_poll
     end
 end
 
-#__round_over [* | sched:ptr] -> [*]
+#_round_over [* | sched:ptr] -> [*]
 # Calls the word the scheduler has for the end of a round.
-word __round_over dup 88 + @ call end
+word _round_over dup 88 + @ call end
 noinline
 
 #_sched_round [* | sched:ptr] -> [*]
@@ -778,13 +778,13 @@ word _sched_round
         while i sched sched_task_count < do
             sched i sched_task
             dup task_status TASK_READY == if
-                sched i sched_set_current_idx __async_resume
+                sched i sched_set_current_idx _async_resume
             else
                 drop
             end
             i 1 + i!
         end
-        sched 88 + @ if sched __round_over end
+        sched 88 + @ if sched _round_over end
     end
 end
 
@@ -794,8 +794,8 @@ end
 word _sched_loop
     sched_current
     # (the code that waits now has run since the round before)
-    dup 88 + @ if dup __round_over end
-    begin dup __sched_poll dup _sched_round again
+    dup 88 + @ if dup _round_over end
+    begin dup _sched_poll dup _sched_round again
 end
 noreturn
 
@@ -807,7 +807,7 @@ word sched_run
     let sched before in
         sched _async_set_sched_ptr
         while sched _sched_live do
-            sched __sched_poll
+            sched _sched_poll
             sched _sched_round
         end
         before if before _async_set_sched_ptr end
@@ -855,21 +855,32 @@ word await_readable POLLIN await_fd end
 # Suspends the current task until fd is writable (POLLOUT).
 word await_writable POLLOUT await_fd end
 
-#async_sleep_ms [* | ms:int] -> [*]
-# Suspends the current task for ms milliseconds (it waits on a timer
-# descriptor, so the other tasks run meanwhile, and the scheduler sleeps
-# when none can); 0 or less only yields.
-word async_sleep_ms
-    dup 0 <= if drop yield ret end
+#_async_timer [* | ms:int] -> [* | fd:Fd] || [* | neg_errno:int]
+# A timer descriptor that is readable once, ms milliseconds from now (1 or
+# more).  async_test.sl puts one of its clock's in its place.
+word _async_timer
     CLOCK_MONOTONIC 526336 syscall.timerfd_create
-    dup 0 < if drop drop yield ret end
+    dup 0 < if nip ret end
     let ms fd in
         # an itimerspec: no interval, then the first expiry
         tls TLS_SLEEP +
         dup 0 ! dup 8 + 0 !
         dup 16 + ms 1000 / ! dup 24 + ms 1000 % 1000000 * !
         fd 0 rot 0 syscall.timerfd_settime drop
-        defer fd syscall.close drop end
+        fd
+    end
+end
+
+#async_sleep_ms [* | ms:int] -> [*]
+# Suspends the current task for ms milliseconds (it waits on a timer
+# descriptor, so the other tasks run meanwhile, and the scheduler sleeps
+# when none can); 0 or less only yields.
+word async_sleep_ms
+    dup 0 <= if drop yield ret end
+    _async_timer
+    dup 0 < if drop yield ret end
+    let fd in
+        defer fd close ignore end
         fd await_readable
     end
 end

@@ -1912,7 +1912,8 @@ end, and :dbg restart, build it again then (the files with changes are
 written).  When the build fails, its window has the compiler's errors and
 the lines their marks.  :debug --attach PID stops a program that runs
 where it is; :dbg stop (<S-F5>) takes the breakpoints out and leaves it
-running, and so does the end of lev.  :db is l2db itself in a window, with its prompt.
+running, and so does the end of lev.  :db is l2db itself in a window, with
+its prompt.
 
 GOING BACK
 <S-F7> records the program from where it is stopped (it runs slower then).

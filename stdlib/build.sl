@@ -31,8 +31,7 @@
 # The options (each word takes the compilation and gives it back; strings
 # are copied):
 #   compilation-add-file     a source file
-#   compilation-add-source   source text (written to a temporary file,
-#                            removed by compilation-free)
+#   compilation-add-source   source text
 #   compilation-output       -o PATH
 #   compilation-artifact     --artifact KIND (exe, shared, static, obj,
 #                            module)
@@ -56,8 +55,11 @@
 # nothing of what it reports: what a metaprogram (`l2s --metaprogram FILE`,
 # stdlib/meta/default.sl) does with the arguments it was given.
 #
-# A compilation of one file compiles that file; of more (or of source
-# text), a temporary file importing each one, by its absolute path.
+# A compilation of one file compiles that file; of more, a file importing
+# each one, by its absolute path.  That file, source text and the time
+# report are files in memory (memfd_create), which the compiler opens as
+# /proc/PID/fd/N, PID the script's: nothing is left of them however the
+# script ends.
 #
 # The results, valid until the next run or compilation-free:
 #   compilation-status         the exit status (-1 before a run)
@@ -124,7 +126,8 @@ struct Compilation
     field link ptr
     field flags ptr
     field plugins ptr
-    field temps ptr
+    field texts ptr         # the source texts; each is an empty name in files
+    field mems ptr          # the run's files in memory (Fd each)
     field expected ptr
     field failure ptr
     field failure_len i64
@@ -134,6 +137,7 @@ struct Compilation
     field errfd Fd
     field driver ptr
     field driver_len i64
+    field reportfd Fd       # the time report's file in memory (0: none), its path
     field report ptr
     field report_len i64
     field status i64
@@ -364,7 +368,8 @@ word compilation-new
     dup strlist_new Compilation.link!
     dup strlist_new Compilation.flags!
     dup strlist_new Compilation.plugins!
-    dup strlist_new Compilation.temps!
+    dup strlist_new Compilation.texts!
+    dup 4 da_new Compilation.mems!
     dup strlist_new Compilation.expected!
     dup 16 da_new Compilation.diags!
 end
@@ -455,29 +460,10 @@ word __build_fail
 end
 
 #compilation-add-source [*, c:ptr, addr:ptr | len:int] -> [* | c:ptr]
-# Adds source text: it is written to a new temporary file, which
-# compilation-free removes.  A file that cannot be written makes the
-# compilation fail when it runs.
+# Adds source text (copied).
 word compilation-add-source
-    let c a n in
-        "l2build-" temp_file
-        let pa pn fd in
-            fd 0 < if
-                "cannot make a temporary file: " fd strerror str_cat
-                let ma mn in c ma mn __build_fail drop ma mn str_free end
-            else
-                fd a n write_all n != if
-                    "cannot write a temporary file: " pa pn str_cat
-                    let ma mn in c ma mn __build_fail drop ma mn str_free end
-                end
-                fd close ignore
-                c Compilation.temps.offset pa pn __build_add
-                Compilation.files.offset pa pn __build_add drop
-            end
-            pa pn str_free
-            c
-        end
-    end
+    Compilation.texts.offset -rot __build_add
+    Compilation.files.offset "" __build_add
 end
 
 #compilation-name [* | c:ptr] -> [*, addr:ptr | len:int]
@@ -486,7 +472,10 @@ end
 word compilation-name
     let c in
         c Compilation.output@ if c Compilation.output.offset + __build_get ret end
-        c Compilation.files@ strlist_len if c Compilation.files@ 0 strlist_get ret end
+        c Compilation.files@ strlist_len if
+            c Compilation.files@ 0 strlist_get dup if ret end
+            2drop "source text" ret
+        end
         "compilation"
     end
 end
@@ -582,7 +571,6 @@ end
 word compilation-free
     __build_reset
     let c in
-        c Compilation.temps@ strlist_len for i in c Compilation.temps@ i strlist_get unlink ignore end
         c Compilation.files@ __build_sl_free
         c Compilation.includes@ __build_sl_free
         c Compilation.defines@ __build_sl_free
@@ -590,7 +578,8 @@ word compilation-free
         c Compilation.link@ __build_sl_free
         c Compilation.flags@ __build_sl_free
         c Compilation.plugins@ __build_sl_free
-        c Compilation.temps@ __build_sl_free
+        c Compilation.texts@ __build_sl_free
+        c Compilation.mems@ da_free
         c Compilation.expected@ __build_sl_free
         c Compilation.diags@ da_free
         c Compilation.compiler.offset + __build_drop_str
@@ -702,44 +691,78 @@ word __build_abs
     end
 end
 
-#__build_driver [* | c:ptr] -> [* | ok:flag]
-# For more than one file, a temporary file importing each one (the
-# compilation's driver); 0 when it cannot be written (a failure recorded).
-word __build_driver
-    let c in
-        c Compilation.files@ strlist_len 2 < if 1 ret end
-        256 strbuf_new
-        c Compilation.files@ strlist_len for i in
-            "import " strbuf_append
-            c c Compilation.files@ i strlist_get __build_abs
-            let pa pn in pa pn strbuf_append pa pn str_free end
-            10 strbuf_append_char
-        end
-        let sb in
-            "l2build-main-" temp_file
-            let pa pn fd in
-                fd 0 >= if
-                    fd sb strbuf_str write_all sb strbuf_len ==
-                    fd close ignore
-                else
-                    0
-                end
-                sb strbuf_free
-                dup if
-                    c Compilation.driver.offset + pa pn __build_put
-                else
-                    fd 0 >= if pa pn unlink ignore end
-                    c "cannot write a temporary file" __build_fail drop
-                end
-                pa pn str_free
-            end
-        end
-    end
-end
-
 #__build_memfd [*] -> [* | fd:Fd]
 # An anonymous file for a child's output, or a negative errno.
 word __build_memfd "l2-build" drop 1 syscall.memfd_create end
+
+#__build_fd_path [* | fd:Fd] -> [*, addr:ptr | len:int]
+# The path the compiler opens the script's descriptor by (a new string).
+word __build_fd_path
+    let fd in
+        32 strbuf_new "/proc/" strbuf_append syscall.getpid int>str strbuf_append
+        "/fd/" strbuf_append fd int>str strbuf_append strbuf_detach
+    end
+end
+
+#__build_mem_file [*, c:ptr, addr:ptr | len:int] -> [*, path:ptr, path_len:int | ok:flag]
+# A file in memory with the text, for this run: its path (a new string);
+# ok is 0 when it cannot be made (a failure recorded).
+word __build_mem_file
+    __build_memfd
+    let c a n fd in
+        fd 0 >= if
+            c c Compilation.mems@ fd da_push Compilation.mems!
+            fd a n write_all n == if fd __build_fd_path 1 ret end
+        end
+        c "cannot make a file in memory" __build_fail drop
+        "" str_copy 0
+    end
+end
+
+#__build_mems_close [* | c:ptr] -> [*]
+# The run's files in memory go.
+word __build_mems_close
+    Compilation.mems@ let m in
+        m da_len for i in m i da_get close ignore end
+        m da_clear drop
+    end
+end
+
+#__build_driver [* | c:ptr] -> [* | ok:flag]
+# The compilation's driver: for source text its file, for more than one
+# file a file importing each one; 0 when it cannot be written (a failure
+# recorded).
+word __build_driver
+    256 strbuf_new 0
+    let c sb text in
+        defer sb strbuf_free end
+        c Compilation.files@ strlist_len let files in
+            files for i in
+                c Compilation.files@ i strlist_get let fa fn in
+                    fn if
+                        files 1 == if 1 ret end
+                        c fa fn __build_abs
+                    else
+                        c c Compilation.texts@ text strlist_get __build_mem_file
+                        text 1 + text!
+                        not if str_free 0 ret end
+                    end
+                end
+                let pa pn in
+                    defer pa pn str_free end
+                    files 1 == if c Compilation.driver.offset + pa pn __build_put 1 ret end
+                    sb "import " strbuf_append pa pn strbuf_append 10 strbuf_append_char sb!
+                end
+            end
+        end
+        c sb strbuf_str __build_mem_file
+        let pa pn ok in
+            ok if c Compilation.driver.offset + pa pn __build_put end
+            pa pn str_free
+            ok
+        end
+    end
+end
 
 #__build_slurp [* | fd:Fd] -> [*, addr:ptr | len:int]
 # The contents of the descriptor's file from its start (a new string); the
@@ -849,38 +872,34 @@ word __build_ms_us
 end
 
 #__build_take_report [* | c:ptr] -> [*]
-# Reads and removes the time report: its text and its total.
+# Reads the time report: its text and its total.
 word __build_take_report
     let c in
         c Compilation.report@ 0 == if ret end
-        c Compilation.report.offset + __build_get
-        let pa pn in
-            pa pn file_read if
-                let ta tn in
-                    c Compilation.timing.offset + ta tn __build_put
-                    ta tn json_parse
-                    let j in
-                        j if
-                            j "total_ms" json_get
-                            dup json_type JSON_INT == if json_int 1000 * else json_str __build_ms_us end
-                            c swap Compilation.compile_us!
-                            j json_free
-                        end
-                    end
-                    ta tn str_free
-                end
-            else
-                2drop
-            end
-            pa pn unlink ignore
-        end
         c Compilation.report.offset + __build_drop_str
+        c Compilation.reportfd@ __build_slurp
+        let ta tn in
+            c 0 Compilation.reportfd!
+            tn if
+                c Compilation.timing.offset + ta tn __build_put
+                ta tn json_parse
+                let j in
+                    j if
+                        j "total_ms" json_get
+                        dup json_type JSON_INT == if json_int 1000 * else json_str __build_ms_us end
+                        c swap Compilation.compile_us!
+                        j json_free
+                    end
+                end
+            end
+            ta tn str_free
+        end
     end
 end
 
 #__build_finish [*, c:ptr | code:int] -> [*]
-# Takes what the run left: the status, the output, the time report; the
-# temporary files of the run are removed.
+# Takes what the run left: the status, the output, the time report; its
+# files in memory go.
 word __build_finish
     let c code in
         c code Compilation.status!
@@ -896,10 +915,8 @@ word __build_finish
         c 0 Compilation.errfd!
         c __build_take_report
         c Compilation.failure@ if c c Compilation.failure.offset + __build_get __build_log end
-        c Compilation.driver@ if
-            c Compilation.driver.offset + __build_get unlink ignore
-            c Compilation.driver.offset + __build_drop_str
-        end
+        c Compilation.driver.offset + __build_drop_str
+        c __build_mems_close
     end
 end
 
@@ -948,10 +965,11 @@ word __build_start
     let c i in
         c Compilation.files@ strlist_len 0 == if c "no source file" __build_fail drop end
         c __build_ready not if 0 ret end
-        "l2build-time-" temp_file
-        let pa pn fd in
-            fd 0 >= if fd close ignore c Compilation.report.offset + pa pn __build_put end
-            pa pn str_free
+        __build_memfd let fd in
+            fd 0 >= if
+                c fd Compilation.reportfd!
+                fd __build_fd_path let pa pn in c Compilation.report.offset + pa pn __build_put pa pn str_free end
+            end
         end
         c __build_memfd Compilation.outfd!
         c __build_memfd Compilation.errfd!
@@ -1301,12 +1319,6 @@ word compilation-run-all
         old hfree
         null 0 >= if null close ignore end
         __build_signal @ if
-            # (the sources' temporary files: the script may not come to
-            # compilation-free)
-            list da_len for i in
-                list i da_get Compilation.temps@
-                let sl in sl if sl strlist_len for k in sl k strlist_get unlink ignore end end end
-            end
             __build_signal @ raise ignore
         end
         0

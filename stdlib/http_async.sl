@@ -33,7 +33,11 @@ end
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
 word http_send_async
-    dup strbuf_str rot >r async_write_all r> strbuf_free
+    let fd sb in
+        # (freed too when the task is cancelled while the client is slow)
+        defer sb strbuf_free end
+        fd sb strbuf_str async_write_all
+    end
 end
 
 #http_respond_async [*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | written:int]

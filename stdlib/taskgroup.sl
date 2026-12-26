@@ -292,6 +292,14 @@ word __member
     end
 end
 
+#_task_work [* | t:__Member] -> [* | code:ptr]
+# The code of the quotation a group's task runs, 0 for another task.
+word _task_work
+    let t:__Member in
+        t task_entry_fn &__member == if t.work@ @ else 0 end
+    end
+end
+
 #__in_task? [*] -> [* | flag:flag]
 # A task runs this code (not main, nor an event loop's quotation).
 word __in_task?
@@ -488,14 +496,9 @@ end
 # task-group-ms's start.
 word _group_open_ms
     dup 0 <= if drop -1 as Fd __group_open dup ETIMEDOUT neg __group_fail ret end
-    CLOCK_MONOTONIC 526336 syscall.timerfd_create
-    dup 0 < if nip throw end
-    let ms fd in
-        # an itimerspec: no interval, then the first expiry
-        tls TLS_SLEEP +
-        dup 0 ! dup 8 + 0 !
-        dup 16 + ms 1000 / ! dup 24 + ms 1000 % 1000000 * !
-        fd 0 rot 0 syscall.timerfd_settime drop
+    _async_timer
+    dup 0 < if throw end
+    let fd in
         fd __group_open
         let g:TaskGroup in
             g.sched@ &__group_timer _sched_task

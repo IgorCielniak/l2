@@ -89,6 +89,8 @@ word usage
     l2 docs [OPTIONS] [QUERY]          the documentation explorer: the library's words, the
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
+    l2 top [OPTIONS]                   what the machine does: processor, memory, disks, network,
+                                       processes; --once prints it, --json too (--help)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
     l2 learn [LESSON[/EXERCISE]]       lessons with exercises, in lev: the tests run as you type;
                                        --plain: in any editor, --list: what is done (--help)
@@ -1927,6 +1929,7 @@ word cmd-ir "--emit-ir" words cmd-compile end command "ir"
 word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
+word cmd-top "l2top" cmd-tool end command "top"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
@@ -2115,7 +2118,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace" ca cn one-of? if
+            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

@@ -15,6 +15,10 @@
 #   build/bench_runtime --compiler build/session/l2s ...
 #       # another compiler (with --ab, the other checkout's own is the base's)
 #
+# A program that runs less than 5 ms (--min-ms) with both is too short to be
+# judged: its start and the machine's noise are most of its time.  It says so
+# and never fails the run: give such a program more work.
+#
 # Each program prints one line; it must be the same with every compiler,
 # checkout and flag set.
 
@@ -138,6 +142,7 @@ word main
     "ab" 0 "compare with the compiler of another checkout" ap_option
     "vs-flags" 0 "compare with the same compiler given these flags instead of --flags" ap_option
     "compiler" 0 "the compiler to build with (default: selfhost/l2s)" ap_option
+    "min-ms" 0 "a program shorter than this with both is not judged (default 5)" ap_option
     "max-regression" 0 "exit 1 when a program is more than PCT% slower than the base" ap_option
     dup ap_parse
     dup AP_HELP == if drop ap_free 0 ret end
@@ -149,7 +154,8 @@ word main
         ap "vs-flags" ap_get
         ap "compiler" ap_get if realpath ignore else 2drop 0 0 end
         ap "max-regression" ap_get if parse_int drop else 2drop -1 end
-        let runs flags aba abn va vn vs ca cn maxr in
+        ap "min-ms" "5" ap_get_or parse_int not if "bench_runtime: --min-ms takes a number" fail-run end 1000000 *
+        let runs flags aba abn va vn vs ca cn maxr short in
             abn vs and if "bench_runtime: --ab and --vs-flags both name the base" fail-run end
             vs if va vn split_ws else 0 end
             json_new_object 0 abn if aba abn realpath ignore else 0 0 end
@@ -226,7 +232,9 @@ word main
                                                         cs strbuf_free
                                                     end
                                                     drop
-                                                    maxr 0 >= ch maxr 10 * > and if
+                                                    best @ bbest @ max short < if
+                                                        sb "   too short to be judged" strbuf_append drop
+                                                    elif maxr 0 >= ch maxr 10 * > and if
                                                         sb "   REGRESSION" strbuf_append drop
                                                         failed 1 !
                                                     end

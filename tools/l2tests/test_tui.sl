@@ -10,6 +10,9 @@
 #   build/l2tests/test_tui
 
 import ./tools_support.sl
+import fmt.sl
+import pty.sl
+import ../../libs/vt.sl
 
 global __tui_l2docs         # the explorer this test built (a path), or 0
 
@@ -903,6 +906,64 @@ end
     out " a Up Esc Resize EOF
 0
 " assert-str=
+end
+
+#wait-for [*, vt, master:Fd | want:str] -> [* | found]
+# Reads what the program draws until the screen holds the text; 0 after
+# twenty seconds, or when the program is gone.
+word wait-for
+    let vt master:Fd want:str in
+        1000 for
+            master 20 pty_read_all let o:str in vt o vt_feed o str_free end
+            vt vt_text drop let s:str in s want contains? s str_free end
+            if 1 ret end
+        end
+        0
+    end
+end
+
+test "a SIGTSTP from outside gives the terminal back until it goes on"
+    "word main
+    tui_init not if 2 ret end tui_term_size tui_screen_new
+    0 let scr n in
+        while n 'q' != do
+            scr tui_clear
+            scr 0 0 \"drawn \" 0 tui_put let c in scr 0 c n TUI_KEY_RESIZE == if \"again\" else n int>str end 0 tui_put drop end
+            scr tui_render
+            -1 tui_read_key n!
+            n TUI_KEY_RESIZE == if scr tui_term_size tui_screen_resize end
+        end
+    end
+    tui_end
+    0
+end
+" tui-prog
+    # (a shell with job control: in a process group whose parent is not in
+    # the session the kernel ignores the signal)
+    "bash" cmd_new "-c" cmd_arg "set -m; ./p; echo stopped $?; read x; fg; echo ended $?; read x" cmd_arg
+    "." scratch-path cmd_cwd let cmd in
+        8 40 vt_new let vt in
+            cmd 8 40 pty_spawn let pid master:Fd in
+                vt master "drawn 0" wait-for assert-true
+                vt vt_alt? 1 assert=
+                # (the program is the shell's only child)
+                pid pid "kill -TSTP $(cat /proc/%d/task/%d/children)" sprintf let c:str in c run_shell 0 assert= c str_free end
+                vt master "stopped 148" wait-for assert-true
+                vt vt_alt? 0 assert=
+                master "\r" write_all ignore
+                vt master "drawn again" wait-for assert-true
+                vt vt_alt? 1 assert=
+                master "q" write_all ignore
+                vt master "ended 0" wait-for assert-true
+                vt vt_alt? 0 assert=
+                master "\r" write_all ignore
+                pid wait_code 0 assert=
+                master close ignore
+            end
+            vt vt_free
+        end
+        cmd cmd_free
+    end
 end
 
 test "l2docs lists the library's words when stdout is not a terminal"

@@ -108,7 +108,8 @@ A field of a `struct` may also be
 - a kind of two cells K when there are words `K@` (`[* | p:ptr] -> [* | v:K]`) and `K!`
   (`[*, p:ptr | v:K] -> [*]`): 16 bytes, read and written by these. The vectors of
   `simd.sl` are such kinds (`field pos v4f`);
-- any of the types with a COUNT after it: that many of them, one after the other.
+- any of the types with a COUNT after it, a number or a `const`: that many of them, one after
+  the other.
 
 ```l2
 import stdlib.sl
@@ -229,7 +230,8 @@ are errors at the token (`ct-parser-error-raised`).
 
 A `match` whose first clause names a member of an enum (`[Color.red]`) is checked:
 when it has no `[_]` clause, the members no unguarded clause names are a warning at
-its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). The
+its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). A
+number, a character or a range (`[1..5]`) names the members with those values. The
 match itself is the built-in one: the members are constants.
 
 ```l2

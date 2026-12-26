@@ -33,6 +33,12 @@
 #
 #   "NAME" "what it does" &NAME-prepare &NAME-file add-rule
 #
+# It runs after those before it in `rules`, on the text they left.  One that
+# takes Markdown files (and others that are named) too is in any-file?; its
+# reading of names and scopes can be bt-walk's (see the rules bytes and order).
+# A run without --rule has all of them: a program is written anew once for
+# every change of the language.
+#
 # Each rule has a section of its own below.
 
 import stdlib.sl

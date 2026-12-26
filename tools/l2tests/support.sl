@@ -39,15 +39,19 @@
 #
 # The commands run through env(1) with NO_COLOR=1 and without
 # L2_FORCE_COLOR, so a compiler's messages carry no color.  A test's
-# scratch directory is build/l2tests/scratch/RUNNER/TEST (the pids of the
-# runner and of the test's process); main, defined here, runs the tests and
-# then removes the runner's directory.
+# scratch directory is build/l2tests/scratch/RUN/TEST: RUN is the runner's pid
+# and random characters, TEST the pid of the test's process.  main, defined
+# here, runs the tests and then removes the run's directory.  A run holds a lock
+# on the file `lock` in its directory, and the next run removes those that nobody
+# holds: a pid says nothing about a run in another container.
 
 import stdlib.sl
 import str.sl
 import fs.sl
 import process.sl
 import json.sl
+import time.sl
+import errno.sl
 import arr.sl
 import test.sl
 
@@ -59,7 +63,9 @@ global __sup_err
 global __sup_errn
 global __sup_code
 global __sup_status
-global __sup_runner
+global __sup_run            # this run's directory (absolute), or 0
+global __sup_runn
+global __sup_run_lock       # its lock, open
 global __sup_scratch
 global __sup_scratchn
 global __sup_scratch_pid
@@ -82,13 +88,80 @@ end
 # The path relative to the root, made absolute (a new string).
 word root-path root 2swap path_join end
 
+#__sup_locked [*, path:ptr, len:int, flags:int | how:int] -> [* | fd:int]
+# Opens (O_CLOEXEC) the file and locks it (flock's how): its descriptor, or a
+# negative errno.  The lock ends with the last process that has it open.
+word __sup_locked
+    let p pn flags how in
+        p pn flags 0x80000 bor 420 open_file as int
+        dup 0 < if ret end
+        dup how syscall.flock
+        dup 0 < if swap syscall.close drop else drop end
+    end
+end
+
+#__sup_dead? [*, path:ptr | len:int] -> [* | flag:flag]
+# Whether the run whose directory this is has ended: nobody holds its lock.
+word __sup_dead?
+    let p pn in
+        p pn "/lock" str_cat 2 6 __sup_locked           # O_RDWR, LOCK_EX | LOCK_NB
+        dup 0 >= if syscall.close drop 1 ret end
+        ENOENT neg != if 0 ret end
+        # (none: from before there were locks, or ended while it was made or removed)
+        p pn file_mtime 86400 + realtime drop <
+    end
+end
+
+#__sup_sweep [*, dir:ptr | len:int] -> [*]
+# Removes the directories of the runs that have ended.
+word __sup_sweep
+    let d dn in
+        d dn listdir let dl in
+            dl 0 < if ret end
+            dl dl_len for i in
+                dl i dl_name let n nn in
+                    n c@ '.' != if
+                        d dn n nn path_join let p pn in
+                            p pn __sup_dead? if p pn rm_tree ignore end
+                        end
+                    end
+                end
+            end
+            dl dl_free
+        end
+    end
+end
+
+#__sup_new_run [*] -> [*]
+# Makes this run's directory, which no other can get, and locks it.
+word __sup_new_run
+    "build/l2tests/scratch" root-path let d dn in
+        d dn mkdir_p drop
+        d dn "/.lock" str_cat 0x42 2 __sup_locked       # O_CREAT | O_RDWR, LOCK_EX
+        let all in
+            all 0 >= if d dn __sup_sweep end
+            d dn "/" str_cat getpid int>s str_cat "-" str_cat mkdtemp
+            0 < if "cannot make a scratch directory" puts 2 exit end
+            __sup_runn! __sup_run!
+            __sup_run @ __sup_runn @ 493 chmod ignore
+            __sup_run @ __sup_runn @ "/lock" str_cat 0xc2 6 __sup_locked __sup_run_lock!
+            all 0 >= if all syscall.close drop end
+        end
+    end
+end
+
+#run-dir [*] -> [*, addr | len]
+# This run's directory (absolute).
+word run-dir
+    __sup_run @ 0 == if __sup_new_run end
+    __sup_run @ __sup_runn @
+end
+
 #scratch [*] -> [*, addr | len]
 # The running test's scratch directory (absolute; made on first use).
 word scratch
     __sup_scratch_pid @ getpid != if
-        "build/l2tests/scratch/" root-path
-        __sup_runner @ dup 0 == if drop getpid end int>s str_cat
-        "/" str_cat getpid int>s str_cat
+        run-dir "/" str_cat getpid int>s str_cat
         2dup mkdir_p drop
         __sup_scratchn! __sup_scratch!
         getpid __sup_scratch_pid!
@@ -248,8 +321,7 @@ global __sup_l2lsp          # the language server this suite built, or 0
 # Where the tools this run of the suite built are (absolute): one
 # directory for all its tests, removed with their scratch directories.
 word tools-dir
-    "build/l2tests/scratch/" root-path
-    __sup_runner @ dup 0 == if drop getpid end int>s str_cat "/tools" str_cat
+    run-dir "/tools" str_cat
 end
 
 #__sup_build_tool [*, name, name_len, path | path_len] -> [*]
@@ -646,21 +718,10 @@ end
 # golden of the last run's report.
 word golden-report report golden end
 
-#__sup_clean [*] -> [*]
-# Removes the runner's scratch directories.
-word __sup_clean
-    "rm" cmd_new "-rf" cmd_arg
-    "build/l2tests/scratch/" root-path getpid int>s str_cat cmd_arg
-    dup cmd_run drop cmd_free
-end
-
 #main [*] -> [* | status]
-# Runs the tests, then removes the runner's scratch directories (first
-# those a killed runner of the same pid left: its tools are not this
-# compiler's).
+# Runs the tests, then removes the run's scratch directories.
 word main
-    getpid __sup_runner!
-    __sup_clean
+    run-dir 2drop
     run-tests
-    __sup_clean
+    run-dir rm_tree ignore
 end

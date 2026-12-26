@@ -6,7 +6,8 @@
 # on.  The scheduler resumes the ready tasks in turn; a task waiting for a
 # file descriptor (await_readable / await_writable) is resumed once poll()
 # reports it ready, and when every task is waiting the scheduler sleeps in
-# poll() instead of spinning.
+# poll() instead of spinning.  With many descriptors of which few are ready
+# at a time it goes over to epoll by itself.
 #
 # Usage:
 #   16 sched_new                     # a scheduler (it grows as needed)
@@ -27,7 +28,7 @@
 # Tasks that belong together, end together and hand their errors on:
 # taskgroup.sl's task-group, which also cancels tasks.
 #
-# Task layout (360 bytes):
+# Task layout (376 bytes):
 #   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting, 4=parked
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
@@ -51,14 +52,16 @@
 #   [task + 144] the scheduler it was added to, 0 before
 #   [task + 152] what ev_sched_run (evloop.sl) wakes it by while it waits
 #   [task + 160] taskgroup.sl's (its __Member), 0 while the task has no part
-#                in a group
+#                in a group (208 bytes)
+#   [task + 368] its slot in its scheduler
 #
-# Scheduler layout (120 bytes):
+# Scheduler layout (152 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
 #   [sched + 16]  tasks_ptr     [sched + 24]  main data sp
 #   [sched + 32]  main native sp
 #   [sched + 40]  max_tasks     [sched + 48]  main return stack sp
-#   [sched + 56]  pollfds       [sched + 64]  task index of each pollfd
+#   [sched + 56]  pollfds       [sched + 64]  task index of each pollfd, and
+#                 after these a bit for each slot whose task may be ready
 #   [sched + 72]  main `with` frame pointer (rbp)
 #   [sched + 80]  no slot below this one is of a finished task
 #   [sched + 88]  a word called with the scheduler after the round, or 0
@@ -66,6 +69,12 @@
 #   [sched + 96]  1 once a task was parked
 #   [sched + 104] ev_sched_run's: the word that ends a task's wait in the loop
 #   [sched + 112] async_uring.sl's: its ring, 0 before, 1 when it has none
+#   [sched + 128] 1: any task may be ready, or wait, whatever the bits and
+#                 epoll know
+#   [sched + 136] its __Epoll while it uses one, 0 when it does not, 1 when it
+#                 does without for good
+#   [sched + 144] what poll(), or epoll, has cost more than the other would
+#                 have (in descriptors poll() looks at)
 
 import mem.sl
 import linux.sl
@@ -96,10 +105,10 @@ const TASK_DONE 2
 const TASK_WAITING 3
 const TASK_PARKED 4
 # A task's record's size, and that of the part a new task has zeroed.
-const TASK_SIZE 360
+const TASK_SIZE 376
 const __TASK_STATE 168
 # A scheduler's.
-const __SCHED_SIZE 120
+const __SCHED_SIZE 152
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -116,8 +125,10 @@ word task_status @ end
 # TASK_WAITING).
 word task_set_status
     2dup !
-    # (its scheduler looks for finished tasks from the first slot on again)
-    TASK_DONE == if 144 + @ dup if 80 + 0 ! else drop end else drop end
+    drop 144 + @
+    # (its scheduler looks at all its tasks, and for finished ones from the
+    # first slot on)
+    dup if dup 80 + 0 ! 128 + 1 ! else drop end
 end
 
 #task_data_sp [* | task:ptr] -> [* | sp:ptr]
@@ -318,6 +329,29 @@ word __task_close
     end
 end
 
+#__bits [* | sched:ptr] -> [* | bits:ptr]
+# The bit of each slot whose task may be ready.
+inline word __bits let sched in sched 64 + @ sched 40 + @ 8 * + end end
+
+#__idx_size [* | max_tasks:int] -> [* | bytes:int]
+# The room for the pollfds' task indexes and the bits.
+word __idx_size dup 8 * swap 64 / 1 + 8 * + end
+
+#_task_mark [* | task:ptr] -> [*]
+# The task may be ready: its scheduler looks at it in the next round (in
+# this one, when its slot is still to come).
+word _task_mark
+    let task in
+        task 144 + @ let sched in
+            sched if
+                task 368 + @ let i in
+                    sched __bits i 6 shr 8 * + dup @ 1 i 63 band shl bor !
+                end
+            end
+        end
+    end
+end
+
 #__loop_wait_over [* | task:ptr] -> [*]
 # Ends the task's wait in the event loop.  (Words of their own for the calls
 # through a pointer: what holds one is compiled with its stack in memory.)
@@ -328,6 +362,7 @@ noinline
 # Makes a task that waits, or is parked, ready before what it waits for.
 word _task_rouse
     dup 152 + @ if dup __loop_wait_over end
+    dup _task_mark
     TASK_READY !
 end
 
@@ -392,7 +427,8 @@ word sched_new
         sched 40 + cap !
         sched 16 + cap 8 * map_alloc !
         sched 56 + cap 8 * map_alloc !
-        sched 64 + cap 8 * map_alloc !
+        sched 64 + cap __idx_size map_alloc !
+        sched 128 + 1 !
         sched
     end
 end
@@ -401,9 +437,10 @@ must-use
 #_sched_unmap [* | sched:ptr] -> [*]
 # The scheduler's own memory freed.
 word _sched_unmap
+    dup __ep_free
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
     dup 56 + @ over sched_max_tasks 8 * map_free
-    dup 64 + @ over sched_max_tasks 8 * map_free
+    dup 64 + @ over sched_max_tasks __idx_size map_free
     __SCHED_SIZE map_free
 end
 
@@ -442,9 +479,13 @@ word __sched_grow
             sched sched_tasks_ptr old_cap 8 * map_free
             sched 16 + tasks !
             sched 56 + @ old_cap 8 * map_free
-            sched 64 + @ old_cap 8 * map_free
             sched 56 + old_cap 16 * map_alloc !
-            sched 64 + old_cap 16 * map_alloc !
+            old_cap 2 * __idx_size map_alloc
+            let idx in
+                idx old_cap 16 * + sched __bits old_cap 64 / 1 + 8 * memcpy 2drop
+                sched 64 + @ old_cap __idx_size map_free
+                sched 64 + idx !
+            end
             sched 40 + old_cap 2 * !
         end
         sched
@@ -480,9 +521,12 @@ word sched_add
             sched sched_task_count sched sched_max_tasks >= if
                 sched __sched_grow drop
             end
-            sched sched_tasks_ptr sched sched_task_count 8 * + task !
+            sched sched_task_count i!
+            sched sched_tasks_ptr i 8 * + task !
             sched 1 +!
         end
+        task 368 + i !
+        task _task_mark
         sched
     end
 end
@@ -500,6 +544,7 @@ word _sched_task
                     task __TASK_STATE memzero
                     task fn base _task_init
                     task 144 + sched !
+                    task _task_mark
                     task ret
                 end
             end
@@ -732,49 +777,497 @@ word _sched_live
     end
 end
 
-#_sched_poll [* | sched:ptr] -> [*]
-# Polls the fds of the waiting tasks and makes the ready ones runnable.
-# Blocks when no task is ready to run.
-word _sched_poll
+#__bit_next [*, bits:ptr, i:int | n:int] -> [* | j:int]
+# The first bit from i on that is set, or n (or more).
+:asm __bit_next [*, bits:ptr:rdi, i:int:rsi | n:int:rdx] -> [* | j:int:rax] {
+    mov rax, rdx
+    cmp rsi, rdx
+    jge .done
+    mov rcx, rsi
+    mov r8, rsi
+    shr r8, 6
+    mov r9, [rdi + r8*8]
+    shr r9, cl
+    shl r9, cl
+.word:
+    test r9, r9
+    jnz .found
+    inc r8
+    mov rcx, r8
+    shl rcx, 6
+    cmp rcx, rdx
+    jge .done
+    mov r9, [rdi + r8*8]
+    jmp .word
+.found:
+    bsf rax, r9
+    shl r8, 6
+    add rax, r8
+.done:
+} ;
+
+#__bit_take [*, bits:ptr, i:int | n:int] -> [* | j:int]
+# As __bit_next, and the bit is cleared; -1 when there is none.
+:asm __bit_take [*, bits:ptr:rdi, i:int:rsi | n:int:rdx] -> [* | j:int:rax] {
+    cmp rsi, rdx
+    jge .none
+    mov rcx, rsi
+    mov r8, rsi
+    shr r8, 6
+    mov r9, [rdi + r8*8]
+    shr r9, cl
+    shl r9, cl
+.word:
+    test r9, r9
+    jnz .found
+    inc r8
+    mov rcx, r8
+    shl rcx, 6
+    cmp rcx, rdx
+    jge .none
+    mov r9, [rdi + r8*8]
+    jmp .word
+.found:
+    bsf rcx, r9
+    mov rax, r8
+    shl rax, 6
+    add rax, rcx
+    cmp rax, rdx
+    jge .none
+    mov r9d, 1
+    shl r9, cl
+    not r9
+    and [rdi + r8*8], r9
+    jmp .done
+.none:
+    mov rax, -1
+.done:
+} ;
+
+#__bit_off [*, bits:ptr | i:int] -> [*]
+inline word __bit_off let bits i in bits i 6 shr 8 * + dup @ 1 i 63 band shl -1 bxor band ! end end
+
+#__mark_all [* | sched:ptr] -> [*]
+# Every task may be ready.
+word __mark_all
+    let sched in sched __bits sched sched_task_count 63 + 64 / 8 * 255 memset_bytes end
+end
+
+#__sched_ready? [* | sched:ptr] -> [* | flag:flag]
+# 1 when a task can run.
+word __sched_ready?
     let sched in
+        sched 128 + @ if sched __mark_all end
+        sched __bits sched sched_task_count 0
+        let bits n i in
+            begin
+                bits i n __bit_next i!
+                i n >= if 0 ret end
+                sched i sched_task task_status TASK_READY == if 1 ret end
+                bits i __bit_off
+            again
+        end
+    end
+end
+
+#__poll_all [*, sched:ptr | block:flag] -> [*, waiting:int | ready:int]
+# Polls the fds of the waiting tasks and makes the ready ones runnable; with
+# block it waits until there is one.
+word __poll_all
+    0 0
+    let sched block n i in
         # Gather a pollfd (fd, events) for each waiting task.
-        0
-        0 while dup sched sched_task_count < do
-            sched over sched_task
-            dup task_status TASK_WAITING == if
-                dup 56 + @ swap 64 + @ 32 shl bor
-                2 pick 8 * sched 56 + @ + swap !
-                over 8 * sched 64 + @ + over !
-                swap 1 + swap
-            else
+        while i sched sched_task_count < do
+            sched i sched_task
+            let t in
+                t task_status TASK_WAITING == if
+                    n 8 * sched 56 + @ + t 56 + @ 0xffffffff band t 64 + @ 32 shl bor !
+                    n 8 * sched 64 + @ + i !
+                    n 1 + n!
+                end
+            end
+            i 1 + i!
+        end
+        n 0 == if
+            # (no task waits for a descriptor: one must be ready)
+            sched 96 + @ block and if
+                "async.sl: every task left waits for another one: none of them can go on" die
+            end
+            0 0 ret
+        end
+        sched 56 + @ n block if -1 else 0 end syscall.poll
+        let got in
+            got 0 > if
+                n for j in
+                    j 8 * sched 56 + @ + @ 48 shr 65535 band if
+                        sched j 8 * sched 64 + @ + @ sched_task
+                        dup _task_mark TASK_READY !
+                    end
+                end
+            end
+            n got
+        end
+    end
+end
+
+# ── Many descriptors ─────────────────────────────────────────
+#
+# poll() looks at every descriptor each time.  When there are many and few of
+# them are ready, a scheduler goes over to epoll, and back when many are.
+# A task that waits has its descriptor registered for one event (EPOLLONESHOT:
+# what no task waits for wakes nobody), with one call, which also finds one
+# that is ready already.
+#
+# What epoll does not do as poll() does:
+# - It does not take every descriptor (not a file's): then poll() is asked.
+# - A descriptor is registered once: the tasks that wait for it are in a list,
+#   and it is registered for what they all want.
+# - One that is closed while a task waits for it is forgotten without a word,
+#   and its number may be another's by then.  So all are looked at with poll()
+#   some milliseconds after a task has run (once, not again while all wait).
+# - One whose number was closed here but that another process or a dup has open
+#   still tells: by a number for each registration it is known to be old.
+# - A child of fork would share it with its parent: the child finds the page
+#   `alive` empty, and starts again with poll().
+
+struct __Epoll
+    field fd i64
+    field alive ptr             # a page whose first cell is 1, 0 in a child
+    field fds ptr               # for each descriptor the first task that waits for
+    field fds_n i64             # it (its slot + 1) and its registration's number, 4
+                                # bytes each; how many
+    field links ptr             # for each slot the next task that waits for the
+    field links_n i64           # same (its slot + 1), and the descriptor + 1
+    field last i64              # the last registration's number
+    field odd i64               # the slot + 1 of a task epoll did not take
+    field timer i64             # a timer in the epoll: all are to be looked at
+    field ran flag              # it goes: a task has run since they were
+    field waiting i64           # how many waited then
+    field ev 32                 # for the calls
+end
+
+const __EP_EVENTS 128
+const __EP_MANY 64              # fewer descriptors are left to poll()
+# poll() looks at so many in the time of the call that epoll takes for a task
+# that waits again.
+const __EP_BUSY 20
+const __EP_FDS_MAX 16777216
+
+#__ep_free [* | sched:ptr] -> [*]
+# Its epoll is no more; the scheduler is as one that never had it.
+word __ep_free
+    dup 136 + @ swap 136 + 0 !
+    dup 1 u<= if drop ret end
+    let e:__Epoll in
+        # (in a child of fork the number may be another's by now)
+        e.alive@ @ if e.fd@ syscall.close drop e.timer@ syscall.close drop end
+        e.alive@ 4096 map_free
+        e.fds@ e.fds_n@ 8 * map_free
+        e.links@ e.links_n@ 8 * map_free
+        e __Epoll.size __EP_EVENTS 12 * + map_free
+    end
+end
+
+#__ep_new [* | sched:ptr] -> [* | ok:flag]
+# An epoll for the scheduler; 0 (and none is tried again) when there is none.
+word __ep_new
+    O_CLOEXEC syscall.epoll_create1 CLOCK_MONOTONIC 526336 syscall.timerfd_create 4096 map_alloc
+    let sched fd timer alive in
+        sched 136 + 1 !
+        fd timer bor 0 < if 1 else alive 4096 18 syscall.madvise end    # MADV_WIPEONFORK
+        if
+            fd 0 >= if fd syscall.close drop end
+            timer 0 >= if timer syscall.close drop end
+            alive 4096 map_free
+            0 ret
+        end
+        alive 1 !
+        __Epoll.size __EP_EVENTS 12 * + map_alloc
+        let e:__Epoll in
+            fd e.fd! timer e.timer! alive e.alive!
+            1024 e.fds_n! 8192 map_alloc e.fds!
+            sched sched_max_tasks e.links_n! e.links_n@ 8 * map_alloc e.links!
+            # (told each time it is over; no registration has its number)
+            e.ev.addr 0x80000001 u32! e.ev.addr 4 + 0 !
+            fd 1 timer e.ev.addr syscall.epoll_ctl drop
+            sched 136 + e !
+        end
+        1
+    end
+end
+
+#__grown [*, addr:ptr, n:int | more:int] -> [* | addr':ptr]
+# The n cells moved to a room for more.
+word __grown
+    let a n more in
+        more 8 * map_alloc
+        dup a n 8 * memcpy 2drop
+        a n 8 * map_free
+    end
+end
+
+#__ep_unlink [*, e:__Epoll | i:int] -> [*]
+# The task at i is in no descriptor's list any more.
+word __ep_unlink
+    let e:__Epoll i in
+        e.links@ i 8 * +
+        let l in
+            l 4 + u32@ dup 0 == if drop ret end
+            1 - 8 * e.fds@ +
+            # (the 4 bytes that name i: the descriptor's or another task's)
+            begin
+                dup u32@ dup 0 == if 2drop break end
+                dup 1 - i == if drop l u32@ u32! break end
+                nip 1 - 8 * e.links@ +
+            again
+            l 0 !
+        end
+    end
+end
+
+#__ep_wants [*, sched:ptr, e:__Epoll, i:int | fd:int] -> [* | events:int]
+# What the task at i waits for of the descriptor; 0 when it does not (it was
+# woken, or freed, before).
+word __ep_wants
+    let sched e i fd in
+        i sched sched_task_count >= if 0 ret end
+        sched i sched_task
+        let t in
+            t task_status TASK_WAITING == t 56 + @ fd == and if t 64 + @ 0xffffffff band else 0 end
+        end
+    end
+end
+
+#__ep_set [*, e:__Epoll, fd:int | events:int] -> [* | res:int]
+# Registers the descriptor for one of the events.
+word __ep_set
+    let e:__Epoll fd events in
+        e.fds@ fd 8 * + 4 +
+        let gen in
+            e.ev.addr events 0x40000000 bor u32!
+            e.ev.addr 4 + fd u32!
+            gen u32@ if
+                e.ev.addr 8 + gen u32@ u32!
+                e.fd@ 3 fd e.ev.addr syscall.epoll_ctl      # EPOLL_CTL_MOD
+                dup ENOENT neg != if ret end
                 drop
             end
-            1 +
+            # (a descriptor not seen before, or another one of that number)
+            e.last@ 1 + 0xffffffff band 1 max e.last!
+            gen e.last@ u32!
+            e.ev.addr 8 + e.last@ u32!
+            e.fd@ 1 fd e.ev.addr syscall.epoll_ctl          # EPOLL_CTL_ADD
+            dup EEXIST neg == if
+                drop e.fd@ 3 fd e.ev.addr syscall.epoll_ctl
+            end
+        end
+    end
+end
+
+#__ep_wait [*, sched:ptr, e:__Epoll | i:int] -> [*]
+# The task at i waits: its descriptor registered.
+word __ep_wait
+    2 pick over sched_task
+    let sched e:__Epoll i t in
+        t 56 + @ t 64 + @ 0xffffffff band
+        let fd events in
+            fd 0 < fd __EP_FDS_MAX >= or if i 1 + e.odd! ret end
+            fd e.fds_n@ >= if
+                e.fds_n@ begin 2 * dup fd > if break end again
+                let n in e.fds@ e.fds_n@ n __grown e.fds! n e.fds_n! end
+            end
+            i e.links_n@ >= if
+                e.links@ e.links_n@ sched sched_max_tasks __grown e.links! sched sched_max_tasks e.links_n!
+            end
+            e.links@ i 8 * + e.fds@ fd 8 * +
+            let l head in
+                l 4 + u32@ fd 1 + != if
+                    e i __ep_unlink
+                    l head u32@ u32!
+                    l 4 + fd 1 + u32!
+                    head i 1 + u32!
+                end
+                # (what the others want too)
+                l u32@ head u32@ i 1 + != or if
+                    head u32@
+                    while dup do
+                        1 - dup sched e rot fd __ep_wants events bor events!
+                        8 * e.links@ + u32@
+                    end
+                    drop
+                end
+            end
+            e fd events __ep_set if i 1 + e.odd! end
+        end
+    end
+end
+
+#__ep_told [*, sched:ptr, e:__Epoll, fd:int | events:int] -> [*]
+# The descriptor has the events: the tasks that wait for them are ready.
+word __ep_told
+    0
+    let sched e:__Epoll fd events rest in
+        e.fds@ fd 8 * + u32@
+        while dup do
+            1 -
+            let i in
+                e.links@ i 8 * + u32@
+                sched e i fd __ep_wants
+                let want in
+                    # (POLLERR, POLLHUP and POLLNVAL are told unasked)
+                    want events want 56 bor band 0 == and if
+                        rest want bor rest!
+                    else
+                        e i __ep_unlink
+                        want if sched i sched_task dup _task_mark TASK_READY ! end
+                    end
+                end
+            end
         end
         drop
-        dup 0 > if
-            let n in
-                sched TASK_READY _sched_any if 0 else -1 end
-                sched 56 + @ n rot syscall.poll drop
-                0 while dup n < do
-                    dup 8 * sched 56 + @ + @ 48 shr 65535 band
-                    0 != if
-                        sched over 8 * sched 64 + @ + @ sched_task
-                        TASK_READY !
-                    end
-                    1 +
+        rest if e fd rest __ep_set drop end
+    end
+end
+
+#__ep_all [*, sched:ptr | e:__Epoll] -> [*]
+# Every task that waits is registered.
+word __ep_all
+    let sched e in
+        sched sched_task_count for i in
+            sched i sched_task task_status TASK_WAITING == if sched e i __ep_wait end
+        end
+    end
+end
+
+#__ep_later [* | e:__Epoll] -> [*]
+# A task runs: all are to be looked at, the later the more there are.
+word __ep_later
+    let e:__Epoll in
+        e.ran@ if ret end
+        1 e.ran!
+        e.ev.addr 0 ! e.ev.addr 8 + 0 ! e.ev.addr 16 + 0 !
+        e.ev.addr 24 + 4000000 e.waiting@ 7812 * + 900000000 min !
+        e.timer@ 0 e.ev.addr 0 syscall.timerfd_settime drop
+    end
+end
+
+#__ep_ran [*, sched:ptr | i:int] -> [*]
+# The task at i has run, and epoll is used: what it waits for registered.
+word __ep_ran
+    over 136 + @
+    let sched i e:__Epoll in
+        e __ep_later
+        # (one that waits in ev_sched_run's loop has its own there)
+        sched i sched_task dup task_status TASK_WAITING == swap 152 + @ 0 == and if sched e i __ep_wait end
+    end
+end
+
+#__ep_look [*, sched:ptr, e:__Epoll | told:int] -> [*]
+# All are looked at with poll(), without waiting; `told` waited until now.
+word __ep_look
+    let sched e:__Epoll told in
+        sched 0 __poll_all drop told +
+        let n in
+            n e.waiting! 0 e.ran!
+            n __EP_MANY 2 / < if sched __ep_free sched 144 + 0 ! end
+        end
+    end
+end
+
+#__ep_wrong? [*, sched:ptr, waiting:int | more:int] -> [* | flag:flag]
+# Whether to go over to the other: this one has cost `more`, in this round, and in
+# all more than it costs to go over (each task that waits is registered).
+word __ep_wrong?
+    let sched n more in
+        sched 144 + @ more + 0 max
+        let sum in
+            sum n __EP_BUSY * > if sched 144 + 0 ! 1 else sched 144 + sum ! 0 end
+        end
+    end
+end
+
+#__ep_poll [*, sched:ptr | e:__Epoll] -> [*]
+# _sched_poll with epoll.
+word __ep_poll
+    let sched e:__Epoll in
+        sched 128 + @ if sched e __ep_all e __ep_later end
+        e.odd@ if
+            # (one epoll does not take: poll() knows it, or it is poll() for good)
+            e.odd@ 1 - 0 e.odd!
+            let i in
+                sched e 0 __ep_look
+                i sched sched_task_count < if
+                    sched i sched_task task_status TASK_WAITING == if sched __ep_free sched 136 + 1 ! end
                 end
-                drop
-            end
-        else
-            drop
-            # (no task waits for a descriptor: one must be ready)
-            sched 96 + @ if
-                sched TASK_READY _sched_any not if
-                    "async.sl: every task left waits for another one: none of them can go on" die
-                end
+                ret
             end
         end
+        sched __sched_ready? if 0 else -1 end e __Epoll.size + 0 0
+        let limit evs told due in
+            begin
+                e.fd@ evs __EP_EVENTS limit syscall.epoll_wait
+                let n in
+                    n 0 < if
+                        # (a signal: the round goes on, as after poll())
+                        n EINTR neg != if sched __ep_free sched 136 + 1 ! ret end
+                        break
+                    end
+                    n for i in
+                        evs i 12 * +
+                        let v in
+                            v 8 + u32@ dup 0 == if
+                                drop 1 due!
+                            elif v 4 + u32@ 8 * e.fds@ + 4 + u32@ == if
+                                sched e v 4 + u32@ v u32@ __ep_told
+                            end
+                        end
+                    end
+                    told n + told!
+                    n __EP_EVENTS < if break end
+                    0 limit!
+                end
+            again
+            sched e.waiting@ told __EP_BUSY * e.waiting@ - __ep_wrong? if
+                # (poll() from the next round on; a descriptor that stays registered
+                # would cost the kernel a word to the epoll for all that comes)
+                sched __ep_free
+            elif due if
+                sched e told __ep_look
+            end
+        end
+    end
+end
+
+#__ep_better? [*, sched:ptr, waiting:int | ready:int] -> [*]
+# After a poll(): when it has looked at too many for too few, epoll takes over.
+word __ep_better?
+    let sched n got in
+        got 0 < if ret end
+        sched n n got __EP_BUSY * - __ep_wrong? not if ret end
+        sched __ep_new not if ret end
+        sched 136 + @
+        let e:__Epoll in
+            n e.waiting!
+            sched e __ep_all
+            e __ep_later
+        end
+    end
+end
+
+#_sched_poll [* | sched:ptr] -> [*]
+# Makes the waiting tasks whose fds are ready runnable.  Blocks when no task
+# is ready to run.
+word _sched_poll
+    dup 136 + @
+    let sched e:__Epoll in
+        e 1 u> if
+            e.alive@ @ 0 == if sched __ep_free 0 e! end
+        end
+        e 1 u> if sched e __ep_poll sched 128 + 0 ! ret end
+        sched dup sched __sched_ready? not __poll_all
+        sched 128 + 0 !
+        # (few descriptors, or no epoll: nothing to decide)
+        over __EP_MANY < e 1 == or if 2drop drop else __ep_better? end
     end
 end
 
@@ -788,15 +1281,23 @@ noinline
 word _sched_round
     0
     let sched i in
-        while i sched sched_task_count < do
+        begin
+            sched __bits i sched @ __bit_take i!
+            i 0 < if break end
             sched i sched_task
-            dup task_status TASK_READY == if
-                sched i sched_set_current_idx _async_resume
-            else
-                drop
+            let t in
+                t @ TASK_READY == if
+                    sched 8 + i !
+                    t _async_resume
+                    t @ TASK_READY == if
+                        sched __bits i 6 shr 8 * + dup @ 1 i 63 band shl bor !
+                    elif sched 136 + @ 1 u> if
+                        sched i __ep_ran
+                    end
+                end
             end
             i 1 + i!
-        end
+        again
         sched 88 + @ if sched _round_over end
     end
 end
@@ -806,6 +1307,7 @@ end
 # is the program's own code waits (taskgroup.sl).
 word _sched_loop
     sched_current
+    dup 128 + 1 !
     # (the code that waits now has run since the round before)
     dup 88 + @ if dup _round_over end
     begin dup _sched_poll dup _sched_round again
@@ -819,6 +1321,7 @@ word sched_run
     __async_sched_ptr
     let sched before in
         sched _async_set_sched_ptr
+        sched 128 + 1 !
         while sched _sched_live do
             sched _sched_poll
             sched _sched_round
@@ -844,7 +1347,7 @@ end
 #task_wake [* | task:ptr] -> [*]
 # Makes a parked task ready; one that is not parked stays as it is.
 word task_wake
-    dup task_status TASK_PARKED == if TASK_READY ! else drop end
+    dup task_status TASK_PARKED == if dup _task_mark TASK_READY ! else drop end
 end
 
 # ── Waiting for file descriptors ─────────────────────────────

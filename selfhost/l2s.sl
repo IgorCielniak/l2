@@ -19726,7 +19726,7 @@ end
 #prefix-token? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A token that can be part of a C function's type and name
 # (letters, digits, _ and *; - . : and ~ after a letter: a private
-# name's unit).
+# name's unit, which may begin with any of them: .part.sl:__on_exit).
 word prefix-token?
     let a n in
         n 0 == if 0 ret end
@@ -19743,12 +19743,12 @@ word prefix-token?
                     c '*' != if
                         c is_alnum? c '_' == or if
                             ident not c digit-value 10 < and if
-                                0 ret
+                                a n ".sl:" has-text? ret
                             end
                             1 ident!
                         else
                             ident c '-' == c '.' == or c ':' == or c '~' == or and not if
-                                0 ret
+                                a n ".sl:" has-text? ret
                             end
                         end
                     end

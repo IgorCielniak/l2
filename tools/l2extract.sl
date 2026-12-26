@@ -8,7 +8,7 @@
 # words that differ between two texts of a file, each shown to be the same as
 # before in one of three ways, the best first:
 #
-#   - the same code: both texts are compiled (-O3) with the words that were
+#   - the same code: both texts are compiled (-O3, then -O1) with the words that were
 #     made of repeated code inlined; when the assembly of a word is the same,
 #     so is what it does, for every input
 #   - no difference found: `l2 fuzz --same` gives the word and a copy of the
@@ -186,6 +186,23 @@ end
 # From its `word` to its `end` (a part of the text).
 word source-of let t:Text w:Word in t.text@ w.kw@ + w.end@ w.kw@ - end end
 
+#as-before? [*, old:Text, new:Text | w:Word] -> [* | flag]
+# Whether the old text has the new text's word as it is (one of a name defined
+# more than once, as in the two branches of an ifdef).
+word as-before?
+    let old:Text new:Text w:Word in
+        old.words@ da_len for i in
+            old.words@ i da_get
+            let v:Word in
+                v.name@ v.name_len@ w.name@ w.name_len@ streq if
+                    old v source-of new w source-of streq if 1 ret end
+                end
+            end
+        end
+        0
+    end
+end
+
 #changed [*, old:Text | new:Text] -> [* | words]
 # The new text's words that the old one has another way.
 word changed
@@ -195,7 +212,7 @@ word changed
             new.words@ i da_get
             let w:Word in
                 old.words@ w.name@ w.name_len@ word-of
-                let v:Word in v if old v source-of new w source-of streq not if out w da_push out! end end end
+                if old new w as-before? not if out w da_push out! end end
             end
         end
         out
@@ -326,21 +343,25 @@ word first-error
                     end
                 end
             end
+            # (an assembler's: FILE:LINE: error: ...)
+            l strlist_len for i in
+                l i strlist_get let b m in b m "error: " index_of let k in k 0 >= if b k + 7 + m k - 7 - ret end end end
+            end
             l strlist_len if l 0 strlist_get else "the compiler failed" end
         end
     end
 end
 
-#assembly [*, text, len, out | out_len] -> [*, addr, len | ok]
-# The assembly of the program with the text in the file's place; ok 0: the
-# compiler's first error.
+#assembly [*, text, len, level | level_len] -> [*, addr, len | ok]
+# The assembly of the program with the text in the file's place, at the level
+# of optimization; ok 0: the compiler's first error.
 word assembly
     let a n o on in
         g_copy @ g_copy_len @ a n write-text
-        o on temp
+        "out.asm" temp
         let p pn in
             o_compiler @ o_compiler_len @ a-program g_main @ g_main_len @ cmd_arg
-            "-O3" cmd_arg "--no-dce" cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
+            o on cmd_arg "--no-dce" cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg
             g_main_obj @ if "--artifact" cmd_arg "obj" cmd_arg end
             add-build "-o" cmd_arg p pn cmd_arg cmd_capture
             let oa on ea en code in
@@ -621,6 +642,8 @@ word no-difference "no difference in " 2swap runs-in int>str str_cat " runs" str
 word why-not
     first-error
     let a n in
+        # (what imports the file it is imported by: two copies of it are there)
+        a n "inconsistently redefined" contains? if "a file it imports imports it, so its copy cannot be tried beside it" ret end
         a n "l2 fuzz: " starts_with? if a 9 + a! n 9 - n! end
         a n ". " index_of let i in i 0 > if i n! end end
         a n "__before" "" replace
@@ -663,12 +686,15 @@ word check-texts
             new set-copies not if
                 "not checked: " o_program @ o_program_len @ path_base str_cat " does not import the file itself" str_cat puts 2 ret
             end
-            old new words calls same-code
+            old new words calls "-O3" same-code
             let others why whyn in
                 why if
                     "not checked: it does not compile by itself: " why whyn str_cat puts
                     2 ret
                 end
+                # (what -O3 makes of a word depends on its size too: -O1 may
+                # show what it hides)
+                others da_len if old new others calls "-O1" same-code 2drop others! end
                 others da_len 0 == if
                     "same code: " write_buf words names-text write_buf
                     words da_len 1 == if " compiles to what it was" else " compile to what they were" end write_buf
@@ -681,20 +707,20 @@ word check-texts
     end
 end
 
-#same-code [*, old:Text, new:Text, words | calls] -> [*, others, why | why_len]
-# The words whose code is another with the calls inlined; why: the new text
-# does not compile.
+#same-code [*, old:Text, new:Text, words, calls, level | level_len] -> [*, others, why | why_len]
+# The words whose code is another at the level with the calls inlined; why:
+# the new text does not compile.
 word same-code
-    let old:Text new:Text words calls in
-        old calls inlined "a.asm" assembly
+    let old:Text new:Text words calls o on in
+        old calls inlined o on assembly
         let a n ok in
             ok not if words a n ret end
-            new calls inlined "b.asm" assembly
+            new calls inlined o on assembly
             let b m ok2 in
                 # (a word that cannot be inlined: compared as they are)
-                ok2 not if new.text@ new.len@ "b.asm" assembly ok2! m! b! end
+                ok2 not if new.text@ new.len@ o on assembly ok2! m! b! end
                 ok2 not if words b m ret end
-                a n b m streq if 0 da_new 0 0 ret end
+                a n b m streq if 8 da_new 0 0 ret end
                 a n read-asm b m read-asm 8 da_new
                 let l r out in
                     words da_len for i in
@@ -783,12 +809,35 @@ word change
     end
 end
 
+#linted [*] -> [*, path | len]
+# What the lint is run on: the file, or the program of it.  The lint tells
+# nothing of the stdlib's own files, so one of them is read as a copy.
+word linted
+    o_program @ if o_program @ o_program_len @ ret end
+    g_path @ g_path_len @ "/stdlib/" contains? not if g_path @ g_path_len @ ret end
+    g_path @ g_path_len @ path_base temp
+    let a n in a n g_text @ g_text_len @ write-text a n end
+end
+
 #findings [*] -> [* | list]
-# What the lint finds in the file (or the program of it).
+# What the lint finds in the file.
 word findings
-    o_program @ if o_program @ o_program_len @ else g_path @ g_path_len @ end
+    linted
+    let la ln in
+        la ln lint
+        let a n in
+            # (a copy of the file is the file)
+            o_program @ if a n else a n la ln g_path @ g_path_len @ replace end rp_read
+        end
+    end
+end
+
+#lint [*, path | path_len] -> [*, out | out_len]
+# The compiler's findings in the program, a line of JSON each.
+word lint
     o_compiler @ o_compiler_len @ a-program -rot cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg "-W" cmd_arg "repeated" cmd_arg
-    "--diagnostics-format" cmd_arg "json" cmd_arg add-build cmd_capture
+    "--diagnostics-format" cmd_arg "json" cmd_arg add-build
+    "-I" cmd_arg g_path @ g_path_len @ path_dir cmd_arg cmd_capture
     let oa on ea en code in
         code 126 > code 0 < or if "cannot run " o_compiler @ o_compiler_len @ str_cat fail end
         ea en oa on str_cat
@@ -804,7 +853,7 @@ word findings
                 end
                 "the file does not compile" fail
             end
-            a n rp_read
+            a n
         end
     end
 end

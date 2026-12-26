@@ -10,6 +10,7 @@ l2c's said `(l2c)`).
 - `l2 extract --repeated FILE`: the code that is in a file several times, and number N of it made a word NAME: the diff, written with `--write`. The words it touches are compared with what they were: the same code with the new word inlined, else no difference found by `l2 fuzz --same`, else why it was not checked. `l2 extract FILE LINES NAME` does it for any code, `l2 extract --check OLD NEW` compares two texts of a file.
 - lev: `:repeated` lists that code, `gR` its places, `gX` makes it a word everywhere in the file, and the words are compared in the background (`:same` tells more, also after `:extract`).
 - `l2 lsp -W NAME` turns a lint on; a diagnostic's other places are its `relatedInformation`, and repeated code has a quick fix that makes it a word.
+- Fixed: a private `callback` (`callback void __on_exit(int sig)`) in a file whose name begins with a dot or a digit (an editor's or a tool's copy, `.part.sl`) was refused with "callback expects a C signature".
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.

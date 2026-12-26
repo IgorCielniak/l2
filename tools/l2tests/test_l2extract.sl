@@ -74,6 +74,9 @@ test "the findings, numbered, with their places"
     out "\n     p.sl:13:9\n     p.sl:24:9\n2. 18 tokens that are the body of 'limit': call it (17 tokens fewer)\n     p.sl:23:15" assert-contains
     "q.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
     "--repeated q.sl" extract ok out "nothing is repeated\n" assert-str=
+    # (a file of a stdlib too, of which the lint alone tells nothing)
+    "stdlib" mkdir-scratch 2drop "stdlib/own.sl" PRICES write-scratch 2drop
+    "--repeated stdlib/own.sl" extract ok out "\n     stdlib/own.sl:13:9\n" assert-contains
 end
 
 @timeout 300000

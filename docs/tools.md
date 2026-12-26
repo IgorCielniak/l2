@@ -129,8 +129,8 @@ is imported.
 
 The answers, for each word that changed:
 
-- **same code**: both texts were compiled with `-O3`, the new word inlined, and the word's
-  assembly is the same. So is what it does, for every input.
+- **same code**: both texts were compiled with `-O3` (then `-O1`), the new word inlined, and
+  the word's assembly is the same. So is what it does, for every input.
 - **no difference found**: the code is another, and [`l2 fuzz --same`](reference/fuzz.md)
   gave the word and its old text the same inputs for a few seconds (`--time S`, all words
   together).

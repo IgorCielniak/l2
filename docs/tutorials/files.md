@@ -253,6 +253,138 @@ Worth keeping: after `while reader br_line do ... end` two cells are left of the
 
 </details>
 
+## Files that are not text
+
+A picture, an archive or a saved game is bytes at fixed places. `format.sl` lets you write down
+what is where, like a struct. From that come the words that write it and read it:
+
+```l2
+import stdlib.sl
+import strbuf.sl
+import format.sl
+
+format Score big                    # its numbers begin with the highest byte
+    field magic bytes 4 = "SCOR"    # always these four
+    field level u8
+    field points u32
+    field name str8                 # a byte with the length, then the text
+end
+
+word main
+    64 strbuf_new let sb in
+        Score.new let s:Score in
+            3 s.level!  12500 s.points!  "Ada" s.name!
+            sb s Score.write 2drop
+            s Score.free
+        end
+        sb strbuf_str let data:str in       # (or what file_read gave)
+            data Score.parse let s:Score in
+                s.name@ write_buf " " write_buf s.points@ puti cr
+                s Score.free
+            end
+            data.ptr data.len 2 - Score.parse 0 == if format_error puts end
+        end
+        sb strbuf_free
+    end
+    0
+end
+```
+
+```output
+Ada 12500
+Score.name: needs 3 bytes at 10, 1 are left
+```
+
+`Score.parse` leaves 0 when the bytes are something else or not all there, and `format_error` says
+where. It never reads past the end, whatever a damaged file says about its lengths.
+[The reference](../reference/stdlib.md#binary-formats-formatsl) has the types: bits, arrays, check
+sums, parts that are there only sometimes.
+
+### Try it: how large is the picture
+
+<!-- exercise: box -->
+
+A `.box` file begins with the text `BOX1`. Then come the width and the height, 16 bits each, the
+highest byte first, and a title. `area` gets the bytes and shall leave width times height, or -1 when it is no
+such file.
+
+```l2 start
+import stdlib.sl
+import format.sl
+
+format Box big
+  field magic bytes 4 = "BOX1"
+  field title str8
+end
+
+#area [*, data:ptr | len:int] -> [* | n:int]
+word area
+  Box.parse let b:Box in
+    0
+    b Box.free
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+# (a blank is the byte 32, "!" is 33, "\n" is 10)
+test "32 times 33"
+  "BOX1\0 \0!\0" area 1056 assert=
+end
+
+test "more than a byte holds"
+  "BOX1\n\0\0a\0 and the picture" area 2560 97 * assert=
+end
+
+test "another file"
+  "PNG1\0 \0!\0" area -1 assert=
+end
+
+test "too short"
+  "BOX1\0 " area -1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Two more lines in the format, before the title: `field width u16`, and the same for the height.
+2. `b.width@ b.height@ *` is the area.
+3. `b` is 0 when it is no such file. Ask for that first: `b 0 == if -1 ret end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import format.sl
+
+format Box big
+  field magic bytes 4 = "BOX1"
+  field width u16
+  field height u16
+  field title str8
+end
+
+#area [*, data:ptr | len:int] -> [* | n:int]
+word area
+  Box.parse let b:Box in
+    b 0 == if -1 ret end
+    b.width@ b.height@ *
+    b Box.free
+  end
+end
+```
+
+Worth keeping: describe the bytes, and let the description do the checks. What `parse` left is 0
+or whole.
+
+</details>
+
 ## Paths
 
 These words work on the text of a path and do not touch the disk. `path_join` makes a new

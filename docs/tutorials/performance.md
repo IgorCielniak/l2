@@ -195,6 +195,49 @@ took some time
 `start elapsed_ns` is the number of nanoseconds since `start`. And `end timed`, with `modifiers.sl`,
 prints it for each call of a word: see [modifiers_and_plugins.md](modifiers_and_plugins.md).
 
+One number hides much. A word may be fast 98 times and slow twice, and the sum looks fine.
+`metrics.sl` counts how often each time came, and `chart.sl` draws it:
+
+```l2
+import stdlib.sl
+import chart.sl
+import metrics.sl
+
+global g_took
+
+#answer [* | n:int] -> [* | n:int]
+# Every 50th question takes much longer.
+word answer
+    dup 50 % 0 == if 20000 else 200 end 0 swap for i in i bxor end bxor
+end
+
+word main
+    "answer_seconds" "Time for an answer." METRIC_NS histogram_new g_took!
+    1000 for i in i g_took @ q( answer drop ) timed end
+    g_took @ histogram_count puti cr
+    g_took @ 99.0 histogram_percentile g_took @ 50.0 histogram_percentile 10 * > if "the slow ones are more than ten times as slow" puts end
+    chart_new q( metrics_report ) chart_print
+    metrics_free
+    0
+end
+```
+
+
+```text
+1000
+the slow ones are more than ten times as slow
+answer_seconds  Time for an answer.
+        count       50%       90%       99%      most
+         1000     94 ns     94 ns   6.53 us   6.53 us  #_____________
+```
+
+Half of the answers took 94 ns at most. But 1 % took 6.5 µs or more, and an average would not show
+you those. `timed` itself takes about 60 ns, so the metrics can stay in a program that serves
+others. Counters and gauges, and a page for Prometheus, are in
+[the reference](../reference/stdlib.md#metrics-metricssl). `chart.sl` also draws
+[bars, lines and histograms](../reference/stdlib.md#charts-in-the-terminal-chartsl) of your own
+numbers.
+
 ## The first step is free: -O3
 
 The compiler has a default and four levels. This is the first version at each of them:

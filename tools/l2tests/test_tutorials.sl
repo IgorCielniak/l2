@@ -259,8 +259,8 @@ word verify-page
 end
 
 test-each "projects"
-    ( "wordfreq" ) ( "mandelbrot" ) ( "game_of_life" ) ( "minigrep" ) ( "calc" ) ( "bf" ) ( "json_query" )
-    ( "snake" ) ( "kvstore" ) ( "primes" )
+    ( "wordfreq" ) ( "state_machine" ) ( "mandelbrot" ) ( "game_of_life" ) ( "minigrep" ) ( "calc" ) ( "bf" )
+    ( "json_query" ) ( "snake" ) ( "kvstore" ) ( "primes" )
     let name:str in
         name verify-page
         "../projects/" name str_cat ".md" str_cat run-transcripts

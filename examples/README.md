@@ -13,17 +13,17 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [wordfreq.sl](wordfreq.sl) | the most frequent words of a text: `intern.sl` word ids, counts in a `dyn_arr.sl` array, sorted with a comparison word of its own |
 | [json_query.sl](json_query.sl) | `json.sl`: pretty-prints a JSON document by walking its tree through a `bufio.sl` writer, then looks up paths such as `servers.1.host` |
 | [typed_config.sl](typed_config.sl) | `import_data.sl`: a JSON configuration file whose structs the compiler makes from a sample; a file that does not fit is refused with the field and the line, a changed one written back |
-| [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret |
+| [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret, numbers that are too large refused |
 | [grammars.sl](grammars.sl) | `peg.sl`: grammars in the source that become parsers: arithmetic with precedence, INI, a subset of JSON as a tree, errors with line and column |
-| [bf.sl](bf.sl) | a Brainfuck interpreter: the program compiled into folded operations with resolved jumps, then run |
+| [bf.sl](bf.sl) | a Brainfuck interpreter: the program compiled into folded operations with resolved jumps, then run by a jump table |
 | [mandelbrot.sl](mandelbrot.sl) | the Mandelbrot set in ASCII, with the double arithmetic of `float.sl` |
 | [minigrep.sl](minigrep.sl) | a grep (`-i -n -c -v -o`) with `regex.sl` and `argparse.sl`; without arguments it runs sample command lines |
 | [primes.sl](primes.sl) | concurrency: a pipeline of `gen.sl` generators (the concurrent prime sieve) and `threads.sl` workers with an atomic total |
 | [state_machine.sl](state_machine.sl) | compile-time metaprogramming: a `machine ... end` DSL whose transition tables are computed while compiling |
-| [kvstore.sl](kvstore.sl) | a key-value store with string keys in a sorted map, saved to and loaded from a file (`fs.sl`) |
+| [kvstore.sl](kvstore.sl) | a key-value store (`set`, `get`, `del`, `list`) kept in a file that is always whole, with a journal of the changes: a crash loses nothing |
 | [mapped_dict.sl](mapped_dict.sl) | a dictionary in a file that is mapped and searched without loading it: a tree with relative pointers (`relptr.sl`); with an argument it prints how long each step takes |
 | [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
-| [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit) |
+| [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit); the game is words that need no terminal |
 | [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |
 | [http_server.sl](http_server.sl) | an HTTP/1.1 server on raw syscalls, one connection at a time (127.0.0.1:8080, `/shutdown` stops it): the shortest server, to read first |
 | [http_server_async.sl](http_server_async.sl) | the same server with a task per connection (`async.sl`), all in one `task-group`, each with a time limit: what changes when many clients come at once; `serve/` is a whole server built this way |

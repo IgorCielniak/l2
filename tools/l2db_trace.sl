@@ -368,7 +368,7 @@ global g_tr_save                # its registers meanwhile
 word tr-goes
     begin
         PT_CONT g_tid @ 0 0 pt drop
-        g_tid @ WAIT_ALL waitpid nip
+        g_tid @ wait-for nip
         let s in
             s 255 band 127 != if 0 ret end
             s 0x57f == if 1 ret end
@@ -485,7 +485,7 @@ word tr-by-hand
     let id p:TrPoint in
         p.addr@ p.addr@ tr-byte-of tr-byte! drop
         PT_SINGLESTEP id 0 0 pt drop
-        id WAIT_ALL waitpid nip
+        id wait-for nip
         let s in
             p.addr@ 204 tr-byte! drop
             # (what else it says is for the loop)
@@ -1548,7 +1548,7 @@ word tr-leave
                         end
                     end
                     PT_SINGLESTEP h.tid@ 0 0 pt drop
-                    h.tid@ WAIT_ALL waitpid nip let s in
+                    h.tid@ wait-for nip let s in
                         s 0x57f != if s h.pend! break end
                     end
                     get-regs

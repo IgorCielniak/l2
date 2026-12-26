@@ -308,8 +308,8 @@ word main
     dup AREA 2 * + AREA munmap drop
     AREA + area!
     4321 seed!
-    "@AZ[`az{\\x00\\x7f\\x80\\xc1\\xe1 M" str_unescape 2drop LETTERS!
-    "a\"\\\\\n\\x01\\x1f\\x7f\\x80 b\t" str_unescape 2drop ESCAPED!
+    "@AZ[`az{\x00\x7f\x80\xc1\xe1 M" drop LETTERS!
+    "a\"\\\n\x01\x1f\x7f\x80 b\t" drop ESCAPED!
     100 upto let n in
         6 upto let m in 3 for n m searches end end end
         n 7 9 rnd + searches n 14 20 rnd + searches

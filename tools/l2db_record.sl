@@ -125,7 +125,8 @@ global g_rc_text                # the program's code (0: not read)
 global g_rc_exit                # rip after the last system call (0: it went on)
 global g_rc_here                # the program was held at this breakpoint for a signal (0: no)
 global g_rc_stepping            # 1: the program is made to do one instruction
-global g_rc_stale               # 1: a SIGSTOP is on its way to it that says nothing
+global g_rc_halt                # 1: rc-halt was called, and the SIGSTOP did not come yet
+global g_rc_stale               # 1: it is on its way, and says nothing any more
 global g_rc_at0                 # the breakpoint where recording starts: g_bps has it with number -1
 
 # Where the program is: the copy and the way from it (live: the program
@@ -242,20 +243,90 @@ word stop-of
     end
 end
 
+global g_rc_waits               # how often rc-raw waited
+global g_rc_req                 # how the process went on last (PT_SYSCALL, ...)
+
+#rc-resume [*, request | sig] -> [*]
+# The process goes on, given the signal (0: none).
+word rc-resume let r sig in r g_rc_req! r g_pid @ 0 sig pt drop end end
+
+#rc-heard [* | status] -> [* | status]
+# What waitpid said, for the recording: the stop that ctl-ask-stop asks for is
+# a SIGSTOP here.  One that nobody asked for (SIGCONT makes it, which
+# timeout sends too) says nothing: the process goes on as it did, -1.
+word rc-heard
+    let s in
+        s 0x137f == if 0 g_rc_halt! end
+        s 16 shr PT_EV_STOP != if s ret end
+        g_ctl_stop @ not if
+            # (a SIGCONT takes a SIGSTOP away that has not come yet)
+            g_rc_halt @ if g_pid @ SIGSTOP kill ignore end
+            g_rc_req @ 0 rc-resume -1 ret
+        end
+        g_rc_saved @ if 0 g_ctl_stop! end
+        0x137f
+    end
+end
+
+#rc-halt [*] -> [*]
+# The process is to stop where it is (PT_INTERRUPT would come before what an
+# instruction has to say, an int3).
+word rc-halt 1 g_rc_halt! g_pid @ SIGSTOP kill ignore end
+
+#rc-quick [*] -> [* | status]
+# What g_pid has to say, -1 for nothing yet.
+word rc-quick
+    g_pid @ WAIT_ALL WNOHANG bor waitpid
+    let p s in p 0 == if -1 elif p 0 < if 0 else s rc-heard end end
+end
+
 #rc-raw [*] -> [* | status]
 # waitpid for g_pid.
 word rc-raw
     g_pid @ not if 0 ret end
-    g_poll @ not if g_pid @ WAIT_ALL waitpid nip ret end
     # (a search makes many short runs: not looked at for commands)
-    g_rc_saved @ if 100 for g_pid @ WAIT_ALL WNOHANG bor waitpid let p s in p if s ret end end end end
+    g_rc_saved @ if 100 for rc-quick dup -1 != if ret end drop end end
     0 thr-at
     let t:Thr in
-        1 t.run! wait-polled nip 0 t.run!
-        # (what ctl-ask-stop does is a SIGSTOP here)
-        dup 16 shr PT_EV_STOP == if drop 0x137f g_rc_saved @ if 0 g_ctl_stop! end end
+        begin
+            1 t.run!
+            # (a program that always has something to say: the commands and Ctrl-C too)
+            1 g_rc_waits+! g_rc_waits @ 63 band 0 == if 0 wait-look end
+            wait-polled 0 t.run!
+            let p s in
+                p 0 < if 0 ret end
+                # (another one: a copy that something killed)
+                p g_pid @ == if s rc-heard dup -1 != if ret end drop end
+            end
+        again
     end
 end
+
+#rc-ask-again [*] -> [*]
+# The stop that was asked for came while the process was on its way elsewhere: it
+# comes again as soon as it goes on.
+word rc-ask-again g_ctl_stop @ if PT_INTERRUPT g_pid @ 0 0 pt drop end end
+
+#rc-hold [*] -> [*]
+# Signals wait, but for those an instruction makes, until rc-release: a program that
+# gets one every 100 microseconds gets nowhere when each stops it.
+word rc-hold
+    PT_GETSIGMASK g_pid @ 8 g_rc_buf @ 128 + pt drop
+    # (4, 5, 7, 8 and 11)
+    g_rc_buf @ 128 + @ 0x4d8 bnot bor g_rc_buf @ 136 + swap !
+    PT_SETSIGMASK g_pid @ 8 g_rc_buf @ 136 + pt drop
+end
+
+#rc-release [* | pid] -> [*]
+# The process has the signals it had before rc-hold waiting, and no others.
+word rc-release let p in PT_SETSIGMASK p 8 g_rc_buf @ 128 + pt drop end end
+
+#late-add [*, mask | sig] -> [* | mask]
+# Signals that came at a wrong time, a bit each.
+word late-add 1 swap 1 - shl bor end
+#late-send [* | mask] -> [*]
+# ... sent again.
+word late-send let m in m if 64 for i in m i shr 1 band if g_pid @ i 1 + kill ignore end end end end end
 
 #look-stopped? [*] -> [* | flag]
 # Ctrl-C or pause ends a search: the user is where they were.
@@ -487,16 +558,20 @@ word rc-call-run
     0
     let late in
         begin
-            PT_SINGLESTEP g_pid @ 0 0 pt drop
-            g_pid @ WAIT_ALL waitpid nip
-            let s in
-                s 255 band 127 == s 8 shr 255 band 5 != and if s 8 shr 255 band late!
+            PT_SINGLESTEP 0 rc-resume
+            g_pid @ wait-for
+            let p s in
+                p 0 < if 0 ret end
+                s 255 band 127 != if s ret end
+                # (nobody waits for a stop here: see rc-ask-again)
+                s 16 shr PT_EV_STOP == if
+                elif s 8 shr 255 band 5 != if late s 8 shr 255 band late-add late!
                 # (after a system call not done the first stop is still at its end)
                 # (a signal that comes while a copy is made: the kernel breaks off, and
                 # makes it again once the signal is taken)
                 elif s 0x57f == rip-peek g_rc_sys @ != and rax-peek dup -516 >= swap -512 <= and and if
                 elif s 0x57f != rip-peek g_rc_sys @ != or if
-                    late if g_pid @ late kill ignore end
+                    late late-send rc-ask-again
                     s ret
                 end
             end
@@ -516,25 +591,28 @@ word rc-call rc-call-start rc-call-run drop rc-call-end end
 word rc-fork
     g_pid @
     let p in
+        # (the copy has the mask too, until both are given the program's again)
+        rc-hold
         PT_O_CLONE rc-options
         56 0x8000 0 0 rc-call-start
         rc-call-run
         let s in
             0
             let kid in
-                s 16 shr if
+                s 16 shr PT_EV_CLONE == if
                     PT_GETEVENTMSG p 0 g_rc_buf @ pt drop g_rc_buf @ @ kid!
-                    kid WAIT_ALL waitpid ignore drop
+                    kid wait-for 2drop
                     rc-call-run drop
                 end
                 rc-call-end drop
                 0 rc-options
-                kid 0 == if 0 ret end
+                kid 0 == if p rc-release 0 ret end
                 kid rc-pid!
                 rc-regs!
                 0 rc-options
                 436 0 0xffffffff 0 rc-call drop
                 109 0 0 0 rc-call drop
+                kid rc-release p rc-release
                 p rc-pid!
                 kid
             end
@@ -543,7 +621,7 @@ word rc-fork
 end
 
 #rc-kill [* | pid] -> [*]
-word rc-kill let p in p if p 9 kill ignore p WAIT_ALL waitpid ignore drop end end end
+word rc-kill let p in p if p 9 kill ignore p wait-for 2drop end end end
 
 #ck-new [* | pid] -> [* | ck]
 # A copy's record, for the place the process is at: its numbers are to be set.
@@ -944,7 +1022,7 @@ word rc-cancel
     R_ORIG reg
     let nr in
         R_ORIG -1 rc-reg! rc-regs!
-        PT_SYSCALL g_pid @ 0 0 pt drop rc-raw drop get-regs
+        PT_SYSCALL 0 rc-resume rc-raw drop get-regs
         R_ORIG nr rc-reg! rc-rewind
     end
 end
@@ -999,14 +1077,14 @@ word rc-may-tsc
     0
     let late in
         begin
-            PT_SYSCALL g_pid @ 0 0 pt drop
+            PT_SYSCALL 0 rc-resume
             rc-raw 8 shr 255 band
             let sig in
                 sig 0x85 == sig 0 == or if break end
-                sig late!
+                late sig late-add late!
             end
         again
-        late if g_pid @ late kill ignore end
+        late late-send
     end
     get-regs
 end
@@ -1035,7 +1113,7 @@ word rc-syscall
         nr 56 == nr 57 == nr 58 == nr 435 == or or or
         let forks in
             forks if rc-may-tsc end
-            PT_SYSCALL g_pid @ 0 0 pt drop
+            PT_SYSCALL 0 rc-resume
             rc-raw
             let s in
                 s 255 band 127 != if s stop-of ret end
@@ -1048,7 +1126,7 @@ word rc-syscall
             # (a signal came: it is as if the call was not made yet; rc-signal goes on)
             r -512 <= r -516 >= and if class C_CUT == if rec-ways @ da_len 3 - rec-cut end -1 ret end
             nr 15 != if rc-clean-flags end
-            rip g_rc_exit!
+            rip g_rc_exit! nr g_rc_exitnr!
             class C_CUT == if 1 rc-copy -1 ret end
             nr r sum class C_KEEP == if nr r sys-outs else 0 end ev-keep
             rc-copy-now? if 0 rc-copy end
@@ -1077,11 +1155,15 @@ word sync-signal? let s in s 4 == s 5 == or s 7 == or s 8 == or s 11 == or end e
 
 #sig-caught? [* | sig] -> [* | flag]
 # The program has a handler for it.
-word sig-caught?
-    let sig in
+word sig-caught? "SigCgt:" rot sig-in? end
+
+#sig-in? [*, set, set_len | sig] -> [* | flag]
+# The signal is in the set of that name in /proc/PID/status.
+word sig-in?
+    let na nn sig in
         g_pid @ "status" proc-file not if 2drop 0 ret end
         let a n in
-            a n "SigCgt:" index_of
+            a n na nn index_of
             let k in
                 0 k 8 + k!
                 while a k + c@ 32 > do
@@ -1098,49 +1180,86 @@ wrapping
 #rc-place-known [*] -> [* | ok]
 # The program, stopped by a signal that came from outside, on to where the
 # recording can find it again: the next system call.
+# Signals that come meanwhile are sent again there.
 word rc-place-known
+    0 g_rc_late! 0 g_rc_held!
+    rc-place-find
+    g_pid @ if
+        g_rc_held @ if g_pid @ rc-release end
+        g_rc_late @ late-send rc-ask-again
+    end
+end
+
+global g_rc_late                # those (late-add)
+global g_rc_exitnr              # the system call g_rc_exit is the end of
+global g_rc_crowd               # signals one after the other, nothing of the program between them
+global g_rc_entered             # the program is where it enters a system call, for rc-signal to go on with
+global g_rc_held                # rc-hold was called for it
+
+#rc-place-find [*] -> [* | ok]
+word rc-place-find
     R_RAX reg
     let r in
         r -512 <= r -516 >= and R_ORIG reg 0 >= and if rc-rewind W_ENTER 0 rec-way 1 ret end
     end
     g_rc_stepping @ if 1 ret end
-    rip g_rc_exit @ == rec-ways @ da_len 3 <= and if 1 ret end
+    rip g_rc_exit @ == rec-ways @ da_len 3 <= and if
+        # (back from a handler, and the next signal is there: the program would get nowhere when that
+        # goes on)
+        g_rc_exitnr @ 15 == if 1 g_rc_crowd+! else 0 g_rc_crowd! end
+        g_rc_crowd @ 8 < if 1 ret end
+    end
+    g_rc_crowd @ 0 g_rc_crowd!
+    let crowd in
     # (a program with a timer that calculates only is not to wait each time)
     monotonic_ns g_rc_gapped @ 10 < if 100000000 else 10000000 end +
     let until in
-        PT_SYSCALL g_pid @ 0 0 pt drop
+        1 g_rc_held! rc-hold
+        PT_SYSCALL 0 rc-resume
         begin
-            g_pid @ WNOHANG WAIT_ALL bor waitpid
-            let p s in
-                p g_pid @ == if
+            rc-quick
+            let s in
+                s -1 != if
                     s 255 band 127 != if s stop-of drop 0 ret end
                     get-regs
                     s 8 shr 255 band
                     let sig in
-                        sig 0x85 == if rc-cancel W_ENTER 0 rec-way 1 ret end
+                        sig 0x85 == if
+                            # (the call is made first, or it never is)
+                            crowd 8 >= if 1 g_rc_entered! 1 ret end
+                            rc-cancel W_ENTER 0 rec-way 1 ret
+                        end
                         # (a breakpoint: before it)
                         sig 5 == if R_RIP rip 1 - rc-reg! rc-regs! rip rec-at rip g_rc_here! 1 ret end
                         sig sync-signal? if W_FAULT 0 rec-way 1 ret end
-                        PT_SYSCALL g_pid @ 0 0 pt drop
+                        sig SIGSTOP != if g_rc_late @ sig late-add g_rc_late! end
+                        PT_SYSCALL 0 rc-resume
                     end
                 end
             end
             monotonic_ns until > if
-                g_pid @ SIGSTOP kill ignore
+                rc-halt
                 begin
                     rc-raw
                     let s in
                         s 255 band 127 != if s stop-of drop 0 ret end
                         s 8 shr 255 band SIGSTOP == if get-regs break end
                         get-regs
-                        s 8 shr 255 band 0x85 == if rc-cancel W_ENTER 0 rec-way g_rc_stale 1 ! 1 ret end
-                        PT_SYSCALL g_pid @ 0 0 pt drop
+                        s 8 shr 255 band let sig in
+                            sig 0x85 == if rc-cancel W_ENTER 0 rec-way g_rc_stale 1 ! 1 ret end
+                            # (an int3: before it)
+                            sig 5 == if R_RIP rip 1 - rc-reg! rc-regs! rip rec-at rip g_rc_here! g_rc_stale 1 ! 1 ret end
+                            sig sync-signal? if W_FAULT 0 rec-way g_rc_stale 1 ! 1 ret end
+                            g_rc_late @ sig late-add g_rc_late!
+                        end
+                        PT_SYSCALL 0 rc-resume
                     end
                 again
                 0 ret
             end
             20000 sleep_ns
         again
+    end
     end
 end
 
@@ -1163,15 +1282,16 @@ word rc-deliver
     let sig in
         0 g_sig!
         sig sig-caught? not if
+            "SigIgn:" sig sig-in? if -1 ret end
             sig quiet-signal? sig 18 == or sig 19 >= sig 22 <= and or if -1 ret end
             begin
-                PT_CONT g_pid @ 0 sig pt drop
+                PT_CONT sig rc-resume
                 rc-raw dup 255 band 127 != if stop-of ret end drop
             again
         end
         begin
             PT_SETSIGINFO g_pid @ 0 g_rc_info @ pt drop
-            PT_SINGLESTEP g_pid @ 0 sig pt drop
+            PT_SINGLESTEP sig rc-resume
             rc-raw
             let s in
                 s 255 band 127 != if s stop-of ret end
@@ -1194,6 +1314,7 @@ word rc-signal
             sig 11 == if at-tsc? dup if rc-tsc-live -1 ret end drop end
             sig SIGSTOP == if
                 g_rc_stale @ g_ctl_stop @ not and if 0 g_rc_stale! -1 ret end
+                0 g_rc_crowd!
                 rc-place-known not if g_pid @ if rc-anew else Stop.ended ret end end
                 s stop-of ret
             end
@@ -1204,6 +1325,7 @@ word rc-signal
                 dup Stop.quiet == if drop sig g_sig! -1 end ret
             end
             rc-place-known not if g_pid @ if rc-anew else Stop.ended ret end end
+            g_rc_entered @ if 0 g_rc_entered! g_pid @ sig kill ignore rc-syscall ret end
             sig g_sig!
             sig quiet-signal? if rc-deliver ret end
             s stop-of dup Stop.quiet == if drop -1 end
@@ -1222,7 +1344,7 @@ word rc-live-run
         end
         0 g_rc_here!
         PT_CONT g_resumed!
-        PT_SYSCALL g_pid @ 0 0 pt drop
+        PT_SYSCALL 0 rc-resume
         rc-raw
         let s in
             s 255 band 127 != if s stop-of ret end
@@ -1250,7 +1372,7 @@ word rc-live-step
         at-syscall?
         let sys in
             0 g_rc_exit!
-            sys if PT_SYSCALL else PT_SINGLESTEP end g_pid @ 0 0 pt drop
+            sys if PT_SYSCALL else PT_SINGLESTEP end 0 rc-resume
             rc-raw
             let s in
                 s 255 band 127 != if s stop-of ret end
@@ -1394,12 +1516,11 @@ word rp-wait
     let time in
         time 0 == if rc-raw ret end
         begin
-            g_pid @ WNOHANG WAIT_ALL bor waitpid
-            let p s in p g_pid @ == if s ret end end
+            rc-quick let s in s -1 != if s ret end end
             time rp-cpu g_rp_cpu0 @ - -
             let left in
                 left 0 <= if
-                    g_rp_stop @ not if 1 g_rp_stop! g_pid @ SIGSTOP kill ignore end
+                    g_rp_stop @ not if 1 g_rp_stop! rc-halt end
                     rc-raw ret
                 end
                 left 200 max 300000 min sleep_ns
@@ -1497,11 +1618,12 @@ word rp-again
         rip
         let from in
             begin
-                PT_SYSCALL g_pid @ 0 0 pt drop rc-raw drop get-regs
+                PT_SYSCALL 0 rc-resume rc-raw 255 band 127 != if ret end
+                get-regs
                 rip from 2 + == if break end
             again
         end
-        PT_SYSCALL g_pid @ 0 0 pt drop rc-raw drop
+        PT_SYSCALL 0 rc-resume rc-raw drop
         get-regs
         nr 15 == if R_ORIG -1 rc-reg! rc-regs! ret end
         nr 9 == nr 25 == or if R_RDI a rc-reg! R_R10 d rc-reg! nr 25 == if R_R8 g_rc_r8 @ rc-reg! end end
@@ -1550,7 +1672,7 @@ end
 # marks of it in rcx and r11.
 word rp-enter
     begin
-        PT_SYSEMU g_pid @ 0 0 pt drop
+        PT_SYSEMU 0 rc-resume
         rc-raw
         let s in
             s 255 band 127 != if "it ended" rp-off-way ret end
@@ -1575,7 +1697,7 @@ word rp-step
         at-syscall? if
             g_rp_l @ cur-kind W_ENTER == g_rp_w @ cur-kind W_ENTER == or if rp-enter ret end
             R_R8 reg g_rc_r8!
-            PT_SYSEMU g_pid @ 0 0 pt drop
+            PT_SYSEMU 0 rc-resume
             rc-raw
             let s in
                 s 255 band 127 != if "it ended" rp-off-way ret end
@@ -1591,7 +1713,7 @@ word rp-step
         let rep code known in
             rp-dr7
             begin
-                PT_SINGLESTEP g_pid @ 0 0 pt drop
+                PT_SINGLESTEP 0 rc-resume
                 rc-raw
                 let s in
                     s 255 band 127 != if "it ended" rp-off-way ret end
@@ -1687,7 +1809,7 @@ word rp-block
         0 g_rp_wrote! 0 g_rp_hits!
         rip
         let from in begin
-            PT_SINGLEBLOCK g_pid @ 0 0 pt drop
+            PT_SINGLEBLOCK 0 rc-resume
             rc-raw
             let s in
                 s 255 band 127 != if "it ended" rp-off-way ret end
@@ -1724,7 +1846,7 @@ word rp-rep-end
         7 64 g_rp_watchn @ if 1 g_rp_watchn @ watch-bits + + end way-writes? let m in m if 16 + m watch-bits 8 shl + end end rc-dr
         -1 g_rp_dr7! 0 g_rp_dr3!
         begin
-            PT_SYSEMU g_pid @ 0 0 pt drop rc-raw
+            PT_SYSEMU 0 rc-resume rc-raw
             let s in
                 get-regs
                 s 255 band 127 != if break end
@@ -1756,7 +1878,7 @@ word rp-run
         rip
         let from in
             begin
-                PT_SYSEMU g_pid @ 0 0 pt drop
+                PT_SYSEMU 0 rc-resume
                 time rp-wait
                 let s in
                     s 255 band 127 != if "it ended" rp-off-way ret end
@@ -1807,7 +1929,7 @@ word rp-from
         c.pid@ rc-pid! get-regs
         rc-fork rc-pid!
         g_cpu_was @ if g_pid @ 128 g_cpu_one @ syscall.sched_setaffinity drop end
-        c.ev@ g_rp_ev! 0 g_rp_watchn! 0 g_rp_watchx! 0 g_rp_stop! 0 g_rp_emu! 0 g_rp_rep! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_sig!
+        c.ev@ g_rp_ev! 0 g_rp_watchn! 0 g_rp_watchx! 0 g_rp_stop! 0 g_rc_halt! 0 g_rp_emu! 0 g_rp_rep! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_sig!
         c.link@ g_rp_link!
         g_rp_w @ let w:Cursor in 0 w.ways! end
         c.link@ ck-after

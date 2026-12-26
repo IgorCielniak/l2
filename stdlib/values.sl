@@ -1025,45 +1025,29 @@ end
 #  Values as text
 # ---------------------------------------------------------------------------
 
-#__vl_plain? [*, addr:ptr | len:int] -> [* | flag:flag]
-# Whether a string literal can hold the bytes: UTF-8 without control bytes
-# other than \n \t \r \0 \e.
-word __vl_plain?
-    let a n in
-        a n utf8_valid? not if 0 ret end
-        n for i in
-            a i + c@ let b in
-                b 32 < b 127 == or if b 10 == b 9 == or b 13 == or b 0 == or b 27 == or not if 0 ret end end
-            end
-        end
-        1
-    end
-end
-
 #vals_quote [*, sb:ptr | s:str] -> [* | sb:ptr]
-# The text as L2 source: a string literal, or one for str_unescape when it
-# has bytes a literal cannot hold.
+# The text as L2 source: a string literal.  Control bytes are escapes, and so
+# are the bytes above 127 of a text that is no UTF-8.
 word vals_quote
     let sb a n in
-        a n __vl_plain? let plain in
+        a n utf8_valid? let text in
             sb '"' strbuf_append_char drop
             n for i in
                 a i + c@ let b in
-                    plain b 32 < b 127 >= or not or if
-                        b match
-                            [10] => "\\n" [9] => "\\t" [13] => "\\r" [0] => "\\0" [27] => "\\e"
-                            ['"'] => plain if "\\\"" else "\\\\x22" end
-                            ['\\'] => plain if "\\\\" else "\\\\\\\\" end
-                            [_] => sb b strbuf_append_char drop "" end
-                        # (\n and the like need no second backslash: the literal's own)
-                        let e en in sb e en strbuf_append drop end
-                    else
-                        sb "\\\\x" strbuf_append b 4 shr hex_char strbuf_append_char b 15 band hex_char strbuf_append_char drop
+                    b match
+                        [10] => "\\n" [9] => "\\t" [13] => "\\r" [0] => "\\0" [27] => "\\e"
+                        ['"'] => "\\\""
+                        ['\\'] => "\\\\"
+                        [_] =>
+                            b 32 < b 127 == or b 127 > text not and or if
+                                sb "\\x" strbuf_append b 4 shr hex_char strbuf_append_char b 15 band hex_char strbuf_append_char
+                            else sb b strbuf_append_char end
+                            drop ""
                     end
+                    let e en in sb e en strbuf_append drop end
                 end
             end
             sb '"' strbuf_append_char
-            plain not if " str_unescape drop" strbuf_append end
         end
     end
 end

@@ -51,7 +51,8 @@ You need Linux on x86-64, and nothing else:
 
 `l2 upgrade` later installs the newest version from the repository the checkout was cloned from,
 and `l2 upgrade --rollback` goes back. `./build.sh deb` and `./build.sh arch` make a package for
-Debian and Arch instead ([docs/tools.md](docs/tools.md#installing-and-upgrading)).
+Debian and Arch instead ([docs/tools.md](docs/tools.md#installing-and-upgrading)). When something
+does not work, [`l2 doctor`](docs/tools.md#when-something-does-not-work-l2-doctor) says what is wrong.
 
 The first build takes a few minutes. The programs are `l2s`, the compiler, and `l2`, one
 command for all the tools. Without the install they are `selfhost/l2s` and `./l2` in the

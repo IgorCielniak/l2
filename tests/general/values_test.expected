@@ -13,4 +13,4 @@ abc
 0
 0
 "a \"q\" \\ \n"
-"\\xff\\x00z" str_unescape drop
+"\xff\0z"

@@ -110,6 +110,8 @@ word usage
     l2 version                         print the version
     l2 upgrade [--check] [--rollback]  a newer version from the git repository this installation
                                        came from, the one before kept (--help)
+    l2 doctor [--json]                 checks this installation, the environment, the caches and
+                                       what the tools left behind: what is wrong, how to mend it
     l2 help COMMAND                    more about a command (as l2 COMMAND --help)
     l2 help options [OPTION]           the compiler's options: those of build, run, check, db ...
 
@@ -1966,6 +1968,7 @@ word cmd-docs
 end command "docs"
 
 word cmd-top "l2top" cmd-tool end command "top"
+word cmd-doctor "l2doctor" cmd-tool end command "doctor"
 word cmd-dbview "l2dbview" cmd-tool end command "dbview"
 word cmd-mux "l2mux" cmd-tool end command "mux"
 word cmd-merge "l2merge" cmd-tool end command "merge"
@@ -2155,7 +2158,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux" ca cn one-of? if
+            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

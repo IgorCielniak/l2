@@ -152,11 +152,19 @@ word __lf_text
 end
 
 #__lf_char_len [*, addr, len | i] -> [* | n]
-# The length of the character literal at i ('x' 3, '\x' 4), or 0.
+# The length of the character literal at i ('x' 3, '\n' 4, '\x1b' 6, '\u{41}'),
+# or 0.
 word __lf_char_len
     let a n i in
         i 2 + n < if a i + 2 + c@ 39 == if 3 ret end end
         i 3 + n < if a i + 1 + c@ 92 == a i + 3 + c@ 39 == and if 4 ret end end
+        i 5 + n < if a i + 1 + c@ 92 == a i + 2 + c@ dup 'x' == swap 'u' == or and else 0 end if
+            i 5 +
+            let j in
+                while j n < if a j + c@ 39 != j i - 12 < and else 0 end do j 1 + j! end
+                j n < if a j + c@ 39 == if j 1 + i - ret end end
+            end
+        end
         0
     end
 end

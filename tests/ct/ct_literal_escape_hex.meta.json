@@ -1,0 +1,4 @@
+{
+  "description": "\\x takes two hexadecimal digits",
+  "expect_compile_error": true
+}

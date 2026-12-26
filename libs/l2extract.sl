@@ -2,7 +2,8 @@
 # libs/l2lsp.sl, which imports it: it stands on that file's analysis)
 #
 #   from to "name" lx_plan          # -> plan: what to change in the document
-#   plan lx_repeats                 # finds the other places with the same tokens
+#   plan lx_repeats                 # -> n: the other places with the same tokens
+#   plan 1 lx_edits                 # -> the changes, in them too (0: here only)
 #   plan lx_free
 #
 # The document is file 0 of the analysis (ll_analyse, ll_reanalyse), FROM and
@@ -21,7 +22,8 @@
 #
 #   - those the selection starts with, each read once and no others used, are
 #     left in front of the call and taken from the stack;
-#   - else they are bound again, under their names, by a `let`;
+#   - else they are bound again, under their names, by a `let` (by a `with`
+#     when a let's `c!` would hide the word c!);
 #   - a `with` local that is only read (`x @`) goes in by its value and is `x`
 #     in the new word; one that is set, or whose address goes elsewhere, by its
 #     address;

@@ -253,6 +253,51 @@ word __q-known
 end
 compile-only
 
+ifdef L2_QUOT_LET
+#__q-rebinds? [*, body | name:str] -> [* | flag:flag]
+# Compile time: a let or a for in the body gives the name anew.
+word __q-rebinds?
+    let body name in
+        0 body list-length for i in
+            body i list-get token-lexeme
+            let t in
+                t "let" string-equal? t "for" string-equal? or if drop 1
+                elif t "in" string-equal? if drop 0
+                elif dup t name string-equal? and if drop 1 ret end
+            end
+        end
+        drop 0
+    end
+end
+compile-only
+
+#__q-as-cell [*, body | names] -> [*]
+# Compile time: an error at `NAME @` of a captured name: the copy was a
+# with local once, whose name pushed its address.
+word __q-as-cell
+    let body names in
+        body list-length 1 - 0 max for i in
+            body i list-get let tok in
+                body i 1 + list-get token-lexeme "@" string-equal? if
+                    names list-length for k in
+                        names k list-get token-lexeme let name in
+                            tok token-lexeme name string-equal? if body name __q-rebinds? not else 0 end if
+                                "error" "quotation-capture-cell" "ct_diagnostic" nil
+                                "captures are let locals now: write '" name string-append "' for its value, '" string-append
+                                name string-append "!' to set it (to read what a pointer in it points to: '&" string-append
+                                name string-append " @ @')" string-append
+                                tok token-origin list-new diagnostic-new ct-diagnostic-raise
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+endif
+
 #__q-read [*] -> [*]
 # Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
 # after its q.
@@ -293,7 +338,12 @@ word __q-read
             end
             1 +
         again
+        ifdef L2_QUOT_LET
+        body cells __q-as-cell
+        out tmpl "_q-open" __q-tok tmpl "(" __q-tok tmpl "let" __q-tok
+        elsedef
         out tmpl "_q-open" __q-tok tmpl "(" __q-tok tmpl "with" __q-tok
+        endif
         cells list-extend
         tmpl "in" __q-tok
         strs list-length 0 begin
@@ -301,8 +351,13 @@ word __q-read
             strs over list-get
             let str in
                 rot
+                ifdef L2_QUOT_LET
+                str 0 list-get list-append
+                str 1 list-get list-append
+                elsedef
                 str 0 list-get list-append tmpl "@" __q-tok
                 str 1 list-get list-append tmpl "@" __q-tok
+                endif
                 tmpl "let" __q-tok
                 tmpl str 2 list-get token-lexeme ":str" string-append __q-tok
                 tmpl "in" __q-tok

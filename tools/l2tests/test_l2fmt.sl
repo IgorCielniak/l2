@@ -119,6 +119,12 @@ end
 
 # (enum.sl's forms at the top level: what they list opens nothing, a word
 # of their name neither)
+test "tokens end where the compiler ends them"
+    # (a vertical tab and a form feed are whitespace, \x1c is not)
+    "word main\n5 upto\\x0b\nputi\nend\\x0c\n0 a\\x1c\nend\n" str_unescape drop format
+    "word main\n    5 upto\n        puti\n    end\n    0 a\\x1c\nend\n" str_unescape drop assert-str=
+end
+
 test "enum, bits and variant blocks"
     "enum Kw\nword 3\n  if   for end\nbits P a b end\nvariant S\n  case c r:int\ncase d\nend\nword f\nbits x\n0\nend\n" format
     "enum Kw\n    word 3\n    if for end\nbits P a b end\nvariant S\n    case c r:int\n    case d\nend\nword f\n    bits x\n    0\nend\n" assert-str=

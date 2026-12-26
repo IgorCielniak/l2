@@ -54,13 +54,8 @@ global __lf_elif        # the depths at which an elif waits for the if continuin
 # ---------------------------------------------------------------------------
 
 #__lf_ws? [* | byte] -> [* | flag]
-# Whitespace as Python's str.isspace() has it for ASCII: space, \t, \n,
-# \v, \f, \r and \x1c-\x1f.
-word __lf_ws?
-    dup 32 == if drop 1 ret end
-    dup 9 >= over 13 <= and if drop 1 ret end
-    dup 28 >= swap 31 <= and
-end
+# Whitespace as the compiler has it: space, \t, \n, \v, \f and \r.
+word __lf_ws? dup 32 == over 9 >= rot 13 <= and or end
 
 #__lf_blank? [* | byte] -> [* | flag]
 # A space or a tab.
@@ -187,7 +182,7 @@ word __lf_split
                 end
                 continue
             end
-            a @ i @ + c@ __lf_blank? if
+            a @ i @ + c@ __lf_ws? if
                 i i @ 1 + ! continue
             end
             a @ i @ + c@ '#' == if i @ ret end
@@ -197,7 +192,7 @@ word __lf_split
             let start in
                 # (a character literal: '"' and '`' start no string)
                 a @ i @ + c@ 39 == if a @ n @ i @ __lf_char_len i swap i @ + ! end
-                while i @ n @ < if a @ i @ + c@ __lf_blank? not else 0 end do
+                while i @ n @ < if a @ i @ + c@ __lf_ws? not else 0 end do
                     # (a double quote, 34, or a backtick, 96)
                     a @ i @ + c@ dup 34 == swap 96 == or if
                         a @ n @ i @ 1 + a @ i @ + c@ __lf_closing

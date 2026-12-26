@@ -30,6 +30,7 @@ effect comment.
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `async_uring.sl`, `uring.sl` | the tasks of `async.sl` on the kernel's io_uring, by one `import`, and files that do not hold the other tasks up: `async_file_read`, `async_open`, `async_read_at`, `async_fsync`, `async_stat` (see [Tasks on io_uring](#tasks-on-io_uring-async_uringsl)); io_uring's two queues themselves |
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `regex_words.sl` | `regex Date "(?P<year>\\d{4})-..."`: a pattern known when the program is compiled becomes words with code of its own, its groups the fields of a struct (see [Patterns as words](#patterns-as-words-regex_wordssl)) |
@@ -167,6 +168,91 @@ the outer one goes on. A group is not for compile-time code.
 
 `task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
 between tasks can be made of them. Test the condition in a loop around `task_park`.
+
+## Tasks on io_uring: `async_uring.sl`
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+import str.sl
+import fs.sl
+import async_uring.sl
+
+word main
+    "/tmp/l2-notes.txt" "three words here" file_write drop
+    task-group
+        q( "/tmp/l2-notes.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
+        q( "the other task runs" puts ) task_start
+    end
+    "/tmp/l2-notes.txt" unlink drop
+    0
+end
+```
+
+```output
+the other task runs
+three words here
+```
+
+`import async_uring.sl` is all that a program with tasks needs. Its tasks then hand their reads,
+writes and waits to the kernel, which does them while other tasks run, and one system call
+serves all tasks of a round. The words stay the same and do the same: `async_read`,
+`async_write_all`, `async_accept`, `async_connect`, `await_fd`, `async_sleep_ms`, `task-group`, and
+`ev_sched_run` of `evloop.sl`.
+
+The program asks for it, for two reasons. One that does not has none of its code. And a task then
+waits inside an operation the kernel holds, which a program should choose (see below).
+
+**Where the kernel refuses,** the same words work as they do without it, and nothing is printed.
+That is so before Linux 5.11, in many containers, and where
+`/proc/sys/kernel/io_uring_disabled` says so. In a task, `async_uring?` tells whether there is a ring.
+`async_uring_error` gives the errno of the refusal. `async_uring_off` does without for the
+schedulers that start later.
+
+**Files.** To `poll` and `epoll` a file is always ready, so its read holds up every task until the
+disk has answered. These words let only the task wait that calls them:
+
+| Word | Effect | What it does |
+|---|---|---|
+| `async_file_read` | `[*, path \| len] -> [*, addr, len \| ok]` | `file_read` |
+| `async_file_write` | `[*, path, len, data \| data_len] -> [* \| res]` | `file_write` |
+| `async_open` | `[*, path, len, flags \| mode] -> [* \| fd]` | `open_file` |
+| `async_read_at`, `async_write_at` | `[*, fd, buf, len \| offset] -> [* \| n]` | all of `len`, from that place in the file |
+| `async_fsync` | `[* \| fd] -> [* \| res]` | waits until the file is on the disk |
+| `async_stat` | `[*, path, len \| st] -> [* \| res]` | fills a `struct stat`, 144 bytes |
+
+Without a ring they are ordinary calls, which hold up all tasks.
+
+**What it saves.** Measured with an echo server at `-O3` on Linux 7.0, 64 bytes a message: the
+server's processor time for each, in microseconds.
+
+| Connections | `sched_run` | with a ring | `ev_sched_run` | with a ring | `epoll` by hand |
+|---|---|---|---|---|---|
+| 1 | 17.3 | 15.0 | 42.1 | 15.7 | 15.0 |
+| 100 | 10.8 | 6.9 | 28.6 | 7.0 | 9.2 |
+| 5000 | 12.3 | 9.6 | | 9.7 | 11.6 |
+| 5000, 50 of them busy | 49.3 | 6.2 | 34.5 | 6.1 | 8.9 |
+
+Files gain only where they come from a disk: 32 tasks read 2000 small files that were not in memory
+in about half the time of one `file_read` after the other. A small file that is in memory takes about a
+quarter more processor time than with `file_read`, so read those with `file_read`.
+
+**What to know**
+
+- A cancelled task's operation is taken back from the kernel, and the task ends when that is
+  certain. So its `defer` may free the buffer. When the operation was done already, the task goes on
+  with the result and ends at its next wait: nothing that was read is lost.
+- A read of a disk cannot be broken off. Cancelling its task waits for it, and the others wait too.
+- `close` ends the operations that tasks of this scheduler have on the descriptor. They give `-EBADF`.
+  Do not close with `syscall.close`: the kernel would keep the connection open for them.
+- A child of `fork` has no ring. Its tasks go on as they do without one.
+- Each scheduler has its own ring, so threads need nothing special.
+- In a `test-async` the tasks run on that test's clock, without a ring.
+
+`uring.sl` is the layer below, for programs that want other operations: `uring_new`, `uring_sqe`,
+`uring_op!`, `uring_wait`, `uring_cqe`, `uring_seen`. Its header shows a read from start to end. Do not wait for a
+ring's descriptor with `epoll`: it is told some milliseconds late. Let the ring poll the `epoll`
+descriptor.
 
 ## Tests of tasks: `async_test.sl`
 
@@ -911,8 +997,10 @@ Before the first table `512 db.page_size!` sets the size of the pages (4096), an
 `2 db.encoding!` UTF-16 (3: big-endian).
 
 100,000 rows in one transaction take about as long as with SQLite, also with an index on the
-table. Slower than SQLite: updates of 100,000 rows, up to 1.5 times as long, and above all an index
-made for rows that are there already, 3 to 4 times (SQLite sorts them first). A row in a transaction
+table. Slower than SQLite: updates of 100,000 rows, up to 1.5 times as long, and an index made for
+rows that are there already, 1.3 to 2 times. Such an index is sorted first, in parts of
+`db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name
+beside the database. The index itself is in memory until the commit. A row in a transaction
 of its own waits for the disk several times (7 ms where this was measured).
 
 ## Patterns as words (`regex_words.sl`)

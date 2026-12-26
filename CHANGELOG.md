@@ -24,7 +24,7 @@ l2c's said `(l2c)`).
 - Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
 - Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
 - `ct-lang-set-token-hook-words`: a language pack's token hook can name the tokens it waits for, and is not run for the others. `enum.sl` does: every program with an enum, a variant or a library that has one compiles faster, `l2db` by 13 %, an import of `sqlite.sl` by 12 %.
-- `sqlite_write.sl`: writes SQLite database files without SQLite: `sq_create`, `sq_define` (`CREATE TABLE`, `CREATE INDEX`), `db "users" sq-insert name:str age:int in "Ann" 30 end`, `sq-update`, `sq_delete`, and `db sq-transaction ... end`, whose changes are in the file together or not at all, also after a crash. sqlite3 can use the file at the same time. Tables with triggers, `CHECK` or `REFERENCES` are refused, not written wrongly. See [Writing](docs/reference/stdlib.md#writing-sqlite_writesl) and the new tutorial [A database file](docs/tutorials/database.md).
+- `sqlite_write.sl`: writes SQLite database files without SQLite: `sq_create`, `sq_define` (`CREATE TABLE`, `CREATE INDEX`), `db "users" sq-insert name:str age:int in "Ann" 30 end`, `sq-update`, `sq_delete`, and `db sq-transaction ... end`, whose changes are in the file together or not at all, also after a crash. sqlite3 can use the file at the same time. Tables with triggers, `CHECK` or `REFERENCES` are refused, not written wrongly. An index for rows that are there is sorted before it is written. See [Writing](docs/reference/stdlib.md#writing-sqlite_writesl) and the new tutorial [A database file](docs/tutorials/database.md).
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
@@ -36,6 +36,13 @@ l2c's said `(l2c)`).
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
+- Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
+- Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
+- `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.
+- Files that do not hold up the other tasks, with it: `async_file_read`, `async_file_write`, `async_open`, `async_read_at`, `async_write_at`, `async_fsync`, `async_stat`.
+- `uring.sl`: io_uring's queues, for other operations. `async_connect` (`async.sl`): a socket connected without holding up the other tasks.
+- `sock_close` (`net.sl`) goes through `close`.
+- Fixed: `ct-definition-rename-by-name` and `ct-definition-clone-by-name` of a word of the standard library in `eval`: the new name was unknown ("the code cannot be assembled").
 - `ct-parser-inject-end` for compile-time code: tokens put at the end of the program, as `q( )` does with its words.
 - `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
 - `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.
@@ -47,6 +54,9 @@ l2c's said `(l2c)`).
 - The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
 - Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
 - A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
+- `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
+- Fixed: `import core.sl as c` did not compile since `fail-ret`.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

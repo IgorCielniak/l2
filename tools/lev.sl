@@ -12,7 +12,8 @@
 #
 # :help [TOPIC] (or F1) is the help, in the window: the modes, the keys and
 # the commands (listed from the keymaps and the command table), L2 files,
-# programs in windows, scripting and the words a script calls.
+# programs in windows, scripting and the words a script calls.  / in it, or
+# :help WORDS, searches all of it (lev_helpfind.sl).
 #
 # Three modes, as in vi.  Normal: the keys move and run commands; a count
 # before one repeats it (3j, 2dd).  Insert (i a o ... ): the keys type
@@ -639,6 +640,7 @@ global g_help_topics            # the help's topics: records of a name, a line f
 global g_help                   # the help's buffer (0: not made yet), and the topic it shows
 global g_help_topic
 global g_help_hist              # the topics before (Ctrl-O): topic and cursor pairs (a dyn_arr)
+const HF_LIST 1                 # ... (a topic's place when the help's search is what to go back to)
 global g_help_anchors           # while a topic is made for a lookup: its keys' lines (an smap), or 0
 global g_help_win               # the window the help took over (0: none), and what it showed:
 global g_help_prev              # ... the buffer, the cursor, the top line, the first column
@@ -8802,7 +8804,7 @@ word cmd-tabfirst 0 tab-go end command "tabfirst"
 word cmd-tablast -1 tab-go end command "tablast"
 word cmd-earlier -1 ex-earlier-later end command "earlier"
 word cmd-later 1 ex-earlier-later end command "later"
-word cmd-noh 0 g_hls_on! end command "noh"
+word cmd-noh 0 g_hls_on! -1 g_hf_at! end command "noh"
 word cmd-> ex-range 1 shift-lines end command ">"
 word cmd-< ex-range -1 shift-lines end command "<"
 word cmd-check cbuf l2-file? if check-start g_headless @ if diags-say end else "check: not an L2 file" say-err end end command "check"
@@ -8891,14 +8893,14 @@ word define-command-docs
     "q quit" ":q" "close the window; the last one quits lev.  Refused while the buffer has changes not written and no other window shows it, and, in the last window, while any buffer has; in a terminal's window while its program runs: :q! closes all the same (and ends the program)" doc-cmd
     "wq" ":wq" "write, then :q" doc-cmd
     "x" ":x" "write when the buffer changed, then :q" doc-cmd
-    "qa qall" ":qa" "quit (refused while a buffer has changes not written or a terminal's program runs, which it names: :qa! quits all the same)" doc-cmd
+    "qa qall" ":qa" "quit, all windows closed (refused while a buffer has changes not written or a terminal's program runs, which it names: :qa! quits all the same)" doc-cmd
     "wa" ":wa" "write every changed buffer (an error for one without a file)" doc-cmd
     "wqa" ":wqa" "write the changed buffers, then quit (not when one could not be written)" doc-cmd
     "xa" ":xa" "the same as :wqa" doc-cmd
     "e edit" ":e [FILE]" "the file in the window, or a directory's listing; without FILE the buffer's file read again (refused when it has changes, which :e! drops); :e # the buffer the window showed before (Ctrl-^)" doc-cmd
     "recover" ":recover[!]" "the buffer's text made its recovery copy's (kept in ~/.local/state/lev/recover while it has changes not written; lev says when a file opened has one); :recover! drops the copy" doc-cmd
     "r read" ":r FILE, :r !CMD" "the file's lines, or the command's output, below the cursor's line" doc-cmd
-    "!" ":!CMD, :{range}!CMD" "the command in a terminal's window; with a range the lines given to it and replaced by its output (:%!sort)" doc-cmd
+    "!" ":!CMD, :{range}!CMD" "the shell command run in a terminal's window; with a range the lines given to it and replaced by its output (:%!sort)" doc-cmd
     "open" ":open [FILE|DIR]" "a new empty buffer in the window; with FILE the file there, with DIR its listing (Enter opens the line's file or directory, - goes up, R reads it again)" doc-cmd
     "WINDOWS AND BUFFERS" doc-cmd-head
     "sp split" ":sp [FILE]" "split the window: the file (or this buffer) in a new one above" doc-cmd
@@ -8937,7 +8939,7 @@ word define-command-docs
     "clast" ":clast" "the quickfix list's last entry" doc-cmd
     "files" ":files" "the files under the working directory in a picker (as Ctrl-P)" doc-cmd
     "buffers" ":buffers" "the buffers in a picker: Enter shows the one chosen" doc-cmd
-    "mksession" ":mksession[!] [FILE]" "the buffers, the tab pages and windows (their files, cursors, sizes; not those of no file), the folds and the options written as a script (Session.sl by default) that lev -S FILE or :source FILE runs" doc-cmd
+    "mksession" ":mksession[!] [FILE]" "save the session, to go on with it next time: the buffers, the tab pages and windows (their files, cursors, sizes; not those of no file), the folds and the options written as a script (Session.sl by default) that lev -S FILE or :source FILE runs to restore them" doc-cmd
     "mks" ":mks[!] [FILE]" "the same as :mksession" doc-cmd
     "tabnew" ":tabnew [FILE]" "a tab page after this one, a window on the file (an empty buffer without one)" doc-cmd
     "tabe" ":tabe [FILE]" "the same as :tabnew" doc-cmd
@@ -8955,19 +8957,19 @@ word define-command-docs
     "tabs" ":tabs" "the tab pages and their windows' files" doc-cmd
     "mcall" ":mcall [RE]" "a cursor at each match of the pattern (without one: of the word at the cursor, or what Ctrl-N looks for)" doc-cmd
     "blame" ":blame" "who changed the cursor's line last, when, and the commit's summary" doc-cmd
-    "gdiff" ":gdiff" "the buffer's changes since git's index (the text as it is now), in a window" doc-cmd
+    "gdiff" ":gdiff" "compare with git: the buffer's changes since what was last added or committed (git's index; the text as it is now), in a window" doc-cmd
     "git" ":git ARGS" "git ARGS in a window, in the file's directory" doc-cmd
     "fold" ":[range]fold" "a fold over the lines, closed" doc-cmd
     "folddefs" ":folddefs" "in an L2 file, each definition that takes more than its line folded, closed" doc-cmd
-    "grep" ":grep RE [PATH...]" "the lines the pattern matches in the files (under the directories; the working directory's without a path) on the quickfix list" doc-cmd
+    "grep" ":grep RE [PATH...]" "find in files: the lines the pattern matches in all files under the working directory (or in the files and under the directories named) on the quickfix list" doc-cmd
     "cdiag" ":cdiag" "the buffer's diagnostics (from :check) on the quickfix list" doc-cmd
-    "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before" doc-cmd
+    "earlier" ":earlier [N|Ns|Nm|Nh|Nd]" "N changes back in the order they were made (g-), or the text as it was that long before (:earlier 10m: ten minutes ago, 1h: an hour)" doc-cmd
     "later" ":later [N|Ns|Nm|Nh|Nd]" "N changes on (g+), or the text as it was that long after" doc-cmd
     "undolist" ":undolist" "the last change of each branch of the undo tree: its number, how many changes, when" doc-cmd
     "u undo" ":u [N]" "undo (as u); with N the text as it was after change N (0: as opened)" doc-cmd
     "red redo" ":red" "redo (as Ctrl-R)" doc-cmd
     "EDITING" doc-cmd-head
-    "s su substitute" ":[range]s/re/text/[flags] [count]" "the matches of re (a vim pattern, as / takes it) replaced by text: in each line the first, each with g; the character after s is the delimiter (\\/ in re: the delimiter itself), an empty re the last search; in text & and \\0 the match, \\1 ... \\9 the groups, ~ the last text, \\r a new line, \\u \\l the next letter's case, \\U \\L the case until \\E; flags: g, c (each asked: y n a q l), n (the matches counted, none replaced), e (no error when none), i and I (case ignored, not), & (the last flags, first); count: that many lines from the range's last; :s [flags] the last again" doc-cmd
+    "s su substitute" ":[range]s/re/text/[flags] [count]" "search and replace: the matches of re (a vim pattern, as / takes it) replaced by text: in each line the first, each with g; the character after s is the delimiter (\\/ in re: the delimiter itself), an empty re the last search; in text & and \\0 the match, \\1 ... \\9 the groups, ~ the last text, \\r a new line, \\u \\l the next letter's case, \\U \\L the case until \\E; flags: g, c (each asked: y n a q l), n (the matches counted, none replaced), e (no error when none), i and I (case ignored, not), & (the last flags, first); count: that many lines from the range's last; :s [flags] the last again" doc-cmd
     "& ~" ":[range]&[&][flags] [count], :[range]~[&][flags]" "the last :s again on the range (&&: with its flags); ~: with the last search as its pattern" doc-cmd
     "d" ":[range]d [x] [N]" "delete the lines (into register x; N lines from the range's last)" doc-cmd
     "y yank" ":[range]y [x] [N]" "yank the lines (into register x; N lines from the range's last); the cursor stays" doc-cmd
@@ -9021,7 +9023,7 @@ word define-command-docs
     "sh shell" ":sh" "a shell in a window (as :term)" doc-cmd
     "repl" ":repl [FILE]" "the compiler's REPL in a window (FILE loaded first; the stack shown after each line)" doc-cmd
     "run" ":run" "the L2 file (written first when it changed) built and run, in a window" doc-cmd
-    "test" ":test [ARGS]" "l2 test, the project's tests, in a window" doc-cmd
+    "test" ":test [ARGS]" "run the project's tests (l2 test) in a window" doc-cmd
     "send" ":[range]send" "type the lines (without a range: the definition at the cursor) to the REPL's window, starting the REPL when none runs" doc-cmd
     "attach" ":attach [PID]" "the running program (built with l2s --live) :patch sends to; without PID the only one that runs, or which it is" doc-cmd
     "detach" ":detach" "no program is attached any more" doc-cmd
@@ -9036,7 +9038,7 @@ word define-command-docs
     "l2" ":l2 CODE" "evaluate a line of L2; what it prints, and what it leaves on the stack, is shown" doc-cmd
     "unload" ":unload FILE" "take away what the script registered (the maps, commands and words it replaced back)" doc-cmd
     "HELP" doc-cmd-head
-    "help h" ":help [TOPIC]" "this help (:h too): a topic, a key, :NAME, a script's word" doc-cmd
+    "help h" ":help [TOPIC]" "this help (:h too): a topic, a key, :NAME, a script's word; other words are searched for in all of it" doc-cmd
 end
 
 # ---------------------------------------------------------------------------
@@ -9306,8 +9308,8 @@ word define-key-docs
     KM_MOTION "b B <S-Left> <C-Left>" "the word's start, back (B, <C-Left>: words between spaces)" doc-key
     KM_MOTION "ge gE" "back to the end of the word before (gE: of words between spaces)" doc-key
     KM_MOTION "IN THE TEXT" doc-key-head
-    KM_MOTION "gg" "the first line (with a count: line count)" doc-key
-    KM_MOTION "G" "the last line (with a count: line count)" doc-key
+    KM_MOTION "gg" "go to the first line (with a count to that line: 50gg; :50 too)" doc-key
+    KM_MOTION "G" "go to the last line (with a count to that line: 50G)" doc-key
     KM_MOTION "{ }" "back, forward to an empty line (paragraphs)" doc-key
     KM_MOTION "]c [c" "the start of the next change since git's index, of the one before" doc-key
     KM_MOTION "zj zk" "the start of the next fold below, the end of the one above" doc-key
@@ -9386,7 +9388,7 @@ word define-key-docs
     KM_NORMAL "<Tab>" "forward again (Ctrl-I)" doc-key
     KM_NORMAL "L2 FILES" doc-key-head
     KM_NORMAL "K" "the word at the cursor's effect, place and comment, in a box (with a language server: its hover)" doc-key
-    KM_NORMAL "gd" "to the word's definition (in its file; a server's several: the quickfix list)" doc-key
+    KM_NORMAL "gd" "go to the word's definition (in its file; a server's several: the quickfix list)" doc-key
     KM_NORMAL "gD" "to the declaration, as the language server knows it (else as gd)" doc-key
     KM_NORMAL "<C-n>" "cursors: the word at the cursor selected, then each time another cursor on the next place with it (selected too); a command then runs at every cursor" doc-key
     KM_NORMAL "<C-x>" "with other cursors: the main one to the next place instead" doc-key
@@ -9397,7 +9399,7 @@ word define-key-docs
     KM_NORMAL "<C-p>" "the files under the working directory in a picker: typing narrows it (the letters in order), Enter opens the one chosen (with other cursors: the main one let go)" doc-key
     KM_NORMAL "gt" "the next tab page (with a count: tab page count)" doc-key
     KM_NORMAL "gT" "the tab page before (count back)" doc-key
-    KM_NORMAL "gr" "the places that name the word on the quickfix list (a language server's references; an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
+    KM_NORMAL "gr" "where the word is used, who calls it: the places that name it on the quickfix list (a language server's references; an L2 file: its tokens in the files the analysis read and the L2 buffers; else its whole-word matches in the buffers)" doc-key
     KM_NORMAL "g- g+" "to the change made before, after this one, on whichever branch of the undo tree" doc-key
     KM_NORMAL "]d [d" "the next diagnostic, the one before" doc-key
     KM_NORMAL "MODES, WINDOWS, FILES" doc-key-head
@@ -9428,7 +9430,7 @@ word define-key-docs
     KM_VISUAL "p" "replace it by the register (which gets the text replaced)" doc-key
     KM_VISUAL "r" "r{c}: each of its characters replaced by c" doc-key
     KM_VISUAL "zf" "a fold over its lines, closed" doc-key
-    KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end" doc-key
+    KM_VISUAL "I A" "insert on each of its lines: before the block, after it (at each line's end after $); for lines and characters at each line's first non-blank, its end (V, then I and # makes comments of L2 lines)" doc-key
     KM_VISUAL ":" "the command line, on the selection's lines ('<,'>)" doc-key
     KM_VISUAL "<F1>" "this help" doc-key
 end
@@ -9639,6 +9641,7 @@ word handle-one
         map-wait-end
         g_popup @ strbuf_reset drop
         g_pick @ if k pick-key ret end
+        g_hf @ if k hf-key ret end
         k mouse-key? if k mouse-event ret end
         # (Alt and a key: Esc, then the key, as a terminal sends them; to
         # a terminal's program as it is)
@@ -17255,7 +17258,7 @@ word mc-handle
         mc? not if k handle-one ret end
         # (a plain click: one cursor again, there; the wheel keeps them)
         k TUI_KEY_CLICK == if mc-clear end
-        k mouse-key? g_pick @ or if k handle-one ret end
+        k mouse-key? g_pick @ or g_hf @ or if k handle-one ret end
         k TUI_KEY_ESC == g_mode @ M_NORMAL == and idle? and if
             mc-clear "one cursor again" say ret
         end
@@ -18093,7 +18096,7 @@ word draw-line
         w.col@ w gutter + w.col@ w.w@ + w.left@
         l ltext l lstart
         let x0 xe left a n ls in
-            a n line-matches
+            w.buf@ help? g_hf_at @ 0 >= and g_hls @ and if a n hf-line-matches else a n line-matches end
             w.buf@ l2-file?
             dup if l hl-state-at a n rot hl-line drop end
             w.buf@ help? if drop a n help-hl 1 end
@@ -18339,9 +18342,14 @@ end
 
 #draw-info [*, rows | cols] -> [*]
 # Under the windows in normal mode, when there is no message: the
-# diagnostic on the cursor's line, else the stack at the cursor.
+# diagnostic on the cursor's line, else the stack at the cursor; in the help
+# how to search it.
 word draw-info
     let rows cols in
+        cbuf help? if
+            g_scr @ rows 1 - 0 cols 76 >= if "/ search all the help  ? this page  Enter link  ^O back  q close" else "/ search the help  q close" end
+            TUI_BRIGHT TUI_BLACK + tui_color cols 14 - 0 max tui_put_pad ret
+        end
         cline diag-at-line
         dup if
             let d:Diag in
@@ -18501,6 +18509,7 @@ word draw
         g_scr @ -rot tui_cursor
         g_scr @ g_mode @ M_INSERT == if TUI_CURSOR_BAR else TUI_CURSOR_BLOCK end tui_cursor_shape
         g_pick @ if rows cols draw-pick g_scr @ TUI_CURSOR_BAR tui_cursor_shape end
+        g_hf @ if rows cols hf-draw g_scr @ TUI_CURSOR_BAR tui_cursor_shape end
     end
 end
 
@@ -18960,21 +18969,30 @@ end
 #ex-docs [*] -> [*]
 # :docs [QUERY]: l2docs (beside lev, or on the PATH) in a window, typed to;
 # its E opens the entry's file here.
-word ex-docs
+word ex-docs ex-arg docs-open end command "docs"
+
+#docs-program [*] -> [*, addr | len]
+# l2docs' path (a new string): the one beside lev, else the name for the PATH.
+word docs-program
     "/proc/self/exe" realpath ignore
     let ea en in
         ea en path_dir "l2docs" path_join
         ea en str_free
     end
     2dup is_file? not if str_free "l2docs" str_copy end
-    let da dn in
+end
+
+#docs-open [*, query | query_len] -> [*]
+# The documentation explorer in a window, on the query.
+word docs-open
+    docs-program let qa qn da dn in
         da dn cmd_new
-        ex-arg let qa qn in qn if "--query" cmd_arg qa qn cmd_arg end end
+        qn if "--query" cmd_arg qa qn cmd_arg end
         "[docs]" term-start
         da dn str_free
     end
     cbuf term? if g_mode M_INSERT ! cbuf term-cursor cpos! end
-end command "docs"
+end
 
 #ex-repl [*] -> [*]
 # :repl [FILE]: the compiler's REPL (FILE loaded first, the stack shown
@@ -20139,6 +20157,13 @@ word command-doc
     let a n ta tn in -1 a n ta tn user-doc! end
 end
 
+#help-same [*, words | words_len] -> [*]
+# Words (between spaces) that mean the same: the help's search finds one
+# when another is typed.
+word help-same
+    str_copy g_hf_same @ dup 0 == if drop strlist_new end -rot strlist_push g_hf_same!
+end
+
 #mode-keymap [*, name | name_len] -> [* | keymap]
 # The keymap of a mode: normal, visual, motion, or a script's (an error,
 # thrown, for another name).
@@ -20220,6 +20245,7 @@ end
 
 const HELP_COL 22               # where a listing's descriptions start
 const HELP_WIDTH 76             # and where its lines end
+const HELP_LEFT 38              # a left part that goes further has them under it
 
 #help? [* | buf] -> [* | flag]
 # Whether the buffer is the help's.
@@ -20378,13 +20404,15 @@ end
 
 #help-row [*, sb, left, left_len, text | text_len] -> [* | sb]
 # A listing's line: the left part (keys, a command) indented two columns,
-# the text from HELP_COL (or two columns after a longer left part).
+# the text from HELP_COL (two columns after a longer left part, under one
+# that leaves it no room).
 word help-row
     let sb la ln ta tn in
         sb "  " strbuf_append la ln strbuf_append drop
         tn 0 == if sb 10 strbuf_append_char ret end
         la ln tui_width 2 +
         let w in
+            w HELP_LEFT > if sb 10 strbuf_append_char HELP_COL sb-spaces ta tn HELP_COL help-wrap ret end
             w 2 + HELP_COL max
             let c in
                 sb c w - sb-spaces ta tn c help-wrap
@@ -20779,7 +20807,7 @@ end
 word help-text
     let r in
         4096 strbuf_new "lev help: " strbuf_append r @ r 8 + @ strbuf_append
-        "      |index|  q closes the help\n\n" strbuf_append
+        "      |index|  / searches all of the help  q closes it\n\n" strbuf_append
         r 32 + @ call
         strbuf_detach
     end
@@ -20800,12 +20828,15 @@ THIS HELP
     "<Tab> <S-Tab>" "the next link, the one before" help-row
     "<C-o>" "back to the topic before" help-row
     "q <Esc> :q" "the help closed: the window shows what it showed, as it was" help-row
-    "/ ? n N" "search, as in any buffer (the other motions too)" help-row
+    "/" "search all of the help: a few words in any order (copy line), a key (ctrl-w), a command; a list to choose from as you type" help-row
+    "n N" "after that the next hit, the one before, on whatever page it is; <C-o> comes back to the list" help-row
+    "?" "search only this page, as / does in a file (n and N go on in it)" help-row
     "
+:help WORDS searches all of the help too (:help replace in all files).
 :help TOPIC shows a topic (the start of its name will do).  :help KEYS
 goes to the line of a key of normal mode, a motion or a key of visual
 mode (:help dd, :help gU, :help <C-w>), :help :NAME to a command's
-(:help :w), :help WORD to a word a script calls (:help cursor!).  The
+(:help :w), :help NAME to a word a script calls (:help cursor!).  The
 keys are written as nmap reads them: <C-w> is Ctrl-W, <CR> Enter, <Esc>,
 <Tab>, <BS> Backspace, <Up>, <F1>, <A-x> Alt-x, <Space>.
 
@@ -21018,7 +21049,7 @@ buffer, the first in the window:
     "-R" "read-only: :w refuses (:w! writes), the status line says [RO]" help-row
     "-" "a buffer of what stdin gives (:w FILE writes it); the keys then come from the terminal" help-row
     "DIR" "a listing of the directory: <CR> opens the line's file or directory, - goes up, R reads it again" help-row
-    "-u INIT" "the script run at start (NONE: none; see |scripting|)" help-row
+    "-u INIT" "the script run at start in place of ~/.config/lev/init.sl (NONE: none; see |scripting|)" help-row
     "-S SESSION" "a session :mksession wrote, made again" help-row
     "--" "what follows are files" help-row
     "
@@ -21091,7 +21122,8 @@ the buffer's name ([+] when it changed since it was written, [dos] when
 its file's lines end in CR LF, which it is written back with, [RO] when it
 was opened with -R), the cursor's line and column, and where the window
 is in the text (All, Top, Bot, a percentage).  A narrow window shows its
-marks and the end of the name before the rest.
+marks and the end of the name before the rest.  A line longer than the
+window is wide does not wrap: the text moves sideways with the cursor.
 
 CTRL-W, THEN A KEY
 " strbuf_append
@@ -21106,7 +21138,7 @@ CTRL-W, THEN A KEY
     "_ <C-_>" "as high as it goes (with a count: that many lines)" help-row
     "|" "as wide as it goes (with a count: that many columns)" help-row
     "=" "every window the same size, as far as it goes" help-row
-    "x <C-x>" "this window and the next change places (the one before, for the last; with a count, the Nth); the cursor stays where it was on the screen" help-row
+    "x <C-x>" "swap this window and the next: they change places (the one before, for the last; with a count, the Nth); the cursor stays where it was on the screen" help-row
     "r <C-r>" "the windows in this one's row or column rotated: the last one first (none of them split)" help-row
     "R" "rotated the other way: the first one last" help-row
     "K J" "this window moved to the top, the bottom: the whole width, half the height" help-row
@@ -21164,7 +21196,7 @@ word opt-doc
     dup 10 == if drop "the lines changed since git's index marked in the gutter (+ added, ~ changed, _ lines deleted after)" ret end
     dup 11 == if drop "the mouse: a click puts the cursor there (in its window), a drag selects or moves a status line or a separator, the wheel scrolls; off, the terminal selects text" ret end
     dup 12 == if drop "tabstop: a tab's columns (1 to 32)" ret end
-    dup 13 == if drop "shiftwidth: the columns of an indent, for > <, Tab and Backspace (1 to 32)" ret end
+    dup 13 == if drop "shiftwidth: the columns (spaces) of an indent, for > <, Tab and Backspace (1 to 32)" ret end
     dup 14 == if drop "clipboard: =unnamed: yanks and deletes with no register go to the clipboard too, p without one takes it (=: not)" ret end
     dup 15 == if drop "files get their language's server (:help lsp), started on the first one" ret end
     dup 16 == if drop "L2 files through the L2 language server (l2 lsp) too, not lev's own analysis" ret end
@@ -21226,9 +21258,10 @@ compile-time code not run, just because it was opened) and at :check: a
 diagnostic's place is underlined, its line's number red for an error,
 yellow for a warning, and its message is shown under the windows when the
 cursor is on its line.  A :w while the check of the text before runs ends
-that one.  The checks run the tree's l2s; --compiler PATH names another.  With :set l2lsp the file goes to the L2 language server
-(l2 lsp) as other languages' files go to theirs (:help lsp): its
-diagnostics, hover, definitions, hints and the rest then, not lev's own.
+that one.  The checks run the tree's l2s; --compiler PATH names another.
+With :set l2lsp the file goes to the L2 language server (l2 lsp) as other
+languages' files go to theirs (:help lsp): its diagnostics, hover,
+definitions, hints and the rest then, not lev's own.
 
 KEYS
 " strbuf_append
@@ -21338,10 +21371,10 @@ that does not compile, is reported, and the editor goes on; so is a
 fault in its code (a bad address, a division by 0, calls too deep), and
 Ctrl-C stops a script that runs too long (or a :expand that hangs).  The
 scripts' imports come from the L2 tree lev is in (or $L2_ROOT, or one in
-~/.local/share/l2, /usr/local/share/l2, /usr/share/l2 or /usr/lib/l2).  The maps,
-commands, hooks, timers and words a script makes are its own: sourced
-again, it replaces them; :unload, or an error at its top level, takes
-them away, and the ones they replaced come back.
+~/.local/share/l2, /usr/local/share/l2, /usr/share/l2 or /usr/lib/l2).
+The maps, commands, hooks, timers and words a script makes are its own:
+sourced again, it replaces them; :unload, or an error at its top level,
+takes them away, and the ones they replaced come back.
 
 A script maps keys and defines commands with quotations:
 
@@ -21361,6 +21394,7 @@ script's mode's name):
 
     \"normal\" \"<C-t>\" \"types TODO:\" key-doc
     \"hello\" \"shows its argument\" command-doc
+    \"greet hello welcome\" help-same     # the help's search: the same thing
 
 The session has the compile-time words of quot.sl, except.sl, arr.sl and
 gvars.sl (q( and curry, try, upto and range, global); the runtime words
@@ -21538,7 +21572,12 @@ word help-find
         "commands" ":" a n help-try-name over if ret end 2drop
         "api" "@" a n help-try-name over if ret end 2drop
         a n help-topic-prefix dup if 0 ret end drop
-        a n help-try-twice
+        a n help-try-twice over if ret end 2drop
+        # (a key as people write it: ctrl-w, ^W)
+        search_new let ix in
+            ix a n search_key dup if help-try-keys else 2drop 0 0 end
+            ix search_free
+        end
     end
 end
 
@@ -21554,7 +21593,7 @@ word help-take-window
     g_win @ g_help_win!
     g_help_prev cbuf ! g_help_pos cpos !
     g_help_top g_win @ Win.top@ ! g_help_left g_win @ Win.left@ ! g_help_want g_win @ Win.want@ !
-    g_help_hist @ da_clear drop
+    help-hist-clear
     g_win @ g_help @ win-show
 end
 
@@ -21580,17 +21619,13 @@ word help-show
 end
 
 #help-open [*, name | name_len] -> [*]
-# :help NAME (help-find's), or an error when there is no help for it; the
-# topic shown before is kept for Ctrl-O.
+# :help NAME (help-find's), or the search of all of the help for the words
+# when it is no name; the topic shown before is kept for Ctrl-O.
 word help-open
     let a n in
         a n help-find
         let r l in
-            r 0 == if
-                64 strbuf_new "no help for " strbuf_append a n strbuf_append
-                " (:help lists the topics)" strbuf_append strbuf_detach say-err-str
-                ret
-            end
+            r 0 == if a n hf-open ret end
             cbuf help? if g_help_hist g_help_topic @ push g_help_hist cpos push end
             r l help-show
         end
@@ -21624,6 +21659,7 @@ end
 # view as they were (else the first buffer).
 word help-close
     help-forget-jumps
+    g_hf_at @ 0 >= if g_msg @ strbuf_reset drop -1 g_hf_at! end
     g_win @ g_help_win @ == g_help_prev @ and if
         g_win @ g_help_prev @ win-show
         g_help_pos @ tlen min cpos! clamp-normal
@@ -21715,12 +21751,15 @@ word help-next-link
 end
 
 #help-back [*] -> [*]
-# Ctrl-O in the help: the topic shown before, the cursor where it was.
+# Ctrl-O in the help: the topic shown before, the cursor where it was, or the
+# search's list.
 word help-back
     g_help_hist @ da_len 2 < if "no topic to go back to" say ret end
     g_help_hist @ da_pop swap da_pop
     let pos arr r in
         g_help_hist arr !
+        r HF_LIST == if pos hf-back ret end
+        -1 g_hf_at!
         r 0 help-show
         pos tlen min cpos! clamp-normal set-want
     end
@@ -21729,7 +21768,8 @@ end
 #help-key [* | key] -> [* | done]
 # A key in the help, in normal mode with nothing half typed: q (unless a
 # macro is being recorded) and Esc close it, Enter follows a link, Tab and
-# Shift-Tab go to the links, Ctrl-O back (1 when it was one of those).
+# Shift-Tab go to the links, Ctrl-O back, / ? n N search (1 when it was one
+# of those).
 word help-key
     let k in
         k 113 == g_macro @ not and k TUI_KEY_ESC == or if help-close 1 ret end
@@ -21737,7 +21777,7 @@ word help-key
         k TUI_KEY_TAB == if 1 help-next-link 1 ret end
         k TUI_KEY_BACKTAB == if -1 help-next-link 1 ret end
         k 15 == if help-back 1 ret end
-        0
+        k hf-help-key
     end
 end
 
@@ -21795,6 +21835,12 @@ word help-hl
         end
     end
 end
+
+# ---------------------------------------------------------------------------
+#  The search through all of the help: lev_helpfind.sl
+# ---------------------------------------------------------------------------
+
+import lev_helpfind.sl
 
 # ---------------------------------------------------------------------------
 #  Debugging: lev_debug.sl
@@ -21891,7 +21937,7 @@ word lev-init
     define-keys
     define-commands
     define-key-docs define-command-docs define-help-topics help-snapshot
-    8 da_new g_help_hist!
+    8 da_new g_help_hist! -1 g_hf_at! -2 g_hf_docs!
     _ll_set_root
     lsp-init
 end

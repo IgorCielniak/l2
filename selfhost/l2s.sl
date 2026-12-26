@@ -40389,6 +40389,25 @@ word b-clone
     end
 end
 
+#wr-rename [* | entry:Entry] -> [*]
+# A definition has a new name: so has its register entry (wr_NAME,
+# ad-wr-emit) in the calls of it (ad-wr-split writes it into the code), for
+# the next definition of the old name has a wr_NAME too.
+word wr-rename
+    dup ad-rec
+    let e:Entry r:AsmDecl in
+        r 0 == if ret end
+        r.wrl@ 0 == if ret end
+        # (its name mangled in the output, then taken back)
+        on @ ct-tb-n @
+        let o s in
+            "call wr_" type e.name@ e.name_len@ put-mangled
+            obuf @ o + on @ o - tb-append on o !
+            s tb-take r.wrl!
+        end
+    end
+end
+
 # ct-definition-rename-by-name [*, name | new-name] -> [* | ok]
 word b-rename
     dup >r
@@ -40412,6 +40431,7 @@ word b-rename
             e.label@ 0 >= if
                 # (its label, renamed at the end, under the new name too)
                 e.flags@ 64 bor e.flags!
+                e wr-rename
                 e na nn add-alias
             end
             # (its events)
@@ -71998,6 +72018,21 @@ word tr-slot
     end
 end
 
+#wr-relabel [*, p:ptr, end:ptr, name:ptr | len:int] -> [*]
+# The line at p, of the code that ends the output, has the name for its
+# label when it is a label wr_NAME.
+word wr-relabel
+    let p en a n in
+        p en line-end 1 -
+        let q in
+            p 3 + q < if p 3 "wr_" s= q c@ ':' == and else 0 end not if ret end
+            p n + q en q - memmove
+            a p n copy-bytes
+            on on @ p n + q - + !
+        end
+    end
+end
+
 #ad-wr-split [*, entry:Entry, start:int | block:int] -> [*]
 # An :asm word's register entry (wr_NAME, ad-wr-emit) in the word's code,
 # written from start on: a block of its own for drop-unused (block), its
@@ -72011,10 +72046,14 @@ word ad-wr-split
         let a n in
             obuf @ on @ + obuf @ st +
             let en p in
-                while p n + en < do
-                    p n + c@ ':' == if p n a n s= else 0 end if
+                while p en < do
+                    # (a renamed definition's has its old name still: wr-rename)
+                    e Entry.flags@ 64 band if p en a n wr-relabel obuf @ on @ + en! end
+                    p n + en < if p n + c@ ':' == else 0 end if p n a n s= else 0 end
+                    if
                         p obuf @ -
                         let at in
+                            e ad-rec e Entry.flags@ 64 band if -1 else at end AsmDecl.wrat!
                             e ad-rec ssa-decl-ra 0 == if on at ! ret end
                             e at crash-rpos!
                             bk dce-cur @ 0 != and if
@@ -72364,6 +72403,21 @@ word reach-ops
     end
 end
 
+#reach-clone [* | entry:Entry] -> [*]
+# A clone has no code: its name is another label of its original's, which is
+# reached with it (b-clone).
+word reach-clone
+    let e:Entry in
+        e.label@ 0 >= if ret end
+        nalias @ for
+            aliases nalias @ r@ - LabelAlias.[]
+            let al:LabelAlias in
+                al.name@ str-text e.name@ e.name_len@ s= if al.entry@ reach-push drop end
+            end
+        end
+    end
+end
+
 global rch-keep     # reach-index's tables stay after mark-reached
 
 #reach-index [*] -> [*]
@@ -72450,6 +72504,7 @@ word mark-reached
                 e Entry.asmtext@ dup if str-text reach-asm else drop end
             end
             e reach-ops
+            nalias @ if e reach-clone end
         end
     end
     rch-stk @ hfree

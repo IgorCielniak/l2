@@ -1816,10 +1816,9 @@ test "the help: :help, F1, topics, keys and commands looked up, q"
     "s.txt" text3 ":help\rdd" "8x60" lev last-row "the help is not for editing (q closes it)" assert-str=
     "s.txt" text3 ":help\rdd" "8x60" lev out "lev help: index" assert-contains
     text3 ":help\rddixy\e\nq" text3 edits
-    # an unknown topic: an error, the window as it was
-    "s.txt" text3 ":help nosuch\r" "6x60" lev
-    last-row "no help for nosuch (:help lists the topics)" assert-str=
-    out " s.txt " assert-contains
+    # (what is no name is searched for: test_lev_help.sl), Esc: the window as it was
+    "s.txt" text3 ":help qwertzu\r" "6x60" lev out "nothing in the help has \"qwertzu\"" assert-contains
+    "s.txt" text3 ":help qwertzu\r\e" "6x60" lev out " s.txt " assert-contains out "[help]" assert-not-contains
     # a script's keys and commands, with what it says of them
     "\"<C-t>\" q( \"hi\" message ) nmap\n\"normal\" \"<C-t>\" \"says hi\" key-doc\n\"hey\" q( ) command\n\"x\" q( ) nmap\n" init
     "s.txt" text3 ":help normal\r" "200x80" lev

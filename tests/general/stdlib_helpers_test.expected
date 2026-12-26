@@ -18,6 +18,7 @@
 1 1 24 0 2 "through a pipe" "and back" 
 -9 0 
 "SIGTERM" "SIGKILL" "SIGSYS" "" "" 
+15 9 9 0 0 0
 "say \"hi\"\n\tbye\\" ""
 10 4 "0123" 6 "456789" -110 2 2 "xy" 0 
 1 1 1 0 -2 

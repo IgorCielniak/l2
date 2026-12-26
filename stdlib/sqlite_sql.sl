@@ -586,15 +586,15 @@ word __sq_constant
     let b:_SqBuild s:str v:SqValue in
         s trim s!
         s.len 0 == if 0 ret end
-        s.ptr c@ let c in
-            c '(' == if
+        s.ptr c@ let first in
+            first '(' == if
                 s.ptr s.len 1 - + c@ ')' == not if 0 ret end
                 b s.ptr 1 + s.len 2 - v __sq_constant ret
             end
-            c '-' == c '+' == or if
+            first '-' == first '+' == or if
                 b s.ptr 1 + s.len 1 - v __sq_constant not if 0 ret end
                 v.kind@ SqKind.text >= if 0 ret end
-                c '-' == if
+                first '-' == if
                     v.kind@ SqKind.int == if
                         v.v@ 0x8000000000000000 == if v.v@ int>float fneg v.v! SqKind.real v.kind! else v.v@ neg v.v! end
                     elif v.kind@ SqKind.real == if
@@ -604,7 +604,7 @@ word __sq_constant
                 end
                 1 ret
             end
-            c 'x' == c 'X' == or if s.len 3 >= if s.ptr 1 + c@ '\'' == else 0 end else 0 end if
+            first 'x' == first 'X' == or if s.len 3 >= if s.ptr 1 + c@ '\'' == else 0 end else 0 end if
                 s.len 3 - 2 / let n in
                     s.len 3 - 1 band if 0 ret end
                     b.arena@ n arena_alloc let to in
@@ -619,13 +619,13 @@ word __sq_constant
                 end
                 1 ret
             end
-            c '\'' == c '"' == or c '`' == or c '[' == or if
+            first '\'' == first '"' == or first '`' == or first '[' == or if
                 # (one text, not two with something between)
-                s.ptr s.len 1 - + c@ c '[' == if ']' else c end == not if 0 ret end
-                c '[' == not if s.ptr 1 + s.len 2 - c count_byte 1 band if 0 ret end end
+                s.ptr s.len 1 - + c@ first '[' == if ']' else first end == not if 0 ret end
+                first '[' == not if s.ptr 1 + s.len 2 - first count_byte 1 band if 0 ret end end
                 b.arena@ s _sq_name v.n! v.v!  SqKind.text v.kind! 1 ret
             end
-            c '0' - 10 u< c '.' == or if
+            first '0' - 10 u< first '.' == or if
                 s.len 2 > if s.ptr 1 + c@ 32 bor 'x' == else 0 end if
                     s.ptr 2 + s.len 2 - parse_hex not if drop 0 ret end v.v! SqKind.int v.kind! 1 ret
                 end

@@ -1,0 +1,4 @@
+{
+  "ct_run_main": false,
+  "description": "and-if and or-if in compile-time code, in words both run and in a macro (it prints while compiling, so not with main at compile time)"
+}

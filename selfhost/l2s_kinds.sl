@@ -3137,7 +3137,9 @@ word kw-begin
         while q do q.next@ q.sig@ hfree q hfree q! end
     end
     kq-all 0 !
-    kf-tab nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes ! kf-tabn nwords @ !
+    # (room for 1024 words more or less: in the REPL each line makes a word, and
+    # a table 8 bytes longer than the last fits nowhere that one was)
+    kf-tab nwords @ 1023 + -1024 band 8 * halloc dup nwords @ 8 * 0 fill-bytes ! kf-tabn nwords @ !
     kw-wn 0 !
 end
 

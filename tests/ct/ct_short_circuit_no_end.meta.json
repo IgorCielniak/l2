@@ -1,0 +1,4 @@
+{
+  "description": "an and-if whose end was forgotten: a note at it, and the error of the definition",
+  "expect_compile_error": true
+}

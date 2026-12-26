@@ -67,7 +67,7 @@ global ls_written       # where each is written, as a template's word: file, pla
 #__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
 word __ls_keyword_list
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
 end
 
 #__ls_keywords [*] -> [* | sl]
@@ -930,6 +930,8 @@ word ls_completion
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
             "task-group" "task-group\n    $0\nend" __ls_snippet
             "task-group-ms" "${1:1000} task-group-ms\n    $0\nend" __ls_snippet
+            "and-if" "and-if $0 end" __ls_snippet
+            "or-if" "or-if $0 end" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
             "kind" "kind ${1:Name} ${2:int}$0" __ls_snippet
             "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet

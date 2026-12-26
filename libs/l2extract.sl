@@ -971,6 +971,23 @@ word __lx_defer
     __lx_pass
 end
 
+#__lx_and_if [*] -> [*]
+# The and-if or or-if at the token: its body, or the cell it leaves without.
+word __lx_and_if
+    "" "" __lx_take drop __lx_st @
+    LR_BRANCH __lx_k @ __lx_enter
+    let without up in
+        __lx_pass 0 __lx_run
+        __lx_st @ let with_ in
+            without __lx_st! "" "int" __lx_cell __lx_push
+            with_ __lx_st @ __lx_join __lx_st!
+        end
+        "end" __lx_expect drop
+        up __lx_leave
+    end
+    __lx_pass
+end
+
 #__lx_arena [*] -> [*]
 # The arena-scope or task-group at the token.
 word __lx_arena
@@ -1355,6 +1372,7 @@ word __lx_block
         a n "defer" streq if __lx_defer 1 ret end
         a n "task-group-ms" streq if "ms" "int" __lx_take drop end
         a n "arena-scope task-group task-group-ms" __lx_in? if __lx_arena 1 ret end
+        a n "and-if or-if" __lx_in? if __lx_and_if 1 ret end
         a n "ifdef ifndef" __lx_in? if __lx_ifdef 1 ret end
         a n "try" streq if __lx_try 1 ret end
         a n "q" streq __lx_k @ 1 + "(" __lx_is? and if __lx_quot 1 ret end
@@ -2676,7 +2694,7 @@ word lx_name_ok
             let c in c 32 <= c 34 == or c 35 == or c 96 == or c __lx_punct? or if "a word's name has no blanks, quotes, brackets or #" str_copy ret end end
         end
         a n _ll_number? a c@ 39 == or a c@ 38 == or if "'" a n str_cat "' is not a word's name" __lx_cat ret end
-        a n "word end if else elif while do for upto range begin again break continue ret let with in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope task-group task-group-ms compile-time priority private as kind q" __lx_in? if
+        a n "word end if else elif while do for upto range begin again break continue ret let with in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope task-group task-group-ms and-if or-if compile-time priority private as kind q" __lx_in? if
             "'" a n str_cat "' is a word of the language" __lx_cat ret
         end
         a n ll_find

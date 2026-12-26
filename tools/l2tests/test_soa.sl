@@ -43,8 +43,13 @@ test-each "the errors of a Soa"
     end
 end
 
+test "a word of the Soa itself written as a field of a let name"
+    "bad" "word main 1 Points.new let ps:Points in ps.len drop end 0 end\n" "--check" compile-src
+    code 1 assert= err "it has no field word 'Points.len' (write `ps Points.len`)" assert-contains
+end
+
 test-each "what is no field of a let name"
-    ( "0 ps.z@" "z@" ) ( "ps.len" "len" ) ( "0 ps.pos.q@" "pos.q@" )
+    ( "0 ps.z@" "z@" ) ( "0 ps.pos.q@" "pos.q@" )
     let s sn m mn in
         "bad" "word main 1 Points.new let ps:Points in " s sn str_cat " drop end 0 end\n" str_cat "--check" compile-src
         code 1 assert=

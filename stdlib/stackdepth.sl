@@ -1669,10 +1669,33 @@ word __sd_switch
     end
 end
 
+#__sd_checks? [* | l:SdLabel] -> [* | flag]
+# The code --check-rstack gives an optimized word to return through (L2RC and
+# a number).
+word __sd_checks?
+    let l:SdLabel in
+        l.len@ 4 > if l.name@ 4 "L2RC" __sd Sd.str.addr __sd_text streq else 0 end
+    end
+end
+
+#__sd_check_done [* | run:SdRun] -> [*]
+# A ret to that code: it compares r13 with the one kept in the next cell,
+# takes that cell off too, and returns.
+word __sd_check_done
+    let run:SdRun in
+        run run.w@ SD_RSP __sd_reg@ 8 __sd_load drop let form lo in
+            form SD_LAB == if lo __sd_checks? if
+                run run.w@ SD_RSP __sd_reg@ 16 __sd_plus SD_RSP __sd_reg!
+            end end
+        end
+    end
+end
+
 #__sd_return [* | run:SdRun] -> [*]
 # A ret.
 word __sd_return
     let run:SdRun in
+        run __sd_check_done
         run __sd_switch if ret end
         run.fun@ run.w@ let f:SdFun w:SdState in
             w SD_RSP __sd_reg@ let form lo hi in
@@ -2109,7 +2132,7 @@ word __sd_exec
                     run b __sd_addr let f l h in
                         f SD_LAB == h 0 == and if
                             # (the code of a defer, which a throw runs)
-                            l SdLabel.name@ c@ 'L' == l SdLabel.outside@ not and if
+                            l SdLabel.name@ c@ 'L' == l SdLabel.outside@ not and l __sd_checks? not and if
                                 l __sd_read __sd_after dup if SdIns.op@ SD_O_DATA != end if
                                     run.fun@ let fn:SdFun in fn.defers@ l __sd_link fn.defers! end
                                 end
@@ -2657,7 +2680,7 @@ word __sd_vouch
     0 let way found in
         way SdLink.next@ while dup do
             dup SdLink.to@ SdFun.label@ let l:SdLabel in
-                l.name@ l.len@ "_2esl_3a_" __sd Sd.str.addr __sd_text __sd_index 0 < l.name@ l.len@ "_qcall" __sd Sd.str.addr __sd_text __sd_ends? not and
+                l.name@ l.len@ "_2esl_3a_" __sd Sd.str.addr __sd_text __sd_index 0 < l.name@ l.len@ "_qcall" __sd Sd.str.addr __sd_text __sd_ends? not and l.name@ l.len@ "w_call" __sd Sd.str.addr __sd_text streq not and
                 if l found! end
             end
             SdLink.next@

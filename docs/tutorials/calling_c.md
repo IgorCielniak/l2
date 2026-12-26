@@ -525,47 +525,47 @@ end
 3 2
 ```
 
-### Try it: called by C
+### Try it: two answers
 
-<!-- exercise: larger-first -->
+<!-- exercise: hex -->
 
-C's `qsort` sorts cells, and asks an L2 word which of two comes first. It gets the *addresses*
-of the two cells. A result below 0 means the first one, and above 0 the second. Here the
-largest shall come first.
+A C function has one result. For a second one it often takes an address, and writes there. `strtol`
+reads a number at the start of a text, and stores at `end` the *address* where it stopped.
+`"ff rest" read-hex` shall leave the number, 255, and how many characters it had, 2.
 
 ```l2 start
 import stdlib.sl
+import str.sl
 
-extern void qsort(void* base, long n, long size, void* compare)
+extern long strtol(const char* text, char** end, int base)
 
-#larger-first [*, a:ptr | b:ptr] -> [* | order:int]
-word larger-first
-  2drop 0
+#read-hex [*, text:ptr | len:int] -> [*, n:int | used:int]
+word read-hex
+  drop 1 cells alloc let text stop in
+    0 0
+    stop 1 cells free
+  end
 end
-callback int larger-first(const void* a, const void* b)
-
-#sort-down [*, cells:ptr | n:int] -> [*]
-word sort-down 8 larger-first.cb qsort end
 ```
 
 ```l2 tests
 import test.sl
 
-test "four cells"
-  4 cells alloc let a in
-    a 30 !  a 8 + 10 !  a 16 + 40 !  a 24 + 20 !
-    a 4 sort-down
-    a @ 40 assert=  a 8 + @ 30 assert=  a 16 + @ 20 assert=  a 24 + @ 10 assert=
-    a 4 cells free
-  end
+test-each "numbers" ( "ff rest" 255 2 ) ( "10" 16 2 ) ( "7fff,1" 32767 4 ) ( "-a" -10 2 )
+  let text:str n used in text read-hex used assert= n assert= end
+end
+
+test "no number"
+  "zz" read-hex 0 assert= 0 assert=
 end
 ```
 
 <details>
 <summary>Hints</summary>
 
-1. `@` reads the number at each address. `let a b in a @ b @ ... end`.
-2. `b @ a @ -` is below 0 when the first number is the larger one.
+1. `stop` is the address of a cell that is yours. Pass it to C: `text stop 16 strtol`.
+2. After the call `stop @` is an address in the text.
+3. The address where it stopped, less the one where the text begins: `stop @ text -`.
 
 </details>
 
@@ -574,20 +574,22 @@ end
 
 ```l2 solution
 import stdlib.sl
+import str.sl
 
-extern void qsort(void* base, long n, long size, void* compare)
+extern long strtol(const char* text, char** end, int base)
 
-#larger-first [*, a:ptr | b:ptr] -> [* | order:int]
-word larger-first
-  let a b in b @ a @ - end
+#read-hex [*, text:ptr | len:int] -> [*, n:int | used:int]
+word read-hex
+  drop 1 cells alloc let text stop in
+    text stop 16 strtol
+    stop @ text -
+    stop 1 cells free
+  end
 end
-callback int larger-first(const void* a, const void* b)
-
-#sort-down [*, cells:ptr | n:int] -> [*]
-word sort-down 8 larger-first.cb qsort end
 ```
 
-Worth keeping: `callback` makes the function, and `NAME.cb` is its address for C.
+Worth keeping: `type**` in a C declaration mostly means: give me the address of a cell, and I put a
+pointer in it.
 
 </details>
 

@@ -14,7 +14,7 @@
 #   trust cbrt max-stack 16384                   # a C function too
 #   trust tree_sum max-nested 40                 # at most 40 calls of it at once
 #
-# A limit is in bytes and holds for the word and all it calls, at any depth:
+# A limit is in bytes (a number, or a const that is one) and holds for the word and all it calls, at any depth:
 # how far each of the three stacks goes below where it was when the word was
 # called (data, r12; return, r13; native, rsp, with the word's own return
 # address).  A broken one is an error at the promise, with the deepest way and
@@ -38,8 +38,8 @@
 # A signal handler that runs on the thread's own stack is not counted, nor are
 # the defers of the words a throw leaves outside of the word.  Nothing is
 # looked at with --check, in an eval and in the REPL, nor in a build whose code
-# has more in it than the program's: --check-memory, --heap-profile, --live
-# (stack-need gives 256 KB more there).
+# has more in it than the program's: --check-memory, --check-threads,
+# --leak-check, --heap-profile, --live (stack-need gives 256 KB more there).
 #
 # See docs/reference/modifiers.md, "Promises about the stacks: max_stack.sl".
 
@@ -82,7 +82,21 @@ end
 compile-only
 
 #__ms-number? [* | token] -> [*, n | flag]
-word __ms-number? token-lexeme try-string>int dup if over 0 >= and end end
+# A number, or a const that is one.
+word __ms-number?
+    token-lexeme 0 let s steps in
+        begin
+            s try-string>int if dup 0 >= ret end drop
+            s ct-definition-source-by-name not if drop break end
+            " " string-split let ps in
+                ps 0 list-get "const" string-equal? steps 32 < and not if break end
+                ps list-last string-strip s!
+            end
+            steps 1 + steps!
+        again
+    end
+    0 0
+end
 compile-only
 
 #__ms-bytes [* | token] -> [* | n]
@@ -267,17 +281,23 @@ end
 compile-only
 
 #__ms-tool? [*] -> [* | flag]
-# A build whose allocations are looked at while it runs, or whose words can be
-# replaced: what is put in for that is not the program's, and calls addresses.
+# A build whose allocations or accesses are looked at while it runs, or whose
+# words can be replaced: what is put in for that is not the program's, and calls
+# addresses.  (--leak-check runs the program in the compiler, where each
+# :asm word is a call.)
 word __ms-tool?
-ifdef __L2_CHECK_MEMORY
-    1
-elsedef
-ifdef __L2_HEAP_PROFILE
-    1
-elsedef
     "live.sl:__live_main" ct-definition-exists?
+ifdef __L2_CHECK_MEMORY
+    drop 1
 endif
+ifdef __L2_CHECK_THREADS
+    drop 1
+endif
+ifdef __L2_HEAP_PROFILE
+    drop 1
+endif
+ifdef __L2_LEAK_CHECK
+    drop 1
 endif
 end
 compile-only
@@ -420,7 +440,7 @@ compile-only
 word _ms-need-index
     let tok in
         __ms-looked-at? not if "stack-need: no code is looked at here (in an eval, or with --no-events)" "max-stack-invalid" tok __ms-fail end
-        tok token-lexeme __ms-def nil? if "stack-need: there is no word " tok token-lexeme __ms-shown string-append "max-stack-invalid" tok __ms-fail end
+        tok token-lexeme __ms-def nil? if "stack-need: there is no word " tok token-lexeme __ms-shown string-append " above here" string-append "max-stack-invalid" tok __ms-fail end
         __ms-look-later
         __ms-needs let ns in
             ns list-length for i in ns i list-get 0 list-get tok token-lexeme string-equal? if i ret end end

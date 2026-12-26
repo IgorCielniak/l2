@@ -677,8 +677,15 @@ end
 #  Checking it
 # ---------------------------------------------------------------------------
 
-const __LEARN_BUILD_MS 20000
-const __LEARN_RUN_MS 5000       # a program's time,
+# The limits: seconds of CPU time, so that a slow or busy machine stops nothing,
+# and milliseconds that pass, for what waits.
+const __LEARN_BUILD_S 20
+const __LEARN_BUILD_MS 180000
+const __LEARN_RUN_S 2
+const __LEARN_RUN_MS 10000
+const __LEARN_TESTS_S 600       # (all tests: the test runner stops each)
+const __LEARN_TESTS_MS 180000
+const __LEARN_XCPU 152          # what sh says of a program stopped by SIGXCPU
 const __LEARN_MEM "1048576"     # and its memory (KB)
 
 #learn_compiles? [* | exercise] -> [* | flag:flag]
@@ -711,14 +718,15 @@ word learn_check
             let copy:str exe:str in
                 e e text __learn_own __learn_with_tests
                 let t:str in copy t file_write ignore t str_free end
-                compiler cmd_new copy cmd_arg "-o" cmd_arg exe cmd_arg "--temp-dir" cmd_arg tmp cmd_arg "--no-cache" cmd_arg
+                "sh" cmd_new "-c" cmd_arg __LEARN_BUILD_S "ulimit -c 0; ulimit -S -t %d; exec \"$0\" \"$@\"" sprintf let s:str in s cmd_arg s str_free end
+                compiler cmd_arg copy cmd_arg "-o" cmd_arg exe cmd_arg "--temp-dir" cmd_arg tmp cmd_arg "--no-cache" cmd_arg
                 "--crash-handler" cmd_arg e.flags@ e.flagsn@ __learn_args __LEARN_BUILD_MS cmd_timeout
                 let cmd in cmd cmd_capture cmd cmd_free end
                 let o:str err:str code in
                     # (not run at all, or stopped for its time)
-                    code 0 < code 127 == or if
+                    code 0 < code 126 == or code 127 == or code __LEARN_XCPU == or if
                         err str_free
-                        compiler code -110 == if "%s took too long" else "the compiler %s cannot be run" end sprintf err!
+                        compiler code -110 == code __LEARN_XCPU == or if "%s took too long" else "the compiler %s cannot be run" end sprintf err!
                     end
                     err copy path replace
                     let said:str in said __learn_said r.saidn! r.said! said str_free end
@@ -775,18 +783,16 @@ word __learn_run
     let r:LearnResult e:LearnExercise exe:str path:str compiler:str in
         # (what a main or a test prints goes to a file, 1 MB at most: one that
         # never ends printing is stopped)
-        "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
+        "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\"; " end e.tests@ if __LEARN_TESTS_S else __LEARN_RUN_S end "ulimit -c 0; ulimit -f 2048; ulimit -v %s; %sulimit -S -t %d; exec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
-        exe cmd_arg "" cmd_stdin __LEARN_RUN_MS cmd_timeout cmd_group
+        exe cmd_arg "" cmd_stdin e.tests@ if __LEARN_TESTS_MS else __LEARN_RUN_MS end cmd_timeout cmd_group
         compiler learn_compiler let c:str in "L2S" c cmd_env c str_free end
-        e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg "2000" cmd_arg end
+        e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg __LEARN_RUN_S 1000 * int>str cmd_arg "--cpu-time" cmd_arg end
         let cmd in cmd cmd_capture cmd cmd_free end
         let o:str err:str code in
             e.tests@ if
                 r o __learn_tests
                 r.tests@ da_len 0 == if r 0 "the tests" code err __learn_ended __learn_add end
-            elif code 153 == if
-                r 0 "it runs to its end" code 128 - signal_name learn_plain str_copy __learn_add
             elif code 0 < code 128 >= or if
                 r 0 "it runs to its end" code err __learn_ended __learn_add
             else
@@ -804,10 +810,11 @@ end
 word __learn_ended
     trim
     let code err:str in
-        code -110 == if "it ran longer than its time" __learn_why ret end
+        code -110 == if "it had not ended after its time, most of it spent waiting" __learn_why ret end
         err learn_plain nip if err __learn_why ret end
         code 128 > if code 128 - signal_name else "" end
         let sig:str in
+            sig learn_plain nip if sig learn_plain str_copy ret end
             sig.len if sig "it crashed (%s)" sprintf else code "it ended with exit code %d" sprintf end
         end
         let said:str in
@@ -942,6 +949,7 @@ word learn_plain
         t "native stack overflow" contains? if "A word calls itself again and again. Where shall it stop?" ret end
         t "stack overflow" contains? if "The stack grew and grew: a loop leaves something on it each time round." ret end
         t "SIGXFSZ" contains? if "It printed and printed, so it was stopped. What shall end the loop?" ret end
+        t "spent waiting" contains? if "It did not end and did little meanwhile, so it was stopped. What does it wait for? (On a very busy computer: try again.)" ret end
         t "time limit" contains? t "ran longer" contains? or t "SIGXCPU" contains? or t "stopped after" contains? or if "It ran and ran, so it was stopped. What shall end the loop?" ret end
         t "out of memory" contains? if "It asked for more memory than there is. Is a size wrong, or does a loop ask for more each time round?" ret end
         t "segmentation fault" contains? t "SIGSEGV" contains? or if

@@ -605,40 +605,69 @@ word by-l2s
     "stdlib/**/*.sl" build-glob target-inputs
 end
 
-#program-at [*, t, name, name_len, source, source_len, output, output_len, libs, libs_len, level | level_len] -> [* | t]
-# A program of the repository, with the files of libs/ it imports, built
-# at the level ("-O3", or "" for the compiler's default).
+#with-imports [*, files, path | path_len] -> [* | files]
+# The string list with the file, if there is one, and what it imports from
+# its own directory and libs/, and those files import.
+word with-imports
+    let files p pn in
+        files p pn strlist_has? p pn exists? not or if files ret end
+        files p pn strlist_push files!
+        p pn file_read not if 2drop files ret end
+        let a n in
+            a n lines let l in
+                l strlist_len for i in
+                    l i strlist_get trim let q qn in
+                        q qn "import " starts_with? if
+                            q 7 + qn 7 - split_ws let w in
+                                w strlist_len if
+                                    w 0 strlist_get "\"" "" replace let f fn in
+                                        files p pn path_dir f fn path_join path_normalize with-imports
+                                        "libs/" f fn str_cat with-imports files!
+                                    end
+                                end
+                                w strlist_free
+                            end
+                        end
+                    end
+                end
+                l strlist_free
+            end
+            a n str_free
+        end
+        files
+    end
+end
+
+#program-at [*, t, name, name_len, source, source_len, output, output_len, level | level_len] -> [* | t]
+# A program of the repository, built at the level ("-O3", or "" for the
+# compiler's default), again when a file it imports changed.
 word program-at
-    let t na nn sa sn oa on la ln fa fn in
+    let t na nn sa sn oa on fa fn in
         t na nn
         compilation-new compiler compilation-compiler sa sn compilation-add-file oa on compilation-output
         "--no-cache --temp-dir build/tools " fa fn str_cat compilation-flags
         target-compile by-l2s
-        la ln split_ws
-        let l in
-            l strlist_len for i in "libs/" l i strlist_get str_cat ".sl" str_cat target-input end
-            l strlist_free
-        end
+        strlist_new sa sn with-imports let l in l strlist_len for i in l i strlist_get target-input end l strlist_free end
     end
 end
 
-#program [*, t, name, name_len, source, source_len, output, output_len, libs | libs_len] -> [* | t]
+#program [*, t, name, name_len, source, source_len, output | output_len] -> [* | t]
 word program "" program-at end
 
-#fast-tool [*, t, name, name_len, libs | libs_len] -> [* | t]
+#fast-tool [*, t, name | name_len] -> [* | t]
 # The program tools/NAME.sl as build/NAME, built with -O3: one that works on
 # whole files while its user waits.
 word fast-tool
-    let t na nn la ln in
-        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat la ln "-O3" program-at
+    let t na nn in
+        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat "-O3" program-at
     end
 end
 
-#tool [*, t, name, name_len, libs | libs_len] -> [* | t]
+#tool [*, t, name | name_len] -> [* | t]
 # The program tools/NAME.sl as build/NAME.
 word tool
-    let t na nn la ln in
-        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat la ln program
+    let t na nn in
+        t na nn "tools/" na nn str_cat ".sl" str_cat "build/" na nn str_cat program
     end
 end
 
@@ -693,38 +722,38 @@ word targets
 
     "tools" 0 target-add
     "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2 l2migrate asm_same l2matrix l2package gen_man" deps
-    "l2fmt" "l2fmt" fast-tool
-    "l2cov" "l2cov" fast-tool
-    "l2prof" "l2prof elf" fast-tool
-    "l2fuzz" "" fast-tool
-    "l2lsp" "l2lsp l2extract l2repeat lsp l2fmt" fast-tool
-    "l2docs" "tui" fast-tool
+    "l2fmt" fast-tool
+    "l2cov" fast-tool
+    "l2prof" fast-tool
+    "l2fuzz" fast-tool
+    "l2lsp" fast-tool
+    "l2docs" fast-tool
     # (its flags pragma links build/libl2.a, for its scripts)
-    "lev" "text tui tui_ev vt l2lsp l2extract l2repeat l2rewrite l2learn lsp l2fmt l2prof l2cov elf formats" fast-tool "tools/lev_debug.sl" target-input "tools/lev_ctdebug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "tools/lev_extract.sl" target-input "tools/lev_repeat.sl" target-input "tools/lev_rewrite.sl" target-input "tools/lev_learn.sl" target-input "tools/lev_hex.sl" target-input "libs" target-dep
-    "l2db" "elf" fast-tool "tools/l2db_ct.sl" target-input "tools/l2db_record.sl" target-input
-    "l2merge" "" fast-tool
-    "l2bisect" "" fast-tool
-    "l2upgrade" "" fast-tool
-    "l2package" "" fast-tool
-    "l2extract" "l2lsp l2extract l2repeat lsp l2fmt" fast-tool
-    "l2rewrite" "l2rewrite l2lsp lsp l2fmt" fast-tool
-    "l2learn" "l2learn" fast-tool
-    "l2" "l2editor" tool
-    "l2migrate" "tools/migrate.sl" "build/l2migrate" "" program
-    "asm_same" "" tool
-    "l2matrix" "tools/matrix.sl" "build/l2matrix" "" program
-    "gen_man" "" tool
+    "lev" fast-tool "libs" target-dep
+    "l2db" fast-tool
+    "l2merge" fast-tool
+    "l2bisect" fast-tool
+    "l2upgrade" fast-tool
+    "l2package" fast-tool
+    "l2extract" fast-tool
+    "l2rewrite" fast-tool
+    "l2learn" fast-tool
+    "l2" tool
+    "l2migrate" "tools/migrate.sl" "build/l2migrate" program
+    "asm_same" tool
+    "l2matrix" "tools/matrix.sl" "build/l2matrix" program
+    "gen_man" tool
 
     "bin" 0 target-add "bin/l2s bin/lev bin/l2db bin/test" deps
     "bin/l2s" q( compiler "bin/l2s" 0o755 put 0 ) target-add by-l2s "bin/l2s" target-output
     "bin/lev" q( "build/lev" "bin/lev" 0o755 put 0 ) target-add "lev" target-dep "bin/lev" target-output
     "bin/l2db" q( "build/l2db" "bin/l2db" 0o755 put 0 ) target-add "l2db" target-dep "bin/l2db" target-output
-    "bin/test" "tools/testsuite.sl" "bin/test" "" program
+    "bin/test" "tools/testsuite.sl" "bin/test" program
 
     "bench" 0 target-add "bench_compile bench_runtime bench_history" deps
-    "bench_compile" "" tool
-    "bench_runtime" "" tool
-    "bench_history" "" tool
+    "bench_compile" tool
+    "bench_runtime" tool
+    "bench_history" tool
 
     # (from what l2s and l2 print with --help and --version, the commit: always)
     "man" q( strlist_new "build/gen_man" strlist_push "build/man" strlist_push build-run ) target-add

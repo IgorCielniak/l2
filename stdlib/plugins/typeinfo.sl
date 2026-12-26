@@ -421,6 +421,32 @@ word __ti-unmade
 end
 compile-only
 
+#__ti-reads? [*, code:ptr | len:int] -> [* | flag]
+# The assembly names l2_type_info.
+word __ti-reads?
+    let a n in
+        # ("l2_type_" and "ype_info", 8 bytes at once)
+        n 11 - 0 max for i in
+            a i + @ 0x5f657079745f326c == if a i + 4 + @ 0x6f666e695f657079 == if 1 ret end end
+        end
+        0
+    end
+end
+compile-only
+
+#_ti-emitted [* | event] -> [*]
+# program.emitted, of a program that asked for no type info: a table of no
+# types when a word that reads it is kept, as a library's and --no-dce's are,
+# else nothing.
+word _ti-emitted
+    drop __ti-wanted? not if
+        ct-program-code __ti-reads? if
+            "align 4\n" map-new map-new "l2_type_info" map-new __ti-text string-append ct-output-append-data
+        end
+    end
+end
+compile-only
+
 #_ti-checked [* | event] -> [*]
 # program.checked: the table, in the program's data.
 word _ti-checked
@@ -428,12 +454,7 @@ word _ti-checked
     "typeinfo.marks" map-new ct-store-get-or __ti-types let marks types in
         types __ti-chosen let chosen in
             types chosen marks __ti-unasked
-            __ti-wanted? not if
-                __ti-unmade
-                # (a library's code or --no-dce keeps the words that read it: of
-                # no types)
-                "align 4\n" types map-new "l2_type_info" map-new __ti-text string-append ct-output-append-data ret
-            end
+            __ti-wanted? not if __ti-unmade ret end
             marks map-clone let labels in
                 marks map-keys let ns in
                     ns list-length for i in
@@ -448,12 +469,13 @@ end
 compile-only
 
 #_ti-on [*] -> [*]
-# The two handlers, once (a program may import what --type-info loads too).
+# The three handlers, once (a program may import what --type-info loads too).
 word _ti-on
     "typeinfo.on" ct-store-has? if ret end
     "typeinfo.on" 1 ct-store-set
     "program.parsed" "_ti-parsed" nil ct-event-subscribe drop
     "program.checked" "_ti-checked" nil ct-event-subscribe drop
+    "program.emitted" "_ti-emitted" nil ct-event-subscribe drop
 end
 compile-only
 

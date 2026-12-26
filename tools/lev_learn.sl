@@ -339,7 +339,7 @@ word le-show
     le-save
     let e:LearnExercise in
         g_le @ e learn_work let p:str res in
-            res 0 < if res strerror p "learn: cannot write %s: %s" sprintf say-err-str p str_free ret end
+            res 0 < if p res strerror "learn: cannot write %s: %s" sprintf say-err-str p str_free ret end
             # (the window for the file: the one of the file before, else one without the page)
             g_le_page @ le-win-of g_le_buf @ le-win-of
             let pw cw in

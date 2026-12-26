@@ -553,6 +553,43 @@ Worth keeping: looking back is safer than looking ahead: what you have passed is
 
 </details>
 
+## Two ways that shall do the same: `law`
+
+Sometimes the rule is that two pieces of code do the same. Write that down as a law. `l2 test` runs
+both sides with the same random inputs, and the compiler puts the right side in place of the left
+one in your program:
+
+<!-- file: laws.sl -->
+
+```l2
+import stdlib.sl
+import law.sl
+
+#twice [* | n:int] -> [* | n:int]
+word twice 2 * end
+
+#half [* | n:int] -> [* | n:int]
+word half 2 / end
+
+law twice twice => 4 *
+law twice half =>
+
+word main 5 twice twice puti cr 0 end
+```
+
+```bash
+l2 test laws.sl | grep ' law ' | sed 's/ *(.*//'
+```
+
+```text
+PASS law twice twice => 4 *
+FAIL law twice half =>
+```
+
+Did you believe the second one? Below the line `l2 test` prints a number for which it is wrong,
+such as 4611686018427387904: twice that does not fit into a cell. So run the tests before you trust
+a law. [The reference](../reference/laws.md) has more, also ready-made laws for texts.
+
 ## Preparing and cleaning up
 
 A `suite` groups the tests after it. `before-each` runs before each of them, and what it
@@ -699,6 +736,8 @@ words on two lines
 
 - A name, or a pattern with `*`, picks tests. `-x` stops at the first failure.
 - `--format junit` (or `tap`, `json`) writes a report for other tools, `-o FILE` into a file.
+- `--cpu-time` lets the time limits count what a test works and not the clock's time, so that a
+  busy machine fails none. One that waits has five times as long.
 - `--no-fork` runs the tests in one process, for a debugger.
 - A file with a `main` of its own calls `run-tests` in it, which leaves the exit status.
 - `--help` lists the other options. `L2TEST_OPTS` holds options for every run.

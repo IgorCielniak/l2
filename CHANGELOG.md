@@ -8,6 +8,14 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Compiling is faster at every level with the same code made: lev in 29 % less time, l2s in 18 %, a small program in 2 to 6 %. `ct-macro-metadata` reads one value of a macro's metadata without copying the rest (ct_store.sl uses it).
+- The REPL: `:save FILE` writes the session to a file, `:open FILE` or `l2 repl FILE` goes on with it exactly: definitions, imports, kinds, the stack and all memory. Only the same build of l2s opens it.
+- The REPL: `:build FILE [WORD]` makes a program that starts at the word with the session's values as they are.
+- Fixed: the REPL: `getenv`, `envp` and `argc` read address 0; now they give l2s's environment and the arguments after `--`.
+- Fixed: the REPL and eval: a line starting with a macro that emits code (`syscall.getpid`) stopped with "its table 'pool' is full".
+- Fixed: the REPL: an `:asm` definition typed at the prompt was taken for the `:asm` command.
+- lev's results as you type and `l2 learn` count the CPU time of a program, not the time on the clock: a right solution on a slow or busy machine is not stopped any more. Compiling has a limit of its own, a test's `@timeout` counts, a run that waits is told from one that works, and after a second the line says `still compiling ...` or `still running ...`.
+- `test.sl`: `--cpu-time`, the time limits count the CPU time a test uses. `process.sl`: `process_cpu_ns`.
+- Fixed: `l2 learn` and lev's `:learn` said path and reason in the wrong order when a file could not be written.
 - `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.
 - `errors.sl`: `exit_if_error`, from `import_data.sl`; `str@` and `str!`, a string kept in memory, in `strbuf.sl`.
 - The REPL waits for the `end` of a library's blocks (`grammar`, `format`, `foreach`).
@@ -15,7 +23,7 @@ l2c's said `(l2c)`).
 - Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
 - Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
 - Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
-- `l2 learn`: the 24 tutorials as lessons with 133 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
+- `l2 learn`: the 24 tutorials as lessons with 135 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
 - Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.
@@ -50,6 +58,14 @@ l2c's said `(l2c)`).
 - Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group).
 - Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
 - `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
+- Messages: `ps.len` on a Soa says to write `ps Points.len`, a variant's `case rect w int h int` that a field's kind is written `h:int`.
+- Fixed: `print` in `l2 db --ct` changed the compile it looked at (its lists, its memory; it could then fail with strange errors) when compile-time code before it had mapped memory, forked or called C.
+- Fixed: `./build.sh` made a tool again only when some of the files of libs/ it imports had changed (not for l2heap.sl or l2source.sl); it reads the imports now.
+- Fixed: `l2prof --heap` faulted on a profile that was cut or changed.
+- max_stack.sl: a limit can be a const (`max-stack BUDGET`), as the size of a `stack` can.
+- Messages: `import lib.sl only Shape Shape.circle` says that `only Shape` brings its words.
+- Fixed: `l2 rewrite PATTERN FILE.sl`, the replacement forgotten, replaced each place by the file's name in the whole project; it is an error now.
+- `q( a b | ... )` where a is no local warns, and says how to name what a quotation takes from the stack.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

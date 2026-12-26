@@ -24,14 +24,14 @@
 # "error: the hook on-error is called and has no handler (&WORD is on-error)"
 # on stderr.
 #
-# `HANDLER is NAME`, in a word, sets the handler, a word's address.  `&WORD is
-# NAME` is checked against NAME's effect when WORD has an effect comment:
-# another number of cells is an error (hook-effect), a kind that does not fit a
-# warning (hook-kinds).  An address from elsewhere (a local, an `if`) is not.
+# `HANDLER is NAME`, in a word, sets the handler, a word's address.  What is
+# known of it is checked against NAME's effect, as the code given to any word
+# is (docs/reference/kinds.md): another number of cells is
+# warning-stack-effect, a kind that does not fit warning-kinds.
 #
 # Each hook has these words too:
-#   NAME.handler@ [*] -> [* | handler:ptr]    its handler now
-#   NAME.handler! [* | handler:ptr] -> [*]    what `is` compiles to
+#   NAME.handler@ [*] -> [* | handler:WordAddr]    its handler now
+#   NAME.handler! [* | handler:WordAddr] -> [*]    what `is` compiles to
 #   NAME.default  (NAME's effect)             its first handler
 # so another handler for a while, and none any more, are
 #
@@ -72,178 +72,21 @@ compile-only
 word __hk-shown ":" string-split list-last end
 compile-only
 
-#__hk-side [* | text] -> [* | items]
-# The items of one side of an effect, `[*, a:int | b]`, each [name, kind]
-# (kind nil: none), one a cell; nil when it has none or a varying number.
-word __hk-side
+#__hk-side? [* | text] -> [* | flag]
+# One side of an effect, `[*, a:int | b]`, with a fixed number of cells.
+word __hk-side?
     string-strip let s in
-        s "[" string-starts-with? s "]" string-ends-with? and not if nil ret end
-        s "..." string-contains? s "||" string-contains? or if nil ret end
-        s 1 -1 string-slice "|" "," string-replace "," string-split list-new let parts out in
-            parts list-length for i in
-                parts i list-get string-strip ":" string-split let p in
-                    p 0 list-get string-strip let name in
-                        name "" string-equal? name "*" string-equal? or not if
-                            p list-length 1 > if p 1 list-get string-strip else nil end let kind in
-                                kind nil? if nil else kind ct-kind-info end let info in
-                                    info nil? if 0 else info "cells" map-get drop 1 > end if
-                                        # (a tuple stands for its cells)
-                                        info "parts" map-get drop let ks in
-                                            ks list-length for k in out list-new nil list-append ks k list-get list-append list-append drop end
-                                        end
-                                    else
-                                        out list-new name list-append kind list-append list-append drop
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-            out
-        end
+        s "[" string-starts-with? s "]" string-ends-with? and
+        s "..." string-contains? s "||" string-contains? or not and
     end
 end
 compile-only
 
-#__hk-effect [* | text] -> [* | sides]
-# An effect's inputs and outputs, a list of the two; nil when it is not known.
-# An output with an input's name has its kind.
-word __hk-effect
-    dup nil? if ret end
+#__hk-effect? [* | text] -> [* | flag]
+# An effect with a fixed number of cells.
+word __hk-effect?
     "R:" string-split 0 list-get "->" string-split let ps in
-        ps list-length 2 == not if nil ret end
-        ps 0 list-get __hk-side ps 1 list-get __hk-side let ins outs in
-            ins nil? outs nil? or if nil ret end
-            outs list-length for i in
-                outs i list-get let o in
-                    o 1 list-get nil? if
-                        ins list-length for k in
-                            ins k list-get let x in
-                                o 0 list-get x 0 list-get dup nil? if 2drop 0 else over nil? if 2drop 0 else string-equal? end end
-                                if outs i list-new x 0 list-get list-append x 1 list-get list-append list-set drop end
-                            end
-                        end
-                    end
-                end
-            end
-            list-new ins list-append outs list-append
-        end
-    end
-end
-compile-only
-
-#__hk-form [* | info] -> [* | form]
-# What a kind is at heart: "int", "ptr", "float", "own" (one over another), or "any".
-word __hk-form
-    let k in
-        k "form" map-get drop let f in
-            f "pointer" string-equal? if "ptr" ret end
-            f "distinct" string-equal? f "enum" string-equal? or f "bits" string-equal? or if "own" ret end
-            f
-        end
-    end
-end
-compile-only
-
-#__hk-fits? [*, given | wanted] -> [* | flag]
-# A cell of the kind given fits where the other is asked for (the table of
-# docs/reference/kinds.md); a kind that is not known fits.
-word __hk-fits?
-    let g w in
-        g nil? w nil? or if 1 ret end
-        g ct-kind-info w ct-kind-info let gi wi in
-            gi nil? wi nil? or if 1 ret end
-            gi "name" map-get drop wi "name" map-get drop let gn wn in
-                gn wn string-equal? if 1 ret end
-                gi __hk-form wi __hk-form let gf wf in
-                    gf "any" string-equal? wf "any" string-equal? or if 1 ret end
-                    gf "own" string-equal? if
-                        # (made over the one asked for, through any number of steps)
-                        wf "own" string-equal? not wn "ptr" string-equal? not and if 0 ret end
-                        gi "base" map-get if wn string-equal? not if gi "base" map-get drop w __hk-fits? ret end 1 ret end
-                        drop 0 ret
-                    end
-                    gf wf string-equal? not if 0 ret end
-                    # (of two structs' addresses neither fits the other's)
-                    gf "ptr" string-equal? if gn "ptr" string-equal? wn "ptr" string-equal? or ret end
-                    1
-                end
-            end
-        end
-    end
-end
-compile-only
-
-#__hk-cells [* | n] -> [* | text]
-word __hk-cells dup int>string swap 1 == if " cell" else " cells" end string-append end
-compile-only
-
-#__hk-kinds [*, given, wanted, before, after | token] -> [*]
-# Warns at the token of each cell given that does not fit the one wanted.
-word __hk-kinds
-    let given wanted before after tok in
-        given list-length for i in
-            given i list-get 1 list-get wanted i list-get 1 list-get let g w in
-                g w __hk-fits? not if
-                    nil before g after w __hk-join
-                    let msg in
-                        "warning" "hook-kinds" "kinds" nil msg tok token-origin list-new diagnostic-new ct-diagnostic-warning
-                    end
-                end
-            end
-        end
-    end
-end
-compile-only
-
-#__hk-check [* | check] -> [*]
-# A handler against its hook: [hook, handler (its name), token].
-word __hk-check
-    dup 0 list-get over 1 list-get rot 2 list-get let hook who tok in
-        "hook:" hook string-append ct-store-get drop who ct-definition-kinds let he we in
-            he __hk-effect we __hk-effect let h w in
-                h nil? w nil? or if ret end
-                h 0 list-get h 1 list-get w 0 list-get w 1 list-get let hin hout win wout in
-                    nil "the hook " hook ", " he ", cannot call " who ", " we ": it " __hk-join let head in
-                        hin list-length win list-length == not if
-                            "hook-effect" nil head "takes " win list-length __hk-cells ", not " hin list-length int>string __hk-join tok __hk-fail
-                        end
-                        hout list-length wout list-length == not if
-                            "hook-effect" nil head "leaves " wout list-length __hk-cells ", not " hout list-length int>string __hk-join tok __hk-fail
-                        end
-                    end
-                    hin win nil "the hook " hook " gives " __hk-join nil " where " who " takes " __hk-join tok __hk-kinds
-                    wout hout nil who " leaves " __hk-join nil " where the hook " hook " leaves " __hk-join tok __hk-kinds
-                end
-            end
-        end
-    end
-end
-compile-only
-
-#_hook-checked [* | event] -> [*]
-# The handlers checked once the program is read (one may be defined after its `is`).
-word _hook-checked
-    drop
-    "hook.checks" list-new ct-store-get-or let cs in
-        cs list-length 0 == if ret end
-        "hook.checks" list-new ct-store-set
-        cs list-length for i in cs i list-get __hk-check end
-    end
-end
-compile-only
-
-#__hk-later [* | check] -> [*]
-# __hk-check at the end of the program, or now where there is none (an eval).
-word __hk-later
-    ct-program-events? not if __hk-check ret end
-    let c in
-        "hook.on" ct-store-has? not if
-            "hook.on" 1 ct-store-set
-            "program.checked" "_hook-checked" nil ct-event-subscribe drop
-        end
-        "hook.checks" dup list-new ct-store-get-or c list-append ct-store-set
+        ps list-length 2 == if ps 0 list-get __hk-side? ps 1 list-get __hk-side? and else 0 end
     end
 end
 compile-only
@@ -345,16 +188,18 @@ word __hk-define
         name token-lexeme let n in
             n "" effect doc __hk-word drop
             n ".default" effect nil "The handler " n " has at first." __hk-join __hk-word
-            n ".handler@" "[*] -> [* | handler:ptr]" nil "The handler of " n " now." __hk-join __hk-word
-            n ".handler!" "[* | handler:ptr] -> [*]" nil "Makes the word at the address the handler of " n "." __hk-join __hk-word
+            n ".handler@" "[*] -> [* | handler:WordAddr]" nil "The handler of " n " now." __hk-join __hk-word
+            n ".handler!" "[* | handler:WordAddr] -> [*]"
+                # (the compiler checks what is given against the effect written here)
+                nil "Makes the word at the address the handler of " n ":\nhandler " effect "." __hk-join __hk-word
             let default get set in
                 n gvars-label 0 -7 string-slice "_hook" string-append let label in
                     # (a word's label is w_ and its name, written as gvars-label does)
                     nil "align 8\n" label ": dq w_" default gvars-label 0 -7 string-slice "\n" __hk-join ct-output-append-data
                     name label token-with-lexeme name get token-with-lexeme name set token-with-lexeme let cell getter setter in
                         `word $(name) $(getter) jmp end
-                        :asm $(getter) [*] -> [* | handler:ptr:rax] { mov rax, [rel $(cell)] } ;
-                        :asm $(setter) [* | handler:ptr:rax] -> [*] { mov [rel $(cell)], rax } ;`
+                        :asm $(getter) [*] -> [* | handler:WordAddr:rax] { mov rax, [rel $(cell)] } ;
+                        :asm $(setter) [* | handler:WordAddr:rax] -> [*] { mov [rel $(cell)], rax } ;`
                     end
                 end
                 name default token-with-lexeme name "&" default string-append token-with-lexeme let its_default its_addr in
@@ -397,15 +242,12 @@ word hook
                         effect nil? if
                             "hook-invalid" nil "hook " n " needs its effect: a comment `#" n " [*, code:int] -> [*]` above it, or that after the name" __hk-join name __hk-fail
                         end
-                        effect __hk-effect nil? if
+                        effect __hk-effect? not if
                             "hook-invalid" nil "hook " n ": this is no effect with a fixed number of cells: " effect __hk-join name __hk-fail
                         end
                         "hook:" n string-append effect ct-store-set
                         at "&" __hk-line dup nil? not if
-                            drop ct-parser-consume let first in
-                                list-new n list-append first __hk-named token-lexeme list-append first list-append __hk-later
-                                first
-                            end
+                            drop ct-parser-consume
                         end
                         name swap effect swap doc swap __hk-define
                     end
@@ -415,25 +257,6 @@ word hook
     end
 end
 immediate
-compile-only
-
-#__hk-quotation? [* | tokens] -> [* | flag]
-# The tokens end with code that leaves a quotation of quot.sl's.
-word __hk-quotation?
-    dup list-length 1 - 0 let ts i depth in
-        "curry compose quot _quot_put" " " string-split ts i list-get token-lexeme list-contains? if 1 ret end
-        begin
-            i 1 < if 0 ret end
-            ts i list-get token-lexeme let s in
-                s ")" string-equal? if depth 1 + depth! end
-                s "(" string-equal? if depth 1 - depth! end
-            end
-            depth 1 < if break end
-            i 1 - i!
-        again
-        "q _q-open" " " string-split ts i 1 - list-get token-lexeme list-contains?
-    end
-end
 compile-only
 
 #is [*] -> [*]
@@ -451,12 +274,6 @@ word is
                     before token-lexeme let b in
                         b "0" string-equal? if
                             "hook-invalid" nil "0 is no handler: `&" n ".default is " n "` gives the hook its first one" __hk-join before __hk-fail
-                        end
-                        pos 2000 - 0 max pos ct-parser-slice __hk-quotation? if
-                            "hook-invalid" "a handler is a word's address, &WORD, not a quotation" before __hk-fail
-                        end
-                        b "&" string-starts-with? b string-length 1 > and if
-                            list-new n list-append before __hk-named token-lexeme list-append before list-append __hk-later
                         end
                     end
                     list-new name n ".handler!" string-append token-with-lexeme list-append ct-parser-inject

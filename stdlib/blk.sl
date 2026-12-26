@@ -121,8 +121,10 @@ must-use
 endif
 
 #allocator_new [*, alloc_q:Quot, free_q:Quot | realloc_q:Quot] -> [* | own A:ptr]
-# An allocator of the three quotations (see above); free it with
-# allocator_free.
+# An allocator of the three quotations: alloc_q [* | size:int] -> [* | ptr:ptr],
+# free_q [*, ptr:ptr | size:int] -> [*] and
+# realloc_q [*, ptr:ptr, old:int | new:int] -> [* | ptr':ptr] (see above); free it
+# with allocator_free.
 word allocator_new
     24 halloc
     with a f r h in

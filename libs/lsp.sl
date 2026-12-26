@@ -109,7 +109,7 @@ word __lsp_init
 end
 
 #lsp_on_request [*, method, method_len | handler:WordAddr] -> [*]
-# HANDLER [* | params] -> [* | result] answers requests of the method.
+# handler [* | params] -> [* | result] answers requests of the method.
 word lsp_on_request
     __lsp_init
     let a n f in
@@ -118,7 +118,7 @@ word lsp_on_request
 end
 
 #lsp_on_notify [*, method, method_len | handler:WordAddr] -> [*]
-# HANDLER [* | params] -> [*] takes notifications of the method.
+# handler [* | params] -> [*] takes notifications of the method.
 word lsp_on_notify
     __lsp_init
     let a n f in
@@ -127,7 +127,7 @@ word lsp_on_notify
 end
 
 #lsp_on_idle [* | handler:WordAddr] -> [*]
-# HANDLER [*] -> [*] runs whenever no message is waiting (before the
+# handler [*] -> [*] runs whenever no message is waiting (before the
 # server waits for the next) and before shutdown is answered: work put
 # off until the client stops sending, such as diagnostics after a burst
 # of changes.
@@ -139,7 +139,7 @@ word lsp_on_idle __lsp_idle! end
 word lsp_ending? __lsp_ending @ end
 
 #lsp_on_wait [*, fd, ms | handler:WordAddr] -> [*]
-# While the server waits for the next message, HANDLER [* | ready] -> [*]
+# While the server waits for the next message, handler [* | ready:flag] -> [*]
 # is called once: with 1 when the descriptor has input or has ended, with
 # 0 when ms milliseconds from now have passed before that (fd -1: only the
 # time, ms -1: only the descriptor).  It replaces the one set before, and

@@ -178,8 +178,8 @@ word dq_clear
 end
 
 #dq_each [*, dq:ptr | fn:Quot] -> [*]
-# Calls the quotation fn with each element, front to back, on top of the
-# caller's stack; fn takes the element.  fn must not push or pop this
+# Calls the quotation fn [*, ... | x] -> [*, ...] with each element, front to
+# back, on top of the caller's stack.  fn must not push or pop this
 # deque.
 word dq_each
     0 with q fn i in

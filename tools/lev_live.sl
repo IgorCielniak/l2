@@ -278,7 +278,7 @@ word lv-arm
     g_changes @ g_lv_seen! 1 g_lv_due!
     g_lv_timer @ if g_lv_timer @ ev_cancel 0 g_lv_timer! end
     g_headless @ if drop ret end
-    g_loop @ swap 0 q( 0 g_lv_timer! lv-next draw g_scr @ tui_render ) ev_timer g_lv_timer!
+    g_loop @ swap 0 q( drop 0 g_lv_timer! lv-next draw g_scr @ tui_render ) ev_timer g_lv_timer!
 end
 
 #lv-pump [*] -> [*]
@@ -368,7 +368,7 @@ word lv-passed monotonic_ns swap - 1000000 / end
 # say what is awaited (lv-note).
 word lv-watch
     LV_SLOW min
-    g_loop @ swap 1 max 0 q(
+    g_loop @ swap 1 max 0 q( drop
         0 g_lv_tw!
         lv-look dup if lv-watch else drop end
         # (however late this comes: until they were drawn with it)

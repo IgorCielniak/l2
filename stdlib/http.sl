@@ -17,6 +17,11 @@
 # that closes the connection.  http_async.sl reads and writes the same
 # requests and responses in tasks of async.sl.
 #
+# A server that keeps connections open (with responses of its own: http_respond's
+# say that it closes) reads the first request of each with http_read and the
+# others with http_read_next.  A client may send a second request before the
+# first is answered: http_read_next has it, http_read would begin anew.
+#
 # The client side (http:// only, no TLS):
 #   "http://example.com/" http_get              # resp, or a negative error
 #   dup 0 > if
@@ -38,19 +43,20 @@ import fs.sl
 import url.sl
 import hma.sl
 
-# Request layout (72 bytes, heap allocated):
+# Request layout (80 bytes, heap allocated):
 #   [req + 0]   buffer address        [req + 8]   buffer capacity
 #   [req + 16]  bytes read
 #   [req + 24]  method address        [req + 32]  method length
 #   [req + 40]  path address          [req + 48]  path length
 #   [req + 56]  query address         [req + 64]  query length
+#   [req + 72]  bytes of the body that http_read_body read from the descriptor
 
 #http_request_new [* | capacity:int] -> [* | own req:ptr]
 # A request whose buffer holds `capacity` bytes: the most of a request
 # (request line and headers) http_read keeps.
 word http_request_new
-    72 halloc
-    dup 72 0 memset_bytes
+    80 halloc
+    dup 80 0 memset_bytes
     over halloc over swap !
     dup 8 + rot !
 end
@@ -145,7 +151,7 @@ end
 #http_request_reset [* | req:ptr] -> [*]
 # Forgets the previous request read into req.
 word http_request_reset
-    16 + 56 0 memset_bytes
+    16 + 64 0 memset_bytes
 end
 
 #http_room [* | req:ptr] -> [*, addr:ptr | len:int]
@@ -174,12 +180,9 @@ word http_finish_read
     dup 16 + @ 0 > if http_parse_request_line else drop 0 end
 end
 
-#http_read [*, req:ptr | fd:Fd] -> [* | ok:flag]
-# Reads a request from fd until the end of its headers (or until the buffer
-# is full, or the client stops sending), then parses its request line.
-# 1 when a request line was read.
-word http_read
-    over http_request_reset
+#__http_read_on [*, req:ptr | fd:Fd] -> [* | ok:flag]
+# http_read's loop, behind the bytes the request has.
+word __http_read_on
     while over http_wants_more? do
         over http_room 2 pick -rot syscall.read
         dup -4 == if
@@ -191,6 +194,15 @@ word http_read
         end
     end
     drop http_finish_read
+end
+
+#http_read [*, req:ptr | fd:Fd] -> [* | ok:flag]
+# Reads a request from fd until the end of its headers (or until the buffer
+# is full, or the client stops sending), then parses its request line.
+# 1 when a request line was read.
+word http_read
+    over http_request_reset
+    __http_read_on
 end
 
 #http_response_head [*, sb:ptr, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int | body_len:int] -> [* | sb:ptr]
@@ -282,6 +294,33 @@ word __http_head_end
     "\n\n" index_of dup 0 >= if 2 + end
 end
 
+#http_next_request [* | req:ptr] -> [* | ok:flag]
+# Forgets the request read and keeps what came behind it, the start of the
+# connection's next one, for http_read_next.  0, and nothing kept, when it is not
+# known where the next one starts: no request was read, its body was not read
+# to its end (http_read_body), or it has no plain length (Transfer-Encoding, a
+# Content-Length that is no number).  The connection must be closed then.
+word http_next_request
+    let req in
+        req http_raw __http_head_end  req http_content_length  req http_raw nip
+        let head body all in
+            req "Transfer-Encoding" http_header nip nip
+            body 0 < if req "Content-Length" http_header nip nip or 0 body! end
+            head 0 < or if req http_request_reset 0 ret end
+            # (the part of the body that came with the head)
+            all head - body min let had in
+                had req 72 + @ + body < if req http_request_reset 0 ret end
+                all head - had - let left in
+                    req http_buf dup head + had + left memmove
+                    req http_request_reset
+                    req left http_add_read
+                end
+            end
+        end
+        1
+    end
+end
+
 #http_header [*, req:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:flag]
 # The value of a header of the request read (the name in any case, the
 # value trimmed): a piece of its buffer, or 0 0 0.
@@ -303,6 +342,33 @@ word http_content_length
     "Content-Length" http_header __http_length
 end
 
+#_http_body_start [*, req:ptr | most:int] -> [*, sb:ptr | len:int]
+# The request's body as far as it came with the head, in a buffer with room for
+# all of its len bytes; 0 0 when there is no whole head or it is longer than most.
+word _http_body_start
+    let req most in
+        req http_raw __http_head_end  req http_content_length 0 max
+        let start len in
+            start 0 < len most > or if 0 as ptr 0 ret end
+            len 1 + strbuf_new
+            req http_raw start - swap start + swap len min strbuf_append
+            len
+        end
+    end
+end
+
+#_http_body_room [*, sb:ptr | len:int] -> [*, addr:ptr | len:int]
+# Where the body's next bytes go, and how many are missing.
+word _http_body_room
+    let sb len in sb strbuf_data sb strbuf_len + len sb strbuf_len - end
+end
+
+#_http_body_add [*, req:ptr, sb:ptr | n:int] -> [*]
+# Counts n more bytes read into the room.
+word _http_body_add
+    let req sb n in req 72 + n +!  sb 8 + n +! end
+end
+
 #http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The request's body, as long as its Content-Length says (none: empty),
 # from the bytes http_read took past the headers and then from fd: a new
@@ -310,25 +376,24 @@ end
 # connection closed early, a read error) addr and len are 0 and ok 0.
 word http_read_body
     let req fd max in
-        req http_raw __http_head_end
-        dup 0 < if drop 0 0 0 ret end
-        req http_content_length
-        with start cl in
-            cl @ 0 < if cl 0 ! end
-            cl @ max > if 0 0 0 ret end
-            cl @ 1 + strbuf_new
-            req http_raw start @ - swap start @ + swap cl @ min strbuf_append
-            let sb in
-                while sb strbuf_len cl @ < do
-                    fd sb strbuf_data sb strbuf_len + cl @ sb strbuf_len - syscall.read
-                    dup -4 == if drop continue end
-                    dup 0 <= if drop sb strbuf_free 0 0 0 ret end
-                    sb 8 + swap +!
-                end
-                sb strbuf_detach 1
+        req max _http_body_start let sb len in
+            sb 0 == if 0 0 0 ret end
+            while sb strbuf_len len < do
+                fd sb len _http_body_room syscall.read
+                dup -4 == if drop continue end
+                dup 0 <= if drop sb strbuf_free 0 0 0 ret end
+                let n in req sb n _http_body_add end
             end
+            sb strbuf_detach 1
         end
     end
+end
+
+#http_read_next [*, req:ptr | fd:Fd] -> [* | ok:flag]
+# http_read for the next request of the same connection: what came behind the
+# last one is its start (see http_next_request; 0 when that gives 0).
+word http_read_next
+    let req fd in req http_next_request if req fd __http_read_on else 0 end end
 end
 
 # ---------------------------------------------------------------------------

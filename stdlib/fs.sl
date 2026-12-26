@@ -347,14 +347,13 @@ word file_read_into
 end
 must-use
 
-#fd_read_all [* | fd:Fd] -> [*, own addr:ptr, len:int | res:int]
-# Everything that can be read from fd until the end of its input, as a new
-# string (free it with str_free).  res is 0 when the input ended, or the
-# negative errno of a read that failed; the string holds what was read
-# before it either way.
-word fd_read_all
-    256 strbuf_new
-    let fd sb in
+#strbuf_read_fd [*, sb:ptr | fd:Fd] -> [*, sb:ptr | res:int]
+# Appends everything that can be read from fd until the end of its input.
+# res is 0 when the input ended, or the negative errno of a read that failed;
+# what was read before it is in the buffer either way.  A program that reads
+# many files keeps one buffer for them (strbuf_reset empties it).
+word strbuf_read_fd
+    let sb fd in
         begin
             sb strbuf_cap sb strbuf_len - 0 == if sb 4096 strbuf_reserve drop end
             fd sb strbuf_data sb strbuf_len +
@@ -363,8 +362,18 @@ word fd_read_all
             dup 0 <= if break end
             sb 8 + sb strbuf_len rot + !
         again
-        sb strbuf_detach rot
+        sb swap
     end
+end
+must-use
+
+#fd_read_all [* | fd:Fd] -> [*, own addr:ptr, len:int | res:int]
+# Everything that can be read from fd until the end of its input, as a new
+# string (free it with str_free).  res is 0 when the input ended, or the
+# negative errno of a read that failed; the string holds what was read
+# before it either way.
+word fd_read_all
+    256 strbuf_new swap strbuf_read_fd let sb res in sb strbuf_detach res end
 end
 must-use
 
@@ -777,7 +786,7 @@ end
 must-use
 
 #walk [*, addr:ptr, len:int | fn:Quot] -> [* | res:int]
-# Calls the quotation fn [*, path_addr, path_len | type] -> [*] for every
+# Calls the quotation fn [*, ..., path:str | type:int] -> [*, ...] for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,
 # DT_LNK, ...  Symbolic links are not followed.  The path is valid only

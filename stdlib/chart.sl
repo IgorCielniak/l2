@@ -1494,6 +1494,7 @@ end
 
 #chart_print [*, c:Chart | draw:Quot] -> [*]
 # Writes a chart to standard output: `c q( chart_lines ) chart_print`.
+# draw [*, sb:ptr | c:Chart] -> [* | sb:ptr] appends its text.
 word chart_print
     let c draw in
         4096 strbuf_new c draw qcall

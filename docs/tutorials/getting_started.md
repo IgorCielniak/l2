@@ -1073,7 +1073,7 @@ l2 check warnings.sl
 ```text
 warning: stack effect: word 'average' leaves the stack +0 on one path and -1 on another where they meet (line 10)
 [stack-check] warning: in 'main': 'average' needs 2 values, but only 0 on the stack
-error[warning-kinds]: '!' takes an address, but gets an int
+error[warning-kinds]: address and value look swapped: '!' takes [addr value], but gets an int and a ptr: write `total 7 !` or `7 total!`
   --> /home/you/warnings.sl:16:13
      |
   16 |     7 total !

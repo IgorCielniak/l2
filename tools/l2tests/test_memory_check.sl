@@ -130,7 +130,7 @@ test "a value with a mark has its kind and its cells"
         err "'text' takes s:str (ptr int), but gets (int int)" assert-contains
         "marks.sl" t tn "word main gives swap ! end\n" str_cat write-scratch 2drop
         scratch l2s-in "marks.sl --no-cache --check" args run
-        err "'!' takes an address, but gets an int" assert-contains
+        err "'!' takes [addr value], but gets an int and a ptr" assert-contains
     end
 end
 

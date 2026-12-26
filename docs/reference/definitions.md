@@ -236,6 +236,10 @@ only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
 `rot`, `-rot`), has the effect of the quotation's word, after the quotation is
 taken; any other `qcall` has an unknown effect, which ends the check of that path.
 
+A word that takes a quotation or a word's address says in its comment what it calls the code
+with, `cmp [*, a | b] -> [* | order:int]`, and what is given to it is checked against that: see
+[Code given to a word](kinds.md#code-given-to-a-word).
+
 ### Who frees it: `own` and `tmp`
 
 A mark in front of an item's name says whose memory it is:

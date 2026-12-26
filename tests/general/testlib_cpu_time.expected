@@ -1,0 +1,9 @@
+.FF.
+
+FAIL waits and does not end (tests/general/testlib_cpu_time.sl:12)
+  tests/general/testlib_cpu_time.sl:12: the test had not ended after 250 ms, most of them spent waiting (its time limit is 50 ms)
+
+FAIL works and does not end (tests/general/testlib_cpu_time.sl:17)
+  tests/general/testlib_cpu_time.sl:17: the test ran past its time limit of 50 ms
+
+2 passed, 2 failed

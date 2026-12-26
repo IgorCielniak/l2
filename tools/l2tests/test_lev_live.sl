@@ -2,6 +2,7 @@
 # pseudo-terminal.
 
 import ./lev_screen.sl
+import fmt.sl
 
 const PROG "import stdlib.sl
 import str.sl
@@ -186,5 +187,46 @@ word main 0 end
     "=> Thing(id: 7, name: \"bob\", name_len: 3, q: 0x0, sh: Shape.rect(w: 2, v: Vec(x: 0.5, y: 0.0)), v: Vec(x: 0.5, y: 0.0))" wait-screen
     ":2\r:live 0 as Thing 16 as Vec 2.0 \"abc\" Shape.dot\r" keys
     "=> Thing(nil) Vec(<cannot read 0x10>) 2.0 \"abc\" Shape.dot" wait-screen
+    lev-quit
+end
+
+const WAITS "import stdlib.sl
+import test.sl
+import process.sl
+
+#work [* | ms] -> [*]
+word work let ms in while getpid process_cpu_ns ms 1000000 * < do end end end
+
+word naps 700 sleep_ms 5 end
+
+word waits begin 20 sleep_ms again end
+
+@timeout 1000
+test \"works\"
+    300 work
+end
+
+test \"works too long\"
+    300 work
+end
+"
+
+test "what a run works counts, not what it waits, and a test's @timeout"
+    WAITS 30 120 opened
+    ":live limit 200 256\r" keys "live: 200 ms, 256 MB" wait-screen
+    "8Ggl" keys "5 end  => 5" wait-screen
+    "10Ggl" keys "!! it had not ended after 1000 ms, most of them spent waiting" wait-screen
+    "13Ggl" keys "\"works\"  => passed" wait-screen
+    "17Ggl" keys "past its time limit of 200 ms" wait-screen
+    lev-quit
+end
+
+test "a slow compiler: a mark says that it still compiles"
+    "slow.sh" compiler-path "#!/bin/sh\nsleep 2.5\nexec '%s' \"$@\"\n" sprintf write-scratch 2drop
+    "chmod +x slow.sh" sh-ok
+    "p.sl" PROG write-scratch 2drop
+    "p.sl --compiler ./slow.sh" 34 100 lev-start "p.sl" wait-screen
+    "8Ggl" keys "word seven 3 4 + end  .. still compiling ..." wait-screen
+    "word seven 3 4 + end  => 7" wait-screen
     lev-quit
 end

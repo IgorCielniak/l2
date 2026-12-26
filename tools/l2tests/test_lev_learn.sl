@@ -208,16 +208,18 @@ test "tests that were changed do not count"
 end
 
 test "a program that crashes or never ends: said in plain words, and one goes on"
-    "one" "Sbegin again\e\n" lev-on out "What happened" assert-contains out "It ran and ran, so it was stopped." assert-contains
+    "one" ":live limit 300\rSbegin again\e\n" lev-on out "What happened" assert-contains out "It ran and ran, so it was stopped." assert-contains
     out "one 1 of 2: 0 of 2 green" assert-contains
     "one" "Sdouble 1 +\e\n" lev-on out "A word calls itself again and again." assert-contains
     out "!! segmentation fault (native stack" assert-contains
     "one" "S0 @\e\n" lev-on out "It crashed: it read or wrote at a place that" assert-contains
     "one" "Sbegin \"0123456789012345678901234567890123456789\" puts again\e0\n" lev-on out "It printed and printed, so it was stopped." assert-contains
-    # (mended: the words are gone and it is done)
-    "one" "Sbegin 1 puti again\e\nS2 *\e\n" lev-on out "What happened" assert-not-contains out "one 1 of 2: done" assert-contains
-    "two/hello" ":%d\riimport stdlib.sl\rword main begin \"x\" puts again end\e\n" lev-on out "It ran and ran, so it was stopped." assert-contains
-    "two/hello" ":%d\riimport stdlib.sl\rword main begin \"x\" puts again end\e\n:learn reset\ro\"you\" puts\e\n" lev-on out "two 1 of 1: done" assert-contains
+end
+
+test "a crash mended: its words are gone, and it is done"
+    "one" ":live limit 300\rSbegin 1 puti again\e\nS2 *\e\n" lev-on out "What happened" assert-not-contains out "one 1 of 2: done" assert-contains
+    "two/hello" ":live limit 300\r:%d\riimport stdlib.sl\rword main begin \"x\" puts again end\e\n" lev-on out "It ran and ran, so it was stopped." assert-contains
+    "two/hello" ":live limit 300\r:%d\riimport stdlib.sl\rword main begin \"x\" puts again end\e\n:learn reset\ro\"you\" puts\e\n" lev-on out "two 1 of 1: done" assert-contains
 end
 
 test "a narrow screen has the page above"

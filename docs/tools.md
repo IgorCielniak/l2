@@ -57,7 +57,8 @@ other a small program with something missing or wrong, and its tests below it. W
 each pause the tests run, and each says at its line what it got. When all are green, the
 exercise is done, and Enter opens the next one. The page then shows a line worth keeping,
 and how one usually writes it, when you wrote it in another way. A program that crashes or
-never ends is stopped after a moment, and the page says in plain words what happened.
+never ends is stopped after 2 seconds of work (a slow or busy computer does not count), and
+the page says in plain words what happened.
 
 | Key | Command | Does |
 |---|---|---|
@@ -931,7 +932,10 @@ test expected and got, or a short error (`!! unknown word 'x'`). A word that tak
 asks for them; `:live 3 4 add` sets any expression at the cursor's line. The text is as it
 is in the window, written or not. Only what is marked runs (a word that writes files
 writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
-most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
+most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends. The
+seconds are CPU time, so a busy machine stops nothing; a run that waits has five times as
+long, and a test with `@timeout` its own limit. Compiling has 20 seconds of CPU time. What
+takes more than a second says so at the line (`.. still compiling ...`).
 `:live list` shows the marks, `:live off` takes them away.
 
 **Lessons.** `:learn` lists the [lessons with exercises](#learning-l2-step-by-step) and opens

@@ -354,13 +354,24 @@ word tc-word
     end
 end
 
+#tc-caller? [* | entry:Entry] -> [* | flag:flag]
+# A word of slab.sl that is not the allocator but calls it: its allocator
+# record's (the quotations are its only ones) and slab_realloc.
+word tc-caller?
+    dup Entry.name@ swap Entry.name_len@
+    let a n in
+        a n "slab_allocator" s= a n "slab_realloc" s= or
+        n 5 > if a 5 "quot_" s= or end
+    end
+end
+
 #tc-checked? [*, i:int | entry:Entry] -> [* | flag:flag]
 # The definition (entry i) is one the checks go into.
 word tc-checked?
     let i e:Entry in
         e tc-fn? if 1 ret end
         reached i + c@ e.flags@ 16 band 0 == and if e rc-rec CodeOps.count@ 0 != else 0 end if
-            e lw-rec Def.file@ tc-exempt? not
+            e lw-rec Def.file@ tc-exempt? not e tc-caller? or
         else 0 end
     end
 end

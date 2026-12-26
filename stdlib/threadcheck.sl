@@ -55,6 +55,7 @@ struct __Thread
     field busy i64              # in this file's code
     field vc ptr                # what it knows of each thread
     field turn i64              # which access is dropped next when 4 are kept
+    field inside flag           # in an allocator: what it does to its memory is its own
     field hard ptr              # the same, but not through mutexes (for their order)
     field tid i64
     field clock i64
@@ -223,6 +224,8 @@ __tc_reserve
     mov r8, [r8 + 49440]
 .have:
     cmp qword [r8 + 16], 0
+    jne .out
+    cmp qword [r8 + 40], 0      ; in an allocator
     jne .out
     mov r11, [gs:8]             ; (in memcheck.sl's code: its own lock)
     cmp qword [r11 + 49424], 0
@@ -536,7 +539,7 @@ word __thread_new
             # (its record too: only the end of it was of use)
             t.vc@ __tids @ 8 * 0 memset_bytes
             t.hard@ __tids @ 8 * 0 memset_bytes
-            0 t.over! 0 t.nheld! 0 t.tag! 0 t.busy!
+            0 t.over! 0 t.nheld! 0 t.tag! 0 t.busy! 0 t.inside!
         else
             __tids @ __TIDS >= if "threadcheck: more than 16384 threads at once\n" ewrite_buf 1 exit_process end
             __Thread.size __mem t!
@@ -2267,47 +2270,81 @@ word _tci_mmap
         let r in r 0 > if r n 4095 + -4096 band p __given end r end
     end
 end
+#__unkept [*, addr:ptr | len:int] -> [*]
+# Nothing kept of the pages of a mapping any more.
+word __unkept
+    4095 + -4096 band
+    # (no such addresses: the system call says so)
+    2dup + 0x800000000000 u> 2 pick 0 < or over 0 <= or if 2drop ret end
+    __lock _tls_lock __forget __lock _tls_unlock
+end
+#__unmapped [*, addr:ptr, len:int | place] -> [*]
+# A mapping is about to go: before it does, as another thread may be given
+# its address at once.
+word __unmapped let a n p in a p __taken a n __unkept end end
 #_tci_munmap [*, addr:ptr, len:int | place] -> [* | res:int]
 word _tci_munmap
     let a n p in
-        a p __taken
-        __lock _tls_lock a n 4095 + -4096 band __forget __lock _tls_unlock
+        a n p __unmapped
         a n munmap
     end
 end
 #_tci__mremap [*, addr:ptr, old:int, new:int, flags:int | place] -> [* | addr']
 word _tci__mremap
     let a o n fl p in
-        a p __taken
+        a o p __unmapped
         a o n fl _mremap
         let r in r 0 > if r n 4095 + -4096 band p __given end r end
     end
 end
+# (An allocator orders the threads that use it, by locks of its own.  Those
+# are not told of: a race of the program's would be hidden by any two
+# allocations.  So neither is what it does to its tables and to the blocks
+# meanwhile, through the words of mem.sl: only the block is noted.)
+
+#__inside [*] -> [* | was:flag]
+# From here to the __outside the running thread is in an allocator.
+word __inside
+    __thread
+    let t:__Thread in t if t.inside@ 1 t.inside! else 0 end end
+end
+#__outside [* | was:flag] -> [*]
+word __outside __thread dup if swap __Thread.inside! else 2drop end end
+#_tcb_throw [* | place] -> [*]
+# (Out of an allocator too, from an out-of-memory handler.)
+word _tcb_throw drop 0 __outside end
+
+#__new [*, was:flag, ptr, size:int | place] -> [* | ptr]
+# An allocator's word has returned ptr.
+word __new
+    let a n p in __outside a 0 > if a n p __given end a end
+end
+
 #_tci_halloc [*, size:int | place] -> [* | ptr:ptr]
-word _tci_halloc let n p in n halloc dup 0 > if dup n p __given end end end
+word _tci_halloc let n p in __inside n halloc n p __new end end
 #_tci_try_halloc [*, size:int | place] -> [* | ptr]
-word _tci_try_halloc let n p in n try_halloc dup 0 > if dup n p __given end end end
+word _tci_try_halloc let n p in __inside n try_halloc n p __new end end
+#_tci_slab_alloc [*, size:int | place] -> [* | ptr:ptr]
+word _tci_slab_alloc let n p in __inside n slab_alloc n p __new end end
+#_tci_salloc [*, size:int | place] -> [* | ptr:ptr]
+word _tci_salloc let n p in __inside n salloc n p __new end end
 #_tci_hfree [*, ptr:ptr | place] -> [*]
-word _tci_hfree over 0 == if 2drop ret end over swap __taken hfree end
+word _tci_hfree over 0 == if 2drop ret end over swap __taken __inside swap hfree __outside end
+#_tci_slab_free [*, ptr:ptr | place] -> [*]
+word _tci_slab_free over 0 == if 2drop ret end over swap __taken __inside swap slab_free __outside end
+#_tci_sfree [*, ptr:ptr | place] -> [*]
+word _tci_sfree over 0 == if 2drop ret end over swap __taken __inside swap sfree __outside end
 #_tci_hrealloc [*, ptr:ptr, size:int | place] -> [* | ptr':ptr]
 word _tci_hrealloc
-    let a n p in a if a p __taken end a n hrealloc dup 0 > if dup n p __given end end
+    let a n p in a if a p __taken end __inside a n hrealloc n p __new end
 end
 #_tci_try_hrealloc [*, ptr:ptr, size:int | place] -> [* | ptr']
 word _tci_try_hrealloc
-    let a n p in a if a p __taken end a n try_hrealloc dup 0 > if dup n p __given end end
+    let a n p in a if a p __taken end __inside a n try_hrealloc n p __new end
 end
-#_tci_slab_alloc [*, size:int | place] -> [* | ptr:ptr]
-word _tci_slab_alloc let n p in n slab_alloc dup 0 > if dup n p __given end end end
-#_tci_slab_free [*, ptr:ptr | place] -> [*]
-word _tci_slab_free over 0 == if 2drop ret end over swap __taken slab_free end
-#_tci_salloc [*, size:int | place] -> [* | ptr:ptr]
-word _tci_salloc let n p in n salloc dup 0 > if dup n p __given end end end
-#_tci_sfree [*, ptr:ptr | place] -> [*]
-word _tci_sfree over 0 == if 2drop ret end over swap __taken sfree end
 #_tci_srealloc [*, ptr:ptr, size:int | place] -> [* | ptr':ptr]
 word _tci_srealloc
-    let a n p in a if a p __taken end a n srealloc dup 0 > if dup n p __given end end
+    let a n p in a if a p __taken end __inside a n srealloc n p __new end
 end
 
 # ---- System calls: one that writes tells, one that waits or reads hears
@@ -2325,7 +2362,10 @@ word _tcb_syscall
         nr 62 == or nr 200 == or nr 234 == or if __io _tc_tell end
         nr 1 == nr 44 == or if n pick n pick 0 p _tc_range end
         nr 0 == nr 45 == or if n pick __thread dup if swap __Thread.buf! else 2drop end end
-        nr 11 == if n 1 + pick p __taken end
+        nr 11 == nr 25 == or if n 1 + pick n 1 + pick p __unmapped end
+        # (how long the new mapping is)
+        nr 9 == if n pick else nr 25 == if n 1 - pick else ret end end
+        __thread dup if swap __Thread.buf! else 2drop end
     end
 end
 
@@ -2341,7 +2381,7 @@ word _tca_syscall
             [_] => 0 drop
         end
         t.nr@ 0 == t.nr@ 45 == or r 0 > and if t.buf@ r 256 p _tc_range end
-        t.nr@ 9 == r 0 > and if __lock _tls_lock r 4096 __forget __lock _tls_unlock end
+        t.nr@ 9 == t.nr@ 25 == or r 0 > and if r t.buf@ as int __unkept end
         # (a child of fork: a program of one thread)
         t.nr@ 57 == r 0 == and if 0 _tc_on! end
     end

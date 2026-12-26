@@ -127,6 +127,82 @@ word main 64 halloc y! &user &freer both 0 end
     err " freed it in freer (p.sl:19)" assert-contains
 end
 
+#in-turn [*, body | len] -> [*, text | len]
+# A program in which two threads do the body (the thread's number, 0 or 1,
+# is i), one long after the other, with nothing the checks see that orders
+# them.
+word in-turn
+    "import time.sl
+import linux.sl
+import slab.sl
+import blk.sl
+#w [* | i] -> [*]
+word w let i in i 100 * sleep_ms " 2swap str_cat " end end
+word main &w 0 thread_spawn &w 1 thread_spawn dup thread_join drop swap dup thread_join drop thread_free thread_free 0 end
+" str_cat program
+end
+
+# (One thread's memory is the next one's: what the first did there is
+# forgotten, and an allocator's own tables are its own: salloc's grow in the
+# second thread, which frees those the first one made.)
+test-each "memory another thread had before"
+    ( "alloc" "4096 alloc dup i ! 4096 free" )
+    ( "realloc" "65536 alloc dup 60000 + i ! 65536 5000 realloc dup i ! 5000 200000 realloc dup 190000 + i ! 200000 free" )
+    ( "mmap" "0 65536 3 34 -1 0 syscall.mmap dup 0 + i ! dup 8192 + i ! dup 65528 + i ! 65536 syscall.munmap drop" )
+    ( "mremap" "0 65536 3 34 -1 0 syscall.mmap dup 65528 + i ! 65536 131072 1 0 syscall.mremap dup 131064 + i ! 131072 syscall.munmap drop" )
+    ( "halloc" "3000 halloc dup 2000 + i ! 300000 hrealloc dup 200000 + i ! hfree" )
+    ( "blk_alloc" "100 blk_alloc dup i ! 100 blk_free 100000 blk_alloc dup 90000 + i ! 100000 blk_free" )
+    ( "salloc" "20 for 24 salloc i ! end 24 salloc sfree" )
+    ( "srealloc" "9000 salloc dup 8000 + i ! 100 srealloc dup i ! 9000 srealloc dup 8000 + i ! sfree 20 for 24 salloc 5000 srealloc i ! end" )
+    ( "slab_realloc" "100 slab_alloc dup i ! 4000 slab_realloc dup 3000 + i ! slab_free" )
+    ( "slab_allocator" "slab_allocator let a in a 64 a_alloc dup i ! a swap 64 a_free a allocator_free end" )
+    ( "slab_reset" "64 slab_alloc dup i ! slab_free i if slab_reset end" )
+    ( "threads" "&sleep_ms 1 thread_spawn thread_free 200000 alloc dup 200000 i memset_bytes 200000 free" )
+    let name nn t tn in
+        t tn in-turn "" checked
+        err "" assert-str= rc 0 assert=
+    end
+end
+
+# (The block is the program's, whoever's words freed it.)
+test-each "a block freed while another thread uses it"
+    ( "64 salloc" "sfree" "sfree" ) ( "64 salloc" "9000 srealloc ignore" "srealloc" )
+    ( "64 halloc" "9000 hrealloc ignore" "hrealloc" )
+    ( "64 slab_alloc" "slab_free" "slab_free" ) ( "64 slab_alloc" "4000 slab_realloc ignore" "slab_free" )
+    ( "slab_allocator x! x @ 64 a_alloc" "x @ swap 64 a_free" "slab_free" )
+    ( "4096 alloc" "4096 free" "munmap" )
+    let make mn gone gn by bn in
+        "import time.sl
+import slab.sl
+import blk.sl
+#user [* | p] -> [*]
+word user drop y @ 5 ! end
+#freer [* | p] -> [*]
+word freer drop 60 sleep_ms y @ " gone gn str_cat " end
+word main " str_cat make mn str_cat " y! &user &freer both 0 end
+" str_cat program "" checked
+        rc 1 assert=
+        err "threadcheck: data race on a block of " assert-starts-with
+        err " wrote it in user (p.sl:19)" assert-contains
+        err " freed it in freer (p.sl:21)" assert-contains
+    end
+end
+
+test "after an error thrown out of an allocator"
+    "import time.sl
+import except.sl
+#none [* | size:int] -> [*]
+word none drop 7 throw end
+#first [* | p] -> [*]
+word first drop try 1 60 shl halloc ignore catch drop end 7 x! end
+#second [* | p] -> [*]
+word second drop 60 sleep_ms x @ y! end
+word main &none oom_handler! &first &second both 0 end
+" program "" checked
+    err "data race on the global 'x'" assert-contains
+    err "threadcheck: 1 data race\n" assert-ends-with
+end
+
 test "through words of the stdlib, and through an address"
     "import strbuf.sl
 #w [* | p] -> [*]

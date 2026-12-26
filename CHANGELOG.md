@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `--check-threads` reported races that are none: now and then when several threads used `salloc`, `srealloc` or `slab_realloc` (the allocator's own tables), a `slab_allocator`, or memory mapped with `syscall.mmap` or `syscall.mremap` where another thread's had been.
 - A library that is imported and not used adds nothing to the program, its data neither: the globals and tables of an imported file none of whose data is used, the cells of `q( ... )` in dropped words, and the `{ }` lists and floats of dropped code are left out when nothing names them. A program that does not use a library's callback starts as one without. (`tls.sl` still links OpenSSL.) See `ct-output-append-data` in `docs/reference/compile_time_api.md`.
 - Fixed: `getenv`, `envp` and starting a command in compile-time code read address 0; they have l2s's environment, and the build cache compiles again when a variable `getenv` was asked for changed. There are no arguments: `argv` and `argv@` are errors (`ct-runtime-only-target`).
 - `cells>string`: compile-time code makes a string of an address and a length.
@@ -17,6 +18,7 @@ l2c's said `(l2c)`).
 - Fixed: the REPL and eval: a line starting with a macro that emits code (`syscall.getpid`) stopped with "its table 'pool' is full".
 - Fixed: the REPL: an `:asm` definition typed at the prompt was taken for the `:asm` command.
 - lev's results as you type and `l2 learn` count the CPU time of a program, not the time on the clock: a right solution on a slow or busy machine is not stopped any more. Compiling has a limit of its own, a test's `@timeout` counts, a run that waits is told from one that works, one that prints without an end is stopped also when `l2 learn` or lev was started by a Python script (which ignores SIGXFSZ), and after a second the line says `still compiling ...` or `still running ...`.
+- Fixed: with a limit for files (`ulimit -f`) `l2s` ended with SIGXFSZ on kernels before Linux 6.7, and an exercise that compiles did so in `l2 learn`.
 - `test.sl`: `--cpu-time`, the time limits count the CPU time a test uses. `process.sl`: `process_cpu_ns`, `process_waits?` (it waits, with all its threads and children) and `process_late` (it has had its time, on a machine as busy as it may be).
 - Fixed: `l2 learn` and lev's `:learn` said path and reason in the wrong order when a file could not be written.
 - `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.

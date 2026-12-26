@@ -200,6 +200,7 @@ const EV_CELLS 5                # nr (-1: rdtsc), rip after it, what it gave, th
 const GAP_START 20000000
 const MEM_LOW 400000000         # little memory is less than that
 const KEEP 48                   # copies kept
+const KEEP_GAPS 256             # with those a gap in the recording is before
 
 # ---------------------------------------------------------------------------
 #  Small things
@@ -698,7 +699,7 @@ word ck-drop-first
         0 c.from! c.ways@ ways-free 0 c.ways!
         c.ev@ g_rc_ev0 @ -
         let n in
-            n for i in g_rc_evs @ i EV_CELLS * 3 + da_get let m in m if m strbuf_len g_rc_bytes @ swap - g_rc_bytes! m strbuf_free end end end
+            n for i in g_rc_evs @ i EV_CELLS * 4 + da_get let m in m if m strbuf_len g_rc_bytes @ swap - g_rc_bytes! m strbuf_free end end end
             g_rc_evs @
             let e in
                 e da_data e da_data n EV_CELLS * 8 * + e da_len n EV_CELLS * - 8 * memmove
@@ -710,28 +711,30 @@ word ck-drop-first
     g_rc_dropped @ not if 1 g_rc_dropped! "(the oldest part of the recording is dropped: record limit MB allows more)" say end
 end
 
-#ck-thin [*] -> [* | done]
+#ck-thin [* | oldest] -> [* | done]
 # One copy less: the one whose going leaves the smallest gap for its age (the
-# recording stays whole), or the oldest part.
+# recording stays whole), or, when that is allowed, the oldest part.
 word ck-thin
-    ck-count 3 < if ck-count 2 < if 0 ret end ck-drop-first 1 ret end
-    -1 0.0 monotonic_ns
-    let best cost now in
-        ck-count 2 - for i in
-            i 1 +
-            let k in
-                g_rc_cks @ k da_get let c:Ck in c.cut@ c.ways@ da_len 3000 > or not c.time@ end
-                let may t in
-                    may if
-                        g_rc_cks @ k 1 + da_get Ck.time@ g_rc_cks @ k 1 - da_get Ck.time@ - int>float
-                        now t - 1 + int>float f/
-                        let x in best 0 < x cost f< or if k best! x cost! end end
+    let oldest in
+        ck-count 3 < if oldest not if 0 ret end ck-count 2 < if 0 ret end ck-drop-first 1 ret end
+        -1 0.0 monotonic_ns
+        let best cost now in
+            ck-count 2 - for i in
+                i 1 +
+                let k in
+                    g_rc_cks @ k da_get let c:Ck in c.cut@ c.ways@ da_len 3000 > or not c.time@ end
+                    let may t in
+                        may if
+                            g_rc_cks @ k 1 + da_get Ck.time@ g_rc_cks @ k 1 - da_get Ck.time@ - int>float
+                            now t - 1 + int>float f/
+                            let x in best 0 < x cost f< or if k best! x cost! end end
+                        end
                     end
                 end
             end
+            best 0 < if oldest not if 0 ret end ck-drop-first else best ck-join end
+            1
         end
-        best 0 < if ck-drop-first else best ck-join end
-        1
     end
 end
 
@@ -740,12 +743,13 @@ end
 # made (a cut, which the recording cannot do without, is while a quarter of that is left).
 word rc-room
     let cut in
-        while ck-count KEEP >= do ck-thin drop end
+        # (those a gap is before can only go with the oldest part: some more of them)
+        while ck-count KEEP >= do ck-count KEEP_GAPS >= ck-thin not if break end end
         monotonic_ns g_rc_look @ - g_rc_much @ if 40000000 else 200000000 end < if g_rc_low @ not cut or ret end
         # (a quarter is for what the copies come to hold as the program goes on:
         # each page it writes is one of the copy's own then)
         rc-held dup g_rc_limit @ 2 / > g_rc_much!
-        while g_rc_limit @ 4 / 3 * > ck-count 1 > and do ck-count 8 / 1 max for ck-thin drop end rc-held end
+        while g_rc_limit @ 4 / 3 * > ck-count 1 > and do ck-count 8 / 1 max for 1 ck-thin drop end rc-held end
         monotonic_ns g_rc_look!
         mem-left
         let m in
@@ -1414,6 +1418,20 @@ word cpu-one
         let cpu in g_cpu_one @ cpu 8 / + 1 cpu 7 band shl c! end
         0 128 g_cpu_one @ syscall.sched_setaffinity drop
     end
+    # (a short turn: when l2db wakes up it need not wait for the process's to end)
+    100000 cpu-turn
+end
+
+#cpu-turn [* | ns] -> [*]
+# How long l2db runs at a time, at least, when others want the CPU (0: as the kernel likes).
+word cpu-turn
+    let ns in
+        64 alloc
+        let attr in
+            0 attr 48 0 syscall.sched_getattr 0 == if attr 24 + ns ! 0 attr 0 syscall.sched_setattr drop end
+            attr 64 free
+        end
+    end
 end
 
 #cpu-any [*] -> [*]
@@ -1421,6 +1439,7 @@ word cpu-any
     g_cpu_was @ not if ret end
     0 128 g_cpu_was @ syscall.sched_setaffinity drop
     g_cpu_was @ 128 free 0 g_cpu_was!
+    0 cpu-turn
 end
 
 #rp-event [*] -> [* | what]
@@ -2425,7 +2444,11 @@ word rp-present?
 end
 
 #present-say [*] -> [*]
-word present-say "present" reason "The present: from here on the program runs for real" say end
+word present-say
+    "present" reason
+    "The present: " put g_sig @ if "the program received " put g_sig @ signal_name put " here" say
+    else "from here on the program runs for real" say end
+end
 
 #rp-fault-why [*] -> [* | why]
 # A fault of then.
@@ -2597,6 +2620,7 @@ end
 
 global g_hot_a                  # what is looked for: writes of the n bytes there (n 0:
 global g_hot_n                  # breakpoints whose conditions hold)
+global g_hot_ck                 # the copy whose way has very many of them
 global g_hot_seen               # a byte for each of the program's code: it was run
 
 #hot-watch [*] -> [*]
@@ -2691,8 +2715,8 @@ end
 # The last copy of the window with some between it and the place, and how many (i -1:
 # not found); after: those not to count.
 word hot-near
-    -1 g_rv_cks @ da_len 1 -
-    let after tried i in
+    0 g_rv_cks @ da_len 1 -
+    let after tries i in
         begin
             i 0 < if -1 0 ret end
             i after HOT_MOST + 1 + hits-from after -
@@ -2704,14 +2728,18 @@ word hot-near
                     # else as they are counted)
                     g_rv_cks @ da_len
                     let len in
-                        i tried != if
-                            i tried!
+                        tries 8 < if
                             i 1 + len < if g_rv_offs @ i 1 + da_get g_rv_offs @ i da_get - RV_GAP max else 0 end
                             let time in
-                                i time 12 / RV_GAP max time 24 rv-pass 0 < if -1 0 ret end
+                                # (in vain: shorter, and then longer again, as it may have started late)
+                                i time 12 / tries 3 band 2 * shr RV_GAP max time 24 rv-pass 0 < if -1 0 ret end
                             end
                         else i 0 hits-from 0 < if -1 0 ret end end
-                        g_rv_cks @ da_len len - i + 1 + i!
+                        g_rv_cks @ da_len len -
+                        let more in
+                            more if 0 else tries 1 + end tries!
+                            i more + 1 + i!
+                        end
                     end
                 end
             end
@@ -2739,12 +2767,34 @@ word it-hot
         after hot-near
         let i n in
             i 0 < if g_rc_away @ if -1 else 0 end ret end
-            g_rc_text_n @ alloc g_hot_seen! g_hot_seen @ g_rc_text_n @ memzero
-            0 8 for drop i n hot-place dup 2 != if break end end
-            dup 2 == if drop 0 end
+            g_rc_text_n @ alloc g_hot_seen!
+            0
+            # (a copy so near that its marks go past the place is of no use: one before it)
+            5 for k in
+                k i <= if
+                    drop
+                    g_hot_seen @ g_rc_text_n @ memzero
+                    i 1 - k - 0 max hot-marks
+                    0 4 for drop i n hot-place dup 2 != if break end end
+                    dup 2 == if drop 0 end
+                    dup if break end
+                end
+            end
             g_hot_seen @ g_rc_text_n @ free
         end
     end
+end
+
+#hot-marks [* | i] -> [*]
+# What is run from copy i of the window, some of it.
+word hot-marks
+    g_rv_cks @ over da_get swap rv-first? rv-start -1 g_rp_dr7!
+    3000 for
+        g_rp_w @ cur-done? if break end
+        hot-mark
+        step-off rv-lost? if break end
+    end
+    rp-end
 end
 
 #hot-place [*, i | n] -> [* | found]
@@ -2816,11 +2866,12 @@ word it-write
         0 0
         let next known in
             begin
-                a n writes-to dup 2 == if
+                g_it_ck @ g_hot_ck @ == g_hot_a @ a == and g_hot_n @ n == and if 0 0 2 else a n writes-to end
+                dup 2 == if
                     drop 2drop
                     known if a n end-value dup next != if drop known 2 == g_it_gap! 1 ret end drop end
                     a n it-hot dup 0 < if drop 0 ret end
-                    if write-start ret end
+                    if g_it_ck @ g_hot_ck! write-start ret end
                     g_rc_away @ if 0 ret end
                     # (it cannot be done quickly)
                     1 g_it_all! a n writes-to 0 g_it_all!

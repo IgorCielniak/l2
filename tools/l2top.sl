@@ -285,11 +285,11 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
-#draw-chart [*, app:App, row, col, height, width, title:str, a:TopRing, an:str, b:TopRing, bn:str | unit:int] -> [*]
+#draw-chart [*, app:App, row, col, height, width, title:str, a:Ring, an:str, b:Ring, bn:str | unit:int] -> [*]
 # One or two (b 0: one) lines over the last minutes, as far back as two
 # reads a column reach.
 word draw-chart
-    let app:App row col h w title:str a:TopRing an:str b:TopRing bn:str unit in
+    let app:App row col h w title:str a:Ring an:str b:Ring bn:str unit in
         h 4 < w 24 < or if ret end
         app.c@ let c:Chart in
             c chart_clear
@@ -299,7 +299,7 @@ word draw-chart
             w 8 - 2 * TOP_HISTORY min 2 max let n in
                 n cells halloc let vals in
                     2 for i in
-                        i if b bn else a an end let r:TopRing name:str in
+                        i if b bn else a an end let r:Ring name:str in
                             r if
                                 # (what is not known yet is a gap at the left)
                                 r n ring_last let from:ptr had in
@@ -329,7 +329,7 @@ end
 #cpu-chart [*, app:App, row, col, height | width] -> [*]
 word cpu-chart
     let app:App row col h w in
-        app row col h w "processor" app.t@ Top.past_cpu@ "" 0 as TopRing "" CHART_PERCENT draw-chart
+        app row col h w "processor" app.t@ Top.past_cpu@ "" 0 as Ring "" CHART_PERCENT draw-chart
     end
 end
 
@@ -337,7 +337,7 @@ end
 word memory-chart
     let app:App row col h w in
         app.t@ let t:Top in
-            app row col h w "memory" t.past_memory@ "used" t.swap@ if t.past_swap@ else 0 as TopRing end "swap" CHART_BYTES draw-chart
+            app row col h w "memory" t.past_memory@ "used" t.swap@ if t.past_swap@ else 0 as Ring end "swap" CHART_BYTES draw-chart
         end
     end
 end

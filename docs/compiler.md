@@ -35,7 +35,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `-O0` to `-O3`, `--fast-build` | how much to [optimize](#optimization-levels); the last one counts |
 | `--run` | runs the program when it is built; its arguments come after `--` |
 | `--script` | runs it without leaving an executable |
-| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror` |
+| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror`. A file without `main` is checked as a library, all its words, and a line says so |
 | `-W NAME`, `--lint` | more warnings: one lint, or all |
 | `-l LIB`, `-L DIR` | links a library. `-l "libssl.so.3\|libssl.so.4"` takes the first that is installed |
 | `-I DIR` | another directory for `import` |
@@ -580,6 +580,11 @@ too, but uses and writes none itself.
 `--clean [SOURCE]` removes the compiler's files from its directory for temporary files.
 The caches in the home folder have a limit of their own, by the same variable: see
 [What L2 keeps in your home folder](tools.md#what-l2-keeps-in-your-home-folder).
+
+Warnings are told for every file of a program, the ones it imports too, each once. Those
+in l2's own `stdlib/` and `libs/`, the directories beside the compiler (`L2_ROOT`), are left
+out: they are nothing a program can mend. A program that is itself below that
+directory, as those of l2's repository, is told them all.
 
 The warnings of a compile are kept with its result and shown again each time, in colours
 when the terminal takes them (with `--diagnostics-format json`: the same records). A result

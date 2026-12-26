@@ -1245,7 +1245,7 @@ lev's keys are vi's:
   `:set nu?`, `:set` alone lists them). Ranges are vi's (`'<,'>`, `'a`, `.,+3`, `%`);
   Tab completes the command line.
 - **Fixes**: `g.` (`:fix`) makes the fix that the message on the line knows: the
-  word meant, a missing import, ... "g. fixes it" after the message says that there is
+  word meant, a missing import, `==` for `=`, ... "g. fixes it" after the message says that there is
   one. A certain fix is made at once, several are shown in a list; in visual mode
   and with `:[range]fix` for all the lines. `:fixall` makes every certain fix in the
   file, checks the file again and goes on until none is left: one change for `u`.
@@ -1550,7 +1550,8 @@ screen: tools/l2tests/test_lev.sl tests it so.
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
 editor, with the language server; nothing is downloaded. For debugging see
 [In an editor](#in-an-editor). For an unknown word that a library
-defines a quick fix adds the import. The server takes `-W NAME` to turn
+defines a quick fix adds the import; other messages that know the right text (`=` for `==`, `for i` for
+`for i in`, a name with a letter wrong) have one too, and those that are certain are marked preferred. The server takes `-W NAME` to turn
 a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
 other places, and a quick fix makes it a word. The files are in
 [editors/](../editors/), and all of them indent as `l2 fmt`.

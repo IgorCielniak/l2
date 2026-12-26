@@ -2196,6 +2196,23 @@ word simple-options
     end
 end
 
+#command-names [*] -> [*, addr | len]
+# The commands of the usage text, a space after each (a new string).
+word command-names
+    256 strbuf_new usage lines
+    let sb ls in
+        ls strlist_len for i in
+            ls i strlist_get trim let a n in
+                a n "l2 " starts_with? if
+                    sb a 3 + n 3 - 2dup 32 index_of_byte dup 0 >= if nip else drop end strbuf_append " " strbuf_append drop
+                end
+            end
+        end
+        ls strlist_free
+        sb strbuf_detach
+    end
+end
+
 #check-args [*, args, cmd | cmd_len] -> [* | code]
 # Before a command runs: --help or -h among the options before its other
 # arguments (what follows a FILE is the program's) is asked for its help, and
@@ -2212,7 +2229,8 @@ word check-args
                     a n help? if args ca cn say-help ret end
                     a n "-" starts_with? n 1 > and if
                         simple ka kn a n one-of? not and if
-                            "l2 " ca cn str_cat ": unknown option " str_cat a n str_cat " (l2 " str_cat ca cn str_cat " --help)" str_cat eputs 2 ret
+                            "l2 " ca cn str_cat ": unknown option " str_cat a n str_cat
+                            a n ka kn did_you_mean dup 0 == if 2drop " (l2 " ca cn str_cat " --help)" str_cat end str_cat eputs 2 ret
                         end
                     elif simple not ca cn "stack" streq or if break end
                 end
@@ -2231,7 +2249,8 @@ word dispatch
             let fn code in code 0 >= if code ret end args fn call ret end
         end
         drop
-        "l2: unknown command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2
+        "l2: unknown command '" ca cn str_cat "'" str_cat
+        ca cn command-names did_you_mean dup 0 == if 2drop " (l2 help lists them)" end str_cat eputs 2
     end
 end
 

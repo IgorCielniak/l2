@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.
+- `3 for i ... end` without `in`: "the `for` at 2:13 has no counter: write `for i in`". `NAME@` and `NAME!` of a local, a const or a word that has none say what to write.
+- An `import` that is not found is shown where it stands, with the file whose name is nearest (`import jsn.sl`: "did you mean 'json.sl'?"). Mistyped options and commands are answered the same way by l2s, `l2`, its tools, lev and programs that use `argparse.sl`.
+- The messages that know the right text carry it as a fix (`--diagnostics-format json` and `sarif`, the language server's quick fixes, `g.` in lev). `"certain":true` marks the ones that can be made without asking; the language server calls these preferred. A name and its import are one fix now, and its title says what it does ("write `puti`").
+- `nearest_in` and `did_you_mean` (`str.sl`): the name nearest to a mistyped one, for messages.
 - `global total` and `sized_global` (`import gvars.sl`) also give `total@`, the value: the same code as `total @`, in the program, in compile-time code, in eval and in the REPL. A word `total@` of your own is the one that is called. It is made only when it is used, so a global costs no more to compile.
 - The language server and lev know a global's `total@`, `total!` and `total+!`: hover, definition, references and completion, and renaming the global renames them (it left them as they were).
 - `l2 mux`: several terminals in one, with the keys and commands of tmux: panes, windows, layouts, zoom, a status line, a history for each pane, the mouse. A server keeps the shells when the terminal is closed (`l2 mux attach`); several terminals can show one session. See "Several terminals in one" in `docs/tools.md`.
@@ -18,6 +23,7 @@ l2c's said `(l2c)`).
 - Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
 - Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
 - Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
+- `ct-lang-set-token-hook-words`: a language pack's token hook can name the tokens it waits for, and is not run for the others. `enum.sl` does: every program with an enum, a variant or a library that has one compiles faster, `l2db` by 13 %, an import of `sqlite.sl` by 12 %.
 - `sqlite_write.sl`: writes SQLite database files without SQLite: `sq_create`, `sq_define` (`CREATE TABLE`, `CREATE INDEX`), `db "users" sq-insert name:str age:int in "Ann" 30 end`, `sq-update`, `sq_delete`, and `db sq-transaction ... end`, whose changes are in the file together or not at all, also after a crash. sqlite3 can use the file at the same time. Tables with triggers, `CHECK` or `REFERENCES` are refused, not written wrongly. See [Writing](docs/reference/stdlib.md#writing-sqlite_writesl) and the new tutorial [A database file](docs/tutorials/database.md).
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
@@ -27,7 +33,7 @@ l2c's said `(l2c)`).
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
-  nothing. See "The cache" in docs/compiler.md.
+  nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - `ct-parser-inject-end` for compile-time code: tokens put at the end of the program, as `q( )` does with its words.
 - `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
 - `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.

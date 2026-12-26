@@ -1895,7 +1895,10 @@ word __ls_fix_edits
                     lsp_range
                     let rg in
                         arr @ json_new_object "range" rg json_set
-                        "newText" f "replacement" json_get json_str json_new_str json_set json_push arr swap !
+                        "newText" f "replacement" json_get json_str json_new_str json_set
+                        # (the compiler's: it is what was meant)
+                        f "certain" json_get dup if json_bool end if "certain" 1 json_new_bool json_set end
+                        json_push arr swap !
                     end
                 end
             end
@@ -2104,7 +2107,7 @@ word __ls_fix_actions
                     let k in
                         k "range" json_get "start" __ls_lc rg "end" __ls_lc __ls_before?
                         rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and k "fixes" json_get 0 != and if
-                            arr @ ua @ un @ k __ls_fixes_marked arr swap !
+                            arr @ ua @ un @ k __ls_fixes_of arr swap !
                         end
                     end
                     1 +
@@ -2116,18 +2119,6 @@ word __ls_fix_actions
     end
 end
 
-#__ls_fixes_marked [*, actions, uri, uri_len | diagnostic] -> [* | actions]
-# __ls_fixes_of; the only fix of a diagnostic is the preferred one.
-word __ls_fixes_marked
-    let arr ua un d in
-        arr json_len let n in
-            arr ua un d __ls_fixes_of arr!
-            arr json_len n 1 + == if arr n json_at "isPreferred" 1 json_new_bool json_set drop end
-        end
-        arr
-    end
-end
-
 #ls_fix_list [*, actions, text, text_len, uri, uri_len | record] -> [* | actions]
 # The quick fixes of one of the compiler's messages (a line of l2s
 # --diagnostics-format json) added to the array of code actions: what the
@@ -2136,48 +2127,83 @@ word ls_fix_list
     let arr ta tn ua un r in
         json_new_object "message" r "message" json_get json_str json_new_str json_set
         "fixes" ta tn r "fixes" json_get __ls_fix_edits json_set
-        let d in arr ua un d __ls_fixes_marked d json_free end
+        let d in arr ua un d __ls_fixes_of d json_free end
     end
 end
+
+#__ls_import_edit? [* | edit] -> [* | flag]
+word __ls_import_edit? "newText" json_get json_str "import " starts_with? end
 
 #__ls_fixes_of [*, actions, uri, uri_len | diagnostic] -> [* | actions]
-# The quick fixes of one diagnostic: each import that would define an unknown
-# word one of its own, the other edits together.
+# The quick fixes of one diagnostic.  Its edits are one, but several imports
+# are a choice: each one of its own, the other edits together.  The one whose
+# edits are certain (the compiler says it) is the preferred one.
 word __ls_fixes_of
     let arr ua un d in
-        d "fixes" json_get json_new_array
-        let fixes rest in
-            0 while dup fixes json_len < do
-                fixes over json_at let x in
-                    x "newText" json_get json_str let ta tn in
-                        ta tn "import " starts_with? if
-                            "add " ta tn trim str_cat let ma mn in
-                                arr ua un json_new_array x __ls_edit_copy json_push ma mn __ls_fix_action arr!
-                                ma mn str_free
-                            end
-                        else rest x __ls_edit_copy json_push rest! end
-                    end
-                end
-                1 +
-            end drop
-            rest json_len 0 == if rest json_free arr ret end
-            "fix: " d "message" json_get json_str str_cat let ma mn in
-                arr ua un rest ma mn __ls_fix_action
-                ma mn str_free
+        d "fixes" json_get 4 da_new 0
+        let fixes rest imports in
+            fixes json_len for i in
+                fixes i json_at __ls_import_edit? if imports 1 + imports! end
             end
+            fixes json_len for i in
+                fixes i json_at let x in
+                    x __ls_import_edit? imports 1 > and if
+                        arr ua un 1 da_new x da_push __ls_fix_action arr!
+                    else rest x da_push rest! end
+                end
+            end
+            rest da_len if arr ua un rest __ls_fix_action arr! else rest da_free end
         end
+        arr
     end
 end
 
-#__ls_fix_action [*, actions, uri, uri_len, edits, title | title_len] -> [* | actions]
-# A quick fix of a document's edits added.
+#__ls_fix_title [* | edits] -> [*, title | title_len]
+# What the edits do: "write `puti`", "insert `i in`", "delete it", "add
+# import hma.sl", with commas between (a new string).
+word __ls_fix_title
+    64 strbuf_new let edits sb in
+        edits da_len for i in
+            i if sb ", " strbuf_append drop end
+            edits i da_get let x in
+                x "newText" json_get json_str trim let ta tn in
+                    x __ls_import_edit? if sb "add " strbuf_append ta tn strbuf_append drop
+                    elif tn 0 == if sb "delete it" strbuf_append drop
+                    else
+                        x "range" json_get "start" __ls_lc x "range" json_get "end" __ls_lc
+                        let l1 c1 l2 c2 in sb l1 l2 == c1 c2 == and if "insert `" else "write `" end strbuf_append drop end
+                        ta tn 10 index_of_byte dup 0 < if drop tn end 60 min
+                        let k in
+                            sb ta k strbuf_append k tn < if "..." strbuf_append end "`" strbuf_append drop
+                        end
+                    end
+                end
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
+#__ls_fix_action [*, actions, uri, uri_len | edits] -> [* | actions]
+# A quick fix of a document's edits (a dynamic array, freed) added.
 word __ls_fix_action
-    let arr ua un edits ma mn in
-        json_new_object ua un edits json_set
-        let changes in
-            arr json_new_object "title" ma mn json_new_str json_set
+    let arr ua un edits in
+        json_new_array 1
+        let own sure in
+            edits da_len for i in
+                edits i da_get let x in
+                    x "certain" json_get 0 == if 0 sure! end
+                    own x __ls_edit_copy json_push own!
+                end
+            end
+            edits __ls_fix_title let ma mn in
+                arr json_new_object "title" ma mn json_new_str json_set
+                ma mn str_free
+            end
+            edits da_free
             "kind" "quickfix" json_new_str json_set
-            "edit" json_new_object "changes" changes json_set json_set json_push
+            sure if "isPreferred" 1 json_new_bool json_set end
+            "edit" json_new_object "changes" json_new_object ua un own json_set json_set json_set json_push
         end
     end
 end
@@ -2905,9 +2931,11 @@ word ll_print_defs
     drop 0
 end
 
+const __LL_OPTIONS "usage: l2 lsp [--compiler PATH] [--root DIR] [-W NAME]..."
+
 #__ll_usage [*] -> [*]
 word __ll_usage
-    "usage: l2 lsp [--compiler PATH] [--root DIR] [-W NAME]..." puts
+    __LL_OPTIONS puts
     "       l2 lsp --stack FILE WORD" puts
     "       l2 lsp --defs FILE" puts
     "" puts
@@ -2947,7 +2975,7 @@ word l2lsp_run
                     a n "--defs" streq if defs i @ 1 + ! i i @ 2 + ! continue end
                 end
                 i @ 2 + args @ strlist_len < a n "--stack" streq and if stack i @ 1 + ! i i @ 3 + ! continue end
-                "l2 lsp: unknown option " a n str_cat " (l2 lsp --help lists them)" str_cat eputs 2 ret
+                "l2 lsp: unknown option " a n str_cat a n __LL_OPTIONS did_you_mean dup 0 == if 2drop " (l2 lsp --help lists them)" end str_cat eputs 2 ret
             end
         end
         stack @ if args @ stack @ strlist_get args @ stack @ 1 + strlist_get ll_print_stack ret end

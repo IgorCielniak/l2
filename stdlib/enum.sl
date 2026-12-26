@@ -574,10 +574,10 @@ word __en-variant-step
 end
 compile-only
 
-#__en-at-match [* | token] -> [* | handled]
+#_en-at-match [* | token] -> [* | handled]
 # At `match`: a match whose first clause names a member of a type is
 # checked (an enum's) or compiled (a variant's).
-word __en-at-match
+word _en-at-match
     0 ct-parser-peek dup nil? if 2drop 0 ret end
     token-lexeme "[" string-equal? not if drop 0 ret end
     1 ct-parser-peek dup nil? if 2drop 0 ret end
@@ -605,13 +605,13 @@ word __en-elsewhere?
 end
 compile-only
 
-#__en-at-clause [* | token] -> [* | handled]
+#_en-at-clause [* | token] -> [* | handled]
 # Inside a checked or compiled match: a clause's `[` and the match's
 # `end` at its depth.
-word __en-at-clause
-    __en-states
+word _en-at-clause
+    # (most are no match's: this comes first)
+    __en-states dup list-empty? if 2drop 0 ret end
     let tok sts in
-        sts list-empty? if 0 ret end
         sts list-last
         let st in
             st tok __en-elsewhere? if 0 ret end
@@ -630,20 +630,13 @@ word __en-at-clause
 end
 compile-only
 
-#_enum-hook [* | token] -> [* | handled]
-word _enum-hook
-    dup token-lexeme
-    dup "match" string-equal? if drop __en-at-match ret end
-    dup "[" string-equal? swap "end" string-equal? or if __en-at-clause ret end
-    drop 0
-end
-compile-only
-
 #__en-hooks-on [*] -> [*]
 word __en-hooks-on
     "enum" ct-lang-exists? not if
         "enum" ct-lang-create drop
-        "enum" "_enum-hook" ct-lang-add-token-hook drop
+        "enum" "_en-at-match" ct-lang-add-token-hook list-new "match" list-append ct-lang-set-token-hook-words drop
+        "enum" "_en-at-clause" ct-lang-add-token-hook
+        list-new "[" list-append "end" list-append ct-lang-set-token-hook-words drop
         "enum" ct-lang-activate drop
     end
 end

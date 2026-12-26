@@ -81083,7 +81083,7 @@ word oa-assemble
         # (.text after the headers, at a 64-byte boundary: the code on the
         # cache lines as ld's page-aligned .text has it)
         # (--debug: the build id's note and its header are there too)
-        ob if 0 else opt-debug @ if 0x400140 else 0x400100 end end oa-taddr swap !
+        ob if 0 elif opt-debug @ if 0x400140 else 0x400100 end oa-taddr swap !
         # (--small: after the headers, at the code's alignment)
         ob not opt-strip @ 2 == and if
             0x4000e8 oa-tal @ 16 max 1 - + oa-tal @ 16 max neg band oa-taddr swap !

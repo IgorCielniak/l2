@@ -929,7 +929,7 @@ end
 # This process, a copy of l2s, writes the image.
 word pi-child
     # (close_range: nobody waits for what this process has open)
-    0 0xffffffff 0 3 436 syscall drop
+    0 0xffffffff 0 syscall.close_range drop
     0 0 19 syscall.setpriority drop
     map-next @ pi-zone!
     # (l2s's own memory is not its executable's any more)
@@ -1075,7 +1075,7 @@ word pi-prune
                             bc-dir @ a n path-in
                             let p in
                                 p statbuf syscall.newlstat 0 == if
-                                    0 1 201 syscall statbuf Stat.mtime@ - 3600 > if p syscall.unlink drop end
+                                    0 syscall.time statbuf Stat.mtime@ - 3600 > if p syscall.unlink drop end
                                 end
                             end
                         end

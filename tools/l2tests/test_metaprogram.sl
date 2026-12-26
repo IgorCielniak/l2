@@ -1122,3 +1122,19 @@ now
     "ctquot" exe
     out "3\n" assert-str=
 end
+
+# ---------------------------------------------------------------------------
+#  Tokens put in by an import's last line
+# ---------------------------------------------------------------------------
+
+test "tokens put at the input's end by the last line of an import: the next ones are read where they are put"
+    "last.sl" "import stdlib.sl
+word at-end list-new ct-parser-current \"word\" token-with-lexeme list-append ct-parser-current \"late\" token-with-lexeme list-append ct-parser-current \"end\" token-with-lexeme list-append ct-parser-inject-end end
+compile-only
+word five list-new ct-parser-current \"5\" token-with-lexeme list-append ct-parser-inject end
+immediate compile-only
+compile-time at-end" write-scratch 2drop
+    "first" "import last.sl\nword main five puti late 0 end\n" "-o first" build
+    code 0 assert=
+    "first" exe out "5" assert-str=
+end

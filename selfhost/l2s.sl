@@ -65612,6 +65612,8 @@ word file-text
             start ow-forget
             rec start compile-source-nested
             cur oc ! src-end oe ! lineno ol ! file of ! mfloor omf !
+            # (the import's end is not the input's, see b-inject-end)
+            at-end 0 !
             # (the importer's state after it: where a reader put back
             # in its text goes on, see import-resume)
             48 ct-alloc

@@ -35,6 +35,8 @@ word __sooner_of let a b in a 0 < if b elif b 0 < if a else a b min end end end
 word mux_picture
     let c_:MuxClient in
         c_.s@ 0 == if -1 ret end
+        # (given back for a while)
+        c_.tty@ 0 >= c_.watch@ 0 == and if -1 ret end
         c_ mux_stale? not if -1 ret end
         c_.full@ if -1 ret end
         c_.drawn@ MUX_FRAME_NS + c_.m@ Mux.now@ - let left in
@@ -141,12 +143,12 @@ word mux_tty_on
     end
 end
 
-#mux_tty_off [* | c:MuxClient] -> [*]
-# The terminal as it was, and let go.
-word mux_tty_off
+#mux_tty_pause [* | c:MuxClient] -> [*]
+# The terminal as it was, for mux_tty_on to take it again.
+word mux_tty_pause
     let c_:MuxClient in
-        c_.tty@ 0 < if ret end
-        c_.watch@ if c_.watch@ ev_cancel 0 c_.watch! end
+        c_.watch@ 0 == if ret end
+        c_.watch@ ev_cancel 0 c_.watch!
         c_ mux_client_end
         # (one that takes nothing is not waited for)
         20 for
@@ -154,9 +156,39 @@ word mux_tty_off
             c_.full@ not if break end
             10 sleep_ms
         end
+        c_.out@ strbuf_reset drop 0 c_.sent! 0 c_.full!
         c_.tty@ 21506 c_ MuxClient.was.addr syscall.ioctl drop
+        0 c_.mouse!
+    end
+end
+
+#mux_tty_off [* | c:MuxClient] -> [*]
+# The terminal as it was, and let go.
+word mux_tty_off
+    let c_:MuxClient in
+        c_.tty@ 0 < if ret end
+        c_ mux_tty_pause
         c_.tty@ close ignore
         -1 as Fd c_.tty!
+    end
+end
+
+#mux_fit_all [* | m:Mux] -> [*]
+# Each window as large as the client that was used last and shows it wants.
+word mux_fit_all
+    let m:Mux in
+        m.clients@ let l in
+            l da_len for i in
+                l i da_get as MuxClient let c_:MuxClient in
+                    1 let last in
+                        c_ mux_window_of let w:MuxWindow in
+                            l da_len for j in l j da_get as MuxClient let o:MuxClient in o mux_window_of w == o.used@ c_.used@ > and if 0 last! end end end
+                            w last and if c_ mux_fit end
+                        end
+                    end
+                end
+            end
+        end
     end
 end
 

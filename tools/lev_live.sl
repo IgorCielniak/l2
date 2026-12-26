@@ -83,6 +83,7 @@ global g_lv_out
 global g_lv_err
 global g_lv_late                # its time ran out: process_late's why
 global g_lv_from                # when it began (monotonic_ns)
+global g_lv_told                # it takes long, and the marks said so
 global g_lv_cpu                 # its limit of CPU time, in milliseconds
 global g_lv_ms                  # the limits: milliseconds, and MB
 global g_lv_mb
@@ -370,7 +371,8 @@ word lv-watch
     g_loop @ swap 1 max 0 q(
         0 g_lv_tw!
         lv-look dup if lv-watch else drop end
-        g_lv_from @ lv-passed LV_SLOW 2 * < if draw g_scr @ tui_render end
+        # (however late this comes: until they were drawn with it)
+        g_lv_told @ not if g_lv_from @ lv-passed LV_SLOW >= g_lv_told! draw g_scr @ tui_render end
     ) ev_timer g_lv_tw!
 end
 
@@ -386,7 +388,7 @@ word lv-spawn
             cmd -1 w1 w2 cmd_spawn_fds cmd cmd_free w1 close ignore w2 close ignore
             let pid in
                 pid 0 <= if r1 close ignore r2 close ignore 0 ret end
-                pid g_lv_pid! r1 g_lv_o! r2 g_lv_e! step g_lv_step! 0 g_lv_late!
+                pid g_lv_pid! r1 g_lv_o! r2 g_lv_e! step g_lv_step! 0 g_lv_late! 0 g_lv_told!
             end
             g_lv_out @ strbuf_reset drop g_lv_err @ strbuf_reset drop
             r1 fd-nonblock r2 fd-nonblock

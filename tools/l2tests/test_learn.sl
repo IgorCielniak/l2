@@ -595,9 +595,13 @@ end
 test "--plain watches the file"
     PAGE docs
     g_tool "l2learn" _sup_tool dup strlen let exe:str in
-        # (saved by another program while it runs; Enter goes on once all is green)
-        "(sleep 1; printf 'import stdlib.sl\\nword double 2 * end\\n' > xdg/l2-learn/one/double.sl; sleep 2; echo; sleep 1; echo q) | XDG_DATA_HOME=$PWD/xdg NO_COLOR=1 '" exe str_cat
-        "' --compiler '" str_cat compiler-path str_cat "' --docs pages --plain" str_cat sh
+        # (saved by another program while it runs, and Enter goes on once all is
+        # green: each when the screen shows what comes before it, a minute at most)
+        "seen() { i=0; until grep -q \"$1\" screen.txt || [ $i -ge 600 ]; do sleep 0.1; i=$((i+1)); done; }
+: > screen.txt
+(seen 'twice 4 is 8'; printf 'import stdlib.sl\nword double 2 * end\n' > xdg/l2-learn/one/double.sl
+seen 'All green'; echo; seen '2 of 2: say hello'; echo q) | XDG_DATA_HOME=$PWD/xdg NO_COLOR=1 '" exe str_cat
+        "' --compiler '" str_cat compiler-path str_cat "' --docs pages --plain > screen.txt && cat screen.txt" str_cat sh
     end
     ok out "  --  twice 4 is 8" assert-contains out "  ok  twice 4 is 8\n  ok  twice (0 0)\n  ok  twice (3 6)\n\nWorth keeping: `2 *` is twice.\n\nAll green. Enter: the next one." assert-contains
     out "First steps, 2 of 2: say hello" assert-contains

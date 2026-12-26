@@ -222,11 +222,14 @@ test "what a run works counts, not what it waits, and a test's @timeout"
 end
 
 test "a slow compiler: a mark says that it still compiles"
-    "slow.sh" compiler-path "#!/bin/sh\nsleep 2.5\nexec '%s' \"$@\"\n" sprintf write-scratch 2drop
+    # (it goes on when the file `go` is there, once the mark was seen; after
+    # two minutes in any case)
+    "slow.sh" compiler-path "#!/bin/sh\ni=0\nuntil [ -e go ] || [ $i -ge 600 ]; do sleep 0.2; i=$((i+1)); done\nexec '%s' \"$@\"\n" sprintf write-scratch 2drop
     "chmod +x slow.sh" sh-ok
     "p.sl" PROG write-scratch 2drop
     "p.sl --compiler ./slow.sh" 34 100 lev-start "p.sl" wait-screen
     "8Ggl" keys "word seven 3 4 + end  .. still compiling ..." wait-screen
+    "go" "" write-scratch 2drop
     "word seven 3 4 + end  => 7" wait-screen
     lev-quit
 end

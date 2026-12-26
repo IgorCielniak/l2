@@ -687,6 +687,133 @@ Worth keeping: `defer` runs on every way out, also when something is thrown.
 
 </details>
 
+### Only when it goes wrong
+
+Some cleanup is right only after a failure. A word that makes a block and returns it must
+not free it, unless a later step fails. Write `on-failure` at the start of the `defer`:
+
+```l2
+import stdlib.sl
+import errno.sl
+import hma.sl
+import on_failure.sl
+
+#numbers [* | n:int] -> [* | block-or-err]
+# A new block with 0 to n-1, or a negative number.
+word numbers
+  let n in
+    64 halloc
+    let block in
+      defer on-failure "free it again" puts block hfree end
+      n 8 > if ENOBUFS neg ?ret drop end
+      n for i in i block i 8 * + swap ! end
+      block
+    end
+  end
+end
+
+word main
+  4 numbers dup 8 + @ puti cr hfree
+  9 numbers strerror puts
+  0
+end
+```
+
+```output
+1
+free it again
+No buffer space available
+```
+
+A word fails when something is thrown out of it, or when `?ret` returns a negative value.
+A plain `ret` is no failure, whatever it returns. So give an error back with
+`ENOBUFS neg ?ret`. The `drop` after it is for the compiler: `?ret` goes on when the
+value is not negative, and then the value is still there.
+
+### Try it: keep it or take it back
+
+<!-- exercise: take-back -->
+
+`box` makes a box and returns it. When the number is bad, nobody gets the box, and it is
+never freed. Mend it: the box is freed when `box` fails, and only then.
+
+```l2 start
+import stdlib.sl
+import errno.sl
+import hma.sl
+import on_failure.sl
+
+#box [* | n:int] -> [* | box-or-err]
+word box
+  let n in
+    8 halloc
+    let b in
+      n 0 < if EINVAL neg ret end
+      b n !
+      b
+    end
+  end
+end
+
+word main
+  7 box dup @ puti cr hfree
+  -1 box puti cr
+  halloc_count puti " left" puts
+  0
+end
+```
+
+It shall print:
+
+```output
+7
+-22
+0 left
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The `defer` stands right after the box was made: `defer on-failure b hfree end`.
+2. It still leaks? A plain `ret` is no failure. Which word returns an error?
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import errno.sl
+import hma.sl
+import on_failure.sl
+
+#box [* | n:int] -> [* | box-or-err]
+word box
+  let n in
+    8 halloc
+    let b in
+      defer on-failure b hfree end
+      n 0 < if EINVAL neg ?ret drop end
+      b n !
+      b
+    end
+  end
+end
+
+word main
+  7 box dup @ puti cr hfree
+  -1 box puti cr
+  halloc_count puti " left" puts
+  0
+end
+```
+
+Worth keeping: `defer` for what the word itself needs, `defer on-failure` for what it
+gives to its caller.
+
+</details>
+
 ## A message that helps
 
 "expected key = value" is not enough. In which file, in which line? The word that finds

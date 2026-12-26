@@ -21,6 +21,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [primes.sl](primes.sl) | concurrency: a pipeline of `gen.sl` generators (the concurrent prime sieve) and `threads.sl` workers with an atomic total |
 | [state_machine.sl](state_machine.sl) | compile-time metaprogramming: a `machine ... end` DSL whose transition tables are computed while compiling |
 | [kvstore.sl](kvstore.sl) | a key-value store (`set`, `get`, `del`, `list`) kept in a file that is always whole, with a journal of the changes: a crash loses nothing |
+| [on_failure.sl](on_failure.sl) | cleaning up only when something fails (`defer on-failure`): two files both open or neither, a struct with several allocations, a file written whole or not at all |
 | [mapped_dict.sl](mapped_dict.sl) | a dictionary in a file that is mapped and searched without loading it: a tree with relative pointers (`relptr.sl`); with an argument it prints how long each step takes |
 | [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit); the game is words that need no terminal |

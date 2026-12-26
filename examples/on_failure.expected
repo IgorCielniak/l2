@@ -1,0 +1,13 @@
+  (the data file closed again)
+not opened: No such file or directory
+both files are open
+
+made: Ada
+0 blocks stay allocated
+not made: a person needs room for scores
+0 blocks stay allocated
+
+written
+the file is there
+failed: No space left on device
+there is no file

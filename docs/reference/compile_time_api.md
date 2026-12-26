@@ -46,7 +46,9 @@ The library's words run here as in a program, on cells: `getenv` leaves an addre
 length and a flag, and `cells>string` makes the string of the first two. The environment
 is l2s's own (`getenv`, `envp`, and what a command started here inherits). The build cache
 knows the variables `getenv` was asked for: with another value, or set when it was not, the
-program is compiled again; a compile that reads `envp` is not kept. There are no arguments:
+program is compiled again; a compile that reads `envp` is not kept. Nor is one whose compile-time
+code reads files, directories, the clock (an event's times too) or random numbers, starts processes, or
+writes a file: it is made again each time. There are no arguments:
 `argc` is 0, `argv` and `argv@` are errors, except in the REPL and in code evaluated by a program
 (`--ct-run-main` runs `main` as a program, with the arguments `--ct-argv` gives).
 
@@ -732,6 +734,26 @@ are errors in compile-time code.
   looks ahead for it), or a frame's with `exits`; elsewhere, and
   outside a definition, in compile-time code and in a macro's
   expansion, it is an error (`parser-defer-invalid`) at the word.
+- `ct-scope-exit` `[*] -> [* | how]`\
+  A defer's body is compiled once for each way out of its scope. In an
+  immediate word used there this is the way out it is compiled for now:
+
+  | How | The scope is left by |
+  |---|---|
+  | `"end"` | its `end` (`again` too), or the end of one run of a loop's body |
+  | `"ret"` | a `ret` |
+  | `"?ret"` | a `?ret`, whose value is negative |
+  | `"break"` | a `break` |
+  | `"continue"` | a `continue` |
+  | `"throw"` | a throw (`?fail` too), or the end of an unfinished generator or task |
+
+  nil outside a defer's body. The same for the tokens of
+  `ct-scope-on-exit`. It is about the scope of the defer whose body is
+  read: a `ret` that leaves three scopes gives "ret" in the defers of each
+  of the three, the innermost scope's first. A loop, `let` or `with` in
+  the body changes nothing, but the body of an inline word or a quotation
+  in it is no part of the defer's (nil), and that word's own defers have
+  their own scopes' ways out. on_failure.sl's `on-failure` is made with it.
 - `ct-op-emit` `[*, op | data] -> [*]`\
   Append an internal operation to the current body; `data` is kept
   by reference. Unsupported operations fail later, at emission.

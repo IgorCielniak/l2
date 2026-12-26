@@ -608,19 +608,17 @@ test "and back"
 end
 
 test "saved and loaded"
-    "learn-kv-" mkdtemp drop let dir:str in
-        dir "/t.kv" str_cat let path:str in
-            path store_new let s in
-                s "name" "Ada" store_set
-                s store_load 0 assert= s store_len 1 assert=
-                s store_save 0 assert=
-                s "other" "x" store_set
-                s store_load 1 assert= s "name=Ada\n" text_is
-                s store_free
-            end
-            path unlink 0 assert= path str_free
+    # (it runs in a directory that goes away with it)
+    "t.kv" let path:str in
+        path store_new let s in
+            s "name" "Ada" store_set
+            s store_load 0 assert= s store_len 1 assert=
+            s store_save 0 assert=
+            s "other" "x" store_set
+            s store_load 1 assert= s "name=Ada\n" text_is
+            s store_free
         end
-        dir rmdir 0 assert= dir str_free
+        path unlink 0 assert=
     end
 end
 ```
@@ -780,26 +778,24 @@ test "a journal's text"
 end
 
 test "a program that ended without a save"
-    "learn-kv-" mkdtemp drop let dir:str in
-        dir "/t.kv" str_cat let path:str in
-            path store_open let s:Store in
-                s "set a 1" change 1 assert= s "set b 2" change 1 assert=
-                s "del x" change 0 assert= s "del a" change 1 assert=
-                s.log@ file_read assert-true let log:str in
-                    log "set a 1\nset b 2\ndel a\n" assert-str= log str_free
-                end
-                path exists? assert-false
-                s store_free
+    # (it runs in a directory that goes away with it)
+    "t.kv" let path:str in
+        path store_open let s:Store in
+            s "set a 1" change 1 assert= s "set b 2" change 1 assert=
+            s "del x" change 0 assert= s "del a" change 1 assert=
+            s.log@ file_read assert-true let log:str in
+                log "set a 1\nset b 2\ndel a\n" assert-str= log str_free
             end
-            path store_open let s:Store in
-                s "b=2\n" text_is path exists? assert-true s.log@ exists? assert-false
-                s "clear" change 1 assert=
-                s store_free
-            end
-            path store_open let s in s "" text_is s store_free end
-            path unlink 0 assert= path str_free
+            path exists? assert-false
+            s store_free
         end
-        dir rmdir 0 assert= dir str_free
+        path store_open let s:Store in
+            s "b=2\n" text_is path exists? assert-true s.log@ exists? assert-false
+            s "clear" change 1 assert=
+            s store_free
+        end
+        path store_open let s in s "" text_is s store_free end
+        path unlink 0 assert=
     end
 end
 ```
@@ -946,18 +942,16 @@ word run_temporary end
 import test.sl
 
 test "a file, and what was not saved"
-    "learn-kv-" mkdtemp drop let dir:str in
-        dir "/t.kv" str_cat let path:str in
-            path "a=1\n" file_write ignore
-            path ".log" str_cat let log:str in
-                log "set b 2\n" file_write ignore
-                path run_file
-                log exists? assert-false log str_free
-            end
-            path file_read assert-true let text:str in text "a=1\nb=2\n" assert-str= text str_free end
-            path unlink ignore path str_free
+    # (it runs in a directory that goes away with it)
+    "t.kv" let path:str in
+        path "a=1\n" file_write ignore
+        path ".log" str_cat let log:str in
+            log "set b 2\n" file_write ignore
+            path run_file
+            log exists? assert-false log str_free
         end
-        dir rmdir 0 assert= dir str_free
+        path file_read assert-true let text:str in text "a=1\nb=2\n" assert-str= text str_free end
+        path unlink ignore
     end
 end
 

@@ -155,7 +155,7 @@ word fail "l2 bisect: " 2swap str_cat eputs 1 leave end
 
 #wrong [*, addr | len] -> [*]
 # A wrong use: the message, and exit status 2.
-word wrong "l2 bisect: " 2swap str_cat " (--help)" str_cat eputs 2 leave end
+word wrong "l2 bisect: " 2swap str_cat " (l2 bisect --help)" str_cat eputs 2 leave end
 
 #check-stop [*] -> [*]
 word check-stop g_stop @ if "\nl2 bisect: interrupted" eputs 130 leave end end

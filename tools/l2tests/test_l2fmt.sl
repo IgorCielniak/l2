@@ -125,6 +125,11 @@ end
 
 # (enum.sl's forms at the top level: what they list opens nothing, a word
 # of their name neither)
+test "a grammar block"
+    "private\ngrammar G\nrule a = \"x\"   { 1 if 2 drop end }\nrule b -> int = \"y\" {\n1 }\nend\nend\nword f\n0\nend\n" format
+    "private\n    grammar G\n        rule a = \"x\" { 1 if 2 drop end }\n        rule b -> int = \"y\" {\n            1 }\n    end\nend\nword f\n    0\nend\n" assert-str=
+end
+
 test "tokens end where the compiler ends them"
     # (a vertical tab and a form feed are whitespace, \x1c is not)
     "word main\n5 upto\\x0b\nputi\nend\\x0c\n0 a\\x1c\nend\n" str_unescape drop format

@@ -1420,7 +1420,7 @@ end
 
 #fail [*, message | len] -> [* | code]
 # (more than 128: for git the merge failed, it is not a conflict)
-word fail "l2merge: " 2swap str_cat eputs 129 end
+word fail "l2 merge: " 2swap str_cat eputs 129 end
 
 #git-line [* | cmd] -> [*, line, len | ok]
 # What git prints, without the newline.
@@ -1512,7 +1512,7 @@ word run
                     a n "--ours" streq if v vn 0 set-label continue end
                     a n "--base" streq if v vn 1 set-label continue end
                     a n "--theirs" streq if v vn 2 set-label continue end
-                    "unknown option " a n str_cat fail ret
+                    "unknown option " a n str_cat " (l2 merge --help lists them)" str_cat fail ret
                 end
             end
             files strlist_len 3 != if usage eputs 129 ret end

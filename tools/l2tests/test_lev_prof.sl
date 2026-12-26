@@ -59,6 +59,10 @@ test "a profile: the hot line and word, the list, gone with the word's text, bac
     "u" keys "▌ 8             i 7 % +  " wait-screen
     # the list: Enter goes there
     "gg" keys ":profile list\r" keys "^Wj^Wj" ctl keys "/ hot\r\r" keys "4:1 " wait-screen
+    # (the list is no file's: the program's text is not written over)
+    "^Wj^Wj" ctl keys ":w! p.sl\r" keys "p.sl is open here" wait-screen
+    ":wq!\r" keys "not a file's buffer" wait-screen
+    "p.sl" read-scratch "word hot" assert-contains
     ":profile off\r" keys "▌" wait-gone
     ":profile list\r" keys "nothing measured" wait-screen
     lev-quit

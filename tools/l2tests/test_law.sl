@@ -141,6 +141,19 @@ word main 5 dup * puti 3 5 + puti 7 neg neg puti cr 0 end
 " "2587\n" 4 uses
 end
 
+test "the right side's words are the ones that run"
+    "global calls
+law $x slow => $x fast
+#slow [* | n:int] -> [* | n:int]
+word slow calls @ 1 + calls! 2 * end
+#fast [* | n:int] -> [* | n:int]
+word fast 2 * end
+word main 3 slow puti calls @ puti cr 0 end
+" program
+    "-p law=off -o off" compile ok "./off" exe run ok out "61\n" assert-str=
+    "-o on" compile ok "./on" exe run ok out "60\n" assert-str=
+end
+
 test "in a file imported as a name, with a private word"
     "lib.sl" "import core.sl
 import law.sl
@@ -195,6 +208,8 @@ test-each "a law that is none"
     ( "law $x! =>" "`$x!`: a hole of a law is a value of its own" )
     ( "law $x:foo drop =>" "`$x:foo`: a hole of a law is $x, or $x:int" )
     ( "law $x dup => $y" "`$y` is not in the left side" )
+    ( "law if => dup" "`if`: a law is code without branches and blocks" )
+    ( "word w law $x 0 + => $x 5 0 + end" "a law stands at the top level, not in the definition of 'w'" )
     ( "law if dup end =>" "`if`: a law is code without branches" )
     ( "law $x => 0" "the left side needs a word" )
     ( "law nosuch =>" "unknown word 'nosuch'" )
@@ -202,6 +217,12 @@ test-each "a law that is none"
     ( "law [* | s:str dup =>" "the inputs `[` have no `]` on this line" )
     ( "law [* | n:int] swap drop => nip" "it takes more values than its inputs say" )
     says
+end
+
+test "code outside a word beside a law is told, not a fault of the compiler"
+    "import taskgroup.sl\nimport format.sl\nlaw $x 0 + => $x\nformat Rec field name str8 end\nword f let n in n 0 + end end not-there alloc\nword main task-group end 0 end" program
+    "--check" compile code 1 assert= out+err "unknown word 'not-there' outside a definition" assert-contains
+    out+err "ct-memory-fault" assert-not-contains
 end
 
 test-each "a law nothing can test is not used"
@@ -236,6 +257,10 @@ law str_copy =>
 law str_copy => str_copy str_copy
 law to_upper str_copy => to_upper
 law 1000 < => 1001 <
+global calls
+law count => count count
+#count [* | n:int] -> [* | n:int]
+word count 1 calls+! end
 trusted-law @ drop => drop
 trusted-law [* | b:byte] 255 band =>
 trusted-law [* | b:byte] 127 band =>
@@ -254,6 +279,8 @@ word main 1 throw end
     out "the right side: leak: a block of " assert-contains
     out "PASS law to_upper str_copy => to_upper" assert-contains
     out "\n      1000 1000 <\n" assert-contains
+    out "FAIL law count => count count" assert-contains
+    out "global calls = 2" assert-contains
     out "SKIP law @ drop => drop" assert-contains
     out "PASS law [* | b:byte] 255 band =>" assert-contains
     out "FAIL law [* | b:byte] 127 band =>" assert-contains

@@ -156,6 +156,9 @@
 # Search and replace by structure (lev_rewrite.sl): :rewrite 'PATTERN'
 # 'REPLACEMENT' over the project's files, as l2 rewrite.
 #
+# Lessons (lev_learn.sl): :learn shows the tutorials' exercises and what is
+# done; an exercise's tests run as you type.  `l2 learn` starts lev so.
+#
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
@@ -5934,9 +5937,50 @@ word text-ended
     end
 end
 
+#view? [* | buf] -> [* | flag]
+# Whether the buffer is something lev shows (the help, a terminal, a list, a
+# directory, bytes, a diff, an expansion, ...) and never a file's.
+word view? let b:Buf in b.name@ if b.name@ b.namen@ "[stdin]" streq not else b term? end end end
+
+#file-id [*, path | path_len] -> [*, device | inode]
+# What file the path leads to; -1 -1 for none.
+word file-id file_mode 0 < if -1 -1 else _fs_stat_buf @ _fs_stat_buf 8 + @ end end
+
+#file-open? [*, path | path_len] -> [* | flag]
+# Whether a buffer, or the bytes :hex shows, are of that file, by any name.
+word file-open?
+    file-id let dev ino in
+        ino -1 == if 0 ret end
+        g_bufs @ da_len for i in
+            g_bufs @ i da_get let b:Buf in
+                b hex? if b hx-path else b.tb@ tb_path end
+                file-id ino == swap dev == and if 1 ret end
+            end
+        end
+        0
+    end
+end
+
+#view-write? [*] -> [* | ok]
+# Whether :w may do what its argument says in a view: a copy of its text to
+# another file, or its lines to a command.  Never to a file that is open here
+# (with ! neither), and a binary file's bytes, of which the text is only what
+# is shown, not at all; both said.
+word view-write?
+    cbuf hex? if "a binary file is only shown: nothing is written (:!cp copies the file)" say-err 0 ret end
+    ex-arg dup if over c@ 33 == if 2drop 1 ret end end
+    2dup ">>" starts_with? if 2 - swap 2 + swap ltrim end
+    let a n in
+        n 0 == if "not a file's buffer (:w FILE writes a copy of the text)" say-err 0 ret end
+        a n file-open? if a n " is open here: this view is not written over it" str_cat say-err-str 0 ret end
+    end
+    1
+end
+
 #buf-write [* | buf] -> [* | ok]
 # The buffer to its file: 1 when written (an error said when not).
 word buf-write
+    dup view? if drop "not a file's buffer" say-err 0 ret end
     dup Buf.ro@ swap Buf.tb@
     let ro tb in
         tb tb_path nip 0 == if "no file name" say-err 0 ret end
@@ -5962,16 +6006,30 @@ word write-said
     strbuf_detach say-str
 end
 
+#other-write [*, path, path_len, text | text_len] -> [* | res]
+# The text to a file that is not the buffer's, which keeps its permissions (a
+# new one: 0644): 0 or a negative errno.
+word other-write
+    let pa pn ta tn in
+        pa pn file_mode let mode in
+            pa pn ta tn file_write_atomic ?ret drop
+            pa pn mode 0 < if 420 else mode 4095 band end chmod ignore
+        end
+        0
+    end
+end
+
 #ex-write [*] -> [* | ok]
 # :w's work: the buffer to its file: 1 when written.  :w FILE writes it to
 # that file (one there already only with !): the buffer's file from then on
-# when it had none, else a copy.
+# when it had none, else a copy (always one of a view's text).
 word ex-write
+    cbuf view? if view-write? not if 0 ret end end
     # (:w !CMD, :w >> FILE, :[range]w FILE)
     ex-arg nip if ex-arg drop c@ 33 == if ex-write-cmd 0 ret end end
     ex-arg ">>" starts_with? if ex-write-lines ret end
     g_ra @ 0 >= if g_ra @ g_rb @ min 0 > g_ra @ g_rb @ max nlines 1 - < or if ex-write-lines ret end end
-    cbuf Buf.name@ ex-arg nip 0 == and if "not a file's buffer (:w FILE writes it to one)" say-err 0 ret end
+    cbuf Buf.name@ ex-arg nip 0 == and if "no file name (:w FILE)" say-err 0 ret end
     ex-arg nip 0 > if
         ex-arg str_copy
         let pa pn in
@@ -5979,11 +6037,11 @@ word ex-write
                 g_bang @ not pa pn exists? and if
                     pa pn str_free "the file exists (add ! to write over it)" say-err 0 ret
                 end
-                ctb tb_path nip 0 > cbuf Buf.name@ 0 == and if
-                    # (a copy: the buffer keeps its file)
-                    ctb text-ended
+                ctb tb_path nip 0 > cbuf view? or if
+                    # (a copy: the buffer keeps its file, and a view is not changed)
+                    cbuf view? ctb tb_modified? not and ctb text-ended if ctb tb_mark_saved end
                     ctb tb_text
-                    let ta tn in pa pn ta tn file_write_atomic ta tn str_free end
+                    let ta tn in pa pn ta tn other-write ta tn str_free end
                     dup 0 < if pa pn rot write-err pa pn str_free 0 ret end
                     drop
                     64 strbuf_new 34 strbuf_append_char pa pn strbuf_append "\" " strbuf_append
@@ -8398,11 +8456,8 @@ word rec-forget
 end
 
 #file-buf? [* | buf] -> [* | flag]
-# Whether the buffer may be a file's: not a terminal's, the help, the
-# quickfix list, a directory's listing or a binary file's bytes.
-word file-buf?
-    let b in b term? b help? or b qf? or b dir? or b asm? or b dbg-panel? or b hex? or not end
-end
+# Whether the buffer may be a file's.
+word file-buf? view? not end
 
 #ex-file [*] -> [*]
 # :f[ile]: what Ctrl-G says; :f NAME: the buffer's file NAME from then on
@@ -8600,7 +8655,7 @@ word ex-write-lines
                     ta @ tn @ str_free "the file exists (add ! to write over it)" say-err 0 ret
                 end
             end
-            a @ n @ ta @ tn @ app if file_append else file_write_atomic end
+            a @ n @ ta @ tn @ app if file_append else other-write end
             dup 0 < if a @ n @ rot write-err ta @ tn @ str_free 0 ret end
             drop
             64 strbuf_new 34 strbuf_append_char a @ n @ strbuf_append "\" " strbuf_append
@@ -8824,7 +8879,7 @@ word doc-cmd-head let ta tn in "" "" ta tn doc-cmd end end
 word define-command-docs
     16 da_new g_cmddocs!
     "FILES AND QUITTING" doc-cmd-head
-    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!.  :[range]w FILE writes the lines (over the buffer's own file only with !), :w >> FILE appends them, :w !CMD gives them to the command and shows its output" doc-cmd
+    "w write" ":w [FILE]" "write the buffer to its file (to FILE, which it is the buffer of from then on).  A file something else wrote since it was read, or one opened with -R, is written over only with :w!.  :[range]w FILE writes the lines (over the buffer's own file only with !), :w >> FILE appends them, :w !CMD gives them to the command and shows its output.  In what is no file's (a list, the help, a diff) :w FILE writes a copy of the text, never over a file open here; the bytes of :hex are not written" doc-cmd
     "up update" ":up" "write the buffer when it has changes" doc-cmd
     "sav saveas" ":sav[!] FILE" "write the buffer to FILE (one there already only with !), its file from then on" doc-cmd
     "f file" ":f [NAME]" "the buffer's name, whether it changed, its lines (as Ctrl-G); with NAME its file from then on" doc-cmd
@@ -8950,7 +9005,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
-    lx-cmd-docs rp-cmd-docs lw-cmd-docs hx-cmd-docs
+    lx-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
@@ -9178,7 +9233,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
-    dbg-keys lv-keys lx-keys rp-keys
+    dbg-keys lv-keys lx-keys rp-keys le-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9352,7 +9407,7 @@ word define-key-docs
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
-    dbg-key-docs lv-key-docs lx-key-docs rp-key-docs
+    dbg-key-docs lv-key-docs lx-key-docs rp-key-docs le-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
@@ -9592,6 +9647,8 @@ word handle-one
         g_sc_re @ if k sc-key ret end
         g_lx @ if k lx-key ret end
         g_lw @ if k lw-key ret end
+        # (in the lessons' windows, and Enter in an exercise that is done)
+        g_mode @ M_NORMAL == g_le @ 0 != and if idle? if k le-key if ret end end end
         g_mode @ M_INSERT == cbuf term? and if k term-key ret end
         g_mode @ M_INSERT == if k rec-key k typed-key g_incmd @ idle? and if command-end end ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
@@ -17851,8 +17908,8 @@ word gutter
     # (without numbers: the breakpoints' column alone, when there is one)
     g_number @ not if Win.buf@ dup dbg-signs? swap ms-signs? or if 2 else 0 end ret end
     # (a terminal's window: the program's columns, none for numbers; the
-    # help's, a directory's listing's and :hex's: none either)
-    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or if drop 0 ret end
+    # help's, a directory's listing's, :hex's and the lessons': none either)
+    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or over le? or if drop 0 ret end
     # (a column for git's signs, when the file is in git's index, and for
     # the breakpoints)
     dup git-signs 0 != over dbg-signs? or swap ms-signs? or if 1 else 0 end
@@ -18037,6 +18094,7 @@ word draw-line
             dup if l hl-state-at a n rot hl-line drop end
             w.buf@ help? if drop a n help-hl 1 end
             w.buf@ hex? if drop w.buf@ l n hx-hl 1 end
+            w.buf@ le? if drop a n l w.buf@ g_le_list @ == le-hl 1 end
             w.buf@ l term-row
             w.buf@ l n lsp-sem-line
             let hl tr sm in
@@ -20681,6 +20739,7 @@ word define-help-topics
     "extract" "the code selected made a word of its own: gx, :extract" &help-extract help-topic-add
     "repeated" "code that is there several times made a word, and shown to do the same: :repeated, gX" &help-repeated help-topic-add
     "rewrite" "search and replace by structure over the project: :rewrite" &help-rewrite help-topic-add
+    "learn" "the lessons with exercises: :learn" &help-learn help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21775,6 +21834,12 @@ import lev_repeat.sl
 # ---------------------------------------------------------------------------
 
 import lev_rewrite.sl
+
+# ---------------------------------------------------------------------------
+#  Lessons with exercises: lev_learn.sl
+# ---------------------------------------------------------------------------
+
+import lev_learn.sl
 
 # ---------------------------------------------------------------------------
 #  Running

@@ -387,6 +387,8 @@ word __lf_track
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
         # (format.sl's block: lines of fields)
         a n "format" streq __lf_top dup 0 == swap 'P' == or and if 'S' __lf_push 1 __lf_named! ret end
+        # (peg.sl's: definitions, the L2 code in { } has blocks)
+        a n "grammar" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push 1 __lf_named! ret end
         # (template.sl's block: the same)
         a n "template" streq __lf_top dup 0 == swap 'P' == or and if 'P' __lf_push 1 __lf_named! ret end
         # (static-assert CODE "message" end, at the top level: after a
@@ -960,12 +962,12 @@ end
 
 #__lf_usage [*] -> [*, addr | len]
 word __lf_usage
-    "l2fmt: format L2 source files.
+    "l2 fmt: format L2 source files.
 
-    l2fmt FILE...            rewrite the files in place
-    l2fmt --check FILE...    list the files that are not formatted (exit 1 if any)
-    l2fmt --diff FILE...     print what would change, as a unified diff
-    l2fmt -                  format standard input to standard output
+    l2 fmt FILE...            rewrite the files in place
+    l2 fmt --check FILE...    list the files that are not formatted (exit 1 if any)
+    l2 fmt --diff FILE...     print what would change, as a unified diff
+    l2 fmt -                  format standard input to standard output
 
 What it changes, and nothing else:
 - indentation: 4 spaces for each line whose blocks are still open (the blocks
@@ -990,22 +992,26 @@ end
 #l2fmt_run [* | args] -> [* | status]
 # The formatter's command line (a string list: FILE..., --check, --diff,
 # or - for stdin to stdout): its exit status (1 when --check or --diff
-# found a file to change, 2 without files).
+# found a file to change, 2 without files or for an option there is not).
 word l2fmt_run
     0 0 strlist_new 0 0
     with args check diff files i changed in
         while i @ args @ strlist_len < do
             args @ i @ strlist_get
             let t tn in
+                t tn "-h" streq t tn "--help" streq or if __lf_usage puts 0 ret end
                 t tn "--check" streq if check 1 ! end
                 t tn "--diff" streq if diff 1 ! end
                 t tn "--check" streq t tn "--diff" streq or not if
+                    t tn "-" starts_with? tn 1 > and if
+                        "l2 fmt: unknown option " t tn str_cat " (l2 fmt --help lists them; ./" str_cat t tn str_cat " is a file)" str_cat eputs 2 ret
+                    end
                     files @ t tn strlist_push files swap !
                 end
             end
             i i @ 1 + !
         end
-        files @ strlist_len 0 == if __lf_usage puts 2 ret end
+        files @ strlist_len 0 == if __lf_usage eputs 2 ret end
         files @ strlist_len 1 == dup if drop files @ 0 strlist_get "-" streq end
         if
             0 fd_read_all ignore

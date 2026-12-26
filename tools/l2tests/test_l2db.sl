@@ -468,6 +468,45 @@ test "--control: commands while the program runs or waits for input"
     0 syscall.kill 0 < 1 assert=
 end
 
+#ctl-to [*, cmd, cmd_len | id] -> [*]
+# The command (its number is id) and its answer: one that says the program runs
+# may come before.
+word ctl-to
+    let id in
+        ctl
+        2 for
+            answer
+            "id" at-json let n in n if n json_int id == if break end end end
+        end
+    end
+end
+
+test "--control: recorded, and in the past"
+    LOCALS "--debug -O0" build
+    ctl-start
+    "1 break look" ctl answer
+    "2 run" 2 ctl-to
+    "state.recording" at-json 0 assert=
+    "3 record" ctl answer got "{\"id\":3,\"text\":\"Recording from here\\n\"}" assert-str=
+    "4 next" 4 ctl-to
+    "state.recording" at-json 0 != 1 assert= "state.past" at-json 0 assert=
+    "state.frames.0.line" at-json json_int
+    let l in
+        "5 next" 5 ctl-to
+        "6 rnext" 6 ctl-to
+        "state.past" at-json 0 != 1 assert=
+        "state.reason" at-json json_str "back" assert-str=
+        "state.frames.0.line" at-json json_int l assert=
+    end
+    "7 goto end" 7 ctl-to
+    "state.past" at-json 0 assert=
+    "state.reason" at-json json_str "present" assert-str=
+    "8 record off" ctl answer
+    "9 state" ctl answer "state.recording" at-json 0 assert=
+    "10 quit" ctl
+    ctl-end
+end
+
 test "--control: a fault, and what is wrong with the descriptors"
     CRASH "--debug -O0" build
     ctl-start

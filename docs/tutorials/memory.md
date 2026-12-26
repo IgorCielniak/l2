@@ -44,6 +44,83 @@ end
 Each `alloc` is a system call and takes at least a page (4096 bytes). That is
 fine for a buffer, and slow for a million small objects.
 
+### Try it: a row of numbers
+
+<!-- exercise: numbers -->
+
+`numbers` shall leave a new block of n cells with 0, 1, 2 and so on in them. The block is
+there already. A cell has 8 bytes, so cell number i is `i 8 *` bytes after the first.
+
+```l2 start
+import stdlib.sl
+
+#numbers [* | n:int] -> [* | addr:ptr]
+word numbers
+  let n in
+    n 8 * alloc
+    let buf in
+      # your code goes here
+      buf
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "the first cell is 0"
+  5 numbers let buf in
+    buf @ 0 assert=
+    buf 40 free
+  end
+end
+
+test "the last of 5 is 4"
+  5 numbers let buf in
+    buf 32 + @ 4 assert=
+    buf 40 free
+  end
+end
+
+test "number 700 of 1000 is 700"
+  1000 numbers let buf in
+    buf 700 8 * + @ 700 assert=
+    buf 8000 free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Go over the numbers with `n for i in ... end`. In the loop, store `i` in cell number `i`.
+2. `!` takes the address first and then the value. The address is `buf i 8 * +`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#numbers [* | n:int] -> [* | addr:ptr]
+word numbers
+  let n in
+    n 8 * alloc
+    let buf in
+      n for i in buf i 8 * + i ! end
+      buf
+    end
+  end
+end
+```
+
+Worth keeping: cell number i of a block is at `buf i 8 * +`.
+
+</details>
+
 ## The heap
 
 `halloc` takes memory from `hma.sl`'s heap, a general allocator. `hfree` needs
@@ -74,6 +151,71 @@ end
 HELLO
 0
 ```
+
+### Try it: give it back
+
+<!-- exercise: same -->
+
+`same?` shall say whether two texts are the same when upper and lower case do not matter.
+Make both lower case, compare them, and leave nothing on the heap: the last test counts
+the blocks. There is only the comment yet. Write the whole word.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#same? [*, a:str | b:str] -> [* | yes:flag]
+```
+
+```l2 tests
+import test.sl
+
+test "Apple and APPLE are the same"
+  "Apple" "APPLE" same? 1 assert=
+end
+
+test "Apple and pear are not"
+  "Apple" "pear" same? 0 assert=
+end
+
+test "nothing is left on the heap"
+  halloc_count
+  "Apple" "APPLE" same? drop
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `to_lower` makes a new string each time, and you free it. So each of the two needs a
+   name: `to_lower let b:str in to_lower let a:str in`.
+2. `a b streq` leaves the answer. It can stay on the stack while you free: `a str_free`
+   takes only what is above it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#same? [*, a:str | b:str] -> [* | yes:flag]
+word same?
+  to_lower let b:str in
+    to_lower let a:str in
+      a b streq
+      a str_free b str_free
+    end
+  end
+end
+```
+
+Worth keeping: who makes a string frees it. The result may wait on the stack meanwhile.
+
+</details>
 
 ## Many objects of one size: a pool
 
@@ -129,6 +271,101 @@ end
 ```
 
 The contents of a new pool object are not cleared. Set every field.
+
+### Try it: a new entry
+
+<!-- exercise: entry -->
+
+`new-entry` shall take an entry from the pool, set all its fields, and leave it. A new entry
+has the count 0. Do not count on luck there: the pool may hand out an entry that was used
+before, with the old numbers still in it.
+
+```l2 start
+import stdlib.sl
+import pool.sl
+
+struct Entry
+  field text ptr
+  field len u32
+  field count u32
+end
+
+#new-entry [*, pool:ptr | text:str] -> [* | e:Entry]
+word new-entry
+  let pool text:str in
+    pool pool_alloc
+    let e:Entry in
+      # your code goes here
+      e
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "it has its text"
+  Entry.size pool_new let pool in
+    pool "pear" new-entry let e:Entry in
+      e.text@ e.len@ "pear" assert-str=
+    end
+    pool pool_free
+  end
+end
+
+test "its count is 0, also when the memory was used before"
+  Entry.size pool_new let pool in
+    pool "pear" new-entry let e:Entry in
+      7 e.count!
+      pool e pool_release
+    end
+    pool "plum" new-entry let e:Entry in
+      e.count@ 0 assert=
+    end
+    pool pool_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `text` has two cells, `text.ptr` and `text.len`. The entry has a field for each.
+2. `text.ptr e.text!` sets the first one. Then come `len` and `count`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import pool.sl
+
+struct Entry
+  field text ptr
+  field len u32
+  field count u32
+end
+
+#new-entry [*, pool:ptr | text:str] -> [* | e:Entry]
+word new-entry
+  let pool text:str in
+    pool pool_alloc
+    let e:Entry in
+      text.ptr e.text!
+      text.len e.len!
+      0 e.count!
+      e
+    end
+  end
+end
+```
+
+Worth keeping: memory from a pool or the heap is not cleared. Set every field.
+
+</details>
 
 ## Memory that dies together: arenas
 
@@ -194,6 +431,81 @@ scratch arena is freed anyway. `smap_set` copies the key into the map's own
 memory, so the map does not care that the scratch copy goes away.
 
 Scopes nest, and a word called inside a scope sees it as `arena_current`.
+
+### Try it: nothing to free
+
+<!-- exercise: starts -->
+
+`starts?` says whether a text starts with another one when upper and lower case do not
+matter. Write it with `arena-scope`. Then both copies are gone at the end of the block, and
+you free nothing yourself.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import arena.sl
+
+#starts? [*, text:str | start:str] -> [* | yes:flag]
+word starts?
+  let text:str start:str in
+    arena-scope
+      # your code goes here
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "Banana starts with BAN"
+  "Banana" "BAN" starts? 1 assert=
+end
+
+test "Banana does not start with NAN"
+  "Banana" "NAN" starts? 0 assert=
+end
+
+test "nothing is left on the heap"
+  halloc_count
+  "Banana" "BAN" starts? drop
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `arena_current text arena_strdup to_lower!` leaves a copy in lower case. The word above
+   does the same with its key.
+2. Do that for both texts, one after the other. Then the two copies are on the stack, in
+   the order `starts_with?` wants them.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import arena.sl
+
+#starts? [*, text:str | start:str] -> [* | yes:flag]
+word starts?
+  let text:str start:str in
+    arena-scope
+      arena_current text arena_strdup to_lower!
+      arena_current start arena_strdup to_lower!
+      starts_with?
+    end
+  end
+end
+```
+
+Worth keeping: `arena-scope` is for copies that only this word needs. It frees them on every way out.
+
+</details>
 
 ## Containers in an allocator
 
@@ -403,6 +715,76 @@ The check covers the heap, pools, arenas and C's `malloc`, not `alloc`: past the
 a mapping the processor itself often stops the program. Test with `--check-memory`, and
 release without it: a normal build has nothing of it.
 
+### Try it: one cell too many
+
+<!-- exercise: fence --check-memory -->
+
+This word adds up the squares from 0 to n - 1. The sums are right, and yet it writes past
+the end of its block. The exercise is built with `--check-memory`, so the tests fail and
+say where. Mend it.
+
+```l2 start
+import stdlib.sl
+import hma.sl
+
+#square-sum [* | n:int] -> [* | sum:int]
+word square-sum
+  let n in
+    n 8 * halloc
+    let buf in
+      n 1 + for i in buf i 8 * + i i * ! end
+      0 n for i in buf i 8 * + @ + end
+      buf hfree
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "0 + 1 + 4 is 5"
+  3 square-sum 5 assert=
+end
+
+test "nothing gives 0"
+  0 square-sum 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. For n = 3 the block has the cells 0, 1 and 2. Which ones does the first loop write?
+2. `n for i in` counts from 0 to n - 1. That is all of them, and no `1 +` is needed.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import hma.sl
+
+#square-sum [* | n:int] -> [* | sum:int]
+word square-sum
+  let n in
+    n 8 * halloc
+    let buf in
+      n for i in buf i 8 * + i i * ! end
+      0 n for i in buf i 8 * + @ + end
+      buf hfree
+    end
+  end
+end
+```
+
+Worth keeping: a right result does not mean that the memory is used rightly. Test with
+`--check-memory`.
+
+</details>
+
 ## When memory runs out
 
 When `alloc`, `realloc`, `halloc` or `hrealloc` cannot get memory, they call the
@@ -467,6 +849,66 @@ low on memory: freeing the spare block
 out of memory: 1125899906842624 bytes in alloc
 exit 1
 ```
+
+### Try it: too much to ask for
+
+<!-- exercise: buffer -->
+
+`buffer` shall leave a block of n bytes and 1, or two zeros when there is not enough
+memory. `alloc` would end the program then.
+
+```l2 start
+import stdlib.sl
+
+#buffer [* | n:int] -> [*, addr:ptr | ok:flag]
+word buffer
+  # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "a small one"
+  4096 buffer 1 assert=
+  dup 0 assert!=
+  4096 free
+end
+
+test "a petabyte is too much"
+  1 50 shl buffer 0 assert=
+  0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `try_alloc` does not end the program. It leaves a number below 0 when it fails.
+2. Look at a copy of the result with `dup 0 <`. When it failed, drop the number and leave
+   `0 0`, else leave a 1 on top of the address.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#buffer [* | n:int] -> [*, addr:ptr | ok:flag]
+word buffer
+  try_alloc
+  dup 0 < if drop 0 0
+  else 1
+  end
+end
+```
+
+Worth keeping: `alloc` is right when the program cannot go on without the memory, `try_alloc` when it
+can.
+
+</details>
 
 ## Exercises
 

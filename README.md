@@ -67,7 +67,8 @@ Some things need more: `cimport` reads C headers with a C compiler, and
 `libs/l2.py` needs Python 3.
 
 **[Getting started](docs/tutorials/getting_started.md)** goes on from here. It teaches the
-stack from the beginning.
+stack from the beginning. `./l2 learn` teaches the same with exercises, in the editor, with
+results as you type.
 
 ## A look at the language
 

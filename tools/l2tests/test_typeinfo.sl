@@ -123,6 +123,13 @@ test-each "the table read by a program that asked for none"
     end
 end
 
+test-each "imported and not used: every word is kept, the table has no types" ( "--no-dce -o t" ) ( "--artifact obj -o t.o" ) ( "--artifact shared -o t.so" )
+    let o on in
+        "t" "import stdlib.sl\nimport typeinfo.sl\nword main 0 end\n" o on build
+        code 0 assert= err "" assert-str=
+    end
+end
+
 test "type-info with no type before it"
     "t" "import typeinfo.sl\ntype-info\nword main 0 end\n" "" compile-src
     code 1 assert= err "type-info: no type of this file before it; name one: type-info NAME\n" assert-contains

@@ -117,6 +117,7 @@ makes them, small and large ones and the limits. They must
 
 - leave the same values; a text is compared by its bytes, a struct by its fields;
 - leave the same bytes in the memory they were given;
+- leave the same in the globals ([how](fuzz.md#the-globals));
 - write the same to standard output;
 - throw the same, or both not throw.
 
@@ -130,7 +131,6 @@ This is not seen, so think of it yourself:
   law;
 - a side effect outside of the process's memory and output. The filter for system calls of
   `l2 fuzz` stops most of these, and says so;
-- what a side writes to a `global`, or to memory it reaches through one;
 - how long a side runs;
 - a value no run happened to try. 3000 runs find `twice half` in a moment; they may miss
   one number out of 2^64.
@@ -150,6 +150,10 @@ Write the inputs' kinds, or `trusted-law` when you know that it is right. It is 
 `law [* | b:byte] 255 band =>` is right for a byte only, but `255 band` takes any number, and
 the place where it is used does not tell which it has. That is `warning[law-narrow]`: put
 what makes it a byte on the left (`law 255 band 255 band => 255 band`), or trust it.
+
+## In an eval
+
+Laws are for programs: an eval and the REPL do not use them.
 
 ## Laws that never end
 

@@ -231,6 +231,23 @@ test "a suffix modifier with something between it and its word"
     code 0 assert=
 end
 
+# (they changed the word before it)
+test "a suffix modifier after an :asm word is that word's"
+    "bad" "import stdlib.sl\nword a 1 end\n:asm b [*] -> [* | x:rax] { mov eax, 2 }\n;\ncompile-only\nword main a puti b puti 0 end\n" "-o bad" build
+    code 1 assert=
+    err "'b' is compile-time only" assert-contains
+    err "'a' is compile-time only" assert-not-contains
+    "good" "import stdlib.sl\nword a 1 end\n:asm b [*] -> [* | x:rax] { mov eax, 2 }\n;\nnoinline\nword main a puti b puti 0 end\n" "-O3 --emit-asm -o good.asm" build
+    code 0 assert=
+    "good.asm" read-scratch "call w_a" assert-not-contains
+end
+
+test "a suffix modifier a macro of another file emits"
+    "lib.sl" "import stdlib.sl\nword mk ct-parser-consume let n in `word $(n) list-new drop end immediate compile-only` emit end end\nimmediate\ncompile-only\n" write-scratch 2drop
+    "good" "import ./lib.sl\nmk nothing\nword main nothing 0 end\n" "-o good" build
+    code 0 assert=
+end
+
 test "the comment of a definition is not the next one's, on a modifier's line too"
     "c" "import stdlib.sl\nimport modifiers_builtin.sl\ncompile-time _mbi-defs\n\n#aa [*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n#cc [*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
     code 0 assert=
@@ -262,4 +279,17 @@ compile-only
 word main seven puti 0 end
 " "-o a" build
     err "word 'seven' is compile-time only" assert-contains
+end
+
+test "a new body given at the input's end, with the modifiers of modifiers_builtin.sl"
+    # (its text starts with the word's priority, which waited for one more
+    # definition)
+    "a" "import modifiers_builtin.sl
+import stdlib.sl
+import law.sl
+law $x 0 + => $x
+word main 5 0 + puti 0 end
+" "-o a" build
+    err "" assert-str= code 0 assert=
+    "a" exe out "5" assert-str=
 end

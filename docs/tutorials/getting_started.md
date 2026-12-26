@@ -81,6 +81,55 @@ What the program says:
 - `"Hello, L2!"` is a string, and `puts` prints it and a newline.
 - `0` is the program's exit status: what `main` leaves.
 
+### Try it: two lines
+
+<!-- exercise: hello -->
+
+Now it is your turn. Change the program so that it greets Ada, and says one thing more,
+on a line of its own.
+
+```l2 start
+import stdlib.sl
+
+word main
+    "Hello, L2!" puts
+    0
+end
+```
+
+It shall print:
+
+```output
+Hello, Ada!
+Nice to meet you.
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The text between the quotes is what is printed. `puts` ends the line by itself.
+2. A second line needs a second string and a second `puts`. Put them between the first
+   `puts` and the `0`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+word main
+    "Hello, Ada!" puts
+    "Nice to meet you." puts
+    0
+end
+```
+
+Worth keeping: `puts` prints a text and ends the line.
+
+</details>
+
 ## The stack
 
 Every value goes on the *data stack*. Every word takes what it needs from the top of
@@ -121,6 +170,117 @@ the deepest cell comes first, and the top cell comes after the `|`. What a word 
 written as two of them, before and after: `+` is `[*, a | b] -> [* | sum]`. That is
 its *stack effect*.
 
+### Try it: one more step
+
+<!-- exercise: steps -->
+
+This program prints 2 + 3. Let it go on from there and print (2 + 3) * 4.
+
+```l2 start
+import stdlib.sl
+
+word main
+    2 3 +
+    puti cr
+    0
+end
+```
+
+It shall print:
+
+```output
+20
+```
+
+<details>
+<summary>Hints</summary>
+
+1. After `2 3 +` the 5 is on the stack. It waits there for whatever comes next.
+2. Push the 4, then multiply. The stack, step by step:
+
+   ```
+   2 3    [*, 2 | 3]
+   +      [* | 5]
+   4      [*, 5 | 4]
+   *      [* | 20]
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+word main
+    2 3 +
+    4 *
+    puti cr
+    0
+end
+```
+
+Worth keeping: What a word leaves on the stack is what the next one works with.
+
+</details>
+
+### Try it: a value that waits
+
+<!-- exercise: wait -->
+
+Print 10 - (2 + 3). The first number has to wait until the sum is there. `-` takes the
+top cell away from the one below it: `7 2 -` is 5.
+
+```l2 start
+import stdlib.sl
+
+word main
+    10
+    puti cr
+    0
+end
+```
+
+It shall print:
+
+```output
+5
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Leave the 10 where it is and make the sum on top of it.
+2. What the stack has to look like:
+
+   ```
+   10     [* | 10]
+   2 3    [*, 10, 2 | 3]
+   +      [*, 10 | 5]
+   -      [* | 5]
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+word main
+    10 2 3 + -
+    puti cr
+    0
+end
+```
+
+Worth keeping: A value waits on the stack until it is needed: `10 2 3 + -` is 10 - (2 +
+3).
+
+</details>
+
 ## Words
 
 The body of a word runs from left to right. There is no list of parameters, as the
@@ -155,6 +315,65 @@ out; with them the compiler finds more mistakes. Write the effect of every word.
 A name can have nearly any characters: `even?`, `>celsius` and `str-len` are names. It
 ends at a space, so `2dup*` is one word, not two. A word may use words defined further
 down in the file.
+
+### Try it: a word of your own
+
+<!-- exercise: double -->
+
+`double` shall leave twice the number it gets. Write its body.
+
+From here on the exercises have *tests*. A test runs your word and says what it should
+leave: `4 double 8 assert=` means "4 double leaves 8". There is no `main` to write.
+
+```l2 start
+import stdlib.sl
+
+#double [* | x:int] -> [* | r:int]
+word double
+    # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "twice 4 is 8"
+    4 double 8 assert=
+end
+
+test "twice 0 is 0"
+    0 double 0 assert=
+end
+
+test "twice -3 is -6"
+    -3 double -6 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The number is on the stack already when the word begins. What has to come after it?
+2. `x double` shall do what `x 2 *` does. The `x` is there, so the rest is the body.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#double [* | x:int] -> [* | r:int]
+word double
+    2 *
+end
+```
+
+Worth keeping: A word finds its values on the stack and leaves its result there. The body
+is only what comes after them.
+
+</details>
 
 ## Numbers
 
@@ -212,6 +431,62 @@ end
 7.50
 ```
 
+### Try it: even or odd
+
+<!-- exercise: even -->
+
+`even?` shall leave 1 for an even number and 0 for an odd one. (A question mark is a
+letter like any other. By custom it ends the names of words that answer yes or no.)
+
+```l2 start
+import stdlib.sl
+
+#even? [* | n:int] -> [* | yes:flag]
+word even?
+    # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "4 is even"
+    4 even? 1 assert=
+end
+
+test "7 is not"
+    7 even? 0 assert=
+end
+
+test "0 is even"
+    0 even? 1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. What is left when you divide an even number by 2? `%` gives the remainder.
+2. `n 2 %` is 0 for an even number. `==` compares two cells and leaves 1 or 0.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#even? [* | n:int] -> [* | yes:flag]
+word even?
+    2 % 0 ==
+end
+```
+
+Worth keeping: `n 2 % 0 ==` asks whether n can be divided by 2.
+
+</details>
+
 ## Moving values on the stack
 
 When the values are in the wrong order, or you need one twice, a *stack word* helps.
@@ -254,6 +529,63 @@ area 12
 `write_buf` prints a string without a newline. The comments say what is on the stack
 after each line. That is a good habit, but when a word needs many of them, use names.
 
+### Try it: the other way round
+
+<!-- exercise: from -->
+
+`a b from` shall leave b - a: `3 10 from` is 7, "3 from 10". `-` alone would give 3 - 10.
+
+```l2 start
+import stdlib.sl
+
+#from [*, a:int | b:int] -> [* | r:int]
+word from
+    -
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 from 10 is 7"
+    3 10 from 7 assert=
+end
+
+test "10 from 3 is -7"
+    10 3 from -7 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The two values are in the wrong order for `-`. One word of the table puts that right.
+2. The stack, for `3 10 from`:
+
+   ```
+   3 10   [*, 3 | 10]
+   swap   [*, 10 | 3]
+   -      [* | 7]
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#from [*, a:int | b:int] -> [* | r:int]
+word from
+    swap -
+end
+```
+
+Worth keeping: `swap -` turns the order of a subtraction round.
+
+</details>
+
 ## Names for values: `let`
 
 `let NAMES in ... end` takes cells off the stack and gives them names, the last name
@@ -295,6 +627,69 @@ end
 
 The names of locals have letters, digits and `_` only. When you need three or more
 values, start with `let`; the program is as fast as with stack words.
+
+### Try it: three values with names
+
+<!-- exercise: seconds -->
+
+`h m s seconds` shall leave how many seconds h hours, m minutes and s seconds are. With
+three values, names are easier than stack words. The `let` is there already.
+
+```l2 start
+import stdlib.sl
+
+#seconds [*, h:int, m:int | s:int] -> [* | r:int]
+word seconds
+    let h m s in
+        s
+    end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "40 seconds"
+    0 0 40 seconds 40 assert=
+end
+
+test "2 minutes"
+    0 2 0 seconds 120 assert=
+end
+
+test "1 hour, 1 minute and 1 second"
+    1 1 1 seconds 3661 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. An hour has 3600 seconds and a minute has 60. Make the three parts one after the other
+   and add them.
+2. `h 3600 *` leaves the hours' seconds. Then `m 60 * +` adds the minutes'.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#seconds [*, h:int, m:int | s:int] -> [* | r:int]
+word seconds
+    let h m s in
+        h 3600 *
+        m 60 * +
+        s +
+    end
+end
+```
+
+Worth keeping: From three values on, give them names with `let`.
+
+</details>
 
 ## Decisions and loops
 
@@ -671,6 +1066,58 @@ error[warning-kinds]: '!' takes an address, but gets an int
 By default nothing is checked while the program *runs*. When it crashes, build it with
 `--crash-handler`: it then says in which word. [Finding bugs](debugging.md) is about
 that.
+
+### Try it: two mistakes
+
+<!-- exercise: mend -->
+
+This program does not compile. It has two mistakes, both of the kinds shown above. Let
+the compiler tell you where they are, and mend one after the other.
+
+```l2 start
+import stdlib.sl
+
+word main
+    1 2 < if
+        "one is less than two" put
+    0
+end
+```
+
+It shall print:
+
+```output
+one is less than two
+```
+
+<details>
+<summary>Hints</summary>
+
+1. One block is open at the end of the file. Count the words that open a block (`word`,
+   `if`) and the `end`s.
+2. The `if` needs an `end` after its line. Then the compiler finds the second mistake: a
+   word whose name lacks a letter. You know it from your first program.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+word main
+    1 2 < if
+        "one is less than two" puts
+    end
+    0
+end
+```
+
+Worth keeping: Mend the first error first, then compile again: others are often only its
+echo.
+
+</details>
 
 ## A complete program
 

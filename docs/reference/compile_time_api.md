@@ -188,6 +188,10 @@ directive's SourceOrigin at key `source-origin`.
   The same, and a return address tells the word and the source line of its
   call: the program has its lines, no word is copied into its callers and
   no last call is a jump. In a plugin's plugin-init.
+- `ct-program-code` `[*] -> [*, addr | len]`\
+  The assembly of the program's words, as the optimizer left it and without
+  those nothing uses; `_start` and the data are not in it. In a handler of
+  `program.emitted`; the text is good until the handler returns.
 - `ct-program-point-code` `[*, code | size] -> [*]`\
   CODE, assembly in which `%` is the point's number, is written at each
   source line of the program's words, with SIZE bytes of room a point

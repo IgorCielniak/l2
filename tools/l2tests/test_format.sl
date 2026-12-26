@@ -69,6 +69,9 @@ test-each "the errors of a format"
     ( "format A field a u8 if ( here c@ ) field b u8 end end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
     ( "format A field a u8 at ( left 4 - ) end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
     ( "format A field k u8 match k [_] => field a u8 [1] => field b u8 end end" "[_] is the last clause of a match" "8:" )
+    ( "format A field k u8 match k [1] => field a u8 [2 1] => field b u8 end end" "the match has 1 already" "8:" )
+    ( "format A field k u8 = 256 end" "256 does not fit in the 8 bits of 'k'" "8:" )
+    ( "format A field k i16 = -32769 end" "-32769 does not fit in the 16 bits of 'k'" "8:" )
     ( "format A field k u8 match k end end" "a match needs clauses: [1] => field ..." "8:" )
     let s sn m mn p pn in
         "bad" s sn "\nword main 0 end\n" str_cat "--check" compile-src
@@ -179,4 +182,33 @@ word main
     "e" scratch-path cmd_new "e" scratch-path cmd_arg run
     code 0 assert=
     out "symbols the same\nsections the same\nentry the same\n" assert-str=
+end
+
+test-each "with every check on, as recorded"
+    ( "--check-memory --check-overflow" )
+    ( "--check-memory=full" )
+    ( "-O3 --check-overflow" )
+    let f fn in
+        "format_test" "format_hostile_test" "formats_test" 3 for
+            let n nn in
+                l2s "tests/general/" n nn str_cat ".sl" str_cat cmd_arg "-o" cmd_arg "t" scratch-path cmd_arg f fn args run
+                err "error" assert-not-contains code 0 assert=
+                "t" scratch-path root 2swap _sup_command run
+                err "" assert-str= code 0 assert=
+                out "tests/general/" n nn str_cat ".expected" str_cat file_read drop assert-str=
+            end
+        end
+    end
+end
+
+test-each "a length that cannot be over 64 bits costs no check of it"
+    ( "u32" "( n 4 - m * 3 shl )" "" )
+    ( "u32" "( n 8 / m 3 * + )" "" )
+    ( "u64" "( n 4 - )" "seto" )
+    ( "u32" "( n n * m * )" "seto" )
+    let t tn e en want wantn in
+        "a" "format A field n " t tn str_cat " field m u8 field b bytes " str_cat e en str_cat " end\nword main \"\" A.parse drop 0 end" str_cat "--emit-asm -o a.asm" compile-src
+        code 0 assert=
+        "a.asm" read-scratch wantn if want wantn assert-contains else "seto" assert-not-contains end
+    end
 end

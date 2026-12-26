@@ -41,6 +41,8 @@ test "the bytes of a file, and around in them"
     "gg" keys "0x0  u8 108" wait-screen
     ":hex +0x1000\r" keys "0x1000  u8" wait-screen
     ":hex +99999\r" keys "0x2327  u8" wait-screen
+    # (after an error a click still says what is there)
+    ":w! d.bin\r" keys "a binary file is only shown" wait-screen 0 10 click "0x2210  u8 32" wait-screen
     # what is not a move here is as anywhere: nothing can be changed
     "ggx" keys "cannot" wait-screen
     # a click on a byte, and on its text

@@ -47,6 +47,59 @@ word of the same name in the whole program, also in the standard library, and th
 prints a note. For C's own `free` or `strlen` use `cimport ... as` (below), which gives the
 names a prefix.
 
+### Try it: a function of C's
+
+<!-- exercise: declare -->
+
+`root3` uses `cbrt` of C's math library, which leaves the number that gives x when it is
+multiplied by itself twice. But nobody has declared it. In C it is
+`double cbrt(double x);`.
+
+```l2 start
+import stdlib.sl
+import float.sl
+
+# declare cbrt here
+
+#root3 [* | x:float] -> [* | r:float]
+word root3 cbrt end
+```
+
+```l2 tests
+import test.sl
+
+test "of 27 and of 1000"
+  27.0 root3 3.0 0.0001 assert-float~
+  1000.0 root3 10.0 0.0001 assert-float~
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `extern` and the line as C has it, without the `;`. `labs` above is written like this.
+2. `extern double cbrt(double x)`
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import float.sl
+
+extern double cbrt(double x)
+
+#root3 [* | x:float] -> [* | r:float]
+word root3 cbrt end
+```
+
+Worth keeping: the prototype tells the compiler where the arguments go. Copy it from the manual page,
+and do not guess.
+
+</details>
+
 ## Strings
 
 C reads a string up to a 0 byte. String literals and the strings of `str.sl` and `strbuf.sl`
@@ -103,6 +156,124 @@ C
 Who frees what is C's rule, not L2's: read the manual of the function. Memory of C's `malloc`
 goes back with C's `free`.
 
+### Try it: a part of a text
+
+<!-- exercise: year -->
+
+`year` shall leave the first four digits of a date such as "2026-12-28" as a number. With
+"20261228" it takes too much, because C reads up to a 0 byte. Mend it.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+extern int atoi(const char* s)
+
+#year [* | date:str] -> [* | y:int]
+word year
+  let date:str in date.ptr atoi end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "year" ( "2026-12-28" 2026 ) ( "20261228" 2026 ) ( "1999" 1999 )
+  let date:str want in date year want assert= end
+end
+
+test "nothing is left on the heap"
+  halloc_count "20261228" year drop halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The first four bytes are the string `date.ptr 4`. `str_copy` makes a new string of them,
+   with a 0 after it.
+2. `date.ptr 4 str_copy let part:str in part.ptr atoi part str_free end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+extern int atoi(const char* s)
+
+#year [* | date:str] -> [* | y:int]
+word year
+  let date:str in
+    date.ptr 4 str_copy let part:str in
+      part.ptr atoi
+      part str_free
+    end
+  end
+end
+```
+
+Worth keeping: a part of a string has no 0 after it. Copy it before you give it to C.
+
+</details>
+
+### Try it: where is it
+
+<!-- exercise: where -->
+
+`where` shall leave at which byte of a text the first c is, or -1 when there is none. Use C's
+`strchr`. It leaves the *address* of the byte, or 0. There is only the comment yet. Write the
+whole word.
+
+```l2 start
+import stdlib.sl
+
+extern char* strchr(const char* s, int c)
+
+#where [*, text:str | c:int] -> [* | i:int]
+```
+
+```l2 tests
+import test.sl
+
+test-each "where" ( "hello" 'l' 2 ) ( "hello" 'h' 0 ) ( "hello" 'x' -1 )
+  let text:str c want in text c where want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. C wants the text's address and the byte: `text.ptr c strchr`. Name the result.
+2. Two cases: 0 means -1. Else the difference of the two addresses: `p text.ptr -`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+extern char* strchr(const char* s, int c)
+
+#where [*, text:str | c:int] -> [* | i:int]
+word where
+  let text:str c in
+    text.ptr c strchr let p in
+      p if p text.ptr - else -1 end
+    end
+  end
+end
+```
+
+Worth keeping: 0 is C's "there is none" for an address. Ask before you count with it.
+
+</details>
+
 ## Functions with any number of arguments
 
 For `printf` and its like, push the number of *extra* arguments last. It has to be a number
@@ -133,6 +304,71 @@ formats floats.
 
 C's `printf` keeps its output in a buffer, and an L2 program ends without writing it. Call
 `fflush` with 0, or build with `--libc`: then the C library starts and ends the program.
+
+### Try it: a colour in hex
+
+<!-- exercise: colour -->
+
+`255 128 0 colour` shall leave "#ff8000", as a new string. C's `snprintf` writes it: the format
+is "#%02x%02x%02x", and with its 0 the text has 8 bytes.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+extern int snprintf(char* buf, long size, const char* fmt, ...)
+
+#colour [*, r:int, g:int | b:int] -> [* | s:str]
+word colour
+  8 alloc let r g b buf in
+    # your code goes here
+    buf 0 str_copy
+    buf 8 free
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "colour" ( 255 128 0 "#ff8000" ) ( 1 2 3 "#010203" )
+  let r g b want:str in r g b colour let s:str in s want assert-str= s str_free end end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. After the buffer, its size and the format come the three numbers, and last *how many* extra
+   ones there are: 3. The format's length is dropped.
+2. `buf 8 "#%02x%02x%02x" drop r g b 3 snprintf` leaves how long the text is. That is what
+   `buf N str_copy` needs in the place of 0.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+extern int snprintf(char* buf, long size, const char* fmt, ...)
+
+#colour [*, r:int, g:int | b:int] -> [* | s:str]
+word colour
+  8 alloc let r g b buf in
+    buf 8 "#%02x%02x%02x" drop r g b 3 snprintf let n in
+      buf n str_copy
+    end
+    buf 8 free
+  end
+end
+```
+
+Worth keeping: for a function with `...` the number of extra arguments comes last, on top of them.
+
+</details>
 
 ## Errors: `errno`
 
@@ -288,6 +524,72 @@ end
 ```output
 3 2
 ```
+
+### Try it: called by C
+
+<!-- exercise: larger-first -->
+
+C's `qsort` sorts cells, and asks an L2 word which of two comes first. It gets the *addresses*
+of the two cells. A result below 0 means the first one, and above 0 the second. Here the
+largest shall come first.
+
+```l2 start
+import stdlib.sl
+
+extern void qsort(void* base, long n, long size, void* compare)
+
+#larger-first [*, a:ptr | b:ptr] -> [* | order:int]
+word larger-first
+  2drop 0
+end
+callback int larger-first(const void* a, const void* b)
+
+#sort-down [*, cells:ptr | n:int] -> [*]
+word sort-down 8 larger-first.cb qsort end
+```
+
+```l2 tests
+import test.sl
+
+test "four cells"
+  4 cells alloc let a in
+    a 30 !  a 8 + 10 !  a 16 + 40 !  a 24 + 20 !
+    a 4 sort-down
+    a @ 40 assert=  a 8 + @ 30 assert=  a 16 + @ 20 assert=  a 24 + @ 10 assert=
+    a 4 cells free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `@` reads the number at each address. `let a b in a @ b @ ... end`.
+2. `b @ a @ -` is below 0 when the first number is the larger one.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+extern void qsort(void* base, long n, long size, void* compare)
+
+#larger-first [*, a:ptr | b:ptr] -> [* | order:int]
+word larger-first
+  let a b in b @ a @ - end
+end
+callback int larger-first(const void* a, const void* b)
+
+#sort-down [*, cells:ptr | n:int] -> [*]
+word sort-down 8 larger-first.cb qsort end
+```
+
+Worth keeping: `callback` makes the function, and `NAME.cb` is its address for C.
+
+</details>
 
 ## Exercises
 

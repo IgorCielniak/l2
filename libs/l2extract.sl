@@ -1,5 +1,5 @@
-# l2extract.sl: part of a word's body made a word of its own (a part of
-# libs/l2lsp.sl, which imports it: it stands on that file's analysis)
+# l2extract.sl: part of a word's body made a word of its own (it stands on
+# libs/l2source.sl's analysis)
 #
 #   from to "name" lx_plan          # -> plan: what to change in the document
 #   plan lx_repeats                 # -> n: the other places with the same tokens
@@ -35,6 +35,7 @@
 # after the call.
 
 import arena.sl
+import ./l2source.sl
 
 const LX_LET 0          # a let's name, or a match case's field
 const LX_WITH 1
@@ -146,9 +147,6 @@ struct LxPlan
     field to_at int
 end
 
-# (after the structs, which that file uses)
-import ./l2lsp.sl
-
 global __lx_ar              # the arena of the walk
 global __lx_f               # the file walked through (the document: 0),
 global __lx_a               # its text
@@ -244,7 +242,7 @@ word __lx_line __lx_toks @ swap 2 ll_tok 1 + end
 
 #__lx_in? [*, addr:ptr, len:int, list:ptr | list_len:int] -> [* | flag:flag]
 # Whether the word is one of the list's (between spaces).
-word __lx_in? 2swap _ls_word_in? end
+word __lx_in? 2swap _ll_word_in? end
 
 #__lx_name? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the text can name a local.
@@ -501,7 +499,7 @@ end
 # A name declared (NAME or NAME:KIND), in scope from the token on.
 word __lx_local
     let a n how from in
-        a n 58 _ls_cut
+        a n 58 _ll_cut
         let na nn in
             LxLocal.size __lx_new
             let l:LxLocal in
@@ -1604,7 +1602,7 @@ word __lx_name
             end
         end
         a n ll_find 0 >= if 0 ret end
-        a n 46 _ls_cut
+        a n 46 _ll_cut
         let ba bn in
             bn n == bn 0 == or if 0 ret end
             ba bn __lx_find
@@ -1634,7 +1632,7 @@ word __lx_leaves?
         d 2 ll_def LD_WORD == d 2 ll_def LD_ASM == or not if 0 ret end
         d ll_def_name "exit die abort abort_msg dief throw" __lx_in? if 1 ret end
         d 2 ll_def LD_WORD != if 0 ret end
-        d 3 ll_def d ll_body nip 1 + "noreturn" _ls_tok_is?
+        d 3 ll_def d ll_body nip 1 + "noreturn" _ll_tok_is?
     end
 end
 

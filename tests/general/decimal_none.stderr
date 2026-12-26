@@ -1,0 +1,1 @@
+error: decimal.sl: 0 is no Dec (dec_parse of another text, or dec_div by zero, gives it)

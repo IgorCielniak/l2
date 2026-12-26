@@ -24,7 +24,7 @@ endif
 
 " matchit: % between a block's opener, else and end.
 let b:match_ignorecase = 0
-let b:match_words = '\<\%(word\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|task-group\|task-group-ms\|match\|struct\|cstruct\|cunion\|enum\|bits\|variant\|private\|template\|format\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\)\>:\<\%(else\|elif\)\>:\<\%(end\|again\)\>'
+let b:match_words = '\<\%(word\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|task-group\|task-group-ms\|match\|struct\|cstruct\|cunion\|enum\|bits\|variant\|private\|template\|format\|grammar\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\)\>:\<\%(else\|elif\)\>:\<\%(end\|again\)\>'
 let b:match_skip = 's:Comment\|String\|Character\|Quotation\|Asm'
 
 let b:undo_ftplugin = 'setlocal commentstring< comments< formatoptions< iskeyword< shiftwidth< softtabstop< expandtab< suffixesadd< include< formatprg<'

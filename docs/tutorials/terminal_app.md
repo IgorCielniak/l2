@@ -50,6 +50,76 @@ end
 
 We will use `tui_text` all the time, to see what we do.
 
+### Try it: a title and a text
+
+<!-- exercise: title -->
+
+`title` shall draw the first screen of a program: a bar with the name in row 0, in reverse,
+and "press q to quit" in row 2, column 2, dim. The test looks at the screen's text, and at
+two of its cells.
+
+```l2 start
+import stdlib.sl
+import libs/tui.sl
+
+#title [*, scr | name:str] -> [*]
+word title
+  let scr name:str in
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "the text"
+  4 20 tui_screen_new let scr in
+    scr " tea" title
+    scr tui_text let s:str in s " tea\n\n  press q to quit\n\n" assert-str= s str_free end
+    scr tui_screen_free
+  end
+end
+
+test "the bar is reverse, the rest is dim"
+  4 20 tui_screen_new let scr in
+    scr " tea" title
+    scr 0 15 tui_cell nip TUI_REVERSE assert=
+    scr 2 2 tui_cell nip TUI_DIM assert=
+    scr tui_screen_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `scr 0 name TUI_REVERSE tui_bar` makes the first row.
+2. `tui_put` takes the screen, row, column, text and how it looks, and leaves the column after
+   the text. You do not need that: `drop`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import libs/tui.sl
+
+#title [*, scr | name:str] -> [*]
+word title
+  let scr name:str in
+    scr 0 name TUI_REVERSE tui_bar
+    scr 2 2 "press q to quit" TUI_DIM tui_put drop
+  end
+end
+```
+
+Worth keeping: a word that draws gets the screen from its caller. So a test can give it one, and look.
+
+</details>
+
 ## The loop
 
 A terminal program is a loop: draw, wait for a key, do what it says. This one shows the last key's
@@ -241,6 +311,62 @@ end
 
 (Here, and below, the programs import the finished `app.sl`. If you type along, import your own.)
 
+### Try it: a line of the file
+
+<!-- exercise: item-of -->
+
+`item-of` shall take a line of the to-do file apart: "[x] milk" is 1 and "milk", "[ ] milk" is
+0 and "milk", and a plain "milk" is 0 and "milk" too. There is only the comment yet. Write the
+whole word.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#item-of [* | line:str] -> [*, done:flag | text:str]
+```
+
+```l2 tests
+import test.sl
+
+test-each "item-of" ( "[x] milk" 1 "milk" ) ( "[ ] milk" 0 "milk" ) ( "milk" 0 "milk" ) ( "[x] " 1 "" )
+  let line:str done text:str in
+    line item-of text assert-str= done assert=
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `line "[x] " starts_with?` is the flag. When it is 1, or when the line begins with "[ ] ",
+   four bytes go away in front.
+2. The rest of a string `line` without four bytes: `line.ptr 4 + line.len 4 -`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#item-of [* | line:str] -> [*, done:flag | text:str]
+word item-of
+  let line:str in
+    line "[x] " starts_with? let done in
+      done
+      line "[ ] " starts_with? done or if line.ptr 4 + line.len 4 - else line end
+    end
+  end
+end
+```
+
+Worth keeping: a file that people edit too will have lines you did not write. Decide what they mean.
+
+</details>
+
 ## Drawing the list
 
 `tui.sl` has a list widget. It knows how many items there are, which one is selected and which one is at the top of
@@ -324,6 +450,144 @@ end
 
  a add  Space done  d delete  q quit
 ```
+
+### Try it: one row
+
+<!-- exercise: draw-row -->
+
+`draw-row` shall write a text in a row of the screen, one column from the left. The selected
+row is a full bar in reverse, as wide as the screen. The others are plain.
+
+```l2 start
+import stdlib.sl
+import libs/tui.sl
+
+#draw-row [*, scr, row:int, text:str | selected:flag] -> [*]
+word draw-row
+  let scr row text:str selected in
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "the text"
+  2 10 tui_screen_new let scr in
+    scr 0 "milk" 0 draw-row
+    scr 1 "bread" 1 draw-row
+    scr tui_text let s:str in s " milk\n bread\n" assert-str= s str_free end
+    scr tui_screen_free
+  end
+end
+
+test "how it looks"
+  2 10 tui_screen_new let scr in
+    scr 0 "milk" 0 draw-row
+    scr 1 "bread" 1 draw-row
+    scr 0 1 tui_cell nip 0 assert=
+    scr 1 1 tui_cell nip TUI_REVERSE assert=
+    scr 1 9 tui_cell nip TUI_REVERSE assert=
+    scr tui_screen_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. How it looks depends on `selected`: `selected if TUI_REVERSE else 0 end`.
+2. `tui_bar` fills a whole row and takes the text for its start. The text needs a space in
+   front: `tui_bar` first with an empty text, and then `tui_put` at column 1, both with the
+   same look.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import libs/tui.sl
+
+#draw-row [*, scr, row:int, text:str | selected:flag] -> [*]
+word draw-row
+  let scr row text:str selected in
+    selected if TUI_REVERSE else 0 end let attr in
+      scr row "" attr tui_bar
+      scr row 1 text attr tui_put drop
+    end
+  end
+end
+```
+
+Worth keeping: how something looks is one number, so it can be computed before the drawing.
+
+</details>
+
+### Try it: up and down
+
+<!-- exercise: move -->
+
+`move` shall move a selection with the arrow keys: the row that is selected, how many rows
+there are and the key give the new row. It stops at the first and at the last one. Any other
+key changes nothing.
+
+```l2 start
+import stdlib.sl
+import libs/tui.sl
+
+#move [*, row:int, count:int | key:int] -> [* | row:int]
+word move
+  let row count key in
+    # your code goes here
+    row
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "move" ( 1 5 TUI_KEY_DOWN 2 ) ( 1 5 TUI_KEY_UP 0 ) ( 1 5 'x' 1 )
+  ( 4 5 TUI_KEY_DOWN 4 ) ( 0 5 TUI_KEY_UP 0 )
+  let row count key want in row count key move want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `key match [TUI_KEY_UP] => ... [TUI_KEY_DOWN] => ... [_] => row end` leaves one number in
+   each arm.
+2. `row 1 - 0 max` goes up and stops at 0. `row 1 + count 1 - min` goes down and stops at the
+   last one.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import libs/tui.sl
+
+#move [*, row:int, count:int | key:int] -> [* | row:int]
+word move
+  let row count key in
+    key match
+      [TUI_KEY_UP] => row 1 - 0 max
+      [TUI_KEY_DOWN] => row 1 + count 1 - min
+      [_] => row
+    end
+  end
+end
+```
+
+Worth keeping: `0 max` and `last min` keep a number inside its limits, without an `if`.
+
+</details>
 
 ## The keys
 
@@ -429,6 +693,95 @@ end
 ```
 
 `\r` is Enter, and `\e[A` is what a terminal sends for the up arrow.
+
+### Try it: a q is a letter too
+
+<!-- exercise: quitting -->
+
+`a` begins a new item, Enter ends it, and `q` quits. But the list cannot hold "quince": the
+`q` in it quits. Mend `press`.
+
+```l2 start
+import stdlib.sl
+import gvars.sl
+import libs/tui.sl
+
+global adding                 # an item is being typed
+global quit
+global letters                # typed so far
+
+#press [* | key:int] -> [*]
+word press
+  match
+    ['q'] => 1 quit!
+    ['a'] => 1 adding!
+    [TUI_KEY_ENTER] => 0 adding!
+    [_] => adding @ if 1 letters+! end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+#type [* | keys:str] -> [*]
+word type tui_feed while tui_pending do tui_next_key press end end
+
+test "a new item with q and a"
+  "aquark cake" type
+  quit @ 0 assert=
+  letters @ 10 assert=
+end
+
+test "q quits after Enter"
+  "aquark\r" type quit @ 0 assert=
+  "q" type quit @ 1 assert=
+end
+
+test "q quits"
+  "q" type quit @ 1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. While an item is typed, only Enter means something special. Ask for that first, before the
+   `match`.
+2. `adding @ if TUI_KEY_ENTER == if 0 adding! else 1 letters+! end ret end` stands before the
+   `match`. The arms for Enter and for the other keys then have nothing to do.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import gvars.sl
+import libs/tui.sl
+
+global adding                 # an item is being typed
+global quit
+global letters                # typed so far
+
+#press [* | key:int] -> [*]
+word press
+  adding @ if
+    TUI_KEY_ENTER == if 0 adding! else 1 letters+! end
+    ret
+  end
+  match
+    ['q'] => 1 quit!
+    ['a'] => 1 adding!
+    [_] =>
+  end
+end
+```
+
+Worth keeping: a key means something else in another state. Look at the state first, then at the key.
+
+</details>
 
 ## In the terminal
 

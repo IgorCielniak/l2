@@ -721,3 +721,106 @@ test "the l2 entry point's compiler"
     "pick" "" "nosuch" l2-env-in
     code 2 assert= err "unknown command 'nosuch'" assert-contains
 end
+
+#commands [*] -> [* | names]
+# The l2 commands: those tools/l2.sl registers.
+word commands
+    strlist_new "tools/l2.sl" root-path file_read assert-true lines
+    let names ls in
+        ls strlist_len for i in
+            ls i strlist_get
+            let a n in
+                a n "end command \"" index_of
+                let at in
+                    at 0 >= if
+                        a at + 13 + n at - 13 - 2dup "\"" index_of nip names -rot strlist_push names!
+                    end
+                end
+            end
+        end
+        names
+    end
+end
+
+global g_faults         # what the test below found (a string)
+global g_faultsn
+
+#fault-if [*, bad, args, args_len, what | what_len] -> [*]
+# Notes what is wrong with the l2 command just run.
+word fault-if
+    let bad a an w wn in
+        bad if g_faults @ g_faultsn @ "l2 " str_cat a an str_cat ": " str_cat w wn str_cat "\n" str_cat g_faultsn! g_faults! end
+    end
+end
+
+#helps [*, dir, dir_len, name, name_len, args | args_len] -> [*]
+# l2 with the arguments, which ask for the command's help: on stdout,
+# status 0.  (lev is a program of its own too.)
+word helps
+    let d dn n nn a an in
+        d dn a an l2-in
+        code a an "its status is not 0" fault-if
+        err nip a an "something on stderr" fault-if
+        out n nn "lev" streq if "" else "l2 " end n nn str_cat contains? not a an "stdout does not name the command" fault-if
+    end
+end
+
+# Every command there is, with a project and without one: --help, -h and
+# `l2 help NAME` print its help and do nothing else, an option it has not
+# is an error that names the command, and `l2 help` lists it.
+test "each l2 command has a help and refuses an unknown option"
+    require-l2s
+    "" g_faultsn! g_faults!
+    "none" mkdir-scratch 2drop
+    "proj" mkdir-scratch 2drop
+    "proj/project.sl" "import stdlib.sl\nword main 0 end\n" write-scratch 2drop
+    "none" "help" l2-in
+    code 0 assert=
+    out str_copy commands
+    let ua un names in
+        # (the list is read: some of its first and last)
+        names strlist_len 35 assert>
+        names "db" strlist_has? names "add" strlist_has? and names "version" strlist_has? and assert-true
+        names strlist_len for i in
+            names i strlist_get
+            let n nn in
+                ua un "\n    l2 " n nn str_cat contains? not n nn "l2 help does not list it" fault-if
+                2 for k in
+                    k if "proj" else "none" end
+                    let d dn in
+                        d dn n nn n nn " --help" str_cat helps
+                        d dn n nn n nn " -h" str_cat helps
+                        d dn n nn "help " n nn str_cat helps
+                        d dn n nn " --no-such" str_cat l2-in
+                        code 0 == n nn "--no-such is no error" fault-if
+                        out nip n nn "--no-such: something on stdout" fault-if
+                        err n nn "lev" streq if "" else "l2 " end n nn str_cat contains? not
+                        n nn "--no-such: the message does not name the command" fault-if
+                        err "--no-such" contains? not n nn "--no-such: the message does not name the option" fault-if
+                    end
+                end
+            end
+        end
+    end
+    g_faults @ g_faultsn @ "" assert-str=
+    # (nothing was built, made or removed; a cache may be there)
+    "ls none proj" sh-ok out "none:\n\nproj:\nproject.sl\n" assert-str=
+end
+
+test "the help of an l2 command's parts, and what is the program's"
+    require-l2s
+    "hp" mkdir-scratch 2drop
+    "hp/p.sl" "import stdlib.sl\nword main 1 arg puts 0 end\n" write-scratch 2drop
+    "hp" "db --ct --help" l2-in code 0 assert= out "l2 db --ct [OPTIONS] [FILE]" assert-contains
+    "hp" "prof --heap -h" l2-in code 0 assert= out "--by WHAT" assert-contains
+    "hp" "help prof --heap" l2-in code 0 assert= out "--by WHAT" assert-contains
+    "hp" "help options -O3" l2-in code 0 assert= out "-O3\n" assert-starts-with
+    "hp" "help nosuch" l2-in code 2 assert= err "there is no command 'nosuch'" assert-contains
+    # (what follows the file is the program's)
+    "hp" "run p.sl --help" l2-in code 0 assert= out "--help\n" assert-ends-with
+    "hp" "run p.sl -h" l2-in code 0 assert= out "-h\n" assert-ends-with
+    "hp" "check --no-such p.sl" l2-in code 2 assert=
+    err "l2 check: unknown option: --no-such (l2 help options lists them)" assert-contains
+    # (without a project: an option there is, or its value)
+    "hp" "check -O2 -o" l2-in code 1 assert= err "l2 check: no FILE given" assert-contains
+end

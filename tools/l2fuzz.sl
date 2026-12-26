@@ -120,7 +120,10 @@ word take-args
         g_save @ if "--save is for a word: a law is its own test" fail end
         g_timed @ not if g_run @ "--time" strlist_push "2" strlist_push g_run! end
     end
-    g_word @ 0 == if "no WORD given: l2 fuzz FILE WORD (--help tells more)" fail end
+    g_word @ 0 == if
+        g_build @ strlist_len if " (l2 fuzz has no option " g_build @ 0 strlist_get str_cat ", it is for the compiler)" str_cat else "" end
+        "no WORD given" 2swap str_cat ": l2 fuzz FILE WORD (l2 fuzz --help tells more)" str_cat fail
+    end
 end
 
 #own-names [* | words:str] -> [* | words:str]
@@ -170,7 +173,7 @@ end
 # The program with the fuzzer in it.
 word build-program
     let oa on ca cn in
-        g_compiler @ g_compilern @ cmd_new
+        g_compiler @ g_compilern @ cmd_new "L2_COMMAND" "fuzz" cmd_env
         g_file @ g_filen @ path_abs cmd_arg
         "-p" cmd_arg "fuzz=" g_word @ g_wordn @ str_cat cmd_arg
         g_fast @ if "--check-memory" else "--check-memory=full" end cmd_arg "--check-dstack" cmd_arg

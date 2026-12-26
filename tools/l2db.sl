@@ -2840,42 +2840,47 @@ end
 
 #help-text [*] -> [*, addr | len]
 word help-text
-    "break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too); with
-                      if EXPR (see print) one that stops when it is not 0
-delete [N] (d)        remove one breakpoint, or all
-info (i)              the breakpoints
-run (r)               start the program (again)
-continue (c)          run to the next breakpoint
-step (s)              the next source line, into words that have lines and macros
-next (n)              the next source line, over the words called and the macros
-finish (f)            until the word returns, or the macro's code ends
-stepi (si)            one instruction
-where (bt)            the words being run
-stack (.s)            the data stack, its top last
-rstack (.r)           the return stack
-regs                  the registers
-x ADDR [N]            N cells from ADDR
-list [LINE] (l)       the source around the line
-until LINE (u)        run to the line (a breakpoint's place for one stop)
-locals (lo)           the locals the code sees
-print EXPR (p)        a value: L2's words on the locals, the globals and the
-                      data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
-watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
-frame N (fr)          the caller N of where: locals and print are its own
-record (rec)          record from here on (before run: each run from its start), to go back;
-                      record at WORD | FILE:LINE, record limit MB, record off
-rstep (rs)            back to the line before; rnext (rn): over the words called;
-                      rstepi (rsi): one instruction
-rfinish (rf)          back to where the word was called
-rcontinue (rc)        back to the last breakpoint, or the recording's start
-last-write EXPR (lw)  back to where a local, a global, p.x, @ of an address was written
-goto N (g)            to place N of history (hist), start, or end (the present)
-threads (th)          the threads, each with its place
-thread N (t)          thread N is the one looked at
-attach PID (at)       debug a program that runs already
-detach (de)           leave the program running
-kill (k)              end the program
-quit (q)              end the program and l2db
+    "Running
+  run (r)               start the program (again)
+  break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too); with
+                        if EXPR (see print) one that stops when it is not 0
+  delete [N] (d)        remove one breakpoint, or all
+  info (i)              the breakpoints
+  continue (c)          run to the next breakpoint
+  until LINE (u)        run to the line (a breakpoint's place for one stop)
+  step (s)              the next source line, into words that have lines and macros
+  next (n)              the next source line, over the words called and the macros
+  finish (f)            until the word returns, or the macro's code ends
+  stepi (si)            one instruction
+  attach PID (at)       debug a program that runs already
+  detach (de)           leave the program running
+  kill (k)              end the program
+  quit (q)              end the program and l2db
+Looking
+  list [LINE] (l)       the source around the line
+  where (bt)            the words being run
+  frame N (fr)          the caller N of where: locals and print are its own
+  locals (lo)           the locals the code sees
+  print EXPR (p)        a value: L2's words on the locals, the globals and the
+                        data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
+  watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
+  stack (.s)            the data stack, its top last
+  rstack (.r)           the return stack
+  regs                  the registers
+  x ADDR [N]            N cells from ADDR
+  threads (th)          the threads, each with its place
+  thread N (t)          thread N is the one looked at
+Going back
+  record (rec)          record from here on (before run: each run from its start);
+                        record at WORD | FILE:LINE, record limit MB, record off
+  rstep (rs)            back to the line before
+  rnext (rn)            the same, over the words called
+  rstepi (rsi)          one instruction back
+  rfinish (rf)          back to where the word was called
+  rcontinue (rc)        back to the last breakpoint, or the recording's start
+  last-write EXPR (lw)  back to where a local, a global, p.x, @ of an address was written
+  history (hist)        the places shown since the recording started
+  goto N (g)            to place N of history, start, or end (the present)
 An empty line repeats step, next, stepi, finish or continue, forward or back."
 end
 

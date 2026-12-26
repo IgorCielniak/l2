@@ -15,8 +15,10 @@
 
 ## The `l2` command
 
-`l2` is one command for all the tools (`l2 --help`). In the repository it is `./l2`. It
-builds and runs with `l2s` (`--compiler PATH` names another compiler):
+`l2` is one command for all the tools (`l2 --help` lists them; `l2 help COMMAND` or
+`l2 COMMAND --help` tells more about one, `l2 help options` about the compiler's options). In
+the repository it is `./l2`. It builds and runs with `l2s` (`--compiler PATH` names another
+compiler):
 
 | Command | Does |
 |---|---|

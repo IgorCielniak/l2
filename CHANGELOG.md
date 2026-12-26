@@ -18,6 +18,8 @@ l2c's said `(l2c)`).
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
 - Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.
+- `l2 COMMAND --help`, `-h` and `l2 help COMMAND` print the help of every command, also without a project (`l2 new --help` made a directory `--help`), and `l2 help options` the compiler's options. An option a command has not is an error that names the command.
+- `l2db`: `help` lists the commands in groups: running, looking, going back.
 - `l2 fuzz --same` and the laws compare what is left in the globals too, with the memory they lead to; each run starts from the same state. A global that changes by itself (the time) is left out, and named. `l2 extract` says so too.
 - `l2db` goes back: `record` (or `record at WORD|FILE:LINE`), and then `rstep`, `rnext`, `rfinish`, `rcontinue` and `goto N` to where the program was, with the memory, the stacks and the locals of then; `last-write EXPR` goes to the line that last wrote a local, a global, a field or an address. After a crash as well. One thread, 512 MB at most (`record limit MB`). See docs/tools.md.
 - lev: the same with Shift-F7 (record), F7, Ctrl-F10 to Ctrl-F12 and Shift-F8 (who wrote the name under the cursor); the line is marked `◀` in the past.
@@ -44,7 +46,7 @@ l2c's said `(l2c)`).
 - format.sl: a number that does not fit in its field (`field k u8 = 256`) and a value a `match` has twice are errors.
 - taskgroup.sl: a task that takes values it was not given (`5 q( puti ) task_start`) ends the program with a message; it read a 0.
 - Fixed: an unknown word outside a definition, in a file with a law or a plugin that asks for `ct-def-callers`, was told as a memory fault of compile-time code.
-- Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group). `l2 COMMAND --help` tells what the usage has of the commands without a help of their own.
+- Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group).
 - Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
 - `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.

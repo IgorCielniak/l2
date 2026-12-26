@@ -45218,16 +45218,24 @@ word check-option-combinations
     end
 end
 
+#unknown-option [*, addr:ptr | n:int] -> [*]
+# Not one of the options (L2_COMMAND: the l2 command they were given to).
+word unknown-option
+    "L2_COMMAND" env-value ct-tb-n @
+    let a n cmd s in
+        cmd if "l2 " tb-append cmd dup strlen tb-append ": " tb-append end
+        "unknown option: " tb-append a n tb-append
+        cmd if " (l2 help options lists them)" else " (l2s --help lists them)" end tb-append
+        ct-tb s + ct-tb-n @ s - die-opt
+    end
+end
+
 #long-option [*, addr:ptr | n:int] -> [*]
 # An option starting with --.
 word long-option
     let a n in
         a n long-option? not if
-            ct-tb-n @
-            let s in
-                "unknown option: " tb-append a n tb-append " (l2s --help lists them)" tb-append
-                ct-tb s + ct-tb-n @ s - die-opt
-            end
+            a n unknown-option
         end
     end
 end
@@ -86505,11 +86513,7 @@ word l2s-main
                     opt-oset 1 !
                     opt-olev a 2 + c@ '0' - 1 + !
                 elif opt 0 != if
-                    ct-tb-n @
-                    let s in
-                        "unknown option: " tb-append a n tb-append " (l2s --help lists them)" tb-append
-                        ct-tb s + ct-tb-n @ s - die-opt
-                    end
+                    a n unknown-option
                 elif a n link-file? if
                     opt-linkf @ 0 == if opt-linkf a ! end
                 elif input 0 != if

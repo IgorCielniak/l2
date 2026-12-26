@@ -476,6 +476,7 @@ word l2editor_run
             na nn "vscode" streq na nn "code" streq or if
                 strlist_new args strlist_len 1 - upto args swap 1 + strlist_get strlist_push end __ed_vscode 0 ret
             end
+            na nn "-" starts_with? if "l2 editor: unknown option " na nn str_cat " (l2 editor --help)" str_cat eputs 2 ret end
             "no editor '" na nn str_cat "'\n" str_cat __ed_usage str_cat eputs 2
         end
     end

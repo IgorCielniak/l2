@@ -7,7 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- Compiling is faster at every level with the same code made: lev by about a quarter, l2s by about a sixth, a program of a few lines by 3 to 4 %. `ct-macro-metadata` reads one value of a macro's metadata without copying the rest (ct_store.sl uses it).
+- Compiling is faster at every level with the same code made: lev in 29 % less time, l2s in 18 %, a small program in 2 to 6 %. `ct-macro-metadata` reads one value of a macro's metadata without copying the rest (ct_store.sl uses it).
 - `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.
 - `errors.sl`: `exit_if_error`, from `import_data.sl`; `str@` and `str!`, a string kept in memory, in `strbuf.sl`.
 - The REPL waits for the `end` of a library's blocks (`grammar`, `format`, `foreach`).

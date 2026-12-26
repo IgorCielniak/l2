@@ -529,6 +529,19 @@ inline :asm ca-log2up [* | n:int:rax] -> [* | k:int:rax] {
     inc rax
 } ;
 
+global ca-warm      # the chunk's pages before it are there
+
+#ca-warm-to [* | end:ptr] -> [*]
+# The chunk's pages up to it, and those after it to 128 KiB, given at once
+# (half the cost of a fault for each); a large block's as they are used.
+word ca-warm-to
+    let e in
+        e ca-warm @ - 65536 > if e 4095 + -4096 band ca-warm! ret end
+        ca-warm @ 131072 ca-end @ ca-warm @ - min 23 syscall.madvise drop
+        ca-warm @ 131072 + ca-warm!
+    end
+end
+
 #ca-carve [* | n:int] -> [* | p:ptr]
 # n bytes (a multiple of 16) of the current chunk, a new chunk of 4 MiB
 # mapped when it has not the room.
@@ -537,9 +550,11 @@ word ca-carve
         # (4 MiB with zero-pages' own cells)
         4194288 zero-pages
         dup 4194288 + ca-end swap !
+        dup 16 - ca-warm!
         ca-cur swap !
     end
-    ca-cur @ dup rot + ca-cur swap !
+    ca-cur @ dup rot + dup ca-cur swap !
+    dup ca-warm @ > if ca-warm-to else drop end
 end
 
 #ca-get [* | n:int] -> [*, p:ptr | fresh:flag]

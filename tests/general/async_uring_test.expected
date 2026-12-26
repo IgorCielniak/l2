@@ -1,0 +1,22 @@
+ok    reads that were given up lost nothing
+ok    600 reads at once
+ok    a million bytes, in parts
+ok    a pipe
+ok    its end
+ok    write to a closed peer
+ok    and its signal
+ok    a read whose descriptor is closed
+ok    and the peer sees the end
+ok    the same number
+ok    a file in the place of a socket
+ok    connected
+ok    accepted
+ok    answered
+ok    refused
+ok    tasks freed while they read
+ok    nothing reads for them any more
+ok    a child's tasks
+ok    the parent's
+ok    tasks on an event loop
+ok    and its timer meanwhile
+ok    three threads

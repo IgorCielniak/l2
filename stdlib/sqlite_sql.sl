@@ -1028,7 +1028,7 @@ word __sq_keys_done
                                 c 0 >= if t c sq_column_at SqColumn.type@ "integer" streq_ci else 0 end if
                                     t.keyed@ if ix last!
                                     elif b.primary_desc@ not if
-                                        c t.rowid!  t c sq_column_at 1 SqColumn.primary!  0 ix!
+                                        c t.rowid!  t c sq_column_at 1 SqColumn.primary!  ix.keys@ da_free 0 ix!
                                     end
                                 end
                             end
@@ -1037,7 +1037,7 @@ word __sq_keys_done
                                 kept da_len for j in
                                     ix if kept j da_get as SqIndex ix __sq_same_key? else 0 end if
                                         ix.primary@ if kept j da_get as SqIndex 1 SqIndex.primary! end
-                                        0 ix!
+                                        ix.keys@ da_free 0 ix!
                                     end
                                 end
                                 ix if kept ix da_push kept! end

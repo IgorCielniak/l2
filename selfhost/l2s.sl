@@ -12978,8 +12978,9 @@ word rename-labels-from
                         k 'A' + 26 -
                     end
                     c!
-                    # (its register entry, wr_NAME: ?r and the letter)
-                    e ad-rec dup if AsmDecl.wrat@ else drop -1 end
+                    # (its register entry, wr_NAME: ?r and the letter; a
+                    # renamed definition's has its new name)
+                    e ad-rec dup 0 != e.flags@ 64 band 0 == and if AsmDecl.wrat@ else drop -1 end
                     dup 0 >= if
                         obuf @ + dup '?' c!
                         2 + k 26 < if k 'a' + else k 'A' + 26 - end c!
@@ -40617,6 +40618,10 @@ word new-name-check
     end
 end
 
+# The eval library's (libl2s.sl): what gives a word whose code an earlier eval
+# placed its new name, [*, old, old-n, new | new-n] -> [*]
+global placed-renamed
+
 #b-clone [* | flag:flag] -> [*]
 # ct-definition-clone-by-name [*, name | new-name] -> [*, handle | found]
 word b-clone
@@ -40641,6 +40646,9 @@ word b-clone
             na nn reselect
             e.label@ 0 >= if
                 e na nn add-alias
+            elif e.label@ -2 == placed-renamed @ 0 != and if
+                c -2 Entry.label!
+                e.name@ e.name_len@ na nn placed-renamed @ call
             end
             # (its events)
             na nn find-name
@@ -40709,6 +40717,9 @@ word b-rename
                 e.flags@ 64 bor e.flags!
                 e wr-rename
                 e na nn add-alias
+            elif e.label@ -2 == placed-renamed @ 0 != and if
+                # (its code is there from an earlier eval)
+                oa on na nn placed-renamed @ call
             end
             # (its events)
             oa on find-name na nn find-name
@@ -71751,7 +71762,7 @@ end
 # as bits of their rc-irec: a loop whose body calls one is not unrolled
 # (its counter is there).  Before fx-analyse, which takes fx-tab.
 word rc-rs-pre
-    fx-room-reset fx-tab nwords @ 64 * 0 fill-bytes
+    fx-room-reset fx-tab nwords @ FxRec.size * 0 fill-bytes
     rs-raw 1 !
     rc-from @
     let i in
@@ -72465,8 +72476,9 @@ word ad-wr-split
                     if
                         p obuf @ -
                         let at in
+                            # (taken out: no place for rename-labels to write to)
+                            e ad-rec ssa-decl-ra 0 == if e ad-rec -1 AsmDecl.wrat! on at ! ret end
                             e ad-rec e Entry.flags@ 64 band if -1 else at end AsmDecl.wrat!
-                            e ad-rec ssa-decl-ra 0 == if on at ! ret end
                             e at crash-rpos!
                             bk dce-cur @ 0 != and if
                                 e at dce-rblock-begin
@@ -73721,6 +73733,26 @@ word drop-unused
                 end
             else
                 drop
+            end
+            i 1 + i!
+        end
+    end
+    # (and those rename-labels writes to: a word renamed or cloned by
+    # compile-time code is kept when a later one has its name)
+    0
+    let i in
+        while i nwords @ < i dce-ebn @ < and do
+            dce-rb @ i 8 * + @ dict i Entry.[] ad-rec
+            let bn r:AsmDecl in
+                bn 0 != r 0 != and if
+                    r.wrat@ 0 >= if
+                        dce-kept @ bn + 1 - c@ if
+                            r.wrat@ dce-blk @ bn 1 - CodeBlock.[] CodeBlock.gone@ - r.wrat!
+                        else
+                            -1 r.wrat!
+                        end
+                    end
+                end
             end
             i 1 + i!
         end

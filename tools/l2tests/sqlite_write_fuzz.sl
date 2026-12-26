@@ -264,7 +264,12 @@ word main
                                 [2] => db "w" sq_drop_table sql @ "drop table w" say finish-statement
                                 [3] => db "u" sq_drop_table sql @ "drop table u" say finish-statement
                                 [4] => db "t" sq_drop_table sql @ "drop table t" say finish-statement
+                                [5] => db "tce" sq_drop_index sql @ "drop index tce" say finish-statement
+                                [6] => db "wy" sq_drop_index sql @ "drop index wy" say finish-statement
+                                [7] => db "tb" sq_drop_index sql @ "drop index tb" say finish-statement
                             end
+                            # (sorted in parts of a few rows, or at once)
+                            3 below if 20000 below else 33554432 end db.sort_room!
                             db tables
                         [_] =>
                             6 below match [0] => "u" [1] => "w" [2] => "w" [_] => "t" end let table:str in

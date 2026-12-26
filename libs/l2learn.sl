@@ -27,7 +27,9 @@
 #   <details>
 #   <summary>Solution</summary>
 #
-#   ```l2 solution                 a program that passes
+#   ```l2 solution                 a program that passes, written the usual way
+#
+#   Worth keeping: `swap -` ...    a line to remember, shown when it is solved
 #   </details>
 #
 # What one writes is in a file of its own for each exercise, and what is done
@@ -98,6 +100,8 @@ struct LearnExercise
     field hints ptr         # a strlist (Markdown)
     field solution ptr
     field solutionn int
+    field keep ptr          # what is worth keeping (Markdown)
+    field keepn int
     field more ptr          # the page's sections since the exercise before
     field moren int         # that no exercise is about: "A, B"
     field line int          # where it is in the page, from 1
@@ -186,6 +190,7 @@ word __lp_leave
         e.tests@ e.out@ or not if "no ```l2 tests and no ```output" __lp_wrong end
         e.hints@ strlist_len 2 < if "fewer than two hints" __lp_wrong end
         e.solution@ not if "no ```l2 solution" __lp_wrong end
+        e.solution@ e.keep@ not and if "no `Worth keeping: ` after its solution" __lp_wrong end
     end
     __LP_PAGE __lp_state! 0 __lp_ex!
 end
@@ -210,7 +215,7 @@ word __lp_fence
             __lp_state @ __LP_HINTS == tag "l2 solution" streq and if
                 page start __lp_hint
                 text __lp_keep e.solutionn! e.solution!
-                __LP_END __lp_state! ret
+                -1 __lp_part! __LP_END __lp_state! ret
             end
             tag "l2 start" streq tag "l2 tests" streq or tag "l2 solution" streq or if
                 "a ```" tag str_cat " that is not in its place" str_cat __lp_wrong
@@ -313,7 +318,17 @@ word __lp_text
                 n if at n + __lp_part! end
             end
         end
-        __lp_state @ __LP_END == line "</details>" streq and if __lp_leave next __lp_from! end
+        __lp_state @ __LP_END == if
+            line "Worth keeping: " starts_with? if at 15 + __lp_part! end
+            line "</details>" streq if
+                __lp_part @ 0 >= if
+                    page __lp_part @ + at __lp_part @ - __lp_keep
+                    __lp_ex @ let e:LearnExercise in e.keepn! e.keep! end
+                    -1 __lp_part!
+                end
+                __lp_leave next __lp_from!
+            end
+        end
     end
 end
 
@@ -733,7 +748,9 @@ word __learn_trim while dup 0 > if over c@ 10 == else 0 end do 1 - swap 1 + swap
 # The program run, its tests' results or what it printed.
 word __learn_run
     let r:LearnResult e:LearnExercise exe:str path:str in
-        "sh" cmd_new "-c" cmd_arg __LEARN_RUN_KB "ulimit -c 0; ulimit -v %d; exec \"$0\" \"$@\"" sprintf
+        # (what a main or a test prints goes to a file, 1 MB at most: one that
+        # never ends printing is stopped)
+        "sh" cmd_new "-c" cmd_arg __LEARN_RUN_KB e.tests@ if "" else "exec > \"$0.out\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -v %d; %sexec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
         exe cmd_arg "" cmd_stdin __LEARN_RUN_MS cmd_timeout cmd_group
         e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg "2000" cmd_arg end
@@ -742,10 +759,13 @@ word __learn_run
             e.tests@ if
                 r o __learn_tests
                 r.tests@ da_len 0 == if r 0 "the tests" code err __learn_ended __learn_add end
+            elif code 153 == if
+                r 0 "it runs to its end" code 128 - signal_name learn_plain str_copy __learn_add
             elif code 0 < code 128 >= or if
                 r 0 "it runs to its end" code err __learn_ended __learn_add
             else
-                o e.out@ e.outn@ learn_compare
+                exe ".out" str_cat let p:str in p __learn_read drop p str_free end
+                let all:str in all e.out@ e.outn@ learn_compare all str_free end
                 let why:str in r why.len 0 == "it prints what it shall" why __learn_add end
             end
             o str_free err str_free
@@ -758,7 +778,8 @@ end
 word __learn_ended
     trim
     let code err:str in
-        code -110 == if __LEARN_RUN_MS 1000 / "it ran longer than %d seconds and was stopped: does a loop never end?" sprintf ret end
+        code -110 == if "it ran longer than its time" __learn_why ret end
+        err learn_plain nip if err __learn_why ret end
         code 128 > if code 128 - signal_name else "" end
         let sig:str in
             sig.len if sig "it crashed (%s)" sprintf else code "it ended with exit code %d" sprintf end
@@ -792,7 +813,14 @@ word __learn_tests
                     ts i json_at
                     let t in
                         t "status" json_get json_str "passed" streq
-                        let ok in r ok t "name" json_get json_str ok if "" str_copy else t "message" json_get json_str __learn_why end __learn_add end
+                        let ok in r ok t "name" json_get json_str ok if "" str_copy
+                            else
+                                t "message" json_get json_str
+                                # (of a test that crashed, what it said is in "stderr")
+                                2dup learn_plain nip if t "stderr" json_get json_str else "" end str_cat
+                                let m:str in m __learn_why m str_free end
+                            end __learn_add
+                        end
                     end
                 end
             end
@@ -802,8 +830,24 @@ word __learn_tests
 end
 
 #__learn_why [*, message:ptr | len:int] -> [*, text:ptr | len:int]
-# A test's message without the places, its lines' indent off (a new string).
+# A test's message without the places, its lines' indent off; of a crash what
+# happened in plain words, and the word it was in (a new string).
 word __learn_why
+    2dup learn_plain
+    let said:str plain:str in
+        plain.len if
+            said "error: " index_of
+            let k in
+                k 0 < if plain str_copy ret end
+                said.ptr k + 7 + said.len k - 7 - 10 str_cut drop 2drop
+                let what:str in
+                    what " in word __" index_of dup 0 >= if what.ptr swap what! else drop end
+                    plain what "%s\n(%s)" sprintf ret
+                end
+            end
+        end
+        said
+    end
     lines 128 strbuf_new
     let ls sb in
         ls strlist_foreach
@@ -855,6 +899,155 @@ end
 #__learn_nth [*, list | i:int] -> [*, text:ptr, len:int | there:flag]
 word __learn_nth
     let ls i in i ls strlist_len < if ls i strlist_get rtrim 1 else "" 0 end end
+end
+
+#learn_plain [*, said:ptr | len:int] -> [*, text:ptr | len:int]
+# In plain words what a program did that crashed or did not end, from what the
+# crash handler, the test runner or this library said ("" for anything else).
+word learn_plain
+    let t:str in
+        t "native stack overflow" contains? if "A word calls itself again and again. Where shall it stop?" ret end
+        t "stack overflow" contains? if "The stack grew and grew: a loop leaves something on it each time round." ret end
+        t "SIGXFSZ" contains? if "It printed and printed, so it was stopped. What shall end the loop?" ret end
+        t "time limit" contains? t "ran longer" contains? or t "SIGXCPU" contains? or t "stopped after" contains? or if "It ran and ran, so it was stopped. What shall end the loop?" ret end
+        t "out of memory" contains? if "It asked for more memory than there is. Is a size wrong, or does a loop ask for more each time round?" ret end
+        t "segmentation fault" contains? t "SIGSEGV" contains? or if
+            "It crashed: it read or wrote at a place that is not its own. `@` and `!` need an address, and for `!` the address comes first: `addr value !`." ret
+        end
+        t "arithmetic error" contains? t "SIGFPE" contains? or if "It crashed: it divided by 0." ret end
+        t "crashed" contains? if "It crashed." ret end
+        t "before it ended" contains? if "The program ended itself in the middle of the test, with `exit` or with an error." ret end
+        ""
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  One's program beside the page's
+# ---------------------------------------------------------------------------
+
+#learn_other_way [*, exercise, text:ptr | len:int] -> [*, way:ptr, way_len:int | shorter:flag]
+# The words of the page's solution that one's program (the exercise's file)
+# writes in another way, when they are not longer (a new string, "" for none),
+# and whether they are shorter.  Names of locals, comments and line breaks make
+# no difference.
+word learn_other_way
+    __learn_own
+    let e:LearnExercise own:str in
+        own __learn_words e.solution@ e.solutionn@ __learn_words 256 strbuf_new 0 0
+        let mine theirs sb a b in
+            theirs strlist_foreach
+                let w:str in
+                    w __learn_same let ws:str n in
+                        n b + b! 0
+                        let known in
+                            mine strlist_foreach __learn_same drop let ms:str in ms ws streq if 1 known! end ms str_free end end
+                            known not if
+                                sb strbuf_len if sb "\n\n" strbuf_append sb! end
+                                sb w strbuf_append sb!
+                            end
+                        end
+                        ws str_free
+                    end
+                end
+            end
+            mine strlist_foreach __learn_same a + a! str_free end
+            mine strlist_free theirs strlist_free
+            # (one's own is the shorter one)
+            a b < if "" str_copy sb strbuf_free else sb strbuf_detach end
+            b a <
+        end
+    end
+end
+
+#__learn_words [*, program:ptr | len:int] -> [* | list]
+# Its definitions of words (views): from a line that begins with `word` to the
+# line before the next one that begins at the left, `end` included.
+word __learn_words
+    strlist_new -1
+    let t:str list from in
+        t.len for at in
+            at 0 == if 1 else t.ptr at + 1 - c@ 10 == end
+            t.ptr at + c@ dup 32 != swap 10 != and and if
+                t.ptr at + t.len at -
+                let l:str in
+                    l "word " starts_with? if
+                        from 0 >= if list t.ptr from + at from - rtrim strlist_push list! end
+                        at from!
+                    elif l "end" starts_with? not if
+                        from 0 >= if list t.ptr from + at from - rtrim strlist_push list! end
+                        -1 from!
+                    end
+                end
+            end
+        end
+        from 0 >= if list t.ptr from + t.len from - rtrim strlist_push list! end
+        list
+    end
+end
+
+#__learn_same [*, word:ptr | len:int] -> [*, form:ptr, len:int | n:int]
+# The word with one space between its tokens, without comments, its locals
+# numbered (a new string), and how many tokens it has.
+word __learn_same
+    __learn_tokens
+    128 strbuf_new strlist_new 0
+    let toks sb names naming in
+        toks strlist_foreach i in
+            let t:str in
+                t "in" streq if 0 naming! end
+                t __learn_base let k in
+                    naming if names t.ptr k strlist_push names! end
+                    -1
+                    let at in
+                        names strlist_foreach j in t.ptr k streq if j at! end end
+                        at 0 >= if sb at "$%d" sprintf let s:str in s strbuf_append s str_free end t.ptr k + t.len k - strbuf_append
+                        else sb t strbuf_append end
+                        " " strbuf_append sb!
+                    end
+                end
+                # (`for i in`: its name; `for` alone has none)
+                t "let" streq if 1 naming! end
+                t "for" streq t "_foreach" ends_with? or if i 2 + toks strlist_len < if toks i 2 + strlist_get "in" streq if 1 naming! end end end
+            end
+        end
+        sb strbuf_detach toks strlist_len
+        toks strlist_free names strlist_free
+    end
+end
+
+#__learn_base [*, token:ptr | len:int] -> [* | n:int]
+# How long the name is a token begins with: `sum` of `sum!`, `r` of `r.w@`.
+word __learn_base
+    let t:str in
+        t.len for i in t.ptr i + c@ let c in c '.' == c ':' == or c '!' == or c '@' == or if i ret end end end
+        t.len
+    end
+end
+
+#__learn_tokens [*, text:ptr | len:int] -> [* | list]
+# Its tokens (views), a string whole, comments left out.
+word __learn_tokens
+    strlist_new 0
+    let t:str list at in
+        while at t.len < do
+            t.ptr at + c@
+            let c in
+                c 32 <= if at 1 + at! continue end
+                c '#' == if while at t.len < if t.ptr at + c@ 10 != else 0 end do at 1 + at! end continue end
+                at
+                let from in
+                    c '"' == if
+                        at 1 + at!
+                        while at t.len < if t.ptr at + c@ '"' != else 0 end do at t.ptr at + c@ '\\' == if 2 else 1 end + at! end
+                        at 1 + t.len min at!
+                    end
+                    while at t.len < if t.ptr at + c@ 32 > else 0 end do at 1 + at! end
+                    list t.ptr from + at from - strlist_push list!
+                end
+            end
+        end
+        list
+    end
 end
 
 #learn_result_free [* | result] -> [*]

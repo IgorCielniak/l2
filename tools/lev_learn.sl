@@ -17,6 +17,7 @@ const LE_TEXT 0
 const LE_HEAD 1
 const LE_CODE 2
 const LE_GOOD 3
+const LE_BAD 4
 
 global g_le                     # the lessons (a Learn*), 0: not read yet
 global g_le_list                # the list's buffer, the page's,
@@ -33,6 +34,8 @@ global g_le_lines               # per line of the page what it is (LE_)
 global g_le_sb                  # the page's text while it is made
 global g_le_task                # the page's line with the task,
 global g_le_last                # and the line where the last hint starts
+global g_le_why                 # what a run that crashed or did not end did, in plain words (a view)
+global g_le_whyn
 global g_le_seq                 # the change the file was at when it was opened
 
 #le? [* | buf] -> [* | flag]
@@ -172,7 +175,13 @@ word le-page-make
                 e.solution@ e.solutionn@ 4 indent let o:str in o LE_CODE le-put o str_free end
             end
             "" LE_TEXT le-put
+            g_le_whyn @ if
+                g_le_lines @ da_len g_le_last!
+                "What happened" LE_BAD le-put "" LE_TEXT le-put
+                g_le_why @ g_le_whyn @ wd le-put-md "" LE_TEXT le-put
+            end
             g_le_all @ g_le_good @ == g_le_all @ 0 != and if
+                e wd le-put-done
                 "All green. Enter opens the next one." LE_GOOD le-put
             else
                 "gh a hint   ]e the next one   [e the one before" LE_TEXT le-put
@@ -181,6 +190,27 @@ word le-page-make
         end
     end
     g_le_page le-page-name g_le_sb @ strbuf_str rtrim str_copy le-buf
+end
+
+#le-put-done [*, exercise | width] -> [*]
+# It is solved: what is worth keeping, and the page's way of what one wrote in
+# another one.
+word le-put-done
+    let e:LearnExercise wd in
+        "Worth keeping: " e.keep@ e.keepn@ str_cat let k:str in k wd le-put-md k str_free end
+        g_le_buf @ Buf.tb@ tb_text let t:str in
+            e t learn_other_way
+            let way:str shorter in
+                way.len if
+                    shorter if "A shorter way" else "The usual way" end le-put-head
+                    way 4 indent let o:str in o LE_CODE le-put o str_free end
+                end
+                way str_free
+            end
+            t str_free
+        end
+        "" LE_TEXT le-put
+    end
 end
 
 #le-scroll [* | line] -> [*]
@@ -196,6 +226,15 @@ word le-scroll
             # (its cursor in what is seen)
             w.cur@ w.buf@ Buf.tb@ top tb_line_start tb_mark_set
         end
+    end
+end
+
+#le-show-line [* | line] -> [*]
+# The page's window moved when the line and the few after it are not seen.
+word le-show-line
+    g_le_page @ le-win-of
+    let l w:Win in
+        w if l w.top@ < l 5 + w.top@ w.h@ + > or if l 6 + w.h@ - 0 max l min le-scroll end end
     end
 end
 
@@ -269,23 +308,30 @@ end
 
 #le-start-line [* | tb] -> [* | line]
 # Where one starts to write: the line that says so, else the first line of
-# the first word.
+# the first word, or the effect comment that has no word yet.
 word le-start-line
     tb_text
     let t:str in
-        t lines -1
-        let ls at in
+        t lines -1 -1
+        let ls at last in
             ls strlist_foreach i in
                 let l:str in
+                    l LEARN_LINE streq if break end
+                    l.len if i last! end
                     l "# your code goes here" contains? if i at! break end
                     at 0 < l "word " starts_with? and l " end" ends_with? not and if i 1 + at! end
                 end
             end
+            last 0 >= if ls last strlist_get "#" starts_with? if last at! end end
             ls strlist_free t str_free
             at 0 max
         end
     end
 end
+
+#le-to-start [*] -> [*]
+# The cursor where one starts to write.
+word le-to-start ctb le-start-line ctb swap tb_line_start cpos! clamp-normal set-want end
 
 #le-show [* | exercise] -> [*]
 # The exercise in the two windows.
@@ -309,7 +355,7 @@ word le-show
                     old if old g_le_buf @ != old buf-listed? and if old buf-delete end end
                 end
                 p str_free
-                e g_le_ex! 0 g_le_hints! 0 g_le_all! 0 g_le_good! e.lesson@ g_le_shown!
+                e g_le_ex! "" g_le_whyn! g_le_why! 0 g_le_hints! 0 g_le_all! 0 g_le_good! e.lesson@ g_le_shown!
                 pw 0 == if
                     g_le_page @ 0 == if g_le_page "[learn]" str_copy "" str_copy le-buf end
                     g_scr @ tui_cols LE_WIDE >= if NK_COLS else NK_ROWS end
@@ -319,7 +365,7 @@ word le-show
             end
         end
         le-marks le-page-make 0 le-scroll
-        ctb le-start-line ctb swap tb_line_start cpos! clamp-normal set-want
+        le-to-start
         cbuf buf-chgs g_le_seq!
         e.title@ e.titlen@ say
     end
@@ -343,13 +389,14 @@ word le-drop let n in n - swap n + swap end end
 # The marks have their results (lev_live.sl's lv-over).
 word le-checked
     g_le_ex @ 0 == g_le_buf @ 0 == or if ret end
-    0 0
-    let good all in
+    0 0 ""
+    let good all why:str in
         g_lvs @ da_len for i in
             g_lvs @ i da_get
             let v:Lv in
                 v.buf@ g_le_buf @ == v.kind@ LV_TEST == v.kind@ LV_PROG == or and if
                     all 1 + all!
+                    v.how@ 3 == if 1 else v.res@ v.resn@ "the test " contains? end if why.len 0 == if v.res@ v.resn@ learn_plain why! end end
                     v.how@ 1 == v.seq@ v.buf@ buf-chgs == and if good 1 + good! end
                 end
             end
@@ -363,8 +410,9 @@ word le-checked
             end
         end
         le-save
-        good g_le_good @ != all g_le_all @ != or if
-            good g_le_good! all g_le_all! le-page-make
+        good g_le_good @ != all g_le_all @ != or why.ptr g_le_why @ != or if
+            good g_le_good! all g_le_all! why g_le_whyn! g_le_why! le-page-make
+            why.len if g_le_last @ le-show-line end
             good all == if g_le_page @ Buf.tb@ tb_line_count le-scroll "All green: Enter opens the next one" say end
         end
         # (one began to write: the task is what one looks at)
@@ -413,6 +461,7 @@ word le-reset
         g_le_buf @ Buf.tb@ dup tb_group_begin dup 0 over tb_len t tb_replace tb_group_end
         t str_free
     end
+    g_win @ Win.buf@ g_le_buf @ == if le-to-start end
     le-save le-marks le-page-make
     "The file is as it was at the start (u: what you had)" say
 end
@@ -595,6 +644,7 @@ word le-hl
         match
             [LE_HEAD] => 0 t.len HL_NAME hl-set
             [LE_GOOD] => 0 t.len HL_STRING hl-set
+            [LE_BAD] => 0 t.len HL_NUMBER hl-set
             [_] => t le-hl-ticks
         end
     end

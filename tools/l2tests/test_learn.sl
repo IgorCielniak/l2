@@ -64,6 +64,9 @@ import stdlib.sl
 word double 2 * end
 ```
 
+Worth keeping: `2 *` is
+twice.
+
 </details>
 
 ## Between
@@ -107,6 +110,8 @@ import stdlib.sl
 
 word main \"hello\" puts \"you\" puts 0 end
 ```
+
+Worth keeping: a line each.
 
 </details>
 "
@@ -159,6 +164,7 @@ test "a page is read"
             e.hints@ strlist_len 2 assert=
             e.hints@ 0 strlist_get "A nudge." assert-str=
             e.hints@ 1 strlist_get "Look:\n\n```\n2 *    [* | 8]\n```" assert-str=
+            e.keep@ e.keepn@ "`2 *` is\ntwice." assert-str=
             e.line@ 11 assert=
             e.moren@ 0 assert=
             l e learn_before 0 assert=
@@ -290,14 +296,46 @@ end
 
 test-each "how it goes wrong"
     ( "word double zork end" "unknown word 'zork'" )
-    ( "word double begin again end" "the test ran past its time limit" )
-    ( "word double 0 @ drop 2 * end" "SIGSEGV" )
+    ( "word double begin again end" "It ran and ran, so it was stopped." )
+    ( "word double begin \"0123456789012345678901234567890123456789\" puts again end" "It printed and printed, so it was stopped." )
+    ( "word double begin 1 again end" "The stack grew and grew" )
+    ( "word double double 1 + end" "A word calls itself again and again." )
+    ( "word double 0 / end" "it divided by 0.\n        (arithmetic error" )
+    ( "word double 1 40 shl alloc ignore end" "It asked for more memory than there is." )
+    ( "word double 0 exit end" "The program ended itself" )
+    ( "word double 0 @ drop 2 * end" "It crashed: it read or wrote at a place that is not its own." )
     let body:str why:str in
         PAGE docs "xdg/l2-learn/one/double.sl" "import stdlib.sl\n" body str_cat "\n" str_cat write-scratch 2drop
         "--check one/double" learn code 1 assert= out why assert-contains
         # (the place is in one's own file, and no copy stays)
         out ".learn-" assert-not-contains
         "test $(ls -A xdg/l2-learn/one | wc -l) = 1" sh-ok
+    end
+end
+
+test-each "the page's way beside one's own"
+    ( "word double 2 * end" "" 0 )
+    ( "word double   # (twice)\n    2 *\nend" "" 0 )
+    ( "word double dup + end" "word double 2 * end" 0 )
+    ( "word double let x in x 2 * end end" "word double 2 * end" 1 )
+    ( "word double 2* end" "" 0 )
+    let own:str way:str short in
+        PAGE docs open let l:Learn in
+            l "one/double" learn_find "import stdlib.sl\n\n" own str_cat "\n\nimport test.sl\n\ntest \"x\" word end\n" str_cat learn_other_way
+            let got:str shorter in got way assert-str= shorter short assert= got str_free end
+            l learn_free
+        end
+    end
+end
+
+test "the names of locals make no other way"
+    PAGE "word double 2 * end" "word double\n    0 let x sum in\n        x for i in sum 2 + sum! end\n        sum\n    end\nend" replace docs
+    open let l:Learn in
+        l "one/double" learn_find "word double 0 let n s in n for k in s 2 + s! end s end end" learn_other_way
+        0 assert= "" assert-str=
+        l "one/double" learn_find "word double 0 let n s in n for k in s 2 + n! end s end end" learn_other_way
+        0 assert= "word double\n" assert-starts-with
+        l learn_free
     end
 end
 
@@ -310,7 +348,12 @@ end
 
 test "a program that prints and crashes"
     PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main \"hello\" puts \"you\" puts 0 @ end\n" write-scratch 2drop
-    "--check one/hello" learn code 1 assert= out "it crashed (SIGSEGV)" assert-contains
+    "--check one/hello" learn code 1 assert= out "(segmentation fault in word main)" assert-contains
+    # (one that never ends, printing)
+    "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main begin \"hello\" puts again end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert= out "It printed and printed, so it was stopped." assert-contains
+    "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main \"hello\" puts begin again end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert= out "It ran and ran, so it was stopped." assert-contains
 end
 
 test "--verify"
@@ -339,7 +382,7 @@ test "--plain watches the file"
         "(sleep 1; printf 'import stdlib.sl\\nword double 2 * end\\n' > xdg/l2-learn/one/double.sl; sleep 2; echo; sleep 1; echo q) | XDG_DATA_HOME=$PWD/xdg NO_COLOR=1 '" exe str_cat
         "' --compiler '" str_cat compiler-path str_cat "' --docs pages --plain" str_cat sh
     end
-    ok out "  --  twice 4 is 8" assert-contains out "  ok  twice 4 is 8\n  ok  twice (0 0)\n  ok  twice (3 6)\n\nAll green. Enter: the next one." assert-contains
+    ok out "  --  twice 4 is 8" assert-contains out "  ok  twice 4 is 8\n  ok  twice (0 0)\n  ok  twice (3 6)\n\nWorth keeping: `2 *` is twice.\n\nAll green. Enter: the next one." assert-contains
     out "First steps, 2 of 2: say hello" assert-contains
     "xdg/l2-learn/progress" read-scratch "done one/double\n" assert-str=
 end

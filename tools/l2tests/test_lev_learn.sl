@@ -55,6 +55,8 @@ word double
 end
 ```
 
+Worth keeping: `2 *` is twice.
+
 </details>
 
 "
@@ -98,6 +100,8 @@ word main
     0
 end
 ```
+
+Worth keeping: a line for each `puts`.
 
 </details>
 "
@@ -146,8 +150,12 @@ test "an exercise: the page and the file, results as one types"
     file "    1 *\n" assert-contains
     "one" "Szork\e\n" lev-on out "!! line 4: unknown word 'zork'" assert-contains
     "xdg/l2-learn/progress" scratch-path exists? assert-false
+    # (another way than the page's: that one beside it)
+    "one/double" "Sdup +\e\n" lev-on out "one 1 of 2: done" assert-contains
+    out "Worth keeping: `2 *` is twice." assert-contains out "The usual way" assert-contains out "\n        2 *  " assert-contains
+    "one/double" "Slet x in x x + end\e\n" lev-on out "A shorter way" assert-contains
     # (and all is green: kept, and Enter opens the next one)
-    "one" "S2 *\e\n" lev-on
+    "one/double" "S2 *\e\n" lev-on
     out "one 1 of 2: done" assert-contains out "All green. Enter opens the next one." assert-contains
     out "twice 4 is 8\"  => passed" assert-contains out "( 3 6 )  => passed" assert-contains
     "xdg/l2-learn/progress" read-scratch "done one/double\n" assert-str=
@@ -197,6 +205,19 @@ test "tests that were changed do not count"
     "xdg/l2-learn/progress" scratch-path exists? assert-false
     # (they are the page's again the next time)
     "one" "\n" lev-on out "( 3 6 )  => (3 6) expected" assert-contains
+end
+
+test "a program that crashes or never ends: said in plain words, and one goes on"
+    "one" "Sbegin again\e\n" lev-on out "What happened" assert-contains out "It ran and ran, so it was stopped." assert-contains
+    out "one 1 of 2: 0 of 2 green" assert-contains
+    "one" "Sdouble 1 +\e\n" lev-on out "A word calls itself again and again." assert-contains
+    out "!! segmentation fault (native stack" assert-contains
+    "one" "S0 @\e\n" lev-on out "It crashed: it read or wrote at a place that" assert-contains
+    "one" "Sbegin \"0123456789012345678901234567890123456789\" puts again\e0\n" lev-on out "It printed and printed, so it was stopped." assert-contains
+    # (mended: the words are gone and it is done)
+    "one" "Sbegin 1 puti again\e\nS2 *\e\n" lev-on out "What happened" assert-not-contains out "one 1 of 2: done" assert-contains
+    "two/hello" ":%d\riimport stdlib.sl\rword main begin \"x\" puts again end\e\n" lev-on out "It ran and ran, so it was stopped." assert-contains
+    "two/hello" ":%d\riimport stdlib.sl\rword main begin \"x\" puts again end\e\n:learn reset\ro\"you\" puts\e\n" lev-on out "two 1 of 1: done" assert-contains
 end
 
 test "a narrow screen has the page above"

@@ -128,6 +128,26 @@ word show-help
     "h a hint   s the solution   n the next one   b the one before   r start again\nt the task   l the lessons   q quit (each with Enter)" SGR_DIM say cr
 end
 
+#show-done [* | exercise] -> [*]
+# It is solved: what is worth keeping, and the page's way beside one's own.
+word show-done
+    let e:LearnExercise in
+        cr "Worth keeping: " e.keep@ e.keepn@ str_cat let k:str in k show-text k str_free end
+        g_learn @ e learn_path let p:str in p file_read ignore p str_free end
+        let t:str in
+            e t learn_other_way
+            let way:str shorter in
+                way.len if
+                    cr shorter if "A shorter way" else "The usual way" end SGR_CYAN say cr cr
+                    way 4 indent 2dup puts str_free
+                end
+                way str_free
+            end
+            t str_free
+        end
+    end
+end
+
 #show-result [* | result] -> [*]
 # What the compiler said, then the tests.
 word show-result
@@ -290,6 +310,7 @@ word work-on
                         end
                         good if
                             g_learn @ e LEARN_DONE learn_mark ignore
+                            e show-done
                             "\nAll green. Enter: the next one." SGR_GREEN say cr
                         end
                     end

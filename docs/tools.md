@@ -51,7 +51,9 @@ in their order, and it goes on where you stopped. `l2 learn strings` opens a les
 It runs in [lev](#lev-the-editor). On one side is a part of the tutorial and the task, on the
 other a small program with something missing or wrong, and its tests below it. Write. After
 each pause the tests run, and each says at its line what it got. When all are green, the
-exercise is done, and Enter opens the next one.
+exercise is done, and Enter opens the next one. The page then shows a line worth keeping,
+and how one usually writes it, when you wrote it in another way. A program that crashes or
+never ends is stopped after a moment, and the page says in plain words what happened.
 
 | Key | Command | Does |
 |---|---|---|

@@ -376,7 +376,7 @@ word lv-read
             let n in
                 n 0 == w @ 0 != and if w @ ev_cancel w 0 ! end
                 n 0 <= if break end
-                sb strbuf_len 65536 < if sb buf n strbuf_append drop end
+                sb strbuf_len 1048576 < if sb buf n strbuf_append drop end
             end
         again
         buf hfree
@@ -940,7 +940,9 @@ word lv-run
             ".sel" lv-path 2dup which 1 file_write ignore str_free which hfree
         end
         "sh" cmd_new "-c" cmd_arg
-        64 strbuf_new "ulimit -c 0; ulimit -v " strbuf_append g_lv_mb @ 1024 * strbuf_append_int "; ulimit -t " strbuf_append
+        # (a lesson's test that prints without an end is stopped)
+        64 strbuf_new v.kind@ LV_TEST == g_lv_flagsbuf @ v.buf@ == and if "ulimit -f 64; " strbuf_append end
+        "ulimit -c 0; ulimit -v " strbuf_append g_lv_mb @ 1024 * strbuf_append_int "; ulimit -t " strbuf_append
         g_lv_ms @ 999 + 1000 / 1 + strbuf_append_int "; exec \"$0\" \"$@\"" strbuf_append
         let sb in sb strbuf_str cmd_arg sb strbuf_free end
         g_lv_base @ g_lv_basen @ cmd_arg
@@ -1138,6 +1140,17 @@ word lv-test-said
     let v t row in
         t "status" jstr "passed" streq if v "passed" 1 lv-res! ret end
         64 strbuf_new row if t "name" jstr row - swap row + swap strbuf_append " " strbuf_append end
+        # (of a crash what the crash handler said, and in which word)
+        t "message" jstr "the test crashed" contains? if t "stderr" jstr "error: " index_of else -1 end
+        let at in
+            at 0 >= if
+                t "stderr" jstr at - swap at + swap 7 - swap 7 + swap 10 str_cut drop 2drop
+                let xa xn in
+                    xa xn " in word __l2t" index_of dup 0 >= if xn! else drop end
+                    xa xn strbuf_append v over strbuf_str 3 lv-res! strbuf_free ret
+                end
+            end
+        end
         t "message" jstr lines over strbuf_len
         let sb ls n0 in
             ls strlist_len 0 == if sb t "status" jstr strbuf_append sb! end

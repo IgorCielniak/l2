@@ -18,6 +18,7 @@
 import stdlib.sl
 import hma.sl
 import str.sl
+import strs.sl
 import strbuf.sl
 import dyn_arr.sl
 import enum.sl
@@ -305,12 +306,8 @@ word mux_command_named
     end
 end
 
-#mux_words_free [* | words:ptr] -> [*]
-# A strlist and its strings.
-word mux_words_free let l in l strlist_len for i in l i strlist_get str_free end l strlist_free end end
-
 #mux_split_words [* | text:str] -> [*, words:ptr, rest:str | ok:flag]
-# The words of the text's first command (mux_words_free), and the text after it: a
+# The words of the text's first command (strs_free), and the text after it: a
 # `;`, a line's end or a comment ends one.  0: a quote is not closed.
 word mux_split_words
     let text:str in
@@ -446,7 +443,7 @@ word mux_run_in
                             k __options if k k.command@ as MuxCommand MuxCommand.code@ call end
                         end
                     end
-                    l mux_words_free
+                    l strs_free
                 end
             again
             words k.words! first k.first! command k.command!
@@ -908,8 +905,7 @@ end
 word __tree_clear
     let c_:MuxClient in
         c_.list@ 0 == if 16 da_new c_.list! ret end
-        c_.list@ strlist_len for i in c_.list@ i strlist_get str_free end
-        c_.list@ da_clear drop
+        c_.list@ strs_clear
     end
 end
 
@@ -1203,6 +1199,15 @@ word __take_input
     end
 end
 
+#__seen_changes [* | c:MuxClient] -> [* | n:int]
+# Another number when something changed that the client shows.
+word __seen_changes
+    let c_:MuxClient in
+        c_.m@ Mux.changes@ 1000003 *
+        c_.s@ if c_ mux_window_of let w:MuxWindow in w if w.changes@ + w.id@ 40 shl + end end end
+    end
+end
+
 #mux_input [*, c:MuxClient | s:str] -> [*]
 # Bytes from the client's terminal.
 word mux_input
@@ -1212,9 +1217,13 @@ word mux_input
             c_.s@ if c_.s@ m mux_use MuxSession.used! end
             # (the window is as large as the one that is used wants)
             c_ mux_fit
+            c_.in@ s strbuf_append c_.in!
+            c_ __seen_changes let before in
+                c_ 0 __take_input
+                # (the picture that follows is not to wait, see mux_picture)
+                m.clients@ c_ da_find 0 >= if m.now@ c_.typed! c_ __seen_changes before != if 1 c_.at_once! end end
+            end
         end
-        c_.in@ s strbuf_append c_.in!
-        c_ 0 __take_input
     end
 end
 
@@ -2808,7 +2817,7 @@ word mux_source
                                 # (run as a text, so that it is the same as everywhere)
                                 l strlist_len if k rest.ptr rest.len more.len - mux_run_in end
                             else k "a quote is not closed" mux_fail end
-                            l mux_words_free
+                            l strs_free
                             k.failed@ if
                                 0 k.failed!
                                 64 strbuf_new path __append_short ':' strbuf_append_char line strbuf_append_int ": " strbuf_append k.out@ strbuf_str strbuf_append let sb in

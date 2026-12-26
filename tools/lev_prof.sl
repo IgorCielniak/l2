@@ -15,6 +15,7 @@
 
 import stdlib.sl
 import smap.sl
+import strs.sl
 import hashmap.sl
 import ../libs/l2prof.sl
 import ../libs/l2cov.sl
@@ -87,8 +88,7 @@ word ms-shown match [1] => g_ms_prof [2] => g_ms_cov [_] => g_ms_heap end end
 word ms-free
     let m:Meas in
         m.heap@ if m.heap@ heap_free end
-        m.paths@ strlist_len for i in m.paths@ i strlist_get str_free m.texts@ i strlist_get str_free end
-        m.paths@ strlist_free m.texts@ strlist_free
+        m.paths@ strs_free m.texts@ strs_free
         m.lines@ da_len for i in m.lines@ i da_get dup if hfree else drop end end
         m.lines@ da_free m.nlines@ da_free
         m.defs@ da_len for i in m.defs@ i da_get hfree end

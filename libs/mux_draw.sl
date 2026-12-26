@@ -18,6 +18,7 @@
 import stdlib.sl
 import hma.sl
 import str.sl
+import strs.sl
 import strbuf.sl
 import dyn_arr.sl
 import math.sl
@@ -32,7 +33,9 @@ import ./mux_copy.sl
 
 # What gives a terminal back.
 const MUX_TERM_END "\e[r\e]8;;\e\\\e[m\e[?1003l\e[?1002l\e[?1000l\e[?1006l\e[?1004l\e[?2004l\e[?2026l\e[0 q\e[?25h\e[?1049l"
-const MUX_FRAME_NS 16000000     # at least so long between two pictures
+const MUX_FRAME_NS 16000000     # at least so long between two pictures of a flood,
+const MUX_FEW 4                 # but so many small ones may come in that time,
+const MUX_FEW_BYTES 1024        # of so many bytes together
 const MUX_HELD_NS 1000000000    # a picture held back (synchronized output) is shown after that
 
 const __BLANK 32
@@ -74,7 +77,7 @@ word mux_style
                     one trim one!
                     one "fg=" starts_with? if one.ptr 3 + one.len 3 - __color_named let v in v 0 < if 0 ok! else v style.fg! end end
                     elif one "bg=" starts_with? if one.ptr 3 + one.len 3 - __color_named let v in v 0 < if 0 ok! else v style.bg! end end
-                    elif one.len
+                    elif one.len if
                         1 let on in
                             one "no" starts_with? if 0 on! one.ptr 2 + one.len 2 - one! end
                             one match
@@ -96,7 +99,7 @@ word mux_style
                                 else style.attr@ bits bnot band style.attr! end
                             end
                         end
-                    if end
+                    end
                 end
             again
             ok
@@ -172,7 +175,7 @@ word mux_client_free
         end
         c_.front@ hfree c_.back@ hfree
         c_.out@ strbuf_free c_.in@ strbuf_free c_.input@ tui_input_free c_.tabs@ da_free
-        c_.list@ if c_.list@ strlist_len for i in c_.list@ i strlist_get str_free end c_.list@ da_free end
+        c_.list@ if c_.list@ strs_free end
         c_.name@ str_free c_.left@ str_free c_.text@ str_free c_.command@ str_free c_.title@ str_free
         c_ hfree
     end

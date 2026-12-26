@@ -948,6 +948,16 @@ last
 " assert-screen
 end
 
+test-each "a style's text"
+    ( "fg=red,bold" 1 ) ( "fg=red,,bold" 1 ) ( "" 1 ) ( "red" 0 ) ( "fg=red,bald" 0 )
+    let a n ok in
+        VtStyle.size halloc dup VtStyle.size memzero as VtStyle let s:VtStyle in
+            a n s mux_style ok assert=
+            s hfree
+        end
+    end
+end
+
 test "a title with a style in it stays text"
 ": set status-right \"#{=12:pane_title}\"
 f \\e]2;#[fg=red]##evil\\e\\" session "
@@ -1820,6 +1830,54 @@ test-each "random keys, commands, output and sizes: the terminal shows what it s
         out+err "ok\n" assert-str= code 0 assert=
     end
 end
+
+# ---- When a picture is drawn ---------------------------------------------------------------
+
+#told [*, p:MuxPane | bytes:str] -> [*]
+# The pane's program writes that, a millisecond after what was before.
+word told let p:MuxPane s:str in p.w@ mux_mux let m:Mux in m.now@ 1000000 + m.now! end p.vt@ s vt_feed p mux_pane_fed end end
+
+#draws? [* | c:MuxClient] -> [* | flag:flag]
+# Whether the client gets a picture now, and does not have to wait.
+word draws? let c_:MuxClient in c_ mux_picture drop c_ mux_stale? not c_.out@ strbuf_reset drop end end
+
+test "a picture waits in a flood, not after a key and not when it is small"
+    1000 strbuf_new 1100 for 'a' strbuf_append_char end let much in
+        0 mux_new let m:Mux in
+            m mux_commands
+            1000000000 m.now!
+            m 30 100 256 "tty" mux_client_new let c_:MuxClient in
+                m "work" "/tmp" mux_session_new let s:MuxSession in c_ s mux_show s "" "sh" "/tmp" 0 mux_window_new drop c_ mux_fit end
+                c_ mux_window_of MuxWindow.active@ as MuxPane let p:MuxPane in
+                    c_ draws? assert-true
+                    # a flood: one, and then none for 16 ms
+                    m.now@ 50000000 + m.now!
+                    p much strbuf_str told c_ draws? assert-true
+                    p "\e[H\e[2Jbb" told p much strbuf_str told c_ draws? 0 assert=
+                    # the echo of a key is shown at once; the key alone changes nothing
+                    c_ "x" mux_input c_ draws? 0 assert=
+                    p "x" told c_ draws? assert-true
+                    p "y" told c_ draws? 0 assert=
+                    # so is what a key of the multiplexer's own does
+                    c_ ctl-b mux_input c_ "[" mux_input c_ draws? assert-true
+                    c_ "q" mux_input c_ draws? assert-true
+                    m.now@ 16000000 + m.now!
+                    p "z" told c_ draws? assert-true
+                    # small ones: four in that time
+                    m.now@ 50000000 + m.now!
+                    4 for p "." told c_ draws? assert-true end
+                    p "." told c_ draws? 0 assert=
+                end
+                c_ mux_client_free
+            end
+            m mux_free_commands m mux_free
+        end
+        much strbuf_free
+    end
+end
+
+#ctl-b [*] -> [* | s:str]
+word ctl-b "\x02" end
 
 # ---- Nothing is left over ----------------------------------------------------------------
 

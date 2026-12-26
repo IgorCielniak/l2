@@ -537,6 +537,16 @@ test "semantic tokens: compile-time words, :asm words and locals"
     2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,4,0,0,0,5,1,11,0,0,2,2,0,0,0,3,1,11,0,0,4,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
 end
 
+# (`q(`: the quotation, whatever the local q is)
+test "semantic tokens: q( where a local is called q"
+    begin-session
+    "ws/qq.sl" "word f\n    let q in q q( q ) end\nend\n" write-scratch 2drop
+    "qq.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "qq.sl" doc str_cat "}" str_cat request
+    end-session
+    2 result ",0,2,1,11,0," assert-contains
+end
+
 test "diagnostics and their quick fixes"
     begin-session
     "ws/bad.sl" "import stdlib.sl\n\nword main\n    \"é\" drop putti cr\n    0\nend\n" write-scratch 2drop

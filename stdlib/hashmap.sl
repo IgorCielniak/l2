@@ -410,9 +410,9 @@ word hm_clear
 end
 
 #hm_each [*, hm:ptr | fn:Quot] -> [*]
-# Calls the quotation fn with each live entry, in slot order: the key and
-# the value on top of the caller's stack, which fn takes (so it can
-# accumulate below them).  fn may delete entries but must not add any
+# Calls the quotation fn [*, ..., key | value] -> [*, ...] with each live entry,
+# in slot order, on top of the caller's stack (so it can accumulate below
+# them).  fn may delete entries but must not add any
 # (that can rehash the map).
 word hm_each
     0 with hm fn i in

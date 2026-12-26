@@ -534,6 +534,17 @@ end
 
 The last `da_each` adds: the sum is on the stack below the elements.
 
+What a word gives its quotation stands in the word's comment, which `l2 docs da_sort_by` shows:
+`cmp [*, a | b] -> [* | order:int]`. The compiler holds you to it. `numbers q( drop ) da_filter`
+says
+
+```text
+warning[warning-stack-effect]: the quotation takes 1 cell and leaves 0, but 'da_filter' calls its `fn` as [*, ... | x] -> [*, ... | flag] (dyn_arr.sl:343)
+```
+
+In a word of your own that takes a quotation, write the same after the name of the input, and
+its callers are checked too.
+
 `da_filter` and `da_map` make new arrays. When you only want to go through one, a plain
 loop (`da_foreach ... end`) is as good. A quotation is better when the *caller* decides
 what happens.

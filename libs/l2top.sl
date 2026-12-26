@@ -43,48 +43,12 @@ import float.sl
 import process.sl
 import errno.sl
 import on_failure.sl
+import ring.sl
+import users.sl
 import ./proc.sl
 
 const TOP_HISTORY 600           # how many reads the charts go back
 const TOP_PROC_HISTORY 64       # and those of one process
-
-# ---------------------------------------------------------------------------
-#  A line of numbers over time
-# ---------------------------------------------------------------------------
-
-# The last cap numbers.  Each is written twice, cap apart, so that any run
-# of them lies in one piece.
-struct TopRing
-    field cap i64
-    field n i64                 # how many were pushed, all in all
-end                             # (2 * cap cells follow)
-
-#ring_new [* | cap:int] -> [* | r:TopRing]
-word ring_new
-    let cap in
-        cap 16 * TopRing.size + dup halloc dup rot memzero as TopRing let r:TopRing in cap r.cap! r end
-    end
-end
-
-#ring_push [*, r:TopRing | x:int] -> [*]
-word ring_push
-    let r:TopRing x in
-        r.n@ r.cap@ % let i in
-            r TopRing.size + let cells_ in cells_ i x cell! cells_ i r.cap@ + x cell! end
-        end
-        r.n@ 1 + r.n!
-    end
-end
-
-#ring_last [*, r:TopRing | n:int] -> [*, vals:ptr | n:int]
-# The last n numbers, or as many as there are, the oldest first (good until
-# the next push).
-word ring_last
-    let r:TopRing n in
-        n r.n@ min r.cap@ min n!
-        r TopRing.size + r.n@ r.cap@ % r.cap@ + n - cells + n
-    end
-end
 
 # ---------------------------------------------------------------------------
 #  What is known
@@ -182,7 +146,7 @@ struct TopSource
     field name_len i64
     field every i64
     field last i64
-    field read Quot*
+    field read Quot*            # [* | t:Top] -> [*]
 end
 make TopSources Vec(TopSource)
 
@@ -229,13 +193,13 @@ struct Top
     field open_files i64        # how many stat files are kept open,
     field open_most i64         # and may be
     # the last minutes
-    field past_cpu TopRing*
-    field past_memory TopRing*
-    field past_swap TopRing*
-    field past_read TopRing*
-    field past_write TopRing*
-    field past_in TopRing*
-    field past_out TopRing*
+    field past_cpu Ring*
+    field past_memory Ring*
+    field past_swap Ring*
+    field past_read Ring*
+    field past_write Ring*
+    field past_in Ring*
+    field past_out Ring*
 end
 
 #top_rate [*, now:int, before:int | dt:int] -> [* | rate:int]
@@ -270,7 +234,7 @@ end
 #__top_first_line [*, t:Top, path:str] -> [* | s:str]
 # The first line of a small file as a new string, "" when it is not there.
 word __top_first_line
-    let t:Top path:str in t.r@ path proc_text drop proc_line 2drop trim str_copy end
+    let t:Top path:str in t.r@ path proc_text drop scan_line 2drop trim str_copy end
 end
 
 #top_machine [* | t:Top] -> [*]
@@ -350,7 +314,7 @@ word top_memory
                 t.r@ "/sys/fs/cgroup/memory.current" proc_text drop proc_num 2drop t.memory_used!
                 t.r@ "/sys/fs/cgroup/memory.stat" proc_text drop let s:str in
                     while s.len do
-                        s proc_line s! proc_word let key:str value:str in
+                        s scan_line s! scan_word let key:str value:str in
                             key "inactive_file" streq if
                                 value proc_num 2drop let n in n t.memory_cached! t.memory_used@ n - 0 max t.memory_used! end
                             end
@@ -515,7 +479,7 @@ word __top_space
         else
             t.r@ "/sizes" proc_text drop let s:str in
                 while s.len do
-                    s proc_line s! proc_word let path:str line:str in
+                    s scan_line s! scan_word let path:str line:str in
                         path m.path@ m.path_len@ streq if
                             line proc_num line! m.size!
                             line proc_num line! m.size@ swap - m.used!
@@ -610,8 +574,7 @@ word __top_user
         t.users@ TopUsers.foreach let u:TopUser in u.uid@ uid == if u ret end end end
         TopUser.size halloc as TopUser let u:TopUser in
             uid u.uid!
-            t.r@ "/etc/passwd" proc_text drop uid proc_user
-            dup 0 == if 2drop uid int>str end str_copy u.name_len! u.name!
+            t.r@ "/etc/passwd" proc_text drop uid id_name not if 2drop uid int>str end str_copy u.name_len! u.name!
             t.users@ u TopUsers.push t.users!
             u
         end
@@ -640,7 +603,7 @@ word __top_identity
     let t:Top p:TopProc in
         t p "status" top_proc_text drop "Uid" proc_status let ids:str in
             # (the second one counts: what the process may do)
-            ids.len if t ids 1 proc_skip proc_num 2drop __top_user p.user!
+            ids.len if t ids 1 scan_skip proc_num 2drop __top_user p.user!
             elif p.user@ 0 == if t -1 __top_user p.user! end
         end
         t p "cmdline" top_proc_text drop proc_command let command:str in
@@ -1042,7 +1005,7 @@ word top_details
         end
         t p "cgroup" top_proc_text drop let s:str in
             while s.len do
-                s proc_line s! let line:str in
+                s scan_line s! let line:str in
                     line "0::" starts_with? if sb "cgroup" line.ptr 3 + line.len 3 - __top_row sb! end
                 end
             end

@@ -134,6 +134,8 @@ const PT_SETREGS 13
 const PT_DETACH 17
 const PT_GETEVENTMSG 0x4201
 const PT_SEIZE 0x4206
+const PT_GETSIGMASK 0x420a
+const PT_SETSIGMASK 0x420b
 const PT_INTERRUPT 0x4207
 const PT_LISTEN 0x4208
 const PT_PEEKSIGINFO 0x4209
@@ -486,6 +488,98 @@ word bp-back
     end
 end
 
+global g_ticks                  # the ticks (100 ms) of a wait that l2db is to end in
+global g_tickbuf                # the timer's, and what is asked of the kernel (64 bytes)
+
+word on-wait-tick drop end
+callback void on-wait-tick(int sig)
+
+#wait-for [* | pid] -> [*, pid | status]
+# waitpid of a thread or process (-1: any) that is about to say something.
+# SIGINT, SIGTERM and SIGHUP are blocked while a program attached to has int3s
+# in it, or for wait-polled: so a wait that does not end is looked at each 100 ms.
+word wait-for
+    let id in
+        g_tr_buf @ if id wait-traced ret end
+        g_intfd @ not if id WAIT_ALL waitpid ret end
+        g_tickbuf @ 0 g_ticks!
+        let b in
+            begin
+                b 0 ! b 8 + 100000 ! b 16 + 0 ! b 24 + 100000 !
+                0 b 0 syscall.setitimer drop
+                id b 32 + WAIT_ALL 0 syscall.wait4
+                b 8 + 0 ! b 24 + 0 !
+                0 b 0 syscall.setitimer drop
+                dup -4 != if b 32 + u32@ 0 g_ticks! ret end drop
+                wait-tick
+            again
+        end
+    end
+end
+
+#wait-traced [* | pid] -> [*, pid | status]
+# The same for --trace, which has a timer and handlers for these signals.
+word wait-traced
+    0 g_ticks!
+    let id in
+        begin
+            id g_cell @ WAIT_ALL 0 syscall.wait4
+            dup -4 != if g_cell @ u32@ 0 g_ticks! ret end drop
+            g_tr_int @ if 1 g_ticks+! g_ticks @ 15 > if SIGTERM wait-ends end end
+        again
+    end
+end
+
+#no-restart [* | sig] -> [*]
+# The signal's handler ends a wait (no SA_RESTART).
+word no-restart
+    let sig in
+        g_tickbuf @ not if 64 alloc g_tickbuf! end
+        sig 0 g_tickbuf @ 8 syscall.rt_sigaction drop
+        g_tickbuf @ 8 + dup @ 0x10000000 bnot band !
+        sig g_tickbuf @ 0 8 syscall.rt_sigaction drop
+    end
+end
+
+#wait-tick [*] -> [*]
+# A wait goes on for another 100 ms: too long when l2db is told to end (1 s, a Ctrl-C 3 s).
+word wait-tick
+    1 g_ticks+!
+    g_tickbuf @ 40 + dup 0 ! 8 syscall.rt_sigpending drop
+    g_tickbuf @ 40 + @
+    let m in
+        SIGTERM SIGHUP SIGINT let a b c in
+            m a 1 - shr 1 band g_ticks @ 10 >= and if a wait-ends end
+            m b 1 - shr 1 band g_ticks @ 10 >= and if b wait-ends end
+            m c 1 - shr 1 band g_ticks @ 30 >= and if c wait-ends end
+        end
+    end
+end
+
+#wait-ends [* | sig] -> [*]
+# l2db ends by the signal, in a wait nothing comes of.  The program it started
+# ends with it, and so do its copies; one attached to goes on, without the int3s.
+word wait-ends
+    let sig in
+        "l2db: the program does not answer\n" ewrite_buf
+        g_attached @ if
+            g_pid @ "mem" proc-path drop 1 0 syscall.open
+            let fd in
+                fd 0 >= if
+                    bp-count for i in
+                        g_bps @ i 4 * 2 + da_get let v in
+                            v 0 >= if g_cell @ v ! fd g_cell @ 1 i bp-addr syscall.pwrite64 drop end
+                        end
+                    end
+                end
+            end
+        end
+        sig signal_default ignore sig sig_unblock ignore
+        getpid sig kill ignore
+        128 sig + exit
+    end
+end
+
 #child-off [*, pid | own] -> [*]
 # A process the program made goes its way (own: with a memory of its own,
 # from which the breakpoints are taken).
@@ -494,7 +588,7 @@ word child-off
         # (it stops at its start: waited for, when that was not yet)
         0
         g_kids @ da_len for i in g_kids @ i da_get id == if g_kids @ i da_remove 2drop drop 1 break end end
-        not if id WAIT_ALL waitpid ignore drop end
+        not if id wait-for 2drop end
         own if
             bp-count for i in
                 g_bps @ i 4 * 2 + da_get
@@ -571,9 +665,10 @@ end
 # Waits until the thread, told to, has stopped.  What stopped it instead is
 # kept for later, a breakpoint left to be come to again.
 word thr-wait
+    0 g_ticks!
     let t:Thr in
-        0
-        let st in
+        0 0
+        let st n in
             begin
                 t.tid@ WAIT_ALL t.tid@ g_pid @ == if WNOHANG bor end waitpid
                 let r s in
@@ -582,6 +677,7 @@ word thr-wait
                     # (the main thread may have ended: it says nothing until the others have)
                     t.tid@ thr-gone? if t.tid@ WAIT_ALL WNOHANG bor waitpid st! if break end 2 t.run! ret end
                     50 sleep_us
+                    n 1 + n! n 2000 % 0 == g_tickbuf @ 0 != and if wait-tick end
                 end
             again
             0 t.run!
@@ -627,7 +723,7 @@ word thrs-stop
             d i dl_name parse_int drop
             let id in
                 id thr-find not if
-                    id WAIT_ALL waitpid
+                    id wait-for
                     let r s in r 0 > if s 255 band 127 == if id thr-new drop end end end
                 end
             end
@@ -740,8 +836,8 @@ end
 # waitpid for the program's threads.  An instruction that is no system call
 # is waited for as it is.
 word wait-child
-    g_quick @ if g_tid @ WAIT_ALL waitpid ret end
-    g_poll @ if wait-polled else -1 WAIT_ALL waitpid end
+    g_quick @ if g_tid @ wait-for ret end
+    g_poll @ if wait-polled else -1 wait-for end
 end
 
 #wait-stop [*] -> [* | why]
@@ -791,7 +887,7 @@ word kill-it
     g_core @ if it-is-gone ret end
     g_pid @ 9 kill ignore
     begin
-        -1 WAIT_ALL waitpid
+        -1 wait-for
         let id st in id 0 < id g_pid @ == st 255 band 127 != and or if break end end
     again
     it-is-gone
@@ -904,7 +1000,7 @@ word start
         g_ctl @ if ctl-started end
         w "x" write_all ignore w close ignore
         begin
-            pid WAIT_ALL waitpid nip
+            pid wait-for nip
             let st in
                 st 255 band 127 != if st the-end 0 ret end
                 st 16 shr PT_EV_EXEC == if break end
@@ -1546,7 +1642,7 @@ word thrs-past-bps
                 PT_GETREGS t.tid@ 0 g_regs2 @ pt drop
                 t.at@ g_regs2 @ R_RIP + @ == t.at@ bp-at 0 >= and if
                     PT_SINGLESTEP t.tid@ 0 0 pt drop
-                    t.tid@ WAIT_ALL waitpid nip
+                    t.tid@ wait-for nip
                     let st in st 0xffff band 0x57f == st 16 shr 0 == and not if st t.pend! end end
                 end
             end
@@ -3434,24 +3530,76 @@ word wait-polled
     begin
         -1 WNOHANG WAIT_ALL bor waitpid
         let id status in id if id status ret end end
-        g_poll @ g_events @ 4 -1 poller_wait
-        for i in
-            g_events @ i poll_event nip match
-                [0] => ctl-read ctl-while
-                [1] => begin g_sigfd @ signalfd_read 0 <= if break end again
-                [4] => 0 dap-output
-                [5] => 1 dap-output
-                [_] =>
-                    # (SIGINT is taken; the others end l2db once the int3s are out)
-                    begin g_intfd @ signalfd_read 0 <= if break end again
-                    int-ours? if 1 g_ctl_pause! ctl-ask-stop end
-            end
-        end
+        -1 wait-look
     again
 end
 
+#wait-look [* | timeout] -> [*]
+# What comes meanwhile, waited for as long (ms, -1: until there is something).
+word wait-look
+    let t in g_poll @ g_events @ 4 t poller_wait end
+    for i in
+        g_events @ i poll_event nip match
+            [0] => ctl-read ctl-while
+            [1] => begin g_sigfd @ signalfd_read 0 <= if break end again
+            [4] => 0 dap-output
+            [5] => 1 dap-output
+            [_] => polled-signal
+        end
+    end
+end
+
+global g_endfds                 # SIGTERM and SIGHUP are looked at by wait-polled
+global g_asked_at               # when the program was asked to stop for a signal (0: it was not)
+
+global g_sigbuf                 # room for one (signalfd_siginfo, 128 bytes)
+
+#on-interrupt [*, sig, info | context] -> [*]
+# SIGINT where nothing blocks it: from the terminal it is the program's, which gets it
+# too; one that kill sent to l2db stops the program that runs.
+word on-interrupt
+    drop nip
+    8 + i32@ 0 > if ret end
+    0 thr-count for i in i thr-at Thr.run@ 1 == or end
+    if 1 g_ctl_pause! ctl-ask-stop end
+end
+callback void on-interrupt(int sig, void *info, void *context)
+
+#interrupts-open [*] -> [*]
+word interrupts-open
+    SIGINT on-interrupt.cb signal_handle ignore
+    g_sigbuf @ not if 128 alloc g_sigbuf! end
+    # (with what is known of the signal: SA_SIGINFO)
+    SIGINT 0 g_sigbuf @ 8 syscall.rt_sigaction drop
+    g_sigbuf @ 8 + dup @ 4 bor !
+    SIGINT g_sigbuf @ 0 8 syscall.rt_sigaction drop
+end
+
+#polled-signal [*] -> [*]
+# SIGINT is taken, and stops the program; so do SIGTERM and SIGHUP, which end
+# l2db once the int3s are out.  A program that does not stop is not waited for: l2db
+# ends for a second Ctrl-C.
+word polled-signal
+    0 0
+    let sig sent in
+        g_sigbuf @ not if 128 alloc g_sigbuf! end
+        begin
+            g_intfd @ g_sigbuf @ 128 syscall.read 128 != if break end
+            SIGINT sig!
+            # (from kill, not from the terminal, which the program is told by too)
+            g_sigbuf @ 8 + i32@ 0 <= if 1 sent! end
+        again
+        sig sent not and int-ours? not and if ret end
+        g_ctl_stop @ not if monotonic_ns g_asked_at! 1 g_ctl_pause! ctl-ask-stop ret end
+        g_asked_at @ 0 == if monotonic_ns g_asked_at! end
+        monotonic_ns g_asked_at @ - 1000000000 > if sig if sig else SIGTERM end wait-ends end
+        # (theirs stays readable)
+        1000 sleep_us
+    end
+end
+
 #signals-open [*] -> [*]
-# For a program attached to: SIGINT stops it, and SIGTERM and SIGHUP too,
+# SIGINT stops the program; for one attached to so do SIGTERM and SIGHUP,
 # before they end l2db.
 word signals-open
     g_poll @ 0 == if
@@ -3459,11 +3607,14 @@ word signals-open
         g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
         SIGINT signal_default ignore
     end
-    g_intfd @ if ret end
-    SIGINT signalfd_new g_intfd! g_poll @ g_intfd @ POLLIN 2 poller_add ignore
-    g_poll @ SIGTERM signalfd_new POLLIN 3 poller_add ignore
-    g_poll @ SIGHUP signalfd_new POLLIN 3 poller_add ignore
-    &sig_unblock leave-signals
+    g_tickbuf @ not if SIGALRM on-wait-tick.cb signal_handle ignore SIGALRM no-restart end
+    g_intfd @ not if SIGINT signalfd_new g_intfd! g_poll @ g_intfd @ POLLIN 2 poller_add ignore end
+    g_attached @ g_endfds @ not and if
+        1 g_endfds!
+        g_poll @ SIGTERM signalfd_new POLLIN 3 poller_add ignore
+        g_poll @ SIGHUP signalfd_new POLLIN 3 poller_add ignore
+    end
+    g_attached @ if &sig_unblock leave-signals else SIGINT sig_block ignore end
 end
 
 #ctl-loop [*] -> [*]
@@ -3591,8 +3742,7 @@ word main
     end
     argc first - 1 - upto first + 1 + arg cmd_arg end
     g_prog!
-    # (Ctrl-C in the terminal is for the program)
-    SIGINT signal_ignore ignore
+    interrupts-open
     end
     end
     "LEV_TERM" getenv nip nip g_ctl @ not and g_lev!

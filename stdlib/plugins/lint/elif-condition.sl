@@ -10,9 +10,16 @@
 # chain and the last `if` takes a cell that only the elif and the else left: in
 # the branches before them it takes one of the caller's.
 #
+# The other way round, an elif whose `if` stands at the end has its body as the
+# condition, and none of its own:
+#
+#   elif one.len  one parse  if end                # wrong
+#   elif one.len if  one parse  end                # right
+#
 # Told is a chain that ends on the line of its last elif, with an else there
 # and an `if` right after it, when the chain began on another line.  One
 # written in one line is a value (`x if 1 elif y if 2 else 0 end if ...`).
+# And told is a chain that ends with an elif's `if end`.
 
 import ../../core.sl
 import ../../tree.sl
@@ -34,12 +41,34 @@ end
 compile-only
 
 #check [* | nodes] -> [*]
-# A list of nodes: each if after a chain.
+# A list of nodes: each if after a chain, each chain's last elif.
 word check
     let nodes in
+        nodes list-length for i in
+            nodes i list-get let n in n node-op "if" string-equal? if n empty-elif end end
+        end
         nodes list-length 1 - 0 max for i in
             nodes i list-get nodes i 1 + list-get let chain next in
                 chain node-op "if" string-equal? if next node-op "if" string-equal? else 0 end if chain next pair end
+            end
+        end
+    end
+end
+compile-only
+
+#empty-elif [* | chain] -> [*]
+# A chain whose last part is an elif's if with nothing in it.
+word empty-elif
+    "parts" map-get not if drop ret end
+    let parts in
+        parts list-length 2 < if ret end
+        parts dup list-length 1 - list-get parts dup list-length 2 - list-get let last before in
+            last node-op "if" string-equal? before node-op "elif" string-equal? and if
+                last "children" map-get if list-length 0 == else drop 1 end if
+                    "elif-condition"
+                    "nothing is between this `if` and its `end`: what is after the `elif` is all its condition, and runs whenever that is reached; the `if` belongs right behind the condition"
+                    last ct-lint-warn
+                end
             end
         end
     end

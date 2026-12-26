@@ -22,8 +22,7 @@
 #
 # The analysis of the source is libs/l2source.sl's.  The diagnostics are
 # the compiler's (`--check --diagnostics-format json` on a copy of the
-# document beside it, --artifact obj so a file without main is not an
-# error), the fixes they carry as code actions.
+# document beside it), the fixes they carry as code actions.
 
 import stdlib.sl
 import str.sl
@@ -671,13 +670,24 @@ word __ls_frame_names
     end
 end
 
+#__ls_quotation? [* | i] -> [* | flag]
+# Token i of the document is the q of a `q(`: the quotation, also where a
+# local is called q.
+word __ls_quotation?
+    let i in
+        0 i "q" _ll_tok_is? 0 i 1 + "(" _ll_tok_is? and if
+            0 i 1 + _ll_tok_text drop 0 i _ll_tok_text drop 1 + ==
+        else 0 end
+    end
+end
+
 #__ls_frame_detail [* | i] -> [*, addr | len, found]
 # What the with or let local token i of the open document names is
 # (NAME, NAME! setting a let local, or &NAME its address), a new string;
 # found 0 when it names none.
 word __ls_frame_detail
     let i in
-        0 i _ll_tok_kind LK_WORD != if 0 0 0 ret end
+        0 i _ll_tok_kind LK_WORD != i __ls_quotation? or if 0 0 0 ret end
         0 _ll_ftoks i 0 ll_tok __ls_frame_names
         0 i _ll_tok_text
         let names a n in
@@ -1615,7 +1625,7 @@ word __ls_job_start
         256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
         ls_job_copy @ ls_job_copy_n @ ta tn file_write 0 < if pa pn str_free __ls_job_end 0 ret end
         ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
-        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+        "--diagnostics-format" cmd_arg "json" cmd_arg
         "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
         ls_lints @ if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
         pa pn str_free
@@ -2532,7 +2542,7 @@ word __ls_mark_locals
                     else
                         def @ if
                             def 0 !
-                        elif locs @ a @ n @ __ls_local? if
+                        elif locs @ a @ n @ __ls_local? i @ __ls_quotation? not and if
                             flags @ i @ 8 * + 1 !
                         end
                         i i @ 1 + !

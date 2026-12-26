@@ -1,4 +1,4 @@
-# The TUI library (libs/tui.sl) and the documentation explorer on it
+# The TUI library (libs/tui.sl, libs/tui_table.sl) and the documentation explorer on it
 # (tools/l2docs.sl, `l2 docs`), both built by the compiler under test:
 # key decoding, the screen buffer and its rendering, wrapping, the list,
 # view and input widgets and the bars; the explorer's listing (stdout not
@@ -327,6 +327,336 @@ abcd
 
 status
 " assert-str=
+end
+
+# What the table's tests share: a table of names, sizes and notes, a word
+# that types keys at it and one that draws it into a new screen.
+const TABLE_PROG "import libs/tui_table.sl
+global names
+global sizes
+
+#show [*, t:TuiTable, rows | cols] -> [*]
+word show
+    let t:TuiTable h w in
+        h w tui_screen_new let scr in
+            t scr 0 0 h w tui_table_draw
+            scr tui_text let s:str in s write_buf s str_free end
+            scr tui_screen_free
+        end
+    end
+end
+
+#type [*, t:TuiTable | s:str] -> [*]
+word type
+    let t:TuiTable s:str in
+        s tui_feed
+        while tui_pending do t tui_next_key tui_table_key puti 32 putc end
+        \"at \" write_buf t tui_table_sel puti \" row \" write_buf t tui_table_row puti cr
+    end
+end
+
+#table [*] -> [* | t:TuiTable]
+word table
+    strlist_new \"pear\" strlist_push \"Apple\" strlist_push \"fig\" strlist_push
+    \"banana\" strlist_push \"cherry\" strlist_push \"apple\" strlist_push names!
+    8 da_new 300 da_push 5 da_push 20 da_push 5 da_push 1000 da_push -7 da_push sizes!
+    q( let row col in
+        col match
+            [0] => names @ row strlist_get strbuf_append
+            [1] => sizes @ row da_get strbuf_append_int
+            [_] => \"row \" strbuf_append row strbuf_append_int
+        end
+    end ) tui_table_new let t:TuiTable in
+        t \"NAME\" 8 0 tui_table_column
+        t \"SIZE\" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+        t \"NOTE\" 5 TUI_COL_REST tui_table_column
+        t names @ strlist_len tui_table_set_count
+        t
+    end
+end
+
+#done [* | t:TuiTable] -> [*]
+word done tui_table_free names @ strlist_free sizes @ da_free end
+"
+
+test "a table: sorting, the filter, keys and the mouse"
+    TABLE_PROG "
+word main
+    table let t:TuiTable in
+        t 5 30 show
+        t \"\\e[B\\e[B\\e[<0;12;1M\" type t 7 30 show
+        t \"\\e[<0;12;1M\" type t 7 30 show
+        t \"\\e[<0;2;1M\\e[<0;2;3M\\e[<0;2;3M\\r\\e[F\\e[H\\e[6~x\" type t 7 30 show
+        t \"AP row\" tui_table_filter t tui_table_count puti cr t 4 30 show
+        t \"nothing\" tui_table_filter t \"\\e[B\\r\" type t 3 30 show
+        t \"\" tui_table_filter t -1 1 tui_table_sort t 1 tui_table_sort_step t 3 30 show
+        t 5 tui_table_select puti t 6 tui_table_select puti cr
+        t done
+    end
+    0
+end
+" str_cat let prog:str in prog tui-prog prog str_free end
+    out "NAME       SIZE NOTE
+pear        300 row 0        ┃
+Apple         5 row 1        ┃
+fig          20 row 2        │
+banana        5 row 3        │
+1 1 1 at 2 row 2
+NAME      SIZE▼ NOTE
+cherry     1000 row 4
+pear        300 row 0
+fig          20 row 2
+Apple         5 row 1
+banana        5 row 3
+apple        -7 row 5
+1 at 3 row 2
+NAME      SIZE▲ NOTE
+apple        -7 row 5
+Apple         5 row 1
+banana        5 row 3
+fig          20 row 2
+pear        300 row 0
+cherry     1000 row 4
+1 1 2 2 1 1 1 0 at 5 row 0
+NAME▲      SIZE NOTE
+Apple         5 row 1
+apple        -7 row 5
+banana        5 row 3
+cherry     1000 row 4
+fig          20 row 2
+pear        300 row 0
+2
+NAME▲      SIZE NOTE
+Apple         5 row 1
+apple        -7 row 5
+
+1 0 at 0 row -1
+NAME▲      SIZE NOTE
+
+
+NAME▲      SIZE NOTE
+Apple         5 row 1        ┃
+apple        -7 row 5        │
+10
+" assert-str=
+end
+
+test "a table: numbers in texts are compared exactly"
+    TABLE_PROG "
+word main
+    table let t:TuiTable in
+        names @ strlist_free
+        \"0.5|-3|12|007|none|-0.25|1.50|1.5|99999999999999999999999|-|3 kB|0|-0\" '|' split_char names!
+        q( let row col in names @ row strlist_get strbuf_append end ) t.cells!
+        t 0 0 tui_table_show t 2 0 tui_table_show
+        t names @ strlist_len tui_table_set_count
+        t 1 1 tui_table_sort
+        t tui_table_count for i in names @ t i tui_table_row_at strlist_get write_buf '|' putc end cr
+        t 1 -1 tui_table_sort
+        t tui_table_count for i in names @ t i tui_table_row_at strlist_get write_buf '|' putc end cr
+        t done
+    end
+    0
+end
+" str_cat let prog:str in prog tui-prog prog str_free end
+    out "-|none|-3|-0.25|0|-0|0.5|1.50|1.5|3 kB|007|12|99999999999999999999999|
+99999999999999999999999|12|007|3 kB|1.50|1.5|0.5|0|-0|-0.25|-3|none|-|
+" assert-str=
+end
+
+test "a table: the selection stays on its row by the key"
+    TABLE_PROG "
+#at [*, t:TuiTable] -> [*]
+word at
+    let t:TuiTable in t tui_table_sel puti 32 putc t tui_table_row dup puti 32 putc
+    dup 0 < if drop \"-\" else sizes @ swap da_get int>str end puts end
+end
+
+word main
+    table let t:TuiTable in
+        q( sizes @ swap da_get ) t.keys!            # (the sizes are the keys here)
+        q( drop sizes @ swap da_get ) t.values!
+        t 1 -1 tui_table_sort
+        t 2 tui_table_select puti cr  t at
+        # a row before it is gone, another is new, all are in another order
+        sizes @ da_clear 20 da_push 9 da_push 5 da_push 2000 da_push 1000 da_push sizes!
+        t 5 tui_table_set_count  t at
+        t \"\\e[A\" type  t at
+        # the row itself is gone: the one that took its place
+        sizes @ da_clear 20 da_push 2000 da_push 9 da_push sizes!
+        t 3 tui_table_set_count  t at
+        t 1 1 tui_table_sort  t at
+        t 0 tui_table_set_count  t at
+        t 3 tui_table_set_count  t at
+        # rows left out by t.where
+        q( sizes @ swap da_get 9 != ) t.where!
+        t tui_table_refresh  t at  t tui_table_count puti cr
+        t done
+    end
+    0
+end
+" str_cat let prog:str in prog tui-prog prog str_free end
+    out "1
+2 2 20
+2 0 20
+1 at 1 row 4
+1 4 1000
+1 0 20
+1 0 20
+0 -1 -
+0 2 9
+0 0 20
+2
+" assert-str=
+end
+
+test "a table: the columns' widths, scrolling and looks"
+    TABLE_PROG "
+word main
+    table let t:TuiTable in
+        t \"KEY\" 1 TUI_COL_FIT tui_table_column
+        t \"MORE\" 4 TUI_COL_REST TUI_COL_CENTER bor tui_table_column
+        q( let row col in
+            col 3 == if \"k\" strbuf_append row for 'e' strbuf_append_char end
+            elif col 4 == if \"é\" strbuf_append
+            else row strbuf_append_int \" 日本語\" strbuf_append end end ) t.cells!
+        t 5 44 show
+        t \"\\e[C\" type
+        1 t.fixed!
+        t 4 24 show
+        t \"\\e[C\" type t 4 24 show
+        t \"\\e[C\\e[C\\e[C\\e[C\" type t 4 24 show
+        t \"\\e[D\\e[<69;1;2M\" type t 4 24 show
+        t 1 0 tui_table_show t 2 0 tui_table_show t 4 24 show
+        t 4 0 show t 0 9 show t 1 9 show t 2 3 show
+        q( let row col attr in attr row 1 == col 0 == and if TUI_DIM bor end end ) t.style!
+        3 24 tui_screen_new let scr in
+            t scr 0 0 3 24 tui_table_draw
+            scr 0 0 tui_cell nip TUI_BOLD == puti  scr 1 0 tui_cell nip TUI_REVERSE == puti
+            scr 2 0 tui_cell nip TUI_DIM == puti  scr 2 9 tui_cell nip 0 == puti cr
+            scr tui_screen_free
+        end
+        t done
+    end
+    0
+end
+" str_cat let prog:str in prog tui-prog prog str_free end
+    out "NAME       SIZE NOTE        KEY     MORE
+0 日本語 0 日…  0 日本語    k        é     ┃
+1 日本語 1 日…  1 日本語    ke       é     ┃
+2 日本語 2 日…  2 日本語    kee      é     │
+3 日本語 3 日…  3 日本語    keee     é     │
+0 at 0 row 0
+NAME       SIZE NOTE  ›
+0 日本語 0 日…  0 日… k┃
+1 日本語 1 日…  1 日… …│
+2 日本語 2 日…  2 日… …│
+1 at 0 row 0
+NAME    ‹NOTE  KEY  MO›
+0 日本語 0 日… k     é ┃
+1 日本語 1 日… ke    é │
+2 日本語 2 日… kee   é │
+1 0 0 0 at 0 row 0
+NAME    ‹KEY  MORE
+0 日本語 k     é       ┃
+1 日本語 ke    é       │
+2 日本語 kee   é       │
+1 1 at 0 row 0
+NAME    ‹KEY  MORE
+0 日本語 k     é       ┃
+1 日本語 ke    é       │
+2 日本語 kee   é       │
+NAME     KEY    MORE
+0 日本語 k        é    ┃
+1 日本語 ke       é    │
+2 日本語 kee      é    │
+
+
+
+
+
+0 日本語┃
+N›
+0…┃
+1111
+" assert-str=
+end
+
+test "a table of 100000 rows asks only for the cells it shows, and rows a part at a time"
+    TABLE_PROG "
+global asked
+global known
+
+word main
+    q( let row col in 1 asked+! row strbuf_append_int end ) tui_table_new let t:TuiTable in
+        t \"N\" 8 TUI_COL_NUMBER tui_table_column
+        t 100000 tui_table_set_count
+        t \"\\e[F\" type  asked @ puti cr
+        t 4 12 show  asked @ puti cr
+        # rows of a file: 10 more at a time, 25 in all
+        q( let want in \"want \" write_buf want TUI_ALL_ROWS == if \"all\" write_buf else want puti end cr
+            known @ 10 + 25 min known!  known @ dup 25 < end ) t.more!
+        t 0 tui_table_set_count
+        t 4 12 show
+        t \"\\e[6~\\e[6~\" type t 4 12 show
+        t \"\\e[F\" type t \"\\e[F\" type t 4 12 show
+        t tui_table_loading? puti cr
+        # sorted by the program
+        q( \"sort \" write_buf swap puti 32 putc puti cr ) t.sorter!
+        q( \"find \" write_buf dup puti cr 1000 - ) t.find!
+        q( 1000 + ) t.keys!
+        t tui_table_refresh
+        t 0 tui_table_sort_turn
+        t 3 tui_table_select puti cr
+        t 25 tui_table_set_count t tui_table_row puti cr
+        t tui_table_free
+    end
+    0
+end
+" str_cat let prog:str in prog tui-prog prog str_free end
+    out "1 at 99999 row 99999
+0
+       N
+   99997   │
+   99998   │
+   99999   ┃
+3
+want 9
+       N
+       0   ┃
+       1   │
+       2   │
+1 1 at 6 row 6
+       N
+       4   │
+       5   ┃
+       6   │
+want all
+1 at 19 row 19
+want all
+1 at 24 row 24
+       N
+      22   │
+      23   │
+      24   ┃
+0
+find 24
+sort 0 1
+find 1024
+1
+find 1003
+3
+" assert-str=
+end
+
+test "tui_text of an empty first row reads only its buffer"
+    "import libs/tui.sl
+word main 2 4 tui_screen_new dup tui_text write_buf tui_screen_free 0 end
+" let b bn in "p.sl" b bn write-scratch 2drop end
+    "p.sl --no-cache --check-memory=full -o p" comp ok
+    "p" exe-out 2drop
+    err "" assert-str=
+    out "\n\n" assert-str=
 end
 
 test "a view's spans"

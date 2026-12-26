@@ -25227,6 +25227,8 @@ word c-preprocess
     bc-on @ if
         ct-tb-n @
         let s in "/tmp/l2s-deps-" tb-append syscall.getpid tb-dec s tb-cstr end
+        # (where cc is found, and where it looks)
+        "PATH" bc-note-env "CPATH" bc-note-env "C_INCLUDE_PATH" bc-note-env
     else 0 end
     let pa pn ra rn dp in
         # (the command, then sh's arguments, in the scratch)
@@ -39077,6 +39079,7 @@ word asm-code
             drop
         end
         e.asmtext@ str-text "sys_arg" has-text? if e ct-start-args end
+        e bc-asm-note
         e own-code dup if ret end drop
         e.asmtext@ str-text e own-check
         0
@@ -39393,7 +39396,7 @@ end
 # stand for.
 word asm-run
     let e:Entry in
-        bc-on @ if e.asmtext@ dup if str-text asm-volatile? if bc-fx 1 ! end else drop end end
+        e bc-mmap @ == bc-mmap @ 0 != and if bc-mmap-note end
         asm-init asm-place ct-asm-n 1 +!
         e asm-code
         dup 0 == if
@@ -39832,6 +39835,7 @@ word repr-value
             ']' tb-byte ret
         end
         k 8 == if
+            v bc-map-times
             v as Map Map.keys@ List.count@ dup KeyAt.size * ct-alloc 0
             let n ord i in
                 # (the keys' texts and indexes, sorted by text)
@@ -51552,6 +51556,7 @@ end
 word b-map-get
     cpop 8 cpop-kind >r map-key-check r>
     let kk kp m:Map in
+        kk 1 == if kp str-text bc-time-key end
         m kk kp map-find
         dup 0 < if
             drop 7 0 cpush 0 cpush-int ret
@@ -53933,7 +53938,7 @@ word ct-builtin
         [135] => 8 cpop-kind Map.keys@ List.count@ 0 == cpush-int
         [136] => 8 cpop-kind dup Map.keys@ 0 List.count! dup Map.vals@ 0 List.count! dup 0 Map.index! 8 swap cpush
         [137] => 2 8 cpop-kind @ list-copy cpush
-        [138] => 2 8 cpop-kind Map.vals@ list-copy cpush
+        [138] => 2 8 cpop-kind dup bc-map-times Map.vals@ list-copy cpush
         [139] => b-map-clone
         [140] => b-map-delete
         [141] => b-map-merge
@@ -54037,7 +54042,7 @@ word ct-builtin
         [251] => "event-payload" cpop-event "payload" map-lookup drop cpush
         [252] => b-event-payload-get
         [253] => b-event-payload-set
-        [254] => "event-timestamp" cpop-event "timestamp_ns" map-lookup cpush-int-after
+        [254] => bc-fx 1 ! "event-timestamp" cpop-event "timestamp_ns" map-lookup cpush-int-after
         [255] => b-event-subscribe
         [256] => b-event-unsubscribe
         [257] => b-event-emit
@@ -54215,8 +54220,6 @@ end
 # compile-time NAME: the word run now (in a definition,
 # where it is called at run time too, not a compile-only one).
 word compile-time-now
-    # (compile-time code with effects: the compile not cached)
-    bc-fx 1 !
     token
     find-word
     # (its errors the parser's: it goes on after them)
@@ -83960,6 +83963,25 @@ end
 }
 ;
 
+#bc-time-key [*, key:ptr | n:int] -> [*]
+# Compile-time code looks a key of a map up: an event's times are an input
+# (the compile is not cached).
+word bc-time-key
+    2dup "timestamp_ns" s= rot rot "duration_ns" s= or if bc-fx 1 ! end
+end
+
+#bc-map-times [* | m:Map] -> [*]
+# It takes all of a map's values.
+word bc-map-times
+    let m:Map in
+        bc-on @ 0 == if ret end
+        m.keys@ List.count@ for i in
+            m.keys@ i list-at val@
+            let k v in k 1 == if v str-text bc-time-key end end
+        end
+    end
+end
+
 #tb-hash [*, addr:ptr | n:int] -> [*]
 # The bytes' hash, in hex.
 word tb-hash
@@ -84009,15 +84031,30 @@ word bc-read
 end
 
 #tb-file-hash [* | path:ptr] -> [* | flag:flag]
-# The file's content's hash (flag: it could be read).
+# The file's content's hash (flag: it could be read, and is a file whose size
+# is that of its content: not a directory, a device, or one the kernel makes
+# as it is read).
 word tb-file-hash
-    bc-read
-    let b n in
-        b 0 == if 0 ret end
-        b n tb-hash
-        b hfree
-        1
+    let p in
+        p statbuf syscall.newstat 0 < if 0 ret end
+        statbuf Stat.mode@ 0xf000 band 0x8000 == not if 0 ret end
+        statbuf Stat.size@ p bc-read
+        let size b n in
+            b 0 == if 0 ret end
+            n size == n 0 == if p bc-more? not else 1 end and
+            dup if b n tb-hash end
+            b hfree
+        end
     end
+end
+
+#bc-more? [* | path:ptr] -> [* | flag:flag]
+# A file of size 0 gives something all the same.
+word bc-more?
+    0 0 syscall.open
+    dup 0 < if drop 0 ret end
+    dup statbuf 1 syscall.read 0 >
+    swap syscall.close drop
 end
 
 #bc-write [*, path:ptr, addr:ptr | n:int] -> [*]
@@ -84078,24 +84115,53 @@ word bc-note
             a n tb-append
             ct-tb s + ct-tb-n @ s -
             let t tn in
-                t tn "\n" has-text? not if t tn bc-dep end
+                t tn "\n" has-text? if
+                    # (a name that is no line's: not cached)
+                    bc-fx 1 !
+                else
+                    t tn bc-dep if t c@ 'f' == if t 1 + tn 1 - else "" end bc-dep-id end
+                end
             end
             ct-tb-n s !
         end
     end
 end
 
-#bc-dep [*, addr:ptr | n:int] -> [*]
+global bc-ids           # for each of bc-deps a file's identity as it was read (else "")
+
+#bc-dep-id [*, path:ptr | n:int] -> [*]
+# The identity of a file just read (none for the empty path) kept for
+# bc-save.  One written a moment ago may be written again without a change of
+# its times: its content's hash instead, after a "-".
+word bc-dep-id
+    bc-ids @ 0 == if list-make bc-ids! end
+    let a n in
+        n 0 == if bc-ids @ 1 "" ct-str list-push ret end
+        pool-free @ a n pool-append 0 pool-byte ct-tb-n @
+        let p s in
+            p tb-identity if
+                now-ns statbuf Stat.ctime@ 1000000000 * statbuf Stat.ctime_ns@ + - 20000000 < if
+                    ct-tb-n s ! '-' tb-byte p tb-file-hash not if ct-tb-n s ! end
+                end
+            end
+            bc-ids @ 1 s tb-take list-push
+            pool-free p !
+        end
+    end
+end
+
+#bc-dep [*, addr:ptr | n:int] -> [* | new:flag]
 # What the compile depends on, its kind first, recorded once.
 word bc-dep
     bc-deps @ 0 == if bc-deps list-make ! end
     0
     let t tn i in
         while i bc-deps @ List.count@ < do
-            bc-deps @ i list-text t tn s= if ret end
+            bc-deps @ i list-text t tn s= if 0 ret end
             i 1 + i!
         end
         bc-deps @ 1 t tn ct-str list-push
+        1
     end
 end
 
@@ -84109,7 +84175,7 @@ word bc-note-env
         ct-tb-n @
         let s in
             'e' tb-byte a n tb-append
-            ct-tb s + ct-tb-n @ s - bc-dep
+            ct-tb s + ct-tb-n @ s - bc-dep if "" bc-dep-id end
             ct-tb-n s !
         end
     end
@@ -84188,29 +84254,123 @@ word asm-mov-rax
     end
 end
 
-#asm-volatile? [*, addr:ptr | n:int] -> [* | flag:flag]
-# An :asm body makes a system call other than those without effects
-# outside the process (mmap, munmap, brk, mremap, exit, exit_group): run at
-# compile time, the compile is not cached.
+#asm-first? [*, start:ptr, end:ptr, list-addr | list-n] -> [* | flag:flag]
+# The line's first word is one of the list's.
+word asm-first?
+    let s e l ln in
+        0
+        let k in
+            while s k + e < if s k + c@ dup 32 > swap ',' != and else 0 end do k 1 + k! end
+            k if s k l ln word-listed? else 0 end
+        end
+    end
+end
+
+#asm-volatile? [*, addr:ptr | n:int] -> [* | k:int]
+# What an :asm body run at compile time reads or changes outside of what the
+# cache knows: 1 it may (the compile is not cached), 0 nothing, 2 nothing but
+# the file its mmap may map (the descriptor is a cell of the word's).
+# A system call is one without effects outside the process and without an
+# input (munmap, brk, mremap, exit, exit_group, mmap of no file) only when the
+# lines before it, back to the last label, set rax to its number and nothing
+# else touches rax after that.
 word asm-volatile?
-    let a n in
-        a n "syscall" has-text? not if 0 ret end
-        0 0
-        let i nums in
-            while i n 4 - < do
-                a i + 4 "mov " s= if
-                    a i + 4 + n i - 4 - asm-mov-rax
-                    if
-                        dup 9 == over 11 == or over 12 == or over 25 == or over 60 == or swap 231 == or
-                        not if 1 ret end
-                        nums 1 + nums!
-                    else
-                        drop
+    # (nr: the number in rax, -1 not known; anon: r8 is -1)
+    -1 0 0
+    let a n nr anon k in
+        a n +
+        let end_ in
+            while a end_ < do
+                a end_ line-end
+                let q in
+                    a
+                    let c in
+                        while c q < if c c@ ';' != else 0 end do c 1 + c! end
+                        a c trim-span
                     end
+                    let s e in
+                        # (a label: come to from elsewhere)
+                        s
+                        let c in
+                            while c e < if c c@ is_alnum? c c@ '_' == or c c@ '.' == or c c@ '$' == or c c@ '?' == or else 0 end do c 1 + c! end
+                            c e < c s > and if c c@ ':' == else 0 end if
+                                -1 nr! 0 anon!
+                                c 1 + e trim-span e! s!
+                            end
+                        end
+                        e s > if
+                            s e "syscall " asm-first? if
+                                nr 11 == nr 12 == or nr 25 == or nr 60 == or nr 231 == or not if
+                                    nr 9 == not if 1 ret end
+                                    anon not if 2 k! end
+                                end
+                                -1 nr!
+                            elif s e "sysenter int rdtsc rdtscp rdrand rdseed rdpmc rdpid cpuid xgetbv in out insb outsb db dw dd dq incbin times rep.syscall " asm-first? if
+                                1 ret
+                            elif s c@ '%' == if
+                                1 ret
+                            elif s e "mov " asm-first? if s 4 + e over - asm-mov-rax else 0 0 end if
+                                nr!
+                            else
+                                drop
+                                s e over - "r8" has-text? if s e over - "-1" has-text? s e "mov " asm-first? and anon! end
+                                s e over - "rax" has-text? s e over - "eax" has-text? or s e over - "ax" has-text? or
+                                s e over - "al" has-text? or s e over - "ah" has-text? or if -1 nr! end
+                                s e "mul imul div idiv cqo cdq lodsb lodsd lodsq xlatb cmpxchg " asm-first? if -1 nr! end
+                            end
+                        end
+                    end
+                    q 1 + a!
                 end
-                i 1 + i!
             end
-            nums 0 ==
+        end
+        k
+    end
+end
+
+global bc-mmap          # the standard library's mmap, run at compile time
+
+#bc-asm-note [* | entry:Entry] -> [*]
+# An :asm word about to be assembled for compile-time code: what it may read
+# or change noted.
+word bc-asm-note
+    let e:Entry in
+        bc-on @ 0 == e.asmtext@ 0 == or if ret end
+        e.asmtext@ str-text asm-volatile?
+        dup 2 == if
+            # (mmap's own word: its descriptor is looked at each time it runs,
+            # this one too)
+            drop e "mmap" std-word? if bc-mmap e ! bc-mmap-note ret end
+            1
+        end
+        if bc-fx 1 ! end
+    end
+end
+
+#bc-mmap-note [*] -> [*]
+# mmap about to run at compile time: one of a file is an input.
+word bc-mmap-note
+    bc-on @ 0 == if ret end
+    ct-sp @ ct-floor @ - Value.size / 2 >= if
+        ct-sp @ 2 Value.size * - val@ -1 == swap 0 == and if ret end
+    end
+    bc-fx 1 !
+end
+
+#bc-reads? [* | entry:Entry] -> [* | flag:flag]
+# The call of fopen or open about to be made only reads: its mode is "r" or
+# "rb", its flags 0.
+word bc-reads?
+    Entry.body@
+    let sig:ExternSig in sig.bare@ sig.variadic@ or if 0 else sig.count@ end end
+    let argc in
+        argc 2 < ct-sp @ ct-floor @ - Value.size / argc < or if 0 ret end
+        ct-sp @ argc 1 - Value.size * - val@
+        let k v in
+            k 0 == v 0 == and if 1 ret end
+            k 1 == if v str-text elif k 0 == v 4096 > and if v dup strlen else 0 ret end
+            2dup "r" s= if 2drop 1 ret end
+            "rb" s=
         end
     end
 end
@@ -84226,9 +84386,10 @@ word bc-extern-note
         # an input already)
         a n "strlen strcmp strncmp strchr strrchr strstr memcmp memcpy memmove memset malloc calloc realloc free abs labs llabs atoi atol strtol strtod sqrt sin cos tan atan atan2 exp log log10 pow floor ceil fabs fmod round trunc toupper tolower isalpha isdigit isspace isalnum fclose fread fgets fgetc getc feof ferror fseek ftell rewind closedir readdir "
         word-listed? if ret end
-        # (one opening or looking at a file: the file an input, or its
-        # absence)
-        a n "fopen open openat stat lstat access opendir realpath readlink " word-listed? if
+        # (one opening a file to read it: the file an input, or its
+        # absence; what the others tell of a file, its times, its rights or
+        # a directory's names, is not kept)
+        a n "fopen open " word-listed? if e bc-reads? else 0 end if
             e.body@
             let sig:ExternSig in sig.bare@ if 0 else sig.count@ end end
             let argc in
@@ -84311,6 +84472,15 @@ word bc-driver-option?
     end
 end
 
+#tb-key-env [*, addr:ptr | n:int] -> [*]
+# A variable of l2s's own, in the key.
+word tb-key-env
+    let a n in
+        '\n' tb-byte a n tb-append '=' tb-byte
+        a n env-value dup if dup strlen tb-append else drop end
+    end
+end
+
 #tb-cache-key [*] -> [*]
 # What the assembly depends on besides the files: l2s itself, the
 # working directory, the options and the environment's settings.
@@ -84319,7 +84489,8 @@ word tb-cache-key
     "\ncwd=" tb-append bc-cwd @ dup strlen tb-append
     "\nL2_CHECK_RSTACK=" tb-append "L2_CHECK_RSTACK" env-value dup if dup strlen tb-append else drop end
     "\nL2_OPT_DISABLE=" tb-append "L2_OPT_DISABLE" env-value dup if dup strlen tb-append else drop end
-    "\nL2_IR_JT_MIN=" tb-append "L2_IR_JT_MIN" env-value dup if dup strlen tb-append else drop end
+    "L2_IR_JT_MIN" tb-key-env "L2_IR_SKIP" tb-key-env "L2_IR_OFF" tb-key-env "L2_IR_REGS" tb-key-env
+    "L2_IR_NO_REGISTER_CALLS" tb-key-env "L2_LOOP_WORDS" tb-key-env
     # (the install's directories imports are looked for in last, $L2_ROOT's
     # or l2s's own: the files there are what another root would hide)
     "\nroot=" tb-append
@@ -84566,6 +84737,28 @@ word bc-line-ok?
     end
 end
 
+#tb-same-file [*, path:ptr, id:ptr | n:int] -> [* | flag:flag]
+# IDENTITY HASH of a file the compile read (flag: it is still as it was then,
+# id: see bc-dep-id).  A file whose content's hash is the id: - for the
+# identity, so that its content is always compared.
+word tb-same-file
+    let p a n in
+        n 0 == if 0 ret end
+        ct-tb-n @
+        let s in
+            a c@ '-' == if
+                '-' tb-byte ' ' tb-byte
+                p tb-file-hash not if 0 ret end
+                ct-tb s + 2 + ct-tb-n @ s - 2 - a 1 + n 1 - s= ret
+            end
+            p tb-identity not if 0 ret end
+            ct-tb s + ct-tb-n @ s - a n s= not if 0 ret end
+            ' ' tb-byte
+            p tb-file-hash
+        end
+    end
+end
+
 #bc-save [*] -> [*]
 # After a compile the cache takes (its compile-time code had no
 # effects, it told nothing): its assembly and what it read kept.
@@ -84620,9 +84813,7 @@ word bc-save
                             pool-free @ a 1 + n 1 - pool-append 0 pool-byte
                             let path in
                                 "file " tb-append
-                                path tb-identity not if ct-tb-n s ! ret end
-                                ' ' tb-byte
-                                path tb-file-hash not if ct-tb-n s ! ret end
+                                path bc-ids @ i list-text tb-same-file not if ct-tb-n s ! ret end
                                 ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
                             end
                         end

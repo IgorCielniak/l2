@@ -1657,6 +1657,8 @@ end
 # ct-file-write [*, path | text] -> [* | errno]: the file made of the text;
 # 0, or the negative errno.
 word b-file-write
+    # (the build cache: a compile that writes files is made again)
+    bc-fx 1 !
     "ct-file-write" cpop-string-for "ct-file-write" cpop-string-for
     let text path in
         path 8 + 0x241 438 syscall.open

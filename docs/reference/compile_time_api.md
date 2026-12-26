@@ -46,7 +46,9 @@ The library's words run here as in a program, on cells: `getenv` leaves an addre
 length and a flag, and `cells>string` makes the string of the first two. The environment
 is l2s's own (`getenv`, `envp`, and what a command started here inherits). The build cache
 knows the variables `getenv` was asked for: with another value, or set when it was not, the
-program is compiled again; a compile that reads `envp` is not kept. There are no arguments:
+program is compiled again; a compile that reads `envp` is not kept. Nor is one whose compile-time
+code reads files, directories, the clock (an event's times too) or random numbers, starts processes, or
+writes a file: it is made again each time. There are no arguments:
 `argc` is 0, `argv` and `argv@` are errors, except in the REPL and in code evaluated by a program
 (`--ct-run-main` runs `main` as a program, with the arguments `--ct-argv` gives).
 

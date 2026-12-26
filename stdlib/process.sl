@@ -64,6 +64,55 @@ const SIGSTOP 19
 
 const WNOHANG 1
 
+#__said_at? [*, text:ptr, len:int, i:int, part:ptr | part_len:int] -> [* | flag:flag]
+# The part is in the text at i.
+word __said_at?
+    let t n i p m in
+        i m + n > if 0 ret end
+        m for k in t i + k + c@ p k + c@ != if 0 ret end end
+        1
+    end
+end
+
+#__crash_kind [*, text:ptr | len:int] -> [* | n:int]
+# How long the name of the crash is that the text starts with (0: none).
+word __crash_kind
+    let t n in
+        t n 0 "segmentation fault" __said_at? if 18 ret end
+        t n 0 "bus error" __said_at? if 9 ret end
+        t n 0 "arithmetic error" __said_at? if 16 ret end
+        t n 0 "illegal instruction" __said_at? if 19 ret end
+        t n 0 "division by zero" __said_at? if 16 ret end
+        t n 0 "division overflow" __said_at? if 17 ret end
+        t n 0 "data stack overflow" __said_at? if 19 ret end
+        t n 0 "return stack overflow" __said_at? if 21 ret end
+        t n 0 "native stack overflow" __said_at? if 21 ret end
+        t n 0 "data stack underflow in word " __said_at? if 20 ret end
+        0
+    end
+end
+
+#crash_brief [*, said:ptr | len:int] -> [*, addr:ptr | n:int]
+# Of what a program built with --crash-handler says when it crashes, what
+# happened and in which word: "segmentation fault in word get" of "error:
+# segmentation fault in word get at a.sl:4: reading address 8 (a null
+# pointer?)" and the lines after it.  Of another text its first line, without
+# "error: ".  A part of the text itself, no copy.
+word crash_brief
+    let t n in
+        t n 0 "error: " __said_at? if t 7 + t! n 7 - n! end
+        n for i in t i + c@ '\n' == if i n! break end end
+        t n __crash_kind dup if
+            let k in
+                n k - for i in
+                    t n k i + " at " __said_at? t n k i + " (" __said_at? or t n k i + ": " __said_at? or if t k i + ret end
+                end
+            end
+        else drop end
+        t n
+    end
+end
+
 #signal_name [* | sig:int] -> [*, addr:ptr | len:int]
 # The name of a Linux signal ("SIGTERM" for 15), or "" for a number that
 # names none.

@@ -182,6 +182,8 @@ word build-program
         cn if ca cn cmd_cwd end
         dup cmd_capture let cmd ta tn ea en code in
             cmd cmd_free
+            # (127: the child that could not start it)
+            code 0 < code 127 == or if "l2 fuzz: cannot run the compiler " g_compiler @ g_compilern @ str_cat ": --compiler names it" str_cat eputs 0 ret end
             code 0 != if
                 # (the warnings are a build's matter: `l2 check` tells them)
                 ta tn errors-only ea en errors-only

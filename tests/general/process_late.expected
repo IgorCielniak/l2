@@ -1,0 +1,8 @@
+works 1
+sleeps 2
+sleeps again and again 2
+a thread works 1
+a thread sleeps 2
+a child sleeps 2
+a child has ended 2
+a child works, waits: 0

@@ -1021,3 +1021,102 @@ test "Markdown and other files"
     out "d/a.sl:1:8: bytes: c@ -> u8@" assert-contains
     out "d/a.c" assert-not-contains
 end
+
+# ---------------------------------------------------------------------------
+suite "order"
+
+#order-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
+# The fixture written to the scratch directory as NAME, the rule order run
+# on it (--write): its text then.
+word order-migrated
+    let na nn t tn in
+        na nn t tn write-scratch 2drop
+        scratch "--rule order --write " na nn str_cat gv-tool-in
+        na nn read-scratch
+    end
+end
+
+#in-f [*, code | code_len] -> [*, addr | len]
+# The code in a word with some locals and globals.
+word in-f
+    let c cn in
+        256 strbuf_new "make Ints Vec(int)\nmake Line Queue(int)\nmake Ages Map(int int)\nglobal g_a\nconst FIVE 5\nenum Color red end\n"
+        strbuf_append "word f let a i v in " strbuf_append c cn strbuf_append " end end\n" strbuf_append strbuf_str
+    end
+end
+
+# (what is between two calls stays: each line is the code before and after)
+test-each "the value last, where it is"
+    ( "two names" "a v i da_set" "a i v da_set_at" )
+    ( "expressions" "a v 1 + i 2 * 1 + arr_set" "a i 2 * 1 + v 1 + arr_set_at" )
+    ( "numbers, consts, globals, enum values" "g_a @ FIVE -1 da_set g_a@ Color.red 'c' da_set" "g_a @ -1 FIVE da_set_at g_a@ 'c' Color.red da_set_at" )
+    ( "a field of a local" "a.p@ v.x@ i.y@ da_set" "a.p@ i.y@ v.x@ da_set_at" )
+    ( "a value of the array itself" "a dup i da_get 1 + i da_set" "a i over i da_get 1 + da_set_at" )
+    ( "a swap before the call" "i v a -rot swap da_set" "i v a -rot da_set_at" )
+    ( "a swap before the index" "v a swap i 1 + da_set" "v a i 1 + rot da_set_at" )
+    ( "a rot after the value" "i a FIVE rot da_set" "i a swap FIVE da_set_at" )
+    ( "a value nothing is known of" "a v foo i da_set" "a v foo i swap da_set_at" )
+    ( "a value a block gives" "a v if 1 else 2 end i da_set" "a v if 1 else 2 end i swap da_set_at" )
+    ( "an index nothing is known of" "a v foo da_set" "a v foo swap da_set_at" )
+    ( "the address: the index was first" "i a arr_item_ptr @" "a i arr_addr @" )
+    ( "simd" "q v i v4f_set q 1.5 1 v2f_set" "q i v v4f_set_lane q 1 1.5 v2f_set_lane" )
+    ( "a Vec's" "a v i Ints.set" "a i v Ints.set_at" )
+    ( "a Queue's: the index was first" "a i v Line.set a i v dq_set &dq_set" "a i v Line.set_at a i v dq_set_at &dq_set_at" )
+    ( "a Map's stays" "a i v Ages.set" "a i v Ages.set" )
+    ( "over two lines" "a v\n    i da_set" "a i v\n    da_set_at" )
+    ( "a comment in it" "a v # why\n    i da_set" "a v # why\n    i swap da_set_at" )
+    ( "a quotation sees no local" "q( a v i da_set )" "q( a v i swap da_set_at )" )
+    ( "a name after its block" "5 let w in end a w i da_set" "5 let w in end a w i swap da_set_at" )
+    ( "a template" "`$a 1 2 da_set`" "`$a 2 1 da_set_at`" )
+    ( "a string with code" "\"word g a 1 2 da_set\\nend\"" "\"word g a 2 1 da_set_at\\nend\"" )
+    ( "a string of text" "\"da_set stores\"" "\"da_set_at stores\"" )
+    ( "a comment" "a # da_set: `a 1 2 da_set`, not my_da_set or da_set?\n" "a # da_set_at: `a 2 1 da_set_at`, not my_da_set or da_set?\n" )
+    ( "a comment stays in its column" "a 1 2 da_set       # one\n" "a 2 1 da_set_at    # one\n" )
+    let what whatn t tn want wantn in
+        "o.sl" t tn in-f order-migrated want wantn in-f assert-str=
+        code 0 assert=
+        # (a second run changes nothing)
+        scratch "--rule order --write o.sl" gv-tool-in
+        code 0 assert=
+        out "l2 migrate: nothing to change in 1 file\n" assert-str=
+    end
+end
+
+test-each "what the rule order leaves"
+    ( "a da_set of the file's own" "word da_set 2drop drop end\nword f 1 2 3 da_set end\n" 0 "" )
+    ( "an address" "word f &da_set end\n" 2 "o.sl:1:9: order: undecided: `&` of a word whose last two inputs have changed places" )
+    ( "a container made elsewhere" "word f 1 2 3 Ints.set end\n" 2 "o.sl:1:14: order: undecided: its `make` is in none of the files given" )
+    ( "a type's own set" "struct Pt field x int end\nword Pt.set Pt.x! end\nword f 1 2 Pt.set end\n" 0 "" )
+    let what whatn t tn status said saidn in
+        "o.sl" t tn order-migrated t tn assert-str=
+        code status assert=
+        out said saidn assert-contains
+    end
+end
+
+test "with the rule bytes, over files"
+    "p" scratch-path mkdir_p drop
+    "p/made.sl" "make Ints Vec(int)\nmake Both Vec(int)\n" write-scratch 2drop
+    "p/two.sl" "make Both Queue(int)\n" write-scratch 2drop
+    "p/use.sl" "word f let a p c in a p c@ p 1 + c@ Ints.set a 1 2 Both.set end end\n" write-scratch 2drop
+    "p/doc.md" "`da_set` takes `a 1 2 da_set`.\n\n```l2\nword f let a p in a p c@ 2 da_set end end   # one\n```\n" write-scratch 2drop
+    scratch "--rule bytes --rule order --write p" gv-tool-in
+    "p/use.sl" read-scratch "word f let a p c in a p 1 + u8@ p u8@ Ints.set_at a 1 2 Both.set end end\n" assert-str=
+    "p/doc.md" read-scratch "`da_set_at` takes `a 2 1 da_set_at`.\n\n```l2\nword f let a p in a 2 p u8@ da_set_at end end # one\n```\n" assert-str=
+    code 2 assert=
+    out "p/use.sl:1:52: order: undecided: containers of two kinds have this name" assert-contains
+end
+
+# A program before and after: the same is printed.
+test "the program does the same"
+    "import stdlib.sl\nimport dyn_arr.sl\nimport arr.sl\nword main\n    4 da_new 5 da_push 6 da_push 7 da_push let a in\n        a 50 0 da_set a dup 1 da_get 1 + 1 da_set 70 a swap 2 da_set\n        3 for i in a i da_get puti cr end\n    end\n    [ 1 2 3 ] let l in l 9 1 arr_set 1 l arr_item_ptr @ puti cr end\n    0\nend\n"
+    let t tn in
+        "r.sl" t tn write-scratch 2drop
+        scratch l2s-in "r.sl -o r --no-cache" args run code 0 assert=
+        "r" scratch-path cmd_new run out "50\n7\n70\n9\n" assert-str=
+        "r.sl" t tn order-migrated t tn streq assert-false
+        code 0 assert=
+        scratch l2s-in "r.sl -o r --no-cache -D L2_NO_OLD_NAMES" args run code 0 assert=
+        "r" scratch-path cmd_new run out "50\n7\n70\n9\n" assert-str=
+    end
+end

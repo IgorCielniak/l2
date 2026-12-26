@@ -445,6 +445,35 @@ calls `l2_eval`, an editor's file) is named itself.
 - A second run changes nothing. The exit status is 0 when there is nothing to do, 1 when something
   would change, 2 when something is listed for you to decide.
 
+### `da_set` is `da_set_at`: the value comes last
+
+Every word that stores something at a place takes the object, the place and the value, in this order.
+Ten words had it otherwise. They have new names, so that an old call is an error and stores nothing
+in a wrong place:
+
+| Before | Now |
+|---|---|
+| `da_set` `[*, arr, x \| i]` | `da_set_at` `[*, arr, i \| x]` |
+| `arr_set` `[*, arr, x \| i]` | `arr_set_at` `[*, arr, i \| x]` |
+| `NAME.set` of a `Vec` or a `Soa` `[*, v, x \| i]` | `NAME.set_at` `[*, v, i \| x]` |
+| `v2f_set`, `v4f_set`, `v2i_set`, `v4i_set`, `v16b_set` `[*, v, x \| i]` | `v2f_set_lane`, ... `[*, v, i \| x]` |
+| `arr_item_ptr` `[*, i \| arr]` | `arr_addr` `[*, arr \| i]` |
+| `dq_set`, `NAME.set` of a `Queue` | `dq_set_at`, `NAME.set_at`: the same order as before |
+
+```sh
+l2 migrate --rule order .                         # each change
+l2 migrate --rule bytes --rule order --write .    # both rules, written
+```
+
+- Where the last two inputs are simple (`a 5 i 1 + da_set`: names, numbers, fields, arithmetic) they
+  change places: `a i 1 + 5 da_set_at`. A `swap` or `rot` before the call goes or changes. Else a
+  `swap` is put in: `a x foo i swap da_set_at`.
+- A program does the same after it. With `-O2` a `swap` costs nothing.
+- Give all files of the program: `NAME.set` is known by its `make NAME Vec(int)`. The `set` of a `Map`
+  stays, a key is no index.
+- `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
+- Strings, comments and Markdown are read as for the rule `bytes`.
+
 ## The REPL
 
 `l2 repl` (or `l2s --repl`) is an interactive prompt on the eval

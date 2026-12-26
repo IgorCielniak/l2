@@ -1911,7 +1911,7 @@ word __sq_insert
                             end
                         end
                         # (AUTOINCREMENT: none that a row had before)
-                        seq w.rowid@ >= if
+                        t.auto@ seq w.rowid@ >= and if
                             seq 0x7fffffffffffffff == if db.path@ SQ_FULL t.name@ "the table %s had a row with the last rowid there is" sprintf _sq_fail end
                             seq 1 + w.rowid!
                         end

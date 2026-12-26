@@ -332,6 +332,22 @@ test "an index sorted in parts knows what is there twice"
     "a.db" scratch-path holds-together
 end
 
+test "after rows with negative rowids the next is the greatest and one, with AUTOINCREMENT 1"
+    "neg.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, a INT)" sq_define drop
+        db "CREATE TABLE u(id INTEGER PRIMARY KEY AUTOINCREMENT, a INT)" sq_define drop
+        db "t" sq-insert id:int a:int in -100 1 end -100 assert=
+        db "t" sq-insert a:int in 2 end -99 assert=
+        db "u" sq-insert id:int a:int in -100 1 end -100 assert=
+        db "u" sq-insert a:int in 2 end 1 assert=
+        db "t" sq-insert id:int a:int in -1 3 end -1 assert=
+        db "t" sq-insert a:int in 4 end 0 assert=
+        db "t" sq-insert a:int in 5 end 1 assert=
+        db sq_close
+    end
+    "neg.db" scratch-path holds-together
+end
+
 test-each "what a column REFERENCES, in all its forms"
     ( "a INT REFERENCES p" ) ( "a INT REFERENCES p(id) ON DELETE NO ACTION ON UPDATE NO ACTION NOT NULL" )
     ( "a INT REFERENCES p ON UPDATE SET DEFAULT ON DELETE SET NULL DEFAULT 5" ) ( "a INT REFERENCES p MATCH FULL ON DELETE CASCADE UNIQUE" )

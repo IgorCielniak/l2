@@ -1345,7 +1345,7 @@ word options
     "once" '1' "print it once and exit" ap_flag
     "json" 'j' "as JSON (with --once)" ap_flag
     "count" 'n' "how many processes --once prints (20; all with --json)" ap_option
-    "interval" 'd' "the seconds between two reads (1)" ap_option
+    "interval" 'd' "the seconds between two reads (1; with --record 5)" ap_option
     "sort" 's' "by pid, user, state, nice, threads, cpu, memory, read, write, time or command (cpu)" ap_option
     "reverse" 'r' "the other way round" ap_flag
     "filter" 'f' "only processes with these words" ap_option

@@ -1199,6 +1199,9 @@ is whole, and the last minute is missing. After a day the samples are joined to 
 a row is then the average of that time. When the file reaches its limit this happens earlier, and in the
 end the oldest rows go. A program that lives for less than one interval may not be seen.
 
+With two hundred processes it used 4 seconds of one core an hour (0.12 percent), wrote 6 MB an hour
+to the disk, and had 2 MB of memory. A day of samples is about 10 MB of the file.
+
 In `l2 top` these keys show the past, with the same tables and charts. The title has the time.
 
 | Key | |

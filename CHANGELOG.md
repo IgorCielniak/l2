@@ -10,6 +10,16 @@ l2c's said `(l2c)`).
 - never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
 - The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
 - Fixed: after `import control.sl` in an eval, a word using an immediate word whose body has an `if` failed (`is compile-time only and cannot be used at runtime`).
+- soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
+- relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
+- `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.
+- `--heap-profile`: the program counts what it allocates by the calls that led there, in `l2heap.out`; `l2 prof --heap` (`l2prof --heap PROGRAM`) shows for each source line the bytes and blocks, the peak and what was never freed, `--paths` the ways there, `--leaks` only what stayed. `l2 prof --heap --attach PID` shows what has grown in a program that runs since the last look.
+- lev: `:heap` shows what each line allocated and did not free beside it, `:heap leaks` lists the lines with blocks never freed.
+- `l2 db --attach PID`: the debugger on a program that runs: where it is, breakpoints, steps, and `detach` leaves it running unharmed; without `--debug` by its words' names. It says why when it cannot (another user's, `ptrace_scope`, not an L2 program) and when the file was built again since.
+- `l2db`: programs with threads: a stop is of the whole program, `threads` lists them, `thread N` looks at one, a step moves only one. `--pie` programs can be debugged.
+- lev: `:debug --attach PID` debugs a program that runs; the panel lists the threads, Shift-F5 leaves it running.
+- `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
+- Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
 - lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.
 - `l2 lsp`: the code action `refactor.extract` does the same in other editors (`libs/l2extract.sl`).
 - Fixed: `l2 lsp`, `l2 stack` and lev: an effect's `NAME:str` is two cells, a local named `kind` compared at a line's start and a field named `struct` start no definition.

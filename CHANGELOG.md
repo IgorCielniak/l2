@@ -34,6 +34,8 @@ l2c's said `(l2c)`).
 - Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group). `l2 COMMAND --help` tells what the usage has of the commands without a help of their own.
 - Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
 - `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
+- Messages: `ps.len` on a Soa says to write `ps Points.len`, a variant's `case rect w int h int` that a field's kind is written `h:int`.
+- Fixed: `print` in `l2 db --ct` changed the compile it looked at (its lists, its memory; it could then fail with strange errors) when compile-time code before it had mapped memory, forked or called C.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

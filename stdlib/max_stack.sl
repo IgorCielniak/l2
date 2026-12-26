@@ -38,8 +38,10 @@
 # A signal handler that runs on the thread's own stack is not counted, nor are
 # the defers of the words a throw leaves outside of the word.  Nothing is
 # looked at with --check, in an eval and in the REPL, nor in a build whose code
-# has more in it than the program's: --check-memory, --heap-profile, --live
-# (stack-need gives 256 KB more there).
+# has more in it than the program's: --check-memory, --check-threads,
+# --leak-check, --heap-profile, --live (stack-need gives 256 KB more there).
+# In an eval and in the REPL stack-need gives 1 MB, 1 MB and 8 MB: more than a
+# program's own stacks have, and only what is used of them takes memory.
 #
 # See docs/reference/modifiers.md, "Promises about the stacks: max_stack.sl".
 
@@ -281,17 +283,23 @@ end
 compile-only
 
 #__ms-tool? [*] -> [* | flag]
-# A build whose allocations are looked at while it runs, or whose words can be
-# replaced: what is put in for that is not the program's, and calls addresses.
+# A build whose allocations or accesses are looked at while it runs, or whose
+# words can be replaced: what is put in for that is not the program's, and calls
+# addresses.  (--leak-check runs the program in the compiler, where each
+# :asm word is a call.)
 word __ms-tool?
-ifdef __L2_CHECK_MEMORY
-    1
-elsedef
-ifdef __L2_HEAP_PROFILE
-    1
-elsedef
     "live.sl:__live_main" ct-definition-exists?
+ifdef __L2_CHECK_MEMORY
+    drop 1
 endif
+ifdef __L2_CHECK_THREADS
+    drop 1
+endif
+ifdef __L2_HEAP_PROFILE
+    drop 1
+endif
+ifdef __L2_LEAK_CHECK
+    drop 1
 endif
 end
 compile-only
@@ -417,24 +425,39 @@ word _ms-trust-nested
 end
 compile-only
 
-#_ms_need_at [* | i:int] -> [*, data_bytes:int, return_bytes:int | native_bytes:int]
-# stack-need's: the i-th word's.
-:asm _ms_need_at [* | i:int:rdi] -> [*, data:int:rax, ret:int:rcx | native:int:rdx] {
-    lea rsi, [rel ms_needs]
-    lea rdi, [rdi + rdi*2]
-    lea rsi, [rsi + rdi*8]
-    mov rax, [rsi]
-    mov rcx, [rsi + 8]
-    mov rdx, [rsi + 16]
-}
-;
+#__ms-need-word [*] -> [*]
+# _ms_need_at [* | i] -> [*, data, return | native], stack-need's: the i-th
+# word's.  Only in a program's build: its table comes with program.emitted.
+word __ms-need-word
+    __ms-looked-at? not if ret end
+    `:asm _ms_need_at [* | i:int:rdi] -> [*, data:int:rax, ret:int:rcx | native:int:rdx] {
+        lea rsi, [rel ms_needs]
+        lea rdi, [rdi + rdi*2]
+        lea rsi, [rsi + rdi*8]
+        mov rax, [rsi]
+        mov rcx, [rsi + 8]
+        mov rdx, [rsi + 16]
+    } ;` emit
+end
+compile-only
+compile-time __ms-need-word
+
+#_ms_need_most [* | i:int] -> [*, data_bytes:int, return_bytes:int | native_bytes:int]
+# stack-need's where no code is looked at: 1 MB, 1 MB and 8 MB.
+word _ms_need_most drop 1048576 1048576 8388608 end
+
+#_ms-need-word [*] -> [* | name]
+# The word that gives stack-need's numbers in this build.
+word _ms-need-word __ms-looked-at? if "_ms_need_at" else "_ms_need_most" end end
+compile-only
 
 #_ms-need-index [* | token] -> [* | i]
 # stack-need WORD's place in the table.
 word _ms-need-index
     let tok in
-        __ms-looked-at? not if "stack-need: no code is looked at here (in an eval, or with --no-events)" "max-stack-invalid" tok __ms-fail end
+        ct-event-enabled? not if "stack-need: no code is looked at here (with --no-events)" "max-stack-invalid" tok __ms-fail end
         tok token-lexeme __ms-def nil? if "stack-need: there is no word " tok token-lexeme __ms-shown string-append " above here" string-append "max-stack-invalid" tok __ms-fail end
+        __ms-looked-at? not if 0 ret end
         __ms-look-later
         __ms-needs let ns in
             ns list-length for i in ns i list-get 0 list-get tok token-lexeme string-equal? if i ret end end
@@ -457,4 +480,4 @@ compile-time __ms-defs
 #stack-need [*] -> [*, data_bytes:int, return_bytes:int | native_bytes:int]
 # stack-need WORD: how much a thread that runs WORD needs of each stack, for
 # thread_spawn_sized: what WORD takes in this build, and room for its start.
-macro stack-need (name) `$( $name _ms-need-index ) _ms_need_at` emit ;
+macro stack-need (name) `$( $name _ms-need-index ) $( _ms-need-word )` emit ;

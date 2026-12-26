@@ -1405,6 +1405,9 @@ macros](macros.md). These words look at them and change them.
   A detached record with parameters (list of names), body (the
   body's Syntax), and metadata (a user map); nil 0 when the
   candidate is stale or not a macro.
+- `ct-macro-metadata` `[*, name | key] -> [*, value | found]`\
+  One value of the macro's metadata, a copy of it alone: `ct-macro-get-by-name`
+  copies all of the metadata. nil 0 without the macro or the key.
 - `ct-macro-set` `[*, handle | patch] -> [* | ok]`\
   `ct-macro-set-by-name` `[*, name | patch] -> [* | ok]`\
   Update any of parameters, body, and metadata in place (handle,

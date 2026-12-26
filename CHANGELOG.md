@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.
 - Fixed: `pad_left` and `pad_right` with the smallest width ended the program for lack of memory.
 - Fixed: `diff_write` and `diff_text` read outside the edits with a context of 2^62 or more.
 - Fixed: `path_base`, `path_dir`, `path_ext` and `path_stem` read a byte before or after an empty path.

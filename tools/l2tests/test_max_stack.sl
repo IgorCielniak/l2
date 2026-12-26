@@ -241,6 +241,7 @@ end
 test-each "the bound is never below what a run takes"
     ( "tests/fib.sl" ) ( "tests/hashmap.sl" ) ( "tests/arr_static_sort.sl" ) ( "tests/defer_test.sl" )
     ( "tests/globals.sl" ) ( "tests/arr_dynamic.sl" ) ( "tests/halloc.sl" ) ( "tests/core_bitops.sl" )
+    ( "tests/general/time_clock.sl" ) ( "tests/general/net_more_test.sl" )
     ( "tests/general/async_reuse.sl" ) ( "tests/general/stack_mix.sl" )
     let f fn in
         "tools/l2tests/stack_paint.sl=" root-path "m.asm" scratch-path str_cat let p pn in

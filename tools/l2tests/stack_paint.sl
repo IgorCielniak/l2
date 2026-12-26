@@ -82,11 +82,11 @@ import ct_store.sl
 }
 ;
 
-#keep-code [* | event] -> [*]
+# The code written to the file asked for.  (No effect comment: a compile-time
+# string is one value, and create_file takes two cells.)
 word keep-code
-    drop "paint-file" ct-store-get if
-        create_file ct-program-code let fd a n in fd a n syscall.write drop fd syscall.close drop end
-    else drop end
+    drop "paint-file" "/dev/null" ct-store-get-or
+    create_file ct-program-code let fd a n in fd a n syscall.write drop fd syscall.close drop end
 end
 compile-only
 

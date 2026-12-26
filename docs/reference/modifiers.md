@@ -299,7 +299,7 @@ and what to write:
 - a call of an address that is not known. One given as `&f` or `q( ... )` in the same way is
   followed. A trusted word that calls an address needs its effect comment, for how many cells it
   leaves;
-- a C function: `trust cbrt max-stack 16384`. Be generous: the first call of one goes through the
+- a C function (the kernel's clock, which `clock_read` calls, counts as 4096 bytes): `trust cbrt max-stack 16384`. Be generous: the first call of one goes through the
   dynamic linker, which takes about 2 KB itself;
 - a loop that leaves more on a stack in each round;
 - `:asm` code that sets a stack's pointer to something else.

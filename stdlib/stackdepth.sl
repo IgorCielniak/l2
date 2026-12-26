@@ -2336,9 +2336,10 @@ end
 # The stdlib's :asm words that cannot be followed: the bytes they take of the
 # data, return and native stacks, and how much higher they leave the data
 # stack's pointer.  (sort's: 24 bytes for each part put off, 2 log2 of the
-# length at most, and 16; a thread's own way is on its own stacks.)
+# length at most, and 16; a thread's own way is on its own stacks; clock_read
+# calls the kernel's vDSO, which takes about 60, but a kernel may be built otherwise.)
 word __sd_known
-    "w_sort 0 0 3088 16 w_sort8 0 0 3088 16 w_threads_2esl_3a__thread_clone 0 0 0 0 "
+    "w_sort 0 0 3088 16 w_sort8 0 0 3088 16 w_threads_2esl_3a__thread_clone 0 0 0 0 w_clock_read 8 0 4096 -8 "
 end
 
 #__sd_know [*] -> [*]
@@ -2352,8 +2353,8 @@ word __sd_know
                     a q a - let name len in
                         q 1 + a!
                         4 for i in
-                            a e __sd_word_end let to in
-                                v i 8 * + a to a - __sd_number drop !
+                            a c@ '-' == dup a + a! a e __sd_word_end let less to in
+                                v i 8 * + a to a - __sd_number drop less if neg end !
                                 to 1 + a!
                             end
                         end

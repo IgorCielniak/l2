@@ -1,0 +1,4 @@
+{
+  "description": "cleaning up only when something fails (on_failure.sl): two files both open or neither, a struct with several allocations, a file written whole or not at all in a directory it makes under /tmp",
+  "run_example": true
+}

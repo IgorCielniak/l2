@@ -862,6 +862,29 @@ fin
 " "-O3" run-at
 end
 
+#failure-error [*, src, src_len, message | message_len] -> [*]
+# let-error with quot.sl and on_failure.sl.
+word failure-error
+    let s sn m mn in "import quot.sl\nimport on_failure.sl\n" s sn str_cat m mn let-error end
+end
+
+test "defer on-failure's errors"
+    "word w on-failure 1 drop end" "error[on-failure-invalid]: 'on-failure' outside a defer's body: write 'defer on-failure CODE end'" failure-error
+    "word w defer q( on-failure 1 drop ) drop end end" "error[on-failure-invalid]" failure-error
+    "inline word i on-failure 1 drop end word w defer i end end" "error[on-failure-invalid]" failure-error
+    # (at the first way out where the code is compiled)
+    "word w defer on-failure 5 end -1 ?ret end" "error[parser-defer-effect]: a defer's body must leave the stack as it found it" failure-error
+end
+
+test "defer on-failure costs nothing at the normal ways out"
+    # (the same assembly as with no such defer)
+    "on-f" "import stdlib.sl\nimport on_failure.sl\nword w 1 let x in defer on-failure \"no\" puts end x puti end end\nword main w 0 end\n" "--emit-asm -o on.asm" build
+    code 0 assert=
+    "no-f" "import stdlib.sl\nword w 1 let x in x puti end end\nword main w 0 end\n" "--emit-asm -o no.asm" build
+    code 0 assert=
+    "on.asm" scratch-path file_read drop "no.asm" scratch-path file_read drop assert-str=
+end
+
 test "defer's errors"
     "word w defer ret end end" "error[parser-defer-invalid]: 'ret' in a defer's body" let-error
     "word w 3 for defer break end end end" "error[parser-defer-invalid]: 'break' in a defer's body" let-error

@@ -6056,7 +6056,7 @@ word evs-takes?
                 let q qn in
                     while qn 0 > if q qn + 1 - c@ 32 <= else 0 end do qn 1 - qn! end
                     qn 0 > if
-                        q qn ct-str str-text a n 2swap glob_match? if 1 ret end
+                        a n q qn glob_match? if 1 ret end
                     end
                 end
                 pn 0 > if p 1 + p! pn 1 - pn! end
@@ -6350,6 +6350,7 @@ word evs-fail
             evs-bypass 1 !
             m 4 "event-stream-output-failed" "event_stream_error" recover
             evs-bypass bp !
+            ev-ran 1 +!
             if ct-exec-rebegin rec-chain 0 ! ret end
             ct-tb-n @
             let s in
@@ -11670,7 +11671,7 @@ word pass-event
     map-make
     let a n pa pn pl in
         pl "pass" 1 pa pn ct-str map-sput
-        a n pl ev-publish
+        a n pl ev-publish-own
     end
 end
 
@@ -11734,7 +11735,7 @@ word emission-dce-events
                         let pl in
                             pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                             pl "reason" 1 "unreachable" ct-str map-sput
-                            "dce.eliminate" pl ev-publish
+                            "dce.eliminate" pl ev-publish-own
                         end
                     end
                 end
@@ -11963,7 +11964,7 @@ word emit-events-of
             pl "section" 1 "text" ct-str map-sput
             pl "word" 1 e.name@ e.name_len@ ct-str map-sput
             pl "bytes_appended" 0 sz map-sput
-            "emit.section" pl ev-publish
+            "emit.section" pl ev-publish-own
         end
         map-make
         let pl in
@@ -11971,7 +11972,7 @@ word emit-events-of
             pl "kind" 1 e.flags@ 0x200010 band if "asm" else "regular" end ct-str map-sput
             pl "duration_ns" 0 0 map-sput
             pl "size_bytes" 0 0 map-sput
-            "word.compile.end" pl ev-publish
+            "word.compile.end" pl ev-publish-own
         end
     end
 end
@@ -12616,7 +12617,7 @@ word drop-unused-macros
                                     pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                                     pl "previous-selected" 11 e map-sput
                                     pl "selected" 7 0 map-sput
-                                    "definition.candidates.changed" pl ev-publish
+                                    "definition.candidates.changed" pl ev-publish-own
                                 end
                                 map-make
                                 let pl in
@@ -12624,7 +12625,7 @@ word drop-unused-macros
                                     pl "previous-handle" 11 e map-sput
                                     pl "selected-handle" 7 0 map-sput
                                     pl "cause" 1 "unregister" ct-str map-sput
-                                    "definition.selection.changed" pl ev-publish
+                                    "definition.selection.changed" pl ev-publish-own
                                 end
                             end
                         end
@@ -12668,7 +12669,7 @@ word publish-events
                     pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                     pl "size_bytes" 0 0 map-sput
                     wce-a 0 !
-                    "word.compile.end" pl ev-publish
+                    "word.compile.end" pl ev-publish-own
                 end
             end
             # (a definition ct-definition-predeclare-all registered ahead
@@ -12700,7 +12701,7 @@ word publish-events
                 pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                 prev if pl "previous-selected" 11 prev map-sput else pl "previous-selected" 7 0 map-sput end
                 cur if pl "selected" 11 cur map-sput else pl "selected" 7 0 map-sput end
-                "definition.candidates.changed" pl ev-publish
+                "definition.candidates.changed" pl ev-publish-own
             end
             end
             prev cur != if "definition.selection.changed" ev-taken? else 0 end if
@@ -12710,7 +12711,7 @@ word publish-events
                     prev if pl "previous-handle" 11 prev map-sput else pl "previous-handle" 7 0 map-sput end
                     cur if pl "selected-handle" 11 cur map-sput else pl "selected-handle" 7 0 map-sput end
                     pl "cause" 1 "register" ct-str map-sput
-                    "definition.selection.changed" pl ev-publish
+                    "definition.selection.changed" pl ev-publish-own
                 end
             end
             break
@@ -19524,7 +19525,7 @@ word macro-event-read
                     pl "attempt" 0 1 map-sput
                     pl "status" 1 "success" ct-str map-sput
                     pl "tokens" 2 l map-sput
-                    "macro.expansion" ev-wanted? if "macro.expansion" pl ev-publish end
+                    "macro.expansion" ev-wanted? if "macro.expansion" pl ev-publish-own end
                 end
             end
         end
@@ -19576,7 +19577,7 @@ word xa-fail
                             pl "code" 7 0 map-sput
                             pl "phase" 7 0 map-sput
                         end
-                        "macro.expansion" pl ev-publish
+                        "macro.expansion" pl ev-publish-own
                     end
                 end
             end
@@ -35030,7 +35031,7 @@ word rw-applied
                     end
                 end
             end
-            "rewrite.applied" m ev-publish
+            "rewrite.applied" m ev-publish-own
         end
     end
 end
@@ -36596,7 +36597,7 @@ word b-unregister
                             pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                             prev if pl "previous-selected" 11 prev map-sput else pl "previous-selected" 7 0 map-sput end
                             cur if pl "selected" 11 cur map-sput else pl "selected" 7 0 map-sput end
-                            "definition.candidates.changed" pl ev-publish
+                            "definition.candidates.changed" pl ev-publish-own
                         end
                     end
                     prev cur != "definition.selection.changed" ev-wanted? and if
@@ -36606,7 +36607,7 @@ word b-unregister
                             prev if pl "previous-handle" 11 prev map-sput else pl "previous-handle" 7 0 map-sput end
                             cur if pl "selected-handle" 11 cur map-sput else pl "selected-handle" 7 0 map-sput end
                             pl "cause" 1 "unregister" ct-str map-sput
-                            "definition.selection.changed" pl ev-publish
+                            "definition.selection.changed" pl ev-publish-own
                         end
                     end
                 end
@@ -40088,7 +40089,7 @@ word sel-event
             pl "previous-handle" prev map-handle
             pl "selected-handle" cur map-handle
             pl "cause" 1 ca cn ct-str map-sput
-            "definition.selection.changed" pl ev-publish
+            "definition.selection.changed" pl ev-publish-own
         end
     end
 end
@@ -40233,7 +40234,7 @@ word b-clone
                         pl "name" 1 na nn ct-str map-sput
                         pl "previous-selected" pv map-handle
                         pl "selected" cur map-handle
-                        "definition.candidates.changed" pl ev-publish
+                        "definition.candidates.changed" pl ev-publish-own
                     end
                 end
                 na nn pv cur "clone" sel-event
@@ -40284,7 +40285,7 @@ word b-rename
                         pl "old-selected" os map-handle
                         pl "new-previous-selected" np map-handle
                         pl "new-selected" ns map-handle
-                        "definition.candidates.changed" pl ev-publish
+                        "definition.candidates.changed" pl ev-publish-own
                     end
                 end
                 oa on op os "rename" sel-event
@@ -41080,7 +41081,8 @@ word point-add
             dl p.line!
             da
             let q in
-                df 0 != if
+                # (text that is in no file has no line before it)
+                df if da df.start@ >= da df.end@ <= and else 0 end if
                     while q df.start@ > if q 1 - c@ '\n' != else 0 end do
                         q 1 - q!
                     end
@@ -49362,6 +49364,24 @@ word b-event-current ev-map @ dup if 8 swap cpush else drop 7 0 cpush end end
 const TLS_GEN 56
 const TLS_FINALLY 12312
 
+global ev-ran       # the handlers run so far (each may keep what it was given)
+
+#ev-publish-own [*, addr:ptr, n:int | payload:Map] -> [*]
+# ev-publish of a payload the compiler made for it alone: the memory from the
+# map on is free again when no handler took the event (a stream of
+# compile-time calls has millions).
+word ev-publish-own
+    ev-ran @
+    let pl ran in pl ev-publish pl ran ev-spent end
+end
+
+#ev-spent [*, payload:Map | ran:int] -> [*]
+# An event's payload, the last thing made in compile-time memory, is free
+# again when no handler ran since ev-ran was that.
+word ev-spent
+    ev-ran @ == if ct-give-back else drop end
+end
+
 #ev-publish [*, addr:ptr, n:int | payload:Map] -> [*]
 # The event published: each subscription whose pattern
 # matches its name runs its handler with its own copy of it.
@@ -49385,6 +49405,7 @@ word ev-publish
                     end
                     if
                         di 1 + di!
+                        ev-ran 1 +!
                         na nn sb di ev-fail-note
                         # (an error while it runs is the handler's: dispatched
                         # with the handler named)
@@ -49666,8 +49687,12 @@ word publish-def
             loc "column" 0 lc map-sput
             pl "source_location" 8 loc map-sput
             pl "phase" 1 "begin" ct-str map-sput
-            "word.compile.begin" pl ev-publish
-            "compile" pl ev-publish
+            ev-ran @
+            let ran in
+                "word.compile.begin" pl ev-publish
+                "compile" pl ev-publish
+                pl ran ev-spent
+            end
         end
     end
 end
@@ -50055,7 +50080,7 @@ word ct-exec-begin
         let pl in
             pl "word" 1 a n ct-str map-sput
             pl "runtime_mode" 0 cx-rt @ map-sput
-            "ct.execute.begin" pl ev-publish
+            "ct.execute.begin" pl ev-publish-own
         end
         cx-tab @ 0 == if "cx-tab" grow-table cx-tab swap ! end
         cx-n @
@@ -50085,7 +50110,7 @@ word ct-exec-end-of
             pl "word" 1 f.name@ f.name_len@ ct-str map-sput
             pl "runtime_mode" 0 cx-rt @ map-sput
             pl "duration_ns" 0 now-ns f.start@ - map-sput
-            "ct.execute.end" pl ev-publish
+            "ct.execute.end" pl ev-publish-own
         end
     end
 end
@@ -53068,7 +53093,7 @@ word update-events
                 pl "name" 1 e.name@ e.name_len@ ct-str map-sput
                 pl "previous-selected" prev map-handle
                 pl "selected" cur map-handle
-                "definition.candidates.changed" pl ev-publish
+                "definition.candidates.changed" pl ev-publish-own
             end
         end
         e.name@ e.name_len@ prev cur "update" sel-event

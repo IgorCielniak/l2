@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `--events-stream` kept every event in memory, so a program with millions of compile-time calls stopped with "its table 'ct-heap' is full". An event no handler took is free again once it is written.
 - Fixed: `--check-threads` reported races that are none: now and then when several threads used `salloc`, `srealloc` or `slab_realloc` (the allocator's own tables), a `slab_allocator`, or memory mapped with `syscall.mmap` or `syscall.mremap` where another thread's had been.
 - A library that is imported and not used adds nothing to the program, its data neither: the globals and tables of an imported file none of whose data is used, the cells of `q( ... )` in dropped words, and the `{ }` lists and floats of dropped code are left out when nothing names them. A program that does not use a library's callback starts as one without. (`tls.sl` still links OpenSSL.) See `ct-output-append-data` in `docs/reference/compile_time_api.md`.
 - Fixed: `getenv`, `envp` and starting a command in compile-time code read address 0; they have l2s's environment, and the build cache compiles again when a variable `getenv` was asked for changed. There are no arguments: `argv` and `argv@` are errors (`ct-runtime-only-target`).

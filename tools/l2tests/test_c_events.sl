@@ -136,6 +136,84 @@ word main 0 end
     end
 end
 
+#calls-prog [*, body, body_len, handlers | handlers_len] -> [*, addr | len]
+# A program whose compile-time word calls step 60000 times: 120000 events.
+word calls-prog
+    let b bn h hn in
+        "import stdlib.sl\nword step 1 + end\n" h hn str_cat "word many " str_cat b bn str_cat
+        " 0 60000 for step end 60000 == static-assert end compile-only\ncompile-time many\nword main 0 end\n" str_cat
+    end
+end
+
+# (each event's payload is about 1 KB of compile-time memory: kept, 120000
+# would be over the limit many times)
+test-each "the events of compile-time calls keep no memory"
+    ( "" "" "" )
+    ( "a filter that leaves them out" "" "--events-filter compile.*" )
+    ( "a handler of other events" "\"compile.*\" \"seen\" nil ct-event-subscribe drop" "" )
+    let t tn b bn o on in
+        b bn "word seen drop end compile-only\n" calls-prog
+        prog "--events-stream" cmd_arg "e.jsonl" cmd_arg o on args "--ct-memory-limit" cmd_arg "8" cmd_arg run
+        err "" assert-str=
+        code 0 assert=
+        "e.jsonl" read-scratch lines strlist_len on 0 == if 120000 assert>= else 200 assert< end
+        "e.jsonl" scratch-path unlink drop
+    end
+end
+
+# (3.6 million events and more, nearly all of compile-time calls)
+@timeout 1800000
+test-each "the whole stream of a program with millions of events" ( "tools/lev.sl" ) ( "tests/general/max_stack_test.sl" )
+    let p pn in
+        l2s p pn root-path cmd_arg "--no-cache" cmd_arg "--no-artifact" cmd_arg "--temp-dir" cmd_arg "build" scratch-path cmd_arg
+        "--events-stream" cmd_arg "/dev/null" cmd_arg 1700000 cmd_timeout run
+        err "" assert-str=
+        code 0 assert=
+    end
+end
+
+# The payloads kept (the map, and only its string) are what they were, with
+# events of other calls written before, between and after them.
+test "a handler keeps events while the stream is written"
+    "import stdlib.sl
+import ct_store.sl
+word step 1 + end
+word other 2 * end
+word keep
+  dup \"word\" event-payload-get drop \"step\" string-equal? if
+    dup \"kept\" ct-store-get drop swap list-append \"kept\" swap ct-store-set
+    \"word\" event-payload-get drop \"names\" ct-store-get drop swap list-append \"names\" swap ct-store-set
+  else drop end
+end compile-only
+word check
+  \"kept\" ct-store-get drop dup list-length 6 == static-assert
+  6 for i in
+    dup i list-get
+    dup \"event\" map-get drop \"ct.execute.begin\" string-equal? static-assert
+    dup \"payload\" map-get drop map-length 2 == static-assert
+    \"payload\" map-get drop \"word\" map-get static-assert \"step\" string-equal? static-assert
+  end
+  drop
+  \"names\" ct-store-get drop dup list-length 6 == static-assert
+  6 for i in dup i list-get \"step\" string-equal? static-assert end
+  drop
+end compile-only
+word many
+  \"kept\" list-new ct-store-set \"names\" list-new ct-store-set
+  1 500 for drop 3 other end drop
+  \"ct.execute.begin\" \"keep\" nil ct-event-subscribe
+  0 6 for step end drop
+  ct-event-unsubscribe drop
+  1 500 for drop 3 other end drop
+end compile-only
+compile-time many
+compile-time check
+word main 0 end
+" prog "--events-stream" cmd_arg "e.jsonl" cmd_arg run
+    err "" assert-str=
+    code 0 assert=
+end
+
 #deep-ifdefs [*] -> [*, addr | len]
 # A file of 70 nested ifndef levels around a definition, an elsedef at the
 # deepest.
@@ -182,6 +260,18 @@ word main 0 end
     dup "after.row" has? assert-true
     dup "bad.row" has? assert-false
     "compiler.error.event_stream_error" has? assert-false
+end
+
+# (the word a rewrite made is in no file: its column was counted through
+# whatever lay before its text in memory)
+test "the restore point at a word a rewrite made"
+    l2s "tests/ct/ct_rewrite_loop_detected.sl" root-path cmd_arg "--no-artifact" cmd_arg
+    "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--events-stream" cmd_arg "e.jsonl" scratch-path cmd_arg run
+    code 1 assert=
+    "e.jsonl" rows "compiler.error" row "payload" json_get "restore-point" json_get
+    dup "lexeme" json_get json_str "b" assert-str=
+    dup "line" json_get json_int 11 assert=
+    "column" json_get json_int 0 assert=
 end
 
 test "the stream switched off and on"

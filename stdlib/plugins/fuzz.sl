@@ -31,6 +31,60 @@ import ../fuzz.sl
 import ../ct_store.sl
 import ../law.sl
 
+# The cells of the program's own globals are between two labels: what is imported so far is
+# the fuzzer's, what comes from here on is the program's.
+#_fuzz-mark [*] -> [*]
+word _fuzz-mark
+    "align 64\n_fz_data_start: dq 0" ct-output-append-data
+    "alignb 64\n_fz_bss_start: resq 1" ct-output-append-bss
+end
+compile-only
+compile-time _fuzz-mark
+
+#_fuzz-global-size [* | def] -> [* | n]
+# How many bytes a sized_global has, from its line in the source (0: not found).
+word _fuzz-global-size
+    let d in
+        d ct-def-made-by "name" _vals-get "global" string-equal? if 8 ret end
+        d ct-def-made-by dup "column" _vals-get 12 + 0 let by at words in
+            # (`sized_global`, the name, the number)
+            60 for
+                by map-clone "column" at map-set ct-source-token let t in
+                    t nil? if at 1 + at! continue end
+                    words 1 == if t try-string>int if ret end drop 0 ret end
+                    words 1 + words! at t string-length + at!
+                end
+            end
+        end
+        0
+    end
+end
+compile-only
+
+#_fuzz-globals [*] -> [* | source]
+# What tells fuzz_state.sl where the program's globals are, and their names.
+word _fuzz-globals
+    "align 8\n_fz_data_end: dq 0" ct-output-append-data
+    "alignb 8\n_fz_bss_end: resq 1" ct-output-append-bss
+    list-new ":asm _fuzz_data [*] -> [*, at:ptr:rax | end:ptr:rdx] {\n    lea rax, [rel _fz_data_start]\n    lea rdx, [rel _fz_data_end]\n}\n;\n:asm _fuzz_bss [*] -> [*, at:ptr:rax | end:ptr:rdx] {\n    lea rax, [rel _fz_bss_start]\n    lea rdx, [rel _fz_bss_end]\n}\n;\nword _fuzz_globals\n    _fuzz_data _fuzz_bss fuzz_cells" list-append
+    ct-program-defs let out defs in
+        defs list-length for i in
+            defs i list-get dup ct-def-made-by let d by in
+                by nil? if continue end
+                by "name" _vals-get nil? if continue end
+                by "named?" _vals-get 1 == by "name" _vals-get dup "global" string-equal? swap "sized_global" string-equal? or and not if continue end
+                d ct-def-name let n in
+                    n "_fz" string-starts-with? n "_fs" string-starts-with? or n "_mc_" string-starts-with? or n "hma.sl:" string-contains? or if continue end
+                    out "    " n _vals-quote string-append " " string-append n string-append " " string-append d _fuzz-global-size int>string string-append " fuzz_cell" string-append list-append drop
+                end
+            end
+        end
+        out "end\n" list-append drop
+        out "\n" string-join
+    end
+end
+compile-only
+
 #_fuzz-die [*, message | def] -> [*]
 # An error at the word (nil: at no place).
 word _fuzz-die
@@ -301,7 +355,7 @@ word _fuzz-laws
             end
             main "" string-equal? if "l2 fuzz: the program has no laws (`law LEFT => RIGHT`, law.sl)" nil _fuzz-die end
             "main" "program-main" ct-definition-rename-by-name drop
-            words _fuzz-main string-append "    _fuzz_places fuzz_laws_start\n" string-append main string-append "    fuzz_laws_end\nend\n" string-append ct-program-add-source
+            _fuzz-globals words string-append _fuzz-main string-append "    _fuzz_globals _fuzz_places fuzz_laws_start\n" string-append main string-append "    fuzz_laws_end\nend\n" string-append ct-program-add-source
         end
     end
 end
@@ -331,7 +385,8 @@ word _fuzz-run
                     end
                     "main" ct-definition-exists? if text "    fuzz_has_main\n" string-append text! end
                     "main" "program-main" ct-definition-rename-by-name drop
-                    _fuzz-main "    _fuzz_places fuzz_start\n" string-append text string-append "    fuzz_main\nend\n" string-append ct-program-add-source
+                    names list-length 2 == if _fuzz-globals _fuzz-main string-append "    _fuzz_globals" string-append else _fuzz-main end
+                    "    _fuzz_places fuzz_start\n" string-append text string-append "    fuzz_main\nend\n" string-append ct-program-add-source
                 end
             end
         end

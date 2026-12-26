@@ -298,6 +298,114 @@ test "--same"
     out "cinque: throws cinque\n" assert-contains
 end
 
+#states [*] -> [*]
+# A program whose words keep things in globals.
+word states
+    "bugs.sl" "import stdlib.sl
+import str.sl
+import time.sl
+import bufio.sl
+import ./cells.sl as c
+global hits
+global last
+global last_n
+global cache
+global when
+global f
+sized_global tab 64
+struct Node field next ptr field v int end
+
+#one [* | n:int] -> [* | n:int]
+word one 1 hits+! 2 * end
+#two [* | n:int] -> [* | n:int]
+word two 2 hits+! dup + end
+#late [* | n:int] -> [* | n:int]
+# (as one, but in the sixth call: each run starts from the same state)
+word late 1 hits+! hits @ 5 > if drop 0 else 2 * end end
+
+#keep [* | s:str] -> [* | n:int]
+word keep
+    let a n in
+        a n str_copy last_n! last! n tab 16 + swap ! \"abc\" drop cache! &one f! monotonic_ns when!
+        last @ c@ drop n
+    end
+end
+#keep2 [* | s:str] -> [* | n:int]
+# The same with other addresses.
+word keep2
+    let a n in
+        monotonic_ns when! 100 halloc hfree 24 halloc drop
+        &one f! \"abc\" drop cache! n 1 + halloc dup a n memcpy 2drop dup n + 0 c! last! n last_n! n tab 16 + swap ! n
+    end
+end
+#keep_upper [* | s:str] -> [* | n:int]
+word keep_upper let a n in a n keep drop a n to_upper last_n! last! n end end
+#keep_place [* | s:str] -> [* | n:int]
+word keep_place let a n in a n keep drop n tab 24 + swap ! n end end
+#keep_word [* | s:str] -> [* | n:int]
+word keep_word let a n in a n keep drop &two f! n end end
+
+#chain [*, n:0..5 | v:int] -> [* | v:int]
+word chain let n v in n for i in Node.size halloc as Node let x:Node in cache @ x.next! i x.v! x cache! end end v end end
+#chain2 [*, n:0..5 | v:int] -> [* | v:int]
+word chain2 let n v in n for i in Node.size halloc as Node let x:Node in cache @ x.next! i 3 == if 9 else i end x.v! x cache! end end v end end
+
+#inner [* | n:int] -> [* | n:int]
+word inner c.bump end
+#inner2 [* | n:int] -> [* | n:int]
+word inner2 c.bump c.bump end
+#dice [* | n:int] -> [* | n:int]
+word dice rand hits! end
+#dice2 [* | n:int] -> [* | n:int]
+word dice2 rand drop rand hits! end
+#out1 [* | n:int] -> [* | n:int]
+word out1 bw_stdout \"ab\" bw_write drop end
+#out2 [* | n:int] -> [* | n:int]
+word out2 bw_stdout \"ac\" bw_write drop end
+#file1 [* | n:int] -> [* | n:int]
+word file1 \"/dev/null\" O_RDONLY 0 open_file hits! end
+word main 0 end
+" write-scratch 2drop
+    "cells.sl" "import core.sl\nimport gvars.sl\nglobal __priv\nword bump 1 __priv+! end\n" write-scratch 2drop
+end
+
+test-each "--same compares the globals"
+    ( "one two" "two: does not do what one does" "global hits = 1" "global hits = 2" )
+    ( "keep keep_upper" "keep_upper: does not do what" "global last = an address in a block of 2 bytes, its byte 0 = 97" "its byte 0 = 65" )
+    ( "keep keep_place" "keep_place: does not do what" "global tab, byte 24 = 0" "global tab, byte 24 = 1" )
+    ( "keep keep_word" "keep_word: does not do what" "global f = the word one" "global f = the word two" )
+    ( "chain chain2" "chain2: does not do what" "global cache = an address in a block of 16 bytes, its byte 8 = 3" "its byte 8 = 9" )
+    ( "inner inner2" "inner2: does not do what" "global c.cells.sl:__priv = 1" "global c.cells.sl:__priv = 2" )
+    ( "dice dice2" "dice2: does not do what" "global rand's state = " "global hits = " )
+    ( "out1 out2" "out2: does not do what" "global bw_stdout's buffer, byte 48 = " "global bw_stdout's buffer, byte 48 = " )
+    let w wn a an b bn c cn in
+        states "--same " w wn str_cat " --runs 20000 --time 20" str_cat fuzz
+        code 1 assert=
+        out a an assert-contains out b bn assert-contains out c cn assert-contains
+    end
+end
+
+test-each "--same: the globals are the same after both"
+    ( "one late" "globals written and compared: `hits`" )
+    ( "keep keep2" "globals written and compared: `last`, `last_n`, `cache`, `f`, `tab`" )
+    ( "chain chain" "globals written and compared: `cache`" )
+    ( "dice dice" "globals written and compared: `hits`, `rand's state`" )
+    ( "file1 file1" "globals written and compared: `hits`" )
+    let w wn a an in
+        states "--same " w wn str_cat " --runs 4000 --time 20" str_cat fuzz
+        code 0 assert=
+        out ": no difference found\n" assert-contains out a an assert-contains
+        out "of the runs failed" assert-not-contains
+    end
+end
+
+test "--same says which globals it left out"
+    states "--same keep keep2 --runs 1000 --time 20" fuzz
+    out "left out: `when` (not the same after two runs of the first word)\n" assert-contains
+    states "--same one one --runs 1000 --time 20" fuzz
+    out "left out" assert-not-contains
+end
+
 test "--seed repeats a run, --range and --max-text keep the values in"
     bugs "magic --seed 5" fuzz
     code 1 assert=

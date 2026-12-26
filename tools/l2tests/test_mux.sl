@@ -905,6 +905,16 @@ last
 " assert-screen
 end
 
+test-each "a style's text"
+    ( "fg=red,bold" 1 ) ( "fg=red,,bold" 1 ) ( "" 1 ) ( "red" 0 ) ( "fg=red,bald" 0 )
+    let a n ok in
+        VtStyle.size halloc dup VtStyle.size memzero as VtStyle let s:VtStyle in
+            a n s mux_style ok assert=
+            s hfree
+        end
+    end
+end
+
 test "a title with a style in it stays text"
 ": set status-right \"#{=12:pane_title}\"
 f \\e]2;#[fg=red]##evil\\e\\" session "

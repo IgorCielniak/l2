@@ -5087,7 +5087,9 @@ word uneven-check
                             first.last@ 0 > l o.line@ != and if " (one that ends at line " tb-append l tb-dec ")" tb-append end
                         end
                         net 1 == first.last@ 0 > and if
-                            first.head@ first.last@ sdep first.head@ 8 * + @ fx-left-at dup if " (" tb-append fx-tb-left "it)" tb-append else drop end
+                            first.head@ first.last@ sdep first.head@ 8 * + @ fx-left-at
+                            # (one on the loop's own line says nothing new)
+                            dup if dup as LogOp LogOp.line@ o.line@ != if " (" tb-append fx-tb-left "it)" tb-append else drop end else drop end
                         end
                         said if
                             ", so what the word leaves depends on how often it runs, but it " tb-append

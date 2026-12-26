@@ -145,8 +145,9 @@ word _sq_put
 end
 
 #_sq_sync [* | fd:Fd] -> [* | err:int]
-# Waits until the disk has it.
-word _sq_sync syscall.fsync end
+# Waits until the disk has it: its bytes, and how long it is (not its times,
+# which nobody needs to read it; SQLite waits for no more either).
+word _sq_sync syscall.fdatasync end
 
 #_sq_cut [*, fd:Fd | size:int] -> [* | err:int]
 word _sq_cut syscall.ftruncate end

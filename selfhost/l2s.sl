@@ -68453,25 +68453,27 @@ word sc-cellop
     end
 end
 
-#sc-addstore [*] -> [*]
-# +!: an add to the cell in place.
+#sc-addstore [* | minus:flag] -> [*]
+# +!: an add to the cell in place (minus: the value taken from it).
 word sc-addstore
     sc-pop sc-pop
-    let vt vx at ax in
+    let minus vt vx at ax in
+        # (a constant: its negative added, as `x -1 +!` does)
+        minus vt 0 == and vx -2147483648 != and if 0 vx - vx! 0 minus! end
         at 3 == at 5 == or if -1 else at ax sc-load end
         let tg in
             10 for
                 at 3 != r@ 1 - sc-framep @ ax == or if r@ 1 - sc-framep 0 ! end
             end
             vt 0 == if vx sc-imm32? else 0 end if
-                "    add qword " type
+                minus if "    sub qword " else "    add qword " end type
                 tg 0 < if at ax sc-mt else "[" type tg sc-r "]" type end sc-c
                 vx put-sdec nl
                 ret
             end
             vt vx sc-load
             let g in
-                "add" sc-i tg 0 < if at ax sc-mt else "[" type tg sc-r "]" type end sc-c
+                minus if "sub" else "add" end sc-i tg 0 < if at ax sc-mt else "[" type tg sc-r "]" type end sc-c
                 g sc-r nl
             end
         end
@@ -68539,7 +68541,7 @@ end
 word sc-word-emit
     dup 51 == over 52 == or if sc-cellop ret end
     dup 42 == if drop sc-pickop ret end
-    dup 43 == if drop sc-addstore ret end
+    dup 43 == if drop 0 sc-addstore ret end
     dup 44 >= over 48 <= and if sc-fetch ret end
     dup 49 == over 50 == or if sc-store ret end
     dup 12 < if
@@ -69168,13 +69170,169 @@ word sc-asm-pop?
     end
 end
 
+#la-code [* | i:int] -> [* | code:int]
+# The stack cache's op of the word that op i of the list being written
+# calls (-1: another op, or a word with none).
+word la-code
+    dup rc-en @ >= if drop -1 ret end
+    rc-ep @ swap CodeOp.[]
+    let o:CodeOp in
+        o.kind@ 7 != if -1 ret end
+        o.x@ o.y@ o rc-res
+        let a n e:Entry in
+            e if e.kind@ 0 == else 0 end if e rc-asm-inline? else 0 end not if -1 ret end
+            e rc-esc dup 253 >= if drop 0 end 1 -
+        end
+    end
+end
+
+#la-cell? [*, i:int | cell:int] -> [* | flag:flag]
+# Op i is the address of the cell (la-cell-of).
+word la-cell?
+    let i k in
+        i rc-en @ >= if 0 ret end
+        rc-ep @ i CodeOp.[] let o:CodeOp in o.kind@ 17 == if o la-cell-of k == else 0 end end
+    end
+end
+
+#la-cell-of [* | op:CodeOp] -> [* | cell:int]
+# A local's cell: its number in its frame, and how many frames out that is.
+word la-cell-of let o:CodeOp in o.y@ o.x@ 32 shl + end end
+
+#sc-push-cell [* | cell:int] -> [*]
+# The cell's address pushed: of this frame's the offset, of a block's around
+# it a register, reached from frame to frame.
+word sc-push-cell
+    dup 0xffffffff band 1 + 8 * swap 32 shr let off out in
+        out 0 == if 3 off sc-push ret end
+        sc-nh 0 !
+        sc-alloc let g in
+            "mov" sc-i g sc-r ", [rbp]" say
+            out 1 - for "mov" sc-i g sc-r sc-c "[" type g sc-r "]" say end
+            "lea" sc-i g sc-r sc-c "[" type g sc-r " - " type off put-dec "]" say
+            g sv-r sc-push
+        end
+    end
+end
+
+#la-read-soon? [*, i:int | cell:int] -> [* | flag:flag]
+# The cell is read from op i on, before a jump, a label or a call.
+word la-read-soon?
+    let i k in
+        while i rc-en @ < do
+            i k la-cell? i 1 + la-code 34 == and if 1 ret end
+            rc-ep @ i CodeOp.[] CodeOp.kind@
+            dup 3 == over 17 == or swap 7 == i la-code 0 >= and or not if 0 ret end
+            i 1 + i!
+        end
+        0
+    end
+end
+
+#la-pops [* | code:int] -> [* | n:int]
+# How many cells a word takes that leaves one and only computes or reads
+# (0: another word).
+word la-pops
+    match
+        [12 | 13 | 14 | 15 | 16 | 17 | 21 | 22 | 23 | 24 | 25 | 26 | 51] => 2
+        [27 | 30 | 31 | 32 | 33 | 34 | 36 | 44 | 45 | 46 | 47 | 48] => 1
+        [_] => 0
+    end
+end
+
+#la-again? [*, i:int | cell:int] -> [* | flag:flag]
+# The cell's address is made again, from op i on, before a jump or a
+# label (looked for first: no word's name is resolved for it).
+word la-again?
+    let i k in
+        while i rc-en @ < do
+            i k la-cell? if 1 ret end
+            rc-ep @ i CodeOp.[] CodeOp.kind@ dup 3 == over 7 == or swap 17 == or not if 0 ret end
+            i 1 + i!
+        end
+        0
+    end
+end
+
+#la-find [* | cell:int] -> [* | i:int]
+# From the op being written, the cell's address, on: `x V + x!` or
+# `x V - x!`, V code that only computes and reads (`1 +` and `1 -` are ops of
+# their own, 32 and 33, by then).  The + or -'s place, or
+# 0: other code, or the cell's value is in a register, or is read soon after
+# (the sum is better left in one then).
+word la-find
+    rc-ei @ 1 +
+    let k i in
+        i 1 + k la-again? not if 0 ret end
+        i la-code 34 != if 0 ret end
+        10 for r@ 1 - sc-framep @ k 1 + 8 * == if 0 ret end end
+        0
+        let d in
+            i 1 + i!
+            while i rc-en @ < do
+                rc-ep @ i CodeOp.[] i la-code
+                let o:CodeOp c in
+                    o.kind@ 3 == if
+                        o.z@ 2 == if 0 ret end
+                        d 1 + d!
+                    elif o.kind@ 17 == if
+                        d 1 + d!
+                    elif c 12 == c 13 == or d 1 == and c 32 == c 33 == or d 0 == and or if
+                        i 1 + k la-cell? i 2 + la-code 2 == and i 3 + la-code 35 == and not if 0 ret end
+                        # (a cell of a block around is in no register after)
+                        k 32 shr 0 == if i 4 + k la-read-soon? else 0 end if 0 else i end ret
+                    else
+                        # (a shift: by the number just before it)
+                        c 18 >= c 20 <= and if
+                            rc-ep @ i 1 - CodeOp.[] CodeOp.kind@ 3 == if 2 else 0 end
+                        else c la-pops end
+                        let n in
+                            n 0 == n d > or if 0 ret end
+                            d n - 1 + d!
+                        end
+                    end
+                end
+                i 1 + i!
+            end
+        end
+        0
+    end
+end
+
+#sc-local-add [* | cell:int] -> [* | flag:flag]
+# `x V + x!` written as `&x V +!`, and - the same: one add in memory.
+word sc-local-add
+    dup la-find
+    let k at in
+        at 0 == if 0 ret end
+        sc-room k sc-push-cell
+        rc-ei rc-ei @ 2 + !
+        while rc-ei @ at < do
+            rc-ep @ rc-ei @ CodeOp.[] sc-emit-op
+            rc-ei rc-ei @ 1 + !
+        end
+        sc-room
+        sc-nh 0 !
+        at la-code let c in
+            c 32 == c 33 == or if 0 65 c 2 * - sc-push end
+            c 13 == sc-addstore
+        end
+        sc-nh 0 !
+        # (past the store: its last op is the one done)
+        rc-ei at 3 + !
+        1
+    end
+end
+
 #sc-emit-op [* | op:CodeOp] -> [*]
 # Its code, through the stack cache.
 word sc-emit-op
     dup CodeOp.kind@
     let o:CodeOp k in
         k 3 == if o.z@ 2 != if o.x@ sc-room 0 swap sc-push ret end end
-        k 17 == if o.x@ 0 == if sc-room 3 o.y@ 1 + 8 * sc-push ret end end
+        k 17 == if
+            o la-cell-of dup sc-local-add if drop else sc-room sc-push-cell end ret
+        end
         k 7 == if o rc-call ret end
         k 8 == if o.z@ 0 == if o.x@ sc-branch ret end end
         k 9 == if o.z@ 0 == if o.x@ sc-jump ret end end

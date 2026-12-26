@@ -95,7 +95,7 @@ test "a fresh tree, then only what changed"
     "t/log" scratch-path exists? assert-false
     # (a library file: the programs that import it, and lev's copy)
     "touch libs/l2fmt.sl && ./build.sh" in-tree
-    "l2fmt l2lsp lev bin/lev" built
+    "l2fmt l2lsp lev l2extract bin/lev" built
     "t/log" read-scratch "l2s l2fmt.sl" assert-contains
     "touch tools/matrix.sl && ./build.sh l2matrix l2fmt" in-tree
     ok out "[build] l2matrix\n[build] l2fmt is up to date\n" assert-str=

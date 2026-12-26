@@ -518,7 +518,7 @@ end
 word fuzz
     let a n b bn s in
         o_l2 @ o_l2_len @ a-program "fuzz" cmd_arg "--same" cmd_arg a n cmd_arg b bn cmd_arg g_main @ g_main_len @ cmd_arg
-        "--all" cmd_arg "--time" cmd_arg s int>str cmd_arg add-build cmd_capture
+        "--compiler" cmd_arg o_compiler @ o_compiler_len @ cmd_arg "--all" cmd_arg "--time" cmd_arg s int>str cmd_arg add-build cmd_capture
         let oa on ea en code in code 0 == code 1 == or if oa on else ea en oa on str_cat end code end
     end
 end
@@ -533,9 +533,9 @@ const VERDICT_UNKNOWN 3     # not checked
 # start to its summary ("" when it tells none).
 word paragraph-of
     let a n w wn in
-        a n "\n" w wn str_cat ": " str_cat index_of 1 +
+        a n w wn ": " str_cat starts_with? if 0 else a n "\n" w wn str_cat ": " str_cat index_of dup 0 >= if 1 + end end
         let i in
-            i 0 == a n w wn ": " str_cat starts_with? not and if "" ret end
+            i 0 < if "" ret end
             a i + n i -
             let b m in
                 b m "\n  found after" index_of let k in b k 0 < if m else k end end trim
@@ -597,7 +597,7 @@ word compare
                 let b m in
                     b m "a system call that is not allowed here: " index_of
                     let i in
-                        i 0 >= if "it does more than compute (" b i + 41 + m i - 41 - first-line str_cat ")" str_cat VERDICT_UNKNOWN ret end
+                        i 0 >= if "it does more than compute (" b i + 40 + m i - 40 - first-line str_cat ")" str_cat VERDICT_UNKNOWN ret end
                     end
                     # (no run that went well: nothing was compared)
                     a n ", 0 places of the code reached" contains? if
@@ -635,7 +635,7 @@ end
 # A line of the result, more lines of the text below it.
 word tell
     let a n t tn in
-        "  " write_buf a n write_buf ": " write_buf t tn "\n" "\n    " replace puts
+        "  " write_buf a n write_buf ": " write_buf t tn "\n" "\n    " replace "\n    \n" "\n\n" replace puts
     end
 end
 

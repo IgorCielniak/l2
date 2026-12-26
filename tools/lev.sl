@@ -18153,7 +18153,8 @@ word draw-win
         g_win @
         w g_win!
         let saved in
-            w saved == if scroll-to-cursor mc-draw-prep else 0 g_mc_draw! end
+            # (the quickfix list's window follows the entry it is at)
+            w saved == if scroll-to-cursor mc-draw-prep else 0 g_mc_draw! cbuf qf? if scroll-to-cursor end end
             w gutter sel-range w saved != if 2drop -1 -1 end
             w saved == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
             cbuf folds-fix

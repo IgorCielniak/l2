@@ -185,7 +185,14 @@
 # word of the editor's).  What a script prints is shown as a message; an error
 # thrown in one (except.sl) is reported and the editor goes on.
 
-flags "--no-dce --word-table -l ../build/libl2.a -l c"
+flags "--no-dce --word-table -l c"
+# (the library for the scripts; build.sl's install links the one that looks for
+# the stdlib where it is installed)
+ifdef LEV_INSTALLED
+flags "-l ../build/install/libl2s.a"
+elsedef
+flags "-l ../build/libl2.a"
+endif
 
 import ../libs/tui.sl
 import ../libs/tui_ev.sl

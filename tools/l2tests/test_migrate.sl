@@ -1158,3 +1158,137 @@ test "the program does the same"
         "r" scratch-path cmd_new run out "50\n7\n70\n9\n" assert-str=
     end
 end
+
+suite "with, upto and range"
+
+#with-migrated [*, name, name_len, text | text_len] -> [*, addr | len]
+# The fixture written to the scratch directory as NAME, the three rules run on
+# it (--write): its text then.
+word with-migrated
+    let na nn t tn in
+        na nn t tn write-scratch 2drop
+        scratch "--l2s " l2s-path str_cat " --rule with --rule upto --rule range --write " str_cat na nn str_cat gv-tool-in
+        na nn read-scratch
+    end
+end
+
+# (each line is a definition: before and after)
+@timeout 300000
+test-each "a with block by what is done with its names"
+    ( "read" "word f with a b in a @ b @ + end end" "word f let a b in a b + end end" )
+    ( "set by what is on the stack" "word f with a in 5 a swap ! 6 a swap +! end end" "word f let a in 5 a! 6 a + a! end end" )
+    ( "set by code after it" "word f with a b in a 5 ! a b @ 1 + ! a b @ +! end end" "word f let a b in 5 a! b 1 + a! a b + a! end end" )
+    ( "added to on the stack" "word f with a in 5 a swap a @ + ! a a @ rot + ! end end" "word f let a in 5 a + a! a + a! end end" )
+    ( "set by a word's value" "word two 1 2 end\nword g with s in s two + ! s 1 2 max ! end end" "word two 1 2 end\nword g let s in two + s! 1 2 max s! end end" )
+    ( "set by an if's value" "word f with a in a a @ if 1 elif a @ 3 > if 2 else 3 end ! end end" "word f let a in a if 1 elif a 3 > if 2 else 3 end a! end end" )
+    ( "an if in an elif's condition" "word f with a in a @ if 1 elif a @ let b in b if 1 else 0 end end if 2 else 3 end drop end end" "word f let a in a if 1 elif a let b in b if 1 else 0 end end if 2 else 3 end drop end end" )
+    ( "its address" "word g @ end\nword f with a in a g a dup 5 swap drop ! end end" "word g @ end\nword f let a in &a g &a dup 5 swap drop ! end end" )
+    ( "its address, written so" "word w! 2drop end\nword f with w in &w w == drop 5 6 w! &w 1 +! end end" "word w! 2drop end\nword f let w_ in &w_ &w_ == drop 5 6 w! &w_ 1 +! end end" )
+    ( "the address taken: an add stays one" "word g 5 ! 1 end\nword f with a in a g a 3 +! end end" "word g 5 ! 1 end\nword f let a in &a g &a 3 +! end end" )
+    ( "code from deep in the stack" "word f 7 with a in 8 a 1 pick ! drop end end" "word f 7 let a in 8 &a 1 pick ! drop end end" )
+    ( "code with an effect not known" "word f with a in a nosuch ! end end" "word f let a in &a nosuch ! end end" )
+    ( "blocks in blocks" "word f with a in a @ with a b in a @ b @ end a @ end end" "word f let a in a let a b in a b end a end end" )
+    ( "under a let and a loop" "word f with a in 3 for a in a drop end 4 let a in a @ drop end a @ end end" "word f let a in 3 for a in a drop end 4 let a in a @ drop end a end end" )
+    ( "a name that hides a word used" "word c! 2drop end\nword f with c in c @ 5 c! c 6 ! end end" "word c! 2drop end\nword f let c_ in c_ 5 c! 6 c_! end end" )
+    ( "a name that would hide a word" "import gvars.sl\nglobal n\nword f with n in n 1 +! end end" "import gvars.sl\nglobal n\nword f let n_ in n_ 1 + n_! end end" )
+    ( "a kind" "struct P\n    field x int\nend\nword f let p:P in 1 with n in n p.x@ ! end end end" "struct P\n    field x int\nend\nword f let p:P in 1 let n in p.x@ n! end end end" )
+    ( "over lines" "word f\n    with a b in\n        a\n            b @ 1 +\n        !\n    end\nend" "word f\n    let a b in\n            b 1 +\n        a!\n    end\nend" )
+    ( "comments stay in their column" "word f\n    with a in     # one\n        a @ drop  # two\n    end\nend" "word f\n    let a in      # one\n        a drop    # two\n    end\nend" )
+    ( "a pattern's names" "word f with r in match [Circle r] => r @ [_] => r @ end r @ end end" "word f let r in match [Circle r] => r @ [_] => r end r end end" )
+    ( "a quotation's copies" "word f with a in q( a | a @ 1 + ) q( a @ ) end end" "word f let a in q( a | a 1 + ) q( a @ ) end end" )
+    ( "a copy by its address" "word f let a in q( a | &a 5 ! &a @ ) end end" "word f let a in q( a | &a 5 ! &a @ ) end end" )
+    ( "a copy set, and one that points" "word f let a in q( a | a 5 ! a @ @ a ) end end" "word f let a in q( a | 5 a! &a @ @ &a ) end end" )
+    ( "a quotation with a match" "word f with a in 3 q( match [1 | 2] => 10 [_] => 30 end ) drop a @ end end" "word f let a in 3 q( match [1 | 2] => 10 [_] => 30 end ) drop a end end" )
+    ( "a str in a quotation stays" "word f let s:str in q( s | s puts ) end end" "word f let s:str in q( s | s puts ) end end" )
+    ( "a string with code" "word f \"word g with a in a @ a 5 ! end end\\nwith you in mind\" end" "word f \"word g let a in a 5 a! end end\\nwith you in mind\" end" )
+    ( "nothing in a comment" "# with a in a @ end\nword f 1 end" "# with a in a @ end\nword f 1 end" )
+    let what whatn t tn want wantn in
+        t tn "\n" str_cat let t tn in
+            "w.sl" "import stdlib.sl\n" t tn str_cat with-migrated "import stdlib.sl\n" want wantn str_cat "\n" str_cat assert-str=
+            code 0 assert=
+            # (a second run changes nothing, but for the copies: `a @` is another thing then)
+            what whatn "copy" contains? what whatn "copies" contains? or not if
+                scratch "--l2s " l2s-path str_cat " --rule with --write w.sl" str_cat gv-tool-in
+                out "l2 migrate: nothing to change in 1 file\n" assert-str=
+            end
+        end
+    end
+end
+
+@timeout 300000
+test-each "upto and range"
+    ( "the index on the stack" "word f 3 upto puti end end" "word f 3 for i in i puti end end" )
+    ( "a let of it" "word f 3 upto let k in k puti end end end" "word f 3 for k in k puti end end" )
+    ( "a let of it over lines" "word f\n    3 upto\n        let k in\n            k puti # one\n\n            \"a\n            b\" puts\n        end\n    end\nend" "word f\n    3 for k in\n        k puti # one\n\n        \"a\n            b\" puts\n    end\nend" )
+    ( "a let that is set" "word f 3 upto let k in k 1 + k! end end end" "word f 3 for i in i let k in k 1 + k! end end end" )
+    ( "a let that is not all" "word f 3 upto let k in k puti end cr end end" "word f 3 for i in i let k in k puti end cr end end" )
+    ( "dropped" "word f 3 upto drop cr end end" "word f 3 for cr end end" )
+    ( "in each other" "word f 3 upto 2 upto over puti puti end drop end end" "word f 3 for i in i 2 for j in j over puti puti end drop end end" )
+    ( "a name in use" "word f let i in 3 upto i + puti end end end" "word f let i in 3 for j in j i + puti end end end" )
+    ( "named" "word f 3 upto k in k puti end 1 3 range k in k puti end end" "word f 3 for k in k puti end 1 3 range k in k puti end end" )
+    ( "range" "word f 1 3 range puti end 1 3 range let k in k puti end end 1 3 range drop cr end end" "word f 1 3 range i in i puti end 1 3 range k in k puti end 1 3 range i in cr end end" )
+    ( "a with of it" "word f 3 upto with k in k @ puti end end end" "word f 3 for k in k puti end end" )
+    ( "in each other over lines" "word f\n    3 upto\n        let i in\n            2 upto\n                let j in\n                    i j + puti\n                end\n            end\n        end\n    end\nend" "word f\n    3 for i in\n        2 for j in\n            i j + puti\n        end\n    end\nend" )
+    ( "one on fewer lines in one over lines" "word f\n    3 upto\n        let i in\n            2 upto\n                let j in i j + puti end\n            end\n        end\n    end\nend" "word f\n    3 for i in\n        2 for j in i j + puti end\n    end\nend" )
+    ( "the return stack used in it" "word f 3 upto >r r@ puti r> drop 2 for r@ puti end end end" "word f 3 for i in i >r r@ puti r> drop 2 for r@ puti end end end" )
+    ( "a string" "word f \"word g 3 upto puti end end\\nupto here\" end" "word f \"word g 3 for i in i puti end end\\nupto here\" end" )
+    let what whatn t tn want wantn in
+        "u.sl" "import stdlib.sl\nimport arr.sl\n" t tn str_cat "\n" str_cat with-migrated
+        "import stdlib.sl\nimport arr.sl\n" want wantn str_cat "\n" str_cat assert-str=
+        code 0 assert=
+    end
+end
+
+test-each "what the rules leave, and say"
+    ( "word f with a in a @" "no end found" )
+    ( "word f with a in `a @` drop a @ end end" "a backtick quotation in the block" )
+    ( "word f 5 for 3 upto r@ + puti end end end" "the body reads the return stack" )
+    ( "word c! 2drop end\nword f with c in q( c | c @ ) 5 c! end end" "a quotation keeps a copy of it" )
+    let t tn why whyn in
+        t tn "\n" str_cat let t tn in
+            "l.sl" t tn with-migrated t tn assert-str=
+            code 2 assert=
+            out why whyn assert-contains
+        end
+    end
+end
+
+test "a word of its own by the name of range, and Markdown"
+    "r.sl" "word range 5 end\nword f range end\n" with-migrated "word range 5 end\nword f range end\n" assert-str=
+    "d.md" "With `with a in`:\n\n```l2\nword f with a in 3 upto a @ + puti end end end\n```\n\n```text\nwith a in a @ end\n```\n" with-migrated
+    "With `with a in`:\n\n```l2\nword f let a in 3 for i in i a + puti end end end\n```\n\n```text\nwith a in a @ end\n```\n" assert-str=
+end
+
+@timeout 300000
+test "a program with all of it does the same"
+    "import stdlib.sl
+import arr.sl
+import quot.sl
+word add-to with p n in p @ @ n @ + p @ swap ! end end
+word three 1 2 3 end
+word main
+    1 2 with a b in
+        a b @ 1 + ! a 5 +! b swap drop 3 a swap !
+        b a @ if 7 elif b @ 3 > if 2 else 3 end !
+        a 4 add-to b @ puti a @ puti cr
+        q( a b | a @ b @ * ) with q in q @ qcall puti cr q @ qfree end
+    end
+    5 with n in n three drop drop ! n @ puti 3 upto n swap +! end n @ puti end cr
+    3 upto 2 upto over puti puti end drop end cr
+    2 5 range let k in k puti end end 2 upto drop \"x\" puts end
+    0
+end
+"
+    let t tn in
+        "g0.sl" t tn write-scratch 2drop
+        "g0.sl" gv-output let a an in
+            a an "77\n" starts_with? assert-true
+            "g1.sl" t tn with-migrated let u un in
+                u un " with " contains? u un " upto" contains? or assert-false
+                # (quot.sl's copies as let locals)
+                scratch l2s-path _sup_command "g1.sl -D L2_QUOT_LET -o g1 --no-cache" args 300000 cmd_timeout run code 0 assert=
+                "g1" scratch-path cmd_new run out a an assert-str=
+            end
+        end
+    end
+end

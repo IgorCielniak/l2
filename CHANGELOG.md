@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 migrate --rule with --rule upto --rule range` writes `with` blocks as `let` blocks and gives the loops of `upto` and `range` a name. They run only when named.
 - A store in a local that a quotation captured (`q( a | a x da_push a! )`) changes the copy of that call only. When nothing in the body reads it, that is a warning now, `quotation-capture-store`, which says to capture the address.
 - `x 3 + x!`, `x y - x!` and the like on a `let` local that is in memory are one add or subtract there, as `&x 3 +!` is, and a local of an outer block is read and set in registers, not through the stack.
 - An option that writes a file does not write over a source: `l2s --events-stream app.sl` and `l2s x.sl -o app.sl` replaced `app.sl`, and `l2s app -o app` its own source; each is an error now that says the right order. `--events-stream` and `--emit-model` also leave a file alone that has something else than JSON in it.

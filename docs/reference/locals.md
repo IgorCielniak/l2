@@ -40,8 +40,7 @@ A field the struct does not have is an error, `let-field-unknown`, unless a word
 whole name. Compile-time code and the interpreter have these words too. A library can give its own kinds
 such words (`ct-kind-fields`): `i ps.x@` on a `Soa` of [soa.sl](stdlib.md).
 
-`l2 migrate --rule let` writes the `with` blocks whose names
-are only read (`x @`) as `let` blocks.
+`l2 migrate --rule with` writes `with` blocks as `let` blocks ([how](../tools.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
 
 ```l2
 import stdlib.sl

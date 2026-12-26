@@ -500,8 +500,8 @@ l2 migrate --write .    # written
 
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
-the program at once: some rules look a name up in the file that defines it. The rule `elif` runs
-only when it is named, as it needs an l2s from before that change.
+the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
+`upto` and `range` run only when they are named: `elif` needs an l2s from before that change.
 
 ### `c@` and `c!` are `u8@` and `u8!`
 
@@ -549,6 +549,41 @@ The rule is `order`.
   stays, a key is no index.
 - `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
 - Strings, comments and Markdown are read as for the rule `bytes`.
+
+### `with` blocks as `let` blocks, and loops with a name
+
+Three rules that run only when they are named, one after the other:
+`l2 migrate --rule with --rule upto --rule range --write .`
+
+`with` writes each `with` block as a `let` block. A name in it is then its value, `x!` sets it and
+`&x` is its address:
+
+| Before | After |
+|---|---|
+| `x @` | `x` |
+| `V x swap !`, `x V !` | `V x!` |
+| `V x swap +!` | `V x + x!` |
+| `x V +!` | `x V + x!` |
+| any other `x` | `&x` |
+
+- `V` is code that makes one value and takes none from before it. The compiler says what each word
+  takes and leaves (`l2s --emit-effects`); where that is not known the name becomes `&x`, which does
+  what `x` did.
+- `x V +!` stays an add through the address (`&x V +!`) where the address of `x` is used elsewhere in
+  the block: V could change x.
+- A name `x` gets another (`x_`) when a word `x!` is used in the block, or one is defined that the
+  store would hide.
+- The copies of a quotation, `q( a b | ... )`, change in the same way. This needs quot.sl with
+  `-D L2_QUOT_LET`, where they are `let` locals.
+
+`upto` and `range` name the index of a loop that pushed it: `n upto let i in ... end end` is
+`n for i in ... end`, `n upto drop ... end` is `n for ... end`, and any other body starts with the new
+name: `n upto puti end` is `n for i in i puti end`. `lo hi range ... end` is `lo hi range i in ... end`
+in the same way.
+
+Strings with L2 code and Markdown's blocks marked `l2` are read too; comments are not. Listed and left:
+a block whose end is not in the text, one whose name a backtick quotation in it uses, and an `upto` or
+`range` whose body reads the return stack.
 
 ## The REPL
 

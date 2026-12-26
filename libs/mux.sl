@@ -81,6 +81,10 @@ struct Mux
     field clients ptr           # (mux_draw.sl)
     field on_pane_gone ptr      # called with a pane that ends, 0: nothing
     field stop flag
+    field undo ptr              # a dyn_arr of MuxUndo that changes are noted in, 0: none
+    field told ptr              # a strbuf: what was told without being asked
+    field scripts ptr           # (mux_scripts.sl)
+    field on_script WordAddr    # reads a file in L2: [k:MuxCall, path:str] -> [], 0: nobody
 end
 
 # A command of the shell in the status line.
@@ -240,6 +244,7 @@ struct MuxClient
     # keys
     field in ptr                # a strbuf: bytes that are no whole key yet
     field in_since i64
+    field held i64              # until when they wait for a script at most, 0: they do not
     field table i64             # 0: the panes', 1: after the prefix
     field repeat_until i64
     field paste flag
@@ -522,15 +527,56 @@ word mux_option_said
     end
 end
 
+# What a script changed, for the time when it is taken back (mux_undo_all).
+struct MuxUndo
+    field option i64            # a MuxOpt, -1: a key
+    field table str             # the key's
+    field key i64
+    field had flag              # it was bound before
+    field repeat flag
+    field before str            # the value, or the command
+    field after str             # what the script put there ("" for a key: nothing)
+end
+
+#mux_note [*, m:Mux, option:int, table:str, key:int, had:flag, repeat:flag, before:str | after:str] -> [*]
+# Notes a change while there is a list for it.  Of several to the same thing
+# the list keeps how it was before the first.
+word mux_note
+    let m:Mux option table:str key had repeat before:str after:str in
+        m.undo@ let l in
+            l 0 == if ret end
+            l da_len for i in
+                l i da_get as MuxUndo let u:MuxUndo in
+                    u.option@ option == u.key@ key == and if u.table@ table streq if u MuxUndo.after.addr after mux_reset_str ret end end
+                end
+            end
+            MuxUndo.size halloc as MuxUndo let u:MuxUndo in
+                option u.option! table str_copy u.table! key u.key! had u.had! repeat u.repeat! before str_copy u.before! after str_copy u.after!
+                l u da_push m.undo!
+            end
+        end
+    end
+end
+
+#__note_option [*, m:Mux, o:MuxOpt | before:str] -> [*]
+# (frees `before`)
+word __note_option
+    let m:Mux o before:str in
+        m o mux_option mux_option_said let after:str in m o as int "" 0 1 0 before after mux_note after str_free end
+        before str_free
+    end
+end
+
 #mux_option_default [*, m:Mux | o:MuxOpt] -> [*]
 # As it was when nobody had changed it.
 word mux_option_default
-    let m:Mux o in
+    "" let m:Mux o before:str in
         # (all of them made once more, and this one taken)
         m.options@ MuxOpt.count MuxOption.size * halloc let old new in
             new MuxOpt.count MuxOption.size * memzero
             new m.options! m __mux_defaults old m.options!
             m o mux_option let p:MuxOption in
+                m o mux_option mux_option_said before!
                 new MuxOption.size o as int * + as MuxOption let q:MuxOption in
                     q.value@ p.value!
                     q.text@ p.text@ q.text! p.text!
@@ -539,6 +585,7 @@ word mux_option_default
             MuxOpt.count for i in new MuxOption.size i * + as MuxOption MuxOption.text.addr __str_done end
             new hfree
         end
+        m o before __note_option
         m mux_changed
     end
 end
@@ -547,7 +594,10 @@ end
 # Another value; 0 for one the option cannot have.
 word mux_option_set
     let m:Mux o text:str in
-        m o mux_option text __option_put not if 0 ret end
+        m o mux_option mux_option_said let before:str in
+            m o mux_option text __option_put not if before str_free 0 ret end
+            m o before __note_option
+        end
         m mux_changed
         1
     end
@@ -1197,7 +1247,7 @@ word mux_new
             8 da_new m.sessions! 8 da_new m.panes! 8 da_new m.ending! 8 da_new m.tables! 8 da_new m.buffers! 8 da_new m.clients!
             MUX_READ halloc m.buf!
             MuxOpt.count MuxOption.size * dup halloc dup rot memzero m.options!
-            m __mux_defaults
+            m __mux_defaults 64 strbuf_new m.told!
             "" str_copy m.socket! "" str_copy m.find! "" str_copy m.config! "" str_copy m.config_said! 8 da_new m.jobs!
             "/proc/sys/kernel/hostname" file_read let s:str ok in ok if s trim else "?" end str_copy m.host! s str_free end
             0xd0d0d0 m.host_fg!
@@ -1537,7 +1587,7 @@ word mux_free
         m.buffers@ da_free m.tables@ da_free
         MuxOpt.count for i in m i as MuxOpt mux_option MuxOption.text.addr __str_done end m.options@ hfree
         m Mux.socket.addr __str_done m Mux.find.addr __str_done m Mux.config.addr __str_done m Mux.config_said.addr __str_done m Mux.host.addr __str_done
-        m.buf@ hfree m.pool@ vt_pool_free m hfree
+        m.told@ strbuf_free m.buf@ hfree m.pool@ vt_pool_free m hfree
     end
 end
 

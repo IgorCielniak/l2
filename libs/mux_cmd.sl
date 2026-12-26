@@ -61,6 +61,105 @@ struct MuxCall
     field tty flag              # it is on a terminal, of that size
     field rows i64
     field cols i64
+    field wait MuxWait*         # what it answers comes later (mux_wait), 0: no
+end
+
+# An answer that something else gives, later: a script.  It is over when all
+# that hold it have said so (mux_wait_end).
+struct MuxWait
+    field m Mux*
+    field holds i64
+    field out ptr               # a strbuf
+    field failed flag
+    field client i64            # whom it is shown to, 0: nobody
+    field done WordAddr         # or what gets it: [w:MuxWait] -> []
+    field data ptr
+end
+
+#mux_wait [* | k:MuxCall] -> [* | w:MuxWait]
+# The call is answered later: its MuxWait, held once more (and by the call,
+# until mux_answer).
+word mux_wait
+    let k:MuxCall in
+        k.wait@ 0 == if
+            MuxWait.size halloc dup MuxWait.size memzero as MuxWait let w:MuxWait in
+                k.m@ w.m! 1 w.holds! 64 strbuf_new w.out! k.c@ if k.c@ MuxClient.id@ else 0 end w.client!
+                w k.wait!
+            end
+        end
+        k.wait@ let w:MuxWait in w.holds@ 1 + w.holds! w end
+    end
+end
+
+#mux_wait_end [*, w:MuxWait, text:str | failed:flag] -> [*]
+# One of those that hold it is done, with this to say.
+word mux_wait_end
+    let w:MuxWait text:str failed in
+        w.out@ text strbuf_append w.out! failed if 1 w.failed! end
+        w.holds@ 1 - w.holds!
+        w.holds@ if ret end
+        w.done@ if w w.done@ call
+        elif w.m@ w.client@ mux_client_of let c_:MuxClient in c_ if c_ w.out@ strbuf_str mux_show_answer 1 else 0 end end if
+        elif w.client@ 0 == w.failed@ or if w.m@ w.out@ strbuf_str mux_tell end
+        w.out@ strbuf_free w hfree
+    end
+end
+
+#mux_client_of [*, m:Mux | id:int] -> [* | c:MuxClient]
+# The client with the number, 0: gone, or 0 was given.
+word mux_client_of
+    let m:Mux id in
+        id if m.clients@ da_len for i in m.clients@ i da_get as MuxClient let c_:MuxClient in c_.id@ id == if c_ ret end end end end
+        0 as MuxClient
+    end
+end
+
+#mux_last_client [* | m:Mux] -> [* | c:MuxClient]
+# The one that was used last, 0: nobody looks.
+word mux_last_client
+    let m:Mux in
+        0 as MuxClient let best:MuxClient in
+            m.clients@ da_len for i in
+                m.clients@ i da_get as MuxClient let c_:MuxClient in c_.s@ if best 0 == if c_ best! elif c_.used@ best.used@ > if c_ best! end end end
+            end
+            best
+        end
+    end
+end
+
+#mux_show_answer [*, c:MuxClient | text:str] -> [*]
+# What a command said: a message, or a page when it has several lines.
+word mux_show_answer
+    let c_:MuxClient text:str in
+        text rtrim text!
+        text.len 0 == if ret end
+        text '\n' index_of_byte 0 >= if c_ text mux_page else c_ text c_ MuxOpt.display_time mux_c_number mux_message end
+    end
+end
+
+#mux_tell [*, m:Mux | text:str] -> [*]
+# Something that nobody asked for: to the client that was used last, or to the
+# first that comes.
+word mux_tell
+    let m:Mux text:str in
+        text rtrim text!
+        text.len 0 == if ret end
+        # (show-messages has the last of it)
+        m.told@ strbuf_len 8000 > if
+            m.told@ strbuf_str let all:str in all.ptr all.len 4000 - + 4000 str_copy let end_:str in m.told@ strbuf_reset end_ strbuf_append m.told! end_ str_free end end
+        end
+        m.told@ text strbuf_append '\n' strbuf_append_char m.told!
+        m mux_last_client let c_:MuxClient in
+            c_ if c_ text mux_show_answer ret end
+        end
+        # (no more than a page of it)
+        m.config_said@ nip 4000 > if ret end
+        m.config_said@ let old:str in
+            old.len 2 + text.len + strbuf_new old strbuf_append old.len if '\n' strbuf_append_char end text rtrim strbuf_append let sb in
+                m Mux.config_said.addr sb strbuf_str mux_reset_str sb strbuf_free
+            end
+        end
+    end
 end
 
 struct MuxCommand
@@ -71,6 +170,8 @@ struct MuxCommand
     field least i64
     field most i64
     field code WordAddr
+    field script i64            # a script's (mux_scripts.sl), 0: one of its own
+    field quotation i64
 end
 
 struct MuxBinding
@@ -78,6 +179,7 @@ struct MuxBinding
     field key i64
     field command str
     field repeat flag
+    field doc str               # what list-keys says of a script's key
 end
 
 #mux_fail [*, k:MuxCall | why:str] -> [*]
@@ -277,16 +379,16 @@ word mux_aimed let k:MuxCall what in k k 't' mux_opt what mux_aim end end
 #  Running them
 # ---------------------------------------------------------------------------
 
-global __commands               # a dyn_arr of MuxCommand
+global _mux_commands               # a dyn_arr of MuxCommand
 
 #mux_command [*, name:str, short:str, opts:str, usage:str, least:int, most:int | code:WordAddr] -> [*]
 # Another command (see the top of the file); most -1: any number.
 word mux_command
     let name:str short:str opts:str usage:str least most code in
-        MuxCommand.size halloc as MuxCommand let q:MuxCommand in
+        MuxCommand.size halloc dup MuxCommand.size memzero as MuxCommand let q:MuxCommand in
             name q.name! short q.short! opts q.opts! usage q.usage! least q.least! most q.most! code q.code!
-            __commands @ 0 == if 128 da_new __commands! end
-            __commands @ q da_push __commands!
+            _mux_commands @ 0 == if 128 da_new _mux_commands! end
+            _mux_commands @ q da_push _mux_commands!
         end
     end
 end
@@ -296,16 +398,21 @@ end
 word mux_command_named
     let name:str in
         0 0 let found n in
-            __commands @ da_len for i in
-                __commands @ i da_get as MuxCommand let q:MuxCommand in
+            _mux_commands @ da_len for i in
+                _mux_commands @ i da_get as MuxCommand let q:MuxCommand in
                     q.name@ name streq q.short@ name streq or if q ret end
-                    q.name@ name starts_with? if q found! n 1 + n! end
+                    # (a script's own only by the whole name: the others keep their short ones)
+                    q.script@ 0 == q.name@ name starts_with? and if q found! n 1 + n! end
                 end
             end
             n 1 == if found else 0 end as MuxCommand
         end
     end
 end
+
+#__byte_at [*, s:str | i:int] -> [* | byte:int]
+# 0 after the end.
+word __byte_at let s:str i in i s.len < if s.ptr i + c@ else 0 end end end
 
 #mux_split_words [* | text:str] -> [*, words:ptr, rest:str | ok:flag]
 # The words of the text's first command (strs_free), and the text after it: a
@@ -331,7 +438,8 @@ word mux_split_words
                     elif ch ' ' == ch 9 == or ch '\n' == or ch ';' == or if
                         in_word if l sb strbuf_str str_copy strlist_push l! sb strbuf_reset drop 0 in_word! end
                         ch '\n' == ch ';' == or if i 1 + i! break end
-                    elif ch '#' == in_word not and if
+                    # (#{...} begins no comment)
+                    elif ch '#' == in_word not and text i 1 + __byte_at '{' != and if
                         while i text.len < if text.ptr i + c@ '\n' != else 0 end do i 1 + i! end
                         i 1 + i! break
                     else sb ch strbuf_append_char sb! 1 in_word! end
@@ -353,6 +461,8 @@ word __options
         k.command@ as MuxCommand let q:MuxCommand in
             128 for i in i 0 k.opts![] end
             1 k.first!
+            # (what follows a script's own command is for the script)
+            q.script@ if 1 ret end
             begin
                 k.first@ k.words@ strlist_len >= if break end
                 k.words@ k.first@ strlist_get let s:str in
@@ -490,14 +600,9 @@ word mux_run
     let m:Mux c_:MuxClient text:str in
         m c_ mux_call_new let k:MuxCall in
             k text mux_run_in
-            k.out@ strbuf_len if
-                # (the client may have gone)
-                c_ if m.clients@ c_ da_find 0 >= else 0 end if
-                    k.out@ strbuf_str rtrim let out:str in
-                        out '\n' index_of_byte 0 >= if c_ out mux_page else c_ out c_ MuxOpt.display_time mux_c_number mux_message end
-                    end
-                end
-            end
+            k.wait@ if k.wait@ k.out@ strbuf_str k.failed@ mux_wait_end
+            # (the client may have gone)
+            elif c_ 0 != m.clients@ c_ da_find 0 >= and if c_ k.out@ strbuf_str mux_show_answer end
             k mux_call_free
         end
     end
@@ -542,10 +647,18 @@ end
 #mux_unbind [*, m:Mux, table:str | key:int] -> [*]
 word mux_unbind
     let m:Mux table:str key in
+        m table key mux_binding let b:MuxBinding in b if m -1 table key 1 b.repeat@ b.command@ "" mux_note end end
+        m table key __unbind
+    end
+end
+
+#__unbind [*, m:Mux, table:str | key:int] -> [*]
+word __unbind
+    let m:Mux table:str key in
         m table key mux_binding let b:MuxBinding in
             b if
                 m.tables@ dup b da_find da_remove drop m.tables!
-                b.table@ str_free b.command@ str_free b hfree
+                b.table@ str_free b.command@ str_free b.doc@ str_free b hfree
             end
         end
     end
@@ -555,9 +668,14 @@ end
 # Binds the key; repeat: for a while it needs no prefix again.
 word mux_bind
     let m:Mux table:str key command:str repeat in
-        m table key mux_unbind
+        m.undo@ if
+            m table key mux_binding let b:MuxBinding in
+                b if m -1 table key 1 b.repeat@ b.command@ command mux_note else m -1 table key 0 0 "" command mux_note end
+            end
+        end
+        m table key __unbind
         MuxBinding.size halloc as MuxBinding let b:MuxBinding in
-            table str_copy b.table! key b.key! command str_copy b.command! repeat b.repeat!
+            table str_copy b.table! key b.key! command str_copy b.command! repeat b.repeat! "" str_copy b.doc!
             m.tables@ b da_push m.tables!
         end
     end
@@ -749,6 +867,40 @@ word __bind_lines
             end
             l strlist_free
         end
+    end
+end
+
+#mux_undo_all [*, m:Mux, list:ptr | only:str] -> [* | list:ptr]
+# Takes back what the list notes, where nobody has changed it since; only: no
+# more than the keys whose command begins so ("": all).
+word mux_undo_all
+    let m:Mux l only:str in
+        m.undo@ 0 m.undo! let outer in
+            0 let i in
+                while i l da_len < do
+                    l i da_get as MuxUndo let u:MuxUndo in
+                        only.len if u.option@ 0 < u.after@ only starts_with? and else 1 end if
+                            u.option@ 0 >= if
+                                m u.option@ as MuxOpt mux_option mux_option_said let now:str in
+                                    now u.after@ streq if m u.option@ as MuxOpt u.before@ mux_option_set drop end
+                                    now str_free
+                                end
+                            else
+                                m u.table@ u.key@ mux_binding let b:MuxBinding in
+                                    b if b.command@ else "" end u.after@ streq if
+                                        u.had@ if m u.table@ u.key@ u.before@ u.repeat@ mux_bind else m u.table@ u.key@ mux_unbind end
+                                    end
+                                end
+                            end
+                            u.table@ str_free u.before@ str_free u.after@ str_free u hfree
+                            l i da_remove drop l!
+                        else i 1 + i! end
+                    end
+                end
+            end
+            outer m.undo!
+        end
+        l
     end
 end
 
@@ -1169,7 +1321,8 @@ word __take_input
         0 let used in
             begin
                 c_.in@ strbuf_data used + c_.in@ strbuf_len used - let s:str in
-                    s.len 0 == if break end
+                    # (a script has the key before: these come after what it does)
+                    s.len 0 == c_.held@ or if break end
                     c_.paste@ if
                         s "\e[201~" index_of let at in
                             at 0 >= if
@@ -1228,6 +1381,19 @@ word mux_input
     end
 end
 
+#mux_let_go [* | c:MuxClient] -> [*]
+# The keys that waited for a script (mux_scripts.sl).
+word mux_let_go
+    let c_:MuxClient in
+        c_.held@ 0 == if ret end
+        0 c_.held!
+        c_ __seen_changes let before in
+            c_ 0 __take_input
+            c_.m@ Mux.clients@ c_ da_find 0 >= if c_ __seen_changes before != if 1 c_.at_once! end end
+        end
+    end
+end
+
 #mux_client_tick [* | c:MuxClient] -> [* | wait_ms:int]
 # What is due for the client: an Escape that stays alone, a message's end, the
 # end of a repeat, the clock in the status line.  In how many milliseconds to
@@ -1235,7 +1401,9 @@ end
 word mux_client_tick
     let c_:MuxClient in
         c_.m@ -1 let m:Mux wait in
-            c_.in@ strbuf_len if
+            c_.held@ if
+                c_.held@ m.now@ <= if c_ mux_let_go else wait c_.held@ m.now@ - __sooner wait! end
+            elif c_.in@ strbuf_len if
                 c_.in_since@ m MuxOpt.escape_time mux_number 1000000 * + m.now@ - let left in
                     left 0 <= c_.paste@ not and if c_ 1 __take_input else wait left __sooner wait! end
                 end
@@ -1505,8 +1673,9 @@ word mux_config
     let m:Mux path:str needed in
         m Mux.config.addr path mux_reset_str
         m 0 as MuxClient mux_call_new let k:MuxCall in
-            k path mux_source not needed and if k.out@ "cannot read " strbuf_append path strbuf_append k.out! end
-            m Mux.config_said.addr k.out@ strbuf_str rtrim mux_reset_str
+            k path mux_read not needed and if k.out@ "cannot read " strbuf_append path strbuf_append k.out! end
+            k.wait@ if k.wait@ k.out@ strbuf_str k.failed@ mux_wait_end
+            else m k.out@ strbuf_str mux_tell end
             k mux_call_free
         end
     end
@@ -1521,7 +1690,7 @@ word mux_show
         c_ mux_fit
         s.m@ let m:Mux in
             m mux_changed
-            m.config_said@ nip if c_ m.config_said@ mux_page m Mux.config_said.addr "" mux_reset_str end
+            m.config_said@ nip if c_ m.config_said@ mux_show_answer m Mux.config_said.addr "" mux_reset_str end
         end
     end
 end
@@ -2790,7 +2959,7 @@ word __do_list_keys
                                 sb "bind-key " strbuf_append b.repeat@ if "-r " else "   " end strbuf_append "-T " strbuf_append b.table@ strbuf_append 28 ' ' strbuf_pad_to ' ' strbuf_append_char
                                 name mux_quoted let q:str in q strbuf_append q str_free end 40 ' ' strbuf_pad_to
                             end
-                            ' ' strbuf_append_char b.command@ strbuf_append sb!
+                            ' ' strbuf_append_char b.doc@ nip if "# " strbuf_append b.doc@ else b.command@ end strbuf_append sb!
                             k sb strbuf_str mux_say
                             sb strbuf_free name str_free
                         end
@@ -2804,11 +2973,11 @@ end
 #__do_list_commands [* | k:MuxCall] -> [*]
 word __do_list_commands
     let k:MuxCall in
-        __commands @ da_len for i in
-            __commands @ i da_get as MuxCommand let q:MuxCommand in
+        _mux_commands @ da_len for i in
+            _mux_commands @ i da_get as MuxCommand let q:MuxCommand in
                 64 strbuf_new q.name@ strbuf_append
                 q.short@ let s:str in s.len if " (" strbuf_append s strbuf_append ')' strbuf_append_char end end
-                26 ' ' strbuf_pad_to ' ' strbuf_append_char q.usage@ strbuf_append let sb in k sb strbuf_str mux_say sb strbuf_free end
+                26 ' ' strbuf_pad_to ' ' strbuf_append_char q.script@ if "# " strbuf_append end q.usage@ strbuf_append let sb in k sb strbuf_str mux_say sb strbuf_free end
             end
         end
     end
@@ -2823,6 +2992,17 @@ word __append_short
                 sb '~' strbuf_append_char path.ptr home.len + path.len home.len - strbuf_append
             else sb path strbuf_append end
         end
+    end
+end
+
+#mux_read [*, k:MuxCall | path:str] -> [* | ok:flag]
+# Reads a file of settings: one in L2 (X.sl) is a script, else it has commands.
+word mux_read
+    let k:MuxCall path:str in
+        path ".sl" ends_with? not if k path mux_source ret end
+        k.m@ Mux.on_script@ 0 == if k "a script needs a server" mux_fail 1 ret end
+        path is_file? not if 0 ret end
+        k path k.m@ Mux.on_script@ call 1
     end
 end
 
@@ -2871,20 +3051,23 @@ word __do_source_file
         k mux_words 0 == if
             k.m@ Mux.config@ let path:str in
                 path.len 0 == if k "which file?" mux_fail ret end
-                k path mux_source not if "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
+                k path mux_read not if "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
             end
             ret
         end
         k mux_words for i in
             k i mux_word let given:str in
                 k given __file_named let path:str in
-                    k path mux_source not k 'q' mux_opt? not and if "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
+                    k path mux_read not k 'q' mux_opt? not and if "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
                     path str_free
                 end
             end
         end
     end
 end
+
+#__do_show_messages [* | k:MuxCall] -> [*]
+word __do_show_messages let k:MuxCall in k.m@ Mux.told@ let sb in sb strbuf_len if k sb strbuf_str rtrim mux_say end end end end
 
 #__do_run_shell [* | k:MuxCall] -> [*]
 # A command of the shell, not waited for; what it writes is lost.
@@ -2904,7 +3087,7 @@ end
 # The commands there are, and the keys as they are at first.
 word mux_commands
     let m:Mux in
-        __commands @ 0 == if
+        _mux_commands @ 0 == if
             "new-session" "new" "AdPc:F:n:s:x:y:" "[-AdP] [-c dir] [-n window] [-s name] [-x cols] [-y rows] [command]" 0 -1 &__do_new_session mux_command
             "attach-session" "attach" "dt:" "[-d] [-t session]" 0 0 &__do_attach mux_command
             "detach-client" "detach" "as:" "[-a] [-s session]" 0 0 &__do_detach mux_command
@@ -2966,6 +3149,7 @@ word mux_commands
             "list-keys" "lsk" "nNT:" "[-nN] [-T table]" 0 0 &__do_list_keys mux_command
             "list-commands" "lscm" "" "" 0 0 &__do_list_commands mux_command
             "source-file" "source" "q" "[-q] [file ...]" 0 -1 &__do_source_file mux_command
+            "show-messages" "showmsgs" "" "" 0 0 &__do_show_messages mux_command
             "run-shell" "run" "b" "[-b] command" 1 -1 &__do_run_shell mux_command
         end
         m "prefix" __PREFIX_KEYS "" __bind_lines

@@ -16,7 +16,9 @@
 #
 #   ```l2 start                    the program one starts with
 #   ```l2 tests                    its tests (test.sl), put after the program;
-#                                  or ```output: what the program shall print
+#                                  or ```output: what the program shall print.
+#                                  One marked @xfail is good when it fails: for
+#                                  a page where one writes the checks oneself
 #   <details>
 #   <summary>Hints</summary>
 #

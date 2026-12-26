@@ -9,7 +9,7 @@
 The tutorials build a small program each. Every command and program in them is run by
 the tests, so what you see is what you get.
 
-Most have small exercises, marked "Try it". `l2 learn` opens them in the editor one after the
+All have small exercises, marked "Try it". `l2 learn` opens them in the editor one after the
 other, with results as you type ([how it works](tools.md#learning-l2-step-by-step)).
 
 **First steps**

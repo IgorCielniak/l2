@@ -7,7 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- `l2 learn`: the tutorials as lessons with exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
+- `l2 learn`: the 24 tutorials as lessons with 133 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
 - Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.

@@ -42,7 +42,7 @@ compile-only
 # The value stored under a key and 1, or nil and 0.
 #ct-store-get [* | key] -> [*, value | found]
 word ct-store-get
-	__ct-store-map swap map-get
+	"_ct-store-anchor" swap ct-macro-metadata
 end
 compile-only
 
@@ -56,7 +56,7 @@ compile-only
 # Whether a key is stored.
 #ct-store-has? [* | key] -> [* | flag]
 word ct-store-has?
-	__ct-store-map swap map-has?
+	"_ct-store-anchor" swap ct-macro-metadata nip
 end
 compile-only
 

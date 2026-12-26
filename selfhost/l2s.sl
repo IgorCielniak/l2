@@ -4616,6 +4616,63 @@ end
 }
 ;
 
+#fx-label-hash [* | o:LogOp] -> [* | h:int]
+# Of the op's label or loop (a name: its text), under 64.
+word fx-label-hash
+    let o:LogOp in
+        o.a@ o.n@
+        let a n in
+            n 0 > if a n 1 - + c@ a n 1 shr + c@ 5 * + n + else a a 6 shr + end 63 band
+        end
+    end
+end
+
+#fx-targets [*, ops, n:int, tgt:ptr | scr:ptr] -> [*]
+# Where each op of the n branches to (tgt, a cell each): a branch to its
+# label, a loop's start and end to each other, the first one's index + 1 (0:
+# none). scr: 512 + 8 * n bytes, of no use after.
+word fx-targets
+    let ops n tgt heads in
+        n 24 > if
+            # (the labels and loops by their hash, first to last)
+            heads 512 0 memset_bytes
+            n for
+                r@ 1 - ops over LogOp.[]
+                let i o:LogOp in
+                    o.kind@ 6 >= o.kind@ 8 <= and if
+                        o fx-label-hash 8 * heads +
+                        let c in heads 512 + i 8 * + c @ ! c i 1 + ! end
+                    end
+                end
+            end
+        end
+        n for i in
+            ops i LogOp.[]
+            let o:LogOp in
+                o.kind@ match [4 | 5] => 6 [7] => 8 [8] => 7 [_] => 0 end
+                let k in
+                    k 0 == if 0
+                    elif n 24 <= if ops n i k fx-find
+                    else
+                        o fx-label-hash 8 * heads + @
+                        while dup do
+                            ops over 1 - LogOp.[]
+                            let q:LogOp in
+                                q.kind@ k == q.n@ o.n@ == and if
+                                    q.a@ o.a@ == if break end
+                                    o.n@ 0 > if q.a@ q.n@ o.a@ o.n@ s= if break end end
+                                end
+                            end
+                            1 - 8 * heads 512 + + @
+                        end
+                    end
+                    tgt i 8 * + swap !
+                end
+            end
+        end
+    end
+end
+
 #ct-def? [* | entry:Entry] -> [* | flag:flag]
 # An immediate or compile-only word (not one made so by what it calls).
 word ct-def?
@@ -4852,7 +4909,7 @@ end
 # match guard's, its problems not told).
 word fx-follow-ops
     let e ops n in
-        n 96 * 4096 + fx-room
+        n 104 * 4608 + fx-room
         e if e ct-def? else 0 end
         e if e fx-varying? else 0 end
         let base ct vary in
@@ -4874,16 +4931,12 @@ word fx-follow-ops
                 heads n 2 + 0 fill-bytes
                 seen n 1 + 0 fill-bytes
                 # (where each branch goes)
+                ops n tgt top fx-targets
                 0
                 let i in
                     while i n < do
                         ops i LogOp.[] LogOp.kind@
                         let k in
-                            k 4 == k 5 == or if ops n i 6 fx-find
-                            elif k 7 == if ops n i 8 fx-find
-                            elif k 8 == if ops n i 7 fx-find
-                            else 0 end
-                            tgt i 8 * + swap !
                             k 7 == if heads i 1 + + 1 c! end
                             k 4 == k 5 == or if
                                 tgt i 8 * + @
@@ -5622,7 +5675,7 @@ word rs-follow
     dup lw-rec
     let e lr:Def in
         lr.ops@ lr.ops_end@ over - LogOp.size /
-        dup 96 * 4096 + fx-room
+        dup 104 * 4608 + fx-room
         let ops n base in
             base
             base n 8 * +
@@ -5636,16 +5689,12 @@ word rs-follow
                 top fx-room-to
                 heads n 2 + 0 fill-bytes
                 seen n 1 + 0 fill-bytes
+                ops n tgt top fx-targets
                 0
                 let i in
                     while i n < do
                         ops i LogOp.[] LogOp.kind@
                         let k in
-                            k 4 == k 5 == or if ops n i 6 fx-find
-                            elif k 7 == if ops n i 8 fx-find
-                            elif k 8 == if ops n i 7 fx-find
-                            else 0 end
-                            tgt i 8 * + swap !
                             k 7 == if heads i 1 + + 1 c! end
                             k 4 == k 5 == or if
                                 tgt i 8 * + @
@@ -6671,7 +6720,7 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-metadata 2 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -11247,7 +11296,26 @@ end
     xor eax, eax
     mov r8, rsi
     mov rdx, rcx
-    test rdx, rdx
+    sub rdx, 4
+    jl .bytes
+.four:                      ; ((h * 31 + a) * 31 + b) * 31 ...: two halves
+    movzx r9d, byte [r8]
+    movzx r10d, byte [r8 + 1]
+    imul eax, eax, 923521
+    imul r9d, r9d, 29791
+    imul r10d, r10d, 961
+    add eax, r9d
+    movzx r9d, byte [r8 + 2]
+    movzx r11d, byte [r8 + 3]
+    add r10d, r11d
+    imul r9d, r9d, 31
+    add r10d, r9d
+    add eax, r10d
+    add r8, 4
+    sub rdx, 4
+    jge .four
+.bytes:
+    add rdx, 4
     jle .hashed
 .byte:
     imul eax, eax, 31
@@ -26450,7 +26518,45 @@ end
 # character, counted.
 :asm col-raw [* | addr:ptr:rsi] -> [*, start:ptr:rsi | column:int:rcx] {
     xor ecx, ecx
+    mov eax, 0x0a0a0a0a
+    movd xmm3, eax
+    pshufd xmm3, xmm3, 0
+    mov eax, 0xc0c0c0c0
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+    pxor xmm5, xmm5
 .back:
+    cmp rcx, 4080
+    ja .byte
+    ; (16 bytes at a time, of one page: before a text's first page none is)
+    mov eax, esi
+    and eax, 4095
+    cmp eax, 16
+    jb .byte
+    movdqu xmm0, [rsi - 16]
+    movdqa xmm1, xmm4
+    pcmpgtb xmm1, xmm0
+    pmovmskb edx, xmm1
+    test edx, edx
+    jnz .byte
+    movdqa xmm1, xmm0
+    pcmpeqb xmm0, xmm3
+    pcmpeqb xmm1, xmm5
+    por xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jnz .line
+    sub rsi, 16
+    add rcx, 16
+    jmp .back
+.line:
+    bsr eax, eax
+    mov edx, 15
+    sub edx, eax
+    add rcx, rdx
+    sub rsi, rdx
+    jmp .done
+.byte:
     cmp rcx, 4096
     jae .done
     movzx eax, byte [rsi - 1]
@@ -35411,7 +35517,7 @@ struct RecPoint
     field col int
 end
 
-# The marks of a file's text (ow-tab): a place for each 256 bytes of it
+# The marks of a file's text (ow-tab): a place for each 64 bytes of it
 # the walks of text-origin passed.
 struct OriginWalk
     field text ptr
@@ -42148,10 +42254,18 @@ word file-abs-path
     end
 end
 
+global ains-at-last     # the last one ains-index found
+
 #ains-index [* | addr:ptr] -> [* | i:int]
 # The first prefix put in the texts at or after addr (ains-n: none).
 word ains-index
-    let a in
+    ains-at-last @
+    let a h in
+        # (most often where it was the last time)
+        h ains-n @ <= if
+            h if ains-tab @ h 1 - Text.[] Text.at@ a u< else 1 end
+            if h ains-n @ == if h ret end ains-tab @ h Text.[] Text.at@ a u< not if h ret end end
+        end
         0 ains-n @
         let lo hi in
             while lo hi < do
@@ -42160,7 +42274,7 @@ word ains-index
                     ains-tab @ m Text.[] Text.at@ a u< if m 1 + lo! else m hi! end
                 end
             end
-            lo
+            lo dup ains-at-last!
         end
     end
 end
@@ -42213,11 +42327,11 @@ word ow-mark-first
 end
 
 #ow-mark [*, walk:OriginWalk, at:int, off:int, line:int | col:int] -> [*]
-# The place the walk of the text reached: the mark of each 256 bytes up to
+# The place the walk of the text reached: the mark of each 64 bytes up to
 # it that has none.
 word ow-mark
     let q:OriginWalk at off ln col in
-        while q.count@ 8 shl at <= do
+        while q.count@ 6 shl at <= do
             q.count@ q.room@ == if
                 q.room@ 2 * 64 max q.room!
                 q.marks@ q.room@ OriginMark.size * hrealloc q.marks!
@@ -42236,7 +42350,7 @@ end
 word ow-near
     0 max
     let q:OriginWalk at in
-        q.marks@ at 8 shr q.count@ 1 - min OriginMark.[]
+        q.marks@ at 6 shr q.count@ 1 - min OriginMark.[]
         let m:OriginMark in
             # (one after the byte: past a prefix the byte is in)
             while m.at@ at > do m OriginMark.size - m! end
@@ -42582,12 +42696,29 @@ word xr-at
     end
 end
 
+global xr-lims      # the first start and the last end of each 64 regions
+                    # (two cells each)
+
+#xr-lim [*, start:ptr | end:ptr] -> [*]
+# The last region's place, in its 64's.
+word xr-lim
+    xr-lims @ 0 == if 4194304 16 * zero-pages xr-lims! end
+    xr-lims @ xr-n @ 6 shr 16 * +
+    let s e l in
+        # (the first of them: the regions are numbered from 1)
+        xr-n @ 63 band 0 == xr-n @ 1 == or if l s ! l 8 + e ! ret end
+        s l @ u< if l s ! end
+        l 8 + @ e u< if l 8 + e ! end
+    end
+end
+
 #xr-add [*, start:ptr, end:ptr, kind-addr, kind-n, name-addr:ptr, name-n:int, trig-addr, trig-n, entry:Entry | template] -> [*]
 # A region.
 word xr-add
     xr-n xr-n @ 1 + !
     xr-n @ xr-at
     let s e ka kn na nn ta tn d t r:Region in
+        s e xr-lim
         s r.start! e r.end! ka r.kind! kn r.kind_len!
         na r.name! nn r.name_len! ta r.trig! tn r.trig_len!
         d r.entry! t r.template! 0 r.parent! 0 r.lines!
@@ -42639,31 +42770,43 @@ word xr-macro
     end
 end
 
-#xr-scan [*, addr:ptr, tab:ptr | n:int] -> [* | region:Region]
+#xr-scan [*, addr:ptr, tab:ptr, lims:ptr | n:int] -> [* | region:Region]
 # The latest of the n regions with the address in it (0: none).
-# (Region is 104 bytes, its start at 0 and end at 8)
-:asm xr-scan [*, addr:ptr:rsi, tab:ptr:rdi | n:int:rcx] -> [* | region:Region:rax] {
+# (Region is 104 bytes, its start at 0 and end at 8; lims: see xr-lims)
+:asm xr-scan [*, addr:ptr:rsi, tab:ptr:rdi, lims:ptr:r8 | n:int:rcx] -> [* | region:Region:rax] {
 .block:
     test rcx, rcx
     jle .none
     mov rdx, rcx
-    shr rdx, 12
-    mov r8, [rdi + rdx*8]
+    shr rdx, 6
+    shl rdx, 4
+    cmp rsi, [r8 + rdx]
+    jb .past
+    cmp rsi, [r8 + rdx + 8]
+    jae .past
     mov edx, ecx
     and edx, 4095
     imul rax, rdx, 104
-    add rax, r8
+    mov rdx, rcx
+    shr rdx, 12
+    add rax, [rdi + rdx*8]
 .next:
     cmp rsi, [rax]
     jb .no
     cmp rsi, [rax + 8]
     jb .done
 .no:
+    sub rax, 104
     dec rcx
     jz .none
-    sub rax, 104
-    cmp rax, r8
-    jae .next
+    mov edx, ecx
+    and edx, 63
+    cmp edx, 63
+    jne .next
+    jmp .block
+.past:
+    and rcx, -64
+    dec rcx
     jmp .block
 .none:
     xor eax, eax
@@ -42674,7 +42817,7 @@ end
 #xr-find [* | addr:ptr] -> [* | region:Region]
 # The latest region with the address in it (0: none).
 word xr-find
-    dup xr-tab @ xr-n @ xr-scan
+    dup xr-tab @ xr-lims @ xr-n @ xr-scan
     dup if nip ret end
     drop
     # (an escape's token: the region it was read in)
@@ -50370,7 +50513,7 @@ word ct-builtin-id
         ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
-        ["ct-kind-fields"] => 378
+        ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -51470,7 +51613,7 @@ word add-builtins
         "ct-lang-remove ct-lang-remove-token-hook ct-lang-set-meta " pa pn l add-builtin-names
         "ct-lang-set-resource-priority ct-lang-set-token-hook-enabled " pa pn l add-builtin-names
         "ct-lang-set-token-hook-priority ct-lang-status ct-lang-unregister-resource " pa pn l add-builtin-names
-        "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-set " pa pn l add-builtin-names
+        "ct-macro-context ct-macro-get ct-macro-get-by-name ct-macro-metadata ct-macro-set " pa pn l add-builtin-names
         "ct-macro-set-by-name ct-op-emit ct-output-append-bss ct-output-append-data " pa pn l add-builtin-names
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa pn l add-builtin-names
         "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa pn l add-builtin-names
@@ -51785,6 +51928,19 @@ word b-macro-get
             8 swap deep-copy map-put
             8 m cpush 1 cpush-int
         end
+    end
+end
+
+#b-macro-metadata [*] -> [*]
+# ct-macro-metadata: one value of a macro's metadata, a copy (of it alone:
+# ct_store.sl's maps are read for each token).
+word b-macro-metadata
+    cpop map-key-check 0 cpop-target
+    let kk kp e:Entry in
+        e if e macro-entry? else 0 end if e.asmtext@ else 0 end
+        dup if kk kp map-find-value else drop 7 0 0 end
+        if deep-copy cpush 1 else cpush 0 end
+        cpush-int
     end
 end
 
@@ -53586,7 +53742,7 @@ word ct-builtin
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
-        [378] => b-kind-fields
+        [378] => b-kind-fields [379] => b-macro-metadata
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -65963,7 +66119,9 @@ end
 #sc-room [*] -> [*]
 # Flushed when few registers are left.
 word sc-room
-    sc-n @ 5 > sc-free-count 4 < or if 0 sc-flush end
+    sc-n @ 5 > if 0 sc-flush ret end
+    # (of the 10 registers each is in one, a value in two at most)
+    sc-n @ 2 * sc-nh @ + 6 > if sc-free-count 4 < if 0 sc-flush end end
 end
 
 #sc-magic [* | d:int] -> [*, multiplier:int | shift:int]
@@ -67649,21 +67807,57 @@ word rc-names
     "dup drop swap over nip 2dup 2drop 2swap rot -rot inc dec neg bitnot bnot abs tuck + * == != band bor bxor and or min max - / % shl shr not sar >r r> r@ rdrop rswap rpick 2>r 2r> 2rdrop rover jmp call ret < <= > >= "
 end
 
+global rc-nameh     # the names by rc-name-hash: 256 cells, the id of the first of
+                    # each (0: none), then by id its text and the next one's id
+
+#rc-name-hash [*, addr:ptr | n:int] -> [* | h:int]
+# Of a name of 1 byte or more.
+word rc-name-hash
+    let a n in a c@ 5 * a n 1 - + c@ 3 * + a n 1 shr + c@ + n 7 * + 255 band end
+end
+
+#rc-names-index [*] -> [*]
+# rc-nameh made.
+word rc-names-index
+    256 32 * zero-pages
+    rc-names 1
+    let t:ptr s l id in
+        while l 0 > do
+            0
+            let k in
+                while s k + c@ ' ' != do k 1 + k! end
+                t 2048 + id 24 * +
+                let r in
+                    r s ! r 8 + k !
+                    # (the first of a name given twice is its id)
+                    s k rc-name-hash 8 * t +
+                    let c in
+                        begin
+                            c @ 0 == if c id ! break end
+                            t 2048 + c @ 24 * + 16 + c!
+                        again
+                    end
+                end
+                s k + 1 + s! l k - 1 - l! id 1 + id!
+            end
+        end
+        t rc-nameh!
+    end
+end
+
 #rc-name-id [*, addr:ptr | n:int] -> [* | id:int]
 # id, or 0.
 word rc-name-id
+    rc-nameh @ 0 == if rc-names-index end
     let a n in
-        rc-names 0 1
-        let s l i id in
-            begin
-                l 0 <= if 0 ret end
-                0
-                let k in
-                    while s k + c@ ' ' != do k 1 + k! end
-                    s k a n s= if id ret end
-                    s k + 1 + s! l k - 1 - l! id 1 + id!
-                end
-            again
+        n 0 <= if 0 ret end
+        rc-nameh @ a n rc-name-hash 8 * + @
+        while dup do
+            dup 24 * 2048 + rc-nameh @ +
+            let r in
+                r @ r 8 + @ a n s= if ret end
+                drop r 16 + @
+            end
         end
     end
 end
@@ -67726,13 +67920,15 @@ end
 # A replacement word's id.
 word rw rc-name-id end
 
+global rc-lrw       # the words of the literal rules (a bit each, by id modulo 64)
+
 #rc-lrule [*, k:int, addr:ptr, n:int, r1:int | r2:int] -> [*]
 # A literal rule.
 word rc-lrule
     let k wa wn r1 r2 in
         rc-lrules @ rc-nlr @ PairRule.[]
         let r:PairRule in
-            r k wa wn rc-name-id r1 r2 rc-rule-set
+            r k wa wn rc-name-id dup 63 band 1 swap shl rc-lrw @ bor rc-lrw! r1 r2 rc-rule-set
             ct-tb-n @
             let s in
                 k tb-dec ' ' tb-byte wa wn tb-append
@@ -67880,21 +68076,23 @@ end
 # That rule is on.
 word rc-on3? rc-off3 @ band 0 == end
 
+#rc-irec-room [* | i:int] -> [*]
+# Room in it for entry i.
+word rc-irec-room
+    1024 + rc-icap @ 2 * max
+    let c in
+        rc-info rc-info @ c 8 * hrealloc !
+        rc-info @ rc-icap @ 8 * + c rc-icap @ - 8 * 0 fill-bytes
+        rc-icap c !
+    end
+end
+
 #rc-irec [* | entry:Entry] -> [* | rec:ptr]
 # Its record in the table of what each word's body is.
-word rc-irec
+inline word rc-irec
     dict - Entry.size /
-    let i in
-        i rc-icap @ >= if
-            i 1024 + rc-icap @ 2 * max
-            let c in
-                rc-info rc-info @ c 8 * hrealloc !
-                rc-info @ rc-icap @ 8 * + c rc-icap @ - 8 * 0 fill-bytes
-                rc-icap c !
-            end
-        end
-        rc-info @ i 8 * +
-    end
+    dup rc-icap @ >= if dup rc-irec-room end
+    8 * rc-info @ +
 end
 
 #rc-enid [* | entry:Entry] -> [* | id:int]
@@ -68120,6 +68318,7 @@ end
 # rule, or 0: the literal rule of an integer and a word.
 word rc-lrule-of
     let k w in
+        rc-lrw @ w 63 band shr 1 band not if 0 ret end
         0
         let i in
             while i rc-nlr @ < do
@@ -68212,7 +68411,7 @@ end
 
 #rc-refs [* | label:int] -> [* | count:int]
 # The jumps (and jumps when 0) to it, in the ops a pass reads (rc-wp,
-# rc-wn).
+# rc-wn), 2 for more.
 :asm rc-refs [* | label:rdx] -> [* | count:int:rax] {
     mov rsi, [rel l2s_vars + 0x2140]
     mov rcx, [rel l2s_vars + 0x2148]
@@ -68229,6 +68428,8 @@ end
     cmp [rsi + 8], rdx
     jne .skip
     inc rax
+    cmp rax, 2
+    je .done
 .skip:
     add rsi, 32
     dec rcx
@@ -68252,7 +68453,6 @@ word rc-and-branch
                         lf.kind@ 10 == z.kind@ 3 == and z.z@ 2 != and z.x@ 0 == and
                         le.kind@ 10 == and le.x@ jo.x@ == and t.kind@ 8 == and
                         lf.x@ le.x@ != and
-                        if lf.x@ rc-refs 1 == le.x@ rc-refs 1 == and else 0 end
                         if
                             j
                             let i in
@@ -68260,6 +68460,7 @@ word rc-and-branch
                                     i 0 == if break end
                                     i 1 - i!
                                     i rc-op dup CodeOp.kind@ 8 == swap CodeOp.x@ lf.x@ == and if
+                                        lf.x@ rc-refs 1 == if le.x@ rc-refs 1 != else 1 end if break end
                                         i rc-op t.x@ CodeOp.x!
                                         jo t CodeOp.size memmove
                                         rc-wp @ j 1 + CodeOp.[] rc-wp @ j 5 + CodeOp.[] rc-wn @ j - 5 - CodeOp.size * memmove
@@ -70602,21 +70803,37 @@ word qs-copy-ops
     end
 end
 
+global qs-nw    # the words and the calls reach-index's tables have, those
+global qs-nc    # past them the copies' own
+
+#qs-call-copy [* | r:CallSite] -> [*]
+# The call, made by cur-def too.
+word qs-call-copy
+    let r:CallSite in
+        r.by@ 1 band r.name@ r.name_len@ call-add
+        cl-tab ncalls @ 1 - CallSite.[] dup CallSite.by@ rot bor CallSite.by!
+    end
+end
+
 #qs-calls [*, entry:Entry | copy:Entry] -> [*]
 # What the word names besides its ops' calls (cl-tab), named by the copy.
 word qs-calls
-    cur-def @ ncalls @
-    let e c cd n in
+    # (mark-reached makes no tables when each word is written)
+    rch-off @ 0 == if reach-index nwords @ qs-nw! ncalls @ qs-nc! end
+    cur-def @ ncalls @ 3 pick dict - Entry.size /
+    let e c cd n w in
         cur-def c !
-        n upto i in
-            cl-tab i CallSite.[]
-            let r:CallSite in
-                r.by@ -2 band as Entry as Entry e == if
-                    r.by@ 1 band r.name@ r.name_len@ call-add
-                    cl-tab ncalls @ 1 - CallSite.[] dup CallSite.by@ rot bor CallSite.by!
-                end
-            end
+        w qs-nw @ < if
+            rch-off @ w 1 + 8 * + @
+            while dup do dup cl-tab swap 1 - CallSite.[] qs-call-copy 1 - 8 * rch-idx @ + @ end
+            drop
         end
+        qs-nc @
+        while dup n < do
+            cl-tab over CallSite.[] dup CallSite.by@ -2 band as Entry e == if qs-call-copy else drop end
+            1 +
+        end
+        drop
         cur-def cd !
     end
 end
@@ -70795,13 +71012,18 @@ word qs-quot?
     end
 end
 
+#rc-copies? [*] -> [* | flag:flag]
+# Copies are made for quotations (rc-quot-copies).
+word rc-copies?
+    opt-o2 @ hot-build? or not rc-inline-ops 0 == or rc-from @ 0 != or text-floor @ 0 != or if 0 ret end
+    "quotation-copies" rc-rule-off? not
+end
+
 #rc-quot-copies [*] -> [*]
 # The calls with a known quotation, of the words the program reaches and of
 # the copies made.
 word rc-quot-copies
-    opt-o2 @ hot-build? or not rc-inline-ops 0 == or rc-from @ 0 != or text-floor @ 0 != or if ret end
-    "quotation-copies" rc-rule-off? if ret end
-    QuotCopies.size halloc
+    QuotCopies.size halloc nwords @ qs-nw! ncalls @ qs-nc!
     let tab in
         tab 0 !
         0
@@ -70828,8 +71050,12 @@ word rc-optimize
     # (the library's eval: no fx-analyse after it)
     opt-nopass @ 1 band 0 == if rc-rsd @ if rc-rsd 0 ! else rc-rs-pre end end
     rc-opt-init
-    "reached words" tr-in mark-reached tr-out
-    "copies for quotations" tr-in rc-quot-copies tr-out
+    "reached words" tr-in rc-copies? rch-keep! rch-off 0 ! rch-idx 0 ! mark-reached tr-out
+    rch-keep @ if
+        0 rch-keep!
+        "copies for quotations" tr-in rc-quot-copies tr-out
+        rch-idx @ hfree rch-off @ hfree
+    end
     opt-nopass @ 1 band 0 == if "loop unrolling" tr-in 0 rc-pass-all tr-out end
     opt-nopass @ 2 band 0 == if "peephole" tr-in 1 rc-pass-all tr-out end
     opt-nopass @ 4 band 0 == if "constant folding" tr-in 2 rc-pass-all tr-out end
@@ -71345,6 +71571,22 @@ word reach-asm-labels
     end
 end
 
+#reach-callee [* | op:CodeOp] -> [* | entry:Entry]
+# entry, or 0: the word of the name an op 7 has (the one rc-res found, but
+# where it is not the name's: see rc-callee).
+word reach-callee
+    # (from the optimizer on, each found once)
+    rch-keep @ if dup rc-res drop end
+    let o:CodeOp in
+        o.z@ 62 shr 1 == if
+            o.z@ 0x3fffffffffffffff band as Entry
+            dup if dup Entry.flags@ 4 band 0 == over Entry.kind@ 0 == and if ret end end
+            drop
+        end
+        o.x@ o.y@ find-name
+    end
+end
+
 #reach-ops [* | entry:Entry] -> [*]
 # The words its ops call (the optimizer's rewrites too).
 word reach-ops
@@ -71356,8 +71598,7 @@ word reach-ops
         n for
             p n r@ - CodeOp.[]
             dup CodeOp.kind@ 7 == if
-                # (the word of the name)
-                dup CodeOp.x@ swap CodeOp.y@ find-name reach-call
+                reach-callee reach-call
             else
                 drop
             end
@@ -71365,35 +71606,24 @@ word reach-ops
     end
 end
 
+global rch-keep     # reach-index's tables stay after mark-reached
+
 #reach-index [*] -> [*]
-# The calls (cl-tab) by caller: rch-off's cell i the first of entry
-# i's in rch-idx, cell i + 1 past its last.
+# The calls (cl-tab) by caller, each caller's in their order: rch-off's cell
+# i + 1 the first of entry i, plus 1 (0: none), rch-idx's cell of a call the
+# one after it.
 word reach-index
-    rch-off nwords @ 3 + 8 * halloc !
-    rch-off @ nwords @ 3 + 8 * 0 memset_bytes
+    rch-off nwords @ 1 + 8 * dup halloc dup rot 0 memset_bytes !
     rch-idx ncalls @ 1 max 8 * halloc !
-    0
-    let i in
-        while i ncalls @ < do
-            cl-tab i CallSite.[] CallSite.by@ as ptr dict - Entry.size / 2 + 8 * rch-off @ +
-            dup @ 1 + !
-            i 1 + i!
-        end
-        # (each caller's count at i + 2, summed: cell i + 1 its first,
-        # moved past its last as its calls are placed)
-        2 i!
-        while i nwords @ 3 + < do
-            rch-off @ i 8 * + dup @ over 8 - @ + !
-            i 1 + i!
-        end
-        0 i!
-        while i ncalls @ < do
-            cl-tab i CallSite.[] CallSite.by@ as ptr dict - Entry.size / 1 + 8 * rch-off @ +
+    rch-off @ rch-idx @ ncalls @
+    let off idx i in
+        while i 0 > do
+            cl-tab i 1 - CallSite.[] CallSite.by@ as ptr dict - Entry.size / 1 + 8 * off +
             let c in
-                rch-idx @ c @ 8 * + i !
-                c dup @ 1 + !
+                idx i 1 - 8 * + c @ !
+                c i !
             end
-            i 1 + i!
+            i 1 - i!
         end
     end
 end
@@ -71448,15 +71678,14 @@ word mark-reached
         rch-sp rch-sp @ 1 - !
         rch-stk @ rch-sp @ 8 * + @
         let e in
-            e dict - Entry.size / 8 * rch-off @ +
-            dup @ swap 8 + @
-            let s t in
+            rch-off @ e dict - Entry.size / 1 + 8 * + @
+            let s in
                 # (not the calls its ops make: those as the optimizer left
                 # them, below)
-                while s t < do
-                    cl-tab rch-idx @ s 8 * + @ CallSite.[]
+                while s do
+                    cl-tab s 1 - CallSite.[]
                     dup CallSite.by@ 1 band rch-raw @ 0 == e Entry.flags@ 0x400000 band 0 == or and if drop else dup CallSite.name@ swap CallSite.name_len@ find-name reach-call end
-                    s 1 + s!
+                    rch-idx @ s 1 - 8 * + @ s!
                 end
             end
             e Entry.flags@ 16 band if
@@ -71465,7 +71694,8 @@ word mark-reached
             e reach-ops
         end
     end
-    rch-stk @ hfree rch-idx @ hfree rch-off @ hfree
+    rch-stk @ hfree
+    rch-keep @ not if rch-idx @ hfree rch-off @ hfree end
 end
 
 #dce-unreached [*] -> [*]
@@ -73929,6 +74159,13 @@ struct OaLent
                         # its block, the align's amount, the place's bytes
 end
 
+# A jump of the entries: its label's entry's number, its own offset in its
+# block (<< 32).
+struct OaLayJump
+    field ent OaLent*
+    field to int
+end
+
 # oa-lay-pass's tables (oa-lay-setup), by block of 128 entries.
 struct OaLay
     field ents OaLent*  # the entries, and their end
@@ -73945,10 +74182,11 @@ struct OaLay
     field from ptr      # where each block's entries in deps start
     field deps ptr      # the blocks its jumps read labels of (2 * block, + 1 from the last pass)
     field pass int
-    field spare int
+    field jumps OaLayJump*  # the jumps, in their order
     field taddr int     # .text's address
     field tend int      # where it ends (from oa-lay-pass)
-    field room int 15   # (oa-lay-pass's own)
+    field jfrom ptr     # where each block's start in jumps
+    field room int 14   # (oa-lay-pass's own)
 end
 
 # The NAME equ LABEL's: how many, and after it each one.
@@ -78252,11 +78490,13 @@ end
 # at their offsets.
 word oa-lay-setup
     oa-lents OaBuf.n@ OaLent.size /
-    dup 127 + 7 shr
-    let ne nb in
-        nb 2 + 10 * ne + 32 + 8 *
-        dup halloc dup 0 == if "out of memory" l2s-die end
-        dup rot 0 memset_bytes
+    dup 127 + 7 shr 0
+    let ne nb nj in
+        ne for k in oa-lents OaBuf.a@ as OaLent k OaLent.[] OaLent.head@ 0xff band 2 == nj + nj! end
+        nb 2 + 10 * 32 + ne + 8 * nj OaLayJump.size * +
+        halloc dup 0 == if "out of memory" l2s-die end
+        # (deps and the jumps are written before they are read)
+        dup nb 2 + 10 * 32 + 8 * 0 memset_bytes
         oa-lpar over !
         let p:OaLay in
             oa-lents OaBuf.a@ p.ents!
@@ -78266,12 +78506,15 @@ word oa-lay-setup
             p OaLay.size +
             # (the blocks' tables after the cells: base to deps)
             OaLay.base.offset
-            while dup OaLay.deps.offset <= do
+            while dup OaLay.deps.offset < do
                 p over + 2 pick !
                 swap nb 2 + 8 * + swap
                 8 +
             end
-            2drop
+            drop
+            dup p.jfrom! nb 2 + 8 * +
+            dup p.deps! ne 8 * + p.jumps!
+            0 nj!
             # the aligns and labels of each block
             p.ents@
             0
@@ -78293,7 +78536,7 @@ word oa-lay-setup
             0 0
             let blk nd in
                 while blk nb < do
-                    p.from@ blk 8 * + nd !
+                    p.from@ blk 8 * + nd ! p.jfrom@ blk 8 * + nj !
                     blk 7 shl
                     dup 128 + ne min
                     let k ke in
@@ -78302,6 +78545,8 @@ word oa-lay-setup
                             dup 0xff band 2 == if
                                 32 shr
                                 let li in
+                                    p.jumps@ nj OaLayJump.[] dup p.ents@ k OaLent.[] OaLayJump.ent! li OaLayJump.to!
+                                    nj 1 + nj!
                                     li 7 shr
                                     dup blk == li k < and if
                                         drop
@@ -78331,7 +78576,7 @@ word oa-lay-setup
                     end
                     blk 1 + blk!
                 end
-                p.from@ nb 8 * + nd !
+                p.from@ nb 8 * + nd ! p.jfrom@ nb 8 * + nj !
             end
         end
     end
@@ -78398,7 +78643,9 @@ end
 # d too in the passes they read (their blocks' bases moved so, their
 # offsets the same), sizes its jumps as the last pass did and is passed
 # over: a jump grown across a large align moves all .text after it, so
-# most of a large program is. Whether a label's address or a jump's size
+# most of a large program is. So is one whose labels moved otherwise when
+# each of its jumps, at its offset from the last pass, keeps its size.
+# Whether a label's address or a jump's size
 # changed.
 :asm oa-lay-pass {
     push rbx
@@ -78437,10 +78684,10 @@ end
     mov r10, [rcx + r9*8]
     sub r10, [rdx + r9*8]
     cmp r10, r14
-    jne .process
+    jne .jumps
     mov r10, [rbp + 48]
     cmp qword [r10 + r9*8], 0
-    jne .process
+    jne .jumps
     inc rsi
     jmp .dep
 .dep_last:
@@ -78448,12 +78695,53 @@ end
     mov r11, [rbp + 40]
     sub r10, [r11 + r9*8]
     cmp r10, r14
-    jne .process
+    jne .jumps
     mov r10, [rbp + 56]
     cmp qword [r10 + r9*8], 0
-    jne .process
+    jne .jumps
     inc rsi
     jmp .dep
+.jumps:
+    mov rsi, [rbp + 136]
+    mov rdi, [rsi + rbx*8 + 8]
+    mov rsi, [rsi + rbx*8]
+    shl rdi, 4
+    shl rsi, 4
+    add rdi, [rbp + 112]
+    add rsi, [rbp + 112]
+.sized_as:
+    cmp rsi, rdi
+    jae .skip
+    mov r8, [rsi]
+    mov r9d, [rsi + 8]
+    mov r10, r9
+    shl r10, 4
+    add r10, [rbp]
+    shr r9, 7
+    cmp r10, r8
+    mov r10, [r10 + 8]
+    jb .as_behind
+    add r10, [rdx + r9*8]
+    jmp .as_read
+.as_behind:
+    add r10, [rcx + r9*8]
+.as_read:
+    add r10, [r8 + 8]
+    sub r10, rax
+    mov r9d, [rsi + 12]
+    sub r10, r9
+    add r10, 126
+    add rsi, 16
+    movzx r9d, byte [r8 + 2]
+    cmp r10, 255
+    ja .as_long
+    cmp r9d, 2
+    je .sized_as
+    jmp .process
+.as_long:
+    cmp r9b, [r8 + 1]
+    je .sized_as
+    jmp .process
 .skip:
     mov r10, [rbp + 48]
     mov qword [r10 + rbx*8], 0
@@ -78475,7 +78763,12 @@ end
     jbe .limit
     mov rdi, [rbp + 8]
 .limit:
-    xor r11d, r11d
+    mov r9, [rbp + 48]
+    mov qword [r9 + rbx*8], 0
+    mov r11, [rbp + 136]
+    mov r11, [r11 + rbx*8]
+    shl r11, 4
+    add r11, [rbp + 112]
 .ent:
     cmp rsi, rdi
     jae .ent_done
@@ -78494,7 +78787,8 @@ end
     cmp r9, r10
     je .off_same
     mov [rsi + 8], r9
-    mov r11d, 1
+    mov r9, [rbp + 48]
+    mov qword [r9 + rbx*8], 1
 .off_same:
     add r10, [rdx + rbx*8]
     cmp r10, rax
@@ -78525,6 +78819,10 @@ end
     and rax, -32
     jmp .ent
 .jump:
+    mov r9, rax
+    sub r9, [rcx + rbx*8]
+    mov [r11 + 12], r9d
+    add r11, 16
     mov r9, r8
     shr r9, 32
     mov r10, r9
@@ -78559,8 +78857,6 @@ end
     add rsi, 16
     jmp .ent
 .ent_done:
-    mov r9, [rbp + 48]
-    mov [r9 + rbx*8], r11
     mov r9, rax
     sub r9, [rcx + rbx*8]
     mov r10, [rbp + 64]
@@ -79899,7 +80195,7 @@ word oa-step
         bk 1 == if 0 ret end
         0 0 1
         let ra rn try in
-            opt-debug @ asm-dwarf? not and if "--debug" rn! ra! 0 try! end
+            opt-debug @ if asm-dwarf? not else 0 end if "--debug" rn! ra! 0 try! end
             try art-kind @ 0 == and oa-user-libs? not and opt-pie @ not and opt-libc @ not and if
                 code on @ out-path @ opt-strip @ oa-build-exe if oa-times-line oa-done 2 ret end
                 oa-why @ dup strlen "extern" oa-find not if
@@ -85589,7 +85885,7 @@ word write-output
                     # it is large)
                     opt-debug @ not art-kind @ 0 == and if op np-run else 0 end
                     not if
-                        opt-debug @ asm-dwarf? not and if
+                        opt-debug @ if asm-dwarf? not else 0 end if
                             "nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -g -F dwarf -o" tb-append
                             op dup strlen ".tmp" tb-quoted2 ap dup strlen tb-quoted
                         else

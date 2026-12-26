@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Compiling is faster at every level with the same code made: lev by about a quarter, l2s by about a sixth, a program of a few lines by 3 to 4 %. `ct-macro-metadata` reads one value of a macro's metadata without copying the rest (ct_store.sl uses it).
 - lev: `:hex FILE` shows a binary file of any size, `:hex FILE FORMAT` with the fields of a format described with format.sl in colours, listed beside with their values.
 - Fixed: `compile-only`, `immediate`, `runtime-only` and `noinline` after an `:asm` definition changed the word before it instead (or were an error when a `compile-time` line stood before).
 - format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.

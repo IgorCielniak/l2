@@ -356,6 +356,8 @@ end
 # place of the rest (a negative context keeps them all).
 word diff_write
     let sb a b edits ctx in
+        # (a longer context is all of them, and twice it stays a number)
+        edits diff_len ctx min ctx!
         edits diff_len 0
         with total i in
             while i @ total @ < do

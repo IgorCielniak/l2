@@ -145,7 +145,9 @@
 # in typing, in a process of its own, its result at the line's end.
 #
 # A part of a word as a word of its own (lev_extract.sl): gx in visual mode
-# or :extract NAME, with the effect it has and the locals it needs.
+# or :extract NAME, with the effect it has and the locals it needs.  Code
+# that is there several times (lev_repeat.sl): :repeated lists it, gX makes it
+# a word everywhere, and the words are compared with what they were (:same).
 #
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
@@ -8939,7 +8941,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
-    lx-cmd-docs
+    lx-cmd-docs rp-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
@@ -9167,7 +9169,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
-    dbg-keys lv-keys lx-keys
+    dbg-keys lv-keys lx-keys rp-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9341,7 +9343,7 @@ word define-key-docs
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
-    dbg-key-docs lv-key-docs lx-key-docs
+    dbg-key-docs lv-key-docs lx-key-docs rp-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
@@ -20644,6 +20646,7 @@ word define-help-topics
     "profiling" "the time each line and word took, the lines that did not run, what they allocated: :profile, :coverage, :heap" &help-profiling help-topic-add
     "live" "a word's, a test's or an expression's result beside it as you type: gl, :live" &help-live help-topic-add
     "extract" "the code selected made a word of its own: gx, :extract" &help-extract help-topic-add
+    "repeated" "code that is there several times made a word, and shown to do the same: :repeated, gX" &help-repeated help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21722,6 +21725,12 @@ import lev_live.sl
 import lev_extract.sl
 
 # ---------------------------------------------------------------------------
+#  Repeated code made a word, and the words compared: lev_repeat.sl
+# ---------------------------------------------------------------------------
+
+import lev_repeat.sl
+
+# ---------------------------------------------------------------------------
 #  Running
 # ---------------------------------------------------------------------------
 
@@ -22010,7 +22019,7 @@ word main
         files @ strlist_free
         rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
     end
-    lv-end
+    lv-end rj-stop
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end

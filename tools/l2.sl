@@ -60,6 +60,9 @@ word usage
                                        inferred effects (l2s --emit-effects); --write adds them
     l2 merge BASE OURS THEIRS          two changed copies of a file merged by their definitions;
                                        --install makes it git's merge of *.sl in this repository
+    l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
+                                       word NAME: the diff, and whether the program does the
+                                       same (--write changes FILE; l2 extract --help)
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
@@ -1181,6 +1184,20 @@ word cmd-fuzz
         end
     end
 end command "fuzz"
+
+#cmd-extract [* | args] -> [* | code]
+# Code made a word (tools/l2extract.sl), with the compiler this driver would
+# take and this driver, whose `fuzz` it uses.
+word cmd-extract
+    let args in
+        args strlist_len 0 == if args "--help" strlist_push args! end
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            strlist_new "--compiler" strlist_push ca cn strlist_push "--l2" strlist_push "/proc/self/exe" realpath ignore strlist_push
+            args append "l2extract" cmd-tool
+        end
+    end
+end command "extract"
 
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.

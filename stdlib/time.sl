@@ -57,22 +57,9 @@ import arr.sl
 ;
 
 #monotonic_ns [*] -> [* | nanoseconds:int]
-# The CLOCK_MONOTONIC time in nanoseconds, or a negative errno.
-:asm monotonic_ns [*] -> [* | ns:int:rax] {
-    sub rsp, 16
-    mov rax, 228            ; clock_gettime
-    mov rdi, 1              ; CLOCK_MONOTONIC
-    mov rsi, rsp
-    syscall
-    cmp rax, 0
-    jl .clock_fail
-    mov rax, [rsp]
-    imul rax, rax, 1000000000
-    add rax, [rsp + 8]
-.clock_fail:
-    add rsp, 16
-}
-;
+# The CLOCK_MONOTONIC time in nanoseconds: some tens of them are what
+# reading it takes (core.sl's clock_read).
+word monotonic_ns 1 clock_read swap 1000000000 * + end
 
 # ---------------------------------------------------------------------------
 #  Wall clock, timers and calendar dates
@@ -88,17 +75,7 @@ import arr.sl
 
 #realtime [*] -> [*, seconds:int | nanoseconds:int]
 # The wall clock (CLOCK_REALTIME): seconds since 1970 and nanoseconds.
-:asm realtime [*] -> [*, seconds:int:rax | ns:int:rcx] {
-    sub rsp, 16
-    mov rax, 228            ; clock_gettime
-    xor edi, edi            ; CLOCK_REALTIME
-    mov rsi, rsp
-    syscall
-    mov rax, [rsp]
-    mov rcx, [rsp + 8]
-    add rsp, 16
-}
-;
+word realtime 0 clock_read end
 
 #realtime_ns [*] -> [* | nanoseconds:int]
 # The wall clock in nanoseconds since 1970.

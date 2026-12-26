@@ -224,7 +224,7 @@ end
 #  The installation
 # ---------------------------------------------------------------------------
 
-const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find l2doctor"
+const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
 
 #set-root [* | dir:str] -> [*]
 # The tree looked at: DIR, or a program's (""): TREE/build/l2doctor of the

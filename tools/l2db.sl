@@ -1975,6 +1975,46 @@ word text-at-to
     end
 end
 
+#text-names? [*, name, name_len, next | next_len] -> [* | flag]
+# The names say that the first is a text's address and the one after it its
+# length: ptr len, ptr n, name name_len, name name_n, name_addr name_len, addr2 len2.
+word text-names?
+    let xa xn ya yn in
+        ya yn "len" streq ya yn "n" streq or if 1 ret end
+        # (addr2 len2)
+        xn 5 == yn 4 == and if
+            xa 4 "addr" streq ya 3 "len" streq and xa 4 + c@ ya 3 + c@ == and if 1 ret end
+        end
+        ya yn "_len" strip_suffix dup not if drop "_n" strip_suffix end
+        let ba bn found in
+            found ba bn xa xn streq xa xn "_addr" strip_suffix drop ba bn streq or and
+        end
+    end
+end
+
+#text-there? [*, address | len] -> [* | flag]
+# The bytes there are a text's: they can be read and printed (the first 128 looked at).
+word text-there?
+    let a n in
+        n 1 < n 0x7fffffff > or if 0 ret end
+        # (how many bytes of a character are still to come)
+        0 let more in
+            n 128 min for i in
+                a i + 1 mem-load not if drop 0 ret end
+                let c in
+                    more if c 0xc0 band 0x80 != if 0 ret end more 1 - more!
+                    elif c 128 < if c 32 < c 9 != and c 10 != and c 13 != and c 27 != and c 127 == or if 0 ret end
+                    elif c 0xc2 < c 0xf4 > or if 0 ret
+                    elif c 0xe0 < if 1 more!
+                    elif c 0xf0 < if 2 more!
+                    else 3 more! end
+                end
+            end
+            more 0 == n 128 > or
+        end
+    end
+end
+
 #cell-to [*, sb, x | type] -> [* | sb]
 # A value as text: a number, an address, a float, what the address of a
 # struct or a variant has, an enum's name.
@@ -2090,10 +2130,36 @@ word local-place
     end
 end
 
+#local-cell [* | i] -> [*, x | ok]
+# The cell a local has.
+word local-cell
+    local-place let x k in k 1 == if x 8 mem-load else x k end end
+end
+
+#local-text [*, sb | i] -> [*, sb | done]
+# A local that has a text's address, the local beside it its length: the text.
+word local-text
+    let sb i in
+        frame-locals let first c in
+            2 for k in
+                i k if 1 - else 1 + end let j in
+                    j first < j first c + >= or if continue end
+                    g_inl @ i elf_local_name g_inl @ j elf_local_name text-names? not if continue end
+                    i local-cell j local-cell let a ka n kn in
+                        ka kn and if a n text-there? else 0 end if sb a n text-at-to 1 ret end
+                    end
+                end
+            end
+        end
+        sb 0
+    end
+end
+
 #local-to [*, sb | i] -> [* | sb]
 # A local's value as text.
 word local-to
     let sb i in
+        sb i local-text if ret end drop
         i local-place
         let x k in
             k 0 == if sb "?" strbuf_append ret end
@@ -2457,6 +2523,10 @@ end
 # The expression's value as text: the cells it leaves over the program's (or
 # the top one).
 word eval-to
+    # (a name alone that is a text's address: the text)
+    2dup trim local-named dup 0 >= if
+        let sb a n i in sb i local-text if 1 ret end a n end
+    else drop end
     eval
     let sb ok in
         ok not if sb 0 ret end

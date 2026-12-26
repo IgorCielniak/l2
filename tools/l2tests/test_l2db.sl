@@ -253,6 +253,20 @@ test "locals of the word and of its callers, and what print computes"
     out "(l2db) no frame 9\n" assert-contains
 end
 
+test "a local with its length beside it is a text where there is one"
+    "import stdlib.sl
+word show
+    let name name_len k at n in
+        k drop
+    end
+end noinline
+word main \"bob\" 7 \"zażółć\" show 1 2 3 [ 1 2 ] 2 show 0 end
+" "--debug" build
+    "p" "break p.sl:4\nrun\nlocals\nprint name\nprint name_len\nprint name c@\nprint at 1 +\nc\nlocals\nq\n" l2db
+    out "n = 10\nat = \"zażółć\"\nk = 7\nname_len = 3\nname = \"bob\"\n(l2db) \"bob\"\n(l2db) 3\n(l2db) 98\n(l2db) 4" assert-contains
+    out "n = 2\nat = 1" assert-contains out "name_len = 2\nname = 1\n" assert-contains
+end
+
 test "enums, bits, variants, texts and bytes by their types; nil and bad addresses"
     "shp.sl" "import stdlib.sl
 import enum.sl

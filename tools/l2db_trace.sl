@@ -45,7 +45,7 @@ struct TrItem
     field form int              # TR_...
     field type int              # elf_type's (TR_TYPED)
     field cells int
-    field pair int              # a text whose length is the next item
+    field pair int              # a text whose length is the next item (2, 3: when the bytes there are one)
     field fd int                # its kind is a descriptor's or an error's: a negative number is an errno
 end
 
@@ -718,24 +718,20 @@ word tr-struct-named?
     end
 end
 
-#tr-text-pair? [*, a:TrItem | b:TrItem] -> [* | flag]
-# The items are an address and the length of a text there: addr len, s s_len,
-# s_addr s_len, addr2 len2.
+#tr-text-pair? [*, a:TrItem | b:TrItem] -> [* | pair]
+# The items are an address and the length of what is there: 1 a text for sure
+# (addr len, s s_len, s_addr s_len, addr2 len2), 2 one when its bytes are (ptr n,
+# name name_n; it may be a list and its count), 3 the same for ptr len, where 0 is
+# the empty text, 0 no.
 word tr-text-pair?
     let x:TrItem y:TrItem in
         x.form@ TR_HEX == x.form@ TR_ANY == or y.form@ TR_INT == y.form@ TR_ANY == or and not if 0 ret end
         x.name@ x.name_len@ y.name@ y.name_len@
         let xa xn ya yn in
-            xa xn "addr" streq ya yn "len" streq and if 1 ret end
-            yn xn 4 + == if ya yn xa xn starts_with? ya yn "_len" ends_with? and if 1 ret end end
-            xa xn "_addr" ends_with? ya yn "_len" ends_with? and if
-                xn 5 - yn 4 - == if xa xn 5 - ya yn 4 - streq if 1 ret end end
-            end
-            # (addr2 len2)
-            xn 5 == yn 4 == and if
-                xa 4 "addr" streq ya 3 "len" streq and if xa 4 + c@ ya 3 + c@ == ret end
-            end
-            0
+            xn 0 == yn 0 == or if 0 ret end
+            xa xn ya yn text-names? not if 0 ret end
+            ya yn "n" streq ya yn "_n" ends_with? or if 2 ret end
+            ya yn "len" streq xa xn "addr" streq not and if 3 else 1 end
         end
     end
 end
@@ -781,7 +777,7 @@ word tr-items
         end
         items da_len 1 - 0 max for i in
             items i da_get items i 1 + da_get let x:TrItem y:TrItem in
-                x y tr-text-pair? if TR_TEXT x.form! 2 x.cells! 1 x.pair! TR_LENGTH y.form! 0 y.cells! end
+                x y tr-text-pair? dup x.pair! 1 == if TR_TEXT x.form! 2 x.cells! TR_LENGTH y.form! 0 y.cells! end
             end
         end
         items cells
@@ -916,14 +912,17 @@ word tr-errno 0 swap - errno_name end
 # The items with their names: `n: 5, s: "abc"`.
 word tr-items-to
     let sb items c in
-        0 let some in
+        0 0 let some past in
             items da_len for i in
                 items i da_get let it:TrItem in
+                    # (a length told with its text)
+                    past if 0 past! c 8 + c! continue end
                     it.form@ TR_LENGTH == if continue end
                     some if ", " sb -rot strbuf_append sb! end
                     1 some!
                     it.name_len@ if sb it.name@ it.name_len@ strbuf_append ": " strbuf_append sb! end
-                    sb it c tr-item-to sb!
+                    it.pair@ 1 > if c @ c 8 + @ text-there? it.pair@ 3 == c 8 + @ 0 == and or else 0 end past!
+                    past if sb c @ c 8 + @ text-at-to else sb it c tr-item-to end sb!
                     c it.cells@ 8 * + c!
                 end
             end

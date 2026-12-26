@@ -1099,6 +1099,26 @@ word elf-file?
     file_read if 2dup 4 < if drop 0 else u32@ 0x464c457f == end -rot str_free else 2drop 0 end
 end
 
+#trace-file [* | args] -> [*, args | rest]
+# Without a --: a last word that is a program's name (it ends in .sl, or is the
+# path of a built one) is the program.
+word trace-file
+    strlist_new let args rest in
+        args "--attach" strlist_has? if args rest ret end
+        args strlist_len for i in
+            args i strlist_get let a n in
+                a n ".sl" ends_with? a n "/" contains? if a n elf-file? or end not if continue end
+                i 0 > if args i 1 - strlist_get "--if --first -o" 2swap one-of? if continue end end
+                i args strlist_len 1 - != if
+                    "l2 trace: write -- before " a n str_cat ": what follows it is the program and its arguments" str_cat eputs 2 exit
+                end
+                rest a n strlist_push rest! args i sl-remove args!
+            end
+        end
+        args rest
+    end
+end
+
 #cmd-trace [* | args] -> [* | code]
 # The words before the --, the program after it: built with source line info and
 # those words kept whole (-p trace=...), and run by l2db --trace.
@@ -1112,6 +1132,7 @@ word cmd-trace
                 else mine a n strlist_push mine! end
             end
         end
+        rest strlist_len 0 == if mine trace-file rest! mine! end
         "l2db" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push "--trace" strlist_push mine append
         let cmd in

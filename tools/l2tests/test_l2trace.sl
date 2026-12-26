@@ -183,6 +183,35 @@ test "wrong options"
     "--help" trace ok out "--failed" assert-contains
 end
 
+const TEXTS "import stdlib.sl
+#greet [*, name:ptr | len:int] -> [*]
+word greet 2drop end
+#two [*, name:ptr, name_len:int, dir:ptr | dir_n:int] -> [* | n:int]
+word two 2drop 2drop 1 end
+#many [*, list:ptr | n:int] -> [*]
+word many 2drop end
+word main
+    \"bob\" greet \"\" greet 16 5 greet
+    \"ann\" \"/tmp\" two drop
+    \"zażółć\" many 0 7 many
+    [ 1 2 3 ] 3 many
+    0
+end
+"
+
+test "an address with a length after it is a text where there is one"
+    "p.sl" TEXTS write-scratch 2drop "p.sl --no-cache -o p --debug -p trace=greet,two,many" comp ok
+    "--no-times greet two many -- p" trace ok
+    err "greet(name: \"bob\")
+greet(name: \"\")
+greet(name: 0x10, len: 5)
+two(name: \"ann\", dir: \"/tmp\") -> n: 1
+many(list: \"zażółć\")
+many(list: 0, n: 7)
+many(list: 0x" assert-starts-with
+    err ", n: 3)\n" assert-contains
+end
+
 const WAYS "import stdlib.sl
 import async.sl
 import process.sl

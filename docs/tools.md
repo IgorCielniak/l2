@@ -600,8 +600,10 @@ main at prog.sl:15
 `locals` shows what the code sees by its name: `let` and `with` locals and the index of a
 named `for`. A value is written by its type, as `derive show` and `print_any` do: the address of
 a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color.red`,
-`Perm.r|Perm.w`, a `char*` or a pointer with its length (`name`, `name_len`) as a text;
-`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. `frame N` looks at the caller N of `where`, whose
+`Perm.r|Perm.w`, a `char*` or a pointer with its length as a text;
+`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. A length is known by
+its name: `len`, `n`, `name_len` or `name_n` beside `name`. The text is shown when there is one, and
+`print name 0 +` is the address. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
 stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
 globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
@@ -734,9 +736,11 @@ pay(item: Item(price: 7, count: 1), code: "hafl")
 pay threw "no such code"    11.6 us
 ```
 
-Without a FILE it is the project, and a FILE may also be a program built already. A WORD may
+Without a FILE it is the project, and a FILE may also be a program built already. The `--` may be
+left out before a FILE that is the last argument (`l2 trace pay shop.sl`). A WORD may
 have a `*` in it (`"str_*"`). What `print` of the debugger shows as a text, a struct or an enum's
-name is shown so here; a negative number that is an errno has its name (`-2 ENOENT`).
+name is shown so here, and an address with a length after it (`addr len`, `ptr n`, `name name_len`)
+as a text when text is there; a negative number that is an errno has its name (`-2 ENOENT`).
 
 | Option | |
 |---|---|

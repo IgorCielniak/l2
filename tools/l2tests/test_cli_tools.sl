@@ -638,6 +638,11 @@ test "l2 trace"
     code 2 assert= err "unknown word 'n_1_=='" assert-contains
     "tr" "trace tw* --no-times -- ./t -y" l2-in
     code 0 assert= err "twice(n: 2) -> m: 4\n" assert-str=
+    # (the -- left out: a file at the end is the program)
+    "tr" "trace twice --no-times t.sl" l2-in
+    code 0 assert= err "twice(n: 1) -> m: 2\n" assert-str=
+    "tr" "trace twice t.sl x" l2-in
+    code 2 assert= err "l2 trace: write -- before t.sl" assert-contains
     "tr" "trace twice" l2-in
     code 1 assert= err "l2 trace: no FILE given and no project.sl" assert-contains
     "tr" "trace" l2-in

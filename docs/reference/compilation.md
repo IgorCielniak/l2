@@ -239,9 +239,26 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `unused-import` | an import of which the file names nothing (not of a file of the program's with a `preserve` word, which is there for who links it) |
 | `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
 | `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
+| `repeated` | the same code in several places that could be a word, or is one already (see below); only when it is named, not in `-W all` |
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
 
 `must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
+
+`-W repeated` tells each piece of code once, with its other places, the stack effect the
+word would have (locals it reads are inputs) and how many tokens it saves:
+
+```
+warning[warning-repeated]: 19 tokens that are here 3 times: a word `[*, n | a] -> [* | y]` saves 21
+  --> scan.sl:12:5
+     |
+  12 |     0 while dup n < if a over + c@ '/' != else 0 end do 1 + end puti cr
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     | = note: also at 40:5, text.sl:8:9
+```
+
+Only code that can be cut out is told: whole blocks, without a `ret`, a `break` of a loop
+around it, a macro, the return stack or a local that is set; of 12 tokens or more, when 14
+or more are saved.
 
 A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
 directory. Its `plugin-init` names a word that is given the program's own definitions once
@@ -274,7 +291,9 @@ word plugin-init "exit-zero" "run" ct-lint-define end compile-only
 | Word | Effect | What it does |
 |---|---|---|
 | `ct-lint-define` | `[*, name \| word] -> [*]` | the word (a string) `[* \| defs] -> [*]` runs when the lint is on |
-| `ct-lint-warn` | `[*, name, message \| place] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}` |
+| `ct-lint-warn` | `[*, name, message \| place] -> [*]` | the warning `warning-NAME`. The place is a definition, a token, a node of `ct-def-tree`, an operation of `ct-def-ops`, what `ct-def-place` gives, or a map `{file line column length}`, which may also have `end_line` and `end_column` (after the last character) and `related`, a list of such maps, the other places the warning is about |
+| `ct-def-repeats` | `[*, defs \| n] -> [* \| list]` | what the bodies of the definitions have more than once, whole nodes of `n` tokens or more: maps `{tokens places}`, a place `{def line column end_line end_column whole?}` (`whole?`: it is all of the body) |
+| `ct-def-tokens-effect` | `[*, h, first \| last] -> [*, in \| out]` | how many cells the code of the body from the token `first` to `last` takes and leaves (tokens or nodes); nil nil when the stack check cannot tell |
 | `ct-def-find-ops` | `[*, h \| pattern] -> [* \| list]` | the places in the word's operations where the pattern matches, each the list of its operations (with their `index`). A pattern is names separated by spaces, `a\|b` for either; `%int`, `%any`, `%end` and `%KIND` (`%ret`, `%label`, `%for_begin`, ...) stand for any operation of the kind, `%exit` for a `ret` or a call that does not return |
 | `ct-file-words` | `[* \| path] -> [* \| map]` | how many times each word is in the file, without comments and strings (`&f` is an `f`) |
 | `ct-source-token` | `[* \| place] -> [* \| str]` | the token in the source at the place |

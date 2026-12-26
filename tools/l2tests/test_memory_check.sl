@@ -86,6 +86,22 @@ test "new memory, or none and an error"
     # (the code says it: 0 and an error on one way, memory and 0 on the other)
     "memory=all" "word mk let n in n 0 < if 0 as ptr -2 ret end n halloc 0 end end\nword a 8 mk 0 != if drop ret end hfree end\nword b 8 mk 0 < if drop ret end hfree end\nword c 8 mk if drop ret end drop end" told
     "5 the memory `mk` makes is never freed\n" assert-str=
+    # (the ways come together before the return: which it was is not known)
+    "word mk let n in 8 halloc let p in n dup 0 < if p hfree 0 as ptr swap else drop p 0 end end end end\nword a 8 mk 0 != if drop ret end hfree end" silent
+end
+
+test "a word's own buffer is freed, or a literal"
+    # (int>str: `tmp` in its effect; the crash comes far away from there)
+    "memory" "word f let k in\n k int>str let a n in a n puts\n a n str_free end end end" told
+    "4 the result of `int>str` (line 3) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
+    # (also through a word that gives it back)
+    "memory" "word name int>str end\nword f 3 name str_free end" told
+    "3 the result of `name` (line 3) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
+    "memory" "word f \"ab\" let a n in a n puts\n a hfree end end" told
+    "3 a string literal (line 2) is freed: it is a part of the program\n" assert-str=
+    "word f 5 int>str str_copy str_free end" silent
+    "word f let k in k if \"a\" \"b\" str_cat else k int>str end let a n in a n puts k if a n str_free end end end end" silent
+    "word f let k in 0 0 let a n in k if \"a\" \"b\" str_cat n! a! end a if a n str_free end end end end" silent
 end
 
 test "a list a word gives back"
@@ -107,6 +123,13 @@ test "silent where it is right"
     "word f begin 64 halloc let p in p @ 3 == if p hfree break end p hfree end again end" silent
     "word f let k in \"a\" \"b\" str_cat let a n in k if a n puts a n str_free else a n eputs a n str_free end end end end" silent
     "word f \"a\" \"b\" str_cat end" silent
+end
+
+test "a cell left behind is no use of it"
+    # (a quotation takes nothing from the stack; main returns to nobody)
+    "word f \"x\" str_copy 2dup str_free 5 q( puti ) swap drop drop 2drop end" silent
+    "memory3.sl" "import hma.sl\nword main 64 halloc dup hfree end\n" write-scratch 2drop
+    scratch l2s-in "memory3.sl --no-cache --check -W memory" args run err "" assert-str=
 end
 
 test "silent where it is not certain"

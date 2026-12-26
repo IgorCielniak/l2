@@ -269,7 +269,11 @@ words it calls, and warns where one of these is certain:
 
 - memory is used after it was freed, freed twice, or returned after it was freed;
 - memory that is freed on one way through the word is not freed on another (an early `ret`);
-- memory is made in each round of a loop and never freed.
+- memory is made in each round of a loop and never freed;
+- something is freed that is not the program's to free: a string literal, or the result of
+  a word that says [`tmp`](definitions.md#who-frees-it-own-and-tmp), such as `int>str`,
+  which gives its own buffer. Freeing it breaks the heap, and the crash comes later and
+  somewhere else.
 
 ```
 warning[warning-memory]: the memory `str_cat` makes is freed on line 6, but not on the way that ends on line 5
@@ -282,7 +286,7 @@ is in `-W all`. Without `-W memory` the check costs nothing.
 
 What a called word does with memory is found from its code. For an `:asm` word, or one
 whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
-in its effect comment says. Memory that is stored in other memory or a global, or given to a
+in its effect comment says; `tmp` is always taken from the comment. Memory that is stored in other memory or a global, or given to a
 word that keeps it, is not followed any further, and memory that is alive when `main` ends
 is not told, nor what a word leaves that only `main` calls, and not in a loop.
 

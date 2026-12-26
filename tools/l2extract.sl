@@ -310,7 +310,9 @@ word set-copies
             let toks in
                 toks ll_ntoks 1 - for i in
                     a n toks i ll_text "import" streq if
-                        o_program @ o_program_len @ path_dir a n toks i 1 + ll_text path_join path_abs g_path @ g_path_len @ streq if
+                        o_program @ o_program_len @ path_dir a n toks i 1 + ll_text path_join let j jn in
+                            j jn path_abs let p pn in p pn g_path @ g_path_len @ streq p pn str_free end j jn str_free
+                        end if
                             g_main @ g_main_len @
                             n 256 + strbuf_new a toks i 1 + 0 ll_tok strbuf_append g_copy @ g_copy_len @ strbuf_append
                             a toks i 1 + 1 ll_tok + n toks i 1 + 1 ll_tok - strbuf_append strbuf_str write-text
@@ -742,10 +744,11 @@ word same-code
                         let w:Word in
                             32 strbuf_new
                             w.name@ w.name_len@ "__" starts_with? if g_copy @ g_copy_len @ path_base asm-name ":" asm-name end
-                            w.name@ w.name_len@ asm-name strbuf_str
-                            let s sn in
-                                l s sn word-code r s sn word-code
+                            w.name@ w.name_len@ asm-name
+                            let sb in
+                                l sb strbuf_str word-code r sb strbuf_str word-code
                                 let p pn q qn in pn 0 != p pn q qn streq and not if out w da_push out! end end
+                                sb strbuf_free
                             end
                         end
                     end

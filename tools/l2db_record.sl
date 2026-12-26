@@ -2606,8 +2606,14 @@ end
 #rc-past-run [*] -> [* | why]
 # PT_CONT in the past (the int3s are in).
 word rc-past-run
-    g_rc_nck @ g_rc_nways @ da_clone g_rc_nback @
-    let c0 w0 b0 in
+    g_rc_nways @ da_clone let w0 in w0 rc-past-go w0 da_free end
+end
+
+#rc-past-go [* | ways] -> [* | why]
+# It, with the ways of the place it starts from.
+word rc-past-go
+    g_rc_nck @ g_rc_nback @
+    let w0 c0 b0 in
     begin
         rp-ended? if
             bps-remove rp-next drop bps-insert
@@ -2628,7 +2634,7 @@ word rc-past-run
                     0 g_ctl_stop! g_ctl_pause @ not if Stop.asked ret end
                     0 g_ctl_pause! g_ctl @ not if 1 g_rc_int! end
                     # (this place has no number that finds it again)
-                    bps-remove look-start c0 w0 b0 it-set it-go drop w0 da_free
+                    bps-remove look-start c0 w0 b0 it-set it-go drop
                     "(stopped: this is where it was)" say "pause" reason bps-insert
                     Stop.signal ret
                 end

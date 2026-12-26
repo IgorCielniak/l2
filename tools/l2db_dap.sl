@@ -427,7 +427,7 @@ word dap-helper
                         m 0 == if break end
                         m "type" json_get json_str "response" streq m "request_seq" json_get json_int seq == and if
                             m "success" json_get json_bool not if
-                                "the editor could not start the program in a terminal: " put m "message" json_get json_str say -1 ret
+                                "the editor could not start the program in a terminal: " put m "message" json_get json_str say m json_free -1 ret
                             end
                             1 answered! m json_free
                         else m "command" json_get json_str "disconnect" streq if m dap-disconnect end g_dap_held @ m da_push g_dap_held! end

@@ -19,7 +19,9 @@ const MV_LOCAL 3            # a local's address
 const MV_MEM 4              # an address in a site's memory
 const MV_NONZERO 5          # a flag: the site's memory is there (bit 3: is not there)
 const MV_ERR 6              # an error: negative when the site's memory is not there
+const MV_WORDS 7            # an address in a word's own buffer (tmp), the call's op + 1 above
 const MV_NO_OFF -2147483648 # an offset not known
+const MV_TEXT 17592186044416 # (from this number on: a string literal, its op + this)
 
 # The states a site can be in, one bit each: on the paths that meet here.
 const MS_LIVE 1
@@ -55,12 +57,13 @@ const MO_HELD 4             # what the cell at offset off of input i has, + plus
 const MO_NUM 5              # (a return's only: the number i)
 const MO_FLAG 6             # (a return's only: output i is there)
 const MO_ERR 7              # (a return's only: negative when output i is not)
+const MO_WORDS 8            # a word's own buffer
 
 struct MemOut
     field kind int
     field i int
     field off int
-    field plus int
+    field plus int          # (a return's MO_NEW: not 0 when it may be nothing)
 end
 
 struct MemFact
@@ -126,6 +129,7 @@ const MW_BACK 3             # freed memory is returned
 const MW_ANEW 4             # a local set anew
 const MW_ROUND 5
 const MW_LEAK 6
+const MW_WORDS 7            # a word's own buffer or a literal is freed (its site: the value)
 
 const MZ_CELLS 4096         # the most of each a word may have
 const MZ_SITES 8192
@@ -145,6 +149,7 @@ global mz-nfr
 global mz-st                # each site's state (a byte)
 global mz-site              # the sites
 global mz-nsites
+global mz-nosite            # one with nothing in it
 global mz-args
 global mz-res
 global mz-mode              # what is done with each input
@@ -401,10 +406,23 @@ word mz-used
     end
 end
 
+#mz-made-of [* | v] -> [* | pc]
+# The op of the call whose own buffer it is, or of the literal (-1: neither).
+word mz-made-of
+    let v in
+        v mv-tag MV_WORDS == if v 8 sar 1 - ret end
+        v mv-tag MV_NUM == if v 8 sar MV_TEXT - let pc in
+            pc 0 >= pc mz-n @ < and if mz-ops @ pc LogOp.[] LogOp.kind@ 2 == if pc ret end end
+        end end
+        -1
+    end
+end
+
 #mz-freed [*, v, fact:MemFact | i] -> [*]
 # The memory is freed by a call: its input i.
 word mz-freed
     let v f:MemFact i in
+        v mz-made-of 0 >= if MW_WORDS v mz-report ret end
         v mv-mem? not if ret end
         v mv-off if v -1 mz-given ret end
         v mv-site let s in
@@ -855,6 +873,11 @@ word mz-fact-marks
                 end
             end
         end
+        f.nout@ 60 min for i in
+            f.tmp_out@ i shr 1 band if
+                f.outs@ i MemOut.[] let o:MemOut in o.kind@ MO_SOME <= if o MemOut.size 0 fill-bytes MO_WORDS o.kind! end end
+            end
+        end
         f.nin@ 60 min for i in
             f.own_in@ i shr 1 band if f.ins@ i 8 * + let p in p @ MU_FREE != if p MU_KEEP ! end end end
         end
@@ -1053,7 +1076,14 @@ end
 word mz-unknown-call
     let f:MemFact e left in
         mz-nstk @
-        e if f.nin@ 0 >= if drop f.nin@ elif e Entry.kind@ 1 == if drop 0 end end
+        e if
+            f.nin@ 0 >= if drop f.nin@
+            elif e Entry.kind@ 1 == if drop 0
+            else
+                # (an :asm word that says nothing: what its code takes)
+                e Entry.name@ e Entry.name_len@ fx-effect-of drop let k net needs in k 1 == needs 0 >= and if drop needs end end
+            end
+        end
         mz-nstk @ min
         let ci in
             left mz-nstk @ ci - < if mz-nstk @ left - ci! end
@@ -1075,6 +1105,7 @@ const MV_MADE 7             # (among a call's results: new memory)
 word mz-result
     let o:MemOut in
         o.kind@ MO_NEW == if MV_MADE ret end
+        o.kind@ MO_WORDS == if mz-pc @ 1 + 8 shl MV_WORDS bor ret end
         o.kind@ MO_SOME == if MV_SOME ret end
         o.kind@ MO_INPUT == o.kind@ MO_HELD == or not if 0 ret end
         mz-args @ o.i@ 8 * + @ let v in
@@ -1233,7 +1264,7 @@ word mz-op
             o.kind@ match
                 [0 | 6] =>
                 [1] => o.a@ mv-num mz-push
-                [2] => 1 mv-num mz-push MV_SOME mz-push
+                [2] => MV_TEXT pc + mv-num mz-push MV_SOME mz-push
                 [3] => o mz-word
                 [4] => t mz-branch
                 [5] => t if t 1 - mz-go end 0 mz-alive!
@@ -1287,10 +1318,11 @@ word mz-row
                                         MO_HELD o.kind! b.a@ o.i! r.b@ o.off! v mv-off o.plus!
                                     end
                                 end
-                            elif v mv-off 0 == st MS_LIVE band 0 != and st MS_FREED MS_GIVEN bor band 0 == and if MO_NEW o.kind!
+                            elif v mv-off 0 == st MS_LIVE band 0 != and st MS_FREED MS_GIVEN bor band 0 == and if MO_NEW o.kind! st MS_NONE band o.plus!
                             elif st MS_NONE == if MO_NUM o.kind! end
                         end
                     end
+                elif v mv-tag MV_WORDS == if MO_WORDS o.kind!
                 elif v mv-tag MV_NUM == if MO_NUM o.kind! v 8 sar o.i!
                 elif v mv-tag MV_SOME == if MO_SOME o.kind!
                 elif v mv-tag MV_NONZERO == v mv-tag MV_ERR == or if
@@ -1410,15 +1442,35 @@ word mz-column
     end
 end
 
+#mz-doubt [*, fact:MemFact | column] -> [*]
+# New memory that may be nothing, a number left next to it that may say so, and
+# no way to see how: not known.
+word mz-doubt
+    let f:MemFact j in
+        f.outs@ j MemOut.[] let o:MemOut in
+            o.kind@ MO_NEW != if ret end
+            f.ntells@ for q in f.tells@ q 24 * + 8 + @ j == if ret end end
+            0 let null in
+                mz-nrows @ for i in i j mz-at let x:MemOut in x.kind@ MO_NUM == x.plus@ or if 1 null! end end end
+                null not if ret end
+            end
+            mz-w @ for k in k j != if f.outs@ k MemOut.[] MemOut.kind@ MO_SOME == if o MemOut.size 0 fill-bytes ret end end end
+        end
+    end
+end
+
 #mz-place [*, what, site | at:LogOp] -> [*]
 # What was found, one message for each call that made memory.
 word mz-place
     let what s at:LogOp in
-        mz-site @ s MemSite.[] let r:MemSite in
-            mz-site @ s mz-base MemSite.[] let b:MemSite in
-                b.kind@ MB_MADE == if mz-ops @ b.a@ LogOp.[] else 0 end
+        what MW_WORDS == if mz-nosite @ else mz-site @ s MemSite.[] end let r:MemSite in
+            what MW_WORDS == if mz-ops @ s mz-made-of LogOp.[]
+            else
+                mz-site @ s mz-base MemSite.[] let b:MemSite in
+                    b.kind@ MB_MADE == if mz-ops @ b.a@ LogOp.[] else 0 end
+                end
             end let made:LogOp in
-                what MW_BACK > if MW_LEAK else what end let sort in
+                what MW_BACK > what MW_WORDS < and if MW_LEAK else what end let sort in
                     mz-pln @ while dup 0 > do
                         1 - dup mz-pl @ swap MemPlace.[] let p:MemPlace in
                             p.entry@ mz-e @ != if break end
@@ -1467,7 +1519,8 @@ word mz-finish
                             r.kind@ MB_MADE == st MS_LIVE band 0 != and st MS_FREED MS_GIVEN bor band 0 == and if
                                 mz-stk @ mz-nstk @ s mz-reached-in? mz-e @ mz-main? or not if MW_LEAK s mz-report end
                             end
-                            r.kind@ MB_HELD != st MS_FREED == and if
+                            # (what main leaves goes to nobody)
+                            r.kind@ MB_HELD != st MS_FREED == and mz-e @ mz-main? not and if
                                 mz-nstk @ for j in mz-stk @ j 8 * + @ let v in v mv-mem? v mv-site s == and if MW_BACK s mz-report break end end end
                             end
                         end
@@ -1477,6 +1530,7 @@ word mz-finish
             f mz-nin @ mz-w @ mz-room
             0 f.nheld! 0 f.ntells!
             mz-w @ for j in f j mz-column end
+            mz-w @ for j in f j mz-doubt end
             mz-nin @ for i in
                 how i 8 * + @ MS_NONE -1 bxor band let st in
                     st MS_FREED == if MU_FREE elif st MS_LIVE != st 0 != and if MU_KEEP else mz-mode @ i 8 * + @ MU_KEEP min end
@@ -1542,6 +1596,7 @@ word mz-begin
         end
         MZ_SITES MemSite.size * halloc mz-site!
         MZ_SITES halloc mz-st! MZ_SITES halloc mz-add!
+        MemSite.size halloc dup MemSite.size 0 fill-bytes mz-nosite!
         MemFact.size halloc dup MemFact.size 0 fill-bytes mz-none! mz-none @ -1 MemFact.nin!
     end
     mz-tab @ if mz-tab @ hfree end
@@ -1660,6 +1715,12 @@ word mz-tell
                         " is freed twice: it was freed on line " tb-append p.freed@ tb-dec
                     [3] =>
                         "the word returns " tb-append p.op@ p.held@ mz-tb-made " after freeing it on line " tb-append p.freed@ tb-dec
+                    [7] =>
+                        p.op@ LogOp.kind@ 2 == if "a string literal (line " tb-append p.op@ LogOp.line@ tb-dec ") is freed: it is a part of the program" tb-append
+                        else
+                            "the result of `" tb-append p.op@ LogOp.a@ p.op@ LogOp.n@ fx-source-name tb-append "` (line " tb-append p.op@ LogOp.line@ tb-dec
+                            ") is freed: it is the word's own buffer, which a later call overwrites" tb-append
+                        end
                     [_] =>
                         p.freed@ if
                             p.op@ p.held@ mz-tb-made " is freed on line " tb-append p.freed@ tb-dec

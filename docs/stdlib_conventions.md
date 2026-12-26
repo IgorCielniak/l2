@@ -33,7 +33,8 @@ console and descriptor I/O. Every other module is imported by name (`import str.
   | sets of integers, of strings | `iset_`, `sset_` |
   | deque | `dq_` |
   | priority queue | `pq_` |
-  | string list | `strlist_` |
+  | string list; one that owns its strings | `strlist_`; `strs_` |
+  | the last N cells of a series | `ring_` |
   | string buffer | `strbuf_` |
 
   The size is `_len`, the capacity `_cap`, removal `_remove`, membership `_has?`

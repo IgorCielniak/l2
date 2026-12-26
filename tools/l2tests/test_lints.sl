@@ -750,6 +750,23 @@ word main 0 end
     err "2 warning(s) emitted" assert-contains
     err "c.sl:6:46" assert-contains
     err "c.sl:9:46" assert-contains
+    # (an elif whose if stands at its end)
+    "c.sl" "import stdlib.sl
+#f [* | n:int] -> [*]
+word f
+    let n in
+        n 7 == if 1 puti
+        elif n 8 ==
+            n puti
+        if end
+        n 7 == if 1 puti elif n 8 == if else 2 puti end
+        n if end
+    end
+end
+word main 0 end
+" "-W elif-condition --no-stack-check" check-scratch
+    err "1 warning(s) emitted" assert-contains
+    err "c.sl:8:9" assert-contains
 end
 
 # What is there several times is told once, with its other places, the word it

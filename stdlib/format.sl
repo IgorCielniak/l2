@@ -1109,22 +1109,8 @@ compile-only
 word __fm-text-size
     8 halloc let c cells_ in
         cells_ c !
-        cells_ @ c string-utf8-length 1 - 1 0 let a end_ i n in
-            while i end_ < do
-                n 1 + n!
-                a i + c@ '\\' != if i 1 + i! continue end
-                a i + 1 + c@ let e in
-                    e 'x' == if i 4 + i! continue end
-                    e 'u' != if i 2 + i! continue end
-                end
-                a i + 2 + end_ i - 2 - _str_code_point let cp k in
-                    n cp 0x7f > + cp 0x7ff > + cp 0xffff > + n!
-                    i k + 2 + i!
-                end
-            end
-            cells_ hfree
-            n
-        end
+        cells_ @ 1 + c string-utf8-length 2 - str_unescape drop
+        let a n in a n str_free cells_ hfree n end
     end
 end
 compile-only

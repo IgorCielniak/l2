@@ -13,11 +13,9 @@ import async.sl
 import strbuf.sl
 import http.sl
 
-#http_read_async [*, req:ptr | fd:Fd] -> [* | ok:flag]
-# http_read on a non-blocking fd: waits for the client without blocking the
-# other tasks.  1 when a request line was read.
-word http_read_async
-    over http_request_reset
+#__http_read_on [*, req:ptr | fd:Fd] -> [* | ok:flag]
+# http_read_async's loop, behind the bytes the request has.
+word __http_read_on
     while over http_wants_more? do
         over http_room 2 pick -rot async_read
         dup 0 <= if
@@ -27,6 +25,40 @@ word http_read_async
         end
     end
     drop http_finish_read
+end
+
+#http_read_async [*, req:ptr | fd:Fd] -> [* | ok:flag]
+# http_read on a non-blocking fd: waits for the client without blocking the
+# other tasks.  1 when a request line was read.
+word http_read_async
+    over http_request_reset
+    __http_read_on
+end
+
+#http_read_next_async [*, req:ptr | fd:Fd] -> [* | ok:flag]
+# http_read_next on a non-blocking fd: the next request of a connection, also
+# when the client sent it before the last one was answered.
+word http_read_next_async
+    let req fd:Fd in req http_next_request if req fd __http_read_on else 0 end end
+end
+
+#http_read_body_async [*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:flag]
+# http_read_body on a non-blocking fd.
+word http_read_body_async
+    let req fd:Fd max in
+        req max _http_body_start let sb len in
+            # (freed too when the task is cancelled while the client is slow)
+            defer sb if sb strbuf_free end end
+            sb 0 == if 0 0 0 ret end
+            while sb strbuf_len len < do
+                fd sb len _http_body_room async_read
+                dup 0 <= if drop 0 0 0 ret end
+                let n in req sb n _http_body_add end
+            end
+            sb strbuf_detach 1
+            0 as ptr sb!
+        end
+    end
 end
 
 #http_send_async [*, fd:Fd | sb:ptr] -> [* | written:int]

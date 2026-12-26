@@ -202,7 +202,7 @@ const FAULT "import stdlib.sl
 
 word bad
     5 >r
-    0 @
+    0 as ptr @
     rdrop
 end
 noinline
@@ -217,7 +217,7 @@ test "a fault, a build error, a file not L2, a program without line information"
     FAULT 34 120 debugged
     ":debug\r" keys "breakpoint: main  p.sl:11" wait-screen
     "\e[15~" keys "SIGSEGV in bad  p.sl:5" wait-screen
-    screen "▶ 5     0 @" assert-contains
+    screen "▶ 5     0 as ptr @" assert-contains
     screen "  5" assert-contains
     "\e[15~" keys "the program ended by SIGSEGV  (SIGSEGV in bad  p.sl:5)" wait-screen
     # a build error: said, the errors in the window and at their line

@@ -979,3 +979,251 @@ test-each "a word's address or a number is no quotation, nor the other way round
         kinds-told 1 assert=
     end
 end
+
+#code-body [*, body | body_len] -> [*]
+# The body in a word of a program whose words say how they call their code.
+word code-body
+    let b bn in
+        "cg" "import quot.sl
+kind Row int
+struct Grid
+    field cells Quot*    # [*, sb:ptr | row:Row] -> [* | sb:ptr]
+    field key Quot*      # called as
+                         # it says
+    field other Quot*
+end
+# Sorts.  cmp [*, a:int |
+# b:int] -> [* | order:int] says which goes first.
+#sorted [* | cmp:Quot] -> [*]
+word sorted drop end
+#each_ [*, ... | fn:Quot] -> [*, ...]
+# Calls fn [*, ..., x:int | y:int] -> [*, ...] twice.
+word each_ let fn in 1 2 fn qcall 3 4 fn qcall end end
+#thr [* | w:WordAddr] -> [*]
+# Runs it; w [* | row:Row] -> [* | n:int].
+word thr drop end
+#free_ [* | f:Quot] -> [*]
+# f is not told, and the f (or two f) is no effect.
+word free_ drop end
+#none [*] -> [*]
+word none end
+#nil_ [*] -> [* | n]
+word nil_ 0 end
+#text [* | s:ptr] -> [* | n:int]
+word text drop 1 end
+#same [* | r:Row] -> [* | r]
+word same end
+#two [*, a | b] -> [* | a]
+word two drop end
+word bare drop 7 end
+import enum.sl
+enum Side left right end
+#side [*, r:Row | s:Side] -> [* | n:int]
+word side 2drop 1 end
+#with_side [*, a:int | s:Side] -> [* | n:int]
+word with_side 2drop 1 end
+#t [*, n:int | g:Grid] -> [*]
+word t let n g:Grid in " b bn str_cat " end end
+word main 0 0 t 0 end
+" str_cat "-O0 --no-artifact" build
+        code 0 assert=
+    end
+end
+
+test-each "code that fits what the word calls it as"
+    ( "q( - ) sorted q( drop drop 0 ) sorted q( 2drop 1 ) sorted &two quot sorted" )
+    ( "q( + drop ) each_ 0 q( + + ) each_ drop 0 0 q( let x y in swap x + swap y + end ) each_ 2drop" )
+    ( "&bare thr &same drop" )
+    ( "q( with_side ) sorted &with_side quot sorted &side quot sorted" )
+    ( "5 q( + + ) curry sorted n q( drop drop drop 1 ) curry sorted q( n | - n @ + ) sorted" )
+    ( "q( 1 2 3 ) free_ q( ) free_" )
+    ( "q( drop ) g.cells! q( n | drop ) g.cells! q( nip ) q( swap ) compose drop q( 1 2 ) g.key! q( 1 2 ) g.other!" )
+    ( "0 sorted 0 g.cells! g.cells@ sorted" )
+    ( "n if q( - ) else q( + ) end sorted" )
+    ( "q( n | n @ if drop else nip end ) sorted q( dup if + ret end 2drop 0 ) sorted" )
+    let b bn in
+        b bn code-body
+        err "" assert-str=
+    end
+end
+
+test-each "code that does not fit it"
+    ( "q( drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls its `cmp` as [*, a:int | b:int] -> [* | order:int] (cg.sl:10)" )
+    ( "n q( drop ) curry sorted" "stack-effect" "the quotation takes 2 cells and leaves 2," )
+    ( "q( ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 2, but 'sorted' calls" )
+    ( "q( + + ) sorted" "stack-effect" "the quotation takes 3 cells and leaves 1, but 'sorted' calls" )
+    ( "&two quot 1 drop sorted &none quot sorted" "stack-effect" "'none' takes 0 cells and leaves 0, but 'sorted' calls" )
+    ( "5 q( - ) curry sorted" "stack-effect" "the quotation takes 2 cells and leaves 2, but 'sorted' calls" )
+    ( "q( n | drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls" )
+    ( "q( drop ) each_" "stack-effect" "the quotation takes 2 cells and leaves 1, but 'each_' calls its `fn` as [*, ..., x:int | y:int] -> [*, ...] (cg.sl:15)" )
+    ( "&nil_ thr" "stack-effect" "'nil_' takes 0 cells and leaves 1, but 'thr' calls its `w` as [* | row:Row] -> [* | n:int] (cg.sl:18)" )
+    ( "q( ) g.cells!" "stack-effect" "the quotation takes 2 cells and leaves 2, but the field `cells` of Grid is called as [*, sb:ptr | row:Row] -> [* | sb:ptr] (cg.sl:5)" )
+    ( "&text thr" "kinds" "'text' takes s:ptr, but gets a Row: 'thr' calls its `w` as [* | row:Row] -> [* | n:int] (cg.sl:18)" )
+    ( "&same thr" "kinds" "'same' leaves r (a Row), but an int is asked: 'thr' calls its `w` as" )
+    ( "q( text + ) g.cells!" "kinds" "'text' takes s:ptr, but gets a Row" )
+    let b bn k kn m mn in
+        b bn code-body
+        err "warning[warning-" k kn str_cat "]: " str_cat m mn str_cat assert-contains
+        kinds-told k kn "kinds" streq assert=
+    end
+end
+
+test "where the warning about code points to"
+    "q( - ) sorted q( drop drop ) sorted" code-body
+    err "let n g:Grid in q( - ) sorted q( drop drop ) sorted end end\n" assert-contains
+    err "|                                      ^^\n" assert-contains
+end
+
+test-each "an effect that cannot be read"
+    ( "#w [* | f:Quot] -> [*]\n# Calls f [*, a -> [*] twice.\nword w drop end" "the comment names 'f' and then no effect: after the name of what is called stand its cells, `f [*, a | b] -> [* | c]`" "4:11" )
+    ( "#w [* | f:Quot] -> [*]\n# Calls f [*, ... a | b] -> [*, ...] twice.\nword w drop end" "the comment names 'f' and then no effect" "4:11" )
+    ( "struct S\nfield f Quot*  # [*, a] - [* | b]\nend\nword w q( ) S.size alloc as S let s:S in s.f! end end" "the comment of the field starts with a bracket and is no effect" "4:18" )
+    ( "#w [* | f:Quot] -> [*]\n# Calls it, or f [*, a | b] -> [* | c] || [* | a] -> [* | c].\nword w drop end" "" "" )
+    ( "#w [* | f:Quot] -> [*]\n# Calls it with a [*, a -> thing, f being [ and ].\nword w drop end" "" "" )
+    let s sn m mn p pn in
+        "un" "import quot.sl\n" s sn str_cat "\nword main 0 end\n" str_cat
+        "-O0 --no-artifact" build
+        code 0 assert=
+        mn 0 == if err "" assert-str= ret end
+        err "warning[warning-kinds]: " m mn str_cat assert-contains
+        err "un.sl:" p pn str_cat "\n" str_cat assert-contains
+    end
+end
+
+test-each "a warning says where a store sets a local and not the word of its name"
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in to 65 cell! end end end" "leaves it (line 3: `cell!` sets the local `cell` here)\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! cell \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `cell!` sets the local `cell` here\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let d in to 65 d! end end end" "its net effect is +0; line 3 leaves it\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! end end end" "" )
+    let s sn m mn in
+        "hs" s sn "\nword main 0 end\n" str_cat "-O0 --no-artifact -W no-local-hides-word" build
+        code 0 assert=
+        mn 0 == if err "" assert-str= ret end
+        err m mn assert-contains
+    end
+end
+
+# ---- Address 0, division by 0, swapped stores and texts
+
+#small-program [*, body | body_len] -> [*]
+# A word f with the body, n:int, x and a global gh; built.
+word small-program
+    let b bn in
+        "z" "import gvars.sl
+import mem.sl
+struct P field a int field next P* end
+const NUL 0
+global gh
+#text-left [* | n:int] -> [*]
+word text-left drop end
+#f [*, x | n:int] -> [*]
+word f let x n in " b bn str_cat " end end
+word main 0 end
+" str_cat "-O0 --no-artifact --diagnostics-format json" build
+        code 0 assert=
+    end
+end
+
+test-each "address 0 and division by 0, where it is certain"
+    ( "0 @ drop" "address-zero" "'@' at address 0, where nothing is: the program stops there (`0 as ptr` is not checked)" )
+    ( "NUL @ drop" "address-zero" "'@' at address 0" )
+    ( "0 0 !" "address-zero" "'!' at address 0" )
+    ( "0 dup c@ + drop" "address-zero" "'c@' at address 0" )
+    ( "0 let p in p @ drop end" "address-zero" "'@' at address 0" )
+    ( "0 5 c!" "address-zero" "'c!' at address 0" )
+    ( "0 5 +!" "address-zero" "'+!' at address 0" )
+    ( "0 P.a@ drop" "address-zero" "'P.a@' at address 0" )
+    ( "0 5 P.a!" "address-zero" "'P.a!' at address 0" )
+    ( "0 gh 5 memcpy 2drop" "address-zero" "'memcpy' at address 0" )
+    ( "0 8 n memset" "address-zero" "'memset' at address 0" )
+    ( "0 strlen drop" "address-zero" "'strlen' at address 0" )
+    ( "x as P let p:P in p 0 == if p.a@ puti end end" "address-zero" "'P.a@' at address 0" )
+    ( "n 0 / drop" "divide-by-zero" "'/' divides by 0: the program stops there (`0 as int` is not checked)" )
+    ( "n NUL % drop" "divide-by-zero" "'%' divides by 0" )
+    ( "n 0 u/ drop" "divide-by-zero" "'u/' divides by 0" )
+    let b bn k kn m mn in
+        b bn small-program
+        err "\"warning-" k kn str_cat "\"" str_cat assert-contains
+        err m mn assert-contains
+    end
+end
+
+test-each "a 0 that is meant, only passed on, or not certain"
+    ( "0 as ptr @ drop 0 as ptr 0 ! n 0 as int / drop" )
+    ( "0 free 0 0 == drop x 0 == drop" )
+    ( "0 gh 0 memcpy 2drop 0 0 5 memset gh 0 !" )
+    ( "gh 0 P.next! 0 let p in n if gh p! end p @ drop end" )
+    ( "0 let p in p if p @ drop end p 0 != if p c@ drop end p 0 == if else p @ drop end end" )
+    ( "0 dup if @ drop else drop end 0 dup 0 == if drop else @ drop end" )
+    ( "0 let d in d if n d / drop end end n 0 - drop 0 n / drop" )
+    ( "x as P let p:P in p 0 == if gh as P let o:P in p if o.a@ p.a@ > else 1 end if o p! end end end p.a@ drop end" )
+    ( "1.0 0.0 f/ drop" )
+    let b bn in
+        b bn small-program
+        err "warning-address-zero" assert-not-contains
+        err "warning-divide-by-zero" assert-not-contains
+    end
+end
+
+test-each "a store with address and value swapped"
+    ( "0 gh !" "!" "gets an int and a ptr: write `gh 0 !` or `0 gh!`" "\"replacement\":\"gh 0 !\",\"certain\":true" )
+    ( "5 gh !" "!" "gets an int and a ptr: write `gh 5 !` or `5 gh!`" "\"replacement\":\"gh 5 !\"" )
+    ( "n gh !" "!" "gets an int and a ptr: write `gh n !` or `n gh!`" "\"replacement\":\"gh n !\"" )
+    ( "65 gh c!" "c!" "gets an int and a ptr: write `gh 65 c!`" "\"replacement\":\"gh 65 c!\"" )
+    ( "n 1 + gh !" "!" "gets an int and a ptr\"" "\"fixes\":[]" )
+    ( "0 \"abc\" drop !" "!" "gets an int and a ptr\"" "\"fixes\":[]" )
+    let b bn w wn m mn f fn in
+        b bn small-program
+        err "address and value look swapped: '" w wn str_cat "' takes [addr value], but " str_cat m mn str_cat assert-contains
+        err f fn assert-contains
+        err "1 warning" assert-not-contains
+    end
+end
+
+test-each "a text where a number is asked, texts compared with =="
+    ( "\"abc\" puti" "'puti' takes a number, and this is a text: its length is taken, its address stays on the stack: use `puts`" "\"replacement\":\"puts\"}" )
+    ( "\"abc\" putiln" "use `putsln`" "\"replacement\":\"putsln\"" )
+    ( "\"abc\" text-left" "'text-left' takes a number, and this is a text: its length is taken, its address stays on the stack\"" "\"fixes\":[]" )
+    ( "\"abc\" \"abd\" == 2drop drop" "'==' has the address and the length of one text: to compare texts use `streq`" "\"replacement\":\"streq\",\"certain\":true" )
+    ( "\"abc\" \"abd\" != 2drop drop" "to compare texts use `streq not`" "\"replacement\":\"streq not\"" )
+    ( "\"abc\" puti c@ puti \"abc\" text-left drop \"abc\" nip puti" "" "" )
+    let b bn m mn f fn in
+        b bn small-program
+        mn 0 == if err "warning-kinds" assert-not-contains ret end
+        err m mn assert-contains
+        err f fn assert-contains
+    end
+end
+
+test-each "a main that takes what nobody has put there"
+    ( "let a in a puti end 0" "word 'main' takes 1 cell that nothing has put there (line 2): the stack is empty when the program starts" )
+    ( "with a b in end 0" "word 'main' takes 2 cells that nothing has put there" )
+    ( "for i in end 0" "word 'main' takes 1 cell" )
+    ( "drop 0" "in 'main': 'drop' needs 1 value, but only 0 on the stack" )
+    ( "1 let a in a puti end 0" "" )
+    let b bn m mn in
+        "m" "word main " b bn str_cat " end\n" str_cat "-O0 --no-artifact" build
+        code 0 assert=
+        mn 0 == if err "" assert-str= ret end
+        err m mn assert-contains
+        err "\n" split strlist_len 2 assert=
+    end
+end
+
+test-each "where a cell that is too many was left"
+    ( "#w [*] -> [*]\nword w\n  1 puti\n  3 dup\n  puti\nend" "its net effect is +1; line 6 leaves it\n" )
+    ( "#w [*] -> [*]\nword w\n  1 puti\n  argc\n  cr\nend" "its net effect is +1; `argc` at line 6 leaves it\n" )
+    ( "#w [*] -> [*]\nword w\n  1 2\n cr\nend" "its net effect is +2; line 5 leaves the first of them\n" )
+    ( "#w [* | n] -> [*]\nword w\n  if 1 else 2 end\nend" "its net effect is +0\n" )
+    ( "#w [* | n:int] -> [*]\nword w\n  for i in\n i dup\n puti\n end\nend" " (line 6 leaves it), so what the word leaves" )
+    ( "word w\n  q( puti\n 7\n cr ) each_\nend" "the quotation takes 1 cell and leaves 1 (from line 5), but 'each_'" )
+    let s sn m mn in
+        "lf" "import quot.sl\n" s sn str_cat "\nword main 0 end\n#each_ [* | f:Quot] -> [*]\n# Calls f [* | n:int] -> [*].\nword each_ drop end\n" str_cat
+        "-O0 --no-artifact" build
+        err m mn assert-contains
+    end
+end
+
+test "q( is the quotation where a local is called q"
+    "qq" "import quot.sl\nword f let q in q( 1 + ) let r in q r qcall end end end\nword main 2 f puti 0 end\n" "" "3" runs
+end

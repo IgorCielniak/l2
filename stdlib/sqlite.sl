@@ -152,7 +152,7 @@ struct Sqlite
     field spare_count i64
     field near SqIndex*         # the index looked for last
     field parts u8 512          # where several pages are read to at once (iovecs)
-    field run ptr               # room for a stretch of a long value, or 0
+    field run ptr               # room for what is read or written at once, or 0
     field text ptr              # a strbuf and a value for what is made on the way
     field one SqValue
     field lock_cells i64 4
@@ -1436,6 +1436,15 @@ end
 
 const _SQ_RUN 131072
 
+#_sq_run [* | db:Sqlite] -> [* | buf:ptr]
+# The database's room for _SQ_RUN bytes that are read or written at once.
+word _sq_run
+    let db:Sqlite in
+        db.run@ 0 == if _SQ_RUN blk_alloc db.run! end
+        db.run@
+    end
+end
+
 #__sq_load_run [*, c:SqRows | need:int] -> [* | done:flag]
 # The next pages of a long record, when there are several: they mostly
 # follow each other in the file, so a stretch of it is read, and used as far
@@ -1446,8 +1455,7 @@ word __sq_load_run
             db.usable@ 4 - db.page_size@ let each size in
                 db n need c.have@ - each 1 - + each / _SQ_RUN size / min __sq_run_of let k in
                     k 2 < if 0 ret end
-                    db.run@ 0 == if _SQ_RUN blk_alloc db.run! end
-                    db.fd@ db.run@ k size * n 1 - size * _sq_pread k size * < if 0 ret end
+                    db.fd@ db _sq_run k size * n 1 - size * _sq_pread k size * < if 0 ret end
                     k for i in
                         db.run@ i size * + let p in
                             c.total@ c.have@ - each min let m in

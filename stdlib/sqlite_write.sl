@@ -104,6 +104,11 @@ struct _SqWriter
     field text ptr              # a strbuf
     field rowid i64
     field nonce i64
+    # what is collected in db.run, to be written at once: so many bytes for
+    # that place of the file
+    field out_fd Fd
+    field out_off i64
+    field out_len i64
 end
 
 const _SQ_KEEP -1               # a value's kind: the column's default, or what is there
@@ -180,7 +185,7 @@ word _sq_dirty
             p.before@ let before in
                 p.dirty@ not if
                     p.number@ w.pages@ <= if
-                        db.page_size@ blk_alloc p.data@ db.page_size@ memcpy drop before!
+                        db _sq_room_take SqPage.size + p.data@ db.page_size@ memcpy drop before!
                     end
                     w.dirty@ p.number@ da_push w.dirty!
                 end
@@ -1796,7 +1801,7 @@ word __sq_pages_clean
             w.dirty@ da_len for i in
                 db w.dirty@ i da_get _sq_page_known let p:SqPage in
                     p if
-                        p.before@ if p.before@ db.page_size@ blk_free 0 p.before! end
+                        p.before@ if db p.before@ SqPage.size - as SqPage _sq_room_give 0 p.before! end
                         0 p.dirty!
                         keep not if
                             db p _sq_unchain  db.kept@ 1 - db.kept!  1 p.orphan!
@@ -1850,6 +1855,30 @@ word __sq_sum
     end
 end
 
+#__sq_out_end [* | w:_SqWriter] -> [* | err:int]
+# Writes what is collected.
+word __sq_out_end
+    let w:_SqWriter in
+        w.out_len@ let n in
+            n 0 == if 0 ret end
+            0 w.out_len!
+            w.out_fd@ w.db@ _sq_run n w.out_off@ _sq_put
+        end
+    end
+end
+
+#__sq_out [*, w:_SqWriter, n:int | off:int] -> [*, buf:ptr | err:int]
+# Room for the next n bytes of the file, at off: they are written with those
+# before when they follow them, at the latest by __sq_out_end.
+word __sq_out
+    let w:_SqWriter n off in
+        0 let err in
+            off w.out_off@ w.out_len@ + != w.out_len@ n + _SQ_RUN > or if w __sq_out_end err!  off w.out_off! end
+            w.db@ _sq_run w.out_len@ + w.out_len@ n + w.out_len! err
+        end
+    end
+end
+
 #__sq_journal_write [*, w:_SqWriter | path:str] -> [*]
 # Writes what the changed pages were before.  Its first page says how many
 # there are, once the disk has them: until then it counts for nothing.
@@ -1860,32 +1889,35 @@ word __sq_journal_write
                 db made "cannot make its journal" __sq_must
                 made as Fd let fd:Fd in
                     defer fd close ignore end
-                    db.page_size@ 8 + _SQ_SECTOR max 0 _SQ_SECTOR let size n off in
-                        size blk_alloc0 let buf in
-                            defer buf size blk_free end
+                    fd w.out_fd!  0 w.out_len!  0 w.out_off!
+                    0 _SQ_SECTOR let n off in
+                        _SQ_SECTOR blk_alloc0 let buf in
+                            defer buf _SQ_SECTOR blk_free end
                             w.nonce@ 6364136223846793005 * 1442695040888963407 + _sq_now bxor w.nonce!
                             w.nonce@ 32 shr 0xffffffff band let nonce in
+                                buf _SQ_JOURNAL_MAGIC be64!
+                                buf 12 + nonce be32!  buf 16 + w.pages@ be32!
+                                buf 20 + _SQ_SECTOR be32!  buf 24 + db.page_size@ be32!
+                                # (synced, it says first that it has no pages; else that is not waited for)
+                                w _SQ_SECTOR 0 __sq_out drop buf _SQ_SECTOR memcpy 2drop
                                 w.dirty@ da_len for i in
                                     db w.dirty@ i da_get _sq_page_known let p:SqPage in
                                         p.before@ if
-                                            buf p.number@ be32!
-                                            buf 4 + p.before@ db.page_size@ memcpy 2drop
-                                            buf 4 + db.page_size@ + p.before@ db.page_size@ nonce __sq_sum be32!
-                                            db fd buf db.page_size@ 8 + off _sq_put "cannot write its journal" __sq_must
+                                            w db.page_size@ 8 + off __sq_out let to err in
+                                                err 0 < if db p _sq_page_drop end
+                                                db err "cannot write its journal" __sq_must
+                                                to p.number@ be32!
+                                                to 4 + p.before@ db.page_size@ memcpy 2drop
+                                                to 4 + db.page_size@ + p.before@ db.page_size@ nonce __sq_sum be32!
+                                            end
                                             off db.page_size@ + 8 + off!  n 1 + n!
                                         end
                                         db p _sq_page_drop
                                     end
                                 end
-                                buf size memzero
-                                buf _SQ_JOURNAL_MAGIC be64!
-                                buf 12 + nonce be32!  buf 16 + w.pages@ be32!
-                                buf 20 + _SQ_SECTOR be32!  buf 24 + db.page_size@ be32!
+                                db w __sq_out_end "cannot write its journal" __sq_must
                             end
-                            w.unsynced@ not if
-                                db fd buf _SQ_SECTOR 0 _sq_put "cannot write its journal" __sq_must
-                                db fd _sq_sync "cannot write its journal" __sq_must
-                            end
+                            w.unsynced@ not if db fd _sq_sync "cannot write its journal" __sq_must end
                             buf 8 + n be32!
                             db fd buf _SQ_SECTOR 0 _sq_put "cannot write its journal" __sq_must
                             w.unsynced@ not if
@@ -2006,13 +2038,17 @@ end
 word __sq_pages_write
     let w:_SqWriter in
         w.db@ let db:Sqlite in
+            db.fd@ w.out_fd!  0 w.out_len!
             w.dirty@ da_len for i in
                 db w.dirty@ i da_get _sq_page_known let p:SqPage in
-                    db.fd@ p.data@ db.page_size@ p.number@ 1 - db.page_size@ * _sq_put
-                    db p _sq_page_drop
-                    ?ret drop
+                    w db.page_size@ p.number@ 1 - db.page_size@ * __sq_out let to err in
+                        err 0 >= if to p.data@ db.page_size@ memcpy 2drop end
+                        db p _sq_page_drop
+                        err 0 < if err ret end
+                    end
                 end
             end
+            w __sq_out_end ?ret drop
             w.unsynced@ if 0 else db.fd@ _sq_sync end
         end
     end

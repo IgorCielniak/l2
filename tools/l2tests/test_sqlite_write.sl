@@ -746,12 +746,13 @@ test-each "stopped before any write, the old state or the new one is there"
                     bytes disk-new "" disk-new let d:Disk j:Disk in
                         0 0 list da_len 20 / 1 max let olds news beside in
                             list da_len 1 + for n in
-                                4 for cut in
+                                # (a power cut leaves any part of what was not synced: tried often)
+                                16 for cut in
                                     d bytes disk-set  j "" disk-set  0 j.there! 0 j.named!
                                     list d j n cut disks-after
                                     copy d j disks-write
                                     # (sqlite3 undoes it as well: at some of the steps)
-                                    sqlite3? n beside % 0 == and cut 1 > and if
+                                    sqlite3? n beside % 0 == and cut 1 > cut 4 < and and if
                                         copy "pragma integrity_check;" sqlite3 "ok\n" assert-str=
                                         copy 0 db-text old new either drop
                                         copy d j disks-write
@@ -801,7 +802,7 @@ test "stopped while a half change is undone"
                                     steps @ let undo in
                                         steps 0 !
                                         undo da_len 1 + for n in
-                                            2 for cut in
+                                            8 for cut in
                                                 d b disk-set  j jb disk-set
                                                 undo d j n cut disks-after
                                                 copy d j disks-write
@@ -851,7 +852,8 @@ test "a write that fails leaves the old state, and the file can be used on"
                     end
                     n 1 + n!
                 again
-                n 20 assert>
+                # (one write takes many pages, so there are few)
+                n 8 assert>
             end
         end
     end

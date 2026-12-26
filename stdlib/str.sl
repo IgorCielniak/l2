@@ -1085,7 +1085,7 @@ end
 word pad_left
     with a n w c in
         w @ n @ max 1 + strbuf_new
-        w @ n @ - c @ _strbuf_fill
+        w @ 0 max n @ - c @ _strbuf_fill
         a @ n @ strbuf_append strbuf_detach
     end
 end
@@ -1097,7 +1097,7 @@ word pad_right
     with a n w c in
         w @ n @ max 1 + strbuf_new
         a @ n @ strbuf_append
-        w @ n @ - c @ _strbuf_fill
+        w @ 0 max n @ - c @ _strbuf_fill
         strbuf_detach
     end
 end

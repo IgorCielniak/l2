@@ -210,6 +210,10 @@ breaks the promise. `throw` of a code takes no memory; `throw_msg` and `err_new`
 once in a thread (as in hundreds of tasks), the next one takes a page of memory. It does not
 keep `never syscall`: an error that nothing catches prints a message.
 
+**Clocks.** `monotonic_ns`, `time` and the others keep `no-alloc`. They do not keep
+`never syscall`: they read the clock without a system call where the kernel offers that, and
+with one where it does not. When you know the machine, write `trust clock_read never syscall`.
+
 **What cannot be followed** is an error too, `promise-unproved`, which names each such
 word and what to write to vouch for it:
 

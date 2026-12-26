@@ -260,6 +260,9 @@ expect much for small ones: starting a thread has its own cost.
   a whole line in one go.
 - Join every thread before `main` returns. `exit` in a thread ends only that thread.
   `exit_process` ends the program.
+- Build with `--check-threads` while you test: it reports memory that two threads use with
+  nothing that orders them, and locks taken in different orders, also when all went well
+  ([compiler.md](../compiler.md#data-races-and-the-order-of-locks)).
 
 `threads.sl` has more: condition variables, semaphores, wait groups (`wg_new`), read-write
 locks and `once`. Its header explains them.

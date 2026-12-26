@@ -531,11 +531,39 @@ word cm-text
     end
 end
 
+#cm-origin-place [* | token:TokenValue] -> [*, file:File | at:ptr]
+# Where the line of a token made from an origin starts, in the text of the
+# origin's file (0 0: no origin, or the file was not read).
+word cm-origin-place
+    TokenValue.origin@ let o in
+        o 0 == if 0 0 ret end
+        o "path" map-lookup drop swap 1 == if str-text else drop 0 0 end
+        o "start_line" map-lookup drop nip
+        let a n line in
+            n 0 == if 0 0 ret end
+            nfiles @ for
+                nfiles @ r@ - files entry let f:File in
+                    f file-abs-path norm-path str-text a n s= if
+                        f.start@ let p in
+                            line 1 - for
+                                while p f.end@ < if p c@ '\n' != else 0 end do p 1 + p! end
+                                p 1 + p!
+                            end
+                            p f.end@ < if f p else 0 0 end ret
+                        end
+                    end
+                end
+            end
+            0 0
+        end
+    end
+end
+
 #b-token-comment [*] -> [*]
 # token-comment [* | token] -> [* | text]
 word b-token-comment
-    3 cpop-kind TokenValue.at@
-    dup if addr-place else 0 end
+    3 cpop-kind dup TokenValue.at@
+    dup if nip addr-place else drop as TokenValue cm-origin-place end
     let f at in
         f 0 == if 7 0 cpush ret end
         f at cm-above

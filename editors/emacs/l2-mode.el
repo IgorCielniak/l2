@@ -216,6 +216,10 @@
      (1 font-lock-keyword-face nil t)
      (2 font-lock-keyword-face nil t)
      (3 font-lock-type-face))
+    ;; format.sl's `format NAME', in the first column
+    (,(concat "^\\(format\\)[ \t]+\\(" l2--name-re "\\)")
+     (1 font-lock-keyword-face)
+     (2 font-lock-type-face))
     ;; template.sl's `template NAME(T)' and `make NAME TEMPLATE(ARG)'
     (,(concat "^[ \t]*\\(template\\)[ \t]+\\(" l2--name-re "\\)[ \t]*(")
      (1 font-lock-keyword-face)
@@ -399,7 +403,7 @@ defines them, and those it registers).")
   "A line that can change the state."
   (concat "\\(?:^\\|[ \t]\\)\\(?:"
           (regexp-opt (append l2--block-openers l2--extra
-                              '("macro" "enum" "bits" "variant" "private" "template" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
+                              '("macro" "enum" "bits" "variant" "private" "template" "format" "end" "again" "else" "elif" ";" ":asm" "=>" "block-opener" "func" "fend")))
           "\\|[^ \t]+\\.foreach\\)\\(?:[ \t]\\|$\\)\\|[{}\"`]"))
 
 (defun l2--new-state ()
@@ -524,6 +528,10 @@ taken: an if there continues its chain, an end there closes it."
    ;; (a private block: its definitions one level in)
    ((and (null (aref state 0)) (equal token "private"))
     (l2--push state ?P))
+   ;; (format.sl's block: lines of fields)
+   ((and (memq (car (aref state 0)) '(nil ?P)) (equal token "format"))
+    (l2--push state ?e)
+    (aset state 6 t))
    ;; (template.sl's block: the same)
    ((and (memq (car (aref state 0)) '(nil ?P)) (equal token "template"))
     (l2--push state ?P)
@@ -720,6 +728,7 @@ end, fend, else, elif, catch, finally, again, do, =>, ; or }."
     ("Constants" ,(concat "^[ \t]*\\(?:const\\|embed\\)[ \t]+\\(" l2--name-re "\\)") 1)
     ("Enums" ,(concat "^[ \t]*\\(?:enum\\|variant\\)[ \t]+\\(" l2--name-re "\\)") 1)
     ("Bit sets" ,(concat "^bits[ \t]+\\(" l2--name-re "\\)") 1)
+    ("Formats" ,(concat "^format[ \t]+\\(" l2--name-re "\\)") 1)
     ("Structs" ,(concat "^[ \t]*\\(?:struct\\|cstruct\\|cunion\\)[ \t]+\\(" l2--name-re "\\)") 1))
   "Imenu entries for `l2-mode'.")
 

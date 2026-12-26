@@ -2433,6 +2433,16 @@ word __tui_next_cp
     end
 end
 
+#__tui_word_left [*, cur:int | s:ptr] -> [* | cur2:int]
+# The start of the word before the place in the text.
+word __tui_word_left
+    let cur s in
+        cur
+        while dup 0 > s 2 pick + 1 - c@ 32 == and do 1 - end
+        while dup 0 > s 2 pick + 1 - c@ 32 != and do 1 - end
+    end
+end
+
 #tui_input_key [*, inp | key] -> [* | result]
 # Edits the text for the key: TUI_INPUT_CHANGED, TUI_INPUT_MOVED,
 # TUI_INPUT_SUBMIT (Enter), TUI_INPUT_CANCEL (Esc) or TUI_INPUT_IGNORED.
@@ -2451,9 +2461,7 @@ word tui_input_key
                 k TUI_KEY_END == k 5 == or if inp n TuiInput.cur! TUI_INPUT_MOVED ret end
                 # (Shift or Ctrl with Left, Right: a word back, forward)
                 k TUI_KEY_LEFT TUI_MOD_SHIFT bor == k TUI_KEY_LEFT TUI_MOD_CTRL bor == or if
-                    cur
-                    while dup 0 > s 2 pick + 1 - c@ 32 == and do 1 - end
-                    while dup 0 > s 2 pick + 1 - c@ 32 != and do 1 - end
+                    cur s __tui_word_left
                     inp swap TuiInput.cur! TUI_INPUT_MOVED ret
                 end
                 k TUI_KEY_RIGHT TUI_MOD_SHIFT bor == k TUI_KEY_RIGHT TUI_MOD_CTRL bor == or if
@@ -2482,9 +2490,7 @@ word tui_input_key
                     sb cur n cur - __tui_sb_delete TUI_INPUT_CHANGED ret
                 end
                 k 23 == if
-                    cur
-                    while dup 0 > s 2 pick + 1 - c@ 32 == and do 1 - end
-                    while dup 0 > s 2 pick + 1 - c@ 32 != and do 1 - end
+                    cur s __tui_word_left
                     let p in
                         sb p cur p - __tui_sb_delete inp p TuiInput.cur!
                     end

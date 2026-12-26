@@ -670,6 +670,18 @@
           }
         },
         {
+          "comment": "format NAME (format.sl), in the first column",
+          "match": "^(format)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.struct.l2"
+            },
+            "2": {
+              "name": "entity.name.type.struct.l2"
+            }
+          }
+        },
+        {
           "comment": "template NAME(T) and make NAME TEMPLATE(ARG), starting a line",
           "match": "^\\s*(?:(template)\\s+([^\\s()]+)\\s*(?=\\()|(make)\\s+([^\\s()]+)(?=\\s+[^\\s()]+\\s*\\())",
           "captures": {

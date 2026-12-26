@@ -977,6 +977,19 @@ word chan_put
     end
 end
 
+#__chan_take [* | ch:ptr] -> [*, x | ok:flag]
+# The front cell of a channel that has one, and 1; the channel (locked by the caller) is
+# unlocked and who waits to put is woken.
+inline word __chan_take
+    let ch in
+        ch 24 + @ ch 40 + @ cell@
+        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
+        ch 48 + -1 +!
+        ch ch 16 + @ __chan_unlock_wake
+        1
+    end
+end
+
 #chan_get [* | ch:ptr] -> [*, x | ok:flag]
 # Takes the cell at the front of the queue, waiting while it is empty: x
 # and 1, or 0 0 once the channel is closed and empty.
@@ -987,11 +1000,7 @@ word chan_get
             ch 8 + @ ch @ cond_wait
         end
         ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
-        ch 24 + @ ch 40 + @ cell@
-        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
-        ch 48 + -1 +!
-        ch ch 16 + @ __chan_unlock_wake
-        1
+        ch __chan_take
     end
 end
 
@@ -1001,17 +1010,13 @@ word chan_try_get
     let ch in
         ch @ mutex_lock
         ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
-        ch 24 + @ ch 40 + @ cell@
-        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
-        ch 48 + -1 +!
-        ch ch 16 + @ __chan_unlock_wake
-        1
+        ch __chan_take
     end
 end
 
 #chan_len [* | ch:ptr] -> [* | n:int]
 # The number of cells waiting in the queue.
-word chan_len 48 + atomic_load end
+word chan_len dup @ mutex_lock dup 48 + @ swap @ mutex_unlock end
 
 #chan_close [* | ch:ptr] -> [*]
 # Closes the channel: waiting puts fail, gets drain the queue and then
@@ -1144,3 +1149,50 @@ end
 #rw_free [* | rw:ptr] -> [*]
 # Frees the lock.
 word rw_free 32 map_free end
+
+# ---------------------------------------------------------------------------
+#  What --check-threads is told
+# ---------------------------------------------------------------------------
+#
+# l2s --check-threads (threadcheck.sl) knows what the words above and system
+# calls order.  Code that orders threads in a way of its own (:asm with a
+# locked instruction, a futex) says so with these.  They do nothing in
+# another build.
+
+#thread_note_release [* | addr:ptr] -> [*]
+# What this thread did up to here is before what a thread does after its
+# thread_note_acquire of the same address.  (Written before the instruction
+# the other one waits for.)
+word thread_note_release drop end
+
+#thread_note_acquire [* | addr:ptr] -> [*]
+# Follows the thread_note_release calls of addr made so far.  (Written after the
+# wait.)
+word thread_note_acquire drop end
+
+#thread_note_locked [* | lock:ptr] -> [*]
+# This thread now holds the lock at that address, one of the program's own
+# making: it orders as a mutex does, and is named in the reports.
+word thread_note_locked drop end
+
+#thread_note_unlocked [* | lock:ptr] -> [*]
+# It is about to give that lock back.
+word thread_note_unlocked drop end
+
+#thread_note_read [*, addr:ptr | len:int] -> [*]
+# :asm code here reads the len bytes at addr.
+word thread_note_read 2drop end
+
+#thread_note_write [*, addr:ptr | len:int] -> [*]
+# :asm code here writes the len bytes at addr.
+word thread_note_write 2drop end
+
+#thread_note_races [*, addr:ptr, len:int, why:ptr | whylen:int] -> [*]
+# Threads access the len bytes at addr with nothing that orders them, on
+# purpose: races there are not reported, until the memory is freed.  why
+# says why that is right ("a counter that may miss some").
+word thread_note_races 2drop 2drop end
+
+ifdef __L2_CHECK_THREADS
+import threadcheck.sl
+endif

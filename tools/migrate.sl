@@ -593,26 +593,6 @@ end
 #  Unified diffs
 # ---------------------------------------------------------------------------
 
-#keep-lines [*, addr | len] -> [* | sl]
-# The text's lines, each with its newline (the last one without, when the
-# text does not end with one), as parts of the text.
-word keep-lines
-    let a n in
-        strlist_new 0
-        with sl p in
-            while p @ n < do
-                a p @ + n p @ - 10 index_of_byte
-                dup 0 < if drop n p @ - else 1 + end
-                let l in
-                    sl @ a p @ + l strlist_push sl swap !
-                    p p @ l + !
-                end
-            end
-            sl @
-        end
-    end
-end
-
 #line-index [*, sl, base | offset] -> [* | i]
 # The index of the last line of sl (parts of the text at base) that
 # starts at or before offset (0 when sl has none).
@@ -746,98 +726,18 @@ word diff-script
     end
 end
 
-#hunk-range [*, sb, start | count] -> [* | sb]
-# A hunk's range as diff -u writes it: START+1 for one line, START,0 for
-# none, else START+1,COUNT.
-word hunk-range
-    let sb st ct in
-        ct 1 == if sb st 1 + strbuf_append_int ret end
-        ct 0 == if sb st strbuf_append_int ",0" strbuf_append ret end
-        sb st 1 + strbuf_append_int "," strbuf_append ct strbuf_append_int
-    end
-end
-
-#hunk-line [*, sb, mark, addr | len] -> [* | sb]
-# A line of a hunk after its mark (a space, - or +), with "\ No newline at
-# end of file" after a line without one.
-word hunk-line
-    let sb m a n in
-        sb m strbuf_append_char a n strbuf_append
-        n 0 > if a n + 1 - c@ 10 == else 0 end not if "\n\\ No newline at end of file\n" strbuf_append end
-    end
-end
-
-#hunk [*, sb, a, b, script, pos, from | to] -> [* | sb]
-# The script's edits from..to-1 as a hunk (pos: the lines of a and of b
-# before each edit, two cells each).
-word hunk
-    let sb a b ed pos fr to in
-        0 0 fr
-        with na nb k in
-            while k @ to < do
-                ed k @ diff_kind
-                dup DIFF_ADD != if na na @ 1 + ! end
-                DIFF_DEL != if nb nb @ 1 + ! end
-                k k @ 1 + !
-            end
-            sb "@@ -" strbuf_append pos fr 2 * da_get na @ hunk-range
-            " +" strbuf_append pos fr 2 * 1 + da_get nb @ hunk-range " @@\n" strbuf_append drop
-            k fr !
-            while k @ to < do
-                ed k @ diff_kind ed k @ diff_index
-                let kd ix in
-                    kd DIFF_SAME == if sb 32 a ix strlist_get hunk-line drop end
-                    kd DIFF_DEL == if sb '-' a ix strlist_get hunk-line drop end
-                    kd DIFF_ADD == if sb '+' b ix strlist_get hunk-line drop end
-                end
-                k k @ 1 + !
-            end
-        end
-        sb
-    end
-end
-
 #udiff [*, order, new | new_len] -> [*]
 # The file's change (its edits by offset, and the new text) as a unified
 # diff with 3 lines of context, on the output.
 word udiff
     let ord nw nn in
-        cur_text @ cur_text_n @ keep-lines nw nn keep-lines
+        cur_text @ cur_text_n @ diff_keep_lines nw nn diff_keep_lines
         let a b in
-            ord a b nw nn diff-script 64 da_new 0 0 0
-            with ed pos ai bi k in
-                while k @ ed @ diff_len < do
-                    pos @ ai @ da_push bi @ da_push pos swap !
-                    ed @ k @ diff_kind
-                    dup DIFF_ADD != if ai ai @ 1 + ! end
-                    DIFF_DEL != if bi bi @ 1 + ! end
-                    k k @ 1 + !
-                end
+            ord a b nw nn diff-script
+            let ed in
                 out @ "--- " strbuf_append cur_path @ cur_path_n @ strbuf_append "\n+++ " strbuf_append
-                cur_path @ cur_path_n @ strbuf_append "\n" strbuf_append drop
-                # (hunks: the changes with 3 kept lines around them, those
-                # fewer than 7 kept lines apart in one)
-                ed @ diff_len -1 -1 0
-                with total hs he i in
-                    while i @ total @ < do
-                        ed @ i @ diff_kind DIFF_SAME != if
-                            hs @ 0 < if
-                                i @ 3 - 0 max hs swap !
-                            else
-                                i @ he @ - 6 > if
-                                    out @ a b ed @ pos @ hs @ he @ 3 + total @ min hunk drop
-                                    hs i @ 3 - !
-                                end
-                            end
-                            he i @ 1 + !
-                        end
-                        i i @ 1 + !
-                    end
-                    hs @ 0 >= if
-                        out @ a b ed @ pos @ hs @ he @ 3 + total @ min hunk drop
-                    end
-                end
-                pos @ da_free ed @ diff_free
+                cur_path @ cur_path_n @ strbuf_append "\n" strbuf_append a b ed 3 diff_unified drop
+                ed diff_free
             end
             a strlist_free b strlist_free
         end

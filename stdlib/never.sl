@@ -101,8 +101,13 @@ compile-only
 # without the option.
 
 #__nv-own-label? [* | operand] -> [* | flag]
-# One of the compiler's labels, or the cell at one ([rel __l2_mc_hook]).
-word __nv-own-label? dup "__l2_" string-starts-with? swap "[rel __l2_" string-starts-with? or end
+# One of the compiler's labels, or the cell at one ([rel __l2_mc_hook]); or
+# clock_read's, where the kernel's own code is (its system call is in the
+# body too, so a clock is never without one).
+word __nv-own-label?
+    dup "__l2_" string-starts-with? over "[rel __l2_" string-starts-with? or
+    swap "[rel __tls_main + 49456]" string-equal? or
+end
 compile-only
 
 #__nv-own-word? [* | record] -> [* | flag]

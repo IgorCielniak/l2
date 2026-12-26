@@ -87,7 +87,8 @@
 # The left value of a check is the actual one, the right the expected one.
 # A test also fails when it crashes (a signal), calls exit, runs past its
 # timeout, or leaves the data stack or the return stack other than it found
-# them.  The code of assert-raises, assert-exits and assert-signal runs in
+# them, and in a program built with --check-memory when that reports an
+# error.  The code of assert-raises, assert-exits and assert-signal runs in
 # a child process, on a copy of the stack; the test's own stack is not
 # changed.  assert-match takes regex.sl's syntax (Python's), with no flags:
 # "(?m)" at its start makes ^ and $ match at every line.
@@ -1079,11 +1080,15 @@ word __l2t_pass
     __l2t_slot @ dup if 8 + dup @ 1 + ! else drop end
 end
 
+#__l2t_count_failed [*] -> [*]
+# One more failed check of the running test.
+inline word __l2t_count_failed __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end end
+
 #__l2t_failhead [*, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 # Counts a failed check and adds "LOC: KIND failed" and the check's source.
 word __l2t_failhead
     let la ll ea el ka kl in
-        __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_count_failed
         la ll __l2t_rel __l2t_out ": " __l2t_out
         ka kl __l2t_out " failed\n" __l2t_out
         el 0 > if "    " __l2t_out ea el __l2t_out "\n" __l2t_out end
@@ -1135,7 +1140,7 @@ end
 # fail-test: a failed check with the message, then the test ends.
 word _l2t_fail_test
     let ma ml la ll ea el in
-        __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_count_failed
         1 __l2t_childfail!
         la ll __l2t_rel __l2t_out ": " __l2t_out ma ml __l2t_out "\n" __l2t_out
     end
@@ -1887,7 +1892,7 @@ end
 # Counts a failure of the running test itself and starts its message with
 # "FILE:LINE: " of the test.
 word __l2t_casefail
-    __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+    __l2t_count_failed
     __l2t_cur @ dup L2tCase.file@ swap L2tCase.file_len@ __l2t_rel __l2t_out
     ":" __l2t_out __l2t_cur @ L2tCase.line@ __l2t_outi ": " __l2t_out
 end
@@ -3245,7 +3250,12 @@ word __l2t_child
         j 40 + @ 2 syscall.dup2 drop
         j 48 + @ __l2t_slot!
         c __l2t_exec
-        0 syscall.exit_group drop
+        0
+ifdef __L2_CHECK_MEMORY
+        # (an error it reported, or finds now, fails the test)
+        _mc_at_exit
+endif
+        syscall.exit_group drop
     end
 end
 
@@ -3385,6 +3395,9 @@ word __l2t_complete
                         # (skip-test after a failed check: a failure)
                         shm 24 + @ 1 == shm 16 + @ 0 == and if
                             L2T_SKIPPED s swap !
+                        elif shm 16 + @ 0 == st 0 != and if
+                            # (__l2t_child: --check-memory's last checks)
+                            sb @ c __l2t_sbloc "the test uses memory wrongly (--check-memory's report is in its stderr)\n" strbuf_append drop
                         else
                             shm 16 + @ 0 == if L2T_PASS s swap ! end
                         end

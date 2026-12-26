@@ -196,6 +196,9 @@ directive's SourceOrigin at key `source-origin`.
   CODE, assembly in which `%` is the point's number, is written at each
   source line of the program's words, with SIZE bytes of room a point
   at `__l2_points`. In a plugin's plugin-init, once a build.
+- `ct-program-point-blocks` `[*] -> [*]`\
+  The points are also at the start of each block: after a branch and
+  where one goes to, so that two ways through one line are two points.
 - `ct-program-points` `[*] -> [* | text]`\
   The points of the words the program reaches, by number, a line
   `PATH<tab>LINE<tab>WORD` each. In a handler of `program.emitted` or
@@ -522,7 +525,9 @@ bare lexeme.
   The comment lines right above the token's line, where the token was
   written, each with its `#` and without its indentation, joined by
   newlines; lines of modifiers alone may stand between them and the
-  token. nil when there is none. (The token stream has no comments: this
+  token. nil when there is none. For a token of `token-from-origin`, the
+  line is its origin's (`NAME handle ct-def-place token-from-origin
+  token-comment`: a definition's). (The token stream has no comments: this
   is how a word that reads definitions gets a word's effect and
   description.)
 
@@ -558,7 +563,11 @@ Tokenizer separators are configured with `ct-tokenizer-set-config`
 
 A rewrite rule replaces a token sequence matched by a pattern list
 with a replacement list. Reader rules run first on each Token, then
-the token hooks, then grammar rules. Eligible rules (enabled, on an
+the token hooks, then grammar rules. (The source stays as it is: to
+change the source itself, once, see
+[`l2 rewrite`](../tools.md#search-and-replace-by-structure); for a
+rule that says two pieces of code do the same, and is tested, see
+[laws](laws.md).) Eligible rules (enabled, on an
 active pipeline, owning pack active) are tried in one fixed order:
 priority descending, then earlier registration. After a rewrite the
 parser retries at the replacement start; consumed input is never

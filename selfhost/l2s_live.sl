@@ -26,8 +26,8 @@ global live-open        # the library's: finds a file among those embedded
 word live-options
     opt-live @ 0 == if ret end
     "--check-memory=full" "--profile" "--coverage" "--small" "--strip" "--leak-check" "--script" "--ct-run-main"
-    "--repl" "--build"
-    10 for
+    "--repl" "--build" "--check-threads"
+    11 for
         2dup given? if "--live" 2swap "a program built to be changed while it runs has no such build" conflict end
         2drop
     end

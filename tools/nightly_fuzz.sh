@@ -38,6 +38,7 @@ fuzz test_ir L2_IR_SEED="$seed" L2_IR_N="${L2_IR_N:-1000}"
 fuzz test_stack_cache L2_STACK_CACHE_SEED="$seed" L2_STACK_CACHE_N="${L2_STACK_CACHE_N:-500}"
 fuzz test_x86_encoder L2_X86_SEED="$seed" L2_X86_FUZZ="${L2_X86_FUZZ:-100000}"
 fuzz test_fold_property L2_FOLD_SEED="$seed" L2_FOLD_COUNT="${L2_FOLD_COUNT:-2000}"
+fuzz test_stdlib_fuzz L2_FUZZ_SEED="$seed" L2_STDLIB_FUZZ_SECONDS="${L2_STDLIB_FUZZ_SECONDS:-60}" -- -j 2
 if [ -f tools/l2tests/test_feature_fuzz.sl ]; then
     # (new programs from the seed on, for this long in each shard)
     fuzz test_feature_fuzz L2_FUZZ_SEED="$seed" L2_FUZZ_SECONDS="${L2_FUZZ_SECONDS:-600}" -- -j 2

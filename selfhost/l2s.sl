@@ -7449,6 +7449,7 @@ struct Fix
     field len int           # in characters
     field text ptr          # what replaces it
     field text_len int
+    field certain int       # it is what was meant (else a guess, or one of several)
 end
 
 #dg-fixes [*, path-addr:ptr, path-n, line:int | column:int] -> [*]
@@ -7458,7 +7459,7 @@ end
 # import-fix); and of an idiom lint's `A B` that does nothing, the two words
 # deleted.
 word dg-fixes
-    fx-n 0 !
+    fx-n 0 ! 0 fx-imports!
     let pa pn line col in
         pa pn line source-line not if
             2drop ret
@@ -7484,6 +7485,7 @@ word dg-fixes
                                 fx-buf fx-n @ +
                                 let f:Fix in
                                     line f.line! col f.col! sa i + k cp-count f.len! b 14 + f.text! q 14 - f.text_len!
+                                    near-sure? f.certain!
                                 end
                                 fx-n fx-n @ Fix.size + !
                             end
@@ -7492,6 +7494,8 @@ word dg-fixes
                         b j + 1 + b! n j - 1 - n!
                     end
                 end
+                # (an import of several is a choice)
+                fx-imports @ 1 > if fx-n @ Fix.size / for i in fx-buf i Fix.[] 0 Fix.certain! end end
             end
         end
     end
@@ -7533,7 +7537,11 @@ word import-fix
                 s tb-take str-text
             end
             fx-buf fx-n @ +
-            let f:Fix in f.text_len! f.text! pa pn import-place f.line! 1 f.col! 0 f.len! end
+            let f:Fix in
+                f.text_len! f.text! pa pn import-place f.line! 1 f.col! 0 f.len!
+                b n "did you mean" starts? not f.certain!
+            end
+            1 fx-imports+!
             fx-n fx-n @ Fix.size + !
         end
     end
@@ -7568,7 +7576,7 @@ word idiom-fix
                                 ra gap + lb ma sp + 1 + lb s= if
                                     fx-buf fx-n @ +
                                     let f:Fix in
-                                        line f.line! col f.col! ra gap lb + cp-count f.len! 0 f.text! 0 f.text_len!
+                                        line f.line! col f.col! ra gap lb + cp-count f.len! 0 f.text! 0 f.text_len! 1 f.certain!
                                     end
                                     fx-n fx-n @ Fix.size + !
                                 end
@@ -7598,7 +7606,7 @@ word dg-record
             end
             fx-n 0 !
             fx-ca ca ! fx-cn cn ! fx-ma ma ! fx-mn mn !
-            located if pa pn line col dg-fixes end
+            located if pa pn line col dg-fixes fixes-given end
             opt-dfmt @ 1 == if
                 obuf dg-buf ! on dg-n @ !
                 "{\"severity\":" type la ln json-str
@@ -7619,7 +7627,9 @@ word dg-record
                             i if ',' emit end
                             "{\"line\":" type f.line@ put-dec ",\"column\":" type f.col@ put-dec
                             ",\"length\":" type f.len@ put-dec ",\"replacement\":" type
-                            f.text@ f.text_len@ json-str '}' emit
+                            f.text@ f.text_len@ json-str
+                            f.certain@ if ",\"certain\":true" type end
+                            '}' emit
                         end
                         i Fix.size + i!
                     end
@@ -7690,7 +7700,7 @@ word dg-record
         end
         obuf sb ! on so !
     end
-    nt-n 0 ! hp-n 0 !
+    nt-n 0 ! hp-n 0 ! fixes-drop
 end
 
 #sarif-log [*] -> [*]
@@ -7741,7 +7751,7 @@ word notice-record-at
         let d0 in
             nt-n @ hp-n @
             let nn hn in
-                nt-n 0 ! hp-n 0 !
+                nt-n 0 ! hp-n 0 ! fixes-drop
                 sa sn ca cn ma mn pa pn l c n dg-record
                 nt-n nn ! hp-n hn !
             end
@@ -7916,7 +7926,7 @@ word dg-render
         dg-n on @ !
         obuf sb ! on so !
     end
-    nt-n 0 ! hp-n 0 !
+    nt-n 0 ! hp-n 0 ! fixes-drop
 end
 
 #l2s-quit [* | status:int] -> [*]
@@ -8411,8 +8421,11 @@ word dg-coded
                             nt-buf 0x80000 + nt-buf nt-n @ + k copy-bytes
                             nt-n nt-n @ k + !
                         end
-                        ha hn 2 tab-field dup if help+ else 2drop end
-                        ha hn 3 tab-field dup if help+ else 2drop end
+                        # (the code's helps, where the message has none of its own)
+                        hp-n @ 0 == if
+                            ha hn 2 tab-field dup if help+ else 2drop end
+                            ha hn 3 tab-field dup if help+ else 2drop end
+                        end
                     end
                 else
                     2drop
@@ -10809,7 +10822,8 @@ word did-you-mean
     2dup std-hint if 2drop ret end
     let a n in
         n 3 / 1 max 3 min 0 0
-        let lim best bn in
+        0
+        let lim best bn ties in
             lim 1 +
             let bd in
                 0
@@ -10827,8 +10841,9 @@ word did-you-mean
                             if e Entry.name@ e Entry.name_len@ " " has-text? not else 0 end if
                                 a n e Entry.name@ e Entry.name_len@ lim osa
                                 let d in
-                                    d bd < if 1 else
+                                    d bd < if 0 ties! 1 else
                                         d bd == bn 0 > and if
+                                            1 ties!
                                             e Entry.name@ e Entry.name_len@ best bn strcmp 0 <
                                         else 0 end
                                     end
@@ -10843,6 +10858,7 @@ word did-you-mean
                 end
                 a n bd lim 1 + min 1 - std-near if ret end
                 bd lim <= if
+                    bd 1 == n 4 >= and ties not and near-sure!
                     ct-tb-n @
                     let s in
                         "did you mean '" tb-append best bn tb-append "'?" tb-append
@@ -10915,6 +10931,7 @@ word check-taints
                                 t.via@ if dg-len t.via@ WordRun.len@ ! t t.via@ via-note end
                                 "[emission-compile-only-word] word '" tb-append t.name@ t.name_len@ tb-append
                                 "' is compile-time only and cannot be used at runtime" tb-append
+                                t.name@ t.name_len@ hab-word t.line@ t.col@ t.name_len@ hab-tell drop
                                 s tb-take str-text 0 0 t.file@ t.line@ fail-at
                             end
                         end
@@ -11016,6 +11033,7 @@ word ref-ct-only
         let s in
             "[emission-compile-only-word] word '" tb-append e.name@ e.name_len@ tb-append
             "' is compile-time only and cannot be used at runtime" tb-append
+            e.name@ e.name_len@ hab-word e.line@ e.col@ e.name_len@ hab-tell drop
             s tb-take str-text 0 0 e.file@ e.line@ fail-at
         end
     end
@@ -15790,6 +15808,7 @@ end
 # at the `with`; else the definition, and any blocks open in it, at the last
 # token).
 word eof-errors
+    hab-end-fail
     eof-placed
     ctl-base @ 1 +
     let i in
@@ -15888,6 +15907,7 @@ word expect
             eof-errors
         end
         ending 0 == if
+            hab-end-fail
             wanted 2 == if
                 "[parser-control-mismatch] 'while' loop has no 'do': write 'while <condition> do <body> end'" fail-tok
             end
@@ -15926,6 +15946,7 @@ word control-error
         i 0 < if 1 else ctl i Block.[] @ 0 == end if
             "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
             wa wn tb-append
+            "do" tok= if "`do` follows a `while`; a loop that counts is `N for i in ... end`" help+ end
             s tb-take str-text fail-tok
         end
         "[parser-control-mismatch] '" tb-append tok @ tok-len @ tb-append "' needs an open " tb-append
@@ -16782,6 +16803,7 @@ word compile-token
     drop
     tok @ c@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
     tok @ c@ '&' == tok-len @ 1 == and if
+        "" "band" tok-line @ tok-column 1 hab-tell drop
         ct-tb-n @
         let s in
             "[parser-word-pointer-invalid] missing word name after '&' at " tb-append
@@ -16814,7 +16836,7 @@ word compile-token
     end
     3 tok @ tok-len @ lg-op
     # (a struct's word, made at the input's end)
-    tok @ tok-len @ sw-read if ft-struct add-ref-plain else add-ref end
+    tok @ tok-len @ sw-read if ft-struct add-ref-plain else hab-read add-ref end
     tok @ tok-len @ li-bare
     rc-st? if 7 tok @ tok-len @ rc-name rc-put ret end
     "    call " type tok @ tok-len @ put-name nl
@@ -28361,6 +28383,7 @@ word ct-token
     end
     drop
     tok @ tok-len @ sw-ask
+    hab-read-ct
     # (found when it runs)
     26 tok @ tok-len @ ct-str cg-op
 end
@@ -42337,7 +42360,8 @@ word ct-unknown
         ct-tb-n @
         let s in
             "[ct-word-unavailable] unknown word '" tb-append nm str-text tb-append "' during compile-time execution" tb-append
-            nm str-text sw-help nm str-text std-hint drop
+            nm str-text sw-help
+            nm str-text 0 0 hab-help not if nm str-text std-hint drop end
             s tb-take str-text fail
         end
     end
@@ -42369,7 +42393,7 @@ word ref-unknown
                 let s in
                     "[emission-unknown-word] unknown word '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
                     e.name@ e.name_len@ sw-help
-                    e.name@ e.name_len@ did-you-mean
+                    e.name@ e.name_len@ e.line@ e.col@ hab-help not if e.name@ e.name_len@ did-you-mean end
                     s tb-take str-text 0 0 e.file@ e.line@ fail-at
                 end
             end
@@ -46075,7 +46099,10 @@ word unknown-option
     let a n cmd s in
         cmd if "l2 " tb-append cmd dup strlen tb-append ": " tb-append end
         "unknown option: " tb-append a n tb-append
-        cmd if " (l2 help options lists them)" else " (l2s --help lists them)" end tb-append
+        a n option-near let b m in
+            m if " (did you mean " tb-append b m tb-append "?)" tb-append
+            else cmd if " (l2 help options lists them)" else " (l2s --help lists them)" end tb-append end
+        end
         ct-tb s + ct-tb-n @ s - die-opt
     end
 end
@@ -54737,7 +54764,10 @@ word compile-time-now
         ct-tb-n @
         let s in
             "[ct-word-unavailable] unknown word '" tb-append tok @ tok-len @ tb-append "' for compile-time" tb-append
-            tok @ tok-len @ std-hint drop
+            # (it runs one word)
+            tok @ c@ '"' == tok @ c@ '\'' == or parse-number nip or if
+                "`compile-time` runs one word: put the code in a word, `word NAME ... end`, and write `compile-time NAME`" help+
+            else tok @ tok-len @ std-hint drop end
             qerr 1 ! s tb-take str-text fail-at-dsp
         end
     end
@@ -57985,6 +58015,7 @@ end
 # A definition in a definition (word, or a struct, cstruct or cunion,
 # whose words are definitions): an error, naming the form.
 word nested-def-error
+    hab-end-fail
     ct-tb-n @ cur-def @
     let fa fn s d in
         "[parser-nested-definition] '" tb-append fa fn tb-append "' inside the definition of '" tb-append
@@ -59679,7 +59710,9 @@ word import-unresolved
         "[import-unresolved] cannot import '" tb-append tok @ tok-len @ tb-append "' from " tb-append
         file @ file-abs-path str-text tb-append
         tb-tried
-        s tb-take str-text 0 0 0 0 fail-at
+        import-near
+        dg-col tok-column ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
+        s tb-take str-text 0 0 file @ tok-line @ fail-at
     end
 end
 
@@ -62084,11 +62117,15 @@ word top-form-check
             # (`here` too: a literal of its place)
             tok @ c@ '"' == tok @ c@ '`' == or tl-op @ or parse-number nip or parse-float nip or "here" tok= or if
                 "top-level literals or word references are not supported yet" tb-append
+                hab-constant
             else
                 find-word 0 != if "word '" else "unknown word '" end tb-append tl-tok @ tl-len @ tb-append
                 find-word 0 != if "' used outside a definition" else "' outside a definition" end tb-append
             end
-            tl-op @ find-word 0 != or if 0 else tok @ tok-len @ std-hint end if
+            tl-op @ find-word 0 != or if 0 else
+                tok @ tok-len @ hab-form tl-line @ tl-col @ tok @ tok-len @ cp-count hab-tell
+                dup 0 == if drop tok @ tok-len @ std-hint end
+            end if
             else
                 "only definitions (word, :asm, ...) may appear at the top level" note+
             end
@@ -88608,6 +88645,9 @@ import l2s_ctdebug.sl
 
 # The library an unknown word is in
 import l2s_hints.sl
+
+# What an unknown word was meant to be
+import l2s_habits.sl
 
 # The REPL's session in a file
 import l2s_image.sl

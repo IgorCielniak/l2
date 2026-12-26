@@ -1004,7 +1004,8 @@ word l2fmt_run
                 t tn "--diff" streq if diff 1 ! end
                 t tn "--check" streq t tn "--diff" streq or not if
                     t tn "-" starts_with? tn 1 > and if
-                        "l2 fmt: unknown option " t tn str_cat " (l2 fmt --help lists them; ./" str_cat t tn str_cat " is a file)" str_cat eputs 2 ret
+                        "l2 fmt: unknown option " t tn str_cat t tn __lf_usage did_you_mean dup 0 == if 2drop " (l2 fmt --help lists them; ./" t tn str_cat " is a file)" str_cat end
+                        str_cat eputs 2 ret
                     end
                     files @ t tn strlist_push files swap !
                 end

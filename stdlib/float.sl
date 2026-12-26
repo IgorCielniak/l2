@@ -61,7 +61,10 @@ import stdlib.sl
 
 #int>float [* | x] -> [* | xf:float]
 # The integer x as a double (rounded when it needs more than 53 bits).
-:asm int>float [* | n:rax] -> [* | x:float:xmm0] { cvtsi2sd xmm0, rax } ;
+:asm int>float [* | n:rax] -> [* | x:float:xmm0] {
+    xorps xmm0, xmm0    ; (cvtsi2sd alone waits for what xmm0 held)
+    cvtsi2sd xmm0, rax
+} ;
 
 #float>int [* | xf:float] -> [* | x]
 # The double truncated toward zero to an integer (a NaN, or a value past the

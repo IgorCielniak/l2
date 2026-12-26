@@ -293,3 +293,38 @@ test "--source-embed: eval knows the program's words whatever forms its text use
         end
     end
 end
+
+@timeout 300000
+test "an immediate word with an `if` of control.sl's, used in a word the eval runs"
+    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    let la ln in
+        "imm.sl" "extern eval 2 0
+extern l2_eval_last_failed 0 1
+import stdlib.sl
+word main
+    \"import control.sl
+word five 1 if 2 drop end \\\"literal\\\" 5 ct-op-emit end immediate compile-only
+word fives five five + end
+fives puti cr\" eval
+    l2_eval_last_failed puti cr
+    \"word late 1 if 2 drop end 5 ct-op-emit end compile-only
+word uses late end
+uses\" eval
+    l2_eval_last_failed puti cr
+    0
+end
+" write-scratch
+        let p pn in
+            "imm" scratch-path
+            let e en in
+                l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg
+                "-l" cmd_arg la ln cmd_arg "-l" cmd_arg "c" cmd_arg run
+                code 0 assert=
+                e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+                code 0 assert=
+                out "10\n0\n1\n" assert-str=
+                err "is compile-time only and cannot be used at runtime" assert-contains
+            end
+        end
+    end
+end

@@ -489,6 +489,10 @@ and the whole has
 | `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps, a \| n] -> [* \| ps]`, `[*, ps \| a] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
 | `Points.len`, `Points.cap`, `Points.empty?`, `Points.clone`, `Points.free` | | |
 
+On a `let` name the fields are the name's words, with the same code: `i ps.x@`,
+`v i ps.x!`, `i ps.pos.x@`, `i ps.x.addr`, `ps.x.column`, `i k ps.tags@[]`, and
+`v i k ps.tags![]` (the value first, unlike `i v p.tags![]` of a struct).
+
 - A word that gives `ps` back may have moved it, as with a `Vec`: use that one. No index is
   checked.
 - A struct in the struct is one field. Its column holds whole structs, and `Points.pos.addr`

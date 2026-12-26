@@ -237,12 +237,16 @@ directive's SourceOrigin at key `source-origin`.
   `ct-file-words` `[* | path] -> [* | map]`\
   `ct-source-token` `[* | place] -> [* | str]`\
   `ct-def-made-by` `[* | handle] -> [* | map]`\
+  `ct-def-repeats` `[*, handles | n] -> [* | list]`\
+  `ct-def-tokens-effect` `[*, handle, first | last] -> [*, in | out]`\
   What the lints (`-W NAME`: `plugins/lint/NAME.sl`) are written with: the
   word (a string) given the program's own definitions when the lint is
   on, a warning at a place (a definition, token, node, operation or
   map with file, line and column), the operations matching a pattern
   (`"%int exit"`), how often each word is in a file, the token at a
-  place, and what made a definition not written in a file (else nil).
+  place, what made a definition not written in a file (else nil), the code
+  the definitions have more than once (n tokens or more), and the cells a
+  part of a body takes and leaves.
   See [Lints](compilation.md#lints).
 
 Every compiler error is published twice with the same payload:
@@ -722,6 +726,12 @@ are errors in compile-time code.
   The kind's name, form ("any", "int", "ptr", "float" or one of the
   above), base, cells (how many) and parts (its cells' kinds, or its
   base), or nil when there is none.
+- `ct-kind-fields` `[*, name | word] -> [*]`\
+  Give the kind words for the fields of its `let` names: on a `let v:NAME`
+  the token `v.REST` (a name no word has) runs the immediate word of that
+  name with `[*, "v", "NAME" | ".REST"]`, and what it injects
+  (`ct-parser-inject`) is compiled in its place. A struct's kind has its
+  own. soa.sl's `i ps.x@` is made so.
 - `ct-definition-set-kinds` `[*, name | text] -> [* | ok]`\
   Give a word, or a const, the effect in the text, with kinds, as a
   comment above it would: `"[* | c:Color] -> [* | s:str]"`. The name may

@@ -121,6 +121,7 @@ end
 global seed
 #random [* | n:int] -> [* | x:int]
 word random seed @ 25214903917 * 11 + 0xffffffffffff band dup seed! 16 shr swap % end
+wrapping
 
 #reach [*, n:Node | deep:int] -> [* | sum:int]
 # Reads all that can be reached in a few steps.
@@ -137,6 +138,7 @@ word reach
         sum
     end
 end
+wrapping
 
 #damaged [*, addr:ptr | len:int] -> [*]
 # The file with some bytes changed, at the end of a page nothing follows:

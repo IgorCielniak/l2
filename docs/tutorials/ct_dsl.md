@@ -255,6 +255,8 @@ l2s examples/tutorials/commands.sl --emit-ir 2> /dev/null |
 ```
 
 `--ct-break NAME` tells each time the compile-time word NAME runs, and who called it.
+`l2 db --ct FILE.sl` steps through it: `break NAME`, `run`, `next`, `locals`
+([the tools](../tools.md#debugging-compile-time-code)).
 
 ## Going further
 

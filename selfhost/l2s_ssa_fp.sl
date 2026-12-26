@@ -93,7 +93,7 @@ word ir_fp_op
         ["sqrtsd xmm0, xmm0\n"] => 5
         ["mov rax, 0x8000000000000000\nmovq xmm1, rax\nxorpd xmm0, xmm1\n"] => 6
         ["btr rax, 63\n"] => 7
-        ["cvtsi2sd xmm0, rax\n"] => 8
+        ["xorps xmm0, xmm0\ncvtsi2sd xmm0, rax\n"] => 8
         ["cvttsd2si rax, xmm0\n"] => 9
         ["ucomisd xmm1, xmm0\nmov rax, 0\nseta al\n"] => 12
         ["ucomisd xmm0, xmm1\nmov rax, 0\nseta al\n"] => 0x10c

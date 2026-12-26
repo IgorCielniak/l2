@@ -197,7 +197,7 @@ import process.sl
 #work [* | ms] -> [*]
 word work let ms in while getpid process_cpu_ns ms 1000000 * < do end end end
 
-word naps 700 sleep_ms 5 end
+word naps 500 sleep_ms 5 end
 
 word waits begin 20 sleep_ms again end
 

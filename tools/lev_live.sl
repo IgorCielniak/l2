@@ -38,10 +38,8 @@ const LV_PAUSE 300              # the pause in typing before anything runs, in m
 const LV_CELLS 32               # the cells of a stack that are kept
 const LV_TEXT 200               # and the bytes of a text
 const LV_MEM 16384              # where the memory is in a run's file (after 33 texts' places)
-const LV_BUILD_MS 20000         # a build's time: what the compiler works,
-const LV_BUILD_WALL 180000      # and all in all, on a machine as busy as it may be
-const LV_TEST_WALL 180000       # a test's run (its limits are the test runner's)
-const LV_WAITS 5                # a run that waits may take so many times its limit
+const LV_BUILD_MS 20000         # a build's CPU time
+const LV_TEST_MS 180000         # a test's run (its limits are the test runner's)
 const LV_SLOW 1000              # after so long a mark says what is awaited, in milliseconds
 
 struct Lv
@@ -82,10 +80,9 @@ global g_lv_tw
 global g_lv_none                # (no watcher)
 global g_lv_out
 global g_lv_err
-global g_lv_late                # its time ran out: 1 it worked that long, 2 it waited
+global g_lv_late                # its time ran out: process_late's why
 global g_lv_from                # when it began (monotonic_ns)
-global g_lv_cpu                 # its limits: the CPU time, and the time that passes, in milliseconds
-global g_lv_wall
+global g_lv_cpu                 # its limit of CPU time, in milliseconds
 global g_lv_ms                  # the limits: milliseconds, and MB
 global g_lv_mb
 global g_lv_base                # the program's path (its other files' names start with it)
@@ -347,16 +344,13 @@ end
 word lv-end lv-stop end
 
 #lv-look [*] -> [* | ms]
-# Ends what runs when its time is up: the CPU time it uses counts, so that a
-# slow or busy machine stops nothing, and a longer time for what waits.  0
-# then, else when to look again.
+# Ends what runs when its time is up (process_late: the CPU time it uses, so
+# that a slow or busy machine stops nothing).  0 then, else when to look again.
 word lv-look
-    g_lv_cpu @ g_lv_pid @ process_cpu_ns 1000000 / -
-    g_lv_wall @ g_lv_from @ lv-passed -
-    let work wait in
-        work wait min dup 0 > if ret end drop
-        work 0 <= if 1 else 2 end g_lv_late!
-        g_lv_pid @ SIGKILL kill_tree ignore 0
+    g_lv_pid @ g_lv_cpu @ g_lv_from @ process_late
+    let why ms in
+        why if why g_lv_late! g_lv_pid @ SIGKILL kill_tree ignore end
+        ms
     end
 end
 
@@ -375,12 +369,12 @@ word lv-watch
     ) ev_timer g_lv_tw!
 end
 
-#lv-spawn [*, cmd, cpu, wall | step] -> [* | ok]
+#lv-spawn [*, cmd, cpu | step] -> [* | ok]
 # The command started (and freed), lv-ended called at its end; without a
-# terminal it is waited for.  It may work CPU milliseconds, and take WALL.
+# terminal it is waited for.  It may work CPU milliseconds.
 word lv-spawn
-    let cmd cpu wall step in
-        cpu g_lv_cpu! wall g_lv_wall! monotonic_ns g_lv_from!
+    let cmd cpu step in
+        cpu g_lv_cpu! monotonic_ns g_lv_from!
         cmd "" cmd_stdin cmd_group cmd_tied cmd!
         open_pipe open_pipe
         let r1 w1 r2 w2 in
@@ -809,7 +803,7 @@ word lv-build
                 g_lv_flagsbuf @ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl strlist_foreach cmd_arg end fl strlist_free end end
                 "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg pa pn path_dir cmd_cwd
                 pa pn str_free
-                LV_BUILD_MS LV_BUILD_WALL LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
+                LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
             end
         end
     end
@@ -1010,7 +1004,7 @@ word lv-run
             end
         end
         # (a test's own @timeout is the runner's to keep)
-        v.kind@ LV_TEST == if LV_TEST_WALL dup else g_lv_ms @ dup LV_WAITS * end LS_RUN lv-spawn not if v "it does not start" 3 lv-res! g_lv_i @ 1 + g_lv_i! lv-run end
+        v.kind@ LV_TEST == if LV_TEST_MS else g_lv_ms @ end LS_RUN lv-spawn not if v "it does not start" 3 lv-res! g_lv_i @ 1 + g_lv_i! lv-run end
     end
 end
 
@@ -1021,7 +1015,9 @@ word lv-result
     let v:Lv code in
         g_lv_late @ if
             v 64 strbuf_new
-            g_lv_late @ 1 == if "stopped after " strbuf_append g_lv_cpu @ strbuf_append_int " ms" else "it had not ended after " strbuf_append g_lv_wall @ strbuf_append_int " ms, most of them spent waiting" end strbuf_append
+            g_lv_late @ 1 == if "stopped after " strbuf_append g_lv_cpu @ strbuf_append_int " ms"
+            elif g_lv_late @ 2 == if "it had not ended after " strbuf_append g_lv_cpu @ PROCESS_WAITS * strbuf_append_int " ms, most of them spent waiting"
+            else "it took far longer than its limit of " strbuf_append g_lv_cpu @ strbuf_append_int " ms" end strbuf_append
             strbuf_detach lv-fail ret
         end
         v.kind@ LV_TEST == if v lv-test-result ret end

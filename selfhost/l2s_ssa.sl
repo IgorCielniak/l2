@@ -1975,7 +1975,7 @@ word ssa-cov-plan
         e rc-dl-slot @ n 1 max CovText.size * c-zalloc 0
         let sp sn si sd pl t:CovText i in
             # (an inline word's ops copied: no call in it a jump)
-            rc-ep p ! rc-en n ! rc-dep e.kind@ 2 == !
+            rc-ep p ! rc-en n ! rc-dep e rc-flag-inline? !
             while i n < do
                 on @ t i CovText.[]
                 let o0 r:CovText in
@@ -2562,7 +2562,8 @@ word ssa-def-make
             f 4 band 0 != d.compile_only!
             f 512 band 0 != d.preserve_def!
         end
-        e.kind@ 2 == d.inline_def!
+        # (one made a word by ct-def-set-flag is called)
+        e rc-flag-inline? d.inline_def!
         e d.fx.addr ssa-fx
         e rc-rec dup CodeOps.at@ swap CodeOps.count@
         let p:CodeOp n in
@@ -2580,7 +2581,7 @@ word ssa-def-make
             cv-n @ opt-cov @ if e ssa-cov-plan else 0 end cv-n @ 0 0
             # (ct-program-call-lines: an inline word's ops are at its call's)
             opt-annot @ opt-pgo @ or if
-                opt-annot @ 7 band 4 == e.kind@ 2 == and if 0 else e rc-dl-slot @ end
+                opt-annot @ 7 band 4 == e rc-flag-inline? and if 0 else e rc-dl-slot @ end
             else 0 end 0
             let c0 ct c1 cd i pl pi in 0 with sn in
                 while i n < if d.l2s_refused@ not else 0 end do
@@ -2915,7 +2916,7 @@ word c-dictionary_lookup
                 end
                 k 0 == k 2 == or if
                     e ssa-def-make w.definition!
-                    k 2 == w.inline_def!
+                    e rc-flag-inline? w.inline_def!
                     w ret
                 end
                 1 w.l2s_refused!
@@ -3702,7 +3703,7 @@ word ssa-form
         d.l2s_entry@ e != if 0 ret end
         # (an inline word lives in its callers: not written by
         # the form unless preserved, main or its address taken)
-        e.kind@ 2 == if
+        e rc-flag-inline? if
             e.flags@ 0x1000200 band 0 == if e.name@ e.name_len@ "main" s= not if 0 ret end end
         end
         # (one l2s keeps: only its fate told, with --ir-report)

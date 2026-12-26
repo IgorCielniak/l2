@@ -775,6 +775,44 @@ word elf_type
     end
 end
 
+#__elf_type_by [*, inlines, name, name_len | ending] -> [* | type]
+# The first struct, variant, enum or set of bits of that name, or whose name
+# ends so (0: none).
+word __elf_type_by
+    let t a n ending in
+        __ElfDie.size alloc t ElfInlines.units@
+        let d us in
+            defer d __ElfDie.size free end
+            us da_len 3 / for i in
+                us i 3 * da_get
+                let u in
+                    d u 11 + us i 3 * 2 + da_get __elf_die
+                    let p in
+                        while p if p us i 3 * 1 + da_get < else 0 end do
+                            p let at in
+                                d p us i 3 * 2 + da_get __elf_die p!
+                                d __ElfDie.tag@ dup 0x13 == swap 0x04 == or if
+                                    d __ElfDie.name@ __elf_text a n ending if ends_with? else streq end if at ret end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#elf_type_named [*, inlines, name | name_len] -> [* | type]
+# The struct, variant, enum or set of bits of that name, for elf_type (0: none).
+word elf_type_named 0 __elf_type_by end
+
+#elf_type_ending [*, inlines, end | end_len] -> [* | type]
+# The first one whose name ends so (`.Color`: that of a file imported under a
+# name), or 0.
+word elf_type_ending 1 __elf_type_by end
+
 #elf_field [*, inlines, out:ElfType | at] -> [* | next]
 # A struct's field read into out (its name, offset and, in of, its type), or
 # an enum's name (in offset its value), a variant's case (the same, and of)

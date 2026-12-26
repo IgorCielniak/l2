@@ -67,6 +67,7 @@ effect comment.
 | `format.sl` | `format Header ... end`: a binary format described once (byte order, bit fields, lengths, optional parts, check sums), and the words that read, check, write and show it (see [Binary formats](#binary-formats-formatsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
+| `plugins/trace.sl` | keeps the words of `-p trace=WORD,...` out of line and notes their effects for [`l2 trace`](../tools.md#every-call-of-a-word-l2-trace) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
 
 ## Task groups: `taskgroup.sl`

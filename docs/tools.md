@@ -8,6 +8,7 @@
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
+- [Every call of a word, `l2 trace`](#every-call-of-a-word-l2-trace)
 - [Debugging compile-time code](#debugging-compile-time-code)
 - [The documentation explorer](#the-documentation-explorer)
 - [lev, the editor](#lev-the-editor)
@@ -25,7 +26,8 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
@@ -598,8 +600,10 @@ main at prog.sl:15
 `locals` shows what the code sees by its name: `let` and `with` locals and the index of a
 named `for`. A value is written by its type, as `derive show` and `print_any` do: the address of
 a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color.red`,
-`Perm.r|Perm.w`, a `char*` or a pointer with its length (`name`, `name_len`) as a text;
-`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. `frame N` looks at the caller N of `where`, whose
+`Perm.r|Perm.w`, a `char*` or a pointer with its length as a text;
+`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. A length is known by
+its name: `len`, `n`, `name_len` or `name_n` beside `name`. The text is shown when there is one, and
+`print name 0 +` is the address. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
 stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
 globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
@@ -657,6 +661,56 @@ nothing, and a program can allow it for itself with
 
 A process the program forks runs on without the debugger.
 
+### A program that crashed
+
+`l2 db --core FILE [PROGRAM]` shows a program as it was when it crashed, from the core file the
+kernel wrote: why it ended, where, the stacks, locals, memory and all threads:
+
+```
+$ ulimit -c unlimited
+$ ./server
+Segmentation fault (core dumped)
+$ l2 db --core core.48213
+Core file of process 48213: ./server (4 threads)
+Ended by SIGSEGV: address 0x10, where nothing is mapped
+handle at server.sl:31
+31              req.path@ route
+(l2db) locals
+req = Req(<cannot read 0x10>)
+(l2db) threads
+  1  48213  threads.sl:__thread_wait
+  2  48214  sleep_ns
+* 3  48215  handle at server.sl:31
+```
+
+The commands that look work as on a live program (`where`, `frame`, `locals`, `print`, `watch`, `stack`,
+`rstack`, `regs`, `x`, `list`, `threads`, `thread`); those that would run it say why they cannot. `run`
+starts the program anew with the arguments it had, and `kill`, `record`, `run` lets you go back
+from the crash. `core FILE [PROGRAM]` does the same at the prompt.
+
+A core file has the memory, not the code or the lines: those come from the program. Without
+PROGRAM it is the one the core file names. l2db compares where it starts, its parts and the first page of
+its code with what the core file has of them, and refuses another program or one that was built
+differently since. A change that leaves all of those as they were is not seen; when the program is
+newer than the core file, l2db says that. So keep the program with its core file, or build it
+from the same source. Build with `--debug` for lines and locals; without it there are the words' names.
+
+**Getting a core file.** Most shells turn them off: `ulimit -c unlimited` turns them on for what is
+started from that shell. Where they go is in `/proc/sys/kernel/core_pattern`:
+
+| It says | The core file |
+|---|---|
+| `core`, or a name with `%p` | in the directory the program was in, often with the process's number: `core.48213` |
+| `/some/path/...` | there |
+| `\|/usr/lib/systemd/systemd-coredump ...` | systemd has it: `coredumpctl list`, then `coredumpctl dump PID -o core` |
+| `\|...` another program | that program has it (Ubuntu's apport: `/var/crash`, `apport-unpack`) |
+
+`l2 db --core` without a FILE says which it is on your machine. A program of another user's or a setuid
+one leaves none. `gcore [FILE]` in l2db writes a core file of the program it has stopped, also one
+attached to, which then runs on; gdb reads those files too. Memory the program never touched is
+left out, so 16 GB reserved and hardly used take some KB. A core file has all that was in memory,
+passwords and keys too: think before you send one to somebody.
+
 ### Going back
 
 `record` keeps what the program does from here on, so that one can go back in it; before
@@ -712,6 +766,77 @@ past what they were, and nothing is written or printed a second time. That has i
   `rdtsc` and the C library's clocks, which make no system call, are taken care of.
 - Not a program attached to: start it with l2db.
 - When a replay does not come out as it was, l2db says so instead of showing something else.
+
+### Every call of a word, `l2 trace`
+
+`l2 trace WORD... [-- FILE [ARGS]]` builds the program, runs it, and shows each call of the
+words on stderr: what the word was given and gave back, by the names and kinds of its effect
+comment, and how long it took. The source stays as it is. A call made inside another is
+indented:
+
+```
+$ l2 trace pay cost discount -- shop.sl > /dev/null
+pay(item: Item(price: 10, count: 5), code: "half")
+  cost(item: Item(price: 10, count: 5)) -> total: 50    2.8 us
+  discount(total: 50, code: "half") -> total: 25    1.5 us
+pay -> total: 25    7.9 us
+pay(item: Item(price: 7, count: 1), code: "hafl")
+  cost(item: Item(price: 7, count: 1)) -> total: 7    1.5 us
+  discount(total: 7, code: "hafl") threw "no such code"    6.6 us
+pay threw "no such code"    11.6 us
+```
+
+Without a FILE it is the project, and a FILE may also be a program built already. The `--` may be
+left out before a FILE that is the last argument (`l2 trace pay shop.sl`). A WORD may
+have a `*` in it (`"str_*"`). What `print` of the debugger shows as a text, a struct or an enum's
+name is shown so here, and an address with a length after it (`addr len`, `ptr n`, `name name_len`)
+as a text when text is there; a negative number that is an errno has its name (`-2 ENOENT`).
+
+| Option | |
+|---|---|
+| `--if EXPR` | only the calls where it is not 0: L2's words on the names of the effect comment, `--if "n 100 >"`, `--if 'code "half" streq'`, or of the results, `--if "total 0 <"` |
+| `--failed` | only calls that throw or give a negative number |
+| `--first N` | only the first N; then the program runs on at full speed |
+| `--summary` | no lines: how many calls, how many failed, and their times |
+| `--no-times` | without the times, for comparing two runs |
+| `-o FILE` | into the file |
+| `--attach PID` | a program that runs. Ctrl-C ends the trace and leaves it running |
+
+- A word that ends by calling another as its last thing is left before that one starts:
+  `outer(n: 5) -> as bad does`, and the call of `bad` comes next. With `--if`, `--failed` or
+  `--first`, or when only `outer` is traced, it has the other's result.
+- A line is written when the call returns. One that takes long has its start shown before that, so
+  that you see what the program waits in.
+- With threads each line begins with its thread, `[2] `. Tasks (`async.sl`) and generators keep
+  their own nesting. A process the program forks is not traced.
+- A word without an effect comment has its cells without names where the compiler can count them,
+  else `(?)`.
+
+**Inlined words.** Only a call can be shown. `l2 trace` builds with `-p trace=WORD,...`, which
+keeps the words named out of line, `inline` ones too. What has no call even so is said: a macro, and a
+short `:asm` word such as `dup`, which is copied to where it is used. For `--attach`, or an
+optimized program, give the option when you build it:
+
+```
+$ l2 build -O3 -p trace=handle,"parse_*" server.sl -o server
+$ ./server &
+$ l2 trace handle --failed --attach $!
+```
+
+Without it a word that was put in place is missing, and is said to be; the effects are then read
+from the source, and an enum or a struct that no local has is shown as a number.
+Compiler options come after the `--` (`l2 trace handle -- -O3 server.sl`): the default is `--debug -O0`.
+At `-O3` a float that a word takes or leaves in a register is shown as `?`. `--attach` is
+subject to `ptrace_scope` as [the debugger](#a-program-that-runs) is.
+
+**What it costs.** Each call stops the thread twice, where the word starts and where it returns:
+25 to 35 µs a call on a machine of 2024, whatever is shown of it, so a million calls take half a
+minute. The other code runs at full speed. The time of the stops is measured at the start and taken
+from the times shown, but not exactly: a time is right to a few µs, and a call that has traced
+calls in it is some more off. Use `l2 prof` to see where time goes in short words. `--debug -O0`
+code is slower than the optimized program's.
+
+`traced` of `modifiers.sl` and `print_any` do the like from inside the source, for a word you can change.
 
 ### For editors
 

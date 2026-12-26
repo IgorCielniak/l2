@@ -1,0 +1,345 @@
+# test_learn - lessons with exercises: how a page is read, shown in plain
+# letters and checked (libs/l2learn.sl), and `l2 learn --plain`, --list,
+# --check, --reset and --verify (tools/l2learn.sl).  That the exercises of the
+# tutorials themselves are right is test_tutorials.sl's; lev's :learn is
+# test_lev_learn.sl's.
+
+import ./tools_support.sl
+import ../../libs/l2learn.sl
+
+global g_tool               # the tool this test built (a path), or 0
+
+# (a page with two exercises, and a section that has none)
+const PAGE "# First steps
+
+About it all.
+
+## Numbers
+
+A [cell](../reference/x.md) is **64** bits.
+
+### Try it: twice a number
+
+<!-- exercise: double -->
+
+`double` shall leave
+twice its number.
+
+```l2 start
+import stdlib.sl
+
+word double end
+```
+
+```l2 tests
+import test.sl
+
+test \"twice 4 is 8\"
+    4 double 8 assert=
+end
+
+test-each \"twice\" ( 0 0 ) ( 3 6 )
+    let x twice in x double twice assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A nudge.
+2. Look:
+
+   ```
+   2 *    [* | 8]
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+word double 2 * end
+```
+
+</details>
+
+## Between
+
+Nothing to do here.
+
+## Words
+
+Print it.
+
+### Try it: say hello
+
+<!-- exercise: hello -->
+
+Print a greeting.
+
+```l2 start
+import stdlib.sl
+
+word main 0 end
+```
+
+```output
+hello
+you
+```
+
+<details>
+<summary>Hints</summary>
+
+1. puts
+2. puts puts
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+word main \"hello\" puts \"you\" puts 0 end
+```
+
+</details>
+"
+
+#docs [*, page | page_len] -> [*]
+# A folder of lessons in the scratch directory: the page, one that has no
+# exercises and one that is not there.
+word docs
+    let page:str in
+        "pages/tutorials" scratch-path mkdir_p drop "xdg/l2-learn/one" scratch-path mkdir_p drop
+        "pages/README.md" "- [One](tutorials/one.md)\n- [None](tutorials/none.md), [gone](tutorials/gone.md)\n" write-scratch 2drop
+        "pages/tutorials/one.md" page write-scratch 2drop
+        "pages/tutorials/none.md" "# Nothing\n" write-scratch 2drop
+    end
+end
+
+#open [*] -> [* | learn]
+word open "pages" scratch-path "data" scratch-path learn_open end
+
+#tool-cmd [*, args | len] -> [* | cmd]
+word tool-cmd
+    let a:str in
+        g_tool "l2learn" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
+        "NO_COLOR" "1" cmd_env "XDG_DATA_HOME" "xdg" scratch-path cmd_env scratch cmd_cwd
+        "--compiler" cmd_arg compiler-path cmd_arg "--docs" cmd_arg "pages" cmd_arg a args
+    end
+end
+
+#learn [*, args | len] -> [*]
+# `l2 learn` with the arguments in the scratch directory.
+word learn tool-cmd run end
+
+#learn-typing [*, args, len, typed | len] -> [*]
+# The same with those lines typed.
+word learn-typing let a:str t:str in a tool-cmd t cmd_stdin run end end
+
+test "a page is read"
+    PAGE docs open let l:Learn in
+        l.wrong@ strlist_len 0 assert=
+        l.lessons@ da_len 1 assert=
+        l "one/double" learn_find let e:LearnExercise in
+            e.lesson@ let s:LearnLesson in s.title@ s.titlen@ "First steps" assert-str= end
+            e.title@ e.titlen@ "twice a number" assert-str=
+            e.section@ e.sectionn@ "Numbers" assert-str=
+            e.text@ e.textn@ "A [cell](../reference/x.md) is **64** bits." assert-str=
+            e.task@ e.taskn@ "`double` shall leave\ntwice its number." assert-str=
+            e.start@ e.startn@ "import stdlib.sl\n\nword double end" assert-str=
+            e.tests@ e.testsn@ "import test.sl" assert-starts-with
+            e.solution@ e.solutionn@ "word double 2 * end" assert-ends-with
+            e.hints@ strlist_len 2 assert=
+            e.hints@ 0 strlist_get "A nudge." assert-str=
+            e.hints@ 1 strlist_get "Look:\n\n```\n2 *    [* | 8]\n```" assert-str=
+            e.line@ 11 assert=
+            e.moren@ 0 assert=
+            l e learn_before 0 assert=
+            l e learn_next let n:LearnExercise in
+                n.name@ n.namen@ "hello" assert-str=
+                n.out@ n.outn@ "hello\nyou" assert-str= n.tests@ 0 assert=
+                n.more@ n.moren@ "Between" assert-str=
+                l n learn_before e assert= l n learn_next 0 assert=
+            end
+        end
+        l "one/none" learn_find 0 assert= l "two" learn_find 0 assert=
+        l learn_free
+    end
+end
+
+test "what a page lacks is said at its line"
+    "# T\n\n## S\n\n<!-- exercise: a -->\n\n```l2 tests\n```\n\n## T\n\n### Try it: b\n\n<!-- exercise: a -->\n\nDo.\n\n```l2 start\nx\n```\n" docs
+    open let l:Learn in
+        l.wrong@ "\n" join "pages/" scratch-path "" replace
+        "tutorials/one.md:5: exercise a: no `### Try it: TITLE` before it
+tutorials/one.md:8: exercise a: a ```l2 tests that is not in its place
+tutorials/one.md:10: exercise a: no task
+tutorials/one.md:10: exercise a: no ```l2 start
+tutorials/one.md:10: exercise a: no ```l2 tests and no ```output
+tutorials/one.md:10: exercise a: fewer than two hints
+tutorials/one.md:10: exercise a: no ```l2 solution
+tutorials/one.md:14: exercise a: there are two of the name
+tutorials/one.md:20: exercise a: no ```l2 tests and no ```output
+tutorials/one.md:20: exercise a: fewer than two hints
+tutorials/one.md:20: exercise a: no ```l2 solution" assert-str=
+        l learn_free
+    end
+end
+
+test "what is done is kept"
+    PAGE docs open let l:Learn in
+        l learn_current l "one/double" learn_find assert=
+        l l "one/double" learn_find LEARN_SKIPPED learn_mark 0 assert=
+        l learn_current l "one/hello" learn_find assert=
+        l l "one/hello" learn_find LEARN_DONE learn_mark 0 assert=
+        # (a skipped one is where to go on when nothing else is open)
+        l learn_current l "one/double" learn_find assert=
+        "data/progress" read-scratch "skipped one/double\ndone one/hello\n" assert-str=
+        # (leaving out one that is solved does not take that back)
+        l l "one/hello" learn_find LEARN_SKIPPED learn_mark 0 assert=
+        l learn_free
+    end
+    # (a line for an exercise that is no more, and one that is none, do no harm)
+    "data/progress" "done one/hello\ndone old/thing\nzork\n" write-scratch 2drop
+    open let l:Learn in
+        l.lessons@ 0 da_get learn_done 1 assert=
+        l l "one/double" learn_find LEARN_DONE learn_mark 0 assert=
+        l learn_current 0 assert=
+        l learn_free
+    end
+end
+
+test "the file one writes"
+    PAGE docs open let l:Learn in
+        l "one/double" learn_find let e in
+            l e learn_work let p:str res in
+                res 0 assert=
+                p "data/one/double.sl" scratch-path assert-str=
+                p file_read ignore "import stdlib.sl\n\nword double end\n\n# ---- The tests (leave them as they are) ----\n\nimport test.sl\n" assert-starts-with
+                # (what one wrote stays, tests that were changed are the page's again)
+                p "word double 1 end\n\n# ---- The tests (leave them as they are) ----\n\ntest \"no\" end\n" file_write ignore
+                l e learn_work drop 2drop
+                p file_read ignore 2dup "word double 1 end\n\n# ---- The tests" assert-starts-with "4 double 8 assert=" assert-contains
+                l e learn_reset 0 assert=
+                p file_read ignore e learn_text assert-str=
+            end
+        end
+        l learn_free
+    end
+end
+
+test-each "markdown in plain letters"
+    ( "a [link](x.md) and **bold** and *this*, `a *b* [c](d)`" "a link and bold and this,\n`a *b* [c](d)`" )
+    ( "one two three four five six seven eight nine" "one two three four five six\nseven eight nine" )
+    ( "text\nmore\n\n\nnext" "text more\n\nnext" )
+    ( "a\n\n- one two three four five six seven\n- b\n\nc" "a\n\n- one two three four five\n  six seven\n- b\n\nc" )
+    ( "x:\n\n```l2\nword a end\n\n1\n```\n\n```output\n5\n```" "x:\n\n    word a end\n    \n    1\n\nprints\n\n    5" )
+    ( "| a | b |\n|---|---|\n| long \\| er | c |\n\nd" "a          b\nlong | er  c\n\nd" )
+    ( "| word | what it does |\n|---|---|\n| dup | copies the top of it all |" "word\n  what it does\ndup\n  copies the top of it all" )
+    ( "now we say `one two three four`" "now we say\n`one two three four`" )
+    ( "<!-- not seen -->\n## Head\ntext" "Head\n\ntext" )
+    ( "3 * 4 and a*b" "3 * 4 and a*b" )
+    let md:str want:str in
+        md 28 learn_render let got:str in got want assert-str= got str_free end
+    end
+end
+
+test-each "what is printed is compared"
+    ( "a\nb\n" "a\nb" "" )
+    ( "a  \nb\n\n" "a\nb" "" )
+    ( "a\n" "a\nb" "line 2 is missing: b" )
+    ( "a\nb\nc\n" "a\nb" "line 3 is too much: c" )
+    ( "a\nx\n" "a\nb" "line 2 shall be: b\n        but it is: x" )
+    ( "" "a" "line 1 is missing: a" )
+    let out:str want:str why:str in out want learn_compare why assert-str= end
+end
+
+test "--list and --check"
+    PAGE docs "--list" learn ok
+    out "one                       0 of  2  ..\n\n0 of 2 exercises are done.\n" assert-str=
+    "--check" learn code 1 assert= err "" assert-str=
+    out "--  one/double
+  --  twice 4 is 8
+        4 double 8 assert=
+        expected: 8
+          actual: 4
+  ok  twice (0 0)
+  --  twice (3 6)
+        let x twice in x double twice assert=
+        expected: 6
+          actual: 3
+--  one/hello
+  --  it prints what it shall
+        line 1 is missing: hello
+" assert-str=
+    "xdg/l2-learn/one/double.sl" "import stdlib.sl\nword double dup + end\n" write-scratch 2drop
+    "--check one/double" learn ok out "ok  one/double\n" assert-str=
+    "--list" learn out "1 of  2  #.\n" assert-contains
+    "--check two" learn code 2 assert= err "l2learn: there is no lesson two (l2 learn --list)\n" assert-str=
+    "--check one/two" learn code 2 assert= err "l2learn: there is no exercise one/two (l2 learn --list)\n" assert-str=
+    "--zork" learn code 2 assert= err "l2learn: unknown option --zork (l2 learn --help)\n" assert-str=
+    "--reset one/double" learn ok "xdg/l2-learn/one/double.sl" read-scratch "word double end" assert-contains
+end
+
+test-each "how it goes wrong"
+    ( "word double zork end" "unknown word 'zork'" )
+    ( "word double begin again end" "the test ran past its time limit" )
+    ( "word double 0 @ drop 2 * end" "SIGSEGV" )
+    let body:str why:str in
+        PAGE docs "xdg/l2-learn/one/double.sl" "import stdlib.sl\n" body str_cat "\n" str_cat write-scratch 2drop
+        "--check one/double" learn code 1 assert= out why assert-contains
+        # (the place is in one's own file, and no copy stays)
+        out ".learn-" assert-not-contains
+        "test $(ls -A xdg/l2-learn/one | wc -l) = 1" sh-ok
+    end
+end
+
+test "options for the compiler"
+    PAGE "exercise: hello -->" "exercise: hello --Werror -->" replace docs
+    "xdg/l2-learn/one/hello.sl" "import stdlib.sl\n#f [*] -> [* | n]\nword f end\nword main \"hello\" puts \"you\" puts 0 end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert= out "error: stack effect" assert-contains out "'f'" assert-contains
+    PAGE docs "--check one/hello" learn ok
+end
+
+test "a program that prints and crashes"
+    PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main \"hello\" puts \"you\" puts 0 @ end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert= out "it crashed (SIGSEGV)" assert-contains
+end
+
+test "--verify"
+    PAGE docs "--verify" learn ok out "" assert-str=
+    PAGE "word double 2 *" "word double 3 *" replace "word main 0 end" "word main \"hello\" puts \"you\" puts 0 end" replace docs
+    "--verify" learn code 1 assert=
+    out "one/double: the solution is not right\n" assert-starts-with
+    out "one/hello: the start passes already\n" assert-ends-with
+end
+
+test "--plain"
+    PAGE docs "--plain one/double" "h\nh\nh\ns\nzork\n" learn-typing ok
+    out "\nFirst steps, 1 of 2: twice a number\n\nNumbers\n\nA cell is 64 bits.\n\nYour task\n\n`double` shall leave twice its number.\n\nEdit this file and save it: " assert-starts-with
+    out "Hint 1 of 2\n\nA nudge.\n\nHint 2 of 2\n\nLook:\n\n    2 *    [* | 8]\n\nThat was the last hint; s shows the solution.\nA solution\n\n    import stdlib.sl\n" assert-contains
+    # (n skips one that is not done, at the end is the list)
+    "--plain" "n\nn\n" learn-typing ok
+    out "(The page " assert-contains out "has more: Between.)" assert-contains
+    out "It shall print\n\n    hello\n    you\n" assert-contains
+    out "That was the last one.\none                       0 of  2  --\n" assert-contains
+end
+
+test "--plain watches the file"
+    PAGE docs
+    g_tool "l2learn" _sup_tool dup strlen let exe:str in
+        # (saved by another program while it runs; Enter goes on once all is green)
+        "(sleep 1; printf 'import stdlib.sl\\nword double 2 * end\\n' > xdg/l2-learn/one/double.sl; sleep 2; echo; sleep 1; echo q) | XDG_DATA_HOME=$PWD/xdg NO_COLOR=1 '" exe str_cat
+        "' --compiler '" str_cat compiler-path str_cat "' --docs pages --plain" str_cat sh
+    end
+    ok out "  --  twice 4 is 8" assert-contains out "  ok  twice 4 is 8\n  ok  twice (0 0)\n  ok  twice (3 6)\n\nAll green. Enter: the next one." assert-contains
+    out "First steps, 2 of 2: say hello" assert-contains
+    "xdg/l2-learn/progress" read-scratch "done one/double\n" assert-str=
+end

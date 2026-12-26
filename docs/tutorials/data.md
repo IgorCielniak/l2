@@ -627,6 +627,121 @@ not on the way.
 
 </details>
 
+## Money: numbers with a point
+
+A price in JSON is written `19.90`. As a float it is only close to that: 0.1 + 0.2 is
+0.30000000000000004, and a sum of a thousand prices can be a cent off. `decimal.sl` has numbers that
+are exactly what is written. `dec_parse` reads one, `dec_add`, `dec_sub` and `dec_mul` lose no
+digit, and `dec_round` is told how many digits after the point stay and how to round:
+
+```l2
+import stdlib.sl
+import decimal.sl
+
+#say [* | d:Dec] -> [*]
+word say dec_to_str let s:str in s puts s str_free end end
+
+word main
+    0.1 0.2 + 0.3 == if "a float is right" else "a float is not" end puts
+    "19.90" dec_parse drop "0.19" dec_parse drop
+    let price:Dec rate:Dec in
+        price rate dec_mul let tax:Dec in
+            tax say
+            tax 2 ROUND_HALF_UP dec_round let cents:Dec in cents say cents dec_free end
+            tax dec_free
+        end
+        price dec_free rate dec_free
+    end
+    0
+end
+```
+
+```output
+a float is not
+3.7810
+3.78
+```
+
+Each `Dec` is a number on the heap: each word leaves a new one, and you free it. A division has
+no last digit in general, so `dec_div` takes the number of digits and the rounding too.
+[The reference](../reference/stdlib.md#decimals-decimalsl) lists the ways to round.
+
+### Try it: with the tax
+
+<!-- exercise: gross -->
+
+`gross` shall leave a price with 23 % tax, rounded to two digits: "9.99" gives "12.29". The
+two numbers are there. What the words leave is new, and has to be freed.
+
+```l2 start
+import stdlib.sl
+import decimal.sl
+
+#gross [* | price:str] -> [* | text:str]
+word gross
+  dec_parse drop "1.23" dec_parse drop
+  let price:Dec factor:Dec in
+    defer price dec_free factor dec_free end
+    # your code goes here
+    price dec_to_str
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "gross" ( "9.99" "12.29" ) ( "100" "123.00" ) ( "0.10" "0.12" ) ( "0.50" "0.62" )
+  let price:str want:str in
+    price gross let s:str in s want assert-str= s str_free end
+  end
+end
+
+test "everything is freed"
+  halloc_count
+  "9.99" gross str_free
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `price factor dec_mul` is the exact product, 12.2877. `2 ROUND_HALF_UP dec_round` leaves
+   another number, with two digits.
+2. Give each of the two a name, so that you can free it:
+   `price factor dec_mul let exact:Dec in ... exact dec_free end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import decimal.sl
+
+#gross [* | price:str] -> [* | text:str]
+word gross
+  dec_parse drop "1.23" dec_parse drop
+  let price:Dec factor:Dec in
+    defer price dec_free factor dec_free end
+    price factor dec_mul let exact:Dec in
+      exact 2 ROUND_HALF_UP dec_round let sum:Dec in
+        sum dec_to_str
+        sum dec_free
+      end
+      exact dec_free
+    end
+  end
+end
+```
+
+Worth keeping: compute with all the digits, and round once, at the end. Rounding is a decision, so it
+has a name.
+
+</details>
+
 ## Writing JSON
 
 `json_new_object`, `json_new_array`, `json_new_str` and `json_new_int` make nodes.

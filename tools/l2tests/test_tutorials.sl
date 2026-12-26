@@ -18,7 +18,7 @@
 # "exercises" checks those of each page (libs/l2learn.sl says how one is
 # written) with `l2 learn --verify`: each has its task, two hints and more,
 # its start fails and its solution passes; from control_flow on one of a page
-# begins with no word at all.
+# has only the comment of the word to write.
 #
 # "parts" checks that each block marked "docs:skip-check (a part of FILE)"
 # is text of that file.
@@ -248,16 +248,18 @@ global g_learn_tool         # tools/l2learn.sl as this test built it (a path), o
 test-each "exercises"
     ( "getting_started" ) ( "control_flow" ) ( "strings" ) ( "memory" ) ( "structs" ) ( "containers" ) ( "errors" )
     ( "kinds" ) ( "data" ) ( "files" ) ( "threads" ) ( "systems" ) ( "networking" ) ( "terminal_app" ) ( "testing" )
-    ( "debugging" ) ( "performance" ) ( "build" )
+    ( "debugging" ) ( "performance" ) ( "build" ) ( "calling_c" ) ( "c_library" ) ( "embedding" )
+    ( "macros" ) ( "ct_dsl" ) ( "modifiers_and_plugins" )
     let page:str in
         g_learn_tool "l2learn" _sup_tool dup strlen cmd_new "--verify" cmd_arg page cmd_arg
         "--compiler" cmd_arg compiler-path cmd_arg "--docs" cmd_arg "docs" root-path cmd_arg "XDG_DATA_HOME" "data" scratch-path cmd_env run
         code 0 != if report fail-test end
-        # (in one of them the word is written from nothing)
+        # (in one of them a word is written from nothing: its comment is the start's last line)
         page "getting_started" streq "docs/tutorials/" page str_cat ".md" str_cat root-path file_read ignore "```l2 start\n" split
         let first starts in
             starts strlist_len 1 - for i in
-                starts i 1 + strlist_get "```" index_of let k in starts i 1 + strlist_get drop k "\nword " contains? not if 1 first! end end
+                starts i 1 + strlist_get "```" index_of let k in starts i 1 + strlist_get drop k rtrim end
+                let start:str in start "\n" last_index_of let at in start "\n#" last_index_of at == if 1 first! end end end
             end
             first assert-true
         end

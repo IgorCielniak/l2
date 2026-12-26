@@ -941,6 +941,133 @@ Worth keeping: Take from the front, push at the back: that is a queue.
 
 </details>
 
+## A stack of your own
+
+Last in, first out is a stack. For small ones with a known size `stack.sl` has something
+simpler than an array: `stack NAME N` makes room for N cells, and words named after it.
+`>NAME` puts a cell on it, `NAME>` takes the top one off, `NAME@` reads it, and `NAME.depth`
+says how many there are:
+
+```l2
+import stdlib.sl
+import stack.sl
+
+stack undo 100
+
+word main
+  1 >undo 2 >undo 3 >undo
+  undo> puti cr
+  undo@ puti cr
+  undo.depth puti cr
+  0
+end
+```
+
+```output
+3
+2
+2
+```
+
+It takes nothing from the heap, and each word is a few instructions. Its size is not looked at in a
+normal build. With `--debug` the program stops and says so when the stack is full or empty.
+
+### Try it: the brackets
+
+<!-- exercise: balanced -->
+
+`balanced?` shall tell whether each bracket of a text is closed by its own kind, in the right
+order: "f(a[1])" is, "(]" and "((" are not. Every opening bracket goes on the stack `open`.
+What a closing one has to do is missing.
+
+```l2 start
+import stdlib.sl
+import stack.sl
+
+stack open 100
+
+#opener [* | c:int] -> [* | c:int]
+# The bracket that opens for a closing one, 0 for any other byte.
+word opener match [')'] => '(' [']'] => '[' ['}'] => '{' [_] => 0 end end
+
+#balanced? [* | text:str] -> [* | flag:flag]
+word balanced?
+  open.clear
+  let text:str in
+    text.len for i in
+      text.ptr i + c@ let c in
+        c '(' == c '[' == or c '{' == or if c >open end
+        c opener let want in
+          # when want is not 0: it must be on top. Take it off, or leave 0.
+        end
+      end
+    end
+  end
+  open.depth 0 ==
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "balanced?" ( "f(a[1])" 1 ) ( "" 1 ) ( "{()[]}" 1 ) ( "(]" 0 ) ( "((" 0 ) ( ")" 0 ) ( "([)]" 0 )
+  let text:str want in text balanced? want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Two things can be wrong: the stack is empty, or another bracket is on top. Ask for the first
+   one first. In both cases `0 ret`.
+2. In code:
+
+   ```
+   want if
+     open.depth 0 == if 0 ret end
+     open> want != if 0 ret end
+   end
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import stack.sl
+
+stack open 100
+
+#opener [* | c:int] -> [* | c:int]
+# The bracket that opens for a closing one, 0 for any other byte.
+word opener match [')'] => '(' [']'] => '[' ['}'] => '{' [_] => 0 end end
+
+#balanced? [* | text:str] -> [* | flag:flag]
+word balanced?
+  open.clear
+  let text:str in
+    text.len for i in
+      text.ptr i + c@ let c in
+        c '(' == c '[' == or c '{' == or if c >open end
+        c opener let want in
+          want if
+            open.depth 0 == if 0 ret end
+            open> want != if 0 ret end
+          end
+        end
+      end
+    end
+  end
+  open.depth 0 ==
+end
+```
+
+Worth keeping: what was opened last is closed first: that asks for a stack.
+
+</details>
+
 ## Containers of one type
 
 A `da_` array takes any cell, so a number pushed on an array of records is found when

@@ -138,6 +138,7 @@ word reach
         sum
     end
 end
+wrapping
 
 #damaged [*, addr:ptr | len:int] -> [*]
 # The file with some bytes changed, at the end of a page nothing follows:

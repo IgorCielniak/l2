@@ -62,6 +62,7 @@ l2c's said `(l2c)`).
 - `q( a b | ... )` where a is no local warns, and says how to name what a quotation takes from the stack.
 - An unknown word, kind or block (`halloc`, `q(`, `format ... end`, `d:Dec`) that a file of stdlib/ defines names the import: "'halloc' is defined in hma.sl: add `import hma.sl`", also in eval and the REPL, and for a name nearly right. Editors with `l2 lsp` and lev's `:fix` add it.
 - Messages: an `end` too many after a definition that has none says so: "'f' has no `end`: the `import` at line 4 is in it".
+- lev: `:hex` opens a file with spaces in its name, and a search in it says that only the bytes shown are searched.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

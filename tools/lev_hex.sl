@@ -796,9 +796,10 @@ word hx-goto
 end
 
 #ex-hex [*] -> [*]
-# :hex FILE [FORMAT [SOURCE]], and :hex +N in a view.
+# :hex FILE [FORMAT [SOURCE]], and :hex +N in a view.  A file there is with
+# spaces in its name is the file alone.
 word ex-hex
-    ex-arg split_ws let args in
+    ex-arg 2dup is_file? if strlist_new -rot strlist_push else split_ws end let args in
         args strlist_len let n in
             n 0 == n 3 > or if args strlist_free ":hex FILE [FORMAT [SOURCE.sl]]" say-err ret end
             args 0 strlist_get let a an in

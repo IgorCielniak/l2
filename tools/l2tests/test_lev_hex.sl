@@ -48,6 +48,12 @@ test "the bytes of a file, and around in them"
     # a click on a byte, and on its text
     0 13 click "0x1  u8 105" wait-screen
     1 62 click "0x11  u8" wait-screen
+    # a search is one of what is shown, and says so
+    "/999\r" keys "not in the bytes shown (no others are searched): 999" wait-screen
+    "q" keys "some text" wait-screen
+    # a name with a space in it
+    "cp d.bin 'a b.bin'" sh
+    ":hex a b.bin\r" keys "[hex] a b.bin" wait-screen
     "q" keys "some text" wait-screen
     lev-quit
 end

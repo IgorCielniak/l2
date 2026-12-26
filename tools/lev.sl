@@ -3820,7 +3820,10 @@ word search-from
                 re p search-back if "search hit TOP, continuing at BOTTOM" say end
             end
             re regex_free
-            dup 0 < if g_search @ strbuf_str "pattern not found: " 2swap str_cat say-err-str end
+            dup 0 < if
+                cbuf hx-bytes? if "not in the bytes shown (no others are searched): " else "pattern not found: " end
+                g_search @ strbuf_str str_cat say-err-str
+            end
         end
     end
 end

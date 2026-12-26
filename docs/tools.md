@@ -950,7 +950,7 @@ text, `:hex +0x1f0` goes to a byte, and the line below the text says what number
 there are. `:hex FILE FORMAT` reads the file as a format described with
 [format.sl](reference/stdlib.md#binary-formats-formatsl): each field has a colour, and a line
 in a listing beside the bytes with its value. The cursor in one takes the other along; `w` and
-`b` go to the next field and the one before, `q` closes it.
+`b` go to the next field and the one before, `q` closes it. `/` looks only in the bytes shown.
 
 ```
 00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  |.PNG........IHDR| │magic: <89504e470d0a1a0a>

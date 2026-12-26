@@ -961,12 +961,13 @@ word __vl_shrink_part
                 ret
             end
             t.kind@ VAL_FLOAT == if
-                # (0, 1, then without what is after the point)
+                # (0, 1, then without what is after the point; the plain NaN
+                # for another one)
                 3 for k in
-                    k 0 == if 0 elif k 1 == if 1.0 else v as float ftrunc end
+                    k 0 == if 0 elif k 1 == if 1.0 elif v fnan? if 0x7ff8000000000000 else v as float ftrunc end
                     let w in
                         v as int w as int == if break end
-                        v fnan? v finf? or k 2 == and if break end
+                        v finf? k 2 == and if break end
                         p w ! s __vl_try if 1 ret end
                     end
                 end

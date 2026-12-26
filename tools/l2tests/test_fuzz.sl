@@ -188,6 +188,7 @@ test-each "finds a planted bug"
     ( "leaks --leaks" "leaks: leak: a block of 10 bytes from halloc is not freed" "\"aaaaaa\" leaks" )
     ( "magic" "magic: segmentation fault" "\"GET / HTTP/1.1\" magic" )
     ( "real" "real: segmentation fault" "0x7ff8000000000000 real" )
+    ( "real --seed 6409893" "real: segmentation fault" "0x7ff8000000000000 real" )
     ( "bad_text" "bad_text: leaves a text that cannot be read\n" "\"aaaa\" bad_text" )
     bugs finds
 end

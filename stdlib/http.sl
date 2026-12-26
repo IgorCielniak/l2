@@ -509,7 +509,7 @@ word __http_host
     end
 end
 
-#http_fetch [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | resp]
+#http_fetch [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | own resp]
 # Sends a request (the body, when there is one, with its Content-Length)
 # to an http:// URL and reads the whole response: a new resp (free it with
 # http_resp_free), or a negative error: an errno (-22 for a URL that is not
@@ -562,7 +562,7 @@ word http_fetch
 end
 must-use
 
-#http_get [*, url_addr:ptr | url_len:int] -> [* | resp]
+#http_get [*, url_addr:ptr | url_len:int] -> [* | own resp]
 # http_fetch with GET and no body.
 word http_get
     "GET" 2swap 0 0 http_fetch

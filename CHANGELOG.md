@@ -41,6 +41,7 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- `realpath` (fs.sl) of a path that does not exist gives address 0 and length 0, with nothing to free (it was an empty string of its own, which callers lost).
 - `-W memory` warns about memory that is used after it was freed, freed twice, freed on one way through a word but not on another, or lost in each round of a loop; `-W memory=all` also about what is never freed at all. Both are off by default. See "Memory" in docs/reference/compilation.md.
 - Effect comments can say who frees a value: `own` in front of a result's name (the caller has to) or an input's (the caller gives it away), `tmp` for a result that a later call overwrites. See "Who frees it" in docs/reference/definitions.md.
 - The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one

@@ -60,12 +60,12 @@ word __users_name
     end
 end
 
-#user_name [* | uid:int] -> [* | name:str]
+#user_name [* | uid:int] -> [* | own name:str]
 # The user's name, or the number as text when it has none (a new string).
 word user_name "/etc/passwd" __users_name end
 must-use
 
-#group_name [* | gid:int] -> [* | name:str]
+#group_name [* | gid:int] -> [* | own name:str]
 # The group's name, or the number as text when it has none (a new string).
 word group_name "/etc/group" __users_name end
 must-use

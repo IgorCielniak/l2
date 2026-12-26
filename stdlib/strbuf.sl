@@ -88,7 +88,7 @@ word strbuf_free
     dup strbuf_allocator swap 32 a_free
 end
 
-#strbuf_detach [* | own sb:ptr] -> [*, addr:ptr | len:int]
+#strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]
 # The contents as a string of their own, NUL-terminated (the terminator is
 # not counted in len); the buffer itself is freed.  Free the string with
 # str_free.

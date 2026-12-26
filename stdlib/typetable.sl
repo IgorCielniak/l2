@@ -315,7 +315,7 @@ word tt_member!
     end
 end
 
-#tt_done [* | own b:TypeBuilder] -> [* | table:TypeTable]
+#tt_done [* | own b:TypeBuilder] -> [* | own table:TypeTable]
 # The table (on the heap: hfree it); the builder is freed.
 word tt_done
     let b:TypeBuilder in

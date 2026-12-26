@@ -625,11 +625,11 @@ end
 
 #realpath [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | res:int]
 # The path with every symbolic link, "." and ".." resolved, as a new
-# string, and 0; or an empty string and a negative errno (the path must
+# string, and 0; or 0 0 (nothing to free) and a negative errno (the path must
 # exist).
 word realpath
     2097152 0 open_file
-    dup 0 < if 0 strbuf_new strbuf_detach rot ret end
+    dup 0 < if 0 as ptr 0 rot ret end
     let fd in
         64 strbuf_new "/proc/self/fd/" strbuf_append fd strbuf_append_int
         0 strbuf_append_char
@@ -639,7 +639,8 @@ word realpath
             dup 0 >= if sb 8 + swap ! 0 end
             link strbuf_free
             fd syscall.close drop
-            sb strbuf_detach rot
+            dup if sb strbuf_free 0 as ptr 0 rot ret end
+            drop sb strbuf_detach 0
         end
     end
 end

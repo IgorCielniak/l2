@@ -289,6 +289,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
 | `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
 | `tui_table.sl` | a table for `tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-libstui_tablesl)) |
+| `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-libssearchsl)) |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
@@ -297,6 +298,50 @@ Import them with their directory: `import libs/tui.sl`.
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Searching a help text (`libs/search.sl`)
+
+An index of short texts, searched with a few words as people type them. An entry has
+names (a key, a command), headings and a text.
+
+```l2
+import stdlib.sl
+import libs/search.sl
+
+word main
+  search_new let ix:SearchIndex in
+    ix SEARCH_ENGLISH search_stop_words              # "how do I ..." says nothing
+    ix "copy yank duplicate" search_same             # the same thing
+    ix "y" "normal mode" "yank: into the register" 100 search_add drop       # entry 0
+    ix "<C-w>" "normal mode" "the windows" 100 search_add drop               # entry 1
+    ix ":close" "commands" "close the window" 100 search_add drop            # entry 2
+    ix "how do I copy" search_find puti cr           # one hit
+    ix 0 search_hit let h:SearchHit in h.entry@ puti cr end
+    ix "ctrl-w" search_find drop
+    ix 0 search_hit let h:SearchHit in h.entry@ puti cr end
+    ix "closing windwos" search_find drop
+    ix 0 search_hit let h:SearchHit in h.entry@ puti cr end
+    ix.fixed@ 1 strlist_get puts                     # a typing mistake: the word used
+    ix search_free
+  end
+  0
+end
+```
+
+```output
+1
+0
+1
+2
+windows
+```
+
+The query's words may be in any order; the beginning of a word and its other forms
+(`closing`, `windows`) match, and so do the words `search_same` gives. The best hits come
+first: a name before a heading or the text, rare words before common ones, all the words
+before some of them, words close together before words far apart. `search_marks` tells what
+of a text matched, to show it. `ix.unknown@` has the words that nothing has, `ix.near@`
+words a little like them.
 
 ## Tables in the terminal (`libs/tui_table.sl`)
 

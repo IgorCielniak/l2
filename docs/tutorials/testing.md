@@ -96,6 +96,93 @@ Each test runs in a process of its own, and several run at once. A test that cra
 `exit` or never ends (60 seconds are the limit) fails, and the others go on. So one test
 cannot use what another has left in memory.
 
+### Try it: what shall it do
+
+<!-- exercise: checks -->
+
+`count-words` counts the words of a text. You write what is tested: at least one check for
+an empty text, one for a text with a space in front, and one for more than one word. The
+right `count-words` must pass, and each of the wrong ones below must be found.
+
+```l2 start
+import stdlib.sl
+import test.sl
+
+word checks
+  "one" count-words 1 assert=
+end
+```
+
+```l2 tests
+import hook.sl
+
+#count-words [* | text:str] -> [* | n:int]
+hook count-words
+
+#right [* | text:str] -> [* | n:int]
+word right
+  0 0 let text:str n inside in
+    text.len for i in
+      text.ptr i + c@ 32 <= if 0 inside!
+      elif inside not if n 1 + n! 1 inside! end
+    end
+    n
+  end
+end
+
+#always-one [* | text:str] -> [* | n:int]
+word always-one 2drop 1 end
+
+#not-empty [* | text:str] -> [* | n:int]
+# Right, but for the empty text.
+word not-empty 2dup nip 0 == if 2drop 1 else right end end
+
+#gaps [* | text:str] -> [* | n:int]
+# Counts the spaces, and one more.
+word gaps
+  let text:str in
+    text.len 0 == if 0 ret end
+    1 text.len for i in text.ptr i + c@ 32 == if 1 + end end
+  end
+end
+
+test "the right one passes" &right is count-words checks end
+@xfail "it is wrong"
+test "found: always 1" &always-one is count-words checks end
+@xfail "it is wrong"
+test "found: 1 for an empty text" &not-empty is count-words checks end
+@xfail "it is wrong"
+test "found: counts the spaces" &gaps is count-words checks end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A check is three things in a line: the input, the word, and what must come out. The one
+   for the empty text is `"" count-words 0 assert=`.
+2. For a space in front write `" two words"`. There are 2 words in it, but a word that counts
+   spaces says 3.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import test.sl
+
+word checks
+  "one" count-words 1 assert=
+  "" count-words 0 assert=
+  " two words" count-words 2 assert=
+end
+```
+
+Worth keeping: nothing, one, many, and something odd: four inputs find most mistakes.
+
+</details>
+
 ## Checks
 
 | Check | Passes when |
@@ -140,6 +227,70 @@ end
 ```
 
 A test also fails when it leaves something on the stack, or takes what is not its own.
+
+### Try it: what it prints
+
+<!-- exercise: prints -->
+
+`greet` shall print "hello, NAME" and a line break. For an empty name it shall print nothing
+on stdout, but "no name" on stderr. Write the checks for both, with `assert-stdout` and
+`assert-stderr`. Two wrong ones must be found.
+
+```l2 start
+import stdlib.sl
+import test.sl
+
+word checks
+  "hello, Ann\n" assert-stdout ( "Bob" greet )
+end
+```
+
+```l2 tests
+import hook.sl
+
+#greet [* | name:str] -> [*]
+hook greet
+
+#right [* | name:str] -> [*]
+word right dup 0 == if 2drop "no name" eputs else "hello, " write_buf puts end end
+
+#no-break [* | name:str] -> [*]
+word no-break dup 0 == if 2drop "no name" eputs else "hello, " write_buf write_buf end end
+
+#silent [* | name:str] -> [*]
+word silent dup 0 == if 2drop else "hello, " write_buf puts end end
+
+test "the right one passes" &right is greet checks end
+@xfail "it is wrong"
+test "found: no line break" &no-break is greet checks end
+@xfail "it is wrong"
+test "found: silent without a name" &silent is greet checks end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The first check calls `greet` with another name than the one it expects. Mend that first.
+2. The second one has an empty name: `"no name\n" assert-stderr ( "" greet )`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import test.sl
+
+word checks
+  "hello, Ann\n" assert-stdout ( "Ann" greet )
+  "no name\n" assert-stderr ( "" greet )
+end
+```
+
+Worth keeping: test the way a word fails as well as the way it works. It is where nobody looks.
+
+</details>
 
 ## Many cases
 
@@ -204,15 +355,202 @@ FAIL the middle does not depend on the order (middle_test.sl:8)
 0 passed, 1 failed (seed 3)
 ```
 
-To try a single word with inputs of every kind its effect comment names, without writing
-a rule, use [`l2 fuzz`](../reference/fuzz.md): it finds inputs that make the word crash, and
-`--save` makes a test of one.
-
 When an input fails, the runner tries smaller ones, and reports the smallest it finds that
 still fails. Here the reason is easy to see: half of 1 is no whole number, and the result is always
 rounded towards the first number. `--seed` gives the same inputs again; without it they are
 new in each run, and the report names the seed.
 The other generators are `gen-bool`, `gen-char` and `min max gen-string`.
+
+### Try it: a rule for all numbers
+
+<!-- exercise: rule -->
+
+`keep-in` keeps a number between two limits: `7 0 5 keep-in` is 5. Write `rule`, which checks
+two things for a number n. `n 10 20 keep-in` lies from 10 to 20. And when n itself does, it is
+n. The tests give it 100 numbers. There is only the comment yet. Write the whole word.
+
+```l2 start
+import stdlib.sl
+import test.sl
+
+#rule [* | n:int] -> [*]
+```
+
+```l2 tests
+import hook.sl
+
+#keep-in [*, n:int, low:int | high:int] -> [* | m:int]
+hook keep-in
+
+#right [*, n:int, low:int | high:int] -> [* | m:int]
+word right rot min max end
+
+#no-top [*, n:int, low:int | high:int] -> [* | m:int]
+word no-top drop max end
+
+#ends-only [*, n:int, low:int | high:int] -> [* | m:int]
+word ends-only let n low high in n high >= if high else low end end end
+
+property "holds for the right one" ( 0 30 gen-int ) &right is keep-in rule end
+@xfail "it is wrong"
+property "found: no upper limit" ( 0 30 gen-int ) &no-top is keep-in rule end
+@xfail "it is wrong"
+property "found: only the limits themselves" ( 0 30 gen-int ) &ends-only is keep-in rule end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `n 10 20 keep-in 10 20 assert-in-range` checks the first thing.
+2. The second is only for some n: `n 10 >= n 20 <= and if ... end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import test.sl
+
+#rule [* | n:int] -> [*]
+word rule
+  let n in
+    n 10 20 keep-in 10 20 assert-in-range
+    n 10 >= n 20 <= and if n 10 20 keep-in n assert= end
+  end
+end
+```
+
+Worth keeping: a rule needs no expected number, so it can be tried with inputs nobody thought of.
+
+</details>
+
+## Without a rule: `l2 fuzz`
+
+Many mistakes need no rule to show: the word crashes, reads past the end of a text, or never
+ends. `l2 fuzz` looks for an input that does that. It takes a file and a word, and makes the
+inputs from the kinds in the effect comment:
+
+<!-- file: initials.sl -->
+
+```l2
+import stdlib.sl
+
+#initials [* | text:str] -> [* | s:str]
+# The first letter of each word.
+word initials
+    16 strbuf_new let text:str sb in
+        text.len for i in
+            text.ptr i + c@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
+            i 0 == if sb text.ptr 1 strbuf_append sb! end
+        end
+        sb strbuf_str str_copy sb strbuf_free
+    end
+end
+
+word main "ada lovelace" initials puts 0 end
+```
+
+```output
+al
+```
+
+```bash
+l2 fuzz initials.sl initials --seed 1 | head -6
+```
+
+```text
+initials: segmentation fault in word memcpy
+  it reads 1 byte past the end of text
+  called from strbuf_append
+  called from initials
+
+    " " edge_copy initials
+```
+
+The last line is the call that fails, as short as it can be made. `edge_copy` puts the text at
+the end of the readable memory, so that one byte too far is a crash and not luck. `--save`
+writes a test of it into a file. Then the word is mended, and the test stays.
+[The reference](../reference/fuzz.md) tells what else is a failure.
+
+### Try it: the input that l2 fuzz found
+
+<!-- exercise: initials -->
+
+This is the word from above. It shall leave the first letter of each word, one after the
+other, as a new string. For the input " " it reads past the end. And two spaces in a row are
+not right either. Mend it.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#initials [* | text:str] -> [* | s:str]
+word initials
+  16 strbuf_new let text:str sb in
+    text.len for i in
+      text.ptr i + c@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
+      i 0 == if sb text.ptr 1 strbuf_append sb! end
+    end
+    sb strbuf_str str_copy sb strbuf_free
+  end
+end
+```
+
+```l2 tests
+import test.sl
+import values.sl
+
+test-each "initials" ( "ada lovelace" "al" ) ( "one" "o" ) ( "" "" ) ( " " "" ) ( "a  b " "ab" ) ( " x" "x" )
+  let text:str want:str in
+    # (a copy that ends where the readable memory ends)
+    text edge_copy initials let s:str in s want assert-str= s str_free end
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. After a space there may be another space, or nothing at all. Look at each letter itself and
+   not at the one after a space: it counts when it is no space, and when it is the first one
+   or has a space in front.
+2. The test for a letter that counts:
+
+   ```
+   text.ptr i + c@ 32 != if
+     i 0 == if 1 else text.ptr i 1 - + c@ 32 == end if ... end
+   end
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#initials [* | text:str] -> [* | s:str]
+word initials
+  16 strbuf_new let text:str sb in
+    text.len for i in
+      text.ptr i + c@ 32 != if
+        i 0 == if 1 else text.ptr i 1 - + c@ 32 == end if
+          sb text.ptr i + 1 strbuf_append sb!
+        end
+      end
+    end
+    sb strbuf_str str_copy sb strbuf_free
+  end
+end
+```
+
+Worth keeping: looking back is safer than looking ahead: what you have passed is there.
+
+</details>
 
 ## Preparing and cleaning up
 
@@ -244,6 +582,72 @@ end-suite
 
 `before-all` and `after-all` run once for the suite, for a file or a directory that all the
 tests read.
+
+### Try it: a buffer for every test
+
+<!-- exercise: a-buffer -->
+
+Each of the tests needs a `strbuf` with "log: " in it, and it must be freed afterwards. Fill in
+`before-each` and `after-each`. The test finds what the first leaves on the stack, and leaves
+the buffer there for the second.
+
+```l2 start
+import stdlib.sl
+import test.sl
+import strbuf.sl
+
+before-each
+  0
+end
+
+after-each
+  drop
+end
+```
+
+```l2 tests
+test "begins with the word"
+  dup if dup strbuf_str "log: " assert-str= else "there is no buffer" fail-test end
+end
+
+test "can be written to"
+  dup if "x" strbuf_append dup strbuf_str "log: x" assert-str= else "there is no buffer" fail-test end
+end
+
+global live
+before-all halloc_count live! end
+after-all halloc_count live @ - 0 assert= end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `64 strbuf_new` makes one. `"log: " strbuf_append` takes the buffer from the stack and
+   leaves it there.
+2. `after-each` has the buffer on the stack: `strbuf_free`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import test.sl
+import strbuf.sl
+
+before-each
+  64 strbuf_new "log: " strbuf_append
+end
+
+after-each
+  strbuf_free
+end
+```
+
+Worth keeping: each test begins with a fresh one, so the order of the tests does not matter.
+
+</details>
 
 ## Marks
 

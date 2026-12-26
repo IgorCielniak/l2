@@ -247,7 +247,7 @@ global g_learn_tool         # tools/l2learn.sl as this test built it (a path), o
 
 test-each "exercises"
     ( "getting_started" ) ( "control_flow" ) ( "strings" ) ( "memory" ) ( "structs" ) ( "containers" ) ( "errors" )
-    ( "kinds" ) ( "data" ) ( "files" ) ( "threads" ) ( "systems" )
+    ( "kinds" ) ( "data" ) ( "files" ) ( "threads" ) ( "systems" ) ( "networking" ) ( "terminal_app" ) ( "testing" )
     let page:str in
         g_learn_tool "l2learn" _sup_tool dup strlen cmd_new "--verify" cmd_arg page cmd_arg
         "--compiler" cmd_arg compiler-path cmd_arg "--docs" cmd_arg "docs" root-path cmd_arg "XDG_DATA_HOME" "data" scratch-path cmd_env run

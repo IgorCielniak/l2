@@ -156,7 +156,7 @@ compile-only
 word fsm-index
     let states tok in
         -1
-        states list-length for
+        states list-length for i in
             states i list-get "name" map-get drop
             tok token-lexeme string-equal? if drop i break end
         end
@@ -172,14 +172,14 @@ word fsm-row
     "transitions" map-get drop
     let states trans in
         list-new                                 # the targets' numbers
-        trans list-length for
+        trans list-length for i in
             states trans i list-get 1 list-get fsm-index list-append
         end
         let targets in
             list-new
-            256 for
+            256 for i in
                 i 255                            # text byte target
-                trans list-length for
+                trans list-length for i in
                     trans i list-get 0 list-get 2 pick map-has? if
                         drop targets i list-get break
                     end
@@ -204,7 +204,7 @@ word fsm-emit-table
     "fsm.states" ct-store-get drop
     let lbl states in
         list-new
-        states list-length for
+        states list-length for i in
             states dup i list-get fsm-row list-append
         end
         "," string-join
@@ -229,14 +229,14 @@ word fsm-emit-words
         end` emit
 
         `word $(fsm-name).label match` emit
-        states @ list-length for
+        states @ list-length for i in
             states @ i list-get "accept" map-get drop
             dup nil? if drop else `[ $(i) ] => $( )` emit end
         end
         `[_] => "" end end` emit
 
         `word $(fsm-name).state-name match` emit
-        states @ list-length for
+        states @ list-length for i in
             # the name as a string literal: a token with the quotes
             states @ i list-get "token" map-get drop
             dup token-lexeme "\"" swap string-append "\"" string-append

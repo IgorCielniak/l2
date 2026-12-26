@@ -7,6 +7,13 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `libs/vt.sl`, the terminal emulation under lev's `:term`, is written anew and does what programs expect of an xterm: 24-bit colours, all kinds of underline, combining marks and joined emoji, links (OSC 8), the clipboard (OSC 52), tab stops, origin mode, `CSI b`, the mouse in all its encodings, focus events, cursor shapes, synchronized output, colour and mode queries. `vt_resize` wraps long lines again at the new width, `vt_history_limit` keeps a history with its colours, and screens can share a pool of styles (`vt_new_in`). What a program sends has limits everywhere, and no answer has text of the program's in it. It reads about 180 MB of text a second.
+- lev: `:term` shows crossed-out text, wavy and double underlines, and wraps long lines again when the window's width changes.
+- Removed: the compile-time word `i`, which gave the index of the innermost `for`. To port: write `N for i in ... end` where the loop was `N for ... i ... end`; it is the same in the program and in compile-time code, and an outer loop's name is seen in the inner one.
+- `tools/try_packages.sh` installs, uses, upgrades and removes the Debian and the Arch package with `apt-get` and `pacman`, in roots that are thrown away.
+- Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
+- Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
+- Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.

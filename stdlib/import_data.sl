@@ -625,7 +625,7 @@ compile-only
 # data-words NAME FORMAT [with OPTION ... end]: see the top.
 word data-words
     ct-parser-current dup __id-top let at in
-        2 for i ct-parser-peek nil? if "data-words needs a struct and a format: data-words Config json" at __id-fail end end
+        2 for i in i ct-parser-peek nil? if "data-words needs a struct and a format: data-words Config json" at __id-fail end end
         ct-parser-consume ct-parser-consume at __id-options let name format opts in
             __id-on
             format token-lexeme let f in
@@ -1339,7 +1339,7 @@ compile-only
 word __id-import
     ct-parser-current dup __id-top let format at in
         nil at token-lexeme " needs a file and a name: " at token-lexeme " \"data." format "\" as Data" __id-join let usage in
-            3 for i ct-parser-peek nil? if usage at __id-fail end end
+            3 for i in i ct-parser-peek nil? if usage at __id-fail end end
             ct-parser-consume ct-parser-consume ct-parser-consume let file as name in
                 file __id-string? as token-lexeme "as" string-equal? and not if usage at __id-fail end
                 at __id-options let options in

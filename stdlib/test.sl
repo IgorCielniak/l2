@@ -997,6 +997,7 @@ word __l2t_leave
     end
     __l2t_unwind
 end
+noreturn
 
 #__l2t_sb [*] -> [* | sb:ptr]
 # A scratch string buffer, emptied.
@@ -1142,6 +1143,7 @@ word abort-test
     __l2t_slot @ dup if 24 + 2 ! else drop end
     __l2t_leave
 end
+noreturn
 
 #skip-test [*, reason:ptr | reason_len:int] -> [*]
 # Ends the running test now, as skipped, with the reason.
@@ -1150,6 +1152,7 @@ word skip-test
     __l2t_slot @ dup if 24 + 1 ! else drop end
     __l2t_leave
 end
+noreturn
 
 #_l2t_fail_test [*, msg:ptr, msg_len:int, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # fail-test: a failed check with the message, then the test ends.
@@ -1161,6 +1164,7 @@ word _l2t_fail_test
     end
     abort-test
 end
+noreturn
 
 # ---------------------------------------------------------------------------
 #  Checks of integers

@@ -831,7 +831,10 @@ word live-body
         live-collect
         dg-n @ dg-errs @ dg-warns @
         let dn de dw in
+            # (a word's callers are told of by the effect it had)
+            fx-told rc-from @ !
             stack-checks
+            fx-told 0 !
             # (those written otherwise first: a word that is as it was is
             # refused only for what it calls)
             0 live-check-words

@@ -35,6 +35,7 @@ import process.sl
 import arr.sl
 import smap.sl
 import encoding.sl
+import find.sl
 
 # The colours: the theme's.
 global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR), 3 the 16 colours
@@ -104,7 +105,10 @@ library's files and the examples.
 The query is search terms: an entry must hold each of them (in its name,
 effect, description or file), -TERM leaves out the entries holding it, and
 name:, effect:, desc:, path: and kind: look in one field.  On the
-compile-time tab section:TEXT and scope:TEXT choose the section and scope."
+compile-time tab section:TEXT and scope:TEXT choose the section and scope.
+
+An example of what a word does, '3 4 -> 7' or '\"hello\" -> \"HELLO\"', finds
+the words that do it, as l2 find; in the explorer: / 3 4 -> 7 and Enter."
 end
 
 # ---------------------------------------------------------------------------
@@ -3703,46 +3707,6 @@ word start-search
     1 g_searching!
 end
 
-#search-key [* | key] -> [*]
-# A key while the search line is open.
-word search-key
-    let k in
-        k TUI_KEY_UP == k TUI_KEY_DOWN == or g_hist @ strlist_len 0 > and if
-            k TUI_KEY_UP == if -1 else 1 end hist-step ret
-        end
-        search-input k tui_input_key
-        let res in
-            res TUI_INPUT_SUBMIT == if search-input tui_input_text hist-add 0 g_searching! ret end
-            res TUI_INPUT_CANCEL == if
-                search-input g_saved @ strbuf_str tui_input_set apply-search 0 g_searching! ret
-            end
-            res TUI_INPUT_CHANGED == if apply-search ret end
-            res TUI_INPUT_IGNORED == if
-                g_mode @ M_DETAIL == if g_detail @ k tui_view_key drop ret end
-                g_tab @ list-tab? if g_tab @ tab-list k tui_list_key drop else cur-view k tui_view_key drop end
-            end
-        end
-    end
-end
-
-#edit-entry [* | i] -> [*]
-# Opens the library entry's file at its line in $VISUAL, $EDITOR or vi.
-word edit-entry
-    let i in
-        g_headless @ i 0 < or if ret end
-        "VISUAL" getenv not if 2drop "EDITOR" getenv not if 2drop "vi" end end
-        let ea en in
-            128 strbuf_new ea en strbuf_append " +" strbuf_append i E_LINE ent strbuf_append_int 32 strbuf_append_char
-            i E_FILE ent file-path strbuf_append_shell_quoted
-            tui_end
-            dup strbuf_str run_shell drop
-            strbuf_free
-            tui_init drop g_mouse @ tui_mouse
-            g_scr @ tui_invalidate
-        end
-    end
-end
-
 #tool-path [*, addr | len] -> [*, addr | len]
 # A program beside this one (a checkout's build/, an install's SHARE/tools)
 # when it is there, else the name, for the PATH: a new string.
@@ -3770,6 +3734,93 @@ word compiler-path
         str_free
     end
     "l2s" str_copy
+end
+
+#find-words [*, example | len] -> [*]
+# The words that do what the example says (l2 find): the first one's entry,
+# with all that was found under it.
+word find-words
+    "l2find" tool-path compiler-path let a n ta tn ca cn in
+        ta tn cmd_new a n cmd_arg "--compiler" cmd_arg ca cn cmd_arg "" cmd_stdin 60000 cmd_timeout
+        dup cmd_capture let cmd oa on ea en code in
+            cmd cmd_free
+            code 1 == if "nothing does that" say
+            elif code if "the search did not work: l2 find tells why" say
+            else
+                oa on lines let ls in
+                    # (the first name that is an entry: a program's words are in it)
+                    -1 let i in
+                        ls strlist_len for k in
+                            ls k strlist_get split_ws let ws in
+                                ws strlist_len if ws 0 strlist_get ent-named i! end
+                                ws strlist_free
+                            end
+                            i 0 >= if break end
+                        end
+                        i 0 < if "nothing does that" say
+                        else
+                            T_LIB i show-entry
+                            vblank
+                            g_detail @ dup tui_view_line_count tui_view_goto
+                            a n g_a_head @ vadd
+                            ls strlist_len for k in ls k strlist_get "  " 2swap str_cat 2dup 0 vadd str_free end
+                        end
+                    end
+                    ls strlist_free
+                end
+            end
+            oa on str_free ea en str_free
+        end
+        ta tn str_free ca cn str_free
+    end
+end
+
+#search-key [* | key] -> [*]
+# A key while the search line is open.
+word search-key
+    let k in
+        k TUI_KEY_UP == k TUI_KEY_DOWN == or g_hist @ strlist_len 0 > and if
+            k TUI_KEY_UP == if -1 else 1 end hist-step ret
+        end
+        search-input k tui_input_key
+        let res in
+            res TUI_INPUT_SUBMIT == if
+                search-input tui_input_text 2dup hist-add 0 g_searching!
+                g_mode @ M_DETAIL != g_tab @ T_LIB == g_tab @ T_ALL == or and if 2dup find_example? if find-words ret end end
+                2drop ret
+            end
+            res TUI_INPUT_CANCEL == if
+                search-input g_saved @ strbuf_str tui_input_set apply-search 0 g_searching! ret
+            end
+            res TUI_INPUT_CHANGED == if
+                apply-search
+                g_tab @ T_LIB == g_tab @ T_ALL == or if search-input tui_input_text find_example? if "Enter: the words that do this" say end end
+                ret
+            end
+            res TUI_INPUT_IGNORED == if
+                g_mode @ M_DETAIL == if g_detail @ k tui_view_key drop ret end
+                g_tab @ list-tab? if g_tab @ tab-list k tui_list_key drop else cur-view k tui_view_key drop end
+            end
+        end
+    end
+end
+
+#edit-entry [* | i] -> [*]
+# Opens the library entry's file at its line in $VISUAL, $EDITOR or vi.
+word edit-entry
+    let i in
+        g_headless @ i 0 < or if ret end
+        "VISUAL" getenv not if 2drop "EDITOR" getenv not if 2drop "vi" end end
+        let ea en in
+            128 strbuf_new ea en strbuf_append " +" strbuf_append i E_LINE ent strbuf_append_int 32 strbuf_append_char
+            i E_FILE ent file-path strbuf_append_shell_quoted
+            tui_end
+            dup strbuf_str run_shell drop
+            strbuf_free
+            tui_init drop g_mouse @ tui_mouse
+            g_scr @ tui_invalidate
+        end
+    end
 end
 
 #cur-file [*] -> [*, path, path_len | line]

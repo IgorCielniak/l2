@@ -438,8 +438,7 @@ begin
 	if
 		r> drop                   # drop name
 		1 exit                    # params idx 1
-	end
-	drop                          # params idx
+	end                          # params idx
 	1 +                           # params idx+1
 again
 end
@@ -627,7 +626,7 @@ begin
 		dup 0 == if
 			drop                            # args cur tok
 			drop                            # args cur
-			over swap list-append           # args'
+			list-append                     # args'
 			list-new                        # args' cur'
 			0                               # args' cur' depth
 			r>

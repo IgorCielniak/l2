@@ -111,9 +111,9 @@ test "words and numbers of a line"
     "  12 abc" proc_num let n rest:str in n 12 assert= rest " abc" assert-str= end
     "12.75 x" proc_num drop drop 12 assert=
     "abc 7" proc_num let n rest:str in n 0 assert= rest " 7" assert-str= end
-    " one two" proc_word let a:str b:str in a "one" assert-str= b proc_word 2drop "two" assert-str= end
-    "a\nb" proc_line let a:str b:str in a "a" assert-str= b "b" assert-str= end
-    "" proc_word let a:str b:str in a "" assert-str= b "" assert-str= end
+    " one two" scan_word let a:str b:str in a "one" assert-str= b scan_word 2drop "two" assert-str= end
+    "a\nb" scan_line let a:str b:str in a "a" assert-str= b "b" assert-str= end
+    "" scan_word let a:str b:str in a "" assert-str= b "" assert-str= end
 end
 
 test "a process's stat line, with any name"
@@ -136,7 +136,7 @@ test "command lines and status values"
         s "Vm" proc_status "" assert-str= "" "Vm" proc_status "" assert-str=
     end
     "root:x:0:0::/:/bin/sh\nada:x:1000:1000::/:\n" let s:str in
-        s 1000 proc_user "ada" assert-str= s 5 proc_user "" assert-str=
+        s 1000 id_name 1 assert= "ada" assert-str= s 5 id_name 0 assert= "" assert-str=
     end
 end
 
@@ -151,7 +151,7 @@ test "texts that are cut anywhere, or are no such text"
                     end
                     m s ProcMem.parse drop p s ProcStat.parse drop
                     s proc_load 2drop 2drop drop
-                    s "eth0" proc_default_route? drop s 0 proc_user 2drop s "x" proc_status 2drop s proc_command 2drop
+                    s "eth0" proc_default_route? drop s 0 id_name drop 2drop s "x" proc_status 2drop s proc_command 2drop
                     s str_free
                 end
             end
@@ -190,7 +190,7 @@ test "two reads of a machine: rates, shares, users"
         "proc/net/dev" "  eth0: 10 1 1 0 0 0 0 0 20 1 0 0 0 0 0 0\n" put-file
         t 4 TICK * top_read
         t.net_in@ 0 assert= t.nets@ TopNets.len 1 assert=
-        t.past_cpu@ TopRing.n@ 3 assert=
+        t.past_cpu@ ring_len 3 assert=
         t top_free
     end
 end

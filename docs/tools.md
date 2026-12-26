@@ -50,6 +50,7 @@ compiler):
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
+| `l2 doctor [--json]` | what is wrong with this installation, and how to mend it ([below](#when-something-does-not-work-l2-doctor)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
@@ -169,6 +170,46 @@ with `URL=GIT_URL` it takes the source from there). `MAINTAINER='NAME <MAIL>'` i
 tool of the system they are for is needed, and the same commit gives the same `.deb` byte for byte.
 A package keeps the tree in `/usr/lib/l2`; `apt remove l2` or `pacman -R l2` removes it, and
 `l2 upgrade` leaves it to them. The version is `0.r` with the number of commits, and the commit.
+
+### When something does not work, `l2 doctor`
+
+`l2 doctor` (`build/l2doctor`, `tools/l2doctor.sl`) checks the installation it belongs to, and what it
+stands on:
+
+```
+$ l2 doctor
+l2 doctor: l2 9885b60c02de (l2s)
+
+Installation
+  ok    L2                  ~/.local/share/l2, installed by build.sh
+  ok    parts               the stdlib, the libraries and the tools are there
+  ok    compiler            ~/.local/share/l2/l2s, l2 9885b60c02de (l2s)
+  WRONG l2 in PATH          /usr/local/bin/l2 is found first, of /usr/local/share/l2 (ca58491d1f2a), and hides ~/.local/bin/l2, this one (the hidden one is newer)
+          -> put ~/.local/bin before /usr/local/bin in PATH, or remove it with ./build.sh uninstall PREFIX=/usr/local in the repository
+...
+1 thing is wrong, 3 notes
+```
+
+- **Installation**: whether all parts are there and of one version, and whether a shell finds this `l2`
+  or another one.
+- **Environment**: the folders L2 needs, and each `L2_...` variable that is set, with what it changes.
+  A value that cannot be is wrong. A name that nothing reads is a note.
+- **Programs of the system**: which of them L2 can use, and what is not available without. Only
+  `/bin/sh` is needed.
+- **Small programs**: one is compiled, linked and run, also with `-O3`, with a C function and with
+  `eval.sl`.
+- **Kernel**: what the debugger, `l2 find`, `l2 bisect` and `async_uring.sl` need from it, and what is not
+  available where it refuses.
+- **Caches**: their sizes and limits, damaged files, files of others or of earlier versions.
+- **Left behind**: files, sockets and processes of L2's tools whose owner has ended.
+
+`ok` is fine. A `note` is something to know: a part you may not need, or something to clean up.
+`WRONG` has to be mended, and the exit status is then 1, else 0. The line after `->` is the command that
+does it. `l2 doctor` only looks: it ends nothing and deletes nothing.
+
+You can paste the output into a bug report. Your home folder is written `~`, and of other programs only
+the name is shown. `--json` prints the same as JSON (`checks`, each with `section`, `name`, `state`, `text`
+and `fix`), and `--root DIR` looks at another installation.
 
 ### Trying the packages
 

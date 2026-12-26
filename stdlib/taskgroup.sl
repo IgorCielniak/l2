@@ -355,7 +355,7 @@ word __group_here
 end
 
 #task_start [* | q:Quot] -> [*]
-# Starts a task running the quotation ([*] -> [*]) in the innermost group.
+# Starts a task running the quotation q [*] -> [*] in the innermost group.
 # It first runs when the code here waits.  The group owns the quotation: a
 # `q( fd | fd @ client )` can be passed and forgotten.
 word task_start __group_here swap 0 __start end

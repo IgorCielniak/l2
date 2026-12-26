@@ -71,7 +71,7 @@ word rj-spawn
         r fd-nonblock
         g_loop @ r EPOLLIN q( drop rj-read ) ev_on_fd g_rj_w!
         g_loop @ g_rj_pid @ q( 0 g_rj_cw! rj-ended draw g_scr @ tui_render ) ev_child g_rj_cw!
-        g_loop @ ms 0 q( 0 g_rj_tw! g_rj_pid @ SIGKILL kill_tree ignore ) ev_timer g_rj_tw!
+        g_loop @ ms 0 q( drop 0 g_rj_tw! g_rj_pid @ SIGKILL kill_tree ignore ) ev_timer g_rj_tw!
         1
     end
 end

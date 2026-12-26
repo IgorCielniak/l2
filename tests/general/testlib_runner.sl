@@ -43,9 +43,9 @@ test "output"
 end
 
 test "code that fails"
-    assert-raises ( 1 0 / drop )
+    assert-raises ( 1 0 as int / drop )
     3 assert-exits ( 3 exit )
-    11 assert-signal ( 0 @ drop )
+    11 assert-signal ( 0 as ptr @ drop )
 end
 
 suite "buffers"

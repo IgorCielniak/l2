@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 doctor [--json]` checks an installation and says what is wrong and how to mend it: missing or mixed parts, an older `l2` that comes first in `PATH`, `L2_...` variables and what they change, programs of the system, whether small programs compile and run, what the kernel allows, caches, and what the tools left behind. It only looks.
+- Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
 - Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.
 - l2db ends with SIGTERM and SIGHUP in every wait, and the program it started and its copies end with it; a program attached to goes on without the breakpoints, also when it cannot stop. A SIGINT sent to l2db alone stops the program that runs, as Ctrl-C does.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
@@ -61,9 +63,33 @@ l2c's said `(l2c)`).
 - The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
 - Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
 - A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- Code given to a word is checked against what the word calls it with. The comment says it, after the name of the input:
+  `# Sorts by cmp [*, a | b] -> [* | order:int]`, or behind a struct's field: `field cells Quot*  # [*, row:int | col:int] -> [* | n:int]`.
+  `xs n q( drop drop ) sort_by` warns that the quotation leaves no cell where one is asked, and `&WORD` is checked with its kinds. The
+  words of the library say it. See "Code given to a word" in docs/reference/kinds.md.
+- `hook.sl`: `is` is checked in the same way, also for a handler without a comment. A handler with another number of cells is a warning
+  (`warning-stack-effect`, an error under `--check`) in place of the error `hook-effect`, and `hook-kinds` is `warning-kinds`.
+- A warning about a word's cells or kinds says when a store in it sets a local that hides a word: "line 3: `c!` sets the local `c` here".
+- Fixed, found by it: five timers of lev left a cell on the stack each time they ran.
 - Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
 - `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
 - Fixed: `import core.sl as c` did not compile since `fail-ret`.
+- New `ring.sl`: the last N cells of a series, for charts and averages. New `strs.sl`: a string list that owns its strings, so that
+  one word frees them all. New `scan.sl`: words, numbers and lines taken from the front of a text. New `users.sl`: the names of users
+  and groups by number. `fs.sl`: `strbuf_read_fd` reads a descriptor to its end into a buffer that is there.
+- `http.sl`: `http_read_next` (and `http_read_next_async`) reads the next request of a connection, also one the client sent before
+  the last was answered: `http_read` begins anew and drops it. `http_async.sl`: `http_read_body_async`.
+- Fixed: an eval of a text that ends in `q( ... )` left no quotation (lev's `:l2` then missed a script's fault).
+- An address that is certainly 0 is told where a word reads or writes there (`0 @`, `0 let p:Point in p.x@ end`, `memcpy`): `warning-address-zero`.
+  `7 0 /` is told too: `warning-divide-by-zero`. `0 as ptr` and `0 as int` are not checked, for where it is meant.
+- `0 total !` says that address and value are swapped, and what to write: `total 0 !` or `0 total!`. The same for `c!`, `+!` and the like.
+- `"text" puti` says that the word takes a number and the text's address stays on the stack; `"a" "b" ==` says to use `streq`.
+- A `main` that takes a cell nobody has put there is told also where a `let`, a `with`, a `for` or an `if` takes it.
+- A word or a quotation that should leave nothing and leaves a cell, or a loop that leaves one a round: the message says which line leaves it, where that is certain.
+- `q( ... )` is the quotation also where a local is called `q` (it was the error "unknown word '('"); the language server and lev colour it so.
+- `-W elif-condition` also tells an elif whose `if` stands at the very end (`elif A B if end`), so that its body is part of the condition.
+- Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
+- Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

@@ -162,7 +162,8 @@ end
 struct Sig
     field ins int           # how many; bit 32: an extern of C's with `...`, bit
                             # 33: a word's whose effect varies (these are the
-                            # ones after its `...`), from bit 40 on a rule of
+                            # ones after its `...`), 35: a `q( )`'s, as who
+                            # takes it says (SIG-QUOTE), from bit 40 on a rule of
                             # kf-rule's it has besides
     field outs int
 end
@@ -171,6 +172,8 @@ struct SigCell
     field kind int          # a cell's (see KC-LIT)
     field like int          # the input whose kind an output without one has (a name
                             # on both sides; -1: none; -2: an extern's)
+    field code int          # of an input that is code: what its comment says it does
+                            # (a CodeEffect*; 0: not looked for, 1: nothing)
     field item ptr          # its item in the effect comment or the C declaration
     field item_len int
 end

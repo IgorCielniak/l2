@@ -292,7 +292,7 @@ end
 # ---------------------------------------------------------------------------
 
 #__utf8_map [*, addr:ptr, len:int | fn:Quot] -> [*, addr:ptr | len:int]
-# A new string of each code point mapped by the quotation ([* | cp] -> [* | cp]).
+# A new string of each code point mapped by fn [* | cp:int] -> [* | cp:int].
 word __utf8_map
     over 8 + strbuf_new
     let s n f sb in

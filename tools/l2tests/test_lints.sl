@@ -535,6 +535,7 @@ test-each "local-hides-word: NAME! sets a local where a word NAME! is"
     ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
     ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )
     ( "a word that is not hidden" "word tally! drop end\nword f let tally in tally end 1 tally! end\nword g 1 with tally in 1 tally! end end" "" )
+    ( "a library's local, a global of the program" "import gvars.sl\nglobal n\nglobal x\nimport fmt.sl\nimport float.sl\nword f n! x! end" "" )
     ( "a local of no word's name" "word f let tally in 1 tally! tally end end\nword tally 1 end\nword tally@ 1 end" "" )
     let what whatn t tn want wantn in
         "lw.sl" "import stdlib.sl\n" t tn str_cat "\nword main 0 end\n" str_cat write-scratch 2drop

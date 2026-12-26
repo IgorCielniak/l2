@@ -208,6 +208,8 @@ test-each "a law that is none"
     ( "law $x! =>" "`$x!`: a hole of a law is a value of its own" )
     ( "law $x:foo drop =>" "`$x:foo`: a hole of a law is $x, or $x:int" )
     ( "law $x dup => $y" "`$y` is not in the left side" )
+    ( "law if => dup" "`if`: a law is code without branches and blocks" )
+    ( "word w law $x 0 + => $x 5 0 + end" "a law stands at the top level, not in the definition of 'w'" )
     ( "law if dup end =>" "`if`: a law is code without branches" )
     ( "law $x => 0" "the left side needs a word" )
     ( "law nosuch =>" "unknown word 'nosuch'" )

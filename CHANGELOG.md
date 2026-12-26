@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a build script (`build.sl`) that was stopped or ended before `compilation-free` left `l2build-*` and `l2build-time-*` in the directory for temporary files. Source text, the file importing several sources and the time report are files in memory now; messages name them `/proc/PID/fd/N`.
 - `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
 - `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.
 - `libs/tui_table.sl`: a table for `libs/tui.sl`'s programs: columns with titles, widths that are fixed, fitted or what is left, sorted by a click on a title (numbers as numbers), filtered, scrolled both ways; the selection stays on its row when the rows change. The program gives a cell's text when it is drawn, so 100,000 rows cost nothing until they are shown, and rows can be read a part at a time. See `docs/reference/stdlib.md`.

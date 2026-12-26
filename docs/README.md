@@ -65,6 +65,7 @@ and every step goes on with what you wrote in the step before.
 - [Which words come most often?](projects/wordfreq.md): strings and containers
 - [A picture from one formula](projects/mandelbrot.md): numbers with a fraction, a grid as a plane
 - [Cells that live and die](projects/game_of_life.md): a state worked out from the one before, moving pictures
+- [Search as grep does](projects/minigrep.md): options, files and an exit status: how a good command behaves
 - [What comes first, times or plus?](projects/calc.md): a parser written by hand, precedence, errors with their place
 - [Run another language](projects/bf.md): an interpreter: operations and a jump table
 

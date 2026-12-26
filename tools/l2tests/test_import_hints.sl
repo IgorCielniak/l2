@@ -87,17 +87,17 @@ end
 test "the fix of the diagnostic: the import after the others"
     "p.sl" "# a program\nimport stdlib.sl\n\nword main 5 halloc drop 0 end\n" write-scratch 2drop
     scratch l2s-in "p.sl --no-cache -o p --diagnostics-format json" args run
-    out+err "\"fixes\":[{\"line\":3,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\"}]" assert-contains
+    out+err "\"fixes\":[{\"line\":3,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\",\"certain\":true}]" assert-contains
     scratch l2s-in "p.sl --no-cache -o p --diagnostics-format sarif" args run
     out+err "insert 'import hma.sl'" assert-contains
     # (after the last of several)
     "p.sl" "import stdlib.sl\n# the numbers\nimport float.sl\nword main 5 halloc drop 0 end\n" write-scratch 2drop
     scratch l2s-in "p.sl --no-cache -o p --diagnostics-format json" args run
-    out+err "\"fixes\":[{\"line\":4,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\"}]" assert-contains
+    out+err "\"fixes\":[{\"line\":4,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\",\"certain\":true}]" assert-contains
     # (no import yet: before the first line of the program)
     "p.sl" "# a program\n\nword main 5 halloc drop 0 end\n" write-scratch 2drop
     scratch l2s-in "p.sl --no-cache -o p --diagnostics-format json" args run
-    out+err "\"fixes\":[{\"line\":3,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\"}]" assert-contains
+    out+err "\"fixes\":[{\"line\":3,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\",\"certain\":true}]" assert-contains
 end
 
 test "the REPL"

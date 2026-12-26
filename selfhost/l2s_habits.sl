@@ -1,0 +1,625 @@
+# What an unknown word was meant to be: the counter of a `for` without a name,
+# NAME@ of a name that has none, and the words of Forth and C that are written
+# otherwise here (`=`, `then`, `return`).  Told only where the word is unknown,
+# so a program's own word of such a name is never touched.
+#
+# A message that knows the text that is right gives it with fix+ beside its
+# help: --diagnostics-format's "fixes", which editors apply.
+
+# ---- The fixes a message gives
+
+global fg-buf               # them (Fix), how many, and the room
+global fg-n
+global fg-cap
+
+global hb-near              # the name `did you mean` gives is what was meant: one letter
+                            # off, and no other is as near
+
+global fx-imports           # the imports among the fixes made from the helps
+
+#near-sure! [* | flag:flag] -> [*]
+word near-sure! hb-near! end
+
+#near-sure? [*] -> [* | flag:flag]
+word near-sure? hb-near @ end
+
+#fix+ [*, line:int, col:int, len:int, text:ptr | text_len:int] -> [*]
+# A fix of the message about to be reported, in its file: the text for the len
+# characters at line and column (len 0: put in there; no text: taken out).
+# Those of one message are applied together.
+word fix+ 1 fix-as+ end
+
+#fix-as+ [*, line:int, col:int, len:int, text:ptr, text_len:int | certain:flag] -> [*]
+# The same, told whether it is what was meant: editors make a certain one at
+# once and ask for another.
+word fix-as+
+    let line col len a n sure in
+        fg-buf fg-n fg-cap Fix.size sr-room
+        fg-buf @ fg-n @ Fix.[] let f:Fix in
+            line f.line! col f.col! len f.len! n f.text_len! sure f.certain!
+            n 1 max halloc f.text! a f.text@ n copy-bytes
+        end
+        fg-n @ 1 + fg-n!
+    end
+end
+
+#fix-guess! [*] -> [*]
+# The fix just given is a guess.
+word fix-guess! fg-n @ if 0 fg-buf @ fg-n @ 1 - Fix.[] swap Fix.certain! end end
+
+#fixes-given [*] -> [*]
+# Those of the message, for its record (fx-buf).
+word fixes-given
+    fg-n @ for i in
+        fg-buf @ i Fix.[] fx-buf fx-n @ + Fix.size copy-bytes
+        fx-n fx-n @ Fix.size + !
+    end
+end
+
+#fixes-drop [*] -> [*]
+# None (the message was reported).
+word fixes-drop
+    0 hb-near!
+    fg-n @ if
+        fg-n @ for i in fg-buf @ i Fix.[] Fix.text@ hfree end
+        0 fg-n!
+    end
+end
+
+# ---- What is noted when an unknown word is read
+
+# An unknown word, and what stood around it.
+struct HabitNote
+    field tok ptr           # the word
+    field len int
+    field kind int          # 1 in a `for` without a name, 2 on a let name, 3 on a
+    field line int          # with name; where the `for` is
+    field col int
+end
+
+global hb-tab
+global hb-n
+global hb-cap
+global hb-end               # a word that ends a block elsewhere (then), the first of
+global hb-endn              # the definition hb-def
+global hb-line
+global hb-col
+global hb-file
+global hb-def
+
+#hab-note [*, kind:int, line:int | col:int] -> [*]
+# The token noted.
+word hab-note
+    let k l c in
+        hb-tab hb-n hb-cap HabitNote.size sr-room
+        hb-tab @ hb-n @ HabitNote.[] let h:HabitNote in
+            tok @ h.tok! tok-len @ h.len! k h.kind! l h.line! c h.col!
+        end
+        hb-n @ 1 + hb-n!
+    end
+end
+
+#hab-loop [* | outer:int] -> [*]
+# i, j or k: the open `for` without a name that is so many out from the
+# innermost one (the outermost, when there are fewer) noted.
+word hab-loop
+    0 li-n @ 1 - ctl-n @ 1 -
+    let k found l i in
+        while i ctl-base @ >= do
+            ctl-fr i BlockFrame.[] let b:BlockFrame in
+                b.type@ 2 == b.frame@ 0 == and l li-floor @ >= and if
+                    l li-rec Loop.name_len@ 0 == if
+                        b found!
+                        k 0 == if break end
+                        k 1 - k!
+                    end
+                    l 1 - l!
+                end
+            end
+            i 1 - i!
+        end
+        found if 1 found BlockFrame.line@ found BlockFrame.col@ hab-note end
+    end
+end
+
+#hab-read-ct [*] -> [*]
+# An unknown word (the token) was read in compile-time code: i, j and k as
+# hab-loop has them.
+word hab-read-ct
+    tok-len @ 1 != if ret end
+    tok @ c@ dup 'i' < over 'k' > or if drop ret end
+    'i' - 0 cli-n @ 1 - ctb-n @ 1 -
+    let k found l i in
+        while i ctb-floor @ >= do
+            ctb-tab @ i CtBlock.[] let b:CtBlock in
+                b.kind@ 6 == l cli-floor @ >= and if
+                    cli-stk @ l CtLoop.[] CtLoop.name_len@ 0 == if
+                        b found!
+                        k 0 == if break end
+                        k 1 - k!
+                    end
+                    l 1 - l!
+                end
+            end
+            i 1 - i!
+        end
+        found if 1 found CtBlock.line@ found CtBlock.col@ hab-note end
+    end
+end
+
+#hab-base [*, a:ptr | n:int] -> [* | len:int]
+# The length of NAME in NAME@, NAME! or NAME+! (0: it is none).
+word hab-base
+    let a n in
+        n 2 < if 0 ret end
+        a n + 1 - c@ dup '@' == if drop n 1 - ret end
+        '!' != if 0 ret end
+        n 2 > if a n + 2 - c@ '+' == else 0 end if n 2 - else n 1 - end
+    end
+end
+
+#set-tok-len [* | n:int] -> [*]
+word set-tok-len tok-len swap ! end
+
+#hab-local [*] -> [*]
+# NAME@, NAME! or NAME+! of a let or with name noted.
+word hab-local
+    tok-len @ let n in
+        tok @ n hab-base set-tok-len
+        find-local
+        n set-tok-len
+        let l in
+            l 0 >= if l locals entry Local.flags@ 3 band if 2 else 3 end 0 0 hab-note end
+        end
+    end
+end
+
+#hab-read [*] -> [*]
+# An unknown word (the token) was read in a definition.
+word hab-read
+    tok @ tok-len @ let a n in
+        n 1 == a c@ ';' != and if a c@ dup 'i' >= swap 'k' <= and if a c@ 'i' - hab-loop end ret end
+        a n + 1 - c@ dup '!' == swap '@' == or if hab-local ret end
+        hb-def @ cur-def @ == hb-end @ and if ret end
+        a n hab-ends 2drop nip if
+            a hb-end! n hb-endn! tok-line @ hb-line! tok-column hb-col! file @ hb-file! cur-def @ hb-def!
+        end
+    end
+end
+
+# ---- The words
+
+#hab-ends [*, a:ptr | n:int] -> [*, help:str | fix:str]
+# A word that ends or continues a block elsewhere: what to write (no texts for
+# another; the fix may be none).
+word hab-ends
+    let a n in
+        a c@ dup 't' == over 'f' == or over 'e' == or over 'r' == or over 'u' == or over 'l' == or over '+' == or swap ';' == or not if "" "" ret end
+        a n match
+            [";"] => "a word ends with `end`" "end"
+            ["then"] => "an `if` ends with `end`" "end"
+            ["endif"] => "an `if` ends with `end`" "end"
+            ["fi"] => "an `if` ends with `end`" "end"
+            ["repeat"] => "`begin ... while ... repeat` is `while CONDITION do ... end`" ""
+            ["until"] => "a `begin` loop ends with `again`, and `if break end` leaves it" ""
+            ["loop"] => "a loop that counts is `N for i in ... end`" ""
+            ["+loop"] => "a loop that counts is `N for i in ... end`" ""
+            [_] => "" ""
+        end
+    end
+end
+
+#hab-word [*, a:ptr | n:int] -> [*, help:str | fix:str]
+# What a word of Forth or C is here: the help (none: "write `FIX`") and the
+# text to write (either may be none; both: it is no such word).
+word hab-word
+    let a n in
+        a n match
+            ["="] => "" "=="
+            ["==="] => "" "=="
+            ["<>"] => "" "!="
+            ["/="] => "" "!="
+            ["=/="] => "" "!="
+            ["~="] => "" "!="
+            ["!=="] => "" "!="
+            ["0="] => "" "0 =="
+            ["0<"] => "" "0 <"
+            ["0>"] => "" "0 >"
+            ["0<>"] => "" "0 !="
+            ["1+"] => "" "1 +"
+            ["1-"] => "" "1 -"
+            ["2*"] => "" "2 *"
+            ["2/"] => "" "2 /"
+            ["||"] => "" "or"
+            [">>"] => "" "shr"
+            ["<<"] => "" "shl"
+            ["&"] => "" "band"
+            ["|"] => "" "bor"
+            ["^"] => "" "bxor"
+            ["~"] => "" "bnot"
+            ["mod"] => "" "%"
+            ["negate"] => "" "neg"
+            ["invert"] => "" "bnot"
+            ["xor"] => "" "bxor"
+            ["lshift"] => "" "shl"
+            ["rshift"] => "" "shr"
+            ["return"] => "" "ret"
+            ["elseif"] => "" "elif"
+            ["elsif"] => "" "elif"
+            ["true"] => "true is 1, any number but 0" "1"
+            ["false"] => "false is 0" "0"
+            ["null"] => "no address is 0" "0"
+            ["NULL"] => "no address is 0" "0"
+            ["nil"] => "no address is 0" "0"
+            ["."] => "`puti` writes a number, `cr` a new line" "puti"
+            ["emit"] => "`putc` writes a character" "putc"
+            ["type"] => "`write_buf` writes a text" "write_buf"
+            ["recurse"] => "a word calls itself by its name" ""
+            [";"] => "a word ends with `end`" ""
+            ["("] => "a comment goes from `#` to the end of its line" ""
+            ["//"] => "a comment goes from `#` to the end of its line" "#"
+            ["\\"] => "a comment goes from `#` to the end of its line" "#"
+            [_] => a n hab-ends
+        end
+    end
+end
+
+#hab-semi [* | p:ptr] -> [*]
+# The fix of the ; that ends the `:` definition at p, in the text of the token's
+# file: an end.
+word hab-semi
+    tl-file @ File.end@ tl-line @
+    let p e line in
+        p 1 +
+        while dup e < do
+            dup c@
+            let q c in
+                c '\n' == if line 1 + line! end
+                # (the next one: this has none)
+                c ':' == c ';' == or q 1 - c@ 33 < and q 1 + e < if q 1 + c@ 33 < else 1 end and if
+                    c ';' == if line q col-of 1 "end" fix+ end
+                    ret
+                end
+                q 1 +
+            end
+        end
+        drop
+    end
+end
+
+#hab-constant [*] -> [*]
+# A number outside a definition (the token): Forth's `5 constant five`.
+word hab-constant
+    tl-file @ File.end@ tok @ tok-len @ + let e p in
+        p e hint-token let a z in
+            a z over - "constant" s= not if ret end
+            z e hint-token over - let na nn in
+                nn 0 == if ret end
+                ct-tb-n @ let s in
+                    "const " tb-append na nn tb-append ' ' tb-byte tok @ tok-len @ tb-append
+                    s tb-take str-text let r rn in
+                        "" r rn tl-line @ tl-col @ tok @ na nn + over - cp-count hab-tell drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#hab-global [*] -> [*, help:str]
+word hab-global
+    "global" find-name if "" else "a variable is written `global NAME`: add `import gvars.sl`" end
+end
+
+#hab-form [*, a:ptr | n:int] -> [*, help:str | fix:str]
+# The same for what stands outside a definition.
+word hab-form
+    let a n in
+        a n match
+            [":"] => a hab-semi "a word is written `word NAME ... end`" "word"
+            ["def"] => "a word is written `word NAME ... end`" "word"
+            ["fn"] => "a word is written `word NAME ... end`" "word"
+            ["func"] => "a word is written `word NAME ... end`" "word"
+            ["function"] => "a word is written `word NAME ... end`" "word"
+            ["variable"] => hab-global "global"
+            ["var"] => hab-global "global"
+            ["constant"] => "a constant is written `const NAME VALUE`" ""
+            ["include"] => "" "import"
+            ["require"] => "" "import"
+            ["//"] => "a comment goes from `#` to the end of its line" "#"
+            ["\\"] => "a comment goes from `#` to the end of its line" "#"
+            [_] => "" ""
+        end
+    end
+end
+
+#hab-tell [*, help:str, fix:str, line:int, col:int | len:int] -> [* | told:flag]
+# The help and the fix of a word at that place (line 0: not in the message's
+# file).
+word hab-tell
+    let h hn r rn line col len in
+        hn rn or 0 == if 0 ret end
+        ct-tb-n @ let s in
+            hn if h hn tb-append else "write `" tb-append r rn tb-append '`' tb-byte end
+            s tb-take str-text help+
+        end
+        rn line 0 > and col 0 > and if line col len r rn fix+ end
+        1
+    end
+end
+
+# ---- The help
+
+#hab-find [*, a:ptr | n:int] -> [* | note:HabitNote]
+# What was noted of the word: at that place in the text, else the last of the
+# name (0: nothing).
+word hab-find
+    0 let a n found in
+        hb-n @ for i in
+            hb-tab @ i HabitNote.[] let h:HabitNote in
+                h.tok@ a == if h ret end
+                h.tok@ h.len@ a n s= if h found! end
+            end
+        end
+        found
+    end
+end
+
+#hab-for-tell [*, h:HabitNote | line:int] -> [*]
+# The help for i in a `for` without a name.
+word hab-for-tell
+    let h:HabitNote line in
+        ct-tb-n @ let s in
+            "the `for` at " tb-append h.line@ tb-dec ":" tb-append h.col@ tb-dec
+            " has no counter: write `for " tb-append h.tok@ h.len@ tb-append " in`" tb-append
+            s tb-take str-text help+
+        end
+        line if
+            ct-tb-n @ let s in
+                ' ' tb-byte h.tok@ h.len@ tb-append " in" tb-append
+                h.line@ h.col@ 3 + 0 s tb-take str-text fix+
+            end
+        end
+    end
+end
+
+#hab-word-access [*, a:ptr, n:int, e:Entry, line:int | col:int] -> [* | told:flag]
+# The same where NAME is a word.  What a word gives may be no address: a guess.
+word hab-word-access
+    let a n e:Entry line col in
+        e.kind@ dup 1 == swap 4 == or if
+            ct-tb-n @ let s in
+                "'" tb-append e.name@ e.name_len@ tb-append "' is a const: " tb-append
+                a n + 1 - c@ '@' == if
+                    "write `" tb-append e.name@ e.name_len@ tb-append '`' tb-byte
+                    line if line col a n cp-count e.name@ e.name_len@ fix+ end
+                else "a variable is written `global NAME`" tb-append end
+                s tb-take str-text help+
+            end
+            1 ret
+        end
+        e.kind@ dup 0 == swap 2 == or not if 0 ret end
+        a n 0 line col hab-access fix-guess!
+        1
+    end
+end
+
+#hab-access [*, a:ptr, n:int, kind:int, line:int | col:int] -> [*]
+# NAME@, NAME! or NAME+! where NAME is known (kind 2 a let name, 3 a with name, 0 a
+# word): what to write.
+word hab-access
+    let a n k line col in
+        a n hab-base ct-tb-n @ let b s in
+            a b tb-append
+            a n + 1 - c@ '@' == if " @" tb-append
+            elif n b - 1 == if " swap !" tb-append
+            elif k 2 == if " + " tb-append a b tb-append '!' tb-byte
+            else " swap +!" tb-append end
+            s tb-take str-text let r rn in
+                "" r rn line col a n cp-count hab-tell drop
+            end
+        end
+    end
+end
+
+#hab-dot [*, line:int | col:int] -> [* | told:flag]
+# `."` of Forth: the text and a word that writes it, when it stands there.
+word hab-dot
+    let line col in
+        line 0 <= if 0 ret end
+        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        2dup col 1 - cp-offset let a n i in
+            a i + a! n i - n!
+            n 3 < if 0 ret end
+            a 2 ".\"" s= not if 0 ret end
+            2 while dup n < if a over + c@ '"' != else 0 end do 1 + end
+            let e in
+                e n >= if 0 ret end
+                ct-tb-n @ let s in
+                    '"' tb-byte
+                    # (the blank after ." is not the text's)
+                    a 2 + e 2 - dup 0 > if over c@ ' ' == if 1 - swap 1 + swap end end tb-append
+                    "\" write_buf" tb-append
+                    s tb-take str-text let r rn in
+                        "" r rn line col a e 1 + cp-count hab-tell
+                    end
+                end
+            end
+        end
+    end
+end
+
+#hab-and? [*, line:int | col:int] -> [* | flag:flag]
+# `&&` is there (it is read as the address of `&`).
+word hab-and?
+    let line col in
+        line 0 <= if 0 ret end
+        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        2dup col 1 - cp-offset let a n i in
+            n i - 2 < if 0 else a i + 2 "&&" s= end
+        end
+    end
+end
+
+#hab-help [*, a:ptr, n:int, line:int | col:int] -> [* | told:flag]
+# The help for an unknown word at that place of the file (line 0: run by
+# compile-time code), if it is one of those here.
+word hab-help
+    let a n line col in
+        a n hab-find let h:HabitNote in
+            h if
+                h.kind@ 1 == if h line hab-for-tell else a n h.kind@ line col hab-access end
+                1 ret
+            end
+        end
+        a n "." s= if line col hab-dot if 1 ret end end
+        a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
+        a n hab-base dup if a swap find-name end let e in
+            e if a n e line col hab-word-access if 1 ret end end
+        end
+        a n hab-word line col a n cp-count hab-tell
+    end
+end
+
+# ---- An import that is not found
+
+global in-name              # the file's name looked for (its `.sl` added when it has none)
+global in-namen
+global in-best              # the nearest one, its length and distance, and whether
+global in-bestn             # another is as near
+global in-dist
+global in-tie
+
+#in-dir [*, da:ptr, dn:int, sub:ptr | subn:int] -> [*]
+# The files of the directory da/sub.
+word in-dir
+    ct-tb-n @ let da dn sa sn s in
+        da dn tb-append
+        dn if da dn + 1 - c@ '/' != if '/' tb-byte end end
+        sa sn tb-append
+        ct-tb-n @ s == if '.' tb-byte end
+        0 tb-byte
+        s tb-take str-text drop 0x10000 0 syscall.open
+        let fd in
+            fd 0 < if ret end
+            src-scr 0x800000 + let buf in
+                begin
+                    fd buf 0x100000 syscall.getdents64 0
+                    let got off in
+                        got 0 <= if break end
+                        while off got < do
+                            buf off + let d:DirEntry in
+                                d.name.addr dup strlen in-file
+                                off d.size@ + off!
+                            end
+                        end
+                    end
+                again
+            end
+            fd syscall.close drop
+        end
+    end
+end
+
+#in-file [*, a:ptr | n:int] -> [*]
+# A file there: the nearest so far, if it is one.
+word in-file
+    let a n in
+        n 4 < if ret end
+        a n + 3 - 3 ".sl" s= not if ret end
+        in-name @ in-namen @ a n in-dist @ osa let d in
+            d in-dist @ > if ret end
+            d in-dist @ == in-bestn @ 0 != and if
+                a n in-best @ in-bestn @ s= if ret end
+                1 in-tie!
+                a n in-best @ in-bestn @ strcmp 0 >= if ret end
+            elif d in-dist @ < if 0 in-tie! end
+            a n in-best @ swap copy-bytes n in-bestn! d in-dist!
+        end
+    end
+end
+
+#import-near [*] -> [*]
+# The help for an import (the token) that is found nowhere: the file of the
+# places looked in whose name is nearest.
+word import-near
+    tok @ tok-len @ 2dup dir-length
+    let a n d in
+        n d == n d - 60 > or if ret end
+        512 halloc in-best! 0 in-bestn! 0 in-tie!
+        ct-tb-n @ let s in
+            a d + n d - tb-append
+            n 3 > if a n + 3 - 3 ".sl" s= else 0 end not if ".sl" tb-append end
+            s tb-take str-text in-namen! in-name!
+        end
+        in-namen @ 3 - 3 / 1 max 3 min in-dist!
+        a c@ '/' == if "" a d in-dir
+        else
+            file @ if file @ File.path@ dup file @ File.path_len@ dir-length a d in-dir end
+            "" a d in-dir "stdlib/" a d in-dir
+            nincs @ for i in i incs entry dup Text.at@ swap Text.len@ a d in-dir end
+        end
+        in-bestn @ if
+            in-dist @ 0 == in-dist @ 1 == in-namen @ 6 > and or in-tie @ not and near-sure!
+            ct-tb-n @ let s in
+                "did you mean '" tb-append a d tb-append in-best @ in-bestn @ tb-append "'?" tb-append
+                s tb-take str-text help+
+            end
+        end
+        in-best @ hfree
+    end
+end
+
+#option-near [*, a:ptr | n:int] -> [*, b:ptr | m:int]
+# The option nearest to an unknown one (its name, up to a =), "" for none or
+# for two as near.  Those of --help's texts, their lines "~~~ NAMES".
+word option-near
+    2dup '=' index_of_byte dup 0 >= if nip else drop end
+    oh-texts-all
+    let a n ta tn in
+        n 4 < if "" ret end
+        n 3 / 3 min 1 + "" 0
+        let best ba bn tie in
+            while tn 0 > do
+                0 while dup tn < if ta over + c@ '\n' != else 0 end do 1 + end
+                let k in
+                    k 4 > if ta 4 "~~~ " s= else 0 end if
+                        ta 4 + ta k + let p e in
+                            begin
+                                p e hint-token let s t in
+                                    s t == if break end
+                                    t p!
+                                    a n s t over - best osa let d in
+                                        d best < if d best! s ba! t s - bn! 0 tie!
+                                        elif d best == bn 0 != and if 1 tie! end
+                                    end
+                                end
+                            again
+                        end
+                    end
+                    ta k + 1 + ta! tn k - 1 - tn!
+                end
+            end
+            tie if "" else ba bn end
+        end
+    end
+end
+
+#hab-end-fail [*] -> [*]
+# A definition whose blocks do not close, or a word in it that is none: when
+# the definition has a word that ends a block elsewhere (`then`), and it is
+# unknown, that is the error.
+word hab-end-fail
+    hb-end @ 0 == if ret end
+    hb-def @ cur-def @ != if ret end
+    hb-end @ hb-endn @ let a n in
+        0 hb-end!
+        a n find-name if ret end
+        ct-tb-n @ let s in
+            "[emission-unknown-word] unknown word '" tb-append a n tb-append "'" tb-append
+            a n hab-ends hb-line @ hb-col @ n hab-tell drop
+            dg-col hb-col @ ! dg-len n ! dg-line hb-line @ !
+            s tb-take str-text 0 0 hb-file @ hb-line @ fail-at
+        end
+    end
+end

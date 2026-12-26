@@ -1081,6 +1081,49 @@ word edit_distance
     end
 end
 
+#__name_end? [* | byte:byte] -> [* | flag:flag]
+# Not in a name of nearest_in's text.
+word __name_end? dup is_space? swap "[](),|=" rot index_of_byte 0 >= or end
+
+#nearest_in [*, name:ptr, name_len:int, names:ptr | names_len:int] -> [*, addr:ptr | len:int]
+# The name in the text that is nearest to a mistyped one, a part of the text:
+# at most a third of its length away (1 to 3, see edit_distance), "" when none
+# is, two are as near or it has under 3 bytes.  Between names are white space and any of [](),|= (so
+# a usage text will do).
+word nearest_in
+    2 pick 3 / 1 max 3 min 1 + "" 0
+    let a n ta tn best ba bn tie in
+        n 3 < if "" ret end
+        while tn 0 > do
+            0 while dup tn < if ta over + c@ __name_end? not else 0 end do 1 + end
+            let k in
+                k if
+                    a n ta k best edit_distance
+                    let d in
+                        d best < if d best! ta ba! k bn! 0 tie!
+                        elif d best == bn 0 != and if ta k ba bn streq not if 1 tie! end end
+                    end
+                end
+                k 1 + tn min dup ta + ta! tn swap - tn!
+            end
+        end
+        tie if "" else ba bn end
+    end
+end
+
+#did_you_mean [*, name:ptr, name_len:int, names:ptr | names_len:int] -> [*, addr:ptr | len:int]
+# " (did you mean NAME?)" for the end of a message about an unknown name (an
+# option's up to its =), as a new string (free it with str_free); "" when
+# nearest_in has none.
+word did_you_mean
+    let a n na nn in
+        a n '=' index_of_byte dup 0 < if drop n end
+        let k in a k na nn nearest_in end
+        dup if " (did you mean " 2swap str_cat let t tn in t tn "?)" str_cat t tn str_free end
+        else str_copy end
+    end
+end
+
 #str_repeat [*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
 # The string n times over, as a new string (free it with str_free).
 word str_repeat

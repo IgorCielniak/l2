@@ -6,7 +6,6 @@ error[parser-control-underflow]: 'do' without a matching 'while'
     | = note: a control keyword appeared without a matching opener
     | = note: while parsing definition 'main'
     |
-    = help: ensure `else` follows an `if`, and `do` follows `while`
-    = help: check that every control block starts before it is closed
+    = help: `do` follows a `while`; a loop that counts is `N for i in ... end`
 
 1 error(s) emitted

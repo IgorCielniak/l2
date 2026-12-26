@@ -5094,8 +5094,8 @@ word fx-follow-ops
                 end
                 0 1 0
                 with nex nk need in
-                    0 0 0 0 0 0 0
-                    let nw note gave nn from nq mind in
+                    0 0 0 0 0 0 0 0
+                    let nw note gave nn from nq mind strs in
                         work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
                         while nw 0 > gave not and do
                             nw 1 - nw!
@@ -5132,7 +5132,10 @@ word fx-follow-ops
                                     let o:LogOp in
                                         o.kind@
                                         let k in
-                                            k 1 == k 12 == or k 16 == or if qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue end
+                                            k 1 == k 12 == or k 16 == or if
+                                                k 1 == ct and if o.n@ strs bor strs! end
+                                                qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue
+                                            end
                                             k 3 != if qs fxq-clear end
                                             # (a $( )'s code in a quotation: its value taken
                                             # at its end, for the quotation)
@@ -5225,6 +5228,9 @@ word fx-follow-ops
                                                         pc 1 + pc! continue
                                                     end
                                                     drop
+                                                    # (a string given to a word that works on its
+                                                    # cells counts as two there: not followed)
+                                                    strs if a an ct-takes-str? if 1 gave! break end end
                                                     ops pc a an fxq-made
                                                     qs a an depth fxq-step
                                                     a an fx-effect-of
@@ -50667,6 +50673,124 @@ word ctp-report
     end
 end
 
+#ct-str-kind? [*, item-addr:ptr, item-n:int, kind-addr:ptr | kind-n:int] -> [* | flag:flag]
+# An input of an effect comment ("addr:ptr") is of that kind.
+word ct-str-kind?
+    let a n ka kn in
+        a n fx-trim
+        let b m in
+            b m ':' index_of_byte
+            let c in
+                c 0 < if 0 else b c + 1 + m c - 1 - fx-trim ka kn s= end
+            end
+        end
+    end
+end
+
+#ct-str-pairs [* | entry:Entry] -> [* | pairs:int]
+# The inputs its comment gives as a string's two cells (addr:ptr, len:int):
+# bit i + 1 for the length being the i-th cell from the top; bit 0 is always
+# set (0 is: not read yet).
+word ct-str-pairs
+    # (a word of a struct's field made for it, no definition: none)
+    dup dict >= over nwords @ Entry.size * dict + < and not if drop 1 ret end
+    fx-read
+    fx-ok @ fx-ina @ 0 != and not if 1 ret end
+    fx-ina @ fx-inn @
+    # (from the last one back: the end of the item, whether the one above
+    # it is an int, its number)
+    let a n in
+        n n 0 0 1
+        let i e above k pairs in
+            while i 0 >= k 60 < and do
+                i 0 == if 1 else a i + 1 - c@ dup ',' == swap '|' == or end if
+                    a i + e i -
+                    let b m in
+                        above b m "ptr" ct-str-kind? and if pairs 1 k shl bor pairs! end
+                        b m "int" ct-str-kind? above!
+                    end
+                    i 1 - e! k 1 + k!
+                end
+                i 1 - i!
+            end
+            pairs
+        end
+    end
+end
+
+#ct-takes-str? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The word named, one of the program's or the library's, gets a string from
+# compile-time code as its two cells.
+word ct-takes-str?
+    fx-entry
+    let e:Entry in
+        e 0 == if 0 ret end
+        e.flags@ 5 band if 0 ret end
+        e ct-str-pairs 1 !=
+    end
+end
+
+#ct-asks-ct? [* | code:CgCode] -> [* | flag:flag]
+# The code has the word CT in it: it tells compile-time code from a program
+# itself (as meta.sl's meta-runtime-get-source, whose name is one value here).
+word ct-asks-ct?
+    let cd:CgCode in
+        cd.count@ for i in
+            i cd.ops[] CgOp.op@ 28 == if 1 ret end
+        end
+        0
+    end
+end
+
+#ct-str-args [*, entry:Entry | code:CgCode] -> [*]
+# A word of the program or the library is called from compile-time code:
+# a string where its comment has an address and a length is given as the two
+# (the word works on cells, as in a program).  The compiler's own words and
+# those for compile-time code only take values as they are, and so does one
+# that asks CT.
+word ct-str-args
+    let e:Entry cd in
+        e.flags@ 7 band e.kind@ 5 == or ct-rtstr @ or if ret end
+        e.ct@ CtBody.strs@ 1 == if ret end
+        ct-sp @ Value.size - 0
+        let v:Value k in
+            # (no string near the top: nothing to do)
+            while v ct-floor @ >= k 8 < and if v.kind@ 1 != else 0 end do
+                v Value.size - v! k 1 + k!
+            end
+            v ct-floor @ < k 8 == or if ret end
+        end
+        e.ct@ CtBody.strs@ 0 == if e.ct@ cd ct-asks-ct? if 1 else e ct-str-pairs end CtBody.strs! end
+        e.ct@ CtBody.strs@ 1 shr ct-sp @ Value.size -
+        let pairs v:Value in
+            while pairs v ct-floor @ >= and do
+                pairs 1 band v.kind@ 1 == and if
+                    v ct-str-spread
+                    pairs 2 shr pairs!
+                else
+                    pairs 1 shr pairs!
+                end
+                v Value.size - v!
+            end
+        end
+    end
+end
+
+#ct-str-spread [* | v:Value] -> [*]
+# The string at that place of the stack made its address and, above it,
+# its length.
+word ct-str-spread
+    0 0 cpush
+    let v:Value in
+        v Value.size + v Value.size 2 * + swap ct-sp @ v - Value.size 2 * - memmove
+        v.payload@ str-text
+        let a n in
+            v 0 a val!
+            v Value.size + 0 n val!
+        end
+    end
+end
+
 word ct-call-body
     kept-n kept-n @ 1 + ! ct-ran-n 1 +!
     let e:Entry in
@@ -50705,6 +50829,7 @@ word ct-call-body
         e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         let cd fp rp bn sn in
+            e cd ct-str-args
             ct-lp fp cd CgCode.cells@ Value.size * + !
             cd fp 0 ct-run
             # (--check-rstack, a word run at compile time returns with the
@@ -50908,7 +51033,7 @@ word ct-record-at
     CtBody.size ct-alloc
     let e:Entry s l r:CtBody in
         rw-epoch @ r.epoch!
-        0 r.until!
+        0 r.until! 0 r.strs!
         s r.start!
         src-end @ r.end!
         l r.line!
@@ -62149,7 +62274,8 @@ word pv-line-log
             a n unquote-mark if 0 a n lg-put-text else 0 0 0 lg-put end
             ret
         end
-        a c@ '"' == a c@ '\'' == or if 1 0 0 lg-put ret end
+        # (a string: one value, marked by its n)
+        a c@ '"' == a c@ '\'' == or if 1 0 1 lg-put ret end
         # (an integer's value in the record, as the parse logs it: the
         # stack checks read a constant branch's and a syscall's count)
         a n num-line? if

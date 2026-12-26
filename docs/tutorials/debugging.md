@@ -486,6 +486,9 @@ sum-list at crash.sl:7
 `stack` prints the data stack, the top last. `list` shows the source, and `help` all
 commands.
 
+You can do all of this in an editor too. In VS Code, after `l2 editor vscode`, set a breakpoint in
+the margin and press F5. Neovim and Emacs need [a few lines](../tools.md#in-an-editor).
+
 `gdb` works too: `l2 debug crash.sl` starts it. Words are functions there, with their lines.
 
 ### After the crash

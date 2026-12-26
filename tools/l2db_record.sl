@@ -3066,6 +3066,8 @@ word it-line-back
                 next if level it-over else it-prev end
                 let a s ok in
                     ok not if 0 ret end
+                    # (back in the caller: the words it calls are gone over too)
+                    s level > if s level! end
                     a row-start? if a at next it-line drop nip else 0 end if
                         a s at next it-line-start 1 ret
                     end
@@ -3344,7 +3346,7 @@ end
 #rc-step-insn [*] -> [* | why]
 # step-insn, while recording.
 word rc-step-insn
-    0 g_hide! frames-old
+    0 g_hide! frames-old 1 g_moves+!
     begin
         g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look 0 g_ctl_stop! end end
         g_ctl_pause @ if 0 g_ctl_pause! 0 g_ctl_stop! "pause" reason Stop.signal ret end
@@ -3359,7 +3361,7 @@ end
 word rc-go
     rec-go
     begin
-        0 g_hide! frames-old
+        0 g_hide! frames-old 1 g_moves+!
         g_ctl @ if ctl-later end
         g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal ret end
         # (off a breakpoint's address: its instruction run first, without the int3)

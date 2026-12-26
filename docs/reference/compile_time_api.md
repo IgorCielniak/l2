@@ -38,6 +38,22 @@ Compile-time code has a stack of values of its own, not of plain cells: a value 
 an integer, a string, a list, a map, a token, a piece of quoted source (a Syntax), a
 handle or nil. A string is one value here, not two cells.
 
+A string literal, and a string that a word here leaves, is that one value. What a word
+gets depends on the word:
+
+| called | a string is |
+|---|---|
+| a word of this page, an immediate or compile-only word, a macro | the one value |
+| a word whose comment has the two cells next to each other, `addr:ptr, len:int` (the names do not matter, the kinds do), as those of the library have | its address and its length, at any place of the inputs |
+| an `:asm` word | its address and its length |
+| any other word, and one that asks `CT` | the one value |
+
+So `"q.txt" exists?` and `"a" "b" path_join` work as in a program. `dup` and `swap` move
+the one value where a program needs `2dup` and `2swap`; `let s in` names it (`let s:str in`
+is for two cells, such as those `path_join` leaves). What a library word leaves is cells:
+`cells>string` makes a string of them. Mark a word of such code
+`compile-only`: the checks read any other word as the program's, where a literal is two cells.
+
 Stack effects are written as elsewhere in the reference: `[*, a | b] -> [* | c]`
 takes `a` and `b` (`b` on top) and leaves `c`; `||` separates alternative effects.
 Entries one after the other share the text below them.

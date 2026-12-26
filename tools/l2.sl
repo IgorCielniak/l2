@@ -32,6 +32,7 @@ word usage
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
+    l2 db --dap                        the debugger for an editor: the Debug Adapter Protocol
     l2 db --ct [OPTIONS] [FILE]        the same for its compile-time code: macros, compile-time
                                        words, event handlers, as the compiler runs them
     l2 trace [OPTIONS] WORD... [-- [OPTIONS] [FILE [ARGS]]]
@@ -333,6 +334,8 @@ word tool
         let sa sn ba bn in
             sa sn file_mtime
             "libs" root-path newest max "stdlib" root-path newest max
+            # (its parts beside it: l2db_record.sl)
+            "tools" root-path na nn "_" str_cat newest-of max
             ba bn is_file? if
                 ba bn file_mtime <= if ba bn 1 ret end
             else
@@ -357,15 +360,19 @@ end
 
 #newest [*, dir | dir_len] -> [* | seconds]
 # The newest modification time of the .sl files in the directory.
-word newest
-    let da dn in
+word newest "" newest-of end
+
+#newest-of [*, dir, dir_len, start | start_len] -> [* | seconds]
+# Of those whose names start so.
+word newest-of
+    let da dn pa pn in
         da dn listdir
         dup 0 < if drop 0 ret end
         0
         with dl t in
             0
             while dup dl @ dl_len < do
-                dl @ over dl_name 2dup ".sl" ends_with? if
+                dl @ over dl_name 2dup ".sl" ends_with? dl @ 4 pick dl_name pa pn starts_with? and if
                     da dn 2swap path_join file_mtime t @ max t swap !
                 else
                     2drop
@@ -1041,7 +1048,15 @@ word cmd-db
         end end
         args first-ct? ct or if args ca cn db-ct ret end
     end
-    args strlist_len if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
+    # (the debug adapter; and what it builds with: only the program's path is said)
+    args strlist_len if args 0 strlist_get "--dap" streq else 0 end if
+        "l2db" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push "--dap" strlist_push "/proc/self/exe" realpath ignore strlist_push exec-list 1 ret
+    end
+    args strlist_len if args 0 strlist_get "--build" streq else 0 end
+    let only in
+        only if args 0 sl-remove args! end
+    args strlist_len only not and if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
         "l2db" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push
         cn if "--control" strlist_push ca cn strlist_push end
@@ -1050,11 +1065,13 @@ word cmd-db
     args
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
+    only if "[l2 db] built " write_buf puts 0 ret end
     "l2db" tool not if 2drop 2drop 1 ret end
     let ea en da dn in
         strlist_new da dn strlist_push
         cn if "--control" strlist_push ca cn strlist_push end
         ea en strlist_push g_rest @ append exec-list 1
+    end
     end
     end
 end command "db"

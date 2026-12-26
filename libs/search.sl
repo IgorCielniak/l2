@@ -40,9 +40,9 @@ import arr.sl
 import quot.sl
 
 # The words of a question that say nothing of what is looked for.
-const SEARCH_ENGLISH "a an the to of in on at by for with and or is are be was were am do does did done how can could i me my we you your it its this that these those what which who whom why when there from as so if then than between want wants need needs would should must get gets some any have has had will please lev way"
+const SEARCH_ENGLISH "a an the to of in on at by for with and or is are be was were am do does did done how can could i me my we you your it its this that these those what which who whom why when where there from as so if then than between want wants need needs would should must get gets some any have has had will please lev way another my just really like im dont cant doesnt isnt thing things stuff editor somewhere someone not yet"
 # Words that say little: found, but they count less.
-const SEARCH_ENGLISH_WEAK "all every everything use used uses using show see make makes made set go get put next time whole something without file files"
+const SEARCH_ENGLISH_WEAK "all every everything use used uses using show see make makes made set go get put next time whole something without file files turn enable disable toggle other current two both after before again back"
 
 const __SEARCH_MODS "ctrl control ctl alt meta option shift"
 const __SEARCH_KEYS "esc escape cr enter return tab bs backspace del delete space up down left right home end pageup pagedown pgup pgdn insert ins click"
@@ -51,7 +51,8 @@ const __SEARCH_KEYS "esc escape cr enter return tab bs backspace del delete spac
 const __SEARCH_NAME 0           # a name of its own,
 const __SEARCH_PART 1           # a part of one,
 const __SEARCH_HEAD 2           # the headings,
-const __SEARCH_TEXT 3           # the text
+const __SEARCH_TEXT 3           # the text,
+const __SEARCH_ALSO 4           # what else people call it (search_also)
 
 const __SEARCH_PLACES 4         # so many places of a term in a text are remembered
 
@@ -465,6 +466,21 @@ word search_add
     end
 end
 
+#search_also [*, ix:SearchIndex, entry, words | words_len] -> [*]
+# What else people call the thing the entry is about: words it is found by
+# that are in none of its texts.  The first of them count most.
+word search_also
+    let ix:SearchIndex e a n in ix a n e __SEARCH_ALSO __search_add_text drop end
+end
+
+#search_boost [*, ix:SearchIndex, entry | percent] -> [*]
+# The entry's weight made that much of what it was.
+word search_boost
+    let ix:SearchIndex e per in
+        ix.entries@ e 2 * da_get per * 100 / let w in ix.entries@ w e 2 * da_set end
+    end
+end
+
 #search_key [*, ix:SearchIndex, text | text_len] -> [*, addr | len]
 # The text as a key with a modifier, `<c-w>` for `ctrl-w`, `C-w`, `^W` or
 # `<C-w>` (valid until the next word that takes the index); "" when it is
@@ -644,7 +660,7 @@ word __search_fix
     let ix:SearchIndex t:SearchTerm in
         t.text@ t.len@ let a n in
             a n 0 __search_run n == if n else 0 end
-            dup 4 < if drop 0 else 6 < if 1 else 2 end end let lim in
+            dup 4 < if drop 0 else 8 < if 1 else 2 end end let lim in
                 lim if
                     ix a n lim "" __search_nearest let ba bn d in
                         d lim <= if
@@ -783,6 +799,7 @@ word __search_field
         f __SEARCH_NAME == if 100 ret end
         f __SEARCH_PART == if 55 ret end
         f __SEARCH_HEAD == if 22 ret end
+        f __SEARCH_ALSO == if 75 ret end
         35
     end
 end
@@ -801,8 +818,13 @@ word __search_gather
                                 ix.posts@ at da_get let post in
                                     post 36 shr post 32 shr 15 band post 0xffffffff band let e f p in
                                         q f __search_field *
+                                        # (`:repeated` for `repeat`: less than a line that says repeat)
+                                        f __SEARCH_NAME == q 100 < and t.len@ 5 >= and if 65 * 100 / end
                                         f __SEARCH_NAME == if p t.upper@ == t.len@ 3 <= and if 110 * 100 / end end
                                         f __SEARCH_TEXT == p 30 < and if 125 * 100 / end
+                                        # (a word of a long text: lower)
+                                        f __SEARCH_TEXT == if ix.entries@ e 2 * 1 + da_get 12 - 0 max 60 min let words in 120 * words 120 + / end end
+                                        f __SEARCH_ALSO == if p 0 == if 120 elif p 24 < if 100 else 85 end * 100 / end
                                         let v in
                                             best e nt * ti + cells + let b in
                                                 b @ 0 == if 1 + end
@@ -827,7 +849,7 @@ word __search_gather
                 end
                 # (how many entries have it)
                 ix.entries@ da_len 2 / 1 + 16 * swap 1 max / __search_bits 32 - 8 max
-                ix.stop@ t.text@ t.len@ smap_get drop nip 2 == if 3 / end t.weight!
+                ix.stop@ t.text@ t.len@ smap_get drop nip 2 == if 6 / end t.weight!
             end
         end
     end
@@ -902,10 +924,9 @@ word __search_rank
                 end
                 count if
                     row places e nt * __SEARCH_PLACES * cells + nt __search_span let pos span in
-                        # (few of the terms: much lower; close together: higher; a long text: lower)
+                        # (few of the terms: much lower; close together: higher)
                         sum have * all / have * all /
                         count 1 > if 100 span 100 < if 100 span - 2 / else 0 end + * 100 / end
-                        ix.entries@ e 2 * 1 + da_get 12 - 0 max 60 min let words in 120 * words 120 + / end
                         ix.entries@ e 2 * da_get * 100 /
                         let score in
                             SearchHit.size halloc as SearchHit let h:SearchHit in
@@ -974,6 +995,11 @@ word search_find
         end
         ix.terms@ da_len let nt in
             nt 0 == if 0 ret end
+            # (only `show` left of `show whitespace`: what it finds is no answer)
+            ix.unknown@ strlist_len if
+                1 nt for i in ix.terms@ i da_get as SearchTerm let t:SearchTerm in ix.stop@ t.text@ t.len@ smap_get drop nip 2 == and end end
+                if 0 ret end
+            end
             ix.entries@ da_len 2 / nt * let cellsn in
                 cellsn cells __search_zeros  cellsn __SEARCH_PLACES * cells __search_zeros
                 let best places in

@@ -579,6 +579,14 @@ test "back from the program's end by lines: main's last one"
     6 answer "    one drop\n" assert-contains
 end
 
+test "back by lines out of a word: over the calls before it, not into them"
+    "import stdlib.sl\nword twice\n    2 *\nend noinline\nword main\n    0\n    5 twice +\n    6 twice +\n    7 twice +\nend\n" "--debug" build
+    "break twice\nrun\nrecord\ncontinue\ncontinue\nrnext\nrnext\nrnext\n" l2db
+    5 answer "    7 twice +\n" assert-contains
+    6 answer "    6 twice +\n" assert-contains
+    7 answer "The start of the recording\n" assert-contains
+end
+
 test "what is refused, and what the past does not let one do"
     CRASH "--debug" build
     "rstep\nlast-write g_head\nbreak main\nrun\nrstep\nrecord\nrecord\nnext\nlast-write zz\nlast-write 5 7 +\nrstep\nrstep\nrecord off\nrstep\nrecord nonsense\ngoto 77\nhistory\n" l2db

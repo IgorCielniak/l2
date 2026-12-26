@@ -15,7 +15,7 @@ Nothing is downloaded.
   emacs/            l2-mode.el: highlighting, indentation, imenu,
                     l2 fmt / l2 check commands, the language server by eglot
   vscode/           a VS Code extension: TextMate grammar, indentation,
-                    snippets, and the language server
+                    snippets, the language server and the debugger
   tree-sitter-l2/   a tree-sitter grammar with highlight, injection (NASM
                     in :asm bodies), locals, fold, indent and tag queries:
                     Neovim, Helix, Zed and other tree-sitter editors
@@ -33,7 +33,8 @@ opened the block; the first `if` after an `elif` in its block goes on
 with the same chain.
 
 The language server is `l2 lsp` (LSP over stdin/stdout), for any other
-editor too.
+editor too.  The debugger is `l2 db --dap` (the Debug Adapter Protocol, the
+same way): docs/tools.md, "In an editor", has the lines for Neovim and Emacs.
 
 tools/l2tests/test_editors.sl checks them (tools/l2tests/run.sh
 tools/l2tests/test_editors.sl builds and runs it; parts whose tools, such as

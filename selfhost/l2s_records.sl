@@ -412,6 +412,7 @@ struct CtBody
     field ends int          # what ends it: 0 `end`, 7 `;`
     field epoch int         # the rewriting rules it is read with
     field until ptr         # where its reading ended (0: not known)
+    field strs int          # its inputs that are a string's two cells (see ct-str-pairs)
 end
 
 # A definition's first use of a compile-only word (taints, by entry).

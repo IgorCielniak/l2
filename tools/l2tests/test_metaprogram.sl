@@ -5,6 +5,7 @@
 #   selfhost/l2s tools/l2tests/test_metaprogram.sl -o build/l2tests/test_metaprogram
 #   build/l2tests/test_metaprogram
 
+import fmt.sl
 import ./support.sl
 
 #build [*, name, name_len, src, src_len, args | args_len] -> [*]
@@ -1137,4 +1138,93 @@ compile-time at-end" write-scratch 2drop
     "first" "import last.sl\nword main five puti late 0 end\n" "-o first" build
     code 0 assert=
     "first" exe out "5" assert-str=
+end
+
+# ---------------------------------------------------------------------------
+#  Code outside of definitions (ct-parser-top-code)
+# ---------------------------------------------------------------------------
+
+#top-library [*] -> [*]
+# top.sl: what imports it needs no main, its code outside of definitions is.
+word top-library
+    "top.sl" "import stdlib.sl
+import quot.sl
+import enum.sl
+word made
+    list-new ct-parser-current ct-parser-top-code let l at names in
+        l at \"word\" token-with-lexeme list-append at \"main\" token-with-lexeme list-append drop
+        names list-length for i in l at names i list-get token-with-lexeme list-append drop end
+        l at \"0\" token-with-lexeme list-append at \"end\" token-with-lexeme list-append ct-parser-inject
+    end
+end
+immediate compile-only
+word on
+    ct-parser-top-code list-length 0 == static-assert
+    list-new ct-parser-current \"made\" token-with-lexeme list-append ct-parser-inject-end
+end
+compile-only
+compile-time on" write-scratch 2drop
+end
+
+#top [*, src:ptr | src_len:int] -> [*]
+# Builds a program with top.sl.
+word top let s sn in top-library "prog" "import top.sl\n" s sn str_cat "-o prog" build end end
+
+#prints [*, src:ptr, src_len:int, want:ptr | want_len:int] -> [*]
+word prints
+    let s sn w wn in
+        s sn top err "" assert-str= code 0 assert=
+        "prog" exe out w wn assert-str= code 0 assert=
+    end
+end
+
+test-each "code outside of definitions runs in the order of the text"
+    ( "\"a\" write_buf\nword b \"b\" write_buf end\nb \"c\" write_buf\n" "abc" )
+    ( "" "" )
+    # what is left on the stack goes to the next piece
+    ( "1 2\nconst THREE 3\n+ THREE + puti" "6" )
+    ( "3 for i in\n    i puti\nend\nbegin 1 if break end again\n7 let x in x puti end" "0127" )
+    ( "global g\n5 g!\nstruct P\n    field a i64\nend\ng @ puti P.size puti" "58" )
+    ( "enum Way up down end\nWay.down match\n    [Way.up] => \"u\" write_buf\n    [Way.down] => \"d\" write_buf\nend" "d" )
+    ( "q( \"q\" write_buf ) qcall 4 let n in q( n | n @ puti ) dup qcall qfree end" "q4" )
+    ( "macro two (x) `$x $x` emit ;\ntwo 3 puti puti\nmacro def (x) `word $x 5 end` emit ;\ndef five\nfive puti" "335" )
+    ( "private\nword z 6 end\nend\nz puti\nprivate\nword y 7 end\nend\ny puti" "67" )
+    # (a list begins with its length)
+    ( "[ 7 8 ] @ puti\n[ 9 ] @ puti" "21" )
+    ( "\"a\" write_buf\nimport fmt.sl\n5 \"%d\" printf" "a5" )
+    let src:str want:str in src want prints end
+end
+
+test "code outside of definitions: errors are where they are written"
+    "1 drop\nword x 1 end\n\"b\" nonsense" top code 1 assert= err "unknown word 'nonsense'" assert-contains err "prog.sl:5:5" assert-contains
+    # (a block that is open stays the definition's error)
+    "1 if\n  2 drop\nword x 1 end" top code 1 assert= err "prog.sl:5:1" assert-contains err "'if' block opened at 3:3" assert-contains
+    "end" top code 1 assert= err "unexpected 'end' at 3:1" assert-contains
+end
+
+test "code outside of definitions: a [ ... ] before a definition is none"
+    "3 puti\n[int -> int]\nword w 1 + end\n" top code 1 assert= err "prog.sl:4:1" assert-contains err "emission-top-level-form" assert-contains
+end
+
+test "code outside of definitions: without the word it is an error, an eval and the REPL run theirs themselves"
+    "none" "1 drop\nword main 0 end\n" "-o none" build code 1 assert= err "emission-top-level-form" assert-contains
+    top-library
+    "import top.sl\n1 2 + puti cr\n" let s:str in scratch l2s-in "--repl" cmd_arg s cmd_stdin run end
+    out "3\n" assert-contains
+end
+
+test "code outside of definitions: from the caches"
+    top-library
+    "cache" scratch-path let dir:str in
+        5 for i in
+            i "\"kept\" write_buf\nword k 1 end\nk %d + puti\n" sprintf let s:str in
+                "import top.sl\nimport process.sl\nimport json.sl\n" s str_cat let all:str in
+                    "m.sl" all write-scratch let p:str in scratch l2s-in p cmd_arg "-o" cmd_arg "m" cmd_arg "L2_CACHE_DIR" dir cmd_env run end
+                    code 0 assert=
+                    "m" exe out i 1 + "kept%d" sprintf assert-str=
+                    300 sleep_ms
+                end
+            end
+        end
+    end
 end

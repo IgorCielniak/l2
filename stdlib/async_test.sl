@@ -93,6 +93,7 @@ word __replace
     "wait_fd" list-append "_async_timer" list-append "_task_init" list-append
     "_sched_poll" list-append "_sched_round" list-append "async_read" list-append
     "async_write_all" list-append "async_accept" list-append
+    "_async_faked?" list-append
     let names in
         names list-length for i in
             names i list-get dup "_at_real_" swap string-append ct-definition-rename-by-name drop
@@ -813,6 +814,9 @@ end
 
 #__task_ready [* | task:ptr] -> [*]
 word __task_ready TASK_READY ! end
+
+#_async_faked? [*] -> [* | flag:flag]
+word _async_faked? __on @ end
 
 #_sched_poll [* | sched:ptr] -> [*]
 # async.sl's: the tasks whose descriptor is ready can run (some a little

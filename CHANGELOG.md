@@ -11,6 +11,11 @@ l2c's said `(l2c)`).
   them, kept in the build cache. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing. See "The cache" in docs/compiler.md.
+- `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.
+- Files that do not hold up the other tasks, with it: `async_file_read`, `async_file_write`, `async_open`, `async_read_at`, `async_write_at`, `async_fsync`, `async_stat`.
+- `uring.sl`: io_uring's queues, for other operations. `async_connect` (`async.sl`): a socket connected without holding up the other tasks.
+- `sock_close` (`net.sl`) goes through `close`.
+- Fixed: `ct-definition-rename-by-name` and `ct-definition-clone-by-name` of a word of the standard library in `eval`: the new name was unknown ("the code cannot be assembled").
 - `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
 - `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.
 - A program or shared library built with `--debug` has a build id (`NT_GNU_BUILD_ID`), computed from its contents, so that gdb, `coredumpctl` and `l2 db --core` know whether a core file is its own. Programs without `--debug` are as they were.

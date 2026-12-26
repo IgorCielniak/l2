@@ -137,7 +137,7 @@ word ko-effect dup Entry.name@ swap Entry.name_len@ fx-effect-of 2drop 2drop end
 word ko-follow
     ko-one!
     nwords @ dup ko-tabn!
-    8 * halloc dup nwords @ 8 * 0 fill-bytes ko-tab!
+    1023 + -1024 band 8 * halloc dup nwords @ 8 * 0 fill-bytes ko-tab!    # (room as kf-tab's)
     fv-seeing 1 !
     kw-begin
     fx-sp fx-scr ! fx-td 0 !

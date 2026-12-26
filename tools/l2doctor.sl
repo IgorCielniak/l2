@@ -508,8 +508,8 @@ LEV_CLIPBOARD|how lev reaches the clipboard|
 LEV_TERM|what lev takes the terminal for|
 NO_COLOR|messages are without colour|"
 
-# Those that L2's programs set for each other, in what they start.
-const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2_TEST_REBUILT L2TEST_OPTS"
+# Those that L2's programs and test runs set for each other, in what they start.
+const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2_TEST_REBUILT L2TEST_OPTS L2_REQUIRE_TARGET L2_CORPUS_JOBS"
 
 #value-fault [*, value:str | rule:str] -> [* | fault:str]
 # What is wrong with a variable's value, "" when it will do.

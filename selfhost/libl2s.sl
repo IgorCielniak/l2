@@ -1997,7 +1997,7 @@ word ev-rc-rollback
         rc-ops @ hfree
         rc-sp @ for rc-stk @ r@ 1 - OpenCode.[] OpenCode.ops@ hfree end
     end
-    rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! obuf code !
+    rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! 0 ic-n! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
     m-nwords @
     let i in

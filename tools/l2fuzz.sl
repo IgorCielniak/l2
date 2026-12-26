@@ -18,13 +18,14 @@ import errno.sl
 word usage
     "l2 fuzz [FILE] WORD [OPTIONS]             inputs that make WORD fail
 l2 fuzz --same OLD NEW [FILE] [OPTIONS]   inputs for which NEW does not do what OLD does
+l2 fuzz --laws [FILE] [OPTIONS]           whether the program's laws hold (law.sl)
 
 The values come from the kinds in the word's effect comment
 (`#parse_port [* | s:str] -> [*, port:int | ok:flag]`).  A failure is a crash,
 a wrong stack effect, memory used wrongly, a hang, the program's end.  FILE is
 the project (project.sl) when there is none.
 
-  --time S            how long, in seconds (10)
+  --time S            how long, in seconds (10; for each law: 2)
   --runs N            at most N runs
   --seed N            the same inputs as the run that printed N
   --save              each failure as a test in the project's tests/ (tests/ next to FILE)
@@ -49,6 +50,8 @@ global g_filen
 global g_word           # WORD, or OLD,NEW
 global g_wordn
 global g_same
+global g_laws
+global g_timed          # --time or --runs was given
 global g_save
 global g_fast
 global g_compiler
@@ -94,9 +97,11 @@ word take-args
                 a n "--help" streq a n "-h" streq or if usage puts 0 exit end
                 a n "--save" streq if 1 g_save!
                 elif a n "--fast" streq if 1 g_fast!
+                elif a n "--laws" streq if 1 g_laws! "@laws" g_wordn! g_word!
                 elif a n "--all --throws-fail --leaks --allow-system" 2swap has-word? if g_run @ a n strlist_push g_run!
                 elif a n "--time --runs --seed --range --max-text --limit --memory" 2swap has-word? if
                     g_run @ a n strlist_push i a n next-arg strlist_push g_run! k 1 + k!
+                    a n "--time" streq a n "--runs" streq or if 1 g_timed! end
                 elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! k 1 + k!
                 elif a n "--same" streq if
                     i 2 + argc >= if "--same needs two words: --same OLD NEW" fail end
@@ -110,6 +115,10 @@ word take-args
                 k i!
             end
         end
+    end
+    g_laws @ if
+        g_save @ if "--save is for a word: a law is its own test" fail end
+        g_timed @ not if g_run @ "--time" strlist_push "2" strlist_push g_run! end
     end
     g_word @ 0 == if "no WORD given: l2 fuzz FILE WORD (--help tells more)" fail end
 end

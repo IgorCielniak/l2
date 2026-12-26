@@ -42,6 +42,7 @@ rules. Each chapter can be read alone.
 - [Standard library modules](stdlib.md): what each module of `stdlib/` is for.
 - [Build scripts](build.md): `l2 build` and the words of `build.sl`.
 - [Fuzzing](fuzz.md): `l2 fuzz` finds inputs that make a word fail.
+- [Laws](laws.md): rewrite rules that test themselves (`law dup drop =>`).
 
 ## Finding a word
 

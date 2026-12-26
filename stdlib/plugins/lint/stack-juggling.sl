@@ -11,6 +11,7 @@ word run
     let defs in
         defs list-length for i in
             defs i list-get let h in
+                h ct-def-name "_law_" string-contains? if continue end
                 # (none in a word without three: most)
                 h "rot|-rot|swap|over|pick rot|-rot|swap|over|pick rot|-rot|swap|over|pick" ct-def-find-ops
                 list-length if h ct-def-ops check end

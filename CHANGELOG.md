@@ -57,6 +57,14 @@ l2c's said `(l2c)`).
 - Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group).
 - Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
 - `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
+- Messages: `ps.len` on a Soa says to write `ps Points.len`, a variant's `case rect w int h int` that a field's kind is written `h:int`.
+- Fixed: `print` in `l2 db --ct` changed the compile it looked at (its lists, its memory; it could then fail with strange errors) when compile-time code before it had mapped memory, forked or called C.
+- Fixed: `./build.sh` made a tool again only when some of the files of libs/ it imports had changed (not for l2heap.sl or l2source.sl); it reads the imports now.
+- Fixed: `l2prof --heap` faulted on a profile that was cut or changed.
+- max_stack.sl: a limit can be a const (`max-stack BUDGET`), as the size of a `stack` can.
+- Messages: `import lib.sl only Shape Shape.circle` says that `only Shape` brings its words.
+- Fixed: `l2 rewrite PATTERN FILE.sl`, the replacement forgotten, replaced each place by the file's name in the whole project; it is an error now.
+- `q( a b | ... )` where a is no local warns, and says how to name what a quotation takes from the stack.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

@@ -1,0 +1,4 @@
+{
+  "description": "a captured name that is no local: the warning says how to name an input",
+  "expect_compile_error": true
+}

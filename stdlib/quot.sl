@@ -222,6 +222,20 @@ word __q-str-names
 end
 compile-only
 
+#__q-known [* | name] -> [*]
+# Compile time: a warning at a captured name that is no local, nor anything
+# defined so far.
+word __q-known
+    let name in
+        name token-lexeme ct-definition-exists? if ret end
+        "warning" "quotation-capture" "ct_diagnostic" nil
+        "'" name token-lexeme string-append "' is no local here: q( NAMES | BODY ) keeps copies of locals; to name what the quotation takes from the stack, write q( let " string-append
+        name token-lexeme string-append " in ... end )" string-append
+        name token-origin list-new diagnostic-new ct-diagnostic-warning
+    end
+end
+compile-only
+
 #__q-read [*] -> [*]
 # Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
 # after its q.
@@ -244,7 +258,8 @@ word __q-read
             names over list-get
             let name in
                 name token-lexeme ct-parser-local-kind
-                dup nil? if drop "with" end
+                # (a global is captured like a with local)
+                dup nil? if name __q-known drop "with" end
                 let kind in
                     out name list-append
                     kind "with" string-equal? if tmpl "@" __q-tok end

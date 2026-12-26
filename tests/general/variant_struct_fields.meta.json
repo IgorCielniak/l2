@@ -1,0 +1,4 @@
+{
+  "description": "a variant whose fields are written as a struct's: the error says how",
+  "expect_compile_error": true
+}

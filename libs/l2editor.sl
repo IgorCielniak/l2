@@ -329,7 +329,7 @@ word __ed_vsix
             "\"/>\n    <DisplayName>" strbuf_append m "displayName" __ed_member strbuf_append
             "</DisplayName>\n    <Description xml:space=\"preserve\">" strbuf_append m "description" __ed_member strbuf_append
             "</Description>
-    <Categories>Programming Languages,Snippets,Formatters</Categories>
+    <Categories>Programming Languages,Debuggers,Snippets,Formatters</Categories>
     <Properties>
       <Property Id=\"Microsoft.VisualStudio.Code.Engine\" Value=\"" strbuf_append
             m "engines" json_get "vscode" __ed_member strbuf_append

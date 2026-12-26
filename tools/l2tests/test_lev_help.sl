@@ -64,14 +64,14 @@ word hit-line
 end
 
 # What someone may ask, and a part of the line that answers it.
-const QUESTIONS "how do I replace in all files|:rewrite
+const QUESTIONS "how do I replace in all files|rewrite 'PATTERN'
 go back to where I was|<C-o>
 show the value of a variable|locals' values
 close window|:close
 split the window side by side|:vs
 undo a change|u  undo
 redo a change|<C-r>  redo
-copy a line|[range]y
+copy a line|Y  yank the line
 paste from the clipboard|clipboard
 find a word in all files|:grep
 search and replace|:[range]s/re/text/
@@ -161,21 +161,201 @@ suspend the editor|<C-z>
 swap two windows|x <C-x>
 visual block|v V <C-v>"
 
-test "questions: the line that answers each is one of the first three hits"
-    QUESTIONS lines let qs in
-        qs strlist_len 80 > assert-true
+# Those that people asked before anybody looked at what the search says to
+# them, as they typed them; any of the parts will do.  `-`: lev has no such
+# thing, and the search says which word nothing has.  Not answered yet:
+# "keep settings after restart"; "autosave"; "can I get back a file I closed
+# by accident a minute ago"; "what is the way for see changes I did not save
+# yet".
+const ASKED "save as another name|:sav[!] FILE;:w [FILE]
+see what a function does|K  
+repeat last command|.  
+turn off line numbers|nu  
+copy whole file|:[range]y
+open a shell|:sh;:term
+paste from system clipboard|+ *;cb=
+move a line down|:[range]m
+command palette|:  ;: starts the command line
+multi cursor|<C-n>;CURSORS;cursors
+go to file|<C-p>;:files;:e [FILE]
+format document|:fmt
+duplicate line|:[range]t;Y  
+toggle sidebar|-
+find|/ ?
+replace|:[range]s/re/text
+quit|:q
+exit|:q
+save|:w
+tabs|:tabs;:tabn;expandtab;tabstop;:tabp
+mouse|mouse  
+search history|<Up>;:reg
+go to symbol|:symbols;:wsymbols
+peek definition|K  ;gd
+expand selection|iw aw;i( a(;ip ap;o  
+trim trailing whitespace|:[range]s/re/text
+word wrap|A line longer than
+zoom in|-
+new file|:ene;:open;:new;:e [FILE]
+close all other tabs|:tabonly;:tabo
+reopen last closed file|<C-^>;:e [FILE];<C-o>
+git blame|:blame
+integrated terminal|:term
+keyboard shortcuts|MAPS;:map;normal;NORMAL MODE
+how to exit insert mode|<Esc>
+yank to system clipboard|clipboard;+ *
+delete till end of line|D  
+change inside parentheses|i( a(
+delete blank lines|:[range]g/
+jump back|<C-o>
+split vertical|:vs;v <C-v>
+reload file from disk|:e [FILE];CHANGES ON DISK;When something else
+indent selection|> <;:[range]>
+fold function|:folddefs;zf
+run current file|:run
+show whitespace|:[range]ret[!] [N]  
+hover docs|K
+syntax highlighting off|wordkinds;semantic
+rename|:rename NEW  
+clipbord|+ *  ;cb=  ;\"  ;The clipboard is the system's;:set clipboard=unnamed makes
+line numbers|nu  
+indent|> <  ;:[range]>  ;:[range]<  ;sw=4  ;ai  ;:[range]le [N]  
+breakpoint|<F9> gb  ;<S-F9> gB  ;:break [if EXPR]  ;:nobreak[!]  ;:breaks  ;<F9> sets a breakpoint
+splti screen|s S <C-s>  ;v <C-v>  ;:sp [FILE]  ;:vs [FILE]  ;:new [FILE]  ;:vne [FILE]  ;:sv FILE  
+bookmarks|m  ;'  ;`  ;:[line]ma {a-z}  ;:[line]k{a-z}  ;:marks [CHARS]  ;:delm {marks}  
+autocomplete|<C-n> <C-p>  ;Ctrl-N Ctrl-P  ;the cursor.  ;<C-y> <C-e>  
+redo|<C-r>  ;:red  
+comment out|I A  
+theme|semantic  
+close window|c q  ;:close  ;:q  ;:hid [CMD]  ;ZZ  ;ZQ  ;:wq  ;:x  
+uppercase|gU gu  ;~ U u  
+macro|q  ;@  
+backtrace|lines that name them, and a panel;<CR>  ;:dbg [CMD]  
+move a line up|:[range]m {line}  
+delete to end of line|D  
+jump to matching bracket|%  
+open a recent file|:buffers  
+select the whole file|v V <C-v>  ;v selects characters, V whole
+set indent to two spaces|sw=4  ;:set NAME... sets options
+go to line number|gg  ;G  ;its line (:12).;(all of them): :%s/a/b/g
+repeat last change|.  
+remap a key|:map {lhs} {rhs}  ;:noremap {lhs} {rhs}  ;A script maps keys and
+step over a function|<F10> <F11>  ;c n s f  ;:dbg [CMD]  
+see all compiler errors|:cdiag  ;:check  ;]d [d  
+switch to other window|w <C-w>  ;h j k l  ;<C-w>  ;:winc {c}  
+turn off syntax higlighting|semantic  
+how do I copy a word and paste it somewhere else|y  ;p P  
+I closed a file by accident how do I get it back|<C-^>  ;:e [FILE]  ;:ls  ;:b N;:buffers  ;:recover[!]  
+my program crashes and I want to see what is on the stack|<F5>  ;:debug [ARGS]  ;:db [ARGS]  ;lines that name them, and a panel;expressions, the breakpoints and
+where can I see all the places that call this function|gr  ;gd gD gr  
+can I run a shell command without leaving the editor|:!CMD, :{range}!CMD  ;:term [CMD]  ;:sh  ;:r FILE, :r !CMD  
+is there a way to pass arguments to my program when it runs|:debug [ARGS]  ;:db [ARGS]  
+help I am stuck and typing does nothing what do I press|i <Insert>  ;insert  ;<Esc>  ;<Esc> in normal mode forgets
+what is the way for scroll so the current line is in middle of screen|zz zt zb  
+can my friend and I edit the same file together live|-
+is there a marketplace where I can download plugins|-
+fold code|zf  ;zF  ;zo zc za  ;zO zC zA  ;zR zM  ;:[range]fold  ;:folddefs  
+go back|<C-o>  ;The jumps (G gg /;<C-^>  ;`  
+yank line|y  ;Y  ;:[range]y [x] [N]  
+split vertically|:vs [FILE]  ;v <C-v>  ;:vne [FILE]  ;:vert CMD  
+goto definition|gd  ;gd gD gr  
+comment|I A  
+serach backwards|/ ?  ;n N  ;* #  
+terminal|:term [CMD]  ;:sh  ;terminals  ;Programs run in windows above
+rectangle select|v V <C-v>  ;v selects characters, V whole
+find references|gr  ;gd gD gr  
+reload file|:e [FILE]  ;When something else writes a
+paste|p P  ;p  ;<C-r>  ;:[line]pu[!] [x]  
+watch variable|w d  ;:dbg [CMD]  ;Expressions (:dbg print, :dbg watch,
+how to save as|:sav[!] FILE  ;:w [FILE]  
+search in all files|:grep RE [PATH...]  
+run my program|:run  ;<F5>  ;:!CMD, :{range}!CMD  
+chnage tab width|ts=8  ;sw=4  ;:set NAME... sets options, several
+see compiler errors|:check  ;]d [d  ;:cdiag  ;The compiler checks the file;nocheck  ;diagnostics  
+switch between split windows|w <C-w>  ;h j k l  ;<C-w>  ;:winc {c}  ;windows  
+record keystrokes and play back|q  ;@  
+undo all my changes|u  ;:u [N]  ;:earlier [N;:e [FILE]  
+shwo documentation for word|K  ;:doc [WORD]  ;:docs [QUERY]  
+jump to a specific line|gg  ;G  ;A command may start with
+open file tree sidebar|:e [FILE]  ;:open [FILE;DIR  
+continue after stopping in debugger|<F5>  ;c n s f  ;:dbg [CMD]  
+how do I get out without keeping my changes|:q  ;:qa  ;ZQ  
+is there a way to change a word everywhere in the whole project|:rename NEW  ;:[range]rewrite 'PATTERN';:rewrite 'dup 0 ==' '0=?'  ;rewrite  
+I want see what is on stack when program is stop|<F9> sets a breakpoint on;Expressions (:dbg print, :dbg watch,;:dbg [CMD]  
+my program crashes and I want to know where it happened|<F5>  ;:debug [ARGS]  ;<S-F7> records the program from;<F9> sets a breakpoint on;debugging  
+how can I make the editor remember my settings after restart|lev is built with libl2s's;scripting  ;:mksession[!] [FILE]  ;:mksession [FILE] writes the buffers
+what is the way to push several lines further to the right|> <  ;:[range]>  
+can I install extensions from a marketplace|-
+how do I make the font bigger on my screen|-
+can two people edit the same file together at once|-
+split screen|:sp [FILE]  ;:vs [FILE]  ;s S <C-s>  ;v <C-v>  ;:new [FILE]  ;:vne [FILE]  ;:sv FILE  ;:vert CMD  ;-o -O -p  ;windows  
+undo|u  ;:u [N]  ;g- g+  ;:earlier [N  ;:undolist  
+folding|zf  ;zF  ;zo zc za  ;zO zC zA  ;zd zE  ;zR zM  ;:[range]fold  ;:folddefs  ;zj zk  
+tab width|ts=8  ;sw=4  ;:[range]ret[!] [N]  
+sort lines|:[range]sort[!] [n] [i] [u]  ;:!CMD, :{range}!CMD  
+git diff|:gdiff  ;:git ARGS  ;git  
+minimap|-
+swtich buffer|:bn  ;:bp  ;:b N  ;:bf  ;:bl  ;:ls  ;:buffers  ;<C-^>  ;windows  
+join lines|J  ;:[range]j[!] [N]  
+snippets|Ctrl-N Ctrl-P  
+run tests|:test [ARGS]  ;gl  ;:live [EXPR  
+search in all project files|:grep RE [PATH...]  ;:[range]rewrite 'PATTERN' ['REPLACEMENT' [FILE  
+go back to previous place|<C-o>  ;:ju  ;`  
+paste something I deleted earlier|p P  ;\"  ;:reg [CHARS]  ;:di [CHARS]  ;a-z  ;:[line]pu[!] [x]  ;registers  
+select a column block|v V <C-v>  
+show who calls this function|gr  ;gd gD gr  
+remove trailing whitespace|:[range]s/re/text/[flags] [count]  
+stage only some changes|:git ARGS  
+move line up or down|:[range]m {line}  
+delte the whole word|iw aw  ;iW aW  ;d  ;<C-w>  
+repeat the last change|.  
+increase number under cursor|-
+center screen on cursor|zz zt zb  
+continue until next stop|<F5>  ;c n s f  ;:dbg [CMD]  
+end of the file|G  
+check spelling in comments|-
+how do I run the program I am currently editing|:run  ;<F5>  ;:debug [ARGS]  ;terminals  
+how can I see the value of a variable when the program is stopped|w d  ;:dbg [CMD]  ;<F9> sets a breakpoint on;Expressions (:dbg print, :dbg watch,;debugging  
+I want the tab key to insert spaces not tab characters|et  ;<Tab>  
+where is the list of all keyboard shortcuts|<F1>  ;:help [TOPIC]  ;normal  ;motions  ;visual  ;insert  
+how to copy the text inside quotes but not the quotes|i\" a\" i' a' i` a`  
+how can I add the same text to the beginning of many lines|I A  ;:[range]normal KEYS  ;:[range]s/re/text/[flags] [count]  ;V or <C-v> then <C-n>  ;<C-n>  ;<C-Down> <C-Up>  
+the screen shows garbage characters how can I draw it again|<C-l>  
+can I open a file on another computer over ssh|-
+how do I get back my work after the editor crashed|:recover[!]  ;While a buffer has changes"
+
+#answered? [*, parts | parts_len] -> [* | flag]
+# Whether one of the first three hits has one of the parts (between `;`).
+word answered?
+    59 split_char let ps in
+        0
+        ps strlist_len for i in 3 for k in k hit-line ps i strlist_get contains? or end end
+        ps strlist_free
+    end
+end
+
+#ask [* | questions:ptr] -> [*]
+# Each question (a line: it, `|`, the parts) asked, and its answer looked for.
+word ask
+    let qs in
         qs strlist_len for i in
             qs i strlist_get 2dup 124 index_of_byte let a n at in
-                ":help " a at str_cat "\r" str_cat "16x124" lev
+                ":help\r/" a at str_cat "16x124" lev
                 a at + 1 + n at - 1 - let e en in
-                    0 3 for k in k hit-line e en contains? or end
-                    not if
+                    e en "-" streq if 2 out-line "nothing " contains? else e en answered? end not if
                         a at str_copy ": none of the first three hits has \"" str_cat e en str_cat "\":\n" str_cat out str_cat fail-test
                     end
                 end
             end
         end
     end
+end
+
+test "questions: the line that answers each is one of the first three hits"
+    QUESTIONS lines dup strlist_len 80 > assert-true ask
+end
+
+test "questions as people typed them"
+    ASKED lines dup strlist_len 150 > assert-true ask
 end
 
 test "/ in the help: a list as the words are typed, Enter to the line, n and N, Ctrl-O to the list"
@@ -195,16 +375,19 @@ test "/ in the help: a list as the words are typed, Enter to the line, n and N, 
     0 out-line ":close              close the window" assert-contains out "[help] windows" assert-contains
     9 out-line "1 of " assert-contains 9 out-line "for \"close window\"  n the next  N the one before  ^O the list" assert-contains
     ":help visual\r/close window\rn" "10x80" lev
-    0 out-line ":q                  close the window; the last one quits lev" assert-contains out "[help] commands" assert-contains
+    0 out-line "c q                 close the window (not the last one)" assert-contains
+    ":help visual\r/leave insert mode\r" "10x80" lev out "[help] insert" assert-contains
+    ":help visual\r/leave insert mode\rn" "10x80" lev out "[help] modes" assert-contains
+    ":help visual\r/leave insert mode\rnN" "10x80" lev out "[help] insert" assert-contains
     ":help visual\r/close window\rnN" "10x80" lev 0 out-line ":close" assert-contains
     # Ctrl-O: the list as it was (at the hit n went to), the page before under it
     ":help visual\r/close window\rn^O" "10x80" lev
-    out "/ close window" assert-contains 1 hit-line "> commands" assert-contains
+    out "/ close window" assert-contains 1 hit-line "> windows    CTRL-W, THEN A KEY  c q" assert-contains
     ":help visual\r/close window\rn^O\e" "10x80" lev out "[help] visual" assert-contains
     # a link followed in between: back to the page, then to the list
     ":help visual\r/index\r^O\e" "10x80" lev out "[help] visual" assert-contains
     # the hit chosen with the arrows' keys
-    ":help visual\r/close window^N\r" "10x80" lev out "[help] commands" assert-contains
+    ":help visual\r/leave insert mode^N\r" "10x80" lev out "[help] modes" assert-contains
     # q: the file again, nothing left of the search
     ":help visual\r/close window\rq" "10x80" lev out " 1 one" assert-contains 9 out-line "" assert-str=
     # the search before this one
@@ -265,7 +448,7 @@ end
 
 test "small windows"
     ":help close window\r" "6x30" lev
-    out "/ close window\n> windows    :close  close t…\n  commands   :q  close the w…\n" assert-contains
+    out "/ close window\n> windows    :close  close t…\n  windows    c q  close the …\n" assert-contains
     5 out-line "Enter goes there  Esc closes" assert-str=
     # (the end of what was typed, in one as narrow as this)
     ":help close window\r" "3x12" lev 0 out-line "/ e window" assert-str=
@@ -376,6 +559,24 @@ test "libs/search.sl: words, forms, places and keys"
             m da_len 4 assert= m 1 da_get 4 assert= m 2 da_get 6 assert= m 3 da_get 12 assert=
             m da_free
         end
+        ix search_free
+    end
+end
+
+test "search: search_also and search_boost, a name that only starts with the word, nothing but a weak word left"
+    search_new let ix:SearchIndex in
+        ix SEARCH_ENGLISH search_stop_words ix SEARCH_ENGLISH_WEAK search_weak_words
+        ix ":fmt" "" "make it neat" 100 search_add ix swap "format document" search_also
+        ix ":repeated" "" "code found several times" 100 search_add drop
+        ix "." "" "repeat the last change" 100 search_add drop
+        ix "a" "" "the same words" 100 search_add drop
+        ix "b" "" "the same words" 100 search_add ix swap 150 search_boost
+        ix "c" "" "show the numbers" 100 search_add drop
+        ix "format document" search_find 1 assert= ix 0 search_hit SearchHit.entry@ 0 assert=
+        ix "repeat" search_find 2 assert= ix 0 search_hit SearchHit.entry@ 2 assert=
+        ix "same words" search_find drop ix 0 search_hit SearchHit.entry@ 4 assert=
+        ix "show" search_find 1 assert=
+        ix "show qwertzu" search_find 0 assert=
         ix search_free
     end
 end

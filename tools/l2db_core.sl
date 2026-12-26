@@ -237,6 +237,32 @@ word core-siginfo
     end
 end
 
+#signal-why [*, sig | info] -> [*]
+# What a siginfo says of the signal (": address 0x10, where nothing is mapped"), put.
+word signal-why
+    let sig info in
+        info 8 + i32@ info 16 + @ let code at in
+            code 0 <= if
+                code 0 == code -6 == or if
+                    info 16 + i32@ let who in
+                        who g_pid @ == if ", which it gave itself" put else ", sent by process " put who say-int end
+                    end
+                end
+            elif sig 11 == code 128 == and if ": an address that cannot be one (or the kernel's)" put
+            elif sig 11 == if
+                ": address " put at say-hex
+                code match
+                    [1] => ", where nothing is mapped" put
+                    [2] => ", where this is not allowed (written where one can only read, or run as code)" put
+                    [_] =>
+                end
+            elif sig 7 == if ": address " put at say-hex code 2 == if ", past the end of a mapped file" put end
+            elif sig 8 == if ": " put code 1 == code 2 == or if "a division by 0, or whose result does not fit" else "in arithmetic" end put
+            elif sig 4 == if ": no instruction at " put at say-hex end
+        end
+    end
+end
+
 #core-why [* | sig] -> [*]
 # "Ended by SIGSEGV: ..." said.
 word core-why
@@ -244,27 +270,7 @@ word core-why
         sig 0 == if "No signal ended it: the file was made while it ran (gcore)" say ret end
         "Ended by " put sig signal_name put
         128 alloc let info in
-            info core-siginfo if
-                info 8 + i32@ info 16 + @ let code at in
-                    code 0 <= if
-                        code 0 == code -6 == or if
-                            info 16 + i32@ let who in
-                                who g_pid @ == if ", which it gave itself" put else ", sent by process " put who say-int end
-                            end
-                        end
-                    elif sig 11 == code 128 == and if ": an address that cannot be one (or the kernel's)" put
-                    elif sig 11 == if
-                        ": address " put at say-hex
-                        code match
-                            [1] => ", where nothing is mapped" put
-                            [2] => ", where this is not allowed (written where one can only read, or run as code)" put
-                            [_] =>
-                        end
-                    elif sig 7 == if ": address " put at say-hex code 2 == if ", past the end of a mapped file" put end
-                    elif sig 8 == if ": " put code 1 == code 2 == or if "a division by 0, or whose result does not fit" else "in arithmetic" end put
-                    elif sig 4 == if ": no instruction at " put at say-hex end
-                end
-            end
+            info core-siginfo if sig info signal-why end
             info 128 free
         end
         "" say
@@ -799,6 +805,12 @@ word gc-bytes-back
     end
 end
 
+#size-put [* | bytes] -> [*]
+# "389 KB", "12 MB".
+word size-put
+    dup 10485760 < if 1023 + 1024 / say-int " KB" else 1048575 + 1048576 / say-int " MB" end put
+end
+
 #cmd-gcore [*, addr | len] -> [*]
 # gcore [FILE]: a core file of the program as it is now (core.PID).
 word cmd-gcore
@@ -819,7 +831,7 @@ word cmd-gcore
                 end
                 ok if
                     fd gc-bytes-back
-                    "Core file of " put g_pid @ say-int " written: " put a n put " (" put 1048575 + 1048576 / say-int " MB)" say
+                    "Core file of " put g_pid @ say-int " written: " put a n put " (" put size-put ")" say
                 else drop "cannot write " put a n put ": the disk is full, or a limit (ulimit -f)" say end
             end
             fd close ignore mem 0 >= if mem close ignore end map 0 >= if map close ignore end

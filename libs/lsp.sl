@@ -192,14 +192,31 @@ word __lsp_fill
     end
 end
 
-#__lsp_find_end [*] -> [* | offset]
-# Where the headers of the next message end (after their blank line), in
-# the input read, or -1.
-word __lsp_find_end
-    __lsp_in @ strbuf_data __lsp_in_at @ + __lsp_in @ strbuf_len __lsp_in_at @ -
-    "\r\n\r\n" index_of
-    ?ret
-    __lsp_in_at @ + 4 +
+#lsp_frame_find [*, addr:ptr | len:int] -> [*, start:int | size:int]
+# The first message in bytes read, as LSP and the Debug Adapter Protocol frame
+# it: where its content starts, and its size (-1: the headers give none).
+# start is -1 when the headers have not all come yet; whether the content has
+# is for the caller to see (start size + is not more than len).
+word lsp_frame_find
+    let a n in
+        a n "\r\n\r\n" index_of
+        let k in
+            k 0 < if -1 -1 ret end
+            k 4 + a over __lsp_length
+        end
+    end
+end
+
+#lsp_frame [* | node:ptr] -> [*, addr:ptr | len:int]
+# A message (JSON, freed) with its headers, as it is sent: a new string.
+word lsp_frame
+    1024 strbuf_new over json_emit
+    let m sb in
+        m json_free
+        64 strbuf_new "Content-Length: " strbuf_append sb strbuf_len strbuf_append_int "\r\n\r\n" strbuf_append
+        sb strbuf_str strbuf_append strbuf_detach
+        sb strbuf_free
+    end
 end
 
 #__lsp_length [*, addr | len] -> [* | n]
@@ -234,45 +251,39 @@ word __lsp_length
     end
 end
 
+#__lsp_unread [*] -> [*, addr | len]
+# The input read and not yet taken.
+word __lsp_unread __lsp_in @ strbuf_data __lsp_in_at @ + __lsp_in @ strbuf_len __lsp_in_at @ - end
+
 #__lsp_read [*] -> [*, addr, len | ok]
 # The next message's content (a string of its own); 0 at the end of the
 # input.
 word __lsp_read
-    while __lsp_find_end dup 0 < do
-        drop __lsp_fill 0 == if 0 0 0 ret end
-    end
-    with hend in
-        __lsp_in @ strbuf_data __lsp_in_at @ + hend @ __lsp_in_at @ - __lsp_length
-        let n in
-            n 0 < if
-                # (no length: the headers are dropped, the next message read)
-                __lsp_in_at hend @ !
-                __lsp_read ret
+    begin
+        __lsp_unread
+        let a n in
+            a n lsp_frame_find
+            let start size in
+                start 0 >= if
+                    # (no length: the headers are dropped, the next message read)
+                    size 0 < if start __lsp_in_at+! continue end
+                    start size + n <= if
+                        start size + __lsp_in_at+!
+                        a start + size str_copy 1 ret
+                    end
+                end
             end
-            while __lsp_in @ strbuf_len hend @ - n < do
-                # (the content after its headers, which move with the fill)
-                hend hend @ __lsp_in_at @ - !
-                __lsp_fill 0 == if 0 0 0 ret end
-                hend hend @ __lsp_in_at @ + !
-            end
-            __lsp_in @ strbuf_data hend @ + n str_copy
-            __lsp_in_at hend @ n + !
-            1
         end
-    end
+        __lsp_fill 0 == if 0 0 0 ret end
+    again
 end
 
 #__lsp_send [* | node] -> [*]
 # Writes the message (and frees it).
 word __lsp_send
-    1024 strbuf_new over json_emit
-    let m sb in
-        m json_free
-        64 strbuf_new "Content-Length: " strbuf_append sb strbuf_len strbuf_append_int "\r\n\r\n" strbuf_append
-        1 over strbuf_str write_all ignore
-        strbuf_free
-        1 sb strbuf_data sb strbuf_len write_all ignore
-        sb strbuf_free
+    lsp_frame let a n in
+        1 a n write_all ignore
+        a n str_free
     end
 end
 
@@ -755,7 +766,7 @@ end
 #__lsp_waiting? [*] -> [* | flag]
 # Whether a message is waiting: a whole one read, or input to read.
 word __lsp_waiting?
-    __lsp_find_end 0 >= if 1 ret end
+    __lsp_unread lsp_frame_find drop 0 >= if 1 ret end
     8 alloc
     let pfd in
         pfd 0 u32! pfd 4 + 1 u16!
@@ -770,7 +781,7 @@ end
 word __lsp_wait
     16 alloc
     let pfd in
-        while __lsp_wait_fn @ if __lsp_find_end 0 < else 0 end do
+        while __lsp_wait_fn @ if __lsp_unread lsp_frame_find drop 0 < else 0 end do
             pfd 0 u32! pfd 4 + 1 u32!
             pfd 8 + __lsp_wait_fd @ u32! pfd 12 + 1 u32!
             pfd 2

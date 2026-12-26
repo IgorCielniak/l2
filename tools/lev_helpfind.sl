@@ -26,7 +26,17 @@ replace substitute replaced
 undo revert history
 split divide
 close quit exit leave
-save write store
+new create blank empty
+arguments args parameters flags
+again repeat
+inside within between
+pattern regex regexp
+cancel abort interrupt
+highlight highlighted highlighting
+program application app executable
+vertical vertically
+horizontal horizontally
+save write store keep
 open edit load
 go goto jump move switch
 line row
@@ -41,11 +51,11 @@ complete completion autocomplete suggestion
 shortcut key keys map mapping binding keybinding bind
 option options setting settings config configure preference
 help documentation docs manual
-error errors diagnostic diagnostics problem warning
+error errors diagnostic diagnostics problem problems warning warnings issue issues
 debug debugger debugging
 variable variables local locals
 value values
-show display print view list
+show see display view list
 run execute launch
 compile build built
 terminal shell console
@@ -77,10 +87,10 @@ assembly asm machine disassemble
 format formatting fmt pretty
 colour color coloured colors
 restore recover recovery
-crash crashed
+crash crashed crashes segfault
 lesson lessons tutorial exercise exercises course
 multiple several more many
-edit change
+edit change modify alter
 breakpoint break stop
 comment comments
 compare difference diff
@@ -89,7 +99,7 @@ author who blame
 watch print
 reload reread again
 join merge combine
-exchange swap switch
+exchange swap
 evaluate evaluated result
 explain describe comment
 resize size
@@ -97,6 +107,436 @@ hex binary bytes
 character letter
 number numbers
 session workspace"
+
+# HELP_BASIC has the rows that beginners ask for (as HELP_CALLED names them):
+# of rows that answer as well, these come first.
+const HELP_BASIC "
+normal i
+normal d
+normal y
+normal p
+normal u
+normal <C-r>
+normal .
+normal v
+normal K
+normal gd
+normal <C-p>
+motions gg
+motions G
+motions /
+motions n
+motions w
+insert <Esc>
+insert <C-n>
+windows w
+: :w
+: :q
+: :wq
+: :e
+: :sp
+: :vs
+: :[range]s/re/text/[flags]
+: :set
+: :map
+: :term
+: :run
+: :debug
+: :fmt
+: :grep
+: :help
+: :tabnew
+: nu
+"
+
+# HELP_CALLED has what people call the thing a row of the help is about, when
+# the row itself says it in other words: the row's page (`:` for a command's
+# or an option's), its first key or name, and those words; the first of them
+# count most.  A page's name twice: the page as a whole.
+const HELP_CALLED "normal i start typing write enter text insert mode
+normal a append type after
+normal I beginning
+normal A append end of line
+normal o add blank empty line insert line under
+normal O add blank empty line insert line over
+normal d delete line cut line delete word remove cut
+normal c word line overwrite rewrite text
+normal > indent tab indentation block shift right left outdent dedent
+normal g~ toggle case letters
+normal gU uppercase upper case lowercase lower case capitals capitalize all caps
+normal x single character letter
+normal D remove rest of line kill
+normal C rest of line
+normal Y copy current whole line duplicate
+normal p insert copied text clipboard copy and paste deleted
+normal J merge lines into one combine
+normal & repeat substitution again
+normal r overwrite single character letter
+normal ~ toggle case uppercase lowercase capital letter
+normal . repeat last command action edit do it again
+normal u undo mistake revert take back go back ctrl-z
+normal <C-r> redo undone undo the undo ctrl-y ctrl-shift-z
+normal m set bookmark position remember place
+normal q record macro start stop recording automate
+normal @ play run replay execute macro recorded repeat
+normal <C-d> scroll half page pagedown pageup
+normal <C-e> scroll line without moving cursor
+normal <C-f> scroll page down next screen
+normal <C-b> scroll page up previous screen
+normal zz center centre cursor on screen scroll
+normal zf create make fold collapse code block
+normal zo toggle fold unfold expand collapse region block
+normal zO toggle fold unfold expand collapse nested recursively
+normal zR unfold expand collapse all folds everything
+normal zd remove folds
+normal <C-l> redraw refresh repaint screen garbled broken display
+normal <C-o> go jump back previous location position navigate where i was place
+normal <Tab> go jump forward next location navigate place
+normal K function info hover tooltip quick documentation docs peek signature type show
+normal gd go to jump definition open declaration source where is function defined peek ctrl-click f12
+normal gD go to jump declaration
+normal <C-n> select next occurrence add multi multiple cursors selection ctrl-d same word
+normal <C-Down> add multi multiple cursors column editing above below several lines at once
+normal <C-p> go to open file by name fuzzy finder quick open search files project ctrl-p switch
+normal gt next tab switch change tabs
+normal gT previous tab switch change tabs
+normal gr find all references usages callers callees who calls function
+normal g- undo tree time travel older newer
+normal ]d go to next previous error warning problem
+normal v select text all everything start selection highlight mark block column rectangular lines line select a word whole file
+normal gv reselect select again
+normal : command palette prompt ctrl-shift-p run type command
+normal <C-w> manage panes splits
+normal <C-g> column number position file info path statistics count which file name
+normal <C-^> alternate last recent previous file reopen switch between two files closed
+normal ZZ save and quit exit
+normal ZQ quit exit without saving discard changes force
+normal <F1> show get open help
+normal <F9> toggle set add remove breakpoint
+normal <S-F9> conditional breakpoint
+normal <F5> start debugger debug program continue resume launch
+normal <S-F5> stop end quit restart debugging debugger session kill program
+normal <F6> pause break interrupt running program
+normal <F8> continue until here run to cursor
+normal <F10> step over into function next line debugger
+normal <F12> step out of function finish return
+normal <S-F7> record execution time travel reverse debugging
+normal <F7> reverse continue backwards debugging
+normal <C-F10> step back backwards reverse debugging
+normal <S-F8> who changed variable last write watch
+normal gl evaluate show result value inline live run word
+normal gX extract duplicate duplicated code function refactor
+normal gR duplicate duplicated code clones find all
+normal 1-9 repeat number times count
+normal <Esc> cancel abort command stuck
+normal <C-z> background suspend pause shell job
+motions h move cursor arrow keys left
+motions l move cursor arrow keys right
+motions j move cursor arrow keys down next line
+motions k move cursor arrow keys up previous line
+motions 0 go jump to beginning start of line home
+motions ^ go to start beginning of line first character text
+motions $ go jump to end of line
+motions f jump to character letter in line find
+motions t jump until till before character letter
+motions ; repeat find character
+motions w move forward next word
+motions e move end of word
+motions b move back previous word
+motions gg go jump to top beginning start of file document first line number goto
+motions G goto line go jump to bottom end of file document last line number
+motions { move by paragraph block next previous blank line
+motions ]c next previous change hunk modification git diff
+motions zj next previous fold
+motions % matching bracket parenthesis brace paren pair jump
+motions H top middle bottom of screen visible
+motions / find search text in file ctrl-f look for string word backwards regex regular expression pattern
+motions n next previous match result occurrence search again find next backwards
+motions * search find word under cursor next occurrence same highlight highlight current word
+motions ' go jump to bookmark mark
+motions ` go jump to bookmark mark exact position place
+motions iw select whole word current text object expand extend selection
+motions ip select paragraph text object block expand extend selection
+motions i( select change delete inside between parentheses brackets round parens text object
+motions i[ select change delete inside between square brackets text object
+motions i{ select change delete inside between curly braces brackets block text object
+motions i< select change delete inside between angle brackets tag text object
+motions i\" select change delete inside between quotes string quotation marks text object
+visual v select text block column rectangular mode
+visual o extend other end start of selection
+visual d remove cut selected text selection
+visual y copy selected text clipboard selection
+visual c overwrite selected text replace
+visual > indent tab block shift right left outdent dedent selected
+visual ~ uppercase lowercase capitals selected text toggle case
+visual J merge selected lines
+visual p overwrite selection with copied text
+visual r fill
+visual I column edit block insert same text on several multiple lines at once prefix append comment out lines
+insert <Esc> stop typing leave exit stop insert mode get out finish typing
+insert <CR> new line break enter
+insert <BS> erase previous letter
+insert <Tab> indent insert tab character
+insert <C-w> erase previous last word ctrl-backspace
+insert <C-u> erase line
+insert <C-r> paste while in insert mode from clipboard
+insert <C-n> autocomplete autocompletion intellisense suggestions completion popup ctrl-space
+insert <C-y> accept reject dismiss completion suggestion
+windows s horizontal split pane editor screen below top
+windows v vertical split pane editor side by side right
+windows w switch change focus next pane other split
+windows h go move focus to other pane split between left right up down
+windows c close pane split
+windows o maximize close other panes splits
+windows + resize make height taller bigger smaller shorter pane split
+windows > resize make width wider bigger smaller pane split
+windows _ maximize height full
+windows | maximize width full
+windows = equalize equal sizes balance panes splits even
+windows x swap exchange panes splits
+windows r exchange panes splits
+windows K move pane split
+windows H move pane split
+registers + clipboard system clipboard ctrl-c ctrl-v copy paste other programs applications outside
+registers a-z several clipboards named
+registers 0 yanked last copied
+registers _ delete without copying overwriting clipboard black hole
+files -o open several multiple files at start arguments split command line
+files +LINE open start at line number command line argument
+files -R open readonly view only without changing
+files - pipe standard input stdin
+files DIR file browser explorer tree manager folder netrw
+files -u other config configuration settings startup file init.sl vimrc no none
+files -S restore reopen load last session
+: :w save file save as ctrl-s store disk another different other name write out
+: :up save if changed
+: :sav save as another different new other name copy of file rename
+: :f rename file name path info unsaved modified
+: :cd change current folder working directory project root
+: :pwd which show current folder path where am i
+: :q exit leave stop editor program without saving discard force force close file get out
+: :wq save and exit quit close
+: :x save and exit quit close
+: :qa exit quit leave everything all files without saving discard force
+: :wa save all files everything
+: :wqa save all exit quit everything
+: :e open load file reload revert discard changes from disk again go to go to closed file again
+: :recover restore lost unsaved work after crash swap backup
+: :r insert contents of another file paste output of command
+: :!CMD run external terminal shell command program filter pipe lines through
+: :open new file untitled file browser explorer manager folder tree
+: :sp horizontal split pane editor screen two files
+: :vs vertical split pane editor side by side two files
+: :res resize change window height size pane bigger smaller
+: :vert vertical split resize change window width size pane
+: :close close pane split
+: :only maximize close all other panes splits
+: :bn switch next open file cycle
+: :bp switch previous open file cycle
+: :b switch go to open file by name change
+: :ls show list all open files which unsaved modified changed
+: :bd close file editor
+: :ene new blank untitled file create
+: :new new blank untitled file create horizontal
+: :vne new blank untitled file create vertical
+: :sv view readonly
+: :windo run in all panes every
+: :bufdo run in all every open files
+: :tabdo run in all every tabs
+: :copen show errors problems results list panel
+: :cclose hide errors problems results list panel
+: :cw errors problems results list panel
+: :clist show errors problems results
+: :cn go to next error problem result
+: :cp go to previous error problem result
+: :cc go to error number
+: :files go to open file by name fuzzy finder quick search project
+: :buffers switch go to open files recent list closed file reopen
+: :mksession save session workspace open files layout windows restore reopen later
+: :tabnew open new file in new tab create
+: :tabclose close current tab
+: :tabonly close all other tabs
+: :tabn switch go to next tab
+: :tabp switch go to previous tab
+: :tabs list show all open tabs
+: :mcall select all occurrences matches multi multiple cursors change every ctrl-shift-l
+: :blame git blame annotate author who wrote changed line commit
+: :gdiff git diff show view changes compare original modified uncommitted unsaved not saved
+: :git git commit push pull status log version control stage add source
+: :[range]fold collapse hide code region block
+: :folddefs collapse fold all functions words definitions outline
+: :grep find search in all files project text folder everywhere ctrl-shift-f ripgrep
+: :cdiag list all errors warnings problems panel
+: :earlier undo go back in time history minutes ago older version
+: :later redo time history newer
+: :undolist show undo history tree branches versions
+: :u take back mistake
+: :red undone
+: :[range]s/re/text/[flags] replace find and replace all every in file rename text change ctrl-h substitute whole everywhere regex regular expression count matches occurrences remove trailing whitespace trim
+: :[range]d delete remove cut several lines range
+: :[range]y copy several lines range all whole file entire everything
+: :[range]m move swap line up down reorder drag lines alt-up swap lines
+: :[range]t duplicate copy current line below another place
+: :[range]j merge lines into one
+: :[range]le indentation set
+: :[range]ri align text right
+: :[range]ce align text center middle
+: :[range]ret convert tabs to spaces whitespace
+: :[range]= how many line count number total
+: :[range]g/RE/CMD delete remove all lines containing matching pattern empty blank run command
+: :[range]v/RE/CMD delete keep lines not containing matching without pattern
+: :[range]sort alphabetically alphabetical order remove duplicate unique lines reverse numerically
+: :[range]normal run keys macro on every all lines comment out lines repeat
+: :[range]> tab shift right selection block
+: :[range]< tab shift left outdent dedent selection block
+: :set change turn on off enable disable setting preference configure permanently
+: :noh clear remove stop hide turn off search highlight highlighting
+: :marks list show all bookmarks
+: :delm remove clear bookmarks
+: :reg show clipboard history contents copied text macros deleted earlier
+: :ju location history navigation positions list
+: :map custom keyboard shortcut define create change remap rebind keys keybindings hotkey list
+: :noremap custom keyboard shortcut remap rebind hotkey
+: :unmap remove delete keyboard shortcut mapping hotkey
+: :mapclear remove reset all keyboard shortcuts mappings
+: :check lint linter compile syntax errors find problems build
+: :stack show stack effect contents here types
+: :doc what does function do show documentation hover source
+: :expand expand macro expansion preprocess
+: :fix quick fix auto correct error lightbulb suggestion repair
+: :rename rename symbol variable function everywhere refactor f2 change name
+: :[range]extract extract function method refactor selection move code
+: :repeated find duplicate duplicated code clones copy paste refactor
+: :same equivalent prove check refactoring
+: :[range]rewrite replace in all files project search structural refactor codemod multiple
+: :learn tutorial beginner course start teach getting started vimtutor
+: :hex hexadecimal view edit binary file bytes dump
+: :asm show assembly generated machine code disassembly disassemble compiler output
+: :effect type signature stack search find function by
+: :fmt format document code file beautify prettier pretty auto indent reformat tidy style clean
+: :action quick fix refactor code actions lightbulb suggestions menu import organize
+: :symbols go to symbol in file outline functions list structure jump
+: :wsymbols go to symbol in workspace project find function class
+: :lsp language server start stop restart status setup log intellisense
+: :term open integrated terminal shell console bash command prompt run command process
+: :sh open integrated terminal console bash command prompt
+: :repl interactive interpreter prompt try code
+: :run run execute current program file build compile start play
+: :test run unit tests all
+: :[range]send send selection to terminal repl evaluate execute lines
+: :attach hot reload live connect process running
+: :[range]patch hot reload function code live running program replace
+: :docs browse read language manual reference search standard library api
+: :db debugger gdb lldb crash crashes segfault pass arguments parameters
+: :debug start debugging debugger with arguments find bug why program crash crashes fails segfault pass arguments parameters
+: :dbg debug console panel variables locals call stack window command backtrace stack trace traceback inspect
+: :break conditional breakpoint set add
+: :nobreak remove clear delete all breakpoints
+: :breaks list show all breakpoints
+: :profile measure speed slow performance cpu time hot spots optimize benchmark
+: :coverage which lines tested code test
+: :heap memory usage leaks leaking allocations consumption
+: :live evaluate inline show results values as you type watch expression
+: :source load reload run script config init.sl vimrc settings
+: :l2 evaluate run code expression scripting calculator
+: :unload disable remove plugin script extension
+: :help manual get find documentation f1
+: ts tab size width spaces indentation
+: sw indentation size width indent spaces tab
+: et spaces instead of tabs soft convert insert indentation
+: nu show hide line numbers gutter numbering
+: ai auto indentation automatic smart new line
+: hls highlight search results matches
+: is live search while typing incremental
+: ic case insensitive sensitive search upper lower
+: scs case sensitive insensitive search upper lower
+: check lint errors automatically on save diagnostics squiggles
+: stack show stack panel types
+: git changed lines gutter signs markers modified diff
+: mouse click scroll wheel support select
+: cb use system clipboard always by default share copy paste other programs
+: lsp language server intellisense completion
+: l2lsp language server l2
+: hints inlay parameter hints type annotations inline ghost
+: semantic syntax highlighting colours colors theme code scheme dark light mode
+: stackhints show stack inline hints
+: stackline show stack inline hints current line
+: wordkinds syntax highlighting colours colors theme code
+normal y copy line word text and paste
+normal <C-x> skip occurrence next cursor multiple cursors
+visual <C-x> skip occurrence next cursor multiple cursors
+visual <C-n> add next occurrence multi multiple cursors
+visual <Esc> cancel deselect unselect selection
+visual zf fold selection collapse
+visual r fill selection same character
+insert <Up> arrow keys move cursor
+files -c run command at start startup command line
+files +/PAT open at search match start
+motions - up line above
+motions <CR> down line below next line
+motions ge back previous word end
+normal X backspace erase previous character
+normal s overwrite character
+normal S overwrite whole line
+normal gi last insert position continue typing
+normal \" named register clipboard copy
+normal g& repeat substitution everywhere
+insert <Del> erase next character
+insert <Left> arrow keys move cursor
+insert <Home> beginning start end of line
+visual : run command on selected lines
+visual O other corner block
+visual gx extract function refactor
+visual gl evaluate selected expression value
+extract gx extract function refactor
+windows R exchange panes splits
+debugging <CR> backtrace call stack stack trace frame thread caller
+debugging c continue next step finish keys panel
+debugging w watch expression variable
+debugging p pause restart
+debugging q hide panel
+hex h move bytes cursor
+hex gg go to offset address byte
+hex w next previous field
+hex q close quit hex view
+modes a leave exit terminal mode type into program
+: :[line]pu paste lines below
+: :[line]ma bookmark set
+: :hid close without saving keep changes
+: :detach stop live hot reload disconnect
+: :tabfirst go to first tab
+: :tablast go to last tab
+: :bf go to first file
+: :bl go to last file
+: :cfirst first error
+: :clast last error
+: :mks save session
+: :xa save all quit
+: :bw close file
+modes modes stuck what mode am i in beginner basics how to start vi vim keys
+normal normal keyboard shortcuts keys hotkeys keybindings list cheat sheet
+motions motions navigation navigate movement moving cursor shortcuts
+visual visual selection selecting text shortcuts
+insert insert typing writing text shortcuts
+cursors cursors multi cursor multiple cursors column editing edit several places at once
+windows windows panes splits layout wrap scroll sideways status bar line endings crlf
+files files command line arguments flags options usage start autosave backup swap unsaved changed on disk external change auto save
+registers registers clipboard copy paste history
+commands commands all commands list palette
+options options settings preferences configure list
+l2 l2 language support
+lsp lsp language server intellisense setup python rust typescript javascript go c clangd
+terminals terminals integrated terminal shell output leave exit terminal mode scroll programs
+debugging debugging debugger how to debug backtrace call stack stack trace traceback variables watch inspect crash segfault
+profiling profiling performance slow optimize coverage memory leak flame graph
+live live inline results repl notebook
+hex hex binary file hexadecimal editor
+extract extract refactor refactoring function method
+repeated repeated duplicate code clones refactoring
+rewrite rewrite structural search replace project refactoring
+learn learn tutorial course beginner getting started lessons
+scripting scripting init.sl config file configuration vimrc dotfile keep settings permanent permanently default defaults startup plugins plugin extensions addon customize automate macros remember restart
+api api script plugin functions"
 
 const HF_HIT 0                  # what a row of the list is: an entry found,
 const HF_NEAR 1                 # a word a little like the one typed,
@@ -136,6 +576,7 @@ global g_hf_top                 # where the list was drawn: its first row on the
 global g_hf_first               # and the first of its rows shown there
 global g_hf_shown
 global g_hf_count               # counts the searches
+global g_hf_called              # where a row's words are in HELP_CALLED (an smap)
 global g_hf_same                # the groups that scripts added (a strlist)
 
 # ---------------------------------------------------------------------------
@@ -219,6 +660,80 @@ word hf-names
     end
 end
 
+#hf-called-key [*, sb, topic, left | left_len] -> [* | sb]
+# The row's page and its first key or name, as HELP_CALLED has them.
+word hf-called-key
+    let sb r la ln in
+        la ln 32 index_of_byte let k in k 0 >= if k ln! end end
+        ln 1 > la ln "," ends_with? and if ln 1 - ln! end
+        r @ r 8 + @ "options" streq if
+            la ln 61 index_of_byte let k in k 0 >= if k ln! end end
+            la ln "no" starts_with? if la 2 + la! ln 2 - ln! end
+            sb ": " strbuf_append la ln opt-id dup if opt-short strbuf_append else drop end ret
+        end
+        ln 1 > if la c@ 58 == else 0 end if
+            # (`:w` of `:w [FILE]` and `:sav` of `:sav[!] FILE`)
+            la 1 + ln 1 - 91 index_of_byte let k in k 0 > if k 1 + ln! end end
+            la ln "[!]" ends_with? if ln 3 - ln! end
+            sb ": " strbuf_append la ln strbuf_append ret
+        end
+        sb r @ r 8 + @ strbuf_append 32 strbuf_append_char la ln strbuf_append
+    end
+end
+
+#hf-called [*, entry, topic, left | left_len] -> [*]
+# The entry of a row found by what HELP_CALLED has for it too; an option's
+# by the words for turning it on and off as well.
+word hf-called
+    let e r la ln in
+        32 strbuf_new r la ln hf-called-key let sb in
+            g_hf_called @ sb strbuf_str smap_get let at found in
+                g_hf_called!
+                32 strbuf_new 10 strbuf_append_char sb strbuf_str strbuf_append 10 strbuf_append_char let line in
+                    HELP_BASIC line strbuf_str index_of 0 >= if g_hf_ix @ e 118 search_boost end
+                    line strbuf_free
+                end
+                found if
+                    HELP_CALLED at - swap at + swap let wa wn in
+                        wa wn 10 index_of_byte let k in g_hf_ix @ e wa k 0 < if wn else k end search_also end
+                    end
+                end
+            end
+            r @ r 8 + @ "options" streq if
+                sb strbuf_str 2 - swap 2 + swap opt-id let o in
+                    o if
+                        g_hf_ix @ e "set option turn switch toggle enable disable on off" search_also
+                        o opt-kind 0 == if
+                            sb strbuf_reset "no" strbuf_append o opt-short strbuf_append " no" strbuf_append o opt-name strbuf_append drop
+                            g_hf_ix @ e sb strbuf_str search_also
+                        end
+                    end
+                end
+            end
+            sb strbuf_free
+        end
+    end
+end
+
+#hf-called-read [*] -> [*]
+# Where each row's words are in HELP_CALLED, by the row.
+word hf-called-read
+    512 smap_new g_hf_called!
+    HELP_CALLED 0 let a n i in
+        while i n < do
+            a i + n i - 10 index_of_byte let k in
+                k 0 < if n i - k! end
+                a i + k 32 index_of_byte 1 + let t in
+                    a i + t + k t - 32 index_of_byte t + let u in
+                        g_hf_called @ a i + u i u + 1 + smap_set g_hf_called!
+                    end
+                end
+                i k + 1 + i!
+            end
+        end
+    end
+end
+
 #hf-add [*, topic, line, head, head_len, text, text_len, left, starts, names, names_len | weight] -> [*]
 # An entry (the text and the starts are the entry's from now on).
 word hf-add
@@ -227,11 +742,23 @@ word hf-add
             r e.topic!  l e.line!  ha hn str_copy e.head_len! e.head!
             ta e.text!  tn e.text_len!  left e.left!  starts e.starts!  g_hf_ents @ da_len e.same!  0 e.listed!
             64 strbuf_new r @ r 8 + @ strbuf_append 32 strbuf_append_char ha hn strbuf_append let sb in
-                g_hf_ix @ na nn sb strbuf_str ta left + tn left - weight search_add drop
+                g_hf_ix @ na nn sb strbuf_str ta left + tn left - weight search_add
+                left 2 > if r ta left 2 - hf-called else drop end
                 sb strbuf_free
             end
             g_hf_ents @ e da_push g_hf_ents!
         end
+    end
+end
+
+#hf-shown? [*, topic, left | left_len] -> [* | flag]
+# Whether the row's left part is what lev shows beside a program's text (a
+# share of the time, a result), so nothing to type.
+word hf-shown?
+    let r a n in
+        r @ r 8 + @ "profiling" streq r @ r 8 + @ "live" streq or not if 0 ret end
+        a c@ 58 == if 0 ret end
+        a n 32 index_of_byte 0 >= a c@ 128 >= or
     end
 end
 
@@ -279,7 +806,7 @@ word hf-block
                 end
                 row if
                     64 strbuf_new r ta left 2 - 0 max hf-names let names in
-                        r from ha hn ta tn left starts names strbuf_str api if 70 elif r @ r 8 + @ "index" streq if 80 else 130 end hf-add
+                        r from ha hn ta tn left starts names strbuf_str api if 70 elif r ta left 2 - 0 max hf-shown? if 40 elif r @ r 8 + @ "index" streq if 80 else 130 end hf-add
                         names strbuf_free
                     end
                 else
@@ -372,6 +899,7 @@ word hf-build
         1024 da_new g_hf_ents! 64 da_new g_hf_rows! 32 strbuf_new g_hf_q! 32 strbuf_new g_hf_last! 16 da_new g_hf_marks!
     end
     search_new g_hf_ix!
+    hf-called-read
     g_hf_ix @ SEARCH_ENGLISH search_stop_words
     g_hf_ix @ SEARCH_ENGLISH_WEAK search_weak_words
     HELP_SAME lines let ls in
@@ -380,6 +908,7 @@ word hf-build
     end
     g_hf_same @ if g_hf_same @ strlist_len for i in g_hf_ix @ g_hf_same @ i strlist_get search_same end end
     g_help_topics @ da_len for i in g_help_topics @ i da_get hf-page end
+    g_hf_called @ smap_free
     # (the same row on several pages: listed once)
     1024 smap_new let seen in
         g_hf_ents @ da_len for i in

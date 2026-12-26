@@ -161,6 +161,7 @@ const TABLES "create table p(id integer primary key, n int, r real, s text, x);
 create table q(n int, s text collate nocase, r numeric);
 create table k(s text collate rtrim, n int, v, primary key(s, n)) without rowid;
 create index pn on p(n); create index ps on p(s desc, n); create index qs on q(s); create index qn on q(n, r desc);
+create index px on p(x); create index kv on k(v, n);
 "
 
 #one-of [*, sb:ptr | words:str] -> [* | sb:ptr]
@@ -248,10 +249,11 @@ word add-plain-query
         table match [0] => "id|n|r|s|x" [1] => "n|s|r|rowid" [_] => "s|n|v" end
         table match [0] => " FROM p" [1] => " FROM q" [_] => " FROM k" end let cols:str from:str in
             sb "SELECT " strbuf_append sb!
+            # (of k's texts "b" and "b " are the same, of q's "a" and "A": either can be the one that is shown)
             4 below match
                 [0] => sb "count(*)|count(*), count(*) + 1" one-of from strbuf_append "| WHERE | LIMIT 1" one-of sb! sb strbuf_str " WHERE " ends_with? if sb cols 2 add-expr sb! end
-                [1] => sb "min(|max(" one-of cols one-of ")" strbuf_append from strbuf_append "| WHERE n > 1" one-of sb!
-                [2] => sb "DISTINCT " strbuf_append cols one-of from strbuf_append 1 add-orders sb!
+                [1] => sb "min(|max(" one-of table match [0] => cols [1] => "n|r|rowid" [_] => "n|v" end one-of ")" strbuf_append from strbuf_append "| WHERE n > 1" one-of sb!
+                [2] => sb "DISTINCT " strbuf_append table 2 == if "n|v" else cols end one-of from strbuf_append 1 add-orders sb!
                 [_] =>
                     # (the last ones tell the rows apart)
                     sb cols one-of ", " strbuf_append cols one-of ", n" strbuf_append from strbuf_append "| WHERE n > 1| WHERE s >= 'a'" one-of
@@ -265,10 +267,75 @@ word add-plain-query
     end
 end
 
+#add-range [*, sb:ptr | cols:str] -> [* | sb:ptr]
+# A WHERE with ends for columns, and at times what no index helps with.
+word add-range
+    let sb cols:str in
+        4 below 0 == if sb ret end
+        sb " WHERE " strbuf_append sb!
+        begin
+            6 below match
+                [0 | 1] => sb cols one-of " > | >= | < | <= " one-of add-value
+                [2] => sb add-value " > | >= | < | <= " one-of cols one-of
+                [3 | 4] => sb cols one-of " BETWEEN " strbuf_append add-value " AND " strbuf_append add-value
+                [_] => sb cols one-of " IS NOT NULL| <> 3| > '5' COLLATE NOCASE" one-of
+            end sb!
+            2 below 0 == if sb ret end
+            sb " AND " strbuf_append sb!
+        again
+    end
+end
+
+#add-group-query [* | sb:ptr] -> [* | sb:ptr]
+# Groups, rows and sums of a range, by columns that have an index or not.
+word add-group-query
+    3 below let sb table in
+        # what tells the rows apart; the keys; and them so that equal ones look the same
+        table match
+            [0] => " FROM p" "id" "n|s|x|n, r|s, n|r|id" "n|s|x + 0|n, r|s, n|r + 0.0|id"
+            [1] => " FROM q" "rowid" "n|s|n, r|r|s, n|rowid" "n|upper(s)|n, r|r + 0|upper(s), n|rowid"
+            [_] => " FROM k" "s COLLATE BINARY, n" "s|n|v|s, n|v, n" "rtrim(s)|n|v + 0|rtrim(s), n|v + 0, n"
+        end
+        let from:str rest:str keys:str shows:str in
+            keys '|' split_char shows '|' split_char let keys_ shows_ in
+                keys_ strlist_len below let i in
+                    keys_ i strlist_get shows_ i strlist_get let key:str show:str in
+                        key "," contains? not let one in
+                            table match [0] => "n|r|s|x|id" [1] => "n|s|r" [_] => "s|n|v" end let cols:str in
+                                sb "SELECT " strbuf_append sb!
+                                4 below one not if 0 max 1 min end match
+                                    [0 | 1] =>
+                                        sb show strbuf_append ", count(*)|, sum(n)|, min(n), max(n)|, total(n), count(DISTINCT n)|, avg(n)" one-of from strbuf_append cols add-range
+                                        " GROUP BY " strbuf_append key strbuf_append "||| HAVING count(*) > 1" one-of sb!
+                                        2 below if
+                                            sb " ORDER BY " strbuf_append key ", " " DESC, " replace let down:str in 2 below if key strbuf_append else down strbuf_append " DESC" strbuf_append end down str_free end
+                                            " LIMIT " strbuf_append 6 below strbuf_append_int "| OFFSET 1" one-of sb!
+                                        else sb 2 add-orders sb! end
+                                    [2] =>
+                                        show key key "min(%s)" sprintf let least:str in least replace least str_free end let of:str in
+                                            sb of strbuf_append ", count(*), sum(n)||, count(DISTINCT n)" one-of from strbuf_append cols add-range sb!
+                                            of str_free
+                                        end
+                                    [_] =>
+                                        sb show strbuf_append ", n" strbuf_append from strbuf_append cols add-range " ORDER BY " strbuf_append key strbuf_append "| DESC" one-of ", " strbuf_append rest strbuf_append
+                                        "| LIMIT 4| LIMIT 3 OFFSET 2" one-of sb!
+                                end
+                                sb
+                            end
+                        end
+                    end
+                end
+                keys_ strlist_free shows_ strlist_free
+            end
+        end
+    end
+end
+
 #random-query [*] -> [*, addr | len]
 word random-query
     512 strbuf_new 0 let sb kind in
         4 below 0 == if sb add-plain-query strbuf_detach ret end
+        3 below 0 == if sb add-group-query strbuf_detach ret end
         5 below kind!
         kind match
             [0 | 1] => "a.id|a.n|a.r|a.s|a.x"
@@ -425,8 +492,12 @@ end
 test-each "an index saves the sorting, and the reading of the table"
     ( "SELECT max(b) FROM t" 1 1 ) ( "SELECT min(a) FROM t" 1 1 )
     ( "SELECT * FROM t ORDER BY b DESC LIMIT 5" 5 1 ) ( "SELECT a FROM t ORDER BY b, a LIMIT 7" 7 1 )
-    ( "SELECT b FROM t ORDER BY a DESC LIMIT 3" 3 1 ) ( "SELECT b FROM t WHERE b > 10 ORDER BY b LIMIT 2" 12 1 )
+    ( "SELECT b FROM t ORDER BY a DESC LIMIT 3" 3 1 ) ( "SELECT b FROM t WHERE b > 10 ORDER BY b LIMIT 2" 3 1 )
     ( "SELECT count(*) FROM t" 3000 1 ) ( "SELECT a FROM t ORDER BY b + 1 LIMIT 2" 3000 0 )
+    ( "SELECT a, b FROM t WHERE b BETWEEN 10 AND 14" 5 1 ) ( "SELECT count(*) FROM t WHERE b > 2990" 11 1 )
+    ( "SELECT a FROM t WHERE a + 0 > 5 AND b < 4" 4 1 ) ( "SELECT max(b) FROM t WHERE b < 100" 2 1 )
+    ( "SELECT b, sum(a) FROM t GROUP BY b LIMIT 3" 4 1 ) ( "SELECT b, count(*) FROM t WHERE b > 2 GROUP BY b ORDER BY b DESC LIMIT 2" 3 1 )
+    ( "SELECT b, count(*) FROM t GROUP BY b ORDER BY 2 LIMIT 2" 3000 0 )
     let sql:str seen come in
         "in.db" scratch-path let path:str in
             path exists? not if

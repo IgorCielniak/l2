@@ -63,6 +63,11 @@ word usage
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
+    l2 find PATTERN [FILE|DIR...]      the places a pattern of tokens matches: 'dup 0 ==',
+                                       'if $$body end', '$x:int +' (l2 rewrite --help)
+    l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
+                                       what replacing them would change, as a diff; --write does it,
+                                       -i asks for each place, --check compiles the files
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
@@ -1727,6 +1732,21 @@ word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-merge "l2merge" cmd-tool end command "merge"
+word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
+
+#cmd-rewrite [* | args] -> [* | code]
+# l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the
+# other commands use.
+word cmd-rewrite
+    let args in
+        args "--check" strlist_has? if
+            args compiler-cmd
+            strlist_new "--compiler" strlist_push g_compiler @ 0 strlist_get strlist_push args append args!
+        end
+        args "l2rewrite" cmd-tool
+    end
+end command "rewrite"
+
 word cmd-lev "lev" cmd-tool end command "lev"
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"

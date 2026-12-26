@@ -53601,7 +53601,8 @@ word taint-here
         dup if
             dup WordRun.file@ taint-file swap ! dup WordRun.line@ taint-line swap ! WordRun.col@ taint-col swap !
         else
-            drop taint-file file @ ! taint-line tok-line @ ! taint-col tok-column !
+            # (in a text compile-time code injected, a quotation's: where it was)
+            drop tok-place taint-file swap ! 1 + taint-col swap ! taint-line swap !
         end
         taint-nrefs nrefs @ !
     end

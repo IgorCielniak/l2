@@ -477,6 +477,11 @@ test "the two formats of l2prof.out"
         out "3 samples (3 ms of CPU time)\n" starts_with? assert-true
         out "whole call chain" assert-not-contains
         "old.txt" read-scratch "[unknown];" starts_with? assert-true
+        # (--time: a row of the heat map for each word, 3 ms in all)
+        exe @ exen @ " old.out --time" str_cat l2prof
+        "l2prof" ok
+        out "when they ran, by CPU time" after " 100%" assert-contains
+        out "when they ran, by CPU time" after "2 ms" assert-contains
         11 cells alloc
         with b in
             b @ 0 magic cell! b @ 1 0x401234 cell! b @ 2 64 cell!

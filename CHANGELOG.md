@@ -12,6 +12,11 @@ l2c's said `(l2c)`).
 - `l2 lsp -W NAME` turns a lint on; a diagnostic's other places are its `relatedInformation`, and repeated code has a quick fix that makes it a word.
 - Fixed: a private `callback` (`callback void __on_exit(int sig)`) in a file whose name begins with a dot or a digit (an editor's or a tool's copy, `.part.sl`) was refused with "callback expects a C signature".
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
+- metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
+- chart.sl: charts made of text: bars, columns, lines (braille, blocks or ASCII), histograms, heat maps, and small lines of bars inside a text; round axes, units for times and bytes, colours only on a terminal. `l2 prof --time` shows with it when the busiest words ran, and on a terminal `l2 prof` and `l2 prof --heap` have a bar on each line.
+- `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.
+- lev: `:rewrite 'PATTERN' 'REPLACEMENT'` does the same over the project's files, with the list of all places first; one undo for each file.
+- diff.sl: `diff_unified` writes the hunks of a unified diff (`diff -u`), `diff_keep_lines` cuts a text into lines with their newlines.
 - Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
 - Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.
@@ -2590,6 +2595,7 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- The error for a compile-only word (a loop's `i`) in a quotation `q( ... )` was shown at some other line; it is at the word.
 - evloop.sl: `ev_sched_run` ended the program with a signal when a waiting task was freed by
   another one and a new task took its place at once.
 - async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal

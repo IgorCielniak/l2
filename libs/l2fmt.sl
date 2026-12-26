@@ -777,11 +777,12 @@ word __lf_universal
     end
 end
 
-#l2fmt_format [*, addr | len] -> [*, addr | len]
-# The text formatted, as a new string (free it with str_free).
-word l2fmt_format
+#l2fmt_blocks_start [*, addr | len] -> [*]
+# Before l2fmt_block goes through the text's tokens: no block is open, and
+# what the text defines itself (a word called `range`, its own block openers)
+# is known.
+word l2fmt_blocks_start
     let a n in
-        0 __lf_quote! 0 __lf_asm!
         __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
         __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
         __lf_quot a n "word q" __lf_defines? not !
@@ -793,6 +794,21 @@ word l2fmt_format
         16 da_new __lf_from!
         __lf_elif @ dup if da_free else drop end
         16 da_new __lf_elif!
+    end
+end
+
+#l2fmt_block [*, addr, len | line] -> [* | depth]
+# A token of the text (on that line, from 0; not a comment, nothing of an
+# :asm word) and how many blocks are open after it: more than before when it
+# opens one, fewer when it closes one.  An elif's `if` opens none.
+word l2fmt_block __lf_lineno! __lf_track __lf_depth end
+
+#l2fmt_format [*, addr | len] -> [*, addr | len]
+# The text formatted, as a new string (free it with str_free).
+word l2fmt_format
+    let a n in
+        0 __lf_quote! 0 __lf_asm!
+        a n l2fmt_blocks_start
         n n 4 / + 64 + strbuf_new __lf_out!
         a n lines
         let sl in
@@ -912,110 +928,20 @@ word __lf_defines?
     end
 end
 
-#__lf_keepends [*, addr | len] -> [* | sl]
-# The text's lines, each with its newline (the last one without, when the
-# text does not end with one).
-word __lf_keepends
-    let a n in
-        strlist_new 0 0
-        with sl i start in
-            while i @ n < do
-                a i @ + c@ 10 == if
-                    sl @ a start @ + i @ start @ - 1 + strlist_push sl swap !
-                    start i @ 1 + !
-                end
-                i i @ 1 + !
-            end
-            start @ n < if sl @ a start @ + n start @ - strlist_push sl swap ! end
-            sl @
-        end
-    end
-end
-
-#__lf_range [*, sb, start | count] -> [* | sb]
-# A hunk's range as difflib writes it: START+1 for one line, START,0 for
-# none, else START+1,COUNT.
-word __lf_range
-    let sb st ct in
-        ct 1 == if sb st 1 + int>str strbuf_append ret end
-        ct 0 == if sb st int>str strbuf_append ",0" strbuf_append ret end
-        sb st 1 + int>str strbuf_append "," strbuf_append ct int>str strbuf_append
-    end
-end
-
-#__lf_hunk [*, sb, a, b, edits, pos, from | to] -> [* | sb]
-# The edits from FROM to TO (excluded) as a unified diff's hunk (pos: the
-# lines of a and b before each edit, two cells each).
-word __lf_hunk
-    let sb a b ed pos fr to in
-        0 0 fr
-        with na nb k in
-            while k @ to < do
-                ed k @ diff_kind
-                dup DIFF_ADD != if na na @ 1 + ! end
-                DIFF_DEL != if nb nb @ 1 + ! end
-                k k @ 1 + !
-            end
-            sb "@@ -" strbuf_append pos fr 2 * da_get na @ __lf_range
-            " +" strbuf_append pos fr 2 * 1 + da_get nb @ __lf_range " @@\n" strbuf_append drop
-            k fr !
-            while k @ to < do
-                ed k @ diff_kind ed k @ diff_index
-                let kd ix in
-                    kd DIFF_SAME == if sb 32 strbuf_append_char a ix strlist_get strbuf_append drop end
-                    kd DIFF_DEL == if sb '-' strbuf_append_char a ix strlist_get strbuf_append drop end
-                    kd DIFF_ADD == if sb '+' strbuf_append_char b ix strlist_get strbuf_append drop end
-                end
-                k k @ 1 + !
-            end
-        end
-        sb
-    end
-end
-
 #__lf_udiff [*, name, name_len, old, old_len, new | new_len] -> [*]
 # The change as a unified diff (3 lines of context, as difflib's
 # unified_diff), on stdout.
 word __lf_udiff
-    with nm nn oa on fa fn in
-        oa @ on @ __lf_keepends fa @ fn @ __lf_keepends
+    let nm nn oa on fa fn in
+        oa on diff_keep_lines fa fn diff_keep_lines
         let a b in
-            a b diff_lines 1024 strbuf_new 64 da_new 0 0 0
-            with ed sb pos ai bi k in
-                # (each edit's place in a and in b)
-                while k @ ed @ diff_len < do
-                    pos @ ai @ da_push bi @ da_push pos swap !
-                    ed @ k @ diff_kind
-                    dup DIFF_ADD != if ai ai @ 1 + ! end
-                    DIFF_DEL != if bi bi @ 1 + ! end
-                    k k @ 1 + !
-                end
-                sb @ "--- " strbuf_append nm @ nn @ strbuf_append "\n+++ " strbuf_append
-                nm @ nn @ strbuf_append " (formatted)\n" strbuf_append drop
-                # (hunks: the changes with 3 kept lines around them, those
-                # fewer than 7 kept lines apart in one)
-                ed @ diff_len -1 -1 0
-                with total hs he i in
-                    while i @ total @ < do
-                        ed @ i @ diff_kind DIFF_SAME != if
-                            hs @ 0 < if
-                                i @ 3 - dup 0 < if drop 0 end hs swap !
-                            else
-                                i @ he @ - 6 > if
-                                    sb @ a b ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
-                                    hs i @ 3 - !
-                                end
-                            end
-                            he i @ 1 + !
-                        end
-                        i i @ 1 + !
-                    end
-                    hs @ 0 >= if
-                        sb @ a b ed @ pos @ hs @ he @ 3 + dup total @ > if drop total @ end __lf_hunk drop
-                    end
-                end
-                1 sb @ strbuf_data sb @ strbuf_len write_all ignore
-                sb @ strbuf_free pos @ da_free ed @ diff_free
+            a b diff_lines
+            let edits in
+                1024 strbuf_new
+                "--- " strbuf_append nm nn strbuf_append "\n+++ " strbuf_append nm nn strbuf_append " (formatted)\n" strbuf_append
+                a b edits 3 diff_unified
+                let sb in 1 sb strbuf_str write_all ignore sb strbuf_free end
+                edits diff_free
             end
             a strlist_free b strlist_free
         end

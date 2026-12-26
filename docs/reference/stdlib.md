@@ -1034,9 +1034,10 @@ Before the first table `512 db.page_size!` sets the size of the pages (4096), an
 A table with `AUTOINCREMENT` gives no rowid twice: as with SQLite, the greatest one is kept in the
 table `sqlite_sequence`, which is made with the first such table.
 
-Reading and writing take no more of the processor's time than with SQLite's own library:
-`build/bench_sqlite` measures both on the same work. The one exception is a row in a transaction
-of its own, whose commit waits for the disk once more than SQLite's (as SQLite's does with
+Walks over rows and changes take no more of the processor's time than with SQLite's own library:
+`build/bench_sqlite` measures both on the same work. Many single lookups one after the other take
+more, up to three times as much where a join looks up each of its rows. A row in a transaction
+of its own does too: its commit waits for the disk once more than SQLite's (as SQLite's does with
 `PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it; `sq_full_sync` leaves that out.
 An index made for rows that are there already is sorted first, in parts of
 `db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name

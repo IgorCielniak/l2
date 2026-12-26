@@ -1175,3 +1175,20 @@ end
         out "559\n559\n559\n559\n559\n" assert-str=
     end
 end
+
+test "-O3: a 0 is made with xor in a program that also stores an f32"
+    "xz.sl" "import stdlib.sl
+import float.sl
+word put let p n in n for i in 0.5 p i 4 * + f32! end end end noinline
+word zero 0 let n k in n for k 3 + k! end k end end noinline
+word main 64 alloc let p in p 9 put p i32@ puti 5 zero puti cr p 64 free end 0 end
+" write-scratch
+    let src srcn in
+        src srcn "xz.asm" scratch-path "-O3 --emit-asm" compile
+        "xz.asm" read-scratch "wr_zero" "w_main:" body
+        let a n in
+            a n ", 0\n" count_of 0 assert=
+            a n "xor e" count_of 0 != 1 assert=
+        end
+    end
+end

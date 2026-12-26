@@ -19,6 +19,8 @@ word main
   "/a/./b//c/../d/" path_normalize qf "a/../../b" path_normalize qf "" path_normalize qf "/.." path_normalize qf "./x/" path_normalize qf cr
   "/x" is_absolute? puti "x" is_absolute? puti cr
   "/a/b/c" "/a/x" path_relative qf "/a/b" "/a/b" path_relative qf "/a" "/a/b/c" path_relative qf "/x/y" "/" path_relative qf cr
+  # (an empty path with no memory behind it: no byte of it is read)
+  0 0 path_base qq 0 0 path_dir qq 0 0 path_ext qq cr
   "l2test-" mkdtemp puti
   let d dn in
     d dn "l2test-" index_of 0 >= puti cr

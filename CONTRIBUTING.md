@@ -52,7 +52,9 @@ Other targets:
 | `./build.sh man` | the man pages `l2s(1)` and `l2(1)` in `build/man` |
 | `./build.sh bench` | the benchmarks, `build/bench_compile`, `build/bench_runtime` and `build/bench_history` |
 | `./build.sh test`, `./build.sh matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`); options for them after `--`: `./build.sh matrix -- -j 8 --only lints` |
-| `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` |
+| `./l2 bisect --bench FILE.sl GOOD`, `--test PATTERN GOOD` | the commit that made FILE's program slower, or broke a test ([docs/tools.md](docs/tools.md#the-commit-that-broke-it)) |
+| `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` (`SHARE=`) |
+| `./build.sh deb`, `./build.sh arch` (`MAINTAINER=`, `URL=`) | a Debian package, a `PKGBUILD` with its source, in `build/pkg` (`tools/l2package.sl`) |
 
 ## The seed
 
@@ -255,7 +257,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 
 | Suites | Check |
 |---|---|
-| `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_install` | the command-line options, the tools around them (`l2`, the REPL, `./build.sh install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
+| `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_bisect`, `test_install`, `test_upgrade` | the command-line options, the tools around them (`l2`, the REPL, `./build.sh install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
 | `test_build_cache`, `test_c_build_cache`, `test_cache_notices` | the build cache, its keys and its size limit |
 | `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
 | `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
@@ -265,6 +267,8 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_selfhost` | `l2s_min.sl` and `l2s.sl` compile themselves to a fixed point; l2s's options, code, library and programs |
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_serve`, `test_tutorials`, `test_docs_links` | `l2 fmt`, the editor support, the interactive examples, examples/serve over sockets, the tutorials' commands and the examples the corpus only compiles, and the documents' links |
+| `test_fuzz`, `test_stdlib_fuzz` | `l2 fuzz`: planted bugs of every kind, what it refuses, `--same`, `--save`; the words of `fuzz_stdlib.sl` (the standard library's parsers, writers and containers) with a few hundred inputs each, `L2_STDLIB_FUZZ_SECONDS=N` for longer |
+| `test_law` | `law.sl`: where a law is used and where not, laws that never end or that nothing can test, `l2 fuzz --laws`, the laws of a project in `l2 test`, those of `str_laws.sl` |
 | `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
 | `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |

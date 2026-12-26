@@ -291,6 +291,14 @@ test-each "files, parts of files and directories" ( "-O0" ) ( "-O3" ) ( "--debug
     # the status page, for this machine and not for a proxy's client
     "/_status" get 2dup status-of 200 assert= body-of "<td>/_status</td>" assert-contains
     "GET /_status HTTP/1.1\r\nX-Forwarded-For: 10.1.2.3" ask status-of 404 assert=
+    # and the same numbers for Prometheus
+    "/_metrics" get
+    2dup "\r\nContent-Type: text/plain; version=0.0.4; charset=utf-8\r\n" assert-contains
+    body-of
+    2dup "\n# TYPE http_answers_total counter\nhttp_answers_total{status=\"200\"} " assert-contains
+    2dup "\nhttp_request_seconds_bucket{le=\"+Inf\"} " assert-contains
+    "\nhttp_open_connections 1\n" assert-contains
+    "GET /_metrics HTTP/1.1\r\nX-Forwarded-For: 10.1.2.3" ask status-of 404 assert=
 
     end-server
     let l ln in

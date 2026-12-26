@@ -23,7 +23,7 @@ effect comment.
 | `enum.sl` | `enum` (see [Enums](types.md#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-enumsl)) and `variant` (see [Variants](types.md#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](modifiers.md#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
-| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -32,12 +32,16 @@ effect comment.
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
-| `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
+| `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
+| `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
+| `metrics.sl`, `metrics_http.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal, and a server's `/metrics` (see [Metrics](#metrics-metricssl)) |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
+| `values.sl`, `fuzz.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
+| `law.sl`, `str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
@@ -54,6 +58,7 @@ effect comment.
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
 | `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
+| `format.sl` | `format Header ... end`: a binary format described once (byte order, bit fields, lengths, optional parts, check sums), and the words that read, check, write and show it (see [Binary formats](#binary-formats-formatsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
@@ -221,8 +226,9 @@ Import them with their directory: `import libs/tui.sl`.
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
+| `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2rewrite.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Hooks (`hook.sl`)
@@ -419,6 +425,141 @@ end
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
 
+## Charts in the terminal (`chart.sl`)
+
+A `Chart` holds numbers and how they are to look. The words that draw it append to a string
+buffer, so a chart can go into a page or an editor's window too; `chart_print` writes one to
+stdout.
+
+```l2
+import stdlib.sl
+import chart.sl
+
+word main
+  chart_new let c:Chart in
+    defer c chart_free end
+    60 c.width!  0 c.ascii!          # (left out: as wide as the terminal, as its locale says)
+    c "requests by status" chart_title
+    c "200" 9120 chart_bar
+    c "304" 2210 chart_bar
+    c "404" 310 chart_bar
+    c q( chart_bars ) chart_print
+  end
+  0
+end
+```
+
+```output
+requests by status
+200 │██████████████████████████████████████████████████ 9120
+304 │████████████▏ 2210
+404 │█▊ 310
+```
+
+The numbers:
+
+| Word | Effect | |
+|---|---|---|
+| `chart_bar`, `chart_bar_f` | `[*, c, label, len \| value] -> [*]` | one more bar, of a whole number or a float |
+| `chart_series`, `chart_series_f` | `[*, c, name, len, vals \| n] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
+| `chart_clear` | `[* \| c] -> [*]` | takes them all off |
+
+The pictures, each `[*, sb | c] -> [* | sb]`:
+
+| Word | |
+|---|---|
+| `chart_bars` | the bars, one a row; numbers below 0 go to the left of a line |
+| `chart_columns` | the bars side by side, with an axis |
+| `chart_lines` | the series as lines over an x axis, each with its name at its end |
+| `chart_histogram` | how many numbers of the first series are in each range |
+| `chart_heat` | a row a series, darker for more, and a key |
+| `chart_spark` | `[*, sb, c, vals \| n] -> [* \| sb]`: n numbers as a line like `▁▂▄▇█▆▃` (`chart_spark_f`: floats) |
+| `chart_gauge` | `[*, sb, c, part, whole \| width] -> [* \| sb]`: one bar, filled up with spaces: a column of a table |
+
+`chart_new` looks at standard output: the terminal's width (80 when it is none), colours only
+on a terminal (`term_color?`), and plain ASCII when `LC_ALL`, `LC_CTYPE` or `LANG` do not name
+a UTF-8 locale. `chart_fit` does it for another descriptor. Each is a field to set:
+
+| Field | |
+|---|---|
+| `width`, `height` | columns of the chart, and rows of columns and lines (10), at most |
+| `ascii`, `color` | only ASCII characters; 0 (none), 8 or 256 colours |
+| `cells` | what lines are made of: `CHART_BRAILLE` or `CHART_BLOCKS` |
+| `unit`, `x_unit` | what the numbers are: `CHART_PLAIN`, `CHART_NS` (`1.2 ms`), `CHART_BYTES` (`20 MiB`), `CHART_PERCENT` |
+| `low`, `high` | floats the axis reaches at least |
+| `x_low`, `x_high` | floats: where a series' first and last number stand on the x axis |
+
+`c "09:00" "now" chart_ends` puts two texts below the x axis instead of numbers. Axes have
+round ends and steps. Long labels are cut, control characters in them are written `?`, and no
+row is wider than the chart (from about 20 columns on). A float that is no number is a gap.
+`strbuf_append_amount` (`[*, sb, x | unit]`) writes one float the same way: `1.18 MiB`.
+
+## Metrics (`metrics.sl`)
+
+A counter only goes up, a gauge goes up and down, a histogram counts how often each size came.
+They are made once, at the program's start, and counted from any thread.
+
+```l2
+import stdlib.sl
+import metrics.sl
+
+global jobs
+global took
+
+#work [* | n:int] -> [* | n:int]
+word work 0 swap for i in i + end end
+
+word main
+  "jobs_total" "Jobs done." counter_new jobs!
+  "job_seconds" "Time for a job." METRIC_NS histogram_new took!
+  50 for i in
+    i 1000 * took @ q( work drop ) timed
+    jobs @ "kind" i 2 % if "odd" else "even" end counter_with counter_inc
+  end
+  jobs @ "kind" "odd" counter_with counter_value puti cr
+  took @ 99.0 histogram_percentile 1000000 < puti cr       # 99 % took under 1 ms
+  chart_new q( metrics_report ) chart_print                # all of them, for a person
+  metrics_free
+  0
+end
+```
+
+| Word | Effect | |
+|---|---|---|
+| `counter_new` | `[*, name, len, help \| len] -> [* \| c]` | a counter, or the one of that name |
+| `counter_inc`, `counter_add` | `[* \| c]`, `[*, c \| n] -> [*]` | one more, n more |
+| `gauge_new` | `[*, name, len, help, len \| unit] -> [* \| g]` | |
+| `gauge_set`, `gauge_add` | `[*, g \| x] -> [*]` | |
+| `gauge_call` | `[*, name, len, help, len, unit \| q] -> [*]` | a gauge whose number the quotation gives when it is read |
+| `histogram_new` | `[*, name, len, help, len \| unit] -> [* \| h]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
+| `histogram_observe` | `[*, h \| x] -> [*]` | one more number |
+| `timed` | `[*, h \| q] -> [*]` | calls the quotation and counts how long it took |
+| `histogram_since` | `[*, h \| start] -> [*]` | the time since `start` (a `monotonic_ns`) |
+| `counter_with`, `gauge_with`, `histogram_with` | `[*, m, label, len, value \| len] -> [* \| m]` | the metric with that label |
+| `counter_value`, `gauge_value` | `[* \| m] -> [* \| n]` | |
+| `histogram_count`, `histogram_sum` | `[* \| h] -> [* \| n]` | |
+| `histogram_percentile` | `[*, h \| p] -> [* \| x]` | the number p percent are not above (a float; 100.0: the greatest) |
+| `histogram_range` | `[*, h, low \| high] -> [*]` | the sizes Prometheus is told about |
+| `metrics_text` | `[* \| sb] -> [* \| sb]` | all, in Prometheus' text format |
+| `metrics_report` | `[*, sb \| chart] -> [* \| sb]` | all, for a terminal |
+| `metrics_free` | `[*] -> [*]` | forgets all, at the end of the program |
+
+- Each thread counts in memory of its own, with one add: no lock, no locked instruction, about
+  2 ns, however many threads count at once (a histogram about 5 ns, `timed` about 60 ns with
+  its two looks at the clock). A read adds the threads up. What a thread counted stays when it
+  ends. A gauge is one cell all threads share.
+- A percentile is within 3.2 % of the exact number, and exact below 32. A histogram takes
+  7.7 KB for each thread that counts in it.
+- `_with` is a search under a lock. Where it counts often, keep what it gives. Each label value
+  is a metric of its own that stays, so never take one from a client's text. When there are
+  too many (4 MiB of cells a thread, about 500 histograms) a new one counts without its label.
+- Times are counted in nanoseconds and told to Prometheus in seconds.
+
+A server answers `/metrics` with `metrics_http.sl`: after reading a request,
+`req fd metrics_answer` (`[*, req | fd] -> [* | flag]`) answers it and gives 1, or gives 0 when
+it is for another path; `metrics_answer_async` does it in a task of `http_async.sl`. Whoever
+can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its own machine only.
+
 ## Structs of arrays (`soa.sl`)
 
 `make Points Soa(Point)` keeps many `Point` with all their x together, then all their y,
@@ -518,6 +659,131 @@ one field), on an i5-8600T:
 So a Soa is the slower one where the data fits the cache and a loop uses many fields one
 value at a time, and takes twice the time where elements are picked in no order. For that
 keep structs in a row (`S.[]`).
+
+## Binary formats (`format.sl`)
+
+A file's header, a network packet or a record is described once, in a block that reads like
+a `struct`. The words that read, check, write and show it come from the description.
+
+```l2
+import stdlib.sl
+import strbuf.sl
+import hash.sl
+import format.sl
+
+format Chunk big                    # its numbers are big-endian
+    field size u32
+    field kind text 4
+    field data bytes size           # as many bytes as size says
+    field crc  u32 sum crc32 kind .. data
+end
+
+word main
+    64 strbuf_new let sb in
+        Chunk.new let c:Chunk in
+            "tEXt" c.kind!  "Sunset" c.data!
+            sb c Chunk.write 2drop            # size and crc are filled in
+            c Chunk.free
+        end
+        sb strbuf_str Chunk.parse let c:Chunk in
+            c.kind@ puts  c.data@ puts  c.size@ puti cr
+            c Chunk.free
+        end
+        sb strbuf_data 9 + 'a' c!             # a byte damaged, and one missing
+        sb strbuf_str Chunk.parse 0 == if format_error puts end
+        sb strbuf_str 5 - Chunk.parse 0 == if format_error puts end
+        sb strbuf_free
+    end
+    0
+end
+```
+
+```output
+tEXt
+Sunset
+6
+Chunk.crc at 14: the check sum is 0x6f4d7e8f, the data's 0xfa2d4fcd
+Chunk.data: needs 6 bytes at 8, 5 are left
+```
+
+Everything read is checked first: a parse never looks outside of its input, whatever the
+bytes say. `format_error` says what was wrong last in the thread, in which field and where
+(`PngFile.chunks[3].data: needs 1024 bytes at 97, 12 are left`), `format_error_at` where alone.
+
+`format NAME [big|little]` sets the byte order of the numbers (little when it is not given).
+The lines are
+
+| Line | |
+|---|---|
+| `field NAME TYPE ...` | a value, see below |
+| `pad N`, `align N` | bytes nobody reads, written as 0: N of them, or up to a multiple of N |
+| `if E ... else ... end` | fields that are there when E is not 0 |
+| `match E [1] => ... [2 3] => ... [_] => ... end` | the fields of the clause with E's value; E may be a text (`["IHDR"] =>`). Clauses may have a field of the same name and type |
+| `check E "message"` | E must not be 0 |
+
+| Type | |
+|---|---|
+| `u8` `u16` `u24` `u32` `u64`, `i8` ... `i64`, `f32`, `f64` | a number; `u16be` and `u16le` have their own byte order, `u16:Color` a kind |
+| `u16 ( ack 1 kind:Color 3 count 12 )` | its bits by names, all of them (`_` for unused ones): `NAME.ack`. The first is the highest in a big-endian number and the lowest in a little-endian one, as such formats are drawn |
+| `bytes N`, `text N`, `cstr`, `str8`, `str16`, `str32` | bytes; a text of N bytes that ends at its first 0; a text with a 0 after it; a text after its length |
+| `FORMAT` | another format, described before |
+| `TYPE N` | N numbers or formats, one after the other |
+
+| After the type | |
+|---|---|
+| `= VALUE` | always this: a number, a `const`, a text, or bytes as one number in hex (`bytes 4 = 0x7f454c46`) |
+| `sum WORD A .. B` | a check sum, `WORD [*, addr \| len] -> [* \| x]` over the bytes from the field A to B; `A ..` ends before the sum, `self` is the whole with the sum's own bytes as 0 |
+| `at N` | it is N bytes from the format's start, not here |
+| `within N` | it has N bytes, however many of them it uses |
+
+N and E are a number, the name of a field before (`flags.ack` too), `rest` for all that is
+left, or code in parentheses with those names: `bytes ( size 4 - )`. An N may also ask the
+input: `here` is its address and `left` how many bytes there are, as in
+`bytes ( here left my_length )`.
+
+**A fixed format**, whose fields all have a constant place, is used where it is: a `T` is
+the address of its bytes, and a field costs the instructions of a struct's.
+
+| Word | Effect | |
+|---|---|---|
+| `T.at` | `[*, addr \| len] -> [* \| v]` | the bytes there, checked; 0 when they are none |
+| `T.size`, `T.f.offset`, `T.f.addr`, `T.[]` | | as a struct's |
+| `T.seal` | `[* \| v] -> [*]` | its sums computed, in place |
+
+**Any other format** is read into a record. Its texts, bytes and arrays are parts of the
+input, not copied, so the input must stay as long as the record is used.
+
+| Word | Effect | |
+|---|---|---|
+| `T.parse` | `[*, addr \| len] -> [* \| v]` | 0 when they are none |
+| `T.used` | `[* \| v] -> [* \| bytes]` | how many bytes it took |
+| `T.free` | `[* \| v] -> [*]` | what `T.parse` or `T.new` made |
+
+Both have
+
+| Word | Effect | |
+|---|---|---|
+| `T.new` | `[*] -> [* \| v]` | all 0 but for the `=` fields |
+| `T.f@`, `T.f!`, `T.f.ack@`, `T.f.ack!` | `[* \| v] -> [* \| x]`, `[*, v \| x] -> [*]` | a field and a part of one; a text or bytes are an address and a length |
+| `T.f@`, `T.f.len`, `T.f[]`, `T.f@[]` | | an array: its address and count, the count, element i's address and its value |
+| `T.write` | `[*, sb \| v] -> [*, sb \| ok]` | appended to a strbuf: lengths, counts, offsets and sums are filled in; 0 when a length does not fit its field |
+| `T.len` | `[* \| v] -> [* \| bytes]` | how many bytes that is |
+| `T.show` | `[*, sb \| v] -> [* \| sb]` | `Chunk(size: 6, kind: "tEXt", ...)` |
+| `T.fields` | `[*, addr, len, fn \| ctx] -> [* \| ok]` | calls `fn [* \| f:FormatField] -> [* \| in]` for each field, of damaged bytes too as far as they can be read; 0 from fn skips what is in the field |
+
+On a `let v:T` they are the name's: `v.f@`, `x v.f!`, `i v.f[]`. A field that is not there (in an
+`if`) is 0. No index is checked.
+
+- A length that another field gives is set from the value when it is written; `size 4 -` is
+  turned around for that. Code that cannot be is computed from the fields, and must agree.
+- Arrays of formats that are not fixed are records too, each with its place in the input.
+- With `at`, elements may point at the same bytes, so hostile input can make a parse larger
+  than itself. Give the count a `check` where that matters.
+- Reading the 45 bytes of a DNS answer into its record takes 0.4 microseconds, a PNG chunk
+  as above 120 ns; by hand the chunk takes 12 ns, without a record.
+
+`libs/formats.sl` has ELF files, PNG, gzip's header, ZIP and DNS messages, and lev shows a file
+by any format ([`:hex`](../tools.md)).
 
 ## Relative pointers (`relptr.sl`)
 

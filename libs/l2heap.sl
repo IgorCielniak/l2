@@ -22,6 +22,7 @@ import dyn_arr.sl
 import time.sl
 import float.sl
 import elf.sl
+import chart.sl
 
 # "L2HEAP\0\1"
 const __HEAP_MAGIC 0x010050414548324c
@@ -548,15 +549,19 @@ word __heap_place_say
 end
 
 #__heap_lines_say [*, heap:Heap | top] -> [*]
-# The lines, the most first: those with something of what they are sorted by.
+# The lines, the most first: those with something of what they are sorted
+# by, on a terminal with a bar of it.
 word __heap_lines_say
-    let h:Heap top in
+    1 isatty if chart_new else 0 end 0
+    let h:Heap top chart most in
         h.lines@ q( __heap_line_order ) da_sort_by h.lines!
         __heap_by @ 4 == if
-            "     grown   blocks    in use   blocks  line\n" __heap_say
+            "     grown   blocks    in use   blocks  " __heap_say
         else
-            " allocated    times      peak    in use   blocks  line\n" __heap_say
+            " allocated    times      peak    in use   blocks  " __heap_say
         end
+        chart if "            " __heap_say end
+        "line\n" __heap_say
         0
         let shown in
             h.lines@ da_len for i in
@@ -572,12 +577,18 @@ word __heap_lines_say
                                 l.peak@ heap_size 10 __heap_right
                             end
                             l.live@ heap_size 10 __heap_right l.blocks@ int>str 9 __heap_right
-                            "  " __heap_say h l.place@ __heap_place_say
+                            "  " __heap_say
+                            chart if
+                                most l __heap_line_key max most!
+                                __heap_sb @ chart l __heap_line_key most 10 chart_gauge "  " strbuf_append drop
+                            end
+                            h l.place@ __heap_place_say
                         end
                         shown 1 + shown!
                     end
                 end
             end
+            chart if chart chart_free end
             shown 0 == if "    (none)\n" __heap_say end
             shown top > if "    ... and " __heap_say shown top - int>str __heap_say " more (--top N shows more)\n" __heap_say end
         end

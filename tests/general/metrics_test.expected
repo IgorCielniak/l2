@@ -1,0 +1,83 @@
+00
+0
+0
+110000
+1
+42
+11
+42
+1
+1
+7
+42
+-3
+# HELP requests_total Requests\nanswered \\ sent.
+# TYPE requests_total counter
+requests_total 42
+requests_total{path="/a\"b\\c\nd",code="200"} 7
+requests_total{path="/",code="404"} 1
+# TYPE temperature gauge
+temperature -3
+# HELP memory_bytes In use.
+# TYPE memory_bytes gauge
+memory_bytes{pool="a"} 5242880
+# HELP answer Asked for.
+# TYPE answer gauge
+answer 42
+# HELP answer_seconds Time to answer.
+# TYPE answer_seconds histogram
+answer_seconds_bucket{path="/",le="0.000065535"} 3
+answer_seconds_bucket{path="/",le="0.000131071"} 6
+answer_seconds_bucket{path="/",le="0.000262143"} 13
+answer_seconds_bucket{path="/",le="0.000524287"} 26
+answer_seconds_bucket{path="/",le="0.001048575"} 52
+answer_seconds_bucket{path="/",le="+Inf"} 100
+answer_seconds_sum{path="/"} 0.101000000
+answer_seconds_count{path="/"} 100
+answer_seconds_bucket{path="/slow",le="0.000065535"} 0
+answer_seconds_bucket{path="/slow",le="0.000131071"} 0
+answer_seconds_bucket{path="/slow",le="0.000262143"} 0
+answer_seconds_bucket{path="/slow",le="0.000524287"} 0
+answer_seconds_bucket{path="/slow",le="0.001048575"} 0
+answer_seconds_bucket{path="/slow",le="+Inf"} 1
+answer_seconds_sum{path="/slow"} 1.500000000
+answer_seconds_count{path="/slow"} 1
+requests_total  Requests
+                                ████████████████████ 42
+  path="/a\"b\\c\nd",code="200" ███▍                 7
+  path="/",code="404"           ▌                    1
+temperature -3
+memory_bytes  In use.
+  pool="a" ████████████████████ 5 MiB
+answer 42  Asked for.
+answer_seconds  Time to answer.
+                    count       50%       90%       99%      most
+  path="/"            100    999 us    1.8 ms      2 ms      2 ms  ▁▁▁▁▁▂▂▂▃▃▅▅█▇
+  path="/slow"          1    1.51 s    1.51 s    1.51 s    1.51 s  ▄
+requests_total  Requests
+                                #################### 42
+  path="/a\"b\\c\nd",code="200" ###                  7
+  path="/",code="404"           #                    1
+temperature -3
+memory_bytes  In use.
+  pool="a" #################### 5 MiB
+answer 42  Asked for.
+answer_seconds  Time to answer.
+                    count       50%       90%       99%      most
+  path="/"            100    999 us    1.8 ms      2 ms      2 ms  _____...--++#%
+  path="/slow"          1    1.51 s    1.51 s    1.51 s    1.51 s  =
+[1mrequests_total[0m  Requests
+                                [36m####################[0m 42
+  path="/a\"b\\c\nd",code="200" [36m###[0m                  7
+  path="/",code="404"           [36m#[0m                    1
+[1mtemperature[0m -3
+[1mmemory_bytes[0m  In use.
+  pool="a" [36m####################[0m 5 MiB
+[1manswer[0m 42  Asked for.
+[1manswer_seconds[0m  Time to answer.
+                    count       50%       90%       99%      most
+  path="/"            100    999 us    1.8 ms      2 ms      2 ms  _____...--++#%
+  path="/slow"          1    1.51 s    1.51 s    1.51 s    1.51 s  =
+0
+# TYPE requests_total counter
+requests_total 0

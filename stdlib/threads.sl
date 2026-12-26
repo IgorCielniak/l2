@@ -340,7 +340,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 }
 ;
 
-#_thread_spawn_flags [*, fn:ptr, arg, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#_thread_spawn_flags [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn_sized with clone(2)'s flags: __THREAD_CLONE_FLAGS, or these
 # without CLONE_FS and CLONE_FILES (0x600) for a thread that begins with
 # copies of the directory and the descriptors, its own from then on
@@ -401,18 +401,18 @@ word _thread_spawn_flags
 end
 must-use
 
-#thread_spawn_sized [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#thread_spawn_sized [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn with stacks of the given sizes (rounded up to whole pages).
 word thread_spawn_sized __THREAD_CLONE_FLAGS _thread_spawn_flags end
 must-use
 
-#_thread_spawn_own_files [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#_thread_spawn_own_files [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn_sized for a thread with a directory and descriptors of its
 # own, copies of the program's as it starts.
 word _thread_spawn_own_files __THREAD_CLONE_FLAGS 0x600 bnot band _thread_spawn_flags end
 must-use
 
-#thread_spawn [*, fn:ptr | arg] -> [* | handle:ptr] || [* | neg_errno:int]
+#thread_spawn [*, fn:WordAddr | arg] -> [* | handle:ptr] || [* | neg_errno:int]
 # Runs the word at fn (a word pointer, &name) in a new thread, with arg on
 # its data stack.  A handle for thread_join and thread_free, or a negative
 # errno when the thread could not be made.
@@ -1074,7 +1074,7 @@ end
 # Frees the wait group.
 word wg_free 32 map_free end
 
-#once [*, flag:ptr | fn:ptr] -> [*]
+#once [*, flag:ptr | fn:Quot] -> [*]
 # Calls the quotation fn the first time any thread gets here with this flag
 # (a cell holding 0 to start); later and concurrent callers wait until that
 # call has returned.

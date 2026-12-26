@@ -2,6 +2,7 @@
 
 - [The `l2` command](#the-l2-command)
 - [Dependencies](#dependencies)
+- [Merging by definitions](#merging-by-definitions)
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
@@ -23,6 +24,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect comment; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
@@ -56,6 +58,40 @@ added mathlib: import mathlib/FILE.sl
 $ l2 deps
 mathlib  76b9e051ec60  https://example.com/mathlib.git
 ```
+
+## Merging by definitions
+
+git merges lines: two branches that add different words at the same place conflict. `l2 merge`
+merges definitions. In a repository, once per clone:
+
+```
+l2 merge --install
+```
+
+writes the driver into `.git/config` and the line `*.sl merge=l2` into `.gitattributes`, and
+says so (the global configuration stays as it is). `.gitattributes` can be committed: who has not
+installed the driver gets git's own merge. From then on `git merge`, `rebase`, `cherry-pick`
+and `stash pop` use it; `git config --remove-section merge.l2` ends it.
+
+- When git's own merge has no conflict and defines nothing twice, it is the result.
+- New words, constants, imports, structs and tests both sides added at one place are both there, ours
+  first. Two constants with the same number (over 1) are a conflict: both may have taken the
+  next free one.
+- A word one side changed is taken from that side. When both changed it, its comment and
+  its code are merged by git, each on its own, and a conflict is around those lines only.
+- A word one side moved or renamed keeps the other side's changes.
+- A word both sides added, not the same, or one that one side removed and the other
+  changed, is a conflict.
+- A long string on one line (eight `\n` or more) is merged by its lines, and entries both added
+  at one place are both there: lines, or parts that begin with `~~~ NAME`.
+- Lines outside definitions, and what is beside an `ifdef` both added, conflict as in git.
+
+Order, comments and blank lines stay as they are. When a file is not understood (a
+word without its `end`), or the merge would lose a line or have it twice, the result is
+git's. A name defined twice after the merge is told and is a conflict.
+
+The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
+is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
 
 ## The REPL
 

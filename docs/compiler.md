@@ -48,7 +48,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |
-| `--diagnostics-format json` (or `sarif`) | the messages for a program to read |
+| `--diagnostics-format json` (or `sarif`) | the messages for a program to read: a JSON object each on stderr (`code`, `message`, `path`, `line`, `column`, `length`, `fixes`; `end_line`, `end_column` and `related` when a lint gives them) |
 | `--error-limit N` | how many errors are reported before the compiler stops (20) |
 | `-v`, `-vv`, ... | tells what the compiler does |
 
@@ -233,6 +233,9 @@ echo $?                              # 1 when something leaked
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
 | `--crash-handler` | it crashes: the word and its callers are printed |
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
+
+A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
+and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does.
 
 A program without these options has no such code in it. A stack that runs over its end
 stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));

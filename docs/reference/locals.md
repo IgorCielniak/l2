@@ -34,7 +34,8 @@ p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `i
 p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
 address, and `p.tags.count` a constant. The code is the same as with the struct's words.
 A field the struct does not have is an error, `let-field-unknown`, unless a word has the
-whole name. Compile-time code and the interpreter have these words too.
+whole name. Compile-time code and the interpreter have these words too. A library can give its own kinds
+such words (`ct-kind-fields`): `i ps.x@` on a `Soa` of [soa.sl](stdlib.md).
 
 `l2 migrate --rule let` writes the `with` blocks whose names
 are only read (`x @`) as `let` blocks.

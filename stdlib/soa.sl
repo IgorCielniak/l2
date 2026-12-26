@@ -26,6 +26,9 @@
 #   Points.f.column [* | ps] -> [*, addr | n]    the column and the length
 #   Points.f.size   [*] -> [* | bytes]           from one element's f to the next's
 #
+# On a `let ps:Points` they are the name's: `i ps.x@`, `v i ps.x!`,
+# `ps.x.column`, `i k ps.tags@[]`, `v i k ps.tags![]`; the code is the same.
+#
 # A struct in the struct is one field: its column holds whole structs, and
 # `ps i Points.pos.x@`, `Points.pos.addr` (a pointer to one) and the like read
 # in it.  To have a column for x and one for y, make them fields of their own.
@@ -307,6 +310,7 @@ word __sa-field
                 d "[]" "-rot $2 swap $7+" "[*, s:$1, i:int | k:int] -> [* | $6]" "The address of element k of the array in element i." __sa-add
                 load "" string-equal? if ret end
                 d "@[]" "-rot $2 swap $7+ $4" "[*, s:$1, i:int | k:int] -> [* | $3]" "Element k of the array in element i." __sa-add
+                pair if "soa-pair:" w "![]" string-append string-append 1 ct-store-set end
                 d "![]" pair if "let _s _i _k _v:$8 in _s _i $2 _k $7+ _v $5 end" else "2swap $2 rot $7+ swap $5" end
                 "[*, s:$1, i:int, k:int | $3] -> [*]" "Sets element k of the array in element i." __sa-add
                 ret
@@ -322,6 +326,7 @@ word __sa-field
                 ret
             end
             load "" string-equal? if ret end
+            pair if "soa-pair:" w "!" string-append string-append 1 ct-store-set end
             d "@" "$2 $4" "[*, s:$1 | i:int] -> [* | $3]" "The field of element i." __sa-add
             d "!" pair if "2swap $2 -rot $5" else "-rot $2 swap $5" end "[*, s:$1, i:int | $3] -> [*]" "Sets the field of element i." __sa-add
         end
@@ -417,11 +422,51 @@ word __sa-fields
 end
 compile-only
 
+#__sa-under [*, rest | pair?] -> [* | text]
+# The code that puts a handle, pushed last, under the operands of the word
+# with that end (pair?: its value is two cells).
+word __sa-under
+    let rest pair in
+        rest "![]" string-ends-with? if pair if "-rot >r 2swap r> -rot" else "-rot >r rot r> swap" end ret end
+        rest "[]" string-ends-with? if "-rot" ret end
+        rest "!" string-ends-with? if pair if "swap 2swap" else "swap rot" end ret end
+        rest "@" string-ends-with? rest ".addr" string-ends-with? or if "swap" ret end
+        rest ".size" string-ends-with? if "drop" ret end
+        ""
+    end
+end
+compile-only
+
+#_soa-field [*, name, soa | rest] -> [*]
+# What `ps.x@` on a `let ps:Points` is (see ct-kind-fields): name "ps", soa
+# "Points", rest ".x@".
+word _soa-field
+    ct-parser-current let name soa rest at in
+        soa rest string-append let w in
+            # (a word of a field, not the Soa's `len` or `push`)
+            soa "." string-append rest "." string-split 1 list-get "@" "" string-replace "!" "" string-replace "[]" "" string-replace string-append
+            ".data" string-append ct-definition-exists? w ct-definition-exists? and not if
+                "'" name string-append "' is a " string-append soa string-append ": it has no field word '" string-append w string-append "'" string-append at __sa-fail
+            end
+            name " " string-append rest "soa-pair:" w string-append ct-store-has? __sa-under string-append " " string-append w string-append
+            " " string-split list-new let ts new in
+                ts list-length for i in
+                    ts i list-get dup "" string-equal? if drop else at swap token-with-lexeme new swap list-append drop end
+                end
+                new ct-parser-inject
+            end
+        end
+    end
+end
+immediate
+compile-only
+
 #_soa-words [*] -> [*]
 # `_soa-words Points Point`, in the template: the words of Point's fields, and
 # those Soa's own words call.
 word _soa-words
     ct-parser-current ct-parser-consume ct-parser-consume token-lexeme over token-lexeme let at name T soa in
+        soa "_soa-field" ct-kind-fields
         soa T name __sa-fields list-new let fs out in
             map-new "out" out map-set "soa" soa map-set let d in
                 fs list-length for i in d i fs i list-get __sa-column end

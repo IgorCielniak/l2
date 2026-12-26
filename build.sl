@@ -31,7 +31,8 @@ targets (--list names them all):
   libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
-               l2lsp l2docs lev l2db l2 l2migrate asm_same l2matrix gen_man
+               l2lsp l2docs lev l2db l2merge l2 l2migrate asm_same l2matrix
+               gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
   bench        build/bench_compile, build/bench_runtime and build/bench_history
   man          build/man/man1/l2s.1 and l2.1
@@ -150,13 +151,15 @@ end
 #  l2s and its library
 # ---------------------------------------------------------------------------
 
-#l2s-stage [*, by, by_len, dir, dir_len, out | out_len] -> [* | code]
-# One stage: l2s.sl built by the l2s BY, at -O3.
+#l2s-stage [*, by, by_len, dir, dir_len, out, out_len | seed?] -> [* | code]
+# One stage: l2s.sl built by the l2s BY, at -O3 (the seed may know less of
+# kinds than the stdlib does).
 word l2s-stage
-    let b bn d dn o on in
+    let b bn d dn o on first in
         compilation-new b bn compilation-compiler
         "selfhost/l2s.sl" compilation-add-file o on compilation-output 3 compilation-opt
         "--no-cache" compilation-argument
+        first if "-W" compilation-argument "no-kinds" compilation-argument end
         "--temp-dir" compilation-argument d dn "/tmp" str_cat compilation-argument
         let c in
             c compilation-run
@@ -186,7 +189,7 @@ word build-l2s
                 let s sn in
                     "[build] l2s: stage " i 1 + int>str str_cat " with " str_cat
                     i if "stage " str_cat i int>str else "the seed" end str_cat puts
-                    by byn d dn s sn l2s-stage dup if ret end drop
+                    by byn d dn s sn i 0 == l2s-stage dup if ret end drop
                     by byn s sn same-files? if
                         s sn o on 0o755 put
                         keep not if d dn rm_tree ignore end
@@ -370,7 +373,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge"
 
 #install [*] -> [* | code]
 word install
@@ -528,7 +531,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2 l2migrate asm_same l2matrix gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2 l2migrate asm_same l2matrix gen_man" deps
     "l2fmt" "l2fmt" fast-tool
     "l2cov" "l2cov" fast-tool
     "l2prof" "l2prof elf" fast-tool
@@ -538,6 +541,7 @@ word targets
     # (its flags pragma links build/libl2.a, for its scripts)
     "lev" "text tui tui_ev vt l2lsp l2extract lsp l2fmt l2prof l2cov elf" fast-tool "tools/lev_debug.sl" target-input "tools/lev_ctdebug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "tools/lev_extract.sl" target-input "libs" target-dep
     "l2db" "elf" fast-tool "tools/l2db_ct.sl" target-input
+    "l2merge" "" fast-tool
     "l2" "l2editor" tool
     "l2migrate" "tools/migrate.sl" "build/l2migrate" "" program
     "asm_same" "" tool

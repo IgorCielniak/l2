@@ -218,7 +218,7 @@ word pq_clear
     dup 24 + 0 !
 end
 
-#pq_each [*, pq:ptr | fn:ptr] -> [*]
+#pq_each [*, pq:ptr | fn:Quot] -> [*]
 # Calls the quotation fn (q( word )) with each entry's priority and value on top
 # of the caller's stack ([* | priority, value] -> [*]), in no particular
 # order (the heap's), leaving the queue as it is: fn must not push, pop or

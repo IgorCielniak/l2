@@ -636,13 +636,15 @@ end
 
 # ---- Fields through a let name (let p:Shape in ... p.pos.x@ ...)
 
-global let-nst          # the let names of the open blocks that have a struct's kind
+global ct-given         # the values under the next ct-invoke's stack that are its word's
+global let-nst          # the let names of the open blocks whose kind has fields
 
 #lf-kind [* | kind:int] -> [*]
 # A let name of that kind was made.
 word lf-kind
     dup 0 < if drop ret end
-    kd-ent Kind.struct@
+    kd-ent dup Kind.access@ if let-nst let-nst @ 1 + ! end
+    Kind.struct@
     let s in s if s 1 - sr-ent 1 StructRec.letname! let-nst let-nst @ 1 + ! end end
 end
 
@@ -675,6 +677,44 @@ word lf-find
             1 + lf-dot
         end
         0
+    end
+end
+
+#let-access-word [* | find] -> [* | flag]
+# The token is a field on a let name whose kind has a word for them
+# (ct-kind-fields), and no word itself: that word is run with the name, its
+# kind and the text from the dot on; what it injects is read next.
+word let-access-word
+    let find in
+        1 lf-dot
+        while dup 0 > do
+            dup find call dup 0 >= if dup kd-ent Kind.access@ else 0 end
+            let d k w:StrRec in
+                w if
+                    find-word if 0 ret end
+                    w str-text find-name
+                    let e:Entry in
+                        e if e.flags@ 1 band else 0 end not if
+                            ct-tb-n @
+                            "[let-field-unknown] '" tb-append w str-text tb-append "', the word for the fields of a " tb-append
+                            k kd-name tb-append ", is no immediate word" tb-append
+                            tb-take str-text fail-tok
+                        end
+                        ct-sp @ >r
+                        1 tok @ d ct-str cpush
+                        1 k kd-name ct-str cpush
+                        1 tok @ d + tok-len @ d - ct-str cpush
+                        ct-given 3 !
+                        e imm-run
+                        ct-sp r> !
+                    end
+                    1 ret
+                end
+                d
+            end
+            1 + lf-dot
+        end
+        drop 0
     end
 end
 
@@ -753,7 +793,7 @@ end
 word let-field
     &let-kind-of lf-find
     let d s in
-        d 0 < if 0 ret end
+        d 0 < if &let-kind-of let-access-word ret end
         d s lf-name
         let a n op in
             op 0 == if 0 ret end
@@ -795,7 +835,7 @@ end
 word ct-let-field
     &ct-let-kind-of lf-find
     let d s in
-        d 0 < if 0 ret end
+        d 0 < if &ct-let-kind-of let-access-word ret end
         d s lf-name
         let a n op in
             op 0 == if 0 ret end

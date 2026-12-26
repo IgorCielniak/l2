@@ -1574,7 +1574,7 @@ end
 # An empty target table.
 word targets-new 16 da_new end
 
-#target-add [*, t:ptr, name_addr:ptr, name_len:int | fn:ptr] -> [* | t:ptr]
+#target-add [*, t:ptr, name_addr:ptr, name_len:int | fn:Quot] -> [* | t:ptr]
 # Adds a target named name, made by the quotation fn [*] -> [* | code]
 # (0: nothing to run but its dependencies).
 word target-add

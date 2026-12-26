@@ -1161,7 +1161,7 @@ word tb_mark_free
     end
 end
 
-#tb_listen [*, tb | q] -> [*]
+#tb_listen [*, tb | q:Quot] -> [*]
 # Calls the quotation ([*, pos, deleted_len, ins_addr | ins_len] -> [*])
 # after each change; the buffer frees it.
 word tb_listen

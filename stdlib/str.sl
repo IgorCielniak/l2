@@ -1342,7 +1342,7 @@ _sl-register
 # 1 when the list holds the string.
 word strlist_has? strlist_index_of 0 >= end
 
-#strlist_each [*, sl:ptr | fn:ptr] -> [*]
+#strlist_each [*, sl:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each string of the list, first to last, on
 # top of the caller's stack (fn takes it).
 word strlist_each

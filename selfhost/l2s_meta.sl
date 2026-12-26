@@ -1789,14 +1789,32 @@ word bn-tokens
         dup def-has-code? over Entry.flags@ 0x200010 band 0 == and if md-body-of else drop 0 end
         dup if syntax-tokens end ret
     end
-    let e in
+    list-make
+    let l:List in
+        l &bn-kept bn-each-token not if 0 ret end
+        # (from after `word NAME` to before `end`)
+        0
+        while dup l.count@ < if l over bn-text "word" s= not else 0 end do 1 + end
+        2 + l.count@ 1 - 0 max l bn-slice
+    end
+end
+
+#bn-kept [* | list] -> [*]
+# The token read, added to the list.
+word bn-kept 3 tok-value list-push end
+
+#bn-each-token [*, entry, to | each] -> [* | flag]
+# The word each `[* | to] -> [*]` called at every token of the definition's
+# text, from its modifiers or `word` to its `end` (0: its text is not known).
+word bn-each-token
+    let e to each in
         # (a replaced body's: that text, not its declaration's, def-places)
         e Entry.ct@ dup if CtBody.until@ end
         dup if e Entry.name@ def-keyword else 0 end swap
         let s n in
             s 0 == if 0 ret end
-            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ file @ tok-count @ list-make
-            let oc oe ol om ot otn otl of otc l:List in
+            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ file @ tok-count @
+            let oc oe ol om ot otn otl of otc in
                 cur s ! src-end n ! mfloor mdepth @ !
                 s addr-file dup if
                     file over ! lineno swap s file-line-of !
@@ -1807,15 +1825,12 @@ word bn-tokens
                 begin
                     token
                     tok-len @ 0 == if break end
-                    l 3 tok-value list-push
+                    to each call
                 again
                 raw-bq 0 !
                 cur oc ! src-end oe ! lineno ol ! mfloor om !
                 tok ot ! tok-len otn ! tok-line otl ! file of ! tok-count otc !
-                # (from after `word NAME` to before `end`)
-                0
-                while dup l.count@ < if l over bn-text "word" s= not else 0 end do 1 + end
-                2 + l.count@ 1 - 0 max l bn-slice
+                1
             end
         end
     end
@@ -2249,6 +2264,7 @@ global lint-want    # the lints asked for (a list of names; 0: none)
 global lint-defs    # the words ct-lint-define was given, a lint's name before each (a list)
 global lint-held    # the warnings told while the lints run: records of 9 cells (a list; 0: none runs)
 global lint-now     # the lint running (its name)
+global lint-span    # what the warning being told has besides its start (a LintSpan; 0: nothing)
 
 #lint-names [*] -> [*, addr | n]
 # The lints of -W all that are plugins.
@@ -2322,6 +2338,111 @@ word b-lint-define
     end
 end
 
+# What a place given to ct-lint-warn has besides its start: where it ends (line
+# 0: not said), and the other places of the warning.
+struct LintSpan
+    field end_line int
+    field end_col int
+    field related List*     # maps {file line column end_line end_column} (0: none)
+end
+
+#map-int [*, map:Map, key | key-n] -> [* | n]
+# The integer under the key (0: none).
+word map-int map-lookup drop swap if drop 0 end end
+
+#span-of [* | map] -> [* | span:LintSpan]
+# (0: the place has neither an end nor others related to it)
+word span-of
+    let m:Map in
+        m "related" map-lookup drop swap 2 != if drop 0 end
+        m "end_line" map-int
+        let l:List e in
+            l 0 == e 0 == and if 0 ret end
+            l if
+                l.count@ for i in
+                    l i list-at let v:Value in v.kind@ 8 == if v.payload@ "file" map-lookup 2drop 1 == else 0 end end
+                    not if "[ct-argument-invalid] ct-lint-warn: a related place is a map with file, line and column" fail-tok end
+                end
+            end
+            LintSpan.size ct-alloc
+            let s:LintSpan in
+                e s.end_line! m "end_column" map-int s.end_col! l s.related!
+                s
+            end
+        end
+    end
+end
+
+#span-note [*, span:LintSpan | file:File] -> [*]
+# The related places as a note, those of the file itself by line and column.
+word span-note
+    ct-tb-n @
+    let sp:LintSpan f s in
+        sp.related@ let l:List in
+            l if l.count@ else 0 end 0 == if ret end
+            "also at " tb-append
+            l.count@ for i in
+                i if ", " tb-append end
+                l i list-at Value.payload@
+                let m in
+                    m "file" map-lookup drop nip str-text let a n in
+                        a n f file-abs-path str-text s= not if a n tb-append ':' tb-byte end
+                    end
+                    m "line" map-int tb-dec ':' tb-byte m "column" map-int tb-dec
+                end
+            end
+        end
+        s tb-take str-text note+
+    end
+end
+
+#span-json [* | span:LintSpan] -> [*]
+# Its end and related places, more keys of --diagnostics-format json's record.
+word span-json
+    let s:LintSpan in
+        s.end_line@ if ",\"end_line\":" type s.end_line@ put-dec ",\"end_column\":" type s.end_col@ put-dec end
+        s.related@ if
+            ",\"related\":[" type
+            s.related@ let l:List in
+                l.count@ for i in
+                    l i list-at Value.payload@
+                    let m in
+                        i if ',' emit end
+                        "{\"path\":" type m "file" map-lookup drop nip str-text json-str
+                        ",\"line\":" type m "line" map-int put-dec ",\"column\":" type m "column" map-int put-dec
+                        ",\"end_line\":" type m "end_line" map-int put-dec
+                        ",\"end_column\":" type m "end_column" map-int put-dec '}' emit
+                    end
+                end
+            end
+            ']' emit
+        end
+    end
+end
+
+#span-sarif [* | span:LintSpan] -> [*]
+# Its related places as SARIF's relatedLocations.
+word span-sarif
+    LintSpan.related@ let l:List in
+        l 0 == if ret end
+        ",\"relatedLocations\":[" type
+        l.count@ for i in
+            l i list-at Value.payload@
+            let m in
+                i if ',' emit end
+                "{\"physicalLocation\":{\"artifactLocation\":{\"uri\":" type m "file" map-lookup drop nip str-text json-str
+                "},\"region\":{\"startLine\":" type m "line" map-int put-dec
+                ",\"startColumn\":" type m "column" map-int put-dec
+                m "end_line" map-int if
+                    ",\"endLine\":" type m "end_line" map-int put-dec ",\"endColumn\":" type m "end_column" map-int put-dec
+                end
+                "}}}" type
+            end
+        end
+        ']' emit
+    end
+end
+
 # lint-report's arguments kept, and whether it is an error.
 struct HeldLint
     field name ptr
@@ -2333,6 +2454,7 @@ struct HeldLint
     field col int
     field len int
     field error int
+    field span LintSpan*    # (0: none)
 end
 
 #lint-hold [*, name-addr, name-n, message-addr, message-n, file, line, column | length] -> [*]
@@ -2343,6 +2465,7 @@ word lint-hold
         let r:HeldLint in
             opt-werror @ r.error!
             na r.name! nn r.name_len! ma r.msg! mn r.msg_len! f r.file! l r.line! c r.col! n r.len!
+            lint-span @ r.span!
             lint-held @ 0 r list-push
         end
     end
@@ -2377,9 +2500,12 @@ word lint-tell
             l i list-at Value.payload@
             let r:HeldLint in
                 opt-werror r.error@ !
+                lint-span r.span@ !
+                r.span@ if opt-dfmt @ 0 == else 0 end if r.span@ r.file@ span-note end
                 r.name@ r.name_len@ r.msg@ r.msg_len@ r.file@ r.line@ r.col@ r.len@ lint-report
             end
         end
+        lint-span 0 !
         opt-werror swap !
     end
 end
@@ -2541,12 +2667,16 @@ end
 # ct-lint-warn [*, name, text | place] -> [*]: the warning `warning-NAME` at
 # the place.
 word b-lint-warn
+    # (a map may say where the place ends and what is related)
+    lint-span 0 !
+    cpop 2dup cpush swap 8 == if span-of lint-span swap ! else drop end
     "ct-lint-warn" cpop-place
     "ct-lint-warn" cpop-string-for
     "ct-lint-warn" cpop-string-for
     let f ln c n m nm in
         nm str-text m str-text f ln c n lint-report
     end
+    lint-span 0 !
 end
 
 #b-source-token [*] -> [*]
@@ -2817,10 +2947,427 @@ end
 # ct-program-events? [*] -> [* | flag]: program.* events are to come.
 word b-program-events? pg-comes @ events-off @ 0 == and cpush-int end
 
+# ---- ct-def-repeats
+#
+# Every run of n tokens in the bodies has a hash, made from the one before it;
+# the places of each hash are linked.  Where a hash has several, the tokens
+# after it are compared: as many as are the same at all places, then more of
+# them for some of the places.  Of what is the same only the whole nodes count.
+
+struct RepeatToken
+    field hash int          # its text's (0: before the body, or its end)
+    field place ptr
+    field len int
+    field line int
+    field shape int         # what it does to the blocks (rpt-shape)
+    field def Entry*
+    field next int          # the next token from which the same n follow (0: none)
+end
+
+# A place of what is the same, and the hash its places are sorted by.
+struct RepeatPlace
+    field at int            # its first token
+    field key int
+end
+
+# A block open around the token: where the whole nodes in it began (-1: its
+# names are read) and where the last one ended.
+struct RepeatLevel
+    field from int
+    field to int
+    field shape int         # of the token that opened it; 6 after an elif, to its if
+end
+
+struct RepeatScan
+    field tokens RepeatToken*
+    field count int
+    field body int          # where the body begins (-1: `word` is not read yet)
+    field def Entry*        # whose tokens are read
+    field n int
+    field levels RepeatLevel*
+    field depth int
+    field runs ptr          # the whole nodes found: from and to of each
+    field nruns int
+    field out List*
+end
+
+#rpt-shape [*] -> [* | shape]
+# The token opens a block (1; 2: with names before its body), closes one (3),
+# begins another body of it (4; 5: an elif) or does not (0); 6: an `in`, 7: a
+# backtick.
+word rpt-shape
+    tok @ tok-len @
+    match
+        ["end"] => 3 ["again"] => 3 ["]"] => 3 ["}"] => 3
+        ["let"] => 2 ["with"] => 2
+        ["if"] => 1 ["while"] => 1 ["for"] => 1 ["begin"] => 1 ["match"] => 1 ["["] => 1 ["{"] => 1
+        ["else"] => 4 ["do"] => 4 ["=>"] => 4 ["elif"] => 5 ["in"] => 6 ["`"] => 7
+        [_] => block-opener?
+    end
+end
+
+#rpt-hash [*, addr | n] -> [* | hash]
+# Of a token's text, never 0.
+word rpt-hash
+    0xcbf29ce484222325 -rot fnv-bytes dup 29 shr bxor 1 bor
+end
+
+#rpt-token [* | scan:RepeatScan] -> [*]
+# The token read, added.
+word rpt-token
+    let r:RepeatScan in
+        r.body@ 0 < if "word" tok= if r.count@ 2 + r.body! end end
+        r.tokens@ r.count@ RepeatToken.[]
+        let t:RepeatToken in
+            r.body@ 0 < r.count@ r.body@ < or if 0 else tok @ tok-len @ rpt-hash end t.hash!
+            tok @ t.place! tok-len @ t.len! tok-line @ t.line! rpt-shape t.shape! r.def@ t.def!
+        end
+        r.count@ 1 + r.count!
+    end
+end
+
+#rpt-at [*, scan:RepeatScan | i] -> [* | hash]
+word rpt-at swap RepeatScan.tokens@ swap RepeatToken.[] RepeatToken.hash@ end
+
+#rpt-link [*, scan:RepeatScan, table | mask] -> [*]
+# Each run of n tokens linked to the next that is the same and does not
+# overlap it.  The table: a hash, the last token it begins at and the number
+# of the first (0: a free slot).
+word rpt-link
+    1 0 0
+    let r:RepeatScan t mask top h run in
+        # (what the token that leaves a run was multiplied by)
+        r.n@ for top 0x5851f42d4c957f2d * top! end
+        r.count@ for i in
+            r i rpt-at
+            let x in
+                x 0 == if 0 h! 0 run! continue end
+                h 0x5851f42d4c957f2d * x + h!
+                run r.n@ >= if h r i r.n@ - rpt-at top * - h! end
+                run 1 + run!
+            end
+            run r.n@ < if continue end
+            i r.n@ - 1 +
+            let at in
+                h h 32 shr bxor mask band
+                begin
+                    let k in
+                        t k 16 * +
+                        let slot in
+                            slot @ 0 == if slot at 1 + ! slot 8 + h ! break end
+                            slot 8 + @ h == if
+                                slot @ 1 - let last in
+                                    last r.n@ + at <= if
+                                        r.tokens@ last RepeatToken.[] at RepeatToken.next!
+                                        slot at 1 + !
+                                    end
+                                end
+                                break
+                            end
+                        end
+                        k 1 + mask band
+                    end
+                again
+            end
+        end
+    end
+end
+
+#rpt-groups [*, scan:RepeatScan | places] -> [*]
+# What is the same from each set of places linked; places: room for them all.
+word rpt-groups
+    let r:RepeatScan ps in
+        r.count@ for i in
+            r.tokens@ i RepeatToken.[] RepeatToken.next@
+            let next in
+                next 0 > if
+                    # (the first of its places: the others are marked read)
+                    ps i RepeatPlace.at! 1
+                    let k in
+                        while next 0 > do
+                            ps k RepeatPlace.[] next RepeatPlace.at! k 1 + k!
+                            r.tokens@ next RepeatToken.[]
+                            let t:RepeatToken in t.next@ next! -1 t.next! end
+                        end
+                        r ps k r.n@ 0 rpt-grow
+                    end
+                end
+            end
+        end
+    end
+end
+
+#rpt-same-at [*, scan:RepeatScan, places, n | off] -> [* | hash]
+# The hash of the token off after each place (0: not all the same).
+word rpt-same-at
+    let r:RepeatScan ps n off in
+        ps RepeatPlace.at@ off + 0 max r swap rpt-at
+        let h in
+            n for i in ps i RepeatPlace.[] RepeatPlace.at@ off + r swap rpt-at h != if 0 ret end end
+            h
+        end
+    end
+end
+
+#rpt-grow [*, scan:RepeatScan, places, n, len | told] -> [*]
+# From the n places the same len tokens follow, of which the first told were
+# gone through with more places.
+word rpt-grow
+    let r:RepeatScan ps n len told in
+        # (what is before them all too: found from there)
+        ps RepeatPlace.at@ if r ps n -1 rpt-same-at else 0 end if ret end
+        while r ps n len rpt-same-at do len 1 + len! end
+        ps n len rpt-apart n!
+        n 2 < if ret end
+        r ps n len told rpt-told
+        n for i in ps i RepeatPlace.[] let p:RepeatPlace in r p.at@ len + rpt-at p.key! end end
+        ps n RepeatPlace.size &rpt-key<= np-msort
+        0
+        let i in
+            while i n < do
+                ps i RepeatPlace.[] i 1 +
+                let p:RepeatPlace j in
+                    p.key@
+                    let key in
+                        while j n < if ps j RepeatPlace.[] RepeatPlace.key@ key == else 0 end do j 1 + j! end
+                        key j i - 1 > and if r p j i - len 1 + len rpt-grow end
+                    end
+                    j i!
+                end
+            end
+        end
+    end
+end
+
+#rpt-key<= [*, a:RepeatPlace | b:RepeatPlace] -> [* | flag]
+word rpt-key<= RepeatPlace.key@ swap RepeatPlace.key@ swap u<= end
+
+#rpt-apart [*, places, n | len] -> [* | n']
+# Those that do not overlap the one kept before them.
+word rpt-apart
+    0 0
+    let ps n len kept stop in
+        n for i in
+            ps i RepeatPlace.[] RepeatPlace.at@
+            let at in
+                at stop >= if
+                    ps kept RepeatPlace.[] at RepeatPlace.at!
+                    kept 1 + kept! at len + stop!
+                end
+            end
+        end
+        kept
+    end
+end
+
+#rpt-level [* | scan:RepeatScan] -> [* | level:RepeatLevel]
+# The innermost block open.
+word rpt-level let r:RepeatScan in r.levels@ r.depth@ RepeatLevel.[] end end
+
+#rpt-run [*, scan:RepeatScan, from | to] -> [*]
+# Whole nodes, kept when they are of n tokens or more.
+word rpt-run
+    let r:RepeatScan a b in
+        a 0 < b a - r.n@ < or if ret end
+        r.runs@ r.nruns@ 16 * + let p in p a ! p 8 + b ! end
+        r.nruns@ 1 + r.nruns!
+    end
+end
+
+#rpt-restart [*, scan:RepeatScan | i] -> [*]
+# The nodes of the block begin at the token i.
+word rpt-restart let i in rpt-level let v:RepeatLevel in i v.from! i v.to! end end end
+
+#rpt-step [*, scan:RepeatScan, i | end] -> [*]
+# The token i, of those before end.
+word rpt-step
+    let r:RepeatScan i stop in
+        r.tokens@ i RepeatToken.[] RepeatToken.shape@ r rpt-level
+        let k v:RepeatLevel in
+            v.shape@ 7 == k 7 != and if ret end
+            k 5 == if r v.from@ v.to@ rpt-run 6 v.shape! r i 1 + rpt-restart ret end
+            # (an elif's if, and a `for NAME in`)
+            k 1 == v.shape@ 6 == and if 1 v.shape! 4 k! end
+            k 7 == v.shape@ 7 == and if 3 k! end
+            k 1 == i 2 + stop < and if r.tokens@ i 2 + RepeatToken.[] RepeatToken.shape@ 6 == if 2 k! end end
+            k match
+                [0] => v.from@ 0 >= if i 1 + v.to! end
+                [3] =>
+                    r.depth@ 0 == if r v.from@ v.to@ rpt-run r i 1 + rpt-restart ret end
+                    r.depth@ 1 - r.depth!
+                    r rpt-level i 1 + RepeatLevel.to!
+                [4] => r v.from@ v.to@ rpt-run r i 1 + rpt-restart
+                [6] => r i 1 + rpt-restart
+                [_] =>
+                    r.depth@ 1 + r.depth!
+                    r rpt-level k RepeatLevel.shape!
+                    r i 1 + rpt-restart
+                    k 2 == if r rpt-level -1 RepeatLevel.from! end
+            end
+        end
+    end
+end
+
+#rpt-told [*, scan:RepeatScan, places, n, len | told] -> [*]
+# The whole nodes in the len tokens, but those in the first told ones, which
+# were told with more places.
+word rpt-told
+    let r:RepeatScan ps n len told in
+        ps RepeatPlace.at@
+        let from in
+            0 r.depth! 0 r.nruns!
+            r rpt-level 0 RepeatLevel.shape!
+            r from rpt-restart
+            len for i in r from i + from len + rpt-step end
+            # (the blocks left open)
+            r.depth@ 1 + for i in r.levels@ i RepeatLevel.[] let v:RepeatLevel in r v.from@ v.to@ rpt-run end end
+            r.nruns@ for i in
+                r.runs@ i 16 * + dup @ swap 8 + @
+                let a b in
+                    b from - told > if r a b rpt-inside? not else 0 end if r ps n a from - b from - rpt-repeat end
+                end
+            end
+        end
+    end
+end
+
+#rpt-inside? [*, scan:RepeatScan, from | to] -> [* | flag]
+# Another of the runs has it in it.
+word rpt-inside?
+    let r:RepeatScan a b in
+        r.nruns@ for i in
+            r.runs@ i 16 * + dup @ swap 8 + @
+            let c d in c a <= d b >= and d c - b a - > and if 1 ret end end
+        end
+        0
+    end
+end
+
+#rpt-repeat [*, scan:RepeatScan, places, n, from | to] -> [*]
+# {tokens places} of what is from the token from to before to at each place.
+word rpt-repeat
+    map-make list-make
+    let r:RepeatScan ps n a b m l in
+        m "tokens" 0 b a - map-sput
+        m "places" 2 l map-sput
+        n for i in
+            ps i RepeatPlace.[] RepeatPlace.at@ let at in l 8 r at a + at b + rpt-place list-push end
+        end
+        r.out@ 8 m list-push
+    end
+end
+
+#rpt-place [*, scan:RepeatScan, from | to] -> [* | map]
+# {def line column end_line end_column whole?} of the tokens; whole?: they are
+# all of the body.
+word rpt-place
+    map-make
+    let r:RepeatScan a b m in
+        r.tokens@ a RepeatToken.[] r.tokens@ b 1 - RepeatToken.[]
+        let p:RepeatToken q:RepeatToken in
+            m "def" 11 p.def@ map-sput
+            m "line" 0 p.line@ map-sput
+            m "column" 0 p.place@ col-of map-sput
+            m "end_line" 0 q.line@ map-sput
+            m "end_column" 0 q.place@ col-of q.place@ q.len@ cp-count + map-sput
+        end
+        m "whole?" 0 r a 1 - rpt-at r b rpt-at bor 0 == map-sput
+        m
+    end
+end
+
+#b-def-repeats [*] -> [*]
+# ct-def-repeats [*, defs | n] -> [* | list]: what the definitions' bodies
+# have more than once: whole nodes (as in ct-def-tree) side by side, n tokens
+# of them or more, as maps {tokens places}, a place {def line column end_line
+# end_column whole?}.
+word b-def-repeats
+    "[ct-argument-type] ct-def-repeats expects how many tokens" 0 cpop-int-as 2 max
+    2 cpop-kind
+    RepeatScan.size ct-alloc 64
+    let n defs:List r:RepeatScan room in
+        defs.count@ for i in
+            defs i list-at Value.kind@ 11 != if "[ct-argument-type] ct-def-repeats expects a list of definitions" fail-tok end
+            defs i list-at Value.payload@ Entry.ct@
+            let c in
+                # (a token has a byte at least)
+                c if c CtBody.until@ defs i list-at Value.payload@ Entry.name@ - 0 max 64 + room + room! end
+            end
+        end
+        n r.n! 0 r.count! list-make r.out!
+        room RepeatToken.size * zero-pages r.tokens!
+        # (the first is none: a place before all)
+        1 r.count!
+        defs.count@ for i in
+            defs i list-at Value.payload@ r.def! -1 r.body!
+            r.def@ lw-rec Def.logged@ if r.def@ r &rpt-token bn-each-token drop end
+            # (its `end`)
+            r.tokens@ r.count@ 1 - RepeatToken.[] 0 RepeatToken.hash!
+        end
+        1024
+        let slots in
+            while slots r.count@ 2 * < do slots 2 * slots! end
+            r slots 16 * zero-pages slots 1 - rpt-link
+        end
+        r.count@ 1 + RepeatLevel.size * zero-pages r.levels!
+        r.count@ 1 + 16 * zero-pages r.runs!
+        r r.count@ RepeatPlace.size * zero-pages rpt-groups
+        2 r.out@ cpush
+    end
+end
+
+# ---- ct-def-tokens-effect
+
+#b-tokens-effect [*] -> [*]
+# ct-def-tokens-effect [*, h, first | last] -> [*, in | out]: the cells that
+# the code of the body from the place first to the token at last takes and
+# leaves, as the stack check follows it; nil nil: it cannot tell.
+word b-tokens-effect
+    "ct-def-tokens-effect" cpop-place drop
+    let lf ll lc in
+        "ct-def-tokens-effect" cpop-place drop
+        let ff fl fc in
+            "ct-def-tokens-effect" md-reader lw-rec
+            let r:Def in
+                r.logged@ ff lf == and if r fl fc ll lc ops-between else 0 0 end
+                let p n in
+                    n if 0 p n fx-follow-ops else 0 0 0 end
+                    let k net needs in
+                        k 1 != if 7 0 cpush 7 0 cpush ret end
+                        needs 0 net - max 0 max
+                        let takes in takes cpush-int takes net + cpush-int end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ops-between [*, rec:Def, line, column, last-line | last-column] -> [*, ops | n]
+# The operations logged from the one place to the other, those of a macro's
+# text after the one before them.
+word ops-between
+    0 0
+    let r:Def fl fc ll lc p q in
+        r.ops@
+        let o:LogOp in
+            while o r.ops_end@ < do
+                o.line@ fl > o.line@ fl == o.col@ fc >= and or
+                o.line@ ll < o.line@ ll == o.col@ lc <= and or and if
+                    p 0 == if o p! end
+                    o LogOp.size + q!
+                end
+                o LogOp.size + o!
+            end
+        end
+        p q p - LogOp.size /
+    end
+end
+
 #b-lint [* | op] -> [*]
 word b-lint
     match
         [0] => b-lint-define [1] => b-lint-warn [2] => b-find-ops [3] => b-file-words [4] => b-source-token [5] => b-made-by
-        [6] => b-type-last [_] => b-program-events?
+        [6] => b-type-last [7] => b-program-events? [8] => b-def-repeats [_] => b-tokens-effect
     end
 end

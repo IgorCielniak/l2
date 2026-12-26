@@ -35,6 +35,9 @@ console and descriptor I/O. Every other module is imported by name (`import str.
   and emptiness `_empty?`. Getters have no `@` (`strbuf_len`, not `strbuf_len@`).
 - Words named after a C function keep the C name and behave like it: `strlen`,
   `strcmp`, `memcpy`, `getenv`, `fork`, `htons`.
+- A new module is added to `stdlib/find_all.sl`, so that `l2 find '3 4 -> 7'` looks in it;
+  one whose words are no use there (they are for files, or change the program) goes in
+  `NOT_SEARCHED` in `tools/l2tests/test_find.sl` instead.
 - Words whose names start with `__` are a module's own helpers. They can change
   without notice; don't call them.
 

@@ -185,7 +185,14 @@
 # word of the editor's).  What a script prints is shown as a message; an error
 # thrown in one (except.sl) is reported and the editor goes on.
 
-flags "--no-dce --word-table -l ../build/libl2.a -l c"
+flags "--no-dce --word-table -l c"
+# (the library for the scripts; build.sl's install links the one that looks for
+# the stdlib where it is installed)
+ifdef LEV_INSTALLED
+flags "-l ../build/install/libl2s.a"
+elsedef
+flags "-l ../build/libl2.a"
+endif
 
 import ../libs/tui.sl
 import ../libs/tui_ev.sl
@@ -17980,10 +17987,17 @@ word term-row
 end
 
 #vt-attr [* | vt_attr] -> [* | attr]
-# A vt.sl attribute as tui.sl's: the colours and bold, dim, italic,
-# underline and reverse.
+# A vt.sl attribute as tui.sl's: the colours, bold, dim, italic, reverse,
+# crossed out and the underlines tui.sl has.
 word vt-attr
-    dup 0x1ff band 8 shl over 9 shr 0x1ff band 17 shl bor swap 18 shr 31 band bor
+    let a in
+        a 0x1ff band 8 shl a 9 shr 0x1ff band 17 shl bor a 18 shr 31 band bor
+        a VT_STRIKE band if TUI_STRIKE bor end
+        a VT_UNDERLINE_MASK band let kind in
+            kind VT_UNDERLINE_CURLY == if TUI_UNDERLINE bxor TUI_UNDERCURL bor
+            elif kind VT_UNDERLINE_DOUBLE == if TUI_UNDERLINE bxor TUI_UNDERLINE2 bor end
+        end
+    end
 end
 
 #cmd-pattern [*, addr | len] -> [*, addr | len]

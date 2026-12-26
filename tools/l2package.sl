@@ -312,7 +312,7 @@ word arch
             "\nlicense=('Apache-2.0')\ndepends=('glibc')\noptdepends=('git: l2 add, l2 merge' 'gdb: l2 debug' 'gcc: cimport')\n" strbuf_append
             hosted if "makedepends=('git')\n" strbuf_append end
             # (the programs carry data after their sections that strip would take)
-            "options=('!strip' '!debug')\nsource=('" strbuf_append hosted if "l2-" strbuf_append ver vern strbuf_append "::" strbuf_append end src srcn strbuf_append
+            "options=('!strip' '!debug' 'staticlibs')\nsource=('" strbuf_append hosted if "l2-" strbuf_append ver vern strbuf_append "::" strbuf_append end src srcn strbuf_append
             "')\nsha256sums=('" strbuf_append sum sumn strbuf_append "')\n_commit=" strbuf_append com comn strbuf_append
             "
 
@@ -321,7 +321,7 @@ build() {
     # (the version the programs say: a source file has no git)
     echo \"$_commit\" > selfhost/COMMIT
     ./build.sh
-    ./build.sh libl2s-install man PREFIX=/usr SHARE=/usr/lib/l2
+    ./build.sh libl2s-install lev-installed man PREFIX=/usr SHARE=/usr/lib/l2
 }
 
 package() {

@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A crash in a program built with `--crash-handler` or `--debug` is reported with the file and line, of each caller too, and with the address: `segmentation fault in word get at a.sl:4: reading address 8 (a null pointer?)`. It says whether the address was read, written or executed, and what it may be; a division by zero (`arithmetic error` before), a quotient that does not fit, a stack that ran over and an illegal instruction are called that. Words copied into their callers and, with `--debug`, macros are named. A word that calls itself is one line with a count. The report goes on when the stack or the tables are damaged. `_start` is no longer in it. See [what a crash says](docs/compiler.md#what-a-crash-says).
+- `crash_brief` (`process.sl`): of such a report, what happened and in which word.
+- Fixed: `l2 fuzz` said nothing when it could not run the compiler.
+- An effect written after a word's name (`word get [* | p] -> [* | n] ...`) is answered with where it goes, a comment before the word; the message for its `|` said to write `bor`.
 - Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.
 - l2db ends with SIGTERM and SIGHUP in every wait, and the program it started and its copies end with it; a program attached to goes on without the breakpoints, also when it cannot stop. A SIGINT sent to l2db alone stops the program that runs, as Ctrl-C does.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).

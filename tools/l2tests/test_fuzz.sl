@@ -171,8 +171,13 @@ word main 0 end
     "keep.txt" "kept" write-scratch 2drop
 end
 
+test "a compiler that is not there is said"
+    "l2fuzz" tool "bugs.sl" cmd_arg "port --compiler /nowhere/l2s" args scratch cmd_cwd run
+    code 2 assert= err "l2 fuzz: cannot run the compiler /nowhere/l2s: --compiler names it\n" assert-str=
+end
+
 test-each "finds a planted bug"
-    ( "port" "port: segmentation fault in word @\n  called from port\n" "\":8080\" port" )
+    ( "port" "\n  called from port at bugs.sl:17\n" "\":8080\" port" )
     ( "last_plus" "it reads 1 byte past the end of s" "\"aaaa\" edge_copy last_plus" )
     ( "fill" "it writes 1 byte past the end of buf" "\"aaaaaaaaa\" edge_copy fill" )
     ( "before" "before: writes just before the start of s\n" "\"aaaa\" before" )

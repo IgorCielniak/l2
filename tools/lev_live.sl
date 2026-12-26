@@ -1094,6 +1094,7 @@ word lv-ran-off
                 ls i strlist_get
                 let a n in a n "error: " starts_with? if
                         # (the program's own words tell nothing)
+                        a n crash_brief 7 + n! drop
                         a n " in word " index_of dup 0 >= if
                             dup 9 + a over + n rot - 2dup "main" streq -rot "__lev_x" starts_with? or if n! else drop end
                         else drop end
@@ -1219,7 +1220,7 @@ word lv-test-said
         t "message" jstr "the test crashed" contains? if t "stderr" jstr "error: " index_of else -1 end
         let at in
             at 0 >= if
-                t "stderr" jstr at - swap at + swap 7 - swap 7 + swap 10 str_cut drop 2drop
+                t "stderr" jstr at - swap at + swap crash_brief
                 let xa xn in
                     xa xn " in word __l2t" index_of dup 0 >= if xn! else drop end
                     xa xn strbuf_append v over strbuf_str 3 lv-res! strbuf_free ret

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.
 - `l2 fuzz` and `law` show the plain NaN (`0x7ff8000000000000`) when any NaN makes a word fail, not the one they happened to find.
 - `build/bench_compile`, `tools/perf_gate.sh compile` and the speed history compile fixed copies in
   `tools/bench/compile` in place of programs of `examples/`, which change; `--ab` gives a base without

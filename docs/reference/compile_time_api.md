@@ -732,6 +732,26 @@ are errors in compile-time code.
   looks ahead for it), or a frame's with `exits`; elsewhere, and
   outside a definition, in compile-time code and in a macro's
   expansion, it is an error (`parser-defer-invalid`) at the word.
+- `ct-scope-exit` `[*] -> [* | how]`\
+  A defer's body is compiled once for each way out of its scope. In an
+  immediate word used there this is the way out it is compiled for now:
+
+  | How | The scope is left by |
+  |---|---|
+  | `"end"` | its `end` (`again` too), or the end of one run of a loop's body |
+  | `"ret"` | a `ret` |
+  | `"?ret"` | a `?ret`, whose value is negative |
+  | `"break"` | a `break` |
+  | `"continue"` | a `continue` |
+  | `"throw"` | a throw (`?fail` too), or the end of an unfinished generator or task |
+
+  nil outside a defer's body. The same for the tokens of
+  `ct-scope-on-exit`. It is about the scope of the defer whose body is
+  read: a `ret` that leaves three scopes gives "ret" in the defers of each
+  of the three, the innermost scope's first. A loop, `let` or `with` in
+  the body changes nothing, but the body of an inline word or a quotation
+  in it is no part of the defer's (nil), and that word's own defers have
+  their own scopes' ways out. on_failure.sl's `on-failure` is made with it.
 - `ct-op-emit` `[*, op | data] -> [*]`\
   Append an internal operation to the current body; `data` is kept
   by reference. Unsupported operations fail later, at emission.

@@ -1012,6 +1012,15 @@ word shut \"shut\" ct-control-frame-new \"exits\" 1 ct-control-set ct-control-pu
   \"1 puti cr\" \"(shut)\" ct-tokenizer-run ct-scope-on-exit end
 immediate compile-only
 " "shut 2 puti cr end" snip
+    "ct-scope-exit" "
+word way ct-scope-exit dup nil? if drop \"-\" end puts end
+immediate compile-only
+word ways
+  defer way end
+  1 for defer way end 0 if break end 0 if continue end end
+  1 let n in defer way end -1 ?ret drop n if ret end end
+end
+" "way" snip
 end
 
 #mod-snip [*, name, name_len, handler, handler_len, body | body_len] -> [*]

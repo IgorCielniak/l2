@@ -8,6 +8,9 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Fixed: format.sl: `T.fields` of a fixed format that ends in a short array read up to 15 bytes past the input; a length like `( n 4 * )` whose product is over 64 bits was taken for the small number it wraps to; one divided by a 0 of the input ended the program. All are errors of the input now, also with `--check-overflow`.
+- law.sl: rewrite rules that test themselves. `law $x 0 + => $x`: the compiler puts the right side in place of the left one in the program's own words, and `l2 test` and `l2 fuzz --laws` run both sides with the same random inputs. A law nothing can test is told and not used (`trusted-law` is), one that never ends is told and switched off. `-p law=show`, `-p law=cost`, `-p law=off`. See docs/reference/laws.md.
+- str_laws.sl: 21 laws for the words of texts (`strcmp 0 ==` is `streq`, `split strlist_len` makes no list), opt-in: `import str_laws.sl` or `-p ./stdlib/str_laws.sl`.
+- Fixed: `c@` and `c!` had no effect comment under `--check-memory=full`.
 - lev: `:hex FILE` shows a binary file of any size, `:hex FILE FORMAT` with the fields of a format described with format.sl in colours, listed beside with their values.
 - lev: a view (the help, the quickfix list, a directory, `:expand`, the debugger's panel, a terminal, ...) is never a file's buffer: `:w FILE` writes a copy of its text and refuses a file that is open, also with `!`; `:hex` refuses every `:w`.
 - Fixed: lev's `:w! OTHER` took a file's permissions away (0600 after it); a new file by `:w OTHER` had 0600 too.
@@ -15,9 +18,6 @@ l2c's said `(l2c)`).
 - format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
 - `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.
 - Fixed: `-O3` programs that store an `f32` made each 0 with `mov` instead of `xor`: a flag of the compiler shared its place with a table's length.
-- law.sl: rewrite rules that test themselves. `law $x 0 + => $x`: the compiler puts the right side in place of the left one in the program's own words, and `l2 test` and `l2 fuzz --laws` run both sides with the same random inputs. A law nothing can test is told and not used (`trusted-law` is), one that never ends is told and switched off. `-p law=show`, `-p law=cost`, `-p law=off`. See docs/reference/laws.md.
-- str_laws.sl: 21 laws for the words of texts (`strcmp 0 ==` is `streq`, `split strlist_len` makes no list), opt-in: `import str_laws.sl` or `-p ./stdlib/str_laws.sl`.
-- Fixed: `c@` and `c!` had no effect comment under `--check-memory=full`.
 - Reading a clock (`monotonic_ns`, `realtime`, `time`, `elapsed_ms`, ...) takes some 45 ns, not a system call's 1600 to 2400 (measured here): the kernel's vDSO is used, where there is one. `clock_read` reads any clock. `l2 prof` calls code outside the program (a C library's, the vDSO's) `[outside]`.
 - `l2 extract --repeated FILE`: the code that is in a file several times, and number N of it made a word NAME: the diff, written with `--write`. The words it touches are compared with what they were: the same code with the new word inlined, else no difference found by `l2 fuzz --same`, else why it was not checked. `l2 extract FILE LINES NAME` does it for any code, `l2 extract --check OLD NEW` compares two texts of a file.
 - lev: `:repeated` lists that code, `gR` its places, `gX` makes it a word everywhere in the file, and the words are compared in the background (`:same` tells more, also after `:extract`).

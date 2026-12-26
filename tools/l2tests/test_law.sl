@@ -141,6 +141,19 @@ word main 5 dup * puti 3 5 + puti 7 neg neg puti cr 0 end
 " "2587\n" 4 uses
 end
 
+test "the right side's words are the ones that run"
+    "global calls
+law $x slow => $x fast
+#slow [* | n:int] -> [* | n:int]
+word slow calls @ 1 + calls! 2 * end
+#fast [* | n:int] -> [* | n:int]
+word fast 2 * end
+word main 3 slow puti calls @ puti cr 0 end
+" program
+    "-p law=off -o off" compile ok "./off" exe run ok out "61\n" assert-str=
+    "-o on" compile ok "./on" exe run ok out "60\n" assert-str=
+end
+
 test "in a file imported as a name, with a private word"
     "lib.sl" "import core.sl
 import law.sl

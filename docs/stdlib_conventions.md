@@ -60,6 +60,12 @@ A word that can fail returns a negative errno (`-2` for ENOENT), or a flag on to
 of its results (`parse_int` leaves `value ok`). The comment says which. In a word with a
 `defer on-failure`, return the error with `ENOENT fail-ret`: a plain `ret` is no failure.
 
+`sqlite.sl` is an exception: its words throw (except.sl), an error record with a code and
+a text. Any read of a value may come upon a damaged page, so nearly every word can fail,
+also those in the condition of a loop. A result that has to be looked at after each of
+them would be overlooked, and wrong data taken for right. Such a module says at its top
+that it throws, and gives its codes names.
+
 ## The return stack
 
 A word that reads, takes or leaves cells of its caller's return stack says so with

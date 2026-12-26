@@ -1,4 +1,4 @@
-# libs/l2lsp.sl's analysis of a document after a change (ll_reanalyse,
+# libs/l2source.sl's analysis of a document after a change (ll_reanalyse,
 # which lev runs at each key) against the analysis of the whole text
 # (ll_analyse): after each of many random changes of small L2 texts, letters,
 # lines and the words that make definitions put in and taken out, both give
@@ -8,7 +8,7 @@
 #   L2_REANALYSE_SEED=7 L2_REANALYSE_COUNT=100000 build/l2tests/test_reanalyse
 
 import ./fuzz_support.sl
-import ../../libs/l2lsp.sl
+import ../../libs/l2source.sl
 
 global seed             # the random numbers' state
 global quick            # how many changes ll_reanalyse made without a whole analysis

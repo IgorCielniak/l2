@@ -145,4 +145,23 @@ word random
     end
 end
 
-word main amounts bars line_charts texts random 0 end
+# Numbers no axis can hold with all their digits, and lines far out of the
+# picture (which took seconds).
+word extremes
+    1.7e308 CHART_PLAIN amount -1.7e308 CHART_BYTES amount 2e40 CHART_NS amount 1e18 CHART_PERCENT amount 5e-324 CHART_PLAIN amount cr
+    plain 4096 strbuf_new let c:Chart sb in
+        40 c.width! 5 c.height!
+        c "a" 1.7e308 chart_bar_f c "b" -1.7e308 chart_bar_f c "c" 5e-324 chart_bar_f
+        [ 1.7e308 -1.7e308 3.0 ] let l in c "s" l 8 + 3 chart_series_f l arr_free end
+        sb c chart_bars c chart_columns c chart_lines c chart_histogram c chart_heat drop
+        c chart_clear 1000.0 c.high! 0.0 c.low!
+        [ 1.7e308 -1.7e308 1e9 5.0 ] let l in 1000 for c "" l 8 + 4 chart_series_f end l arr_free end
+        sb c chart_lines drop
+        c chart_clear 0x7ff8000000000000 as float dup c.low! c.high!
+        [ 1e-300 3e-300 2e-300 ] let l in c "t" l 8 + 3 chart_series_f l arr_free end
+        sb c chart_lines strbuf_str write_buf
+        sb strbuf_free c chart_free
+    end
+end
+
+word main amounts bars line_charts texts random extremes 0 end

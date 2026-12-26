@@ -621,6 +621,24 @@ test "l2 effects"
     code 0 assert= out "" assert-str=
 end
 
+# l2 stack-depth: main (and what it starts), or the word named after the file.
+test "l2 stack-depth"
+    require-l2s
+    "sd" mkdir-scratch 2drop
+    "sd/e.sl" "import stdlib.sl\nword show puti cr end\nword main 7 show 0 end\n" write-scratch 2drop
+    "sd" "stack-depth -O0 e.sl" l2-in
+    code 0 assert=
+    out "main:\n  data    " assert-contains
+    out " -> show " assert-contains
+    "sd" "stack-depth e.sl show" l2-in
+    code 0 assert=
+    out "show:\n  data    " assert-contains
+    out "main" assert-not-contains
+    "sd" "stack-depth e.sl show more" l2-in
+    code 0 != assert-true
+    out err str_cat "usage: l2 stack-depth [OPTIONS] [FILE [WORD]]" assert-contains
+end
+
 # l2s --emit-effects: a line for each definition the stack check follows,
 # NAME IN OUT FILE:LINE, with `commented` when it has an effect comment
 # (the cells inferred, not the comment's); nothing is built.

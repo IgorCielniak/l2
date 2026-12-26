@@ -2,7 +2,7 @@
 # tools/lev.sl): gx in visual mode, or :extract NAME.
 #
 # What the new word takes and leaves, and whether the selection can be one
-# at all, is l2extract.sl's (libs/l2lsp.sl imports it): lx_plan gives the
+# at all, is l2extract.sl's (libs/l2lsp.sl imports it too): lx_plan gives the
 # texts to put in and to replace, or why it cannot be done, and lx_repeats
 # the other places with the same code.  Here the plan is made for the
 # selection, the question about the other places asked, and all of it

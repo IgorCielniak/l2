@@ -86,6 +86,10 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "^Wl" ctl keys "/  main\r\r" keys "▶21         p 40 look puti cr" wait-screen
     screen "> main  p.sl:21" assert-contains
     screen "n = 40" assert-not-contains
+    # (the panel is no file's: the program's text is not written over)
+    ":w\r" keys "not a file's buffer" wait-screen
+    ":w! p.sl\r" keys "p.sl is open here" wait-screen
+    ":wq! p.sl\r" keys settle "p.sl" read-scratch PROG assert-str=
     # the panel's keys: d on the breakpoint, f
     "/  p.sl:8\rd" keys "● 8" wait-gone
     "f" keys "DATA STACK  1" wait-screen

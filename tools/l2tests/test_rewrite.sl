@@ -264,7 +264,7 @@ word plain?
     let toks i t tn in
         toks i 4 ll_tok LK_STRING == if 1 ret end
         toks i 4 ll_tok LK_WORD != if 0 ret end
-        PARTS t tn toks i ll_text _ls_word_in? not
+        PARTS t tn toks i ll_text _ll_word_in? not
         t tn toks i ll_text "foreach" ends_with? not and
     end
 end
@@ -328,6 +328,8 @@ end
 word from-code
     let p pn toks flags t tn in
         toks ll_ntoks 2 < if 0 ret end
+        # (an enum without its end: the word after it is read as its names)
+        p pn "/enum_no_end.sl" ends_with? if 0 ret end
         g_rng @ toks ll_ntoks rng_below g_rng @ 12 rng_below 1 + 16 da_new
         let i count at in
             while i toks ll_ntoks < at da_len count < and do
@@ -343,7 +345,7 @@ word from-code
             while dup 0 > if toks over 4 ll_tok LK_COMMENT == else 0 end do 1 - end
             0 max
             let before in t tn toks before ll_text end
-            "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ls_word_in? if at da_free 0 ret end
+            "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ll_word_in? if at da_free 0 ret end
             toks t tn at pattern-from
             let a an in
                 a an a an 1 lrw_compile

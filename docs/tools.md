@@ -25,6 +25,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
@@ -42,6 +43,36 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## How deep the stacks go
+
+`l2 stack-depth FILE` compiles the program and reads its code: how many bytes main, and each word
+started as a thread or a task, can take of each stack, the words that add the most, and the
+deepest way:
+
+```
+$ l2 stack-depth app.sl
+main:
+  data    64 bytes: main 48, map_alloc 48
+          main 48 -> _thread_spawn_flags -32 -> map_alloc 48
+  return  104 bytes: _thread_spawn_flags 104
+          main -> _thread_spawn_flags 104
+  native  216 bytes: _oom_die 192, main 8, _thread_spawn_flags 8
+          main 16 -> _thread_spawn_flags 8 -> map_alloc -> mem.sl:__alloc_failed -> _oom_die 192
+work (started as a thread or a task):
+  data    0 bytes
+  return  16 bytes: work 16
+          work 16
+  native  80 bytes: puti 64, work 8
+          work 16 -> puti 64
+```
+
+A number below 0: the word takes cells before it goes on. `l2 stack-depth FILE WORD` is for one word.
+What cannot be followed (a call of an address, a C function, a word that calls itself) is listed below
+the numbers, which then are of the rest. The numbers are those of the build, so give the options the program is
+built with (`l2 stack-depth -O3 app.sl`). `trust` lines of
+[max_stack.sl](reference/modifiers.md#promises-about-the-stacks-max_stacksl), which makes such a
+number a promise, count. The command is a plugin: `l2s -p stack-depth=WORD app.sl --no-artifact`.
 
 ## Installing and upgrading
 
@@ -711,7 +742,7 @@ to a command's. Its keys are vi's:
   terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
-defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s
+defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2source.sl`'s
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`
@@ -882,7 +913,9 @@ lev has `ElfFile`, `PngFile`, `GzipHead`, `ZipFile`, `DnsMessage` and their part
 says when a file begins like one). Any other format comes from an L2 file that is open, or
 from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
 file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
-20000 fields are listed.
+20000 fields are listed. No `:w` writes from this view, as its text is not the file's bytes.
+Of lev's other views (the help, lists, a directory, a diff, the debugger's panel, a terminal)
+`:w FILE` writes a copy of the text, but never over a file that is open in lev.
 
 **Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
 in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the

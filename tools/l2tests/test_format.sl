@@ -180,3 +180,32 @@ word main
     code 0 assert=
     out "symbols the same\nsections the same\nentry the same\n" assert-str=
 end
+
+test-each "with every check on, as recorded"
+    ( "--check-memory --check-overflow" )
+    ( "--check-memory=full" )
+    ( "-O3 --check-overflow" )
+    let f fn in
+        "format_test" "format_hostile_test" "formats_test" 3 for
+            let n nn in
+                l2s "tests/general/" n nn str_cat ".sl" str_cat cmd_arg "-o" cmd_arg "t" scratch-path cmd_arg f fn args run
+                err "error" assert-not-contains code 0 assert=
+                "t" scratch-path root 2swap _sup_command run
+                err "" assert-str= code 0 assert=
+                out "tests/general/" n nn str_cat ".expected" str_cat file_read drop assert-str=
+            end
+        end
+    end
+end
+
+test-each "a length that cannot be over 64 bits costs no check of it"
+    ( "u32" "( n 4 - m * 3 shl )" "" )
+    ( "u32" "( n 8 / m 3 * + )" "" )
+    ( "u64" "( n 4 - )" "seto" )
+    ( "u32" "( n n * m * )" "seto" )
+    let t tn e en want wantn in
+        "a" "format A field n " t tn str_cat " field m u8 field b bytes " str_cat e en str_cat " end\nword main \"\" A.parse drop 0 end" str_cat "--emit-asm -o a.asm" compile-src
+        code 0 assert=
+        "a.asm" read-scratch wantn if want wantn assert-contains else "seto" assert-not-contains end
+    end
+end

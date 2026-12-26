@@ -26,7 +26,7 @@ import fs.sl
 import process.sl
 import errno.sl
 import diff.sl
-import ../libs/l2lsp.sl
+import ../libs/l2source.sl
 import ../libs/l2repeat.sl
 
 #usage [*] -> [*, addr | len]

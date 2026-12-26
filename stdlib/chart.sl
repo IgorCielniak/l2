@@ -89,7 +89,8 @@ struct Chart
     field per f64               # the unit its numbers are written in,
     field suffix ptr
     field suffix_len i64
-    field digits i64            # and their digits after the point
+    field digits i64            # and their digits after the point (below 0: that many
+                                # in all, with an exponent)
 end
 
 struct ChartRow
@@ -314,6 +315,11 @@ word strbuf_append_amount
             let v in
                 v fabs
                 let size in
+                    # (too many digits in every unit: 1.8e+308, 2e-20)
+                    size 1e15 f> size 0.0 f> size 1e-12 f< and or if
+                        unit CHART_PLAIN == if x v! "" suffix! end
+                        sb v 3 f>str_g strbuf_append suffix strbuf_append ret
+                    end
                     # whole numbers below 100000 in full
                     per 1.0 f== v v ftrunc f== and if 0
                     elif size 99.95 f>= if 0
@@ -382,6 +388,8 @@ end
 # A round step, not below raw.
 word __step_for
     let raw unit in
+        # (a step whose powers of ten are all doubles)
+        raw 1e-290 fmax raw!
         unit CHART_BYTES == raw 1.0 f> and if
             1.0 let p in while p raw f< do p 2.0 f* p! end p end ret
         end
@@ -395,6 +403,8 @@ end
 # round steps (1 at least when the numbers are whole ones).
 word __axis
     let c:Chart lo hi steps unit whole in
+        # (so that their difference and the round ends are finite)
+        lo -1e300 fmax 1e300 fmin lo! hi -1e300 fmax 1e300 fmin hi!
         lo hi f== if
             lo 0.0 f> if 0.0 lo! elif lo 0.0 f< if 0.0 hi! else 1.0 hi! end
         end
@@ -427,6 +437,11 @@ word __axis_text
         let s in
             0 let digits in
                 while s s fround f- fabs s 0.001 f* f> digits 9 < and do s 10.0 f* s! digits 1 + digits! end
+                # (too large or too small for digits alone: below 0, as 2.5e+20)
+                most c.per@ f/ 1e15 f> digits 9 == or if
+                    c.step@ most 0.001 f* f>= if -4 else -12 end digits!
+                    unit CHART_PLAIN == if "" c.suffix_len! c.suffix! 1.0 c.per! end
+                end
                 digits c.digits!
             end
         end
@@ -438,7 +453,10 @@ end
 word __tick
     let sb c:Chart x in
         x fabs c.step@ 0.001 f* f< if sb "0" strbuf_append ret end
-        sb x c.per@ f/ c.digits@ __decimals c.suffix@ c.suffix_len@ strbuf_append
+        c.digits@ 0 < if
+            sb x c.per@ f/ c.digits@ neg f>str_g strbuf_append
+        else sb x c.per@ f/ c.digits@ __decimals end
+        c.suffix@ c.suffix_len@ strbuf_append
     end
 end
 
@@ -995,10 +1013,20 @@ word __segment
         x1 x0 - abs y1 y0 - abs max
         let n in
             n 0 == if g x0 y0 who __dot ret end
-            n 1 + for i in
-                g x0 x1 x0 - i * 2 * n + n 2 * __floordiv +
-                y0 y1 y0 - i * 2 * n + n 2 * __floordiv +
-                who __dot
+            # (of a line far out of the picture only the part inside: a row a dot)
+            0 n 1 + let from to in
+                y1 y0 - abs n == if
+                    g.h@ g.sy@ * 1 -
+                    let last in
+                        y1 y0 > if y0 neg 0 max from! last y0 - 1 + to min to!
+                        else y0 last - 0 max from! y0 1 + to min to! end
+                    end
+                end
+                to from - 0 max for k in k from + let i in
+                    g x0 x1 x0 - i * 2 * n + n 2 * __floordiv +
+                    y0 y1 y0 - i * 2 * n + n 2 * __floordiv +
+                    who __dot
+                end end
             end
         end
     end

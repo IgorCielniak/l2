@@ -37,6 +37,8 @@ const SHARDS 4
 #     '+' and 'drop' runtime words
 #   tests/general/testlib_junit: the report's program name is argv[0], the
 #     source file under eval
+#   tests/general/law_test: an eval uses no laws, and the program counts the
+#     calls of a word that one takes away
 # and:
 #   tests/general/no_stdlib_stack_word: l2s's eval runs native code on the
 #     caller's stack, in a session with the stdlib loaded: `nip` is there
@@ -49,6 +51,7 @@ word known-differences
     "tests/general/no_stdlib_ct_pick" strlist_push
     "tests/general/no_stdlib_error_order" strlist_push
     "tests/general/testlib_junit" strlist_push
+    "tests/general/law_test" strlist_push
     "tests/general/no_stdlib_stack_word" strlist_push
 end
 

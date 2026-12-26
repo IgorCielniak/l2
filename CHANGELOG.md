@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.
+- lev: `:rewrite 'PATTERN' 'REPLACEMENT'` does the same over the project's files, with the list of all places first; one undo for each file.
+- diff.sl: `diff_unified` writes the hunks of a unified diff (`diff -u`), `diff_keep_lines` cuts a text into lines with their newlines.
 - `l2 merge`: a merge driver for git that merges L2 files by their definitions; `l2 merge --install` sets it up for a repository. Words both sides add at one place, changes to words beside each other and new entries of a long string's table no longer conflict.
 - `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.

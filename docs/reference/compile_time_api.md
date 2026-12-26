@@ -554,7 +554,9 @@ Tokenizer separators are configured with `ct-tokenizer-set-config`
 
 A rewrite rule replaces a token sequence matched by a pattern list
 with a replacement list. Reader rules run first on each Token, then
-the token hooks, then grammar rules. Eligible rules (enabled, on an
+the token hooks, then grammar rules. (The source stays as it is: to
+change the source itself, once, see
+[`l2 rewrite`](../tools.md#search-and-replace-by-structure).) Eligible rules (enabled, on an
 active pipeline, owning pack active) are tried in one fixed order:
 priority descending, then earlier registration. After a rewrite the
 parser retries at the replacement start; consumed input is never

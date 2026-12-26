@@ -1,6 +1,7 @@
 # The tools
 
 - [The `l2` command](#the-l2-command)
+- [Learning L2, step by step](#learning-l2-step-by-step)
 - [Dependencies](#dependencies)
 - [Merging by definitions](#merging-by-definitions)
 - [Repeated code made a word](#repeated-code-made-a-word)
@@ -37,12 +38,52 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
+| `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## Learning L2, step by step
+
+`l2 learn` teaches L2 with exercises. Its lessons are the [tutorials](README.md#learning-l2),
+in their order, and it goes on where you stopped. `l2 learn strings` opens a lesson,
+`l2 learn strings/tail` one exercise.
+
+It runs in [lev](#lev-the-editor). On one side is a part of the tutorial and the task, on the
+other a small program with something missing or wrong, and its tests below it. Write. After
+each pause the tests run, and each says at its line what it got. When all are green, the
+exercise is done, and Enter opens the next one. The page then shows a line worth keeping,
+and how one usually writes it, when you wrote it in another way. A program that crashes or
+never ends is stopped after a moment, and the page says in plain words what happened.
+
+| Key | Command | Does |
+|---|---|---|
+| `gh` | `:learn hint` | a hint, one more each time; after the last one a solution |
+| `]e`, `[e` | `:learn next`, `:learn prev` | the next exercise (this one is left out for now), the one before |
+| | `:learn reset` | the program as it was at the start (`u` takes that back) |
+| | `:learn solution` | the hints and a solution at once |
+| | `:learn page` | the whole tutorial, at the exercise |
+| | `:learn try` | an empty program to try things in, with its results |
+| | `:learn`, `:learn list` | the list of the lessons and what is done |
+
+What you write stays in `~/.local/share/l2-learn` (`$XDG_DATA_HOME/l2-learn`), a file for each
+exercise, and so does what is done, in the file `progress`. Nothing is sent anywhere.
+
+`l2 learn --plain` does without lev. It prints the task and names the file. Edit it in any
+editor; each time you save it, the tests run and you see which are green. Enter goes on, `h`
+gives a hint, `s` a solution, `n` and `b` go to the next exercise and the one before, `r`
+resets, `t` shows the task again, `l` the list, and `q` ends it. `l2 learn --list` prints the
+lessons, `l2 learn --check` checks what you wrote so far, `l2 learn --reset LESSON/EXERCISE`
+puts an exercise back.
+
+A tutorial and its lesson are the same file. An exercise is a `### Try it:` section of the
+page; the head of `libs/l2learn.sl` shows how one is written. `l2 learn --verify` checks that
+each has its hints, that its start fails and that its solution passes. With `--docs DIR` (or
+`$L2_LEARN_DOCS`) the lessons are your own: `DIR/README.md` links to `(tutorials/NAME.md)`
+in their order.
 
 ## How deep the stacks go
 
@@ -892,6 +933,9 @@ is in the window, written or not. Only what is marked runs (a word that writes f
 writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
+
+**Lessons.** `:learn` lists the [lessons with exercises](#learning-l2-step-by-step) and opens
+them.
 
 **Binary files.** `:hex FILE` shows a file's bytes in hex and as text, whatever its size: only
 what is shown is read, and nothing is changed. `h j k l`, `Ctrl-F`, `gg` and `G` move as in a

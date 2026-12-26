@@ -232,7 +232,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Hooks (`hook.sl`)

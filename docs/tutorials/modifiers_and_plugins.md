@@ -57,6 +57,79 @@ The program lied, and the warning told you where. Test the result, or write `ign
 of `drop` when it really does not matter. The words of the standard library that can fail are
 marked in this way too.
 
+### Try it: do not lose it
+
+<!-- exercise: saved --Werror -->
+
+`saved` shall write a text to a file, and print "saved" when it worked, else "not saved" and the
+reason. Now it always prints "saved", and the compiler has a warning about it.
+
+```l2 start
+import stdlib.sl
+import fs.sl
+import errno.sl
+
+#save [*, path:str | text:str] -> [* | res:int]
+# 0, or a negative errno.
+word save file_write 0 min end
+must-use
+
+#saved [*, path:str | text:str] -> [*]
+word saved
+  save drop
+  "saved" puts
+end
+```
+
+```l2 tests
+import test.sl
+
+test "it worked"
+  "saved\n" assert-stdout ( "/dev/null" "abc" saved )
+end
+
+test "no such directory"
+  "not saved: No such file or directory\n" assert-stdout ( "/no/such/dir/a" "abc" saved )
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `save` leaves 0 when it worked. Give the result a name, and ask.
+2. `strerror` makes a text of the number, also of a negative one:
+   `"not saved: " write_buf res strerror puts`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import fs.sl
+import errno.sl
+
+#save [*, path:str | text:str] -> [* | res:int]
+# 0, or a negative errno.
+word save file_write 0 min end
+must-use
+
+#saved [*, path:str | text:str] -> [*]
+word saved
+  save let res in
+    res 0 == if "saved" puts
+    else "not saved: " write_buf res strerror puts
+    end
+  end
+end
+```
+
+Worth keeping: mark every word of yours that can fail with `must-use`. The compiler then remembers it
+for you.
+
+</details>
+
 ## wrapping: an overflow on purpose
 
 An `int` has 64 bits. A sum or a product that does not fit loses its high bits, silently.
@@ -107,6 +180,52 @@ end wrapping
 [info] built hash2
 -6615550055289275125
 ```
+
+### Try it: this one may
+
+<!-- exercise: mix --check-overflow -->
+
+`mix` makes a number that looks random from another one. It is meant to lose the high bits. But
+the tests are built with `--check-overflow`, and they stop there. Say that this word may do it.
+
+```l2 start
+import stdlib.sl
+
+#mix [* | n:int] -> [* | m:int]
+word mix 6364136223846793005 * 1442695040888963407 + end
+```
+
+```l2 tests
+import test.sl
+
+test "of 0, 1 and 2"
+  0 mix 1442695040888963407 assert=
+  1 mix 7806831264735756412 assert=
+  2 mix -4275776585127002199 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. It is not the code that is wrong. The word needs a modifier.
+2. It stands after the `end`: `wrapping`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#mix [* | n:int] -> [* | m:int]
+word mix 6364136223846793005 * 1442695040888963407 + end wrapping
+```
+
+Worth keeping: a modifier says what you mean, to the compiler and to the next reader.
+
+</details>
 
 ## pure: a word that only computes
 
@@ -193,6 +312,229 @@ inline word digit dup 10 < if '0' + else 10 - 'a' + end end
 Use it for a very small word in a hot loop, and measure. l2s puts small words in place by itself
 at every level but `-O0`, so it is seldom needed: see [performance.md](performance.md). An inline word cannot
 call itself. The opposite is `noinline`.
+
+## never: a promise about what is called
+
+A word that plays sound must be ready in time, each time. So it may not take memory, and it may not
+wait for the system. The next person who works on it does not know that. `never.sl` turns the rule
+into a modifier. `no-alloc` promises that the word takes no memory, `never syscall` that it makes no
+system call, and `never NAME` that it does not call that word. All of this counts for the words it
+calls too, and for those that they call:
+
+<!-- file: play.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+import str.sl
+import never.sl
+
+#louder [* | sample:int] -> [* | sample:int]
+word louder 3 * -32768 max 32767 min end no-alloc
+
+#tell [* | name:str] -> [*]
+word tell "now: " 2swap str_cat 2dup puts str_free end
+
+#play [* | sample:int] -> [* | sample:int]
+word play "sample" tell louder end no-alloc
+
+word main 20000 play puti cr 0 end
+```
+
+```bash
+l2s play.sl -o play 2>&1 | grep '^error' | sed 's/ (called.*//'
+```
+
+```text
+error[promise-broken]: 'play' is no-alloc, but takes memory: play -> tell -> str_cat -> halloc
+```
+
+The message shows the way from the word to the call. The compiler checks this in the source, so a promise
+costs nothing in the program. Some calls it cannot follow, such as one of a C function. For those you give your
+own word: `trust labs no-alloc`. [The reference](../reference/modifiers.md#promises-neversl) has the
+rules.
+
+### Try it: keep the promise
+
+<!-- exercise: stars -->
+
+`stars` shall write n stars into the buffer it is given, and leave them as a string: the
+buffer's address, and n. It promises to take no memory. There is only the comment yet. Write
+the whole word, with the promise.
+
+```l2 start
+import stdlib.sl
+import never.sl
+
+#stars [*, buffer:ptr | n:int] -> [* | s:str]
+```
+
+```l2 tests
+import test.sl
+
+test "three, and none"
+  16 alloc let b in
+    b 3 stars "***" assert-str=
+    b 0 stars "" assert-str=
+    b 16 free
+  end
+end
+
+#promised [*, buffer:ptr | n:int] -> [* | s:str]
+word promised stars end no-alloc
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A loop over n writes one byte in each round: `buffer i + '*' c!`. At the end the address and
+   n are the string.
+2. The promise stands after the word's `end`: `end no-alloc`. A version with `str_repeat`
+   would break it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import never.sl
+
+#stars [*, buffer:ptr | n:int] -> [* | s:str]
+word stars
+  let buffer n in
+    n for i in buffer i + '*' c! end
+    buffer n
+  end
+end no-alloc
+```
+
+Worth keeping: a word that gets its buffer from the caller needs no memory of its own, and can promise
+it.
+
+</details>
+
+## hook: a word that can be exchanged
+
+A library wants to say something, but the program decides where it goes: to the terminal, to a file, or nowhere.
+With `hook.sl` the library's word is a *hook*, and `is` gives it another meaning while the program runs:
+
+<!-- file: report.sl -->
+
+```l2
+import stdlib.sl
+import hook.sl
+
+#report [* | text:str] -> [*]
+# Called for each thing worth telling.
+hook report &puts
+
+#work [*] -> [*]
+word work "half done" report end
+
+#loud [* | text:str] -> [*]
+word loud "!! " write_buf puts end
+
+#quiet [* | text:str] -> [*]
+word quiet 2drop end
+
+word main
+  work
+  &loud is report  work
+  report.handler@ let before in
+    &quiet is report  work
+    before is report  work
+  end
+  0
+end
+```
+
+```output
+half done
+!! half done
+!! half done
+```
+
+`hook NAME` takes the effect from the comment above it. `&puts` is what it does at first. `is` refuses a word
+with another number of cells. `report.handler@` leaves what it does now, so that you can put it back. A call costs one jump
+more than that of an ordinary word. A test can put a word of its own in the place of one that uses the
+network.
+
+### Try it: nobody sends anything
+
+<!-- exercise: send -->
+
+`remind` sends a message to each name in a list. A test must not send anything. So `send` shall
+be a hook, and at first it prints. Only that word has to be changed.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import hook.sl
+
+#print-message [* | name:str] -> [*]
+word print-message "message to " write_buf puts end
+
+#send [* | name:str] -> [*]
+word send print-message end
+
+#remind [* | names] -> [*]
+word remind strlist_foreach send end end
+```
+
+```l2 tests
+import test.sl
+import gvars.sl
+
+global seen
+
+#count [* | name:str] -> [*]
+word count 2drop 1 seen+! end
+
+#names [*] -> [* | names]
+word names "Ann,Bo,Cy" ',' split_char end
+
+test "at first it prints"
+  "message to Ann\nmessage to Bo\nmessage to Cy\n" assert-stdout ( names dup remind strlist_free )
+end
+
+test "with another handler nothing is sent"
+  &count is send
+  "" assert-stdout ( names dup remind strlist_free )
+  seen @ 3 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `hook send` takes the effect from the comment above it. It has no body and no `end`.
+2. What it does at first stands after the name, as an address: `&print-message`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import hook.sl
+
+#print-message [* | name:str] -> [*]
+word print-message "message to " write_buf puts end
+
+#send [* | name:str] -> [*]
+hook send &print-message
+
+#remind [* | names] -> [*]
+word remind strlist_foreach send end end
+```
+
+Worth keeping: a hook is the place where a program, or a test, may put a word of its own.
+
+</details>
 
 ## Ready-made modifiers
 
@@ -296,6 +638,72 @@ status 1
 `compile-only` words run in the compiler. `compile-time modifiers` runs that word at once, so the
 two names are there for the lines after it. In the text for `wrap-modifier`, `{name}` stands for the
 word's name.
+
+### Try it: before and after
+
+<!-- exercise: boxed -->
+
+Make a modifier `boxed`: a word that has it prints "[" before it runs and "]" after it, with no
+line breaks. The line for `line-after` shows how.
+
+```l2 start
+import stdlib.sl
+import modifiers.sl
+
+#modifiers [*] -> [*]
+word modifiers
+  "line-after" nil "cr" wrap-modifier
+end
+compile-only
+compile-time modifiers
+```
+
+```l2 tests
+import test.sl
+
+#show [* | n:int] -> [*]
+word show puti end boxed
+
+#show-sum [*, a:int | b:int] -> [*]
+word show-sum + puti end boxed line-after
+
+test "a number in a box"
+  "[7]" assert-stdout ( 7 show )
+end
+
+test "two modifiers"
+  "[5]\n" assert-stdout ( 2 3 show-sum )
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `wrap-modifier` takes the name, the code before and the code after. Each is a text, or `nil`
+   for none.
+2. The code before is `"[" write_buf`. In a string its quotes are written `\"`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import modifiers.sl
+
+#modifiers [*] -> [*]
+word modifiers
+  "line-after" nil "cr" wrap-modifier
+  "boxed" "\"[\" write_buf" "\"]\" write_buf" wrap-modifier
+end
+compile-only
+compile-time modifiers
+```
+
+Worth keeping: what many words do before and after their work belongs in a modifier, not in the words.
+
+</details>
 
 ## Your own, with an argument
 
@@ -532,6 +940,8 @@ status 1
 ## Which one do I need?
 
 - Something is true of a word, and the compiler can use it or check it: a built-in modifier.
+- Something must never happen in a word, however deep: `never.sl`.
+- What a word does is decided while the program runs: a hook.
 - The same thing happens around, or for, many words: a modifier of your own.
 - A rule for the whole program, or something the source should not know about: a plugin.
 - Options, files and steps: the build script.

@@ -3457,7 +3457,8 @@ word lg-const
                 k v n l c lg-at
                 file f !
             end
-            kc-tabc @ if 2 e kc-get 0 0 0 kd-note end
+            # (one without a kind stays the literal it is)
+            2 e kc-get dup if 0 0 0 kd-note else 2drop end
         end
     end
 end

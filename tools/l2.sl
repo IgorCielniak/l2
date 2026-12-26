@@ -83,6 +83,8 @@ word usage
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
+    l2 learn [LESSON[/EXERCISE]]       lessons with exercises, in lev: the tests run as you type;
+                                       --plain: in any editor, --list: what is done (--help)
     l2 repl                            the interactive prompt
     l2 live                            the running programs built with --live
     l2 live PID FILE                   FILE's words into the program PID, while it runs
@@ -1807,6 +1809,23 @@ word cmd-rewrite
 end command "rewrite"
 
 word cmd-lev "lev" cmd-tool end command "lev"
+#cmd-learn [* | args] -> [* | code]
+# The lessons: in lev, or with an option in the terminal (tools/l2learn.sl).
+word cmd-learn
+    let args in
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let comp:str in
+            args strlist_foreach
+                "-" starts_with? if strlist_new "--compiler" strlist_push comp strlist_push args append "l2learn" cmd-tool ret end
+            end
+            args " " join let what:str in
+                strlist_new "--compiler" strlist_push comp strlist_push "-c" strlist_push "learn " what str_cat strlist_push
+            end
+            "lev" cmd-tool
+        end
+    end
+end command "learn"
+
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"
 word cmd-explain "--explain" cmd-flag end command "explain"

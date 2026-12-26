@@ -39,6 +39,7 @@ l2c's said `(l2c)`).
 - Fixed: `./build.sh` made a tool again only when some of the files of libs/ it imports had changed (not for l2heap.sl or l2source.sl); it reads the imports now.
 - Fixed: `l2prof --heap` faulted on a profile that was cut or changed.
 - max_stack.sl: a limit can be a const (`max-stack BUDGET`), as the size of a `stack` can.
+- Messages: `import lib.sl only Shape Shape.circle` says that `only Shape` brings its words.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

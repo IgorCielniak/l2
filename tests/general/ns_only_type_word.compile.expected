@@ -1,0 +1,3 @@
+error[import-malformed]: ns_only_type_word.sl:2: import ... only Shape.circle: import_helpers/enum_shapes.sl defines no public Shape.circle (`only Shape` brings Shape.circle too)
+
+1 error(s) emitted

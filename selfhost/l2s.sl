@@ -58734,6 +58734,13 @@ word ns-only-check
                     "[import-malformed] " tb-append file @ File.path@ file @ File.path_len@ tb-append ":" tb-append ns-onames @ OnlyNames.line@ tb-dec
                     ": import ... only " tb-append q.at@ q.len@ tb-append ": " tb-append
                     ns-onames @ OnlyNames.target@ ns-onames @ OnlyNames.target_len@ tb-append " defines no public " tb-append q.at@ q.len@ tb-append
+                    # (a type's word: the type brings them)
+                    0 while dup q.len@ < if dup q.at@ + c@ '.' != else 0 end do 1 + end
+                    let k in
+                        k 0 > k q.len@ < and if q.at@ k ns-public? else 0 end if
+                            " (`only " tb-append q.at@ k tb-append "` brings " tb-append q.at@ q.len@ tb-append " too)" tb-append
+                        end
+                    end
                     b tb-take str-text ns-fail-plain
                 end
             end

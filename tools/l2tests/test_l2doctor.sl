@@ -37,6 +37,19 @@ ln -sf ../share/l2/l2 ../../bin/l2; ln -sf ../share/l2/l2s ../../bin/l2s" str_ca
     end
 end
 
+#no-l2-env [* | cmd:ptr] -> [* | cmd:ptr]
+# None of L2's variables that are set here (a test run sets some).
+word no-l2-env
+    envp let at in
+        while at @ do
+            at @ dup strlen '=' str_cut drop let name:str value:str in
+                name "L2" starts_with? name "LEV_" starts_with? or if name cmd_unset_env end
+            end
+            at 8 + at!
+        end
+    end
+end
+
 #doctor-cmd [*, prefix:str | args:str] -> [* | cmd:ptr]
 # The program of that installation, with nothing of this machine but /tmp.
 word doctor-cmd
@@ -44,7 +57,7 @@ word doctor-cmd
         pre "share/l2/tools/l2doctor" path_join scratch-path cmd_new args split_ws let l in l strlist_len for i in l i strlist_get cmd_arg end end
         "work" scratch-path cmd_cwd
         "HOME" "home" scratch-path cmd_env "TMPDIR" "tmp" scratch-path cmd_env "XDG_RUNTIME_DIR" "run" scratch-path cmd_env
-        "XDG_CACHE_HOME" cmd_unset_env "L2_CACHE_DIR" cmd_unset_env "L2_CACHE_MAX_MB" cmd_unset_env "L2_ROOT" cmd_unset_env "L2_COMPILER" cmd_unset_env "L2S" cmd_unset_env "NO_COLOR" cmd_unset_env
+        "XDG_CACHE_HOME" cmd_unset_env "NO_COLOR" cmd_unset_env no-l2-env
         "PATH" pre "bin" path_join scratch-path ":/usr/bin:/bin" str_cat cmd_env
         60000 cmd_timeout
     end

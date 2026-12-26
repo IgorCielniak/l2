@@ -117,6 +117,7 @@ makes them, small and large ones and the limits. They must
 
 - leave the same values; a text is compared by its bytes, a struct by its fields;
 - leave the same bytes in the memory they were given;
+- leave the same in the globals ([how](fuzz.md#the-globals));
 - write the same to standard output;
 - throw the same, or both not throw.
 
@@ -130,7 +131,6 @@ This is not seen, so think of it yourself:
   law;
 - a side effect outside of the process's memory and output. The filter for system calls of
   `l2 fuzz` stops most of these, and says so;
-- what a side writes to a `global`, or to memory it reaches through one;
 - how long a side runs;
 - a value no run happened to try. 3000 runs find `twice half` in a moment; they may miss
   one number out of 2^64.

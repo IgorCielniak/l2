@@ -15,13 +15,17 @@
 #                            prints; it must succeed
 #   <!-- not run: WHY -->    the block after it is neither run nor written
 #
+# "exercises" checks those of each page (libs/l2learn.sl says how one is
+# written) with `l2 learn --verify`: each has its task, two hints and more,
+# its start fails and its solution passes.
+#
 # "parts" checks that each block marked "docs:skip-check (a part of FILE)"
 # is text of that file.
 #
 #   selfhost/l2s tools/l2tests/test_tutorials.sl -o build/l2tests/test_tutorials
 #   build/l2tests/test_tutorials
 
-import ./support.sl
+import ./tools_support.sl
 
 # ---------------------------------------------------------------------------
 #  The documents
@@ -236,6 +240,17 @@ end
 test-each "parts"
     ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" )
     check-parts
+end
+
+global g_learn_tool         # tools/l2learn.sl as this test built it (a path), or 0
+
+test-each "exercises"
+    ( "getting_started" ) ( "control_flow" ) ( "strings" ) ( "structs" ) ( "containers" ) ( "errors" )
+    let page:str in
+        g_learn_tool "l2learn" _sup_tool dup strlen cmd_new "--verify" cmd_arg page cmd_arg
+        "--compiler" cmd_arg compiler-path cmd_arg "--docs" cmd_arg "docs" root-path cmd_arg "XDG_DATA_HOME" "data" scratch-path cmd_env run
+        code 0 != if report fail-test end
+    end
 end
 
 # ---------------------------------------------------------------------------

@@ -38,6 +38,66 @@ The last line made a string without copying anything. A part of a string is
 just another address and length into the same bytes. Such a part is called a
 *view*. It is valid as long as the string it points into.
 
+### Try it: without the first letter
+
+<!-- exercise: tail -->
+
+`tail` shall leave the string without its first byte. Copy nothing: it is the same text,
+seen from one byte further on.
+
+```l2 start
+import stdlib.sl
+
+#tail [* | s:str] -> [* | r:str]
+word tail
+  let s:str in
+    s.ptr s.len
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "of hello it is ello"
+  "hello" tail "ello" assert-str=
+end
+
+test "of one letter it is nothing"
+  "x" tail "" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The new string starts one byte later. What does that do to its length?
+2. In memory:
+
+   ```
+   address   s.ptr   s.ptr 1 +
+             h       e  l  l  o
+   length    5       4
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#tail [* | s:str] -> [* | r:str]
+word tail
+  let s:str in
+    s.ptr 1 + s.len 1 -
+  end
+end
+```
+
+</details>
+
 ## Who frees a string
 
 Some words give you a view and some give you a new string on the heap. You free
@@ -72,6 +132,63 @@ end
 345
 12
 ```
+
+### Try it: give it back
+
+<!-- exercise: shout -->
+
+`shout` prints a text in upper case. It works, but each call leaves a string behind in
+memory that nobody can use any more. Find out who has to free it, and do it.
+`halloc_count` in the test is the number of heap blocks in use.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#shout [* | s:str] -> [*]
+word shout
+  to_upper puts
+end
+```
+
+```l2 tests
+import test.sl
+
+test "it prints in upper case"
+  "TEA\n" assert-stdout ( "tea" shout )
+end
+
+test "it leaves nothing behind"
+  halloc_count
+  "tea" shout
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Look for `to_upper` in the table. Its string is yours to free. But `puts` takes the
+   string off the stack.
+2. Keep a copy of the two cells for later: `2dup` before the `puts`. What is left then goes
+   to `str_free`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#shout [* | s:str] -> [*]
+word shout
+  to_upper 2dup puts str_free
+end
+```
+
+</details>
 
 ## Cutting a line
 
@@ -132,6 +249,135 @@ red+green++blue
 
 `split_ws` splits at runs of white space and gives no empty parts.
 
+### Try it: what is after the sign
+
+<!-- exercise: value -->
+
+A line of a settings file looks like `colour = green`. `value` shall leave what is after
+the `=`, without the spaces around it.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#value [* | line:str] -> [* | s:str]
+word value
+  '=' str_cut drop
+  let key:str rest:str in
+    key
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "of colour = green it is green"
+  "colour = green" value "green" assert-str=
+end
+
+test "spaces in it stay"
+  "title =  A long day " value "A long day" assert-str=
+end
+
+test "without a sign there is none"
+  "colour" value "" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `str_cut` made two strings of the line. Which one is asked for?
+2. `trim` takes the spaces off both ends, and leaves the ones inside.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#value [* | line:str] -> [* | s:str]
+word value
+  '=' str_cut drop
+  let key:str rest:str in
+    rest trim
+  end
+end
+```
+
+</details>
+
+### Try it: how many words
+
+<!-- exercise: words -->
+
+`word-count` shall leave how many words a text has. `split_ws` makes a list of them. The
+list is yours, so free it when you have counted.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#word-count [* | text:str] -> [* | n:int]
+word word-count
+  split_ws
+  let list in
+    0
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "to be or not to be"
+  "to be or not to be" word-count 6 assert=
+end
+
+test "spaces do not count"
+  "  one   two " word-count 2 assert=
+end
+
+test "the list is freed"
+  halloc_count
+  "to be or not" word-count drop
+  halloc_count swap - 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `strlist_len` gives the length of the list. It takes the list off the stack, but `list`
+   pushes it as often as you like.
+2. First leave the length, then free the list. The number stays on the stack below:
+   `list strlist_len list strlist_free`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#word-count [* | text:str] -> [* | n:int]
+word word-count
+  split_ws
+  let list in
+    list strlist_len
+    list strlist_free
+  end
+end
+```
+
+</details>
+
 ## Searching
 
 | Word | Effect |
@@ -161,6 +407,66 @@ end
 1 notes
 1
 ```
+
+### Try it: is it a picture
+
+<!-- exercise: picture -->
+
+`picture?` shall say whether a file's name ends in `.png` or in `.jpg`.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#picture? [* | name:str] -> [* | yes:flag]
+word picture?
+  let name:str in
+    name ".png" ends_with?
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "cat.png is one"
+  "cat.png" picture? 1 assert=
+end
+
+test "dog.jpg is one"
+  "dog.jpg" picture? 1 assert=
+end
+
+test "png.txt is none"
+  "png.txt" picture? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Ask twice, once for each ending. Each question leaves a 1 or a 0.
+2. `or` makes one answer of two: `A B or` is true when one of them is.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#picture? [* | name:str] -> [* | yes:flag]
+word picture?
+  let name:str in
+    name ".png" ends_with?
+    name ".jpg" ends_with? or
+  end
+end
+```
+
+</details>
 
 ## From text to numbers
 
@@ -218,6 +524,64 @@ no price
 `parse_base` reads digits in another base, and `parse_int` itself knows `0x`,
 `0b` and `0o`.
 
+### Try it: a number or not
+
+<!-- exercise: age -->
+
+`age` gets what somebody typed. It shall leave the number, or -1 when it is none. There may
+be spaces around it.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#age [* | typed:str] -> [* | n:int]
+word age
+  parse_int drop
+end
+```
+
+```l2 tests
+import test.sl
+
+test "42 is 42"
+  "42" age 42 assert=
+end
+
+test "with spaces too"
+  " 7 " age 7 assert=
+end
+
+test "a word is no number"
+  "old" age -1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `parse_int` leaves two cells, the value and whether it is one. The `drop` throws the
+   answer away. An `if` can use it.
+2. When it is no number, there is still a value on the stack. Drop it and push the -1:
+   `parse_int not if ... end`. The spaces are for `trim`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#age [* | typed:str] -> [* | n:int]
+word age
+  trim parse_int not if drop -1 end
+end
+```
+
+</details>
+
 ## Building strings
 
 A `strbuf` is a buffer that grows. The append words take it and give it back, so
@@ -262,6 +626,71 @@ before the next append: the buffer may move when it grows.
 For one join of two strings, `str_cat` is enough. In a loop it copies the whole
 text each time. Use a `strbuf` there.
 
+### Try it: a bar of stars
+
+<!-- exercise: bar -->
+
+`n bar` shall leave a new string of n stars. The buffer is there. Fill it in a loop.
+
+```l2 start
+import stdlib.sl
+import strbuf.sl
+
+#bar [* | n:int] -> [* | s:str]
+word bar
+  16 strbuf_new
+  let n sb in
+    # your code goes here
+    sb strbuf_detach
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "five stars"
+  5 bar 2dup "*****" assert-str= str_free
+end
+
+test "no stars"
+  0 bar 2dup "" assert-str= str_free
+end
+
+test "more than the buffer has room for"
+  40 bar dup 40 assert= str_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `n for ... end` does something n times. `strbuf_append_char` adds one character, and
+   `'*'` is a star.
+2. The append words give the buffer back, as its address may be a new one. Store it:
+   `sb '*' strbuf_append_char sb!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import strbuf.sl
+
+#bar [* | n:int] -> [* | s:str]
+word bar
+  16 strbuf_new
+  let n sb in
+    n for sb '*' strbuf_append_char sb! end
+    sb strbuf_detach
+  end
+end
+```
+
+</details>
+
 ## Formatting with `printf`
 
 `fmt.sl` has `printf`. The arguments come first, in order, and the format last.
@@ -291,6 +720,69 @@ id-007
 `sprintf` makes a new string, `strbuf_printf` appends to a strbuf, and `eprintf`
 writes to stderr. Nothing counts the arguments for you: with too few, `printf`
 takes the cells below them. The header of `stdlib/fmt.sl` lists the placeholders.
+
+### Try it: a neat list
+
+<!-- exercise: row -->
+
+`row` prints a name and a number. Give the name 8 columns, and the number 4 with its last
+digit on the right, so that the lines stand in columns.
+
+```l2 start
+import stdlib.sl
+import fmt.sl
+
+#row [*, name:str | n:int] -> [*]
+word row
+  "%s %d\n" printf
+end
+
+word main
+  "tea" 3 row
+  "coffee" 12 row
+  "sugar" 250 row
+  0
+end
+```
+
+It shall print:
+
+```output
+tea        3
+coffee    12
+sugar    250
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A number between the `%` and the letter is the width: `%6d` is 6 columns.
+2. The digits belong on the right, and that is what a width does. The name belongs on the
+   left: put a `-` before its width.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import fmt.sl
+
+#row [*, name:str | n:int] -> [*]
+word row
+  "%-8s%4d\n" printf
+end
+
+word main
+  "tea" 3 row
+  "coffee" 12 row
+  "sugar" 250 row
+  0
+end
+```
+
+</details>
 
 ## Columns and UTF-8
 

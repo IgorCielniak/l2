@@ -61,6 +61,128 @@ branch that leaves a different number of cells is reported.
 `const NAME VALUE` gives a number a name. The name is replaced by the number
 where it is used.
 
+### Try it: two prices
+
+<!-- exercise: ticket -->
+
+A ticket costs 5 for everyone under 18 and 10 for all others. `ticket` gets the age and
+shall leave the price.
+
+```l2 start
+import stdlib.sl
+
+#ticket [* | age:int] -> [* | price:int]
+word ticket
+  18 < if
+    5
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "a child of 7 pays 5"
+  7 ticket 5 assert=
+end
+
+test "at 40 it is 10"
+  40 ticket 10 assert=
+end
+
+test "at 18 it is 10 already"
+  18 ticket 10 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. For an age of 40 the `if` does nothing, and so no price is left. What belongs between
+   the 5 and the `end`?
+2. `else` starts the other branch. Both branches leave one number.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#ticket [* | age:int] -> [* | price:int]
+word ticket
+  18 < if
+    5
+  else
+    10
+  end
+end
+```
+
+</details>
+
+### Try it: three cases
+
+<!-- exercise: water -->
+
+`water` gets a temperature and shall leave a string: "ice" below 0, "steam" from 100 on,
+and "water" in between. One case is still missing.
+
+```l2 start
+import stdlib.sl
+
+#water [* | degrees:int] -> [* | s:str]
+word water
+  dup 0 < if drop "ice"
+  else drop "water"
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "-5 is ice"
+  -5 water "ice" assert-str=
+end
+
+test "20 is water"
+  20 water "water" assert-str=
+end
+
+test "100 is steam"
+  100 water "steam" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Add an `elif` between the two branches. Its test comes after the word `elif`, and an
+   `if` after the test.
+2. The test needs a copy of the number, as the first one does: `dup 100 >=`. The branch
+   then throws the number away before it leaves its string.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#water [* | degrees:int] -> [* | s:str]
+word water
+  dup 0 < if drop "ice"
+  elif dup 100 >= if drop "steam"
+  else drop "water"
+  end
+end
+```
+
+</details>
+
 ## Choosing by value: `match`
 
 When a word compares one value with many constants, `match` is shorter. It
@@ -95,6 +217,72 @@ end
 
 Numbers match too: `[0]`, `[1 | 2 | 3]`, a range `[10..20]`, or a guard,
 `[*] when 100 > => ...`. See [the reference](../reference/control.md#match-in-runtime-code).
+
+### Try it: the days of a month
+
+<!-- exercise: days -->
+
+`days` gets the number of a month and shall leave how many days it has: 30 in April,
+June, September and November (4, 6, 9, 11), 28 in February, else 31. (No leap years.)
+
+```l2 start
+import stdlib.sl
+
+#days [* | month:int] -> [* | n:int]
+word days
+  match
+    [2] => 28
+    [_] => 31
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "January has 31"
+  1 days 31 assert=
+end
+
+test "February has 28"
+  2 days 28 assert=
+end
+
+test-each "these have 30" ( 4 ) ( 6 ) ( 9 ) ( 11 )
+  days 30 assert=
+end
+
+test "December has 31"
+  12 days 31 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. One more clause does it. It must stand before `[_]`, which fits everything.
+2. A pattern can hold several values with `|` between them, as in the example
+   `["withdraw" | "take"]`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#days [* | month:int] -> [* | n:int]
+word days
+  match
+    [2] => 28
+    [4 | 6 | 9 | 11] => 30
+    [_] => 31
+  end
+end
+```
+
+</details>
 
 ## Naming values: `let`
 
@@ -166,6 +354,61 @@ change the code.
 with `x @` and write with `x 5 !`. Use `with` when you need an address, for
 example to pass a cell to another word. Use `let` everywhere else.
 
+### Try it: names in order
+
+<!-- exercise: price -->
+
+`each count off price` shall leave what COUNT things cost at EACH, less OFF. The sum in the
+middle is right, but the answers are wrong. Look at the names.
+
+```l2 start
+import stdlib.sl
+
+#price [*, each:int, count:int | off:int] -> [* | sum:int]
+word price
+  let off count each in
+    each count * off -
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 at 20 each, 5 off"
+  20 3 5 price 55 assert=
+end
+
+test "1 at 8, nothing off"
+  8 1 0 price 8 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Which value is on top of the stack when `20 3 5 price` is called? Which name gets it?
+2. The names stand in the order of the stack: the deepest first, the top last. That is
+   also the order in the comment above the word.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#price [*, each:int, count:int | off:int] -> [* | sum:int]
+word price
+  let each count off in
+    each count * off -
+  end
+end
+```
+
+</details>
+
 ## Repeating: `for`, `while` and `begin`
 
 `N for BODY end` runs the body N times. `N for i in BODY end` also names the
@@ -225,6 +468,135 @@ end
 1. Prefer a named index. It is clearer and it keeps working when the loop body
 uses the return stack.
 
+### Try it: a sum in a loop
+
+<!-- exercise: sum-to -->
+
+`sum-to` gets a number n and shall leave 1 + 2 + ... + n. The names are ready: `sum` begins
+at 0.
+
+```l2 start
+import stdlib.sl
+
+#sum-to [* | n:int] -> [* | sum:int]
+word sum-to
+  0 let n sum in
+    n for i in
+      # your code goes here
+    end
+    sum
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "1 + 2 + 3 + 4 is 10"
+  4 sum-to 10 assert=
+end
+
+test "up to 100 it is 5050"
+  100 sum-to 5050 assert=
+end
+
+test "nothing to add is 0"
+  0 sum-to 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `i` goes from 0 to n - 1, so the number to add is `i 1 +`.
+2. In each round, take the old sum, add the number and store the result: `sum ... sum!`.
+   The body then leaves the stack as it found it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#sum-to [* | n:int] -> [* | sum:int]
+word sum-to
+  0 let n sum in
+    n for i in
+      sum i 1 + + sum!
+    end
+    sum
+  end
+end
+```
+
+</details>
+
+### Try it: until it is small enough
+
+<!-- exercise: digits -->
+
+How many digits has a number? Cut the last one off (divide by 10) until the number is
+smaller than 10, and count the cuts. A number below 10 has one digit.
+
+```l2 start
+import stdlib.sl
+
+#digits [* | n:int] -> [* | count:int]
+word digits
+  1 let n count in
+    # your code goes here
+    count
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "7 has one digit"
+  7 digits 1 assert=
+end
+
+test "10 has two"
+  10 digits 2 assert=
+end
+
+test "123456 has six"
+  123456 digits 6 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. You do not know the number of rounds before, so this is a `while`. When does it go on?
+2. `while n 9 > do ... end`. Two things happen in the body: `n` becomes a tenth, and
+   `count` becomes one more.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#digits [* | n:int] -> [* | count:int]
+word digits
+  1 let n count in
+    while n 9 > do
+      n 10 / n!
+      count 1 + count!
+    end
+    count
+  end
+end
+```
+
+</details>
+
 ## Leaving early: `ret` and `?ret`
 
 `ret` returns from the word at once. The stack must hold what the word returns
@@ -274,6 +646,69 @@ was not a number, and `amount` drops the value and returns its code.
 
 `?fail "MESSAGE"` is the same check for code that uses exceptions: it throws
 an error with the code and the message. See [errors.md](errors.md).
+
+### Try it: leave when you know
+
+<!-- exercise: prime -->
+
+A prime number has no divisor but 1 and itself. `prime?` shall leave 1 for a prime and 0
+for any other number, from 2 on. It tries all numbers from 2 to n - 1. When one divides
+n, the answer is known, and the word can leave at once.
+
+```l2 start
+import stdlib.sl
+
+#prime? [* | n:int] -> [* | yes:flag]
+word prime?
+  let n in
+    n for i in
+      i 2 < if continue end
+      # leave here with 0 when i divides n
+    end
+    1
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "is prime" ( 2 ) ( 3 ) ( 13 ) ( 97 )
+  prime? 1 assert=
+end
+
+test-each "is not" ( 4 ) ( 15 ) ( 49 ) ( 91 )
+  prime? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. i divides n when the remainder of `n i %` is 0.
+2. An `if` with two words in it: push the answer, then `ret`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#prime? [* | n:int] -> [* | yes:flag]
+word prime?
+  let n in
+    n for i in
+      i 2 < if continue end
+      n i % 0 == if 0 ret end
+    end
+    1
+  end
+end
+```
+
+</details>
 
 ## Cleaning up: `defer`
 
@@ -332,6 +767,79 @@ end
 1
 freed
 ```
+
+### Try it: turn off the light
+
+<!-- exercise: light -->
+
+`visit` turns the light on and off again. But on a day with nothing to do it leaves early,
+and the light stays on. Mend it with a `defer`, so that the light goes off on every way out.
+
+```l2 start
+import stdlib.sl
+
+#visit [* | jobs:int] -> [*]
+word visit
+  let jobs in
+    "light on" puts
+    jobs 0 == if "nothing to do" puts ret end
+    jobs puti " jobs done" puts
+    "light off" puts
+  end
+end
+
+word main
+  3 visit
+  0 visit
+  0
+end
+```
+
+It shall print:
+
+```output
+light on
+3 jobs done
+light off
+light on
+nothing to do
+light off
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The `ret` jumps over the last line. A second "light off" before the `ret` would help
+   here, but the next `ret` somebody writes would forget it again.
+2. Move `"light off" puts` into a `defer ... end` right after the light was turned on. It
+   runs whenever the word is left.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#visit [* | jobs:int] -> [*]
+word visit
+  let jobs in
+    "light on" puts
+    defer "light off" puts end
+    jobs 0 == if "nothing to do" puts ret end
+    jobs puti " jobs done" puts
+  end
+end
+
+word main
+  3 visit
+  0 visit
+  0
+end
+```
+
+</details>
 
 ## The whole ledger
 

@@ -48,6 +48,69 @@ C reads the record too, use `cstruct`: see [calling_c.md](calling_c.md).)
 Without a `let` name, the same words have the struct's name. The address comes first, then
 the value: `v Vec.x@` and `v 5 Vec.x!`.
 
+### Try it: read two fields
+
+<!-- exercise: area -->
+
+`area` gets the address of a `Rect` and shall leave its width times its height.
+
+```l2 start
+import stdlib.sl
+
+struct Rect
+  field w i32
+  field h i32
+end
+
+#area [* | r:Rect] -> [* | n:int]
+word area
+  let r:Rect in
+    r.w@
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 wide and 4 high is 12"
+  Rect.size alloc let r:Rect in
+    3 r.w! 4 r.h!
+    r area 12 assert=
+    r Rect.size free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `r.w@` reads the width. The height is read the same way.
+2. First push both, then multiply them.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+struct Rect
+  field w i32
+  field h i32
+end
+
+#area [* | r:Rect] -> [* | n:int]
+word area
+  let r:Rect in
+    r.w@ r.h@ *
+  end
+end
+```
+
+</details>
+
 ## Words for a type
 
 A *method* is a word like any other. Give it the type's name and a dot, and the type as the kind
@@ -94,6 +157,137 @@ end
 The dot is only a letter of the name. But the kinds are checked: a `Box` given to
 `Vec.add` is a warning.
 
+### Try it: change a field
+
+<!-- exercise: grow -->
+
+`Rect.grow` shall make the rectangle wider and higher by the number it gets. It leaves
+nothing: the record itself is changed.
+
+```l2 start
+import stdlib.sl
+
+struct Rect field w i32 field h i32 end
+
+#Rect.grow [*, r:Rect | by:int] -> [*]
+word Rect.grow
+  let r:Rect by in
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 x 4 by 2 is 5 x 6"
+  Rect.size alloc let r:Rect in
+    3 r.w! 4 r.h!
+    r 2 Rect.grow
+    r.w@ 5 assert=
+    r.h@ 6 assert=
+    r Rect.size free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Read the old width, add, and store the new one. Then the same for the height.
+2. On a `let` name the value comes first, then the store: `VALUE r.w!`. The value is
+   `r.w@ by +`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+struct Rect field w i32 field h i32 end
+
+#Rect.grow [*, r:Rect | by:int] -> [*]
+word Rect.grow
+  let r:Rect by in
+    r.w@ by + r.w!
+    r.h@ by + r.h!
+  end
+end
+```
+
+</details>
+
+### Try it: make one
+
+<!-- exercise: make -->
+
+`3 4 Rect.new` shall leave a new `Rect` that is 3 wide and 4 high. The memory is there
+already, and has the name `r`.
+
+```l2 start
+import stdlib.sl
+
+struct Rect field w i32 field h i32 end
+
+#Rect.new [*, w:int | h:int] -> [* | r:Rect]
+word Rect.new
+  Rect.size alloc
+  let w h r:Rect in
+    r
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "its width and its height"
+  3 4 Rect.new let r:Rect in
+    r.w@ 3 assert=
+    r.h@ 4 assert=
+    r Rect.size free
+  end
+end
+
+test "two of them are two"
+  1 1 Rect.new 2 2 Rect.new let a:Rect b:Rect in
+    a.w@ 1 assert=
+    b.w@ 2 assert=
+    a Rect.size free b Rect.size free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The fields of new memory are not set. Set them before the word leaves the address.
+2. `w` is the number the word got, `r.w!` the store into the field: `w r.w!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+struct Rect field w i32 field h i32 end
+
+#Rect.new [*, w:int | h:int] -> [* | r:Rect]
+word Rect.new
+  Rect.size alloc
+  let w h r:Rect in
+    w r.w! h r.h!
+    r
+  end
+end
+```
+
+</details>
+
 ## A struct in a struct
 
 A field whose type is a struct holds the whole struct. The dots go on, `b.min.x@`:
@@ -134,6 +328,74 @@ takes it. There is no `b.min@`: a whole struct does not fit in a cell, and the c
 
 A field `next Node*` is different. It holds only the address of a `Node`, one cell, and may be 0.
 Use it for lists and trees, where a record points to others.
+
+### Try it: one dot more
+
+<!-- exercise: wide -->
+
+A `Box` has two corners, and each is a `Vec`. `Box.width` shall leave how wide the box is:
+the x of `max` less the x of `min`.
+
+```l2 start
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+
+struct Box
+  field min Vec
+  field max Vec
+end
+
+#Box.width [* | b:Box] -> [* | n:int]
+word Box.width
+  let b:Box in
+    b.max.x@
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "from 10 to 50 it is 40"
+  Box.size alloc let b:Box in
+    10 b.min.x! 20 b.min.y! 50 b.max.x! 80 b.max.y!
+    b Box.width 40 assert=
+    b Box.size free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The other corner's x has the same form of name.
+2. `A B -` is A - B, so `max` comes first.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+struct Vec field x i32 field y i32 end
+
+struct Box
+  field min Vec
+  field max Vec
+end
+
+#Box.width [* | b:Box] -> [* | n:int]
+word Box.width
+  let b:Box in
+    b.max.x@ b.min.x@ -
+  end
+end
+```
+
+</details>
 
 ## Arrays
 
@@ -200,6 +462,74 @@ end
 
 When you do not know the number before, use the growing arrays of
 [containers.md](containers.md).
+
+### Try it: the sum of an array
+
+<!-- exercise: week -->
+
+A `Week` holds the hours somebody worked on each of 7 days. `Week.sum` shall leave the
+hours of the whole week.
+
+```l2 start
+import stdlib.sl
+
+struct Week
+  field hours i64 7
+end
+
+#Week.sum [* | w:Week] -> [* | n:int]
+word Week.sum
+  0 let w:Week sum in
+    7 for i in
+      # your code goes here
+    end
+    sum
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "1 + 2 + ... + 7 is 28"
+  Week.size alloc let w:Week in
+    7 for i in i i 1 + w.hours![] end
+    w Week.sum 28 assert=
+    w Week.size free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The number of the element comes first, then the field with `@[]`.
+2. `i w.hours@[]` leaves the hours of day i. Add them to `sum`, and store it with `sum!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+struct Week
+  field hours i64 7
+end
+
+#Week.sum [* | w:Week] -> [* | n:int]
+word Week.sum
+  0 let w:Week sum in
+    7 for i in
+      sum i w.hours@[] + sum!
+    end
+    sum
+  end
+end
+```
+
+</details>
 
 ## Variants: one of several shapes
 
@@ -294,6 +624,75 @@ end
 derive show eq json
 ```
 
+### Try it: one case more
+
+<!-- exercise: square -->
+
+Shapes got a new case, a square with one side. The compiler warns that `Shape.area` does
+not know it. Add the clause.
+
+```l2 start
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case rect w:int h:int
+  case square side:int
+end
+
+#Shape.area [* | s:Shape] -> [* | n:int]
+word Shape.area
+  match
+    [Shape.rect w h] => w h *
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "a rectangle of 3 x 4 is 12"
+  3 4 Shape.rect dup Shape.area 12 assert= Shape.free
+end
+
+test "a square of 5 is 25"
+  5 Shape.square dup Shape.area 25 assert= Shape.free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A clause is `[CASE names] => code`. The square's case has one field, so it needs one
+   name.
+2. The area of a square is its side times itself, as r is used in the example of the
+   circle.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import enum.sl
+
+variant Shape
+  case rect w:int h:int
+  case square side:int
+end
+
+#Shape.area [* | s:Shape] -> [* | n:int]
+word Shape.area
+  match
+    [Shape.rect w h] => w h *
+    [Shape.square side] => side side *
+  end
+end
+```
+
+</details>
+
 ## derive: words you do not write
 
 The last line above asks the compiler for words. `derive.sl` reads the fields of a type and makes
@@ -359,6 +758,66 @@ word known?
   0
 end
 ```
+
+### Try it: the same point
+
+<!-- exercise: same -->
+
+`same?` shall say whether two points are at the same place. But it compares their
+addresses, and two records never have the same one. Let `derive` make the right word.
+
+```l2 start
+import stdlib.sl
+import derive.sl
+
+struct Point field x i32 field y i32 end
+
+#same? [*, a:Point | b:Point] -> [* | yes:flag]
+word same?
+  ==
+end
+```
+
+```l2 tests
+import test.sl
+
+#point [*, x:int | y:int] -> [* | p:Point]
+word point Point.size alloc let x y p:Point in x p.x! y p.y! p end end
+
+test "3,4 and 3,4 are the same"
+  3 4 point 3 4 point same? 1 assert=
+end
+
+test "3,4 and 4,3 are not"
+  3 4 point 4 3 point same? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `derive` stands after the `end` of the struct. Which of its names in the table compares
+   the fields?
+2. `derive eq` makes the word `Point.eq`. Use it in place of `==`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import derive.sl
+
+struct Point field x i32 field y i32 end derive eq
+
+#same? [*, a:Point | b:Point] -> [* | yes:flag]
+word same?
+  Point.eq
+end
+```
+
+</details>
 
 ## JSON in and out
 

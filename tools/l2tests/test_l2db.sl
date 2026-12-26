@@ -2,10 +2,12 @@
 # compiler under test builds with --debug: breakpoints on words and lines,
 # run, continue, step, next, finish, stepi, the stacks, where, list, x,
 # regs, a signal, the end, the arguments, and a program without a line
-# table; locals, expressions, conditions, until; and --control, an editor's
-# commands and the JSON answers, with the program on a terminal of its own.
+# table; locals, expressions, conditions, until; --control, an editor's
+# commands and the JSON answers, with the program on a terminal of its own;
+# and --attach, a program that runs, with its threads.
 
 import ./tools_support.sl
+import ./db_target.sl
 import pty.sl
 import poll.sl
 import json.sl
@@ -428,4 +430,138 @@ test "--control: a fault, and what is wrong with the descriptors"
     "--control x p" "" l2db
     code 2 assert=
     err "usage: l2db [--control IN,OUT] PROGRAM" assert-contains
+end
+
+# --attach
+
+#attached [*, commands | commands_len] -> [*]
+# l2db on the target with the commands.
+word attached
+    let c cn in "--attach " g_target @ int>str str_cat c cn l2db end
+end
+
+test "--attach: where it is, its threads, breakpoints and steps, and it runs on"
+    "--debug" target-build
+    target-start
+    "where\nthreads\nbreak tick\nc\nn\nlocals\nn\nfinish\nthread 1\nthread 9\ndetach\n" attached ok
+    out "Attached to " g_target @ int>str str_cat ", " str_cat starts_with? 1 assert=
+    out "/t (3 threads), stopped in\n#0  syscall3 at " assert-contains
+    out "  main at t.sl:42\n" assert-contains
+    out "* 1  " g_target @ int>str str_cat "  syscall3 at " str_cat assert-contains
+    out "\n  3  " assert-contains
+    out "Breakpoint 1, tick at t.sl:9\n" assert-contains
+    out "(l2db) k = " assert-contains
+    out "tick at t.sl:10\n" assert-contains
+    out "tick at t.sl:11\n" assert-contains
+    out "worker at t.sl:1" assert-contains
+    out "no thread 9" assert-contains
+    out "Detached from " g_target @ int>str str_cat ": it runs on\n" str_cat assert-contains
+    target-ends
+end
+
+test "--attach again and again: at a breakpoint, in the middle of steps, left by the end of the input"
+    "--debug" target-build
+    target-start
+    12 for
+        "break tick\nc\nn\n" attached ok out "Breakpoint 1, tick" assert-contains
+        "break t.sl:19 if k 2 ==\nc\nc\ns\nq\n" attached ok out "Breakpoint 1, worker at t.sl:19" assert-contains
+        "thread 2\nstepi\nstepi\ndetach" attached ok
+    end
+    target-ends
+end
+
+test "--attach: a --pie program, one without --debug, one built again since"
+    "--debug --pie" target-build
+    target-start
+    "break tick\nc\nwhere\nprint g_n @ 0 >\n" attached ok
+    out "#0  tick at t.sl:9\n#1  worker at t.sl:1" assert-contains
+    out "(l2db) 1\n" assert-contains
+    # (the program's file replaced under it)
+    "t" scratch-path unlink drop
+    "-O3" target-build
+    "break tick\nc\n" attached ok
+    out "/t was built again since the program started" assert-contains
+    out "Breakpoint 1, tick at t.sl:9" assert-contains
+    target-ends
+    target-start
+    "where\nthreads\n" attached ok
+    out "no line table" assert-contains
+    out "main\n" assert-contains
+    out "\n  3  " assert-contains
+    target-ends
+end
+
+test "--attach: what cannot be attached to"
+    "--debug" target-build
+    "--attach x" "" l2db code 1 assert= out "attach PID: the number of a process" assert-contains
+    "--attach 1" "" l2db code 1 assert=
+    "--attach 999999999" "" l2db code 1 assert= out "no process 999999999" assert-contains
+    "--attach" "" l2db code 2 assert= err "l2db --attach PID" assert-contains
+    "sleep" cmd_new "20" cmd_arg cmd_tied dup cmd_spawn
+    let c pid in
+        50 sleep_ms
+        "--attach " pid int>str str_cat "" l2db code 1 assert=
+        out "which is not an L2 program l2db knows" assert-contains
+        pid SIGKILL syscall.kill drop c pid cmd_wait_status drop
+    end
+end
+
+const THREADS "import stdlib.sl
+import threads.sl
+word half
+    let k in
+        k 2 /
+    end
+end noinline
+word worker 0 50 for 10 half + end + end
+word main
+    &worker 0 thread_spawn &worker 1 thread_spawn
+    thread_join puti cr thread_join puti cr
+    3
+end
+"
+
+test "a program with threads started by l2db"
+    THREADS "--debug" build
+    "p" "break half\nrun\nthreads\nc\nn\ndelete\nc\nrun\nbreak half\nrun\nc\nkill\n" l2db ok
+    out "] Breakpoint 1, half at p.sl:4" assert-contains
+    out "251\n250\n" assert-contains
+    out "[exited with code 3]" assert-contains
+end
+
+test "--control: attach and detach"
+    "--debug" target-build
+    target-start
+    open_pipe open_pipe
+    let r1 w1 r2 w2 in
+        r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
+        __db_tool "l2db" _sup_tool dup strlen cmd_new
+        "--control" cmd_arg r1 int>str "," str_cat w2 int>str str_cat cmd_arg
+        scratch cmd_cwd 60000 cmd_timeout cmd_spawn g_db!
+        r1 syscall.close drop w2 syscall.close drop
+        w1 g_cmds! r2 g_answers!
+    end
+    "1 where" ctl answer got "no program (attach PID debugs one that runs)" assert-contains
+    "2 attach 999999999" ctl answer got "{\"id\":2,\"text\":\"no process 999999999\\n\"}" assert-str=
+    "3 attach " g_target @ int>str str_cat ctl answer
+    "state.reason" at-json json_str "attach" assert-str=
+    "state.thread" at-json json_int 1 assert=
+    "state.threads" at-json json_len 3 assert=
+    "4 break tick" ctl answer "breakpoint.word" at-json json_str "tick" assert-str=
+    "5 continue" ctl answer
+    "state.reason" at-json json_str "breakpoint" assert-str=
+    "state.thread" at-json json_int 1 > 1 assert=
+    "6 delete" ctl answer
+    "7 continue" ctl 50 sleep_ms "8 pause" ctl answer answer
+    "state.reason" at-json json_str "pause" assert-str=
+    "9 detach" ctl answer "detached" at-json 0 != 1 assert=
+    "10 attach " g_target @ int>str str_cat ctl answer
+    "state.reason" at-json json_str "attach" assert-str=
+    # (the editor gone while it runs, a breakpoint in it)
+    "11 break t.sl:19 if k 9 ==" ctl answer
+    "12 continue" ctl 50 sleep_ms
+    g_cmds @ syscall.close drop
+    g_db @ wait_code 0 assert=
+    g_answers @ syscall.close drop
+    target-ends
 end

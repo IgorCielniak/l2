@@ -218,18 +218,6 @@ end
 #  The symbols and the samples
 # ---------------------------------------------------------------------------
 
-#__lp_keep_symbol? [*, addr | len] -> [* | flag]
-# Whether nm's code symbol is one of the program's labels: not nasm's
-# local ones (NAME.local, and the profiler's ..@ ones) nor the compiler's
-# branch labels.
-word __lp_keep_symbol?
-    let a n in
-        a n 46 index_of_byte 0 >= if 0 ret end
-        a n "L_" starts_with? if 0 ret end
-        a n "l2cb_" starts_with? not
-    end
-end
-
 #__lp_symbols [*, program | program_len] -> [* | ok]
 # The program's code symbols (nm -n), and the name id of each; 0 (the
 # error said) when nm fails.
@@ -252,7 +240,7 @@ word __lp_symbols
                             let ta tn in
                                 tn 1 == if
                                     ta c@ 116 == ta c@ 84 == or if
-                                        f 2 strlist_get __lp_keep_symbol? if
+                                        f 2 strlist_get elf_word_symbol? if
                                             f 0 strlist_get parse_hex drop
                                             __lp_saddr @ swap da_push __lp_saddr!
                                             f 2 strlist_get str_copy

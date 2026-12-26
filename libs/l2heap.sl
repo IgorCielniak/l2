@@ -122,7 +122,7 @@ word __heap_symbols
                 h.elf@ i elf_sym_code? if
                     h.elf@ i elf_sym_name
                     let a m in
-                        m 0 == if 0 else a m '.' index_of_byte 0 < a m "L_" starts_with? not and a m "l2cb_" starts_with? not and end if
+                        a m elf_word_symbol? if
                             # (the address and the symbol in a cell, to sort them)
                             h.elf@ i elf_sym_value 24 shl i bor da_push
                         end

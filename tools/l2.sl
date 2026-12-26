@@ -29,6 +29,7 @@ word usage
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
+    l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
@@ -951,12 +952,19 @@ word cmd-debug
 end command "debug"
 
 #cmd-db [* | args] -> [* | code]
-# Builds with source line info and no optimization, and runs l2db on it.
+# Builds with source line info and no optimization, and runs l2db on it; or
+# l2db on a program that runs (--attach PID).
 word cmd-db
     "" let args ca cn in
     # (--control IN,OUT first: l2db's, for an editor)
     args strlist_len 1 > if args 0 strlist_get "--control" streq if
         args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
+    end end
+    args strlist_len if args 0 strlist_get "--attach" streq if
+        "l2db" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push
+        cn if "--control" strlist_push ca cn strlist_push end
+        args append exec-list 1 ret
     end end
     args
     dup compiler-cmd source-or-project drop-dashes

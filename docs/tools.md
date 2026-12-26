@@ -19,7 +19,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs)); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
@@ -162,11 +162,53 @@ p = 0x7a11c0a01000 {x 12, y -7}
 -21
 ```
 
+A program with threads stops as a whole. The stop is told of the thread that caused it
+(`[thread 3] Breakpoint 1, ...`), whose stacks and locals are the ones shown; `threads`
+lists them all with where each is, and `thread N` looks at another. A step moves the one
+thread, and the others only while it waits in a system call.
+
+### A program that runs
+
+`l2 db --attach PID` (`l2db --attach PID`, or `attach PID` at its prompt) stops a running
+L2 program where it is; `detach`, `quit`, the end of the input or of l2db itself take the
+breakpoints out and leave it running, its system calls and signals undisturbed:
+
+```
+$ l2 db --attach $(pgrep server)
+Attached to 48213, /home/me/server (3 threads), stopped in
+#0  syscall3 at /home/me/l2/stdlib/linux.sl:127
+#1  syscall.read at /home/me/l2/stdlib/linux.sl:150
+#2  serve at server.sl:28
+#3  main at server.sl:42
+#4  _start
+127         syscall
+(l2db) break tick
+Breakpoint 1 at 0x401b9f: tick, server.sl:9
+(l2db) continue
+[thread 2] Breakpoint 1, tick at server.sl:9
+9           let k in
+(l2db) detach
+Detached from 48213: it runs on
+```
+
+A program built without `--debug` has only its words' names (at `-O3` those that were not
+inlined): `break WORD`, `where`, the stacks and `threads` work with them. l2db reads the
+program that runs, not the file at its path, and says when that was built again since, or
+when a source file is newer than it. It says too why a program cannot be attached to: it
+is another user's, a debugger has it already, it is no L2 program. Many systems let a
+process be traced only by the one that started it (`kernel.yama.ptrace_scope` is 1):
+`sudo sysctl kernel.yama.ptrace_scope=0` allows it until the next boot, l2db as root needs
+nothing, and a program can allow it for itself with
+`0x59616d61 -1 0 0 0 syscall.prctl drop` (PR_SET_PTRACER, any process).
+
+A process the program forks runs on without the debugger.
+
 `l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
 commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
 OUT by a line of JSON with what it says, the breakpoint it made, or where the program
 stopped: the frames, both stacks, the locals and the watched expressions. The program
-has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs. The
+has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs.
+Without a PROGRAM the command `attach PID` comes first. The
 header of `tools/l2db.sl` has the whole of it.
 
 ## The documentation explorer
@@ -371,7 +413,9 @@ A fault is said with its place (`SIGSEGV in bad  prog.sl:5`), and so is the prog
 end. The marks move with the text, also while the program runs with the text it was built
 from, and `:mksession` keeps the breakpoints and the watched expressions. `:breaks` lists
 the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PROGRAM`
-debugs a program built already. lev talks to `l2db --control`; `:help debugging` has all
+debugs a program built already. `:debug --attach PID` stops a program that runs where it
+is, with its threads in the panel (Enter looks at one), and Shift-F5 (`:dbg stop`) or the
+end of lev leaves it running. lev talks to `l2db --control`; `:help debugging` has all
 of it.
 
 **Speed beside the code.** `:profile [ARGS]` builds the L2 file with `-O3 --profile`, runs

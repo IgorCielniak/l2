@@ -449,7 +449,8 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   `build/bench_runtime --ab ../other-checkout`: compile and run time against
   another checkout, each timed with its own `selfhost/l2s`
   (`./build.sh bench`; CI runs both on a pull request,
-  against its base).
+  against its base). A benchmark that runs less than 5 ms with both
+  (`--min-ms`) is reported as too short, not judged.
 - `build/bench_runtime --flags=-O3 --vs-flags=-O1`: the run time
   of the programs `l2s -O3` builds against `-O1` (CI fails a program more than
   10% slower with `-O3`).

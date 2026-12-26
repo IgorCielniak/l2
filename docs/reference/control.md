@@ -210,10 +210,12 @@ end
 | `[5]`, `['a']`, `[NAME]` | that integer, character or `const` value |
 | `["text"]` | a string (address and length) with those bytes |
 | `[10..20]` | an integer from 10 to 20, both included |
+| `['0'..'9']` | a character from `'0'` to `'9'`, both included (its code is an integer: `[' '..255]` works too) |
 | `[1 \| 2 \| 3]` | any of the alternatives |
 | `[*]` | any value |
 | `[_]` | the default clause: it must be the last one |
 
+The ends of a range are integers or characters, not constants or strings.
 A match tests either numbers or strings, not both; a string match takes two cells.
 A clause's body runs to the next `[pattern] =>` or to `end`. With `when`, the clause
 fits only if the guard leaves a nonzero cell: the guard runs with a copy of the value
@@ -287,7 +289,8 @@ or a whole backtick quotation. Pattern elements, separated by commas:
 | `\x` | the literal token `x` (for `\*`, `\$`, `\,`) |
 | `$( ... )*`, `$( ... )+` | a group repeated zero or more, one or more times; a separator may follow the group (`$( $x ),*`); names inside bind to lists |
 
-Alternatives (`[yes | on]`), integer ranges (`[0..9]`) and `when` guards work too;
+Alternatives (`[yes | on]`), ranges (`[0..9]` fits integers, `['a'..'z']` character
+literals) and `when` guards work too;
 here a guard runs with the clause's bindings and leaves a flag. A
 default `[_] =>` with an empty body consumes nothing and lets the input through;
 without a fitting clause and without a default the compile stops with

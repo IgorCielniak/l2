@@ -94,8 +94,7 @@ end
 
 1. A `match` on the state, and in each of its lines a `match` on the character.
 2. `['+' | '-'] => Number.signed` is for one or the other. `[_] => STUCK` is for all the rest.
-3. For the digits: `[*] when is_digit? => Number.int`. `[*]` fits everything, and the word after
-   `when` has the last say.
+3. For the digits: `['0'..'9'] => Number.int`, a range with both ends in it.
 
 </details>
 
@@ -110,15 +109,15 @@ word number_step
         state
         match
             [Number.start] =>
-                c match ['+' | '-'] => Number.signed [*] when is_digit? => Number.int ['.'] => Number.point [_] => STUCK end
-            [Number.signed] => c match [*] when is_digit? => Number.int ['.'] => Number.point [_] => STUCK end
+                c match ['+' | '-'] => Number.signed ['0'..'9'] => Number.int ['.'] => Number.point [_] => STUCK end
+            [Number.signed] => c match ['0'..'9'] => Number.int ['.'] => Number.point [_] => STUCK end
             [Number.int] =>
-                c match [*] when is_digit? => Number.int ['.'] => Number.frac ['e' | 'E'] => Number.exp_start [_] => STUCK end
-            [Number.point] => c match [*] when is_digit? => Number.frac [_] => STUCK end
-            [Number.frac] => c match [*] when is_digit? => Number.frac ['e' | 'E'] => Number.exp_start [_] => STUCK end
-            [Number.exp_start] => c match ['+' | '-'] => Number.exp_sign [*] when is_digit? => Number.exp [_] => STUCK end
-            [Number.exp_sign] => c match [*] when is_digit? => Number.exp [_] => STUCK end
-            [Number.exp] => c match [*] when is_digit? => Number.exp [_] => STUCK end
+                c match ['0'..'9'] => Number.int ['.'] => Number.frac ['e' | 'E'] => Number.exp_start [_] => STUCK end
+            [Number.point] => c match ['0'..'9'] => Number.frac [_] => STUCK end
+            [Number.frac] => c match ['0'..'9'] => Number.frac ['e' | 'E'] => Number.exp_start [_] => STUCK end
+            [Number.exp_start] => c match ['+' | '-'] => Number.exp_sign ['0'..'9'] => Number.exp [_] => STUCK end
+            [Number.exp_sign] => c match ['0'..'9'] => Number.exp [_] => STUCK end
+            [Number.exp] => c match ['0'..'9'] => Number.exp [_] => STUCK end
             [_] => STUCK
         end
     end
@@ -267,8 +266,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. The start: `['0' | '1'] => Clock.h01 ['2'] => Clock.h2 [*] when is_digit? => Clock.h1`. The first
-   line that fits is taken, so the last one is for 3 to 9.
+1. The start: `['0' | '1'] => Clock.h01 ['2'] => Clock.h2 ['3'..'9'] => Clock.h1`.
 2. After `m2` nothing may come, and it needs no line of its own: `[_] => STUCK` is there for it.
 
 </details>
@@ -284,12 +282,12 @@ word clock_step
         state
         match
             [Clock.start] =>
-                c match ['0' | '1'] => Clock.h01 ['2'] => Clock.h2 [*] when is_digit? => Clock.h1 [_] => STUCK end
-            [Clock.h01] => c match [*] when is_digit? => Clock.h1 [':'] => Clock.m [_] => STUCK end
-            [Clock.h2] => c match ['0' | '1' | '2' | '3'] => Clock.h1 [':'] => Clock.m [_] => STUCK end
+                c match ['0' | '1'] => Clock.h01 ['2'] => Clock.h2 ['3'..'9'] => Clock.h1 [_] => STUCK end
+            [Clock.h01] => c match ['0'..'9'] => Clock.h1 [':'] => Clock.m [_] => STUCK end
+            [Clock.h2] => c match ['0'..'3'] => Clock.h1 [':'] => Clock.m [_] => STUCK end
             [Clock.h1] => c match [':'] => Clock.m [_] => STUCK end
-            [Clock.m] => c match ['0' | '1' | '2' | '3' | '4' | '5'] => Clock.m1 [_] => STUCK end
-            [Clock.m1] => c match [*] when is_digit? => Clock.m2 [_] => STUCK end
+            [Clock.m] => c match ['0'..'5'] => Clock.m1 [_] => STUCK end
+            [Clock.m1] => c match ['0'..'9'] => Clock.m2 [_] => STUCK end
             [_] => STUCK
         end
     end

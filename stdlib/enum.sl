@@ -168,7 +168,8 @@ compile-only
 # ---------------------------------------------------------------------------
 #  Checking a match on an enum
 # ---------------------------------------------------------------------------
-# A token hook (the pack "enum", on from the first type declared: one that
+# (Members are covered by their names, and by the numbers, characters and
+# ranges that fit their values.)  A token hook (the pack "enum", on from the first type declared: one that
 # came and went with each match would keep the inline words defined between
 # from being read) looks at each `match`, `[` and `end`.  A match whose
 # first clause names a member pushes a state on the store's "enum.matches"
@@ -225,16 +226,62 @@ word __en-set-state
 end
 compile-only
 
+#__en-end [* | text] -> [*, value | ok]
+# An integer's or an ASCII character literal's value.
+word __en-end
+    dup try-string>int if nip 1 ret end drop
+    dup string-length 3 == over "'" string-starts-with? and not if drop 0 0 ret end
+    1 2 string-slice
+    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let c table in
+        table string-length for k in
+            table k k 1 + string-slice c string-equal? if k 32 + 1 ret end
+        end
+    end
+    0 0
+end
+compile-only
+
+#__en-covered [*, state | text] -> [*]
+# Records the members a clause's number, character or range (lo..hi) fits.
+word __en-covered
+    dup dup
+    let st text lo hi in
+        # (a character's quote is no place for the "..")
+        text string-length 3 - 0 max for k in
+            text k 1 + k 3 + string-slice ".." string-equal? if
+                text 0 k 1 + string-slice lo! text k 3 + text string-length string-slice hi! break
+            end
+        end
+        lo __en-end hi __en-end rot and not if 2drop ret end
+        "enum.type:" st "type" map-get drop string-append ct-store-get drop "members" map-get drop
+        let a b ms in
+            ms list-length for k in
+                ms k list-get dup "value" map-get drop dup a >= swap b <= and if
+                    st "seen" map-get drop swap "full" map-get drop list-append drop
+                else drop end
+            end
+        end
+    end
+end
+compile-only
+
 #__en-seen [*, state, names | kind] -> [*]
 # Records an enum clause's pattern in the state (a guarded clause covers
 # nothing).
 word __en-seen
     let st names kind in
         kind 1 == if
-            names list-length for k in
-                names k list-get
-                dup "_" string-equal? if drop st "default" 1 map-set drop
-                else st "seen" map-get drop swap list-append drop end
+            ""
+            let text in
+                names list-length for k in
+                    # (a range with a character at an end is several tokens)
+                    text names k list-get
+                    over ".." string-ends-with? over ".." string-starts-with? or if string-append else nip end
+                    text!
+                    text "_" string-equal? if st "default" 1 map-set drop
+                    else st "seen" map-get drop text list-append drop st text __en-covered end
+                end
             end
         end
     end

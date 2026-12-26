@@ -17430,12 +17430,19 @@ word put-late-matches
 end
 
 #pattern-fail [*, line:int | column:int] -> [*]
-# The token is no value a match can test (an error at the match).
+# The token is no value a match can test (an error at the match, a range's
+# at the range).
 word pattern-fail
     ct-tb-n @
     let l c s in
         "[match-pattern-invalid] '" tb-append tok @ tok-len @ tb-append
-        "' is not a value a match in runtime code can test: an integer, a character, a string, a range (lo..hi) or a constant" tb-append
+        tok @ tok-len @ ".." has-text? if
+            "' is no range a match can test: each end of lo..hi is an integer or a character, not a name" tb-append
+            # (at its place, not the match's)
+            s tok-line @ tok-column tok-len @ pattern-error-at
+        else
+            "' is not a value a match in runtime code can test: an integer, a character, a string, a range (lo..hi) or a constant" tb-append
+        end
         s tb-take str-text l c match-emit-fail
     end
 end noreturn
@@ -17507,11 +17514,64 @@ word default-pattern?
     end
 end
 
+#range-more [*, start:ptr | len:int] -> [*]
+# The token added to the text before it of the same range (start, len),
+# which becomes the token: in its place in the source, else a new text.
+word range-more
+    let a n in
+        tok @ a n + - let gap in
+            gap 0 >= gap 64 < and if gap for a n + r@ 1 - + c@ is_space? not if -1 gap! end end else -1 gap! end
+            gap 0 >= if tok-len n gap + tok-len @ + ! tok a ! ret end
+        end
+        ct-tb-n @ let s in a n tb-append tok @ tok-len @ tb-append s tb-take str-text end
+        tok-len swap ! tok swap !
+    end
+end
+
+#range-dots? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The text starts with "..".
+word range-dots? 1 > if dup c@ '.' == swap 1 + c@ '.' == and else drop 0 end end
+
+#range-join [*] -> [*]
+# A range with a character at an end is more than one token (a quote ends
+# a token): `'0'`, `..`, `'9'`, or `0..`, `' '`: they are made one, the token.
+word range-join
+    tok @ tok-len @
+    let a n in
+        a c@ '\'' == if
+            peek-token range-dots? not if ret end
+            token a n range-more
+            tok @ a! tok-len @ n!
+        end
+        # (its other end)
+        n 2 > a n range-dots? not and if a n + 2 - 2 range-dots? else 0 end not if ret end
+        peek-token let b m in
+            m 0 == b m "]" s= or b m "|" s= or b m "," s= or if ret end
+            a c@ '\'' == b c@ '\'' == or not if ret end
+        end
+        token a n range-more
+    end
+end
+
+#range-char? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The end of a range is a character.
+word range-char? 2 > if c@ '\'' == else drop 0 end end
+
+#range-ends [*, addr:ptr, n:int | k:int] -> [*, a, an, b | bn]
+# The two ends' texts of a range whose ".." is at k, without spaces.
+word range-ends
+    let a n k in
+        a k while dup 0 > if 2dup + 1 - c@ is_space? else 0 end do 1 - end
+        a k + 2 + n k - 2 - while dup 0 > if over c@ is_space? else 0 end do 1 - swap 1 + swap end
+    end
+end
+
 #pattern-range-end [*, addr:ptr | n:int] -> [*, value | ok:flag]
-# One end of a pattern's lo..hi: decimal, or hex after 0x, after an
+# One end of a pattern's lo..hi: a character, or decimal, or hex after 0x, after an
 # optional '-'; ok 2 when it does not fit in 64 bits (as an integer literal's
 # range).
 word pattern-range-end
+    2dup range-char? if text-value ret end
     0 0 0 0
     let a n i v hex big in
         n 0 > if
@@ -17616,9 +17676,11 @@ word number-test
         k!
         k n 1 - < if
             k 0 > k 2 + n < and if a k + 2 + n k - 2 - ".." has-text? not else 0 end
-            if a k pattern-range-end dup 2 == if 1 rbig! end swap rlo! else 0 end
             if
-                a k + 2 + n k - 2 - pattern-range-end dup 2 == if 1 rbig! end swap rhi!
+                a n k range-ends let la ln ha hn in
+                    la ln pattern-range-end dup 2 == if 1 rbig! end swap rlo!
+                    if ha hn pattern-range-end dup 2 == if 1 rbig! end swap rhi! else 0 end
+                end
             else 0 end
             not if n k! end
         end
@@ -18051,6 +18113,7 @@ word compile-match-clauses
                             tok tok @ 1 + ! tok-len tok-len @ 1 - !
                         else
                             pattern-form-check
+                            range-join
                         end
                     end
                     # (one value an alternative in runtime code: an error when
@@ -30667,9 +30730,13 @@ word fits-constraint?
 end
 
 #range-fits? [*, addr:ptr, n:int | el:MatchElem] -> [* | flag:flag]
-# An integer in the range.
+# An integer in the range, a character in one of characters.
 word range-fits?
     let a n el:MatchElem in
+        el.constraint@ 7 == if
+            a c@ '\'' == if a n text-value else 0 0 end not if drop 0 ret end
+            dup el.lo@ >= swap el.hi@ <= and ret
+        end
         a n text-int not if
             drop 0 ret
         end
@@ -31049,9 +31116,10 @@ word elem-set
 end
 
 #range-end [*, addr:ptr | n:int] -> [*, value | flag:flag]
-# One end of lo..hi (hex with 0x, else decimal); flag 2 when it does not
+# One end of lo..hi (a character, hex with 0x, else decimal); flag 2 when it does not
 # fit in 64 bits (as an integer literal's range).
 word range-end
+    2dup range-char? if text-value ret end
     0 0 10 0
     let a n neg v base big in
         n 0 > if
@@ -31087,7 +31155,7 @@ word range-end
 end
 
 #parse-range [*, addr:ptr, n:int, el:MatchElem | i:int] -> [* | flag:flag]
-# lo..hi, el made of it.
+# lo..hi, el made of it (its constraint 7: of characters).
 word parse-range
     0 -1
     let a n el:MatchElem ti i d in
@@ -31107,13 +31175,17 @@ word parse-range
         d 2 + n >= if
             0 ret
         end
-        a d range-end dup not if
-            drop drop 0 ret
+        a n d range-ends
+        let la ln ha hn in
+            la ln range-end dup not if
+                drop drop 0 ret
+            end
+            ha hn range-end dup not if
+                drop drop drop drop 0 ret
+            end
+            la ln range-char? ha hn range-char? or
         end
-        a d + 2 + n d - 2 - range-end dup not if
-            drop drop drop drop 0 ret
-        end
-        let lo lf hi hf in
+        let lo lf hi hf ch in
             lf 2 == hf 2 == or if
                 ct-tb-n @
                 let s in
@@ -31130,6 +31202,8 @@ word parse-range
                 end
             end
             el 4 0 elem-set
+            # (it fits characters)
+            ch if 7 el.constraint! end
             lo el.lo!
             hi el.hi!
             1
@@ -31333,6 +31407,31 @@ word pat-forms-check
     end
 end
 
+#range-tokens [*, i:int | last] -> [*, addr:ptr, n:int | i']
+# The range with a character at an end that starts at token i, as one text,
+# and the token after it (n 0: none starts there).
+word range-tokens
+    let i last in
+        i 1 + last >= if 0 0 i ret end
+        i pat-tok i 1 + pat-tok
+        let a n b m in
+            a c@ '\'' == if
+                b m range-dots? not if 0 0 i ret end
+                m 2 > i 2 + last >= or if 0 else i 2 + pat-tok "," s= not end
+            else
+                n 2 > if a n + 2 - 2 range-dots? b c@ '\'' == and else 0 end not if 0 0 i ret end
+                0
+            end
+            let more in
+                ct-tb-n @ let s in
+                    a n tb-append b m tb-append more if i 2 + pat-tok tb-append end
+                    s tb-take str-text i 2 + more +
+                end
+            end
+        end
+    end
+end
+
 #parse-elem [*, i:int, last | el:MatchElem] -> [* | i']
 # The element at token i.
 word parse-elem
@@ -31365,6 +31464,16 @@ word parse-elem
                 i 1 + ret
             end
             i last pat-forms-check
+            i last range-tokens let ra rn next in
+                rn if
+                    ra rn el i parse-range if next ret end
+                    ct-tb-n @ let s in
+                        "'" tb-append ra rn tb-append
+                        "' is no range: each end of lo..hi is an integer or a character, not a name" tb-append
+                        i s tb-take str-text pat-fail
+                    end
+                end
+            end
             a n el i parse-range if
                 i 1 + ret
             end

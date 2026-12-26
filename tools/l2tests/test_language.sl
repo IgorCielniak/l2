@@ -1446,6 +1446,7 @@ end
 test-each "taskgroup.sl: wrong uses"
     ( "word main q( ) task_start 0 end" 1 "error: taskgroup.sl: a task is started outside a task-group" )
     ( "global c\nword main task-group q( c @ task_result ) task_call c! end 0 end" 1 "error: async.sl: every task left waits for another one: none of them can go on" )
+    ( "word main task-group 5 q( puti ) task_start drop end 0 end" 1 "error: taskgroup.sl: a task took a value from its stack, which is its own and empty at the start" )
     ( "word main task-group q( \"no\" throw_msg ) task_start end 0 end" 70 "uncaught error: no" )
     let b bn status msg mn in
         "tg" "import stdlib.sl\nimport taskgroup.sl\n" b bn str_cat "\n" str_cat "-o tg" build

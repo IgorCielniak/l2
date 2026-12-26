@@ -1517,9 +1517,7 @@ noreturn noinline
 # How long a value of the serial type is.
 word _sq_size_of
     let t in
-        t 12 >= if t 12 - 1 shr ret end
-        t 5 < if t ret end
-        t 8 >= if 0 elif t 5 == if 6 else 8 end
+        t 12 u< if 0x88643210 t 4 * shr 15 band else t 12 - 1 shr end
     end
 end
 
@@ -1558,7 +1556,7 @@ word _sq_field
             c.rec@ _sq_varint c.rec@ - c.head_at! let n in
                 n c.total@ u> n c.head_at@ < or if c "a row's header is longer than the row" _sq_row_damaged end
                 n c.head_end!  n c.body_at!
-                c n _sq_load
+                n c.have@ > if c n _sq_load end
             end
         end
         c.parsed@ slot <= if
@@ -1580,7 +1578,7 @@ word _sq_field
         end
         c.types@ slot 8 * + @ c.places@ slot 8 * + @ let t at in
             t _sq_size_of let n in
-                c t 12 >= c.want@ and if n c.want@ min else n end at + _sq_load
+                n at + c.have@ > if c t 12 >= c.want@ and if n c.want@ min else n end at + _sq_load end
                 c.value.addr as SqValue c.rec@ at + t _sq_value_read
             end
         end

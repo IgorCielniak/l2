@@ -107,6 +107,7 @@ struct DbqNode
     field at i64                # the row its value is of,
     field slot i64              # and its place in the walk's records, -1: none
     field walk i64              # (the walk that is known for)
+    field plain i64             # a LIKE: 1 when its pattern is always one of __dbq_plain?
     field number i64            # one of the sums: which
     field refs i64              # the tables it needs, a bit for each
     field has_sums i64
@@ -263,6 +264,7 @@ struct DbQuery
     field keep ptr              # what else is kept
     field used i64              # so many bytes
     field seen_rows DbqTable*   # DISTINCT
+    field seen_last DbqRow*     # the last one found there
     field group_table DbqTable*
     field group_list ptr
     field sort DbqSort*
@@ -1315,7 +1317,8 @@ end
 word __dbq_compute
     let op:DbqOp a:SqValue b:SqValue n:DbqNode in
         a.kind@ SqKind.null == b.kind@ SqKind.null == or if n __dbq_null! ret end
-        a __dbq_num b __dbq_num let x j y k in
+        a.kind@ SqKind.int == if a.v@ SqKind.int else a __dbq_num end
+        b.kind@ SqKind.int == if b.v@ SqKind.int else b __dbq_num end let x j y k in
             j SqKind.int == k SqKind.int == and if
                 op match
                     [DbqOp.add] => x y + dup x bxor over y bxor band 0 < not
@@ -1326,6 +1329,7 @@ word __dbq_compute
                             x 0 == if 1
                             elif x -1 == if y 0x8000000000000000 !=
                             elif y 0x8000000000000000 == z y == and if x 1 ==
+                            elif x 0x80000000 + y 0x80000000 + bor 0x100000000 u< if 1
                             else z x / y == end
                         end
                     [_] =>
@@ -1691,8 +1695,13 @@ word __dbq_like
                     end
                 end
                 a.kind@ SqKind.null == b.kind@ SqKind.null == or if 2 ret end
-                q a q.t1@ __dbq_str __dbq_c q b q.t2@ __dbq_str __dbq_c let s:str p:str in
-                    n.op@ DbqOp.like == escape 0 < and if p __dbq_plain? else 0 end if s p __dbq_like_plain?
+                q a q.t1@ __dbq_str __dbq_c
+                n.plain@ if b.v@ as ptr b.n@ else q b q.t2@ __dbq_str __dbq_c end let s:str p:str in
+                    n.plain@ if 1 elif n.op@ DbqOp.like == escape 0 < and if p __dbq_plain? else 0 end if
+                        # (known for the next row when the pattern is a text in the statement)
+                        n.b@ DbqNode.op@ DbqOp.value == b.kind@ SqKind.text == and p.len b.n@ == and n.plain!
+                        1
+                    else 0 end if s p __dbq_like_plain?
                     else s p n.op@ DbqOp.glob == escape __dbq_matches? end
                 end
             end
@@ -1715,6 +1724,7 @@ word __dbq_eval
                 end
                 ret
             end
+            op DbqOp.add >= op DbqOp.mod <= and if op q n.a@ __dbq_v q n.b@ __dbq_v n __dbq_compute ret end
             op match
                 [DbqOp.and | DbqOp.or] =>
                     q n.a@ __dbq_v __dbq_truth op DbqOp.or == let t end_ in
@@ -1759,7 +1769,6 @@ word __dbq_eval
                         DbqOp.sub q.z.addr as SqValue a n __dbq_compute
                     end
                 [DbqOp.bitnot] => q n.a@ __dbq_v let a:SqValue in a.kind@ SqKind.null == if n __dbq_null! else a __dbq_whole -1 bxor n __dbq_int! end end
-                [DbqOp.add | DbqOp.sub | DbqOp.mul | DbqOp.div | DbqOp.mod] => op q n.a@ __dbq_v q n.b@ __dbq_v n __dbq_compute
                 [DbqOp.concat] =>
                     q n.a@ __dbq_v q n.b@ __dbq_v let a:SqValue b:SqValue in
                         a.kind@ SqKind.null == b.kind@ SqKind.null == or if n __dbq_null! ret end
@@ -1881,6 +1890,18 @@ word __dbq_table_hash
     end
 end
 
+#__dbq_same_keys? [*, t:DbqTable, cells:ptr | row:DbqRow] -> [* | flag:flag]
+word __dbq_same_keys?
+    let t:DbqTable cells row:DbqRow in
+        t.keys@ for k in
+            cells k __dbq_cell row __dbq_cells k __dbq_cell let v:SqValue w:SqValue in
+                v.kind@ SqKind.int == w.kind@ SqKind.int == and if v.v@ w.v@ != else v w t.how@ k 8 * + @ _sq_order end if 0 ret end
+            end
+        end
+        1
+    end
+end
+
 #__dbq_table_find [*, t:DbqTable, cells:ptr | h:int] -> [* | row:DbqRow]
 # The row with these keys, 0: none.
 word __dbq_table_find
@@ -1889,14 +1910,7 @@ word __dbq_table_find
             begin
                 t.slots@ i 8 * + @ as DbqRow let row:DbqRow in
                     row 0 == if row ret end
-                    row.hash@ h == if
-                        1 let same_ in
-                            t.keys@ for k in
-                                cells k __dbq_cell row __dbq_cells k __dbq_cell t.how@ k 8 * + @ _sq_order if 0 same_! break end
-                            end
-                            same_ if row ret end
-                        end
-                    end
+                    row.hash@ h == if t cells row __dbq_same_keys? if row ret end end
                 end
                 i 1 + t.room@ 1 - band i!
             again
@@ -2734,7 +2748,7 @@ word __dbq_drop
         q.bare@ da_clear drop  q.group_list@ da_clear drop  q.rows@ da_clear drop
         q.names@ strlist_free strlist_new q.names!
         q.arena@ arena_reset drop  q.store@ arena_reset drop  q.keep@ arena_reset drop
-        0 q.sort! 0 q.seen_rows! 0 q.group_table! 0 q.used! 0 q.nodes!
+        0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.group_table! 0 q.used! 0 q.nodes!
         0 q.distinct! 0 q.results! 0 q.where! 0 q.groups! 0 q.having! 0 q.orders! 0 q.limit! 0 q.offset!
         0 q.grouping! 0 q.left! 0 q.level! 0 q.loading! 0 q.skip! 0 q.given! 0 q.out! 0 q.at! 0 q.counting! 0 q.nearest! 0 q.capped! 0 q.cut_off! 0 q.seen!
         -1 q.first_of! -1 q.take!  DbqPhase.begin q.phase!
@@ -3024,9 +3038,12 @@ word __dbq_give
     dup DbQuery.results@ DbqNode.list@ 0 let q:DbQuery n:DbqNode i in
         while n do q n __dbq_v q.cells@ i __dbq_cell __dbq_copy i 1 + i! n.next@ n! end
         q.distinct@ if
+            # (rows that an index gives are often as the one before)
+            q.seen_last@ if q.seen_rows@ q.cells@ q.seen_last@ __dbq_same_keys? if 1 ret end end
             q.seen_rows@ q.cells@ __dbq_table_hash let h in
-                q.seen_rows@ q.cells@ h __dbq_table_find if 1 ret end
-                q.seen_rows@ q q.keep@ q.cells@ q.width@ __dbq_keep h __dbq_table_add
+                q.seen_rows@ q.cells@ h __dbq_table_find let old:DbqRow in old if old q.seen_last! 1 ret end end
+                q q.keep@ q.cells@ q.width@ __dbq_keep q.seen_last!
+                q.seen_rows@ q.seen_last@ h __dbq_table_add
             end
         end
         q.orders@ if
@@ -3080,6 +3097,23 @@ word __dbq_step_loops
                 else q __dbq_give end
             end
         end
+    end
+end
+
+#__dbq_step_table [* | q:DbQuery] -> [* | more:flag]
+# The same for one table that is read from its start: up to 64 rows.
+word __dbq_step_table
+    dup DbQuery.loops@ 0 da_get as DbqLoop let q:DbQuery l:DbqLoop in
+        l.on@ not if 0 ret end
+        q l.source@ __dbq_table l.walk@ l.after@ q.grouping@ let s:DbqSource c:SqRows conds grouping in
+            64 for
+                c sq_next not if q l __dbq_walk_free 0 l.on! 0 ret end
+                s.serial@ 1 + s.serial!  q.seen@ 1 + q.seen!
+                conds da_len if q conds __dbq_hold? not if continue end end
+                grouping if q __dbq_group else q __dbq_give not if 0 ret end end
+            end
+        end
+        1
     end
 end
 
@@ -3253,10 +3287,12 @@ word __dbq_run
                     DbqPhase.scan q.phase!
                 [DbqPhase.scan] =>
                     q __dbq_wanted dup 0 < q.orders@ 0 == or if drop 0x7fffffffffffffff else 2 * 4096 + end let full in
-                        while q __dbq_step_loops do
-                            q.rows@ da_len full >= if DbqPhase.cut q.phase! break end
-                            steps 1 + steps!
-                            steps 63 band 0 == if until __dbq_late? if 0 ret end end
+                        q.loops@ 0 da_get as DbqLoop DbqLoop.way@ DbqWay.scan == q.loops@ da_len 1 == and q.counting@ q.nearest@ or not and let table in
+                            while table if q __dbq_step_table else q __dbq_step_loops end do
+                                q.rows@ da_len full >= if DbqPhase.cut q.phase! break end
+                                steps table if 64 else 1 end + steps!
+                                steps 63 band 0 == if until __dbq_late? if 0 ret end end
+                            end
                         end
                     end
                     q.phase@ DbqPhase.scan == if

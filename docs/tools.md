@@ -179,6 +179,8 @@ until it is closed (or end a line with `\`). The commands:
 | `:call WORD` | run a word |
 | `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
 | `:mark [NAME]`, `:forget [NAME]`, `:marks` | remember the session as it is; go back to that; list the marks (see below) |
+| `:save FILE`, `:open FILE` | the session to a file; go on with one (see below) |
+| `:build FILE [WORD]` | a program of the session that runs WORD (`main`) |
 | `:edit [FILE]`, `:seteditor [CMD]` | edit the session (or FILE) in `$EDITOR` and reload it; set the editor |
 | `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
 | `:help`, `:quit` (`:q`) | the commands; leave |
@@ -236,6 +238,75 @@ l2> 5 area puti cr
 At each mark a process waits with the session as it was, so a mark costs the memory that
 changes after it, half a MB or more. In a program that evals text, `l2_words_mark` and
 `l2_words_forget` (`libs/l2.h`) take back definitions only, not values.
+
+### Saved sessions
+
+`:save FILE` writes the session to a file, and `l2 repl FILE` or `:open FILE` goes on with it,
+later or on another machine:
+
+```
+l2> import json.sl
+l2> word area dup * end
+l2> 5 area
+l2> :save work.l2i
+[repl] saved to work.l2i (6.2 MB): 1 definition, 1 import, 1 value on the stack
+l2> :quit
+$ l2 repl work.l2i
+[repl] the saved session goes on: 1 definition, 1 import, 1 value on the stack
+l2> puti cr
+25
+```
+
+The file is an image of l2s's memory, so nothing is compiled or run again and every address is
+the same: definitions, imports, kinds, rules, the stack, the globals and all memory they point
+to. It takes about 2 MB, and what the imports and the heap take; saving and opening take some
+hundredths of a second.
+
+- **An image is code.** Open only files you trust, as you run only programs you trust. l2s opens
+  one only when it is told to (`:open`, or the file named on the command line; a name ending
+  in `.sl` is always a source). The checksum finds damage, not malice.
+- **It holds everything** the session does: all that was typed or loaded, with comments, the
+  history, what the variables hold. The environment is not in it, but texts the session took from
+  it are. The file is readable by you alone (mode 0600): think before giving it away.
+- Only the same build of l2s opens it: after an update of L2 it is refused, so keep what
+  should last as source (`:show`).
+- Not in the file, and `:save` says so: the marks (they stay in the running session), open files
+  and sockets (their numbers stay taken, so that using one fails with EBADF and does not reach
+  another file), programs the session started, the program of `:attach`. Memory shared with
+  other processes becomes the session's own. The arguments, the environment and the working
+  directory are those of the l2s that opens it, as are the standard library's directory (for
+  imports from then on) and the terminal's settings.
+- `:open` ends the running session with its marks, as `:reset` does; a file that is damaged or
+  another build's is refused first and the session stays. `:reset` in an opened session starts
+  an empty one.
+
+`:build FILE [WORD]` makes a program of the session as it is. It starts at WORD (`main` when none
+is given), which finds the stack and all values as they were, so what took long to load or compute
+is there at once:
+
+```
+l2> import gvars.sl
+l2> import str.sl
+l2> global table
+l2> 1000 8 * alloc table!
+l2> 1000 for i in table @ i 8 * + i i * ! end
+l2> word main argv 8 + @ dup strlen parse_int drop 8 * table @ + @ puti cr 0 end
+l2> :build squares
+[repl] built squares (7.8 MB): it starts at main
+$ ./squares 12
+144
+```
+
+- A word that WORD calls, itself or through others, and that is not defined is told when the
+  program is built.
+- It has its own arguments, environment and exit status (what WORD leaves on the stack, else 0).
+- It carries l2s (5 MB) and runs as compile-time code does: C functions cannot be called. `l2 build`
+  makes the small and fast program from source.
+- It is meant to be given to others: the history, lines that defined nothing, and the directories
+  of this machine are not in it. The definitions are, with their source and comments, and so are the
+  values and the texts of strings typed: no program with a password in a variable is one to give away.
+
+Saving needs `/proc`. It works on any Linux; from 6.7 on it is faster.
 
 ## Changing a program while it runs
 

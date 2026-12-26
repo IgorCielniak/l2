@@ -73,7 +73,8 @@ word usage
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
-    l2 repl                            the interactive prompt
+    l2 repl [FILE]                     the interactive prompt, with FILE loaded: a source, or a
+                                       session :save wrote
     l2 live                            the running programs built with --live
     l2 live PID FILE                   FILE's words into the program PID, while it runs
     l2 explain CODE                    what a diagnostic code means

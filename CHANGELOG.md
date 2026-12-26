@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The REPL: `:save FILE` writes the session to a file, `:open FILE` or `l2 repl FILE` goes on with it exactly: definitions, imports, kinds, the stack and all memory. Only the same build of l2s opens it.
+- The REPL: `:build FILE [WORD]` makes a program that starts at the word with the session's values as they are.
+- Fixed: the REPL: `getenv`, `envp` and `argc` read address 0; now they give l2s's environment and the arguments after `--`.
 - Fixed: the REPL and eval: a line starting with a macro that emits code (`syscall.getpid`) stopped with "its table 'pool' is full".
 - Fixed: the REPL: an `:asm` definition typed at the prompt was taken for the `:asm` command.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

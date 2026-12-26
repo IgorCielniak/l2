@@ -37,9 +37,14 @@
 # What it does not do is refused (SQ_UNSUPPORTED) before anything is
 # written: tables with triggers, CHECK, ON CONFLICT, computed columns,
 # indexes on expressions or with a WHERE, collations of a program's own,
-# virtual tables; files in WAL mode or with auto_vacuum.  REFERENCES are not checked: neither does SQLite, for
-# a program that does not set PRAGMA foreign_keys.  A file never gets
-# smaller: pages that are free are used again.  The file format is https://www.sqlite.org/fileformat2.html.
+# virtual tables; files in WAL mode or with auto_vacuum.  A file never gets
+# smaller: pages that are free are used again.  The file format is
+# https://www.sqlite.org/fileformat2.html.
+#
+# REFERENCES are checked after `1 db.foreign_keys!`, as SQLite does it after
+# PRAGMA foreign_keys=ON: each change by itself, those that are DEFERRABLE
+# too.  ON DELETE CASCADE and its like are not done: a change that they would
+# follow is refused.
 
 import stdlib.sl
 import linux.sl
@@ -104,6 +109,14 @@ struct _SqWriter
     field other SqValue
     field text ptr              # a strbuf
     field rowid i64
+    field old_rowid i64
+    # (for foreign keys)
+    field parents ptr           # a da: those with a walk
+    field keys SqValues*
+    field key_value SqValue
+    field key_other SqValue
+    field key_text ptr          # strbufs
+    field key_text2 ptr
     field nonce i64
     # what is collected in db.run, to be written at once: so many bytes for
     # that place of the file
@@ -1186,6 +1199,10 @@ word __sq_targets_drop
     let w:_SqWriter in
         w.targets@ da_len for i in w.targets@ i da_get as _SqTarget __sq_target_free end
         w.targets@ da_clear drop
+        w.parents@ da_len for i in
+            w.parents@ i da_get as SqForeign let f:SqForeign in f.walk@ as SqRows _sq_rows_end 0 f.walk! end
+        end
+        w.parents@ da_clear drop
     end
 end
 
@@ -1508,6 +1525,362 @@ word __sq_rowid_given?
     let row:SqValues i in i 0 >= if row.items@ i SqValue.size * + as SqValue SqValue.kind@ SqKind.null != else 0 end end
 end
 
+# ---------------------------------------------------------------------------
+#  Foreign keys (db.foreign_keys@ of 1)
+# ---------------------------------------------------------------------------
+#
+# Looked at before a row is changed: one that names a row of another table
+# needs that row, and one that others name stays.
+
+#__sq_foreign_wrong [*, w:_SqWriter, t:SqTable, f:SqForeign | what:str] -> [*]
+# (what: with a %s for the other table's name)
+word __sq_foreign_wrong
+    let w:_SqWriter t:SqTable f:SqForeign what:str in
+        f.names@ @ f.names@ 8 + @ let col:str in
+            f.table@ what sprintf let why:str in w.db@ Sqlite.path@ SQ_CONSTRAINT t.name@ col why "%s.%s %s" sprintf why str_free _sq_fail end
+        end
+    end
+end
+noreturn noinline
+
+#__sq_foreign_known [*, w:_SqWriter, t:SqTable | f:SqForeign] -> [*]
+# Finds the other table, its columns and what its rows are found by.
+word __sq_foreign_known
+    let w:_SqWriter t:SqTable f:SqForeign in
+        f.parent@ if f.parent@ SqTable.stale@ not if ret end end
+        w.db@ f.table@ _sq_named let p:SqTable in
+            p 0 == if w t f "names a row of %s, and there is no such table (REFERENCES)" __sq_foreign_wrong end
+            f.count@ let n in
+                w.db@ Sqlite.arena@ n 24 * arena_zalloc let room in
+                    room f.cols!  room n 8 * + f.to_cols!  room n 16 * + f.order!
+                end
+                n for i in
+                    t f.names@ i 16 * + dup @ swap 8 + @ sq_column let col in
+                        col 0 < if w t f "is not a column that it can name a row of %s by" __sq_foreign_wrong end
+                        f.cols@ i 8 * + col !
+                    end
+                end
+                0 as SqIndex 0 let ix:SqIndex found in
+                    f.to_count@ 0 == if
+                        p.rowid@ 0 >= p.keyed@ not and if n 1 == found! f.to_cols@ p.rowid@ !
+                        else
+                            p.keyed@ if p.key@ ix!
+                            else p.uniques@ da_len for i in p.uniques@ i da_get as SqIndex let u:SqIndex in u.primary@ if u ix! end end end end
+                            ix if ix.count@ n == else 0 end if
+                                n for i in f.to_cols@ i 8 * + ix i sq_key_at SqKey.column@ ! f.order@ i 8 * + i ! end
+                                1 found!
+                            end
+                        end
+                    elif f.to_count@ n == if
+                        n for i in
+                            f.to_cols@ i 8 * + p f.to_names@ i 16 * + dup @ swap 8 + @ sq_column !
+                        end
+                        n 1 == f.to_cols@ @ p.rowid@ == and p.rowid@ 0 >= and p.keyed@ not and if 1 found!
+                        else
+                            p sq_index_count 1 + for i in
+                                i p sq_index_count < if p i sq_index_at else p.key@ end let u:SqIndex in
+                                    u if u.unique@ u p.key@ == or u.partial@ not and u.computed@ not and u.count@ n == and else 0 end if
+                                        1 let same_ in
+                                            n for k in
+                                                u k sq_key_at let key:SqKey in
+                                                    -1 let at_ in
+                                                        n for j in f.to_cols@ j 8 * + @ key.column@ == if j at_! end end
+                                                        at_ 0 < if 0 same_!
+                                                        elif key.collation@ p key.column@ sq_column_at SqColumn.collation@ != if 0 same_!
+                                                        else f.order@ k 8 * + at_ ! end
+                                                    end
+                                                end
+                                            end
+                                            same_ if u ix! 1 found! break end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    found not if w t f "names a row of %s by columns that are not a key of it: a PRIMARY KEY or UNIQUE" __sq_foreign_wrong end
+                    # (the key as the table finds its own: it has the order of the names)
+                    ix p.key@ == if 0 as SqIndex ix! end
+                    ix f.index!
+                end
+            end
+            # (the walk was over the table as it was)
+            f.walk@ if w.parents@ w.parents@ f da_find da_remove 2drop  f.walk@ as SqRows _sq_rows_end 0 f.walk! end
+            p f.parent!
+        end
+    end
+end
+
+#__sq_foreign_value [*, w:_SqWriter, t:SqTable, row:SqValues, rowid:int | col:int] -> [*]
+# Sets w.key_value to the row's value, a text as UTF-8.
+word __sq_foreign_value
+    let w:_SqWriter t:SqTable row:SqValues rowid col in
+        w.key_value.addr as SqValue let v:SqValue in
+            col t.rowid@ == t.keyed@ not and if SqKind.int v.kind! rowid v.v!
+            else
+                row col v _sq_value_at
+                w.db@ v w.key_text@ _sq_as_utf8
+            end
+        end
+    end
+end
+
+#__sq_foreign_same? [*, w:_SqWriter, f:SqForeign, row:SqValues, rowid:int | keys:SqValues] -> [* | flag:flag]
+# Whether the row of the other table has this key.
+word __sq_foreign_same?
+    let w:_SqWriter f:SqForeign row:SqValues rowid keys:SqValues in
+        f.parent@ let p:SqTable in
+            f.count@ for i in
+                f.order@ i 8 * + @ let k in
+                    f.index@ 0 == f.count@ 1 == and if 0 k! end
+                    p f.to_cols@ k 8 * + @ sq_column_at let c:SqColumn in
+                        w p row rowid f.to_cols@ k 8 * + @ __sq_foreign_value
+                        keys i w.key_other.addr as SqValue _sq_value_at
+                        w.key_value.addr as SqValue w.key_other.addr as SqValue c.collation@ _sq_order if 0 ret end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
+#__sq_foreign_keys_of [*, w:_SqWriter, t:SqTable, row:SqValues, rowid:int, cols:ptr | f:SqForeign] -> [* | there:flag]
+# Sets w.keys to the row's values in the columns, in the order of the other
+# table's key; 0 when one is NULL, which names no row.
+word __sq_foreign_keys_of
+    let w:_SqWriter t:SqTable row:SqValues rowid cols f:SqForeign in
+        w.keys@ sq_values_clear
+        f.count@ for i in
+            f.order@ i 8 * + @ let k in
+                w t row rowid cols k 8 * + @ __sq_foreign_value
+                w.key_value.addr as SqValue let v:SqValue in
+                    v f.parent@ f.to_cols@ k 8 * + @ sq_column_at SqColumn.affinity@ w.key_text2@ strbuf_reset _sq_apply
+                    v.kind@ SqKind.null == if 0 ret end
+                    w.keys@ v _sq_add_value
+                end
+            end
+        end
+        1
+    end
+end
+
+#__sq_foreign_nulls? [*, w:_SqWriter, t:SqTable | f:SqForeign] -> [* | flag:flag]
+# Whether one of w.row's columns is NULL: it names no row then.
+word __sq_foreign_nulls?
+    let w:_SqWriter t:SqTable f:SqForeign in
+        f.count@ for i in
+            t f.names@ i 16 * + dup @ swap 8 + @ sq_column let col in
+                col 0 >= col t.rowid@ != and if
+                    w.row@ col w.key_value.addr as SqValue _sq_value_at
+                    w.key_value.kind@ SqKind.null == if 1 ret end
+                end
+            end
+        end
+        0
+    end
+end
+
+#__sq_parent_there? [*, w:_SqWriter | f:SqForeign] -> [* | flag:flag]
+# Whether the other table has a row with the key w.keys.
+word __sq_parent_there?
+    let w:_SqWriter f:SqForeign in
+        f.walk@ 0 == if w.db@ f.parent@ f.index@ _sq_rows_make f.walk!  w.parents@ f da_push w.parents! end
+        f.walk@ as SqRows let c:SqRows in
+            # (its pages are not kept: the next change may be of the same table)
+            defer c _sq_leave end
+            c.keyed@ if c sq_rewind w.keys@ sq_only sq_next
+            else
+                w.keys@ 0 w.key_value.addr as SqValue _sq_value_at
+                w.key_value.kind@ SqKind.int == if c w.key_value.v@ sq_find else 0 end
+            end
+        end
+    end
+end
+
+#__sq_names_itself? [*, w:_SqWriter, t:SqTable | f:SqForeign] -> [* | flag:flag]
+# Whether w.row, of a table whose rows name others of it, names itself.  (To
+# the byte, whatever the key's collation: as SQLite looks at it.)
+word __sq_names_itself?
+    let w:_SqWriter t:SqTable f:SqForeign in
+        f.index@ 0 == t.keyed@ not and if w f w.row@ w.rowid@ w.keys@ __sq_foreign_same? ret end
+        f.count@ for i in
+            w.row@ f.cols@ i 8 * + @ w.key_value.addr as SqValue _sq_value_at
+            w.row@ f.to_cols@ i 8 * + @ w.key_other.addr as SqValue _sq_value_at
+            w.key_value.addr as SqValue w.key_other.addr as SqValue SqCollation.binary _sq_order if 0 ret end
+        end
+        1
+    end
+end
+
+#__sq_by_number? [*, of:SqTable, f:SqForeign | i:int] -> [* | flag:flag]
+# Whether the key's column i is compared as numbers are: one of the two is.
+word __sq_by_number?
+    let of:SqTable f:SqForeign i in
+        of f.cols@ i 8 * + @ sq_column_at SqColumn.affinity@ SqAffinity.numeric >=
+        f.parent@ f.to_cols@ i 8 * + @ sq_column_at SqColumn.affinity@ SqAffinity.numeric >= or
+    end
+end
+
+#__sq_child_of? [*, w:_SqWriter, c:SqRows, f:SqForeign, row:SqValues | rowid:int] -> [* | flag:flag]
+# Whether the row that the walk is on names this row of the other table.
+word __sq_child_of?
+    let w:_SqWriter c:SqRows f:SqForeign row:SqValues rowid in
+        f.parent@ w.key_value.addr as SqValue w.key_other.addr as SqValue let p:SqTable x:SqValue v:SqValue in
+            f.count@ for i in
+                c f.cols@ i 8 * + @ v _sq_get_to
+                w p row rowid f.to_cols@ i 8 * + @ __sq_foreign_value
+                v.kind@ SqKind.null == x.kind@ SqKind.null == or if 0 ret end
+                c.table@ f i __sq_by_number? if
+                    v SqAffinity.numeric w.key_text2@ _sq_apply  x SqAffinity.numeric w.key_text2@ _sq_apply
+                end
+                v x p f.to_cols@ i 8 * + @ sq_column_at SqColumn.collation@ _sq_order if 0 ret end
+            end
+        end
+        1
+    end
+end
+
+#__sq_child_there? [*, w:_SqWriter, of:SqTable, f:SqForeign | changes:flag] -> [* | flag:flag]
+# Whether a row of the table names w.old, and not w.row, which comes in its
+# place (changes).  A row that names itself does not count.
+word __sq_child_there?
+    let w:_SqWriter of:SqTable f:SqForeign changes in
+        f.parent@ f.cols@ @ f.to_cols@ @ 0 as SqIndex let p:SqTable col to ix:SqIndex in
+            w p w.old@ w.old_rowid@ to __sq_foreign_value
+            w.key_value.kind@ SqKind.null == if 0 ret end
+            # an index that begins with the first of the columns, and compares as the two are
+            of col sq_column_at SqColumn.affinity@ SqAffinity.numeric >= let number in
+                number of f 0 __sq_by_number? not or if
+                    of sq_index_count for i in
+                        of i sq_index_at let u:SqIndex in
+                            u 0 sq_key_at let key:SqKey in
+                                u.partial@ u.computed@ or not key.column@ col == and key.collation@ p to sq_column_at SqColumn.collation@ == and if u ix! end
+                            end
+                        end
+                    end
+                end
+                w.db@ of ix _sq_rows_make let c:SqRows in
+                    defer c _sq_rows_end end
+                    ix if
+                        number if w.key_value.addr as SqValue SqAffinity.numeric w.key_text2@ _sq_apply end
+                        w.keys@ sq_values_clear  w.keys@ w.key_value.addr as SqValue _sq_add_value
+                        c w.keys@ sq_only drop
+                    end
+                    while c sq_next do
+                        w c f w.old@ w.old_rowid@ __sq_child_of? if
+                            changes if w c f w.row@ w.rowid@ __sq_child_of? not else 1 end if
+                                of p == if w c __sq_is_old? not else 1 end if 1 ret end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#__sq_is_old? [*, w:_SqWriter | c:SqRows] -> [* | flag:flag]
+# Whether the row that the walk is on is w.old.
+word __sq_is_old?
+    let w:_SqWriter c:SqRows in
+        c.table@ let t:SqTable in
+            t.keyed@ not if c sq_rowid w.old_rowid@ == ret end
+            t.key@ SqIndex.count@ for i in
+                t.key@ i sq_key_at SqKey.column@ let col in
+                    c col w.key_other.addr as SqValue _sq_get_to
+                    w t w.old@ 0 col __sq_foreign_value
+                    w.key_value.addr as SqValue w.key_other.addr as SqValue SqCollation.binary _sq_order if 0 ret end
+                end
+            end
+        end
+        1
+    end
+end
+
+#__sq_column_given? [*, vs:SqValues | col:int] -> [* | flag:flag]
+# Whether the values of an update have one for the column.
+word __sq_column_given?
+    let vs:SqValues col in col vs.count@ u< if vs.items@ col SqValue.size * + as SqValue SqValue.kind@ as int _SQ_KEEP != else 0 end end
+end
+
+#__sq_parents_there [*, w:_SqWriter, t:SqTable | vs:SqValues] -> [*]
+# An error when w.row names a row that is not there.  vs: it is to be in the
+# place of w.old, and has these values new; 0: it is a new row.
+word __sq_parents_there
+    let w:_SqWriter t:SqTable vs:SqValues in
+        t.foreigns@ let f:SqForeign in
+            while f do
+                f.table@ t.name@ streq_ci let own in
+                    # (what it named before is not looked at again, unless that can be itself)
+                    vs 0 == own or let look in
+                        look not if
+                            f.count@ for i in vs t f.names@ i 16 * + dup @ swap 8 + @ sq_column __sq_column_given? if 1 look! break end end
+                        end
+                        look if w t f __sq_foreign_nulls? not else 0 end if
+                            w t f __sq_foreign_known
+                            w t w.row@ w.rowid@ f.cols@ f __sq_foreign_keys_of if
+                                own if w t f __sq_names_itself? else 0 end not if
+                                    w f __sq_parent_there?
+                                    # (the row itself has another key now)
+                                    own vs 0 != and if if w f w.old@ w.old_rowid@ w.keys@ __sq_foreign_same? not else 0 end end
+                                    not if w t f "names a row that %s does not have (REFERENCES)" __sq_foreign_wrong end
+                                end
+                            end
+                        end
+                    end
+                end
+                f.next@ f!
+            end
+        end
+    end
+end
+
+#__sq_foreign_clear [*, w:_SqWriter, of:SqTable | t:SqTable] -> [*]
+# An error when it is not known whether rows of the one table name rows of the
+# other.
+word __sq_foreign_clear
+    let w:_SqWriter of:SqTable t:SqTable in
+        of.problem@ nip 0 == of.form@ SqForm.table != or if ret end
+        of.sql@ "references" contains_ci? if
+            w.db@ Sqlite.path@ SQ_UNSUPPORTED of.problem@ t.name@ of.name@ "%s may name rows of %s, and its statement is not understood: %s" sprintf _sq_fail
+        end
+    end
+end
+
+#__sq_children_none [*, w:_SqWriter, t:SqTable | changes:flag] -> [*]
+# An error when a row names w.old, which is to go; changes: w.row comes in its
+# place, which may have the same key.
+word __sq_children_none
+    let w:_SqWriter t:SqTable changes in
+        w.db@ Sqlite.tables@ let tables in
+            tables da_len for i in
+                tables i da_get as SqTable let of:SqTable in
+                    w of t __sq_foreign_clear
+                    of.foreigns@ let f:SqForeign in
+                        while f do
+                            f.table@ t.name@ streq_ci if
+                                w of f __sq_foreign_known
+                                w of f changes __sq_child_there? if
+                                    changes if f.on_update@ else f.on_delete@ end let does:str in
+                                        does.len if
+                                            w.db@ Sqlite.path@ SQ_UNSUPPORTED of.name@ t.name@ changes if "UPDATE" else "DELETE" end does
+                                            "rows of %s name this one of %s, with ON %s %s: that is not done here" sprintf _sq_fail
+                                        end
+                                        w of f "names this row of %s (REFERENCES)" __sq_foreign_wrong
+                                    end
+                                end
+                            end
+                            f.next@ f!
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #__sq_insert [*, w:_SqWriter, t:SqTable | vs:SqValues] -> [* | rowid:int]
 word __sq_insert
     0 0 let w:_SqWriter t:SqTable vs:SqValues at_ seq in
@@ -1546,6 +1919,7 @@ word __sq_insert
                     tg.trees@ da_len for i in
                         i if w tg i __sq_tree row w.rowid@ __sq_entry_place not if w tg i __sq_tree __sq_twice end end
                     end
+                    db.foreign_keys@ if w t 0 as SqValues __sq_parents_there end
                     1 w.changing!
                     t.keyed@ if w own row 0 __sq_entry_add
                     else w c c.depth@ c.depth@ c.at@[] 0 w 0 w.rowid@ w own row w.rowid@ __sq_record __sq_cell_make _sq_edit end
@@ -1693,7 +2067,10 @@ word __sq_delete
     let w:_SqWriter t:SqTable rowid key:SqValues in
         w t __sq_target let tg:_SqTarget in
             w tg rowid key __sq_place not if tg __sq_target_leave 0 ret end
-            tg.trees@ da_len 1 > t.keyed@ or if w tg 0 __sq_tree _SqTree.walk@ __sq_row_old end
+            w.db@ Sqlite.foreign_keys@ let checks in
+                tg.trees@ da_len 1 > t.keyed@ or checks or if w tg 0 __sq_tree _SqTree.walk@ __sq_row_old end
+                checks if rowid w.old_rowid! w t 0 __sq_children_none end
+            end
             1 w.changing!
             w tg __sq_row_take
             tg.trees@ da_len for i in i if w tg i __sq_tree w.old@ rowid __sq_entry_take end end
@@ -1747,6 +2124,7 @@ word __sq_update
                                 tree.unique@ if w tree __sq_other_has? if w tree __sq_twice end end
                             end
                         end
+                        db.foreign_keys@ if rowid w.old_rowid! w t vs __sq_parents_there w t 1 __sq_children_none end
                         # (its place again, when the look for another row left it)
                         t.keyed@ new rowid != or if w tg rowid key __sq_place drop else c _sq_here end
                         1 w.changing!
@@ -3021,6 +3399,37 @@ word __sq_schema_drop
     end
 end
 
+#__sq_nobody_names [*, w:_SqWriter | t:SqTable] -> [*]
+# An error when rows of another table name rows of this one.
+word __sq_nobody_names
+    let w:_SqWriter t:SqTable in
+        w.db@ Sqlite.tables@ let tables in
+            tables da_len for i in
+                tables i da_get as SqTable let of:SqTable in
+                    w of t __sq_foreign_clear
+                    of.foreigns@ let f:SqForeign in
+                        while f do
+                            of t != f.table@ t.name@ streq_ci and if
+                                w of f __sq_foreign_known
+                                w.db@ of 0 as SqIndex _sq_rows_make let c:SqRows in
+                                    defer c _sq_rows_end end
+                                    while c sq_next do
+                                        1 let named in
+                                            f.count@ for k in c f.cols@ k 8 * + @ sq_null? if 0 named! break end end
+                                            named if w of f "names rows of %s (REFERENCES)" __sq_foreign_wrong end
+                                        end
+                                    end
+                                end
+                            end
+                            f.next@ f!
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #sq_drop_table [*, db:Sqlite | name:str] -> [*]
 # Takes a table with its rows and indexes out of the file.  Its pages are used
 # again.  (No walk may be on it.)
@@ -3031,6 +3440,7 @@ word sq_drop_table
             db __sq_writer db name _sq_find_table let w:_SqWriter t:SqTable in
                 db t __sq_writable
                 name "sqlite_sequence" streq_ci if db.path@ SQ_MISUSE "sqlite_sequence is SQLite's own: it stays" str_copy _sq_fail end
+                db.foreign_keys@ if w t __sq_nobody_names end
                 t.auto@ if w t __sq_counted drop w t __sq_counted_in _sq_leave else 0 end let at_ in
                     1 w.changing!
                     at_ if w w.counted@ at_ 0 as SqValues __sq_delete drop end
@@ -3076,8 +3486,9 @@ word __sq_finish
     let db:Sqlite in
         db.writer@ as _SqWriter let w:_SqWriter in
             w.open@ if db sq_rollback end
-            w __sq_targets_drop  w.targets@ da_free  w.dirty@ da_free  w.arena@ arena_free
+            w __sq_targets_drop  w.targets@ da_free  w.parents@ da_free  w.dirty@ da_free  w.arena@ arena_free
             w.row@ sq_values_free  w.old@ sq_values_free  w.named@ sq_values_free  w.text@ strbuf_free
+            w.keys@ sq_values_free  w.key_text@ strbuf_free  w.key_text2@ strbuf_free
             w hfree
             0 db.writer!
         end
@@ -3092,8 +3503,9 @@ word __sq_open
             fd as Fd path _sq_new _SqWriter.size halloc as _SqWriter let db:Sqlite w:_SqWriter in
                 w _SqWriter.size memzero
                 db w.db!  w db.writer!
-                16 da_new w.dirty!  4 da_new w.targets!  65536 arena_new_heap w.arena!
+                16 da_new w.dirty!  4 da_new w.targets!  4 da_new w.parents!  65536 arena_new_heap w.arena!
                 sq_values_new w.row!  sq_values_new w.old!  sq_values_new w.named!  64 strbuf_new w.text!
+                sq_values_new w.keys!  64 strbuf_new w.key_text!  64 strbuf_new w.key_text2!
                 fd syscall.getpid 32 shl bxor 1 clock_read bxor bxor w.nonce!
                 &__sq_undo db.undo!  &__sq_finish db.finish!
                 defer on-failure db sq_close end

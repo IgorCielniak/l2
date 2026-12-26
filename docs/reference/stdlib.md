@@ -1000,11 +1000,31 @@ transaction is still open, to try again or to roll back.
 
 **What is refused**, with `SQ_UNSUPPORTED` and before anything is written: tables with triggers,
 `CHECK`, `ON CONFLICT` or computed columns, with an index on an expression or with a `WHERE`, or
-with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`. `REFERENCES` are not
-checked: SQLite does that only for a program that asks for it (`PRAGMA foreign_keys`).
+with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`.
 `db "users" sq_refusal` gives the reason as a text (`has triggers`), or `""` for a table that can be
 written to, also for a file that is open for reading only. There is no `ALTER TABLE` and no view. Other tables of the same file can be
 written. A file never gets smaller: free pages are used again.
+
+**Foreign keys.** `REFERENCES` are checked after `1 db.foreign_keys!`, for this `Sqlite` only. Without
+it they are not, as in SQLite without `PRAGMA foreign_keys=ON`. Then a row that names a row that is
+not there throws `SQ_CONSTRAINT`, and so does a change that takes a row away, or its key, while
+others name it:
+
+```
+1 db.foreign_keys!
+db "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT)" sq_define drop
+db "CREATE TABLE posts(author INT REFERENCES users, title TEXT)" sq_define drop
+db "posts" sq-insert author:int title:str in 1 "Hello" end drop    # throws: there is no user 1
+```
+
+- Each change is looked at by itself, also for a key that is `DEFERRABLE`: insert the named row first.
+- `ON DELETE CASCADE`, `SET NULL` and `SET DEFAULT` are not done (nor `ON UPDATE`): a change that they
+  would follow throws `SQ_UNSUPPORTED`. Change the other rows first, by hand.
+- A table that rows of another name is not dropped.
+- To delete a row, all rows of the tables that can name it are read when they have no index that begins
+  with that column.
+- As with SQLite, a column without a type can name the text `"4"` by the number 4, and does not keep
+  that row from being deleted. Give both columns the same type.
 
 Before the first table `512 db.page_size!` sets the size of the pages (4096), and
 `2 db.encoding!` UTF-16 (3: big-endian).

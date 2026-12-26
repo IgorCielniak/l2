@@ -169,6 +169,7 @@ struct Sqlite
     field finish WordAddr       # the same shape: before the file is closed
     field writes i64            # counts the changes: a walk looks for its place anew
     field sort_room i64         # how many bytes of rows an index is sorted in
+    field foreign_keys i64      # 1: REFERENCES are checked
 end
 
 # A list of values: a key to look for, or a new row.

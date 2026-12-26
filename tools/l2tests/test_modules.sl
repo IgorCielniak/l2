@@ -157,3 +157,17 @@ test "a module of long names, with an inline word"
         out "42\n59\n" assert-str=
     end
 end
+
+test "a file whose name begins with a dot or a digit: its private callback"
+    # (an editor's or a tool's copy of a file is .NAME.sl)
+    2 for i in
+        i if ".part.sl" else "3d.sl" end
+        "import stdlib.sl\ncallback void __on_sig(int sig)\nword __on_sig puti cr end\nword main &__on_sig drop 7 __on_sig 0 end\n" write-scratch
+        let src srcn in
+            l2s src srcn cmd_arg "-o" cmd_arg "app" scratch-path cmd_arg "--no-cache" cmd_arg run
+            code 0 != if "exit " code int>s str_cat ":\n" str_cat out+err str_cat "" assert-str= end
+        end
+        "app" scratch-path cmd_new run
+        out "7\n" assert-str=
+    end
+end

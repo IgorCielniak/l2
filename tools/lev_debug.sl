@@ -260,11 +260,15 @@ word bp-send
     end
 end
 
+#dbg-say [*, ca:ptr | cn:int] -> [*]
+# Sends the command, whose answer is not shown, and frees it.
+word dbg-say let ca cn in ca cn DK_QUIET 0 dbg-send ca cn str_free end end
+
 #bp-unsend [* | bp] -> [*]
 word bp-unsend
     let p:Bp in
         "delete " p.num@ int>str str_cat
-        let ca cn in ca cn DK_QUIET 0 dbg-send ca cn str_free end
+        dbg-say
         0 p.num!
     end
 end
@@ -1251,7 +1255,7 @@ word dbg-watch
         n 0 == if "watch: an expression" say-err ret end
         g_dbg_watch @ a n str_copy strlist_push g_dbg_watch!
         "watch " a n str_cat
-        let ca cn in ca cn DK_QUIET 0 dbg-send ca cn str_free end
+        dbg-say
         dbg-panel-open dbg-panel-make
     end
 end
@@ -1264,7 +1268,7 @@ word dbg-unwatch
         g_dbg_watch @ i strlist_get str_free
         2 for g_dbg_watch @ i 2 * da_remove 2drop end
         "unwatch " i 1 + int>str str_cat
-        let ca cn in ca cn DK_QUIET 0 dbg-send ca cn str_free end
+        dbg-say
         g_dbg_state @ DS_STOP == if "state" DK_QUIET 0 dbg-send end
         dbg-panel-make
     end
@@ -1282,7 +1286,7 @@ word dbg-breaks-send
     g_bps @ da_len for i in g_bps @ i da_get bp-send end
     g_dbg_watch @ strlist_len for i in
         "watch " g_dbg_watch @ i strlist_get str_cat
-        let ca cn in ca cn DK_QUIET 0 dbg-send ca cn str_free end
+        dbg-say
     end
 end
 

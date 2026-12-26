@@ -531,9 +531,15 @@ template Soa(T)
     # Copies element i to the struct at p.
     word Soa.get dup >r Soa.__get r> as T end
 
-    #Soa.set [*, s:Soa, p:T | i:int] -> [*]
+    #Soa.set_at [*, s:Soa, i:int | p:T] -> [*]
     # Makes element i a copy of the struct at p.
+    word Soa.set_at Soa.__set end
+
+ifndef L2_NO_OLD_NAMES
+    #Soa.set [*, s:Soa, p:T | i:int] -> [*]
+    # Soa.set_at, by its older name and with the struct first.
     word Soa.set swap Soa.__set end
+endif
 
     #Soa.push [*, s:Soa | p:T] -> [* | s:Soa]
     # Adds a copy of the struct at p at the end.

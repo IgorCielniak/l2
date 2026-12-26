@@ -143,11 +143,17 @@ word da_get_or
     end
 end
 
-#da_set [*, arr:ptr, x | i:int] -> [*]
+#da_set_at [*, arr:ptr, i:int | x] -> [*]
 # Set element at index i to x
-word da_set
-    rot da_data swap 8 * + swap !
+word da_set_at
+    -rot swap da_data swap 8 * + swap !
 end
+
+ifndef L2_NO_OLD_NAMES
+#da_set [*, arr:ptr, x | i:int] -> [*]
+# da_set_at, by its older name and with the value first.
+word da_set swap da_set_at end
+endif
 
 #da_clone [* | dyn_arr:ptr] -> [* | dyn_arr_copy:ptr]
 # A new array with the same elements, its capacity the length (at least
@@ -211,7 +217,7 @@ word da_insert
         with i arr in
             arr @ da_data i @ cells +
             dup 8 + swap arr @ da_len 1 - i @ - cells memmove
-            arr @ i @ x @ swap da_set
+            arr @ i @ x @ da_set_at
             arr @
         end
     end

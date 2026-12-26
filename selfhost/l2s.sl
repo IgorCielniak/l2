@@ -7057,6 +7057,16 @@ word check-references-of
     end
 end
 
+#ref-help [*, addr:ptr, n:int, f:File, line:int | col:int] -> [*]
+# What the unknown word at that place of the file was meant to be.
+word ref-help
+    file @ let a n f line col was in
+        file f !
+        a n line col hab-help not if a n did-you-mean end
+        file was !
+    end
+end
+
 #macro-refs-of [* | entry:Entry] -> [*]
 # The unknown words a macro of code names: the names its compiled body
 # finds as it runs (operation 26), placed at their first place in it.
@@ -7085,9 +7095,9 @@ word macro-refs-of
                             end
                             "reported by --check-references; a word that is never emitted or run would otherwise compile"
                             note+
-                            a k did-you-mean
                             r a k macro-ref-place
                             let ln col in
+                                a k r.file@ ln col ref-help
                                 r.file@ file-abs-path str-text
                                 let ma mn pa pn in
                                     "error" "reference-unknown" ma mn pa pn ln col 1 dg-render
@@ -7163,7 +7173,7 @@ word refs-of
                             end
                             "reported by --check-references; a word that is never emitted or run would otherwise compile"
                             note+
-                            a n did-you-mean
+                            a n p.file@ p.line@ p.col@ ref-help
                             p.file@ file-abs-path str-text
                             let ma mn pa pn in
                                 "error" "reference-unknown" ma mn pa pn p.line@ p.col@ 1 dg-render

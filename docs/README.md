@@ -71,6 +71,7 @@ and every step goes on with what you wrote in the step before.
 - [Walk through a tree](projects/json_query.md): a word that calls itself, JSON printed and searched
 - [A game, and the screen beside it](projects/snake.md): a model without a screen, a picture, keys and a clock
 - [Nothing gets lost](projects/kvstore.md): a small database: a file that is always whole, and a journal
+- [Many things at once](projects/primes.md): generators in a chain, threads that share the work
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

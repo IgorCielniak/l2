@@ -17,7 +17,8 @@
 # the edit does) and the places it could not decide (undecided: an offset
 # and why).  The edits are sorted and checked not to overlap (when two do,
 # the file is left as it is and the place listed), then made: every other
-# byte of the file (comments, layout, strings) stays as it was.
+# byte of the file (comments, layout, strings) stays as it was.  The next
+# rule reads the text the one before it left.
 #
 # A rule is two words and a line in `rules`:
 #
@@ -61,6 +62,7 @@ end
 # The command line.
 global o_mode       # 0 --check, 1 --write, 2 --diff
 global o_verbose
+global o_swaps      # 1: the rule order moves no arguments
 global o_l2s        # the compiler (a string, 0 until chosen), and its length
 global o_l2s_n
 global o_optional   # 1: the rule does without one
@@ -607,147 +609,34 @@ end
 #  Unified diffs
 # ---------------------------------------------------------------------------
 
-#line-index [*, sl, base | offset] -> [* | i]
-# The index of the last line of sl (parts of the text at base) that
-# starts at or before offset (0 when sl has none).
-word line-index
-    let sl b o in
-        0 sl strlist_len
-        with lo hi in
-            while hi @ lo @ - 1 > do
-                lo @ hi @ + 2 /
-                let m in
-                    sl m strlist_get drop b - o <= if lo m ! else hi m ! end
+#script-of [*, a | b] -> [* | script]
+# diff.sl's edits (kind and line pairs) from the lines a to the lines b: line by
+# line when there are as many, as most rules leave them (that takes no search).
+word script-of
+    let a b in
+        a strlist_len b strlist_len != if a b diff_lines ret end
+        a strlist_len 2 * 16 max da_new 0 let sc i in
+            while i a strlist_len < do
+                i while dup a strlist_len < if a over strlist_get b 3 pick strlist_get streq not else 0 end do 1 + end
+                let to in
+                    to i == if sc DIFF_SAME da_push i da_push sc! i 1 + i! continue end
+                    to i - for k in sc DIFF_DEL da_push i k + da_push sc! end
+                    to i - for k in sc DIFF_ADD da_push i k + da_push sc! end
+                    to i!
                 end
             end
-            lo @
+            sc
         end
     end
 end
 
-#line-start [* | i] -> [* | offset]
-# Where line i (from 0) of the file starts (its length past the last).
-word line-start
-    dup cur_lines @ da_len < if cur_lines @ swap da_get else drop cur_text_n @ end
-end
-
-#script-same [*, script, from | to] -> [* | script]
-# Lines from..to-1 of the old text kept.
-word script-same
-    with sc fr to in
-        fr @ to @ < if
-            to @ fr @ - upto fr @ + sc @ DIFF_SAME da_push swap da_push sc swap ! end
-        end
-        sc @
-    end
-end
-
-#script-run [*, script, edits, from, to, kind | base] -> [* | script]
-# The edits from..to-1 of diff_lines's that are of the kind, their lines
-# from base, added to the script.
-word script-run
-    with sc ed fr to kd base in
-        to @ fr @ - upto
-            fr @ + ed @ over diff_kind kd @ == if
-                ed @ swap diff_index base @ + sc @ kd @ da_push swap da_push sc swap !
-            else
-                drop
-            end
-        end
-        sc @
-    end
-end
-
-#script-group [*, script, a, b, from, to, nfrom | nto] -> [* | script]
-# The edits' group of old lines from..to-1 (new lines nfrom..nto-1 of b):
-# the lines diff.sl's diff_lines finds changed (each run of them, its
-# removed lines first), the rest kept.
-word script-group
-    with sc a b fr to nf nt in
-        strlist_new strlist_new
-        with sa sb in
-            to @ fr @ - upto fr @ + a @ swap strlist_get sa @ -rot strlist_push sa swap ! end
-            nt @ nf @ - upto nf @ + b @ swap strlist_get sb @ -rot strlist_push sb swap ! end
-            sa @ sb @ diff_lines 0
-            with ed k in
-                while k @ ed @ diff_len < do
-                    ed @ k @ diff_kind DIFF_SAME == if
-                        sc @ DIFF_SAME da_push ed @ k @ diff_index fr @ + da_push sc swap !
-                        k k @ 1 + !
-                    else
-                        k @
-                        while dup ed @ diff_len < if ed @ over diff_kind DIFF_SAME != else 0 end do 1 + end
-                        let e in
-                            sc @ ed @ k @ e DIFF_DEL fr @ script-run
-                            ed @ k @ e DIFF_ADD nf @ script-run sc swap !
-                            k e !
-                        end
-                    end
-                end
-                ed @ diff_free
-            end
-            sa @ strlist_free sb @ strlist_free
-        end
-        sc @
-    end
-end
-
-#diff-script [*, order, a, b, new | new_len] -> [* | script]
-# The change as diff.sl's edits (kind and line pairs: a line of a kept or
-# removed, one of b added): the lines the edits touch (a group of lines
-# for edits on the same or touching lines) compared, the rest kept.
-word diff-script
-    let ord a b nw nn in
-        64 da_new 0 0 -1 -1 0 0
-        with sc next delta ga gb gdb k in
-            # (each edit in turn; a group ends at an edit on a later line,
-            # and after the last)
-            while k @ ord da_len <= do
-                k @ ord da_len < if ord k @ da_get else -1 end
-                let e in
-                    e 0 >= if
-                        e 0 edit-at line-of 1 -
-                        e 0 edit-at e 1 edit-at + line-of 1 -
-                    else
-                        -1 -1
-                    end
-                    let la lb in
-                        ga @ 0 >= if la gb @ 1 + > e 0 < or else 0 end if
-                            # (the group ends: the kept lines before it, then it)
-                            sc @ next @ ga @ a strlist_len min script-same sc swap !
-                            ga @ line-start gdb @ + gb @ 1 + line-start delta @ +
-                            let ns ne in
-                                ns nn < if b nw ns line-index else b strlist_len end
-                                ne nn < if b nw ne line-index else b strlist_len end
-                                let nf nt in
-                                    sc @ a b ga @ gb @ 1 + a strlist_len min nf nt script-group sc swap !
-                                end
-                            end
-                            next gb @ 1 + !
-                            ga -1 !
-                        end
-                        e 0 >= if
-                            ga @ 0 < if ga la ! gb lb ! gdb delta @ ! end
-                            lb gb @ > if gb lb ! end
-                            delta delta @ e 3 edit-at + e 1 edit-at - !
-                        end
-                    end
-                end
-                k k @ 1 + !
-            end
-            sc @ next @ a strlist_len script-same
-        end
-    end
-end
-
-#udiff [*, order, new | new_len] -> [*]
-# The file's change (its edits by offset, and the new text) as a unified
-# diff with 3 lines of context, on the output.
+#udiff [*, old, old_len, new | new_len] -> [*]
+# The file's change as a unified diff with 3 lines of context, on the output.
 word udiff
-    let ord nw nn in
-        cur_text @ cur_text_n @ diff_keep_lines nw nn diff_keep_lines
+    let was wasn nw nn in
+        was wasn diff_keep_lines nw nn diff_keep_lines
         let a b in
-            ord a b nw nn diff-script
+            a b script-of
             let ed in
                 out @ "--- " strbuf_append cur_path @ cur_path_n @ strbuf_append "\n+++ " strbuf_append
                 cur_path @ cur_path_n @ strbuf_append "\n" strbuf_append a b ed 3 diff_unified drop
@@ -793,21 +682,46 @@ word list-notes
     end
 end
 
-#changed [*, order, new | new_len] -> [*]
-# The file changes (its edits by offset, and its new text): listed,
-# written or shown, as the mode asks.
+#rule-made [*] -> [* | made]
+# The edits of the rule that ran made in the file's text, which the next rule
+# reads: how many.  They are listed here, and what it could not decide.
+word rule-made
+    0 let made in
+        nedits 0 > if
+            cur_edits @ 7 by-offset let ord in
+                ord apply let na nn ok in
+                    ok if
+                        ord da_len made!
+                        made for i in ord i da_get tally end
+                        o_mode @ 0 == if ord list-edits end
+                    end
+                    nnotes if t_notes @ nnotes + t_notes! list-notes end
+                    ok if cur_text @ cur_text_n @ str_free na cur_text! nn cur_text_n! else na nn str_free end
+                end
+                ord da_free
+            end
+        elif nnotes if t_notes @ nnotes + t_notes! list-notes end
+        forget-file
+        made
+    end
+end
+
+#changed [*, old, old_len | edits] -> [*]
+# The file changes from the old text to cur_text: written or shown, as the
+# mode asks.
 word changed
-    let ord nw nn in
+    let was wasn made in
         1 t_changed+!
-        t_edits t_edits @ ord da_len + !
-        ord da_len upto ord swap da_get tally end
-        o_mode @ 0 == if ord list-edits ret end
-        o_mode @ 2 == if ord nw nn udiff ret end
+        t_edits @ made + t_edits!
+        cur_text @ cur_text_n @ let nw nn in
+        o_mode @ 0 == if ret end
+        o_mode @ 2 == if was wasn nw nn udiff ret end
         in_reals @ cur_i @ strlist_get nw nn file_write 0 < if
             "cannot write" cur_path @ cur_path_n @ error-of ret
         end
         out @ "rewrote " strbuf_append cur_path @ cur_path_n @ strbuf_append " (" strbuf_append
-        ord da_len strbuf_append_int ord da_len 1 == if " edit)\n" else " edits)\n" end strbuf_append drop
+        made strbuf_append_int made 1 == if " edit)\n" else " edits)\n" end strbuf_append drop
+        end
     end
 end
 
@@ -821,31 +735,19 @@ word migrate-file
             2drop "cannot read" cur_path @ cur_path_n @ error-of ret
         end
         cur_text_n! cur_text!
-        lex
-        r_names @ strlist_len upto
-            let r in
+        cur_text @ cur_text_n @ str_copy 0 t_notes @
+        let was wasn made notes in
+            r_names @ strlist_len for r in
                 r_on @ r da_get if r any-file? cur_path @ cur_path_n @ ".sl" ends_with? or else 0 end if
-                    cur_rule r !
+                    r cur_rule! lex
                     r_file @ r da_get call
+                    rule-made made + made!
                 end
             end
+            made 0 > if was wasn made changed end
+            t_notes @ notes > if 1 t_noted+! end
+            was wasn str_free
         end
-        nedits 0 > if
-            cur_edits @ 7 by-offset
-            let ord in
-                ord apply
-                let na nn ok in
-                    ok if ord na nn changed end
-                    na nn str_free
-                end
-                ord da_free
-            end
-        end
-        nnotes 0 > if
-            1 t_noted+! t_notes t_notes @ nnotes + !
-            list-notes
-        end
-        forget-file
         cur_text @ cur_text_n @ str_free
         flush
     end
@@ -2978,8 +2880,6 @@ end
 # The comments after code: the spaces before each give way to what its line
 # grew by (one stays).
 word bt-align
-    # (both rules chosen: the later one does it)
-    od_on @ not od_made @ 0 != and if ret end
     nedits let n in
         bt_trails @ da_len for k in
             bt_trails @ k da_get let at in
@@ -3178,10 +3078,21 @@ end
 # `make NAME Vec(T)`: NAME.set) had the value before the place, arr_item_ptr
 # the index before the list.  They have other names now (od-word), dq_set
 # and Queue.set too, whose order stays.  At a call the last two inputs change
-# places in the source where both are seen to be a value each, made without
-# an effect (od-expr): `a 5 i da_set` is `a i 5 da_set_at`; a stack word before
-# the call is dropped or replaced by the one that fits; else a `swap` is put
-# in.
+# places in the source only where each is an expression of these alone, so
+# that neither writes, calls the program's words or takes what the other
+# leaves (od-expr):
+#   - a number, a character, a const, an enum's value, a global's address or
+#     NAME@, a name of a let or with block or a for loop in scope, a field of a
+#     let name (`p.x@`, also .ptr, .len and .addr), r@;
+#   - @, u8@ and the other fetches, neg not bnot abs cells, arithmetic,
+#     comparisons and shifts, da_len da_data da_get arr_get dq_len dq_get
+#     strlist_len on such expressions;
+#   - a `dup` as the first word of the value: the object itself, written `over`
+#     behind the index.
+# A name the file, or one it imports, defines as a word is none of them.
+# `a 5 i da_set` is `a i 5 da_set_at`; a swap or rot before the call is dropped
+# or replaced by the one that fits; everywhere else a `swap` is put in before
+# the call.  With --swaps it is put in everywhere: what the other form must do.
 #
 # The text is walked by the rule bytes' words (bt-walk), so strings with code,
 # templates and Markdown's code blocks are read as code.  In a comment and in
@@ -3194,6 +3105,15 @@ end
 const OD_WHY_ADDRESS "`&` of a word whose last two inputs have changed places: write it by hand"
 const OD_WHY_UNKNOWN "its `make` is in none of the files given: a Vec's or Soa's is `set_at` with the index before the value now, a Queue's `set_at`"
 const OD_WHY_TWO "containers of two kinds have this name in the files given: write it by hand (Vec, Soa: `set_at`, the index before the value; Queue: `set_at`)"
+
+# A file of those given (several of one name are one).
+struct OdFile
+    field zero ptr      # its globals, consts and enum values (a smap, see od_zero)
+    field words ptr     # the words it defines (a smap)
+    field imports ptr   # the names of the files it imports (a string list)
+    field library int   # 1: a file of the library
+    field seen int      # the file (cur_i, from 1) it was looked at for last
+end
 
 # What a name is: a value of od-word.
 enum OdWord
@@ -3209,7 +3129,11 @@ global od_on        # 1: bt-walk runs for this rule
 global od_made      # NAME of each `make NAME CONTAINER(` of the files (a smap): an OdWord
 global od_here      # the same of this file
 global od_words     # the words NAME.set the files define (a smap)
-global od_zero      # the globals, consts and enum values the files define (a smap)
+global od_files     # each file's name (without its directory): a smap of its OdFile
+global od_zero      # what this file and the files it imports define that pushes one value
+                    # and does nothing else (a smap): 1 a global, 2 a const or an enum's value
+global od_taken     # the words they define, a library's own only if this file is it (a smap;
+                    # `T.f@` also as `.f@`)
 global od_own       # what this file defines (a smap)
 global od_names     # the names in scope: address, length each
 global od_marks     # for each open block: how many cells od_names had, and od_floor
@@ -3308,19 +3232,21 @@ end
 
 #od-defines [*, words | zero] -> [*]
 # What the file being read defines, its names put in the maps: the words, and
-# those that take nothing from the stack (globals, consts, an enum's values).
+# those that take nothing from the stack (globals, consts, an enum's values: 2
+# among the words).
 word od-defines
     let words zero in
         ntoks 1 - 0 max for i in
             i tok-code? i 1 + tok-code? and if
                 i 1 + tok-text let a n in
                     i "word" tok= i ":asm" tok= or i ":py" tok= or i "extern" tok= or i "macro" tok= or if words a n 1 smap_set drop end
-                    i "global" tok= i "const" tok= or if words a n 1 smap_set drop zero a n 1 smap_set drop end
+                    i "global" tok= if words a n 2 smap_set drop zero a n 1 smap_set drop end
+                    i "const" tok= if words a n 2 smap_set drop zero a n 2 smap_set drop end
                     i "enum" tok= if
                         i 2 + while dup ntoks < if dup "end" tok= not else 0 end do
                             dup tok-code? if
                                 a n "." str_cat 2dup 4 pick tok-text str_cat let da dn va vn in
-                                    zero va vn 1 smap_set drop
+                                    zero va vn 2 smap_set drop
                                     da dn str_free va vn str_free
                                 end
                             end
@@ -3334,30 +3260,116 @@ word od-defines
     end
 end
 
+#od-named-after [*, text, len, what, what_len | f] -> [*]
+# f run on each name after the word `what` in the text, comments and strings
+# included.
+word od-named-after
+    0 let t tn w wn f p in
+        while p tn < do
+            t p + tn p - w wn index_of dup 0 < if drop ret end
+            p + p!
+            p 0 == if 1 else t p + 1 - c@ dup is_alnum? swap '_' == or not p 2 >= if t p + 2 - c@ '\\' == or end end
+            p wn + p!
+            t p + c@ ' ' == and if
+                t p + tn p - ltrim let a n in
+                    0 while dup n < if a over + c@ dup 33 >= swap '"' != and a 2 pick + c@ '\\' != and else 0 end do 1 + end
+                    dup 0 > if a swap f call else drop end
+                end
+            end
+        end
+    end
+end
+
+#od-take [*, addr | len] -> [*]
+# A word of the name is defined.
+word od-take
+    let a n in
+        od_taken @ a n 1 smap_set drop
+        a n '.' last_index_of_byte let k in
+            k 0 > if od_taken @ a k + n k - 1 smap_set drop end
+        end
+    end
+end
+
+#od-takes [*, text | len] -> [*]
+# od-take of each word the text defines, in a string or a comment too.
+word od-takes
+    let t tn in
+        t tn "word" &od-take od-named-after t tn ":asm" &od-take od-named-after
+        t tn ":py" &od-take od-named-after t tn "macro" &od-take od-named-after
+        t tn "extern" &od-take od-named-after
+    end
+end
+
+global od_list      # the imports od-import adds to (a string list)
+
+#od-import [*, addr | len] -> [*]
+word od-import path_base od_list @ -rot str_copy strlist_push od_list! end
+
+#od-file [*, addr | len] -> [* | file:OdFile]
+# The file of that name (0: none given has it).
+word od-file od_files @ -rot smap_get drop swap drop as OdFile end
+
 #order-prepare [*] -> [*]
 word order-prepare
-    64 smap_new od_made! 64 smap_new od_words! 1024 smap_new od_zero!
+    64 smap_new od_made! 64 smap_new od_words! 1024 smap_new od_files!
     in_reals @ strlist_len for k in
         in_reals @ k strlist_get file_read not if 2drop continue end
         let t tn in
             t tn od_made @ od-makes
             in_paths @ k strlist_get ".sl" ends_with? if
-                t cur_text! tn cur_text_n! lex
-                64 smap_new let words in
-                    words od_zero @ od-defines
-                    ntoks 1 - 0 max for i in
-                        i 1 + tok-text let a n in
-                            a n ".set" ends_with? if
-                                words a n smap_has? nip if od_words @ a n 1 smap_set drop end
+                in_reals @ k strlist_get path_base let na nn in
+                    na nn od-file dup 0 == if
+                        drop OdFile.size alloc let new:OdFile in
+                            16 smap_new new.zero! 16 smap_new new.words! strlist_new new.imports! 0 new.seen!
+                            in_reals @ k strlist_get "/stdlib/" contains? new.library!
+                            od_files @ na nn new smap_set drop
+                            new
+                        end
+                    end
+                    let f:OdFile in
+                        t cur_text! tn cur_text_n! lex
+                        f.words@ f.zero@ od-defines
+                        f.imports@ od_list! t tn "import" &od-import od-named-after od_list @ f.imports!
+                        ntoks 1 - 0 max for i in
+                            i 1 + tok-text let a n in
+                                a n ".set" ends_with? if
+                                    f.words@ a n smap_has? nip if od_words @ a n 1 smap_set drop end
+                                end
                             end
                         end
                     end
-                    words smap_free
                 end
             end
             t tn str_free
         end
     end
+end
+
+#od-join [*, addr | len] -> [*]
+# What the file of that name and those it imports define, put in od_zero and
+# od_taken.
+word od-join
+    od-file let f:OdFile in
+        f 0 == if ret end
+        f.seen@ cur_i @ 1 + == if ret end
+        cur_i @ 1 + f.seen!
+        f.zero@ q( let a n v in od_zero @ a n v smap_set drop end ) smap_each
+        f.library@ not if f.words@ q( 1 == if od-take else 2drop end ) smap_each end
+        f.imports@ strlist_len for i in f.imports@ i strlist_get od-join end
+    end
+end
+
+#od-names [*] -> [*]
+# od_zero and od_taken of the file being migrated: a name that is a global here
+# and a word there is taken.
+word od-names
+    64 smap_new od_zero! 64 smap_new od_taken!
+    cur_path @ cur_path_n @ ".sl" ends_with? if cur_path @ cur_path_n @ path_base od-join end
+    strlist_new od_list! cur-text "import" &od-import od-named-after
+    od_list @ strlist_len for i in od_list @ i strlist_get od-join end
+    od_list @ strlist_free
+    cur-text od-takes
 end
 
 # ---- The names in scope (called by the walk)
@@ -3407,16 +3419,21 @@ word od-leaf?
     let i in
         i od-number? if 1 ret end
         i tok-text let a n in
-            a n od-scoped? od_zero @ a n smap_has? nip or if 1 ret end
-            i "r@" tok= if 1 ret end
+            a n od-scoped? if 1 ret end
+            od_taken @ a n smap_has? nip if 0 ret end
+            od_zero @ a n smap_has? nip i "r@" tok= or if 1 ret end
             a n '.' index_of_byte let k in
-                # (a field of a name's struct)
+                # (a field of a local's struct, a text's address or length; the words
+                # of its type may do anything)
                 k 0 > if
-                    a n + 1 - c@ dup '!' == swap '+' == or if 0 ret end
-                    a k od-scoped? ret
+                    a k od-scoped? not if 0 ret end
+                    a k + n k - let f fn in
+                        f fn ".ptr" streq f fn ".len" streq or f fn ".addr" streq or a n + 1 - c@ '@' == or not if 0 ret end
+                        od_taken @ f fn '.' last_index_of_byte let l in f l + fn l - end smap_has? nip not ret
+                    end
                 end
             end
-            n 1 > if a n + 1 - c@ '@' == if a n 1 - od_zero @ -rot smap_has? nip ret end end
+            n 1 > if a n + 1 - c@ '@' == if od_zero @ a n 1 - smap_get drop nip 1 == ret end end
             0
         end
     end
@@ -3427,6 +3444,7 @@ end
 # none known).
 word od-inputs
     let a n in
+        od_taken @ a n smap_has? nip if 0 ret end
         " @ u8@ c@ u16@ u32@ i8@ i16@ i32@ neg not bnot abs cells da_len da_data dq_len strlist_len " a n od-listed? if 1 ret end
         " + - * / % band bor bxor shl shr sar min max == != < > <= >= u< u> and or da_get arr_get dq_get " a n od-listed? if 2 ret end
         0
@@ -3550,7 +3568,7 @@ end
 # stands before it changed so that they come as they must.
 word od-turn
     let i in
-        i 1 - i od-near? not if i "swap" od-put ret end
+        o_swaps @ i 1 - i od-near? not or if i "swap" od-put ret end
         # X swap CALL: as it is without the swap
         i 1 - "swap" tok= if i 1 - i od-cut ret end
         # V rot CALL, with a value V: swap V CALL
@@ -3691,6 +3709,10 @@ word od-prose
     end
 end
 
+#od-has-one? [*, text | len] -> [* | flag]
+# Whether one of the rule's names can be in the text.
+word od-has-one? let t n in t n "_set" contains? t n ".set" contains? or t n "arr_item_ptr" contains? or end end
+
 #order-file [*] -> [*]
 # The rule order on the file being migrated.
 word order-file
@@ -3699,8 +3721,9 @@ word order-file
     cur_path @ cur_path_n @ ".sl" ends_with? if
         16 smap_new let zero in od_own @ zero od-defines zero smap_free end
     end
+    cur-text od-has-one? if od-names else 1 smap_new od_zero! 1 smap_new od_taken! end
     1 od_on! bt-file 0 od_on!
-    od_here @ smap_free od_own @ smap_free od_names @ da_free od_marks @ da_free od_done @ da_free
+    od_zero @ smap_free od_taken @ smap_free od_here @ smap_free od_own @ smap_free od_names @ da_free od_marks @ da_free od_done @ da_free
 end
 
 # ---------------------------------------------------------------------------
@@ -3748,15 +3771,19 @@ word usage-text
 
   l2 migrate [--check | --write | --diff] [OPTIONS] FILE|DIR...
 
-  l2 migrate --rule bytes .            what c@ and c!, now u8@ and u8!, would become
-  l2 migrate --rule bytes --write .    the same, written
+  l2 migrate .                    what every rule would change in this program
+  l2 migrate --write .            the same, written
+  l2 migrate --rule bytes .       what c@ and c!, now u8@ and u8!, would become
 
   --check           list each change, and what could not be decided (the default)
   --write           make the changes, in the files that change
   --diff            print the changes as unified diffs (what could not be
                     decided and the totals then go to stderr)
-  --rule NAME       run this rule (again for more; default: every rule)
+  --rule NAME       run this rule (again for more; default: every rule but
+                    elif, which needs an l2s from before that change)
   --list-rules      list the rules
+  --swaps           the rule order puts a swap before each call and moves no
+                    arguments (to compare with)
   --l2s PATH        the compiler that reports what its parsers decide (default:
                     selfhost/l2s in the repository l2migrate was built in, that
                     is DIR/../selfhost/l2s for DIR/l2migrate, or its seed
@@ -3774,8 +3801,8 @@ word usage-text
   -v                each compile and what it said, on stderr
 
 A DIR stands for the *.sl files under it (not in directories whose names
-start with a dot), with the rule bytes for the *.md files too; that rule takes
-any other file that is named.  The rest of each file (comments, layout, strings) is
+start with a dot), with the rules bytes and order for the *.md files too; they
+take any other file that is named.  The rest of each file (comments, layout, strings) is
 left exactly as it is.
 
 Exit status: 0 nothing to change (with --write: the changes made); 1 with
@@ -3850,6 +3877,7 @@ word parse-option
             a n "--write" streq if 1 o_mode! i 1 + ret end
             a n "--diff" streq if 2 o_mode! i 1 + ret end
             a n "-v" streq a n "--verbose" streq or if 1 o_verbose! i 1 + ret end
+            a n "--swaps" streq if 1 o_swaps! i 1 + ret end
             i "--rule" value-opt? if
                 i "--rule" opt-value let va vn nx in
                     nx 0 < if "--rule needs a name" error argc ret end
@@ -3925,10 +3953,11 @@ word parse-args
 end
 
 #choose-rules [*] -> [* | ok]
-# The rules --rule names (every rule without one) chosen to run.
+# The rules --rule names chosen to run; without one every rule but elif, for
+# which an l2s from before that change is needed.
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len upto r_on @ 1 rot da_set end
+        r_names @ strlist_len for r in r_names @ r strlist_get "elif" streq not if r_on @ 1 r da_set end end
         1 ret
     end
     o_rules @ strlist_len upto

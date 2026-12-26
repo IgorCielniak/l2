@@ -461,18 +461,27 @@ their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x`
 tokens, which need not be whole nodes). `l2 migrate` (`tools/migrate.sl`) has the changes the
 language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
 
+### Changes of the language: `l2 migrate`
+
+One run writes a program as the language is today, whatever changed since it was written:
+
+```sh
+l2 migrate .            # each change, FILE:LINE:COLUMN; nothing is written
+l2 migrate --diff .     # as a diff
+l2 migrate --write .    # written
+```
+
+Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
+runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
+the program at once: some rules look a name up in the file that defines it. The rule `elif` runs
+only when it is named, as it needs an l2s from before that change.
+
 ### `c@` and `c!` are `u8@` and `u8!`
 
 The words that read and write a byte are called `u8@` and `u8!`, as `u16@` and `u32@` are. The old
 names were a trap: in a block with a local `c`, `c!` sets the local and writes no byte.
 
-```sh
-l2 migrate --rule bytes .            # each change, FILE:LINE:COLUMN; nothing is written
-l2 migrate --rule bytes --diff .     # as a diff
-l2 migrate --rule bytes --write .    # written
-```
-
-A directory stands for its `.sl` and `.md` files; any other file with L2 in it (a C program that
+The rule is `bytes`: `l2 migrate --rule bytes --write .` runs only this one. A directory stands for its `.sl` and `.md` files; any other file with L2 in it (a C program that
 calls `l2_eval`, an editor's file) is named itself.
 
 - `c@` is always the byte. `c!` stays where a local `c` is in scope: a `let` block's, one before a
@@ -502,14 +511,12 @@ in a wrong place:
 | `arr_item_ptr` `[*, i \| arr]` | `arr_addr` `[*, arr \| i]` |
 | `dq_set`, `NAME.set` of a `Queue` | `dq_set_at`, `NAME.set_at`: the same order as before |
 
-```sh
-l2 migrate --rule order .                         # each change
-l2 migrate --rule bytes --rule order --write .    # both rules, written
-```
+The rule is `order`.
 
-- Where the last two inputs are simple (`a 5 i 1 + da_set`: names, numbers, fields, arithmetic) they
-  change places: `a i 1 + 5 da_set_at`. A `swap` or `rot` before the call goes or changes. Else a
-  `swap` is put in: `a x foo i swap da_set_at`.
+- Where each of the last two inputs only reads (numbers, constants, locals, globals, fields,
+  fetches, arithmetic, `da_get`) they change places: `a 5 i 1 + da_set` is `a i 1 + 5 da_set_at`. A
+  `swap` or `rot` before the call goes or changes. Else a `swap` is put in: `a x foo i swap
+  da_set_at`. With `--swaps` that is done everywhere and nothing changes places.
 - A program does the same after it. With `-O2` a `swap` costs nothing.
 - Give all files of the program: `NAME.set` is known by its `make NAME Vec(int)`. The `set` of a `Map`
   stays, a key is no index.

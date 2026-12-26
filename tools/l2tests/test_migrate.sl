@@ -1058,6 +1058,8 @@ test-each "the value last, where it is"
     ( "a value nothing is known of" "a v foo i da_set" "a v foo i swap da_set_at" )
     ( "a value a block gives" "a v if 1 else 2 end i da_set" "a v if 1 else 2 end i swap da_set_at" )
     ( "an index nothing is known of" "a v foo da_set" "a v foo swap da_set_at" )
+    ( "a field written with a word's name" "a v.pop i da_set" "a v.pop i swap da_set_at" )
+    ( "a call has effects, wherever it stands" "a v i foo da_set a g_a! 1 da_set" "a v i foo swap da_set_at a g_a! 1 swap da_set_at" )
     ( "the address: the index was first" "i a arr_item_ptr @" "a i arr_addr @" )
     ( "simd" "q v i v4f_set q 1.5 1 v2f_set" "q i v v4f_set_lane q 1 1.5 v2f_set_lane" )
     ( "a Vec's" "a v i Ints.set" "a i v Ints.set_at" )
@@ -1094,6 +1096,41 @@ test-each "what the rule order leaves"
     end
 end
 
+test "a name that is a word of the program is no value and no operator"
+    "q" scratch-path mkdir_p drop
+    "q/lib.sl" "global g_n\nconst TWO 2\nword + drop end\nword half dup end\n" write-scratch 2drop
+    "q/other.sl" "import dyn_arr.sl\nglobal half\n" write-scratch 2drop
+    "q/a.sl" "import ./lib.sl\nword f let a i in a TWO g_n@ da_set a i 1 + 3 da_set a half 1 da_set end end\n" write-scratch 2drop
+    "q/b.sl" "import other.sl\nword f let a i in a TWO 1 da_set a i 1 + 3 da_set a half 1 da_set end end\n" write-scratch 2drop
+    "q/c.sl" "struct P field x int end\nword P.y@ 5 g! end\nword f let a p:P in a p.y@ 1 da_set a p.x@ 1 da_set end end\n" write-scratch 2drop
+    scratch "--rule order --write q" gv-tool-in
+    code 0 assert=
+    "q/a.sl" read-scratch "import ./lib.sl\nword f let a i in a g_n@ TWO da_set_at a i 1 + 3 swap da_set_at a half 1 swap da_set_at end end\n" assert-str=
+    "q/b.sl" read-scratch "import other.sl\nword f let a i in a TWO 1 swap da_set_at a 3 i 1 + da_set_at a 1 half da_set_at end end\n" assert-str=
+    "q/c.sl" read-scratch "struct P field x int end\nword P.y@ 5 g! end\nword f let a p:P in a p.y@ 1 swap da_set_at a 1 p.x@ da_set_at end end\n" assert-str=
+end
+
+test "--swaps: a swap before each call, no argument moved"
+    "s.sl" "word f let a v i in a v i da_set v a swap i da_set a v i dq_set end end\n" write-scratch 2drop
+    scratch "--rule order --swaps --write s.sl" gv-tool-in
+    code 0 assert=
+    "s.sl" read-scratch "word f let a v i in a v i swap da_set_at v a swap i swap da_set_at a v i dq_set_at end end\n" assert-str=
+end
+
+test "every rule at once: each reads what the one before it left"
+    "all.sl" "import stdlib.sl\nimport dyn_arr.sl\nword main\n    2 da_new 1 da_push with a in a @ a @ 0 da_get 1 + 0 da_set a @ 0 da_get puti a @ da_data c@ puti cr end\n    0\nend\n" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --diff all.sl" str_cat gv-tool-in
+    code 1 assert=
+    out "--- all.sl\n+++ all.sl\n@@ -1,6 +1,6 @@\n import stdlib.sl\n import dyn_arr.sl\n word main\n-    2 da_new" starts_with? assert-true
+    out "u8@ puti cr end\n     0\n end\n" assert-contains
+    scratch "--l2s " l2s-path str_cat " --write all.sl" str_cat gv-tool-in
+    code 0 assert=
+    "all.sl" read-scratch "let a in a 0 a 0 da_get 1 + da_set_at a 0 da_get puti a da_data u8@ puti cr end" assert-contains
+    out "bytes: c@ -> u8@: 1" assert-contains
+    scratch l2s-in "all.sl -o all --no-cache" args run code 0 assert=
+    "all" scratch-path cmd_new run out "22\n" assert-str=
+end
+
 test "with the rule bytes, over files"
     "p" scratch-path mkdir_p drop
     "p/made.sl" "make Ints Vec(int)\nmake Both Vec(int)\n" write-scratch 2drop
@@ -1104,7 +1141,7 @@ test "with the rule bytes, over files"
     "p/use.sl" read-scratch "word f let a p c in a p 1 + u8@ p u8@ Ints.set_at a 1 2 Both.set end end\n" assert-str=
     "p/doc.md" read-scratch "`da_set_at` takes `a 2 1 da_set_at`.\n\n```l2\nword f let a p in a 2 p u8@ da_set_at end end # one\n```\n" assert-str=
     code 2 assert=
-    out "p/use.sl:1:52: order: undecided: containers of two kinds have this name" assert-contains
+    out "p/use.sl:1:54: order: undecided: containers of two kinds have this name" assert-contains
 end
 
 # A program before and after: the same is printed.

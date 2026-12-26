@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.
+- l2db ends with SIGTERM and SIGHUP in every wait, and the program it started and its copies end with it; a program attached to goes on without the breakpoints, also when it cannot stop. A SIGINT sent to l2db alone stops the program that runs, as Ctrl-C does.
 - Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.
 - `3 for i ... end` without `in`: "the `for` at 2:13 has no counter: write `for i in`". `NAME@` and `NAME!` of a local, a const or a word that has none say what to write.
 - An `import` that is not found is shown where it stands, with the file whose name is nearest (`import jsn.sl`: "did you mean 'json.sl'?"). Mistyped options and commands are answered the same way by l2s, `l2`, its tools, lev and programs that use `argparse.sl`.

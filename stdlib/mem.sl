@@ -1233,7 +1233,10 @@ word be16! 2dup 8 shr c! swap 1 + swap c! end
 
 #f32@ [* | addr:ptr] -> [* | x:float]
 # The 32-bit float at addr, as a double (L2's floats are doubles).
-:asm f32@ [* | addr:ptr:rax] -> [* | x:float:xmm0] { cvtss2sd xmm0, dword [rax] }
+:asm f32@ [* | addr:ptr:rax] -> [* | x:float:xmm0] {
+    movss xmm0, dword [rax]     ; (cvtss2sd from memory waits for what xmm0 held)
+    cvtss2sd xmm0, xmm0
+}
 ;
 
 #f32! [*, addr:ptr | x:float] -> [*]

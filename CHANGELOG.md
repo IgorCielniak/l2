@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.
 - taskgroup.sl: groups of async.sl's tasks: `task-group ... end` is left when all tasks started in it have ended; when one fails the others are cancelled and its error is thrown at the `end`. `task-group-ms` has a time limit, `task_call` and `task_result` give results, `task_group_cancel` ends a group from anywhere. In `main` a group needs no scheduler.
 - except.sl: any number of tasks and generators can each have a `try` open (the 257th ended the program). In each other 256 can be open, as before.
 - async.sl: `task_park` and `task_wake`, for tasks that wait for each other; tasks that all do so end the program with a message. A task's `yield` takes 0.8 to 0.9 of the time without `-O3`.

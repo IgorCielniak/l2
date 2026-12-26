@@ -1912,7 +1912,7 @@ word targets-main
                 a an "-f" streq a an "--force" streq or if t targets-force drop end
                 a an "-" starts_with? not a an "=" index_of 0 > and if
                     a an __build_option_known? not if
-                        "build: no option '" a an str_cat "'" str_cat eputs 2 code!
+                        "build: no option '" ewrite_buf a an ewrite_buf "'" eputs 2 code!
                     end
                 end
             end

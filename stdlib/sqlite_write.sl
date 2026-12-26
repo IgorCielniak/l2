@@ -189,6 +189,7 @@ word _sq_dirty
                         q.data@ p.data@ db.page_size@ memcpy 2drop
                         p.kind@ q.kind!  p.cells@ q.cells!  p.right@ q.right!  p.table@ p.data@ - q.data@ + q.table!
                         0 p.dirty!  0 p.before!  1 p.orphan!  p.refs@ 1 - p.refs!
+                        p.aged@ if db p _sq_age_out end
                         q p!
                     end
                 end
@@ -922,7 +923,7 @@ word __sq_record
                             p type __sq_varint! p!
                             type _sq_size_of let size in
                                 type 12 >= if q x as ptr size memcpy 2drop
-                                else size for k in q k + x size 1 - k - 8 * shr c! end end
+                                elif size if q x 8 size - 8 * shl be64! end
                                 q size + q!
                             end
                         end
@@ -1472,7 +1473,7 @@ word __sq_place
                         db.path@ SQ_MISUSE key.count@ t.name@ t.key@ SqIndex.count@ "a key of %d values, but the table %s has one of %d" sprintf _sq_fail
                     end
                     db t t.key@ key _sq_key let k:SqValues in
-                        defer k sq_values_free end
+                        defer db k _sq_key_give end
                         c k 0 _sq_seek_key if c _sq_here c t.key@ k _sq_key_order 0 == else 0 end
                     end
                 end
@@ -1706,13 +1707,14 @@ word __sq_pages_clean
                         0 p.dirty!
                         keep not if
                             db p _sq_unchain  db.kept@ 1 - db.kept!  1 p.orphan!
+                            p.aged@ if db p _sq_age_out end
                         end
                         db p _sq_page_drop
                     end
                 end
             end
             w.dirty@ da_clear drop
-            while db.kept@ db.page_size@ * db.cache@ > db.oldest@ 0 != and do db db.oldest@ _sq_page_forget end
+            db db.cache@ _sq_cache_trim
         end
     end
 end

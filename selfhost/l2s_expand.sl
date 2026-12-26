@@ -21,28 +21,358 @@ end
 
 # ---- The tokens of a block of definitions -----------------------------------
 
-# The forms ct-parser-register-definition-form named: a smap, a cell each
-# (0: an eval that failed registered it).
+# The forms ct-parser-register-definition-form declared: a smap from the word
+# a form starts with to two cells, its declaration and that one's length (0:
+# an eval that failed declared it), "enum", "enum NAME end" or
+# "stack NAME:KIND >NAME NAME>".
 global df-names
+
+#form-of [*, addr:ptr | n:int] -> [*, decl:ptr | len:int]
+# The declaration of the form that starts with that word (len 0: none).
+word form-of
+    let a n in
+        # (the compiler's own that is one)
+        a n "kind" s= if "kind NAME" ret end
+        df-names @ 0 == if 0 0 ret end
+        df-names @ a n smap_get rot drop if dup @ swap 8 + @ else drop 0 0 end
+    end
+end
+
+#form-word [*, addr:ptr | n:int] -> [*, addr:ptr | n':int]
+# The first of the words the text starts with.
+word form-word
+    let a n in
+        a n 32 index_of_byte dup 0 < if drop n end
+        a swap
+    end
+end
+
+#form-declare [*, addr:ptr, n:int | keep?:flag] -> [*]
+# A form's declaration noted (keep?: an eval that fails takes it back).
+word form-declare
+    let a n keep in
+        df-names @ 0 == if 8 smap_new df-names! end
+        df-names @ a n form-word smap_get rot drop not if
+            drop 16 halloc dup 16 0 fill-bytes
+            df-names @ a n form-word 3 pick smap_set drop
+        end
+        let cell in
+            keep if cell ev-keep-cell cell 8 + ev-keep-cell end
+            cell @ cell 8 + @ a n s= not if
+                n halloc dup a swap n copy-bytes
+                cell swap ! cell 8 + n !
+            end
+        end
+    end
+end
 
 #df-lists? [*] -> [* | flag:flag]
 # The token starts a definition that lists names up to its first `end`.
 word df-lists?
     "struct" tok= "cstruct" tok= or "cunion" tok= or if 1 ret end
-    df-names @ if df-names @ tok @ tok-len @ smap_get rot drop if @ else drop 0 end else 0 end
+    tok @ tok-len @ form-of
+    let a n in
+        n 0 == if 0 ret end
+        a n 32 index_of_byte 0 < if 1 ret end
+        n 4 > if a n + 4 - 4 " end" s= else 0 end
+    end
 end
 
 #b-definition-form [*] -> [*]
-# ct-parser-register-definition-form [* | name] -> [*]
+# ct-parser-register-definition-form [* | form] -> [*]
 word b-definition-form
-    "ct-parser-register-definition-form" "name" cpop-nonempty str-text
-    df-names @ 0 == if 8 smap_new df-names! end
+    "ct-parser-register-definition-form" "form" cpop-nonempty str-text
     let a n in
-        df-names @ a n smap_get rot drop not if
-            drop 8 halloc dup 0 !
-            df-names @ a n 3 pick smap_set drop
+        a n 32 index_of_byte 0 >= if
+            a n " NAME" text-find 0 < a c@ 32 == or if
+                "[ct-argument-invalid] ct-parser-register-definition-form: a form is its word alone or its word, NAME and the names it makes: \"stack NAME >NAME NAME>\"" fail-tok
+            end
         end
-        dup ev-keep-cell 1 !
+        a n 1 form-declare
+    end
+end
+
+# ---- The names those forms define -------------------------------------------
+#
+# A file's names get their prefixes (private names, import ... as and only: see
+# ns-names) in its text, before it is read: so before the libraries it imports
+# are, and the forms these declare are looked for in their texts when a name
+# depends on it, each text once.
+
+global form-all     # the names not private count too (an `only` is in the text)
+global form-looks   # looking for declarations in the texts to be imported
+global form-seen    # those looked at (a smap, by device and inode)
+global form-text    # the last text whose imports were looked at
+
+#form-texts [*, start:ptr | end:ptr] -> [*]
+# The declarations written in the text: a string right before the word that
+# takes it.
+word form-texts
+    "ct-parser-register-definition-form"
+    3 pick
+    let p e wa wn lo in
+        begin
+            p e over - wa wn text-find dup 0 < if drop break end
+            p +
+            let k in
+                k wn + p!
+                k 3 - lo >= if k 1 - c@ 32 == k 2 - c@ '"' == and else 0 end if
+                    k 2 -
+                    let q in
+                        while q lo > if q 1 - c@ dup '"' != swap '\n' != and else 0 end do q 1 - q! end
+                        k 2 - q > q lo > and if q 1 - c@ '"' == else 0 end if q k 2 - q - 0 form-declare end
+                    end
+                end
+            end
+        again
+    end
+end
+
+#form-imported? [*, dev | ino] -> [* | flag:flag]
+# That file was read, or is being read.
+word form-imported?
+    let dev ino in
+        nfiles @ for
+            nfiles @ r@ - files entry
+            let f:File in f.dev@ dev == f.ino@ ino == and if 1 ret end end
+        end
+        0
+    end
+end
+
+#form-read [*, path:ptr, n:int, fd:int | what] -> [*]
+# The word run on the text of the open file, with it as the file (start and
+# end given): its text is after the others' only then.  Closes it.
+word form-read
+    src-free @ file @
+    let a n fd what start of in
+        begin
+            fd src-free @ 1048576 syscall.read
+            dup 0 > if src-free @ + src-free swap ! else drop break end
+        again
+        fd syscall.close drop
+        File.size ct-alloc
+        let f:File in
+            f File.size 0 fill-bytes
+            a f.path! n f.path_len! start f.start! src-free @ f.end!
+            file f !
+        end
+        start src-free @ what call
+        file of ! src-free start !
+    end
+end
+
+#form-ahead [*, start:ptr | end:ptr] -> [*]
+# The declarations in the text and in the files it imports, those that were
+# not read, and theirs.
+word form-ahead
+    let p e in
+        p e form-texts
+        while p e < do
+            p e over - '\n' index_of_byte dup 0 < if drop e else p + 1 + end
+            let nl in
+                while p nl < if p c@ dup ' ' == swap '\t' == or else 0 end do p 1 + p! end
+                p 7 + nl < if p 6 "import" s= p 6 + c@ 33 < and else 0 end if p 6 + nl form-import end
+                nl p!
+            end
+        end
+    end
+end
+
+#form-import [*, p:ptr | e] -> [*]
+# form-ahead of the file the import whose path is after p reads.
+word form-import
+    alias-next drop over - tok @ tok-len @
+    let a n ot on in
+        n 2 > if a c@ '"' == else 0 end if a 1 + a! n 2 - n! end
+        n 0 <= if ret end
+        tok a ! tok-len n !
+        find-import
+        tok ot ! tok-len on !
+        16 ct-alloc
+        let pa pn fd key in
+            fd 0 < if ret end
+            fd statbuf syscall.fstat drop
+            key statbuf Stat.dev@ ! key 8 + statbuf Stat.ino@ !
+            form-seen @ key 16 smap_get nip nip key @ key 8 + @ form-imported? or if
+                fd syscall.close drop ret
+            end
+            form-seen @ key 16 1 smap_set drop
+            pa pn fd &form-ahead form-read
+        end
+    end
+end
+
+#form-look [*, start:ptr, end:ptr, a:ptr | n:int] -> [*, decl:ptr | len:int]
+# The declaration of the form that starts with that word, looked for in the
+# files the text imports, once for the text (len 0: none).
+word form-look
+    let s e a n in
+        s form-text @ == if 0 0 ret end
+        # (not a word there is, a form of the compiler's or the preprocessor's)
+        a n find-name if 0 0 ret end
+        tok @ tok-len @
+        let ot on in
+            tok a ! tok-len n !
+            top-stop? "define" tok= or "ifdef" tok= or "ifndef" tok= or
+            tok ot ! tok-len on !
+        end
+        if 0 0 ret end
+        s form-text!
+        form-seen @ 0 == if 8 smap_new form-seen! end
+        form-looks @ 1 form-looks!
+        s e form-ahead
+        form-looks!
+        a n form-of
+    end
+end
+
+#form-names [*, lo:ptr, e:ptr, s:ptr, t:ptr | private?] -> [*]
+# The names the form at s..t of the text lo..e defines, added (private?: in a
+# private block): the one its declaration has NAME for, a struct's name (its
+# words are NAME.MEMBER), and those made from it.
+word form-names
+    let lo e s t open in
+        t e alias-next
+        let s2 t2 nm in
+            nm not if ret end
+            t s2 e ns-same-line? not if ret end
+            s2 t2 over - "end" s= if ret end
+            s t over - form-of
+            dup 0 == if
+                open alias-len @ or form-all @ or s2 t2 over - "__" starts? or if
+                    2drop lo e s t over - form-look
+                end
+            end
+            dup if t e open form-add else 2drop end
+        end
+    end
+end
+
+#form-add [*, decl:ptr, len:int, t:ptr, e | private?] -> [*]
+# form-names' for the declaration, the form's word ending at t.
+word form-add
+    0 0
+    let d dn t e open a n in
+        # (the form's word)
+        d dn form-word nip dup d + d! dn swap - dn!
+        begin
+            while dn 0 > if d c@ 32 == else 0 end do d 1 + d! dn 1 - dn! end
+            dn 0 <= if break end
+            d dn form-word 2dup "NAME" text-find
+            let w wn at in
+                d wn + d! dn wn - dn!
+                n 0 == if
+                    # (a token of the form before the name, or the name)
+                    t e alias-next
+                    let s2 t2 nm in
+                        t s2 e ns-same-line? not if ret end
+                        t2 t!
+                        at 0 >= if
+                            nm not if ret end
+                            s2 a! t2 s2 - n!
+                            wn 4 > if w 4 + c@ ':' == else 0 end if
+                                # (NAME:KIND, in the text one word)
+                                a n ':' index_of_byte
+                                let k in
+                                    k 0 > if
+                                        a n 0 add-aname a n "__" starts? open or ns-mark
+                                        k n!
+                                    end
+                                end
+                            end
+                            a n "__" starts? open or open!
+                            a n 1 add-aname open ns-mark
+                        end
+                    end
+                elif at 0 >= if
+                    ct-tb-n @
+                    let b in
+                        w at tb-append a n tb-append w at + 4 + wn at - 4 - tb-append
+                        b tb-take str-text 0 add-aname open ns-mark at ns-derived
+                    end
+                end
+            end
+        again
+    end
+end
+
+# A name an import's file makes from another (NAME!, >NAME).
+struct FormName
+    field of ptr            # the other
+    field of_len int
+    field name ptr
+    field name_len int
+    field at int            # the bytes of it before that one's prefix
+end
+
+struct FormNames
+    field count int
+    field items FormName*
+end
+
+#form-target [*, path:ptr | n:int] -> [* | made:FormNames]
+# The names the file an import ... only of that path reads makes from others it
+# defines, the private ones not.
+word form-target
+    tok @ tok-len @ FormNames.size ct-alloc nanames @
+    let a n ot on made:FormNames own in
+        0 made.count!
+        tok a ! tok-len n !
+        find-import
+        tok ot ! tok-len on !
+        let pa pn fd in fd 0 >= if form-all @ 1 form-all! pa pn fd &ns-names-more form-read form-all! end end
+        nanames @ own - FormName.size * ct-alloc made.items!
+        nanames @ own - for i in
+            own i + anames entry
+            let e:AliasName in
+                e.derived@ e.private@ 0 == and if
+                    made.items@ made.count@ FormName.[]
+                    let m:FormName in
+                        # (the name before it that is none itself; its text goes)
+                        e
+                        begin 64 - dup AliasName.derived@ 0 == if break end again
+                        dup AliasName.name@ swap AliasName.name_len@
+                        let oa on in
+                            on ct-alloc dup m.of! oa swap on copy-bytes
+                            on m.of_len!
+                        end
+                        e.name@ m.name! e.name_len@ m.name_len! e.derived@ 1 - m.at!
+                    end
+                    made.count@ 1 + made.count!
+                end
+            end
+        end
+        nanames own !
+        made
+    end
+end
+
+#form-only [*, s:ptr, own:int, a:ptr, n:int, aa:ptr, an:int, xa:ptr, xn:int | made:FormNames] -> [*]
+# A name the import ... only at s lists, added with the prefix xa (aa its
+# alias, an 0: none), and the names its file makes from it.
+word form-only
+    let s own a n aa an xa xn made:FormNames in
+        made.count@ for i in
+            made.items@ i FormName.[]
+            let m:FormName in
+                # (one of those itself)
+                m.name@ m.name_len@ a n s= if
+                    s own a n m.at@ aa an xa xn ns-only-add
+                    m.at@ ns-derived ret
+                end
+            end
+        end
+        s own a n 0 aa an xa xn ns-only-add
+        made.count@ for i in
+            made.items@ i FormName.[]
+            let m:FormName in
+                m.of@ m.of_len@ a n s= if
+                    s own m.name@ m.name_len@ m.at@ aa an xa xn ns-only-add
+                    m.at@ ns-derived
+                end
+            end
+        end
     end
 end
 

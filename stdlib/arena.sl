@@ -154,6 +154,9 @@ endif
         end
         a @ 8 + @
         a @ 8 + over n @ + !
+ifdef __L2_HEAP_PROFILE
+        n @ 3 _hp_count
+endif
     end
 end
 
@@ -240,6 +243,9 @@ endif
             a 8 + @ al 1 - + al neg band
         end
         a 8 + over n + 7 + -8 band !
+ifdef __L2_HEAP_PROFILE
+        n 3 _hp_count
+endif
     end
 end
 
@@ -439,7 +445,7 @@ word arena_redirect
     end
 end
 
-#arena_quot [*, ... | q:ptr] -> [*, ...]
+#arena_quot [*, ... | q:Quot] -> [*, ...]
 # Calls q in an arena-scope (with except.sl imported before this file, a
 # throw out of q ends it too).
 word arena_quot

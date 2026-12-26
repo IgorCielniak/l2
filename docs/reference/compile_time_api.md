@@ -184,6 +184,10 @@ directive's SourceOrigin at key `source-origin`.
   The program has the tables `__l2_frames`, `__l2_prof_lines` and the label
   `__l2_text_end`, for code that walks the stack. See [What a plugin adds to
   the program's code](compilation.md#what-a-plugin-adds-to-the-programs-code).
+- `ct-program-call-lines` `[*] -> [*]`\
+  The same, and a return address tells the word and the source line of its
+  call: the program has its lines, no word is copied into its callers and
+  no last call is a jump. In a plugin's plugin-init.
 - `ct-program-point-code` `[*, code | size] -> [*]`\
   CODE, assembly in which `%` is the point's number, is written at each
   source line of the program's words, with SIZE bytes of room a point
@@ -233,12 +237,16 @@ directive's SourceOrigin at key `source-origin`.
   `ct-file-words` `[* | path] -> [* | map]`\
   `ct-source-token` `[* | place] -> [* | str]`\
   `ct-def-made-by` `[* | handle] -> [* | map]`\
+  `ct-def-repeats` `[*, handles | n] -> [* | list]`\
+  `ct-def-tokens-effect` `[*, handle, first | last] -> [*, in | out]`\
   What the lints (`-W NAME`: `plugins/lint/NAME.sl`) are written with: the
   word (a string) given the program's own definitions when the lint is
   on, a warning at a place (a definition, token, node, operation or
   map with file, line and column), the operations matching a pattern
   (`"%int exit"`), how often each word is in a file, the token at a
-  place, and what made a definition not written in a file (else nil).
+  place, what made a definition not written in a file (else nil), the code
+  the definitions have more than once (n tokens or more), and the cells a
+  part of a body takes and leaves.
   See [Lints](compilation.md#lints).
 
 Every compiler error is published twice with the same payload:
@@ -718,6 +726,12 @@ are errors in compile-time code.
   The kind's name, form ("any", "int", "ptr", "float" or one of the
   above), base, cells (how many) and parts (its cells' kinds, or its
   base), or nil when there is none.
+- `ct-kind-fields` `[*, name | word] -> [*]`\
+  Give the kind words for the fields of its `let` names: on a `let v:NAME`
+  the token `v.REST` (a name no word has) runs the immediate word of that
+  name with `[*, "v", "NAME" | ".REST"]`, and what it injects
+  (`ct-parser-inject`) is compiled in its place. A struct's kind has its
+  own. soa.sl's `i ps.x@` is made so.
 - `ct-definition-set-kinds` `[*, name | text] -> [* | ok]`\
   Give a word, or a const, the effect in the text, with kinds, as a
   comment above it would: `"[* | c:Color] -> [* | s:str]"`. The name may
@@ -819,11 +833,27 @@ rewrites); they are never turned back into source text.
   definition or block each, or a single token that starts none (`inline`,
   `const`, a word called at the top level). At end of input pushes the
   parts read and 0.
-- `ct-parser-register-definition-form` `[* | name] -> [*]`\
-  name starts a definition that goes up to the first `end` after it, as
-  `struct` does; `ct-parser-collect-definitions` then takes it whole.
-  enum.sl registers `enum`, `bits` and `variant`. A form with blocks
-  inside is a block opener (`ct-parser-register-block-opener`).
+- `ct-parser-register-definition-form` `[* | form] -> [*]`\
+  Tells the compiler of a defining word of the library's own: how it is
+  written, and which names it defines. form is the word, then `NAME` where
+  the name stands, then the names made from it:\
+  `"hook NAME"`\
+  `"stack NAME:KIND >NAME NAME> NAME@"`\
+  `"enum NAME end"`\
+  Those names then have what the compiler's own definitions have: `ALIAS.`
+  in a file imported `as ALIAS`, `import ... only`, `private` blocks and
+  `__NAME`. The prefix is put in the text before the library's word reads
+  it, right before NAME (`>m.points`), so the word gets `m.points` or
+  `FILE:__points` as its name's token. `NAME.anything` needs no mention.
+  `NAME:KIND` says that a kind may follow the name; a word of form before
+  `NAME` stands for a token before it.\
+  With `end` last, or with the word alone (`"enum"`), the definition goes up
+  to the first `end` after it, as a `struct`, and
+  `ct-parser-collect-definitions` takes it whole. A form with blocks inside
+  is a block opener (`ct-parser-register-block-opener`).\
+  Call it in a word the library runs (`compile-time my-forms`), the string
+  written right before it: a file's names are looked at before its imports
+  are read, and the compiler finds the call in the library's text.
 - `ct-parser-definition` `[*] -> [* | name]`\
   The definition being compiled, nil at the top level: what an immediate
   word that makes definitions checks first.
@@ -1078,8 +1108,9 @@ categories, for example `lexer-unterminated-string` -> `lexer_error`,
 `ct_execution_error`, `emission-unknown-word` -> `emission_error`.
 
 - `diagnostic-new` `[*, severity, code, category, phase, message, primary | related] -> [* | diagnostic]`\
-  Build a Diagnostic. An error needs a category; a warning or note
-  needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
+  Build a Diagnostic. An error needs a category. A warning's is the
+  group it belongs to, or nil: `-W no-GROUP` turns it off, as
+  `-W no-CODE` does (`"kinds"`: `-W no-kinds`). A note needs nil. `phase` is a string or nil, `primary` a SourceOrigin, and
   `related` a list of maps with keys kind, optional message, origin.
 - `diagnostic-severity` `[* | diagnostic] -> [* | severity]`\
   `diagnostic-code` `[* | diagnostic] -> [* | code]`\

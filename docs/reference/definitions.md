@@ -49,6 +49,10 @@ code its macros expand to in other files. Each private name is renamed
 copy imported under an alias, `~2`, `~3`, ... added when two files share one); the
 new names show in errors, `--preview` and the assembly. Strings and comments are
 not renamed, and an `extern`'s name stays its C function's: it is never private.
+The names a library's defining word makes (`enum`, `template`, `hook`, `stack`, ...)
+are private by the same rules, when the word is first on its line, at the top level or
+as far in as the first line of its `private` block. A library says which names those are with
+[`ct-parser-register-definition-form`](compile_time_api.md).
 
 `private` is alone on its line at the top level (not inside a definition, a
 block or a macro body), and its block ends at the first `end` that starts a line

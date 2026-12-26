@@ -24,10 +24,10 @@ const PT_SINGLEBLOCK 33
 const PT_SETREGS_ 13
 const PT_PEEKUSER 3
 const PT_POKEUSER 6
-const PT_GETEVENTMSG 0x4201
 const PT_GETSIGINFO 0x4202
 const PT_SETSIGINFO 0x4203
 const PT_O_SYSGOOD 1
+const PT_SETOPTIONS 0x4200
 const PT_O_CLONE 8
 const PR_SET_TSC 26
 const PR_TSC_ENABLE 1
@@ -37,7 +37,6 @@ const R_R11 48
 const R_R10 56
 const R_R9 64
 const R_R8 72
-const R_ORIG 120
 const R_FLAGS 144
 const FLAG_RF 0x10000
 const FLAG_TF 0x100
@@ -113,12 +112,15 @@ global g_rc_ev0                 # from number g_rc_ev0 on
 global g_rc_bytes               # how much their data is
 global g_rc_limit               # the memory a recording may take, in bytes
 global g_rc_dropped             # it was said that the oldest part is dropped
+global g_rc_much                # half of the limit is used: it is looked at more often
 global g_rc_low                 # the machine has little memory left, and that it was said
 global g_rc_lowsaid
 global g_rc_gap                 # the time between two copies, in ns
 global g_rc_look                # when the memory was looked at last
 global g_rc_sys                 # the address of a syscall instruction
 global g_rc_syss                # where it has the bytes of a syscall instruction (a dyn_arr)
+global g_rc_text_at             # where the program's code was when it was read, how many bytes
+global g_rc_text_n
 global g_rc_text                # the program's code (0: not read)
 global g_rc_exit                # rip after the last system call (0: it went on)
 global g_rc_here                # the program was held at this breakpoint for a signal (0: no)
@@ -159,6 +161,7 @@ global g_rp_dr3                 # (a syscall instruction rp-block is not to run)
 global g_rp_dr7
 global g_rp_watch               # the place watched: its address, how many bytes (0: none)
 global g_rp_watchn
+global g_rp_watchx              # 1: it is the times the process comes there that count, not writes
 global g_rp_emu                 # a system call was passed without being done, and nothing run since
 global g_rp_taken               # the last step was a branch that was taken
 global g_rp_hits                # what it wrote of the places watched (1: g_rp_watch, 4: the way's)
@@ -168,8 +171,9 @@ global g_rp_reps                # and which (as g_rp_hits)
 global g_rp_sig                 # the fault it made
 global g_rc_r8                  # r8 as it was before a system call
 global g_rc_away                # it was said that the program does not do the same again
-global g_rp_fd                  # its /proc/PID/schedstat (-1: none)
-global g_rp_turn                # rp-turns when it was made to go on
+global g_rp_cpu0                # how long it had run when it was made to go on
+global g_cpu_was                # the CPUs l2db may use (0: it is not bound to one),
+global g_cpu_one                # and the one it is on in a search (sets of bits)
 global g_rp_stop                # a SIGSTOP is on its way to it
 
 # The window: the instructions before a place (see "The window" below)
@@ -201,9 +205,69 @@ const KEEP 48                   # copies kept
 #  Small things
 # ---------------------------------------------------------------------------
 
+#rc-pid! [* | pid] -> [*]
+# The process that is looked at: the program itself, or one in the past.
+word rc-pid!
+    let p in
+        p g_pid! p g_tid! g_said @ if p g_said! end
+        thr-count if 0 thr-at let t:Thr in p t.tid! end end
+    end
+end
+
+#stop-of [* | status] -> [* | why]
+# What waitpid said of the program while it is recorded: the end and a signal
+# are said (but for the quiet ones).
+word stop-of
+    let s in
+        s 255 band 127 != if rc-gone s the-end Stop.ended ret end
+        get-regs
+        s 0xffff band 0x137f == g_ctl_stop @ and if
+            0 g_ctl_stop!
+            g_ctl_pause @ not if Stop.asked ret end
+            0 g_ctl_pause! "pause" reason g_ctl @ not if "Interrupted" say end
+            Stop.signal ret
+        end
+        s 8 shr 255 band
+        let sig in
+            sig 5 == if Stop.trap ret end
+            sig g_sig!
+            sig quiet-signal? if Stop.quiet ret end
+            # (a fault's report made: the crash handler gives the signal again)
+            rip 0 frame-name "__l2_crash" streq if Stop.quiet ret end
+            "Program received " put sig signal_name say
+            "signal" reason
+            Stop.signal
+        end
+    end
+end
+
 #rc-raw [*] -> [* | status]
 # waitpid for g_pid.
-word rc-raw g_pid @ not if 0 ret end g_ctl @ g_rc_past @ g_rc_saved @ or not and if ctl-wait ret end g_pid @ 0x40000000 waitpid nip end
+word rc-raw
+    g_pid @ not if 0 ret end
+    g_poll @ not if g_pid @ WAIT_ALL waitpid nip ret end
+    # (a search makes many short runs: not looked at for commands)
+    g_rc_saved @ if 100 for g_pid @ WAIT_ALL WNOHANG bor waitpid let p s in p if s ret end end end end
+    0 thr-at
+    let t:Thr in
+        1 t.run! wait-polled nip 0 t.run!
+        # (what ctl-ask-stop does is a SIGSTOP here)
+        dup 16 shr PT_EV_STOP == if drop 0x137f g_rc_saved @ if 0 g_ctl_stop! end end
+    end
+end
+
+#look-stopped? [*] -> [* | flag]
+# Ctrl-C or pause ends a search: the user is where they were.
+word look-stopped?
+    g_ctl_pause @ g_rc_saved @ and not if 0 ret end
+    0 g_ctl_pause! 0 g_ctl_stop! g_ctl @ not if 1 g_rc_int! end
+    1 g_rc_away! "(stopped)" say
+    1
+end
+
+#int-ours? [*] -> [* | flag]
+# Ctrl-C is for l2db: not when the program recorded gets it too.
+word int-ours? g_attached @ g_rc_past @ or g_rc_saved @ or end
 
 #rc-regs! [*] -> [*]
 # g_regs set in the process.
@@ -421,7 +485,7 @@ word rc-call-run
     let late in
         begin
             PT_SINGLESTEP g_pid @ 0 0 pt drop
-            g_pid @ 0x40000000 waitpid nip
+            g_pid @ WAIT_ALL waitpid nip
             let s in
                 s 255 band 127 == s 8 shr 255 band 5 != and if s 8 shr 255 band late!
                 # (after a system call not done the first stop is still at its end)
@@ -454,18 +518,18 @@ word rc-fork
             let kid in
                 s 16 shr if
                     PT_GETEVENTMSG p 0 g_rc_buf @ pt drop g_rc_buf @ @ kid!
-                    kid 0x40000000 waitpid ignore drop
+                    kid WAIT_ALL waitpid ignore drop
                     rc-call-run drop
                 end
                 rc-call-end drop
                 0 rc-options
                 kid 0 == if 0 ret end
-                kid g_pid!
+                kid rc-pid!
                 rc-regs!
                 0 rc-options
                 436 0 0xffffffff 0 rc-call drop
                 109 0 0 0 rc-call drop
-                p g_pid!
+                p rc-pid!
                 kid
             end
         end
@@ -473,7 +537,7 @@ word rc-fork
 end
 
 #rc-kill [* | pid] -> [*]
-word rc-kill let p in p if p 9 kill ignore p 0x40000000 waitpid ignore drop end end end
+word rc-kill let p in p if p 9 kill ignore p WAIT_ALL waitpid ignore drop end end end
 
 #ck-new [* | pid] -> [* | ck]
 # A copy's record, for the place the process is at: its numbers are to be set.
@@ -677,8 +741,11 @@ end
 word rc-room
     let cut in
         while ck-count KEEP >= do ck-thin drop end
-        monotonic_ns g_rc_look @ - 200000000 < if g_rc_low @ not cut or ret end
-        while ck-count 1 > if rc-held g_rc_limit @ > else 0 end do ck-count 8 / 1 max for ck-thin drop end end
+        monotonic_ns g_rc_look @ - g_rc_much @ if 40000000 else 200000000 end < if g_rc_low @ not cut or ret end
+        # (a quarter is for what the copies come to hold as the program goes on:
+        # each page it writes is one of the copy's own then)
+        rc-held dup g_rc_limit @ 2 / > g_rc_much!
+        while g_rc_limit @ 4 / 3 * > ck-count 1 > and do ck-count 8 / 1 max for ck-thin drop end rc-held end
         monotonic_ns g_rc_look!
         mem-left
         let m in
@@ -1034,7 +1101,7 @@ word rc-place-known
     let until in
         PT_SYSCALL g_pid @ 0 0 pt drop
         begin
-            g_pid @ WNOHANG 0x40000000 bor waitpid
+            g_pid @ WNOHANG WAIT_ALL bor waitpid
             let p s in
                 p g_pid @ == if
                     s 255 band 127 != if s stop-of drop 0 ret end
@@ -1121,6 +1188,8 @@ word rc-signal
                 rc-place-known not if g_pid @ if rc-anew else Stop.ended ret end end
                 s stop-of ret
             end
+            # (Ctrl-C that ended a search: the program is not to get it)
+            sig 2 == g_rc_int @ and if 0 g_rc_int! -1 ret end
             PT_GETSIGINFO g_pid @ 0 g_rc_info @ pt drop
             sig sync-signal? if W_FAULT 0 rec-way s stop-of
                 dup Stop.quiet == if drop sig g_sig! -1 end ret
@@ -1150,7 +1219,7 @@ word rc-live-run
             s 255 band 127 != if s stop-of ret end
             get-regs
             s 8 shr 255 band 0x85 == if rc-syscall dup -1 != if ret end drop
-            elif s 8 shr 255 band 5 == if
+            elif s 0x57f == if
                 rip 1 - bp-at 0 >= if rip 1 - rec-at else W_FAULT 0 rec-way end
                 0 g_rc_exit! Stop.trap ret
             else s rc-signal dup -1 != if ret end drop end
@@ -1180,7 +1249,7 @@ word rc-live-step
                 s 8 shr 255 band 0x85 == if
                     rc-syscall dup -1 != if ret end drop
                     g_rc_exit @ if Stop.trap ret end
-                elif s 8 shr 255 band 5 == sys not and if 1 rec-steps Stop.trap ret
+                elif s 0x57f == sys not and if 1 rec-steps Stop.trap ret
                 else -1 g_rc_exit! s rc-signal dup -1 != if ret end drop end
             end
         end
@@ -1256,6 +1325,7 @@ word rp-arrive
         # (a string instruction goes on: it is there already)
         from rip == if at-rep? if ret end end
         W_AT rip rp-note
+        g_rp_watchx @ if rip g_rp_watch @ == if 1 g_rp_wrote! end end
         # (the exec break point is not to see it again)
         rip g_rp_dr1 @ == rip g_rp_dr2 @ == g_rp_dr2n @ 0 == and or if R_FLAGS R_FLAGS reg FLAG_RF bor rc-reg! rc-regs! end
         g_rp_l @ cur-ready g_rp_w @ cur-ready
@@ -1282,14 +1352,14 @@ word rp-dr7
             7 0 rc-dr
             1 a rc-dr 2 b rc-dr
             g_rp_watchn @ if 0 g_rp_watch @ rc-dr end
-            g_rp_watchn @ if 1 g_rp_watchn @ watch-bits + else 0 end
+            g_rp_watchn @ if 1 g_rp_watchx @ not if g_rp_watchn @ watch-bits + end else 0 end
             a if 4 + end
             wn if 16 + wn watch-bits 8 shl + elif b if 16 + end
             dup g_rp_dr7! 7 swap rc-dr
             a g_rp_dr1! b g_rp_dr2! wn g_rp_dr2n!
         end
         # (at one of them: its instruction is to run)
-        a rip == b rip == wn 0 == and or if R_FLAGS R_FLAGS reg FLAG_RF bor rc-reg! rc-regs! end
+        a rip == b rip == wn 0 == and or g_rp_watchx @ g_rp_watch @ rip == and or if R_FLAGS R_FLAGS reg FLAG_RF bor rc-reg! rc-regs! end
     end
 end
 
@@ -1307,60 +1377,50 @@ word rp-cpu
     g_rc_buf @ 64 + dup @ 1000000000 * swap 8 + @ +
 end
 
-#rp-turns [*] -> [* | n]
-# How often a CPU was given to the process (0: the kernel does not say).
-word rp-turns
-    g_rp_fd @ 0 < if 0 ret end
-    g_rc_buf @ 64 +
-    let b in
-        g_rp_fd @ b 96 0 syscall.pread64
-        let n in
-            n 0 <= if 0 ret end
-            0 2 0
-            let x skip i in
-                while i n < do
-                    b i + c@
-                    let c in
-                        c 32 == if skip 1 - skip! elif skip 0 == c 48 >= and if x 10 * c 48 - + x! end
-                    end
-                    i 1 + i!
-                end
-                x
-            end
-        end
-    end
-end
-
 #rp-wait [* | time] -> [* | status]
 # Waits for the process; when it has run that many ns (0: no matter) it is
-# made to stop.  The time counts from when it got a CPU (g_rp_turn: how often
-# it had one before): on a busy machine that takes a while.
+# made to stop.  In a search it runs on the CPU l2db is on (cpu-one), so only while l2db
+# sleeps: the sleeps are as exact as the kernel's timers, a busy machine or not.
 word rp-wait
     let time in
         time 0 == if rc-raw ret end
-        0 0
-        let from idle in
-            begin
-                g_pid @ WNOHANG 0x40000000 bor waitpid
-                let p s in p g_pid @ == if s ret end end
-                from 0 == if
-                    rp-turns g_rp_turn @ != g_rp_fd @ 0 < or if monotonic_ns from! else
-                        # (this CPU may be the one it waits for)
-                        idle 1 + idle! idle 100 > if 1000 sleep_ns end
-                    end
-                else
-                    time monotonic_ns from - -
-                    let left in
-                        left 0 <= if
-                            g_rp_stop @ not if 1 g_rp_stop! g_pid @ SIGSTOP kill ignore end
-                            rc-raw ret
-                        end
-                        left 200000 > if left 2 / sleep_ns end
-                    end
+        begin
+            g_pid @ WNOHANG WAIT_ALL bor waitpid
+            let p s in p g_pid @ == if s ret end end
+            time rp-cpu g_rp_cpu0 @ - -
+            let left in
+                left 0 <= if
+                    g_rp_stop @ not if 1 g_rp_stop! g_pid @ SIGSTOP kill ignore end
+                    rc-raw ret
                 end
-            again
-        end
+                left 200 max 300000 min sleep_ns
+            end
+        again
     end
+end
+
+#cpu-one [*] -> [*]
+# l2db stays on the CPU it is on, until cpu-any; so do the processes it makes (rp-from).
+word cpu-one
+    g_cpu_was @ if ret end
+    128 alloc g_cpu_was!
+    0 128 g_cpu_was @ syscall.sched_getaffinity
+    let n in
+        n 0 <= if g_cpu_was @ 128 free 0 g_cpu_was! ret end
+        g_cpu_one @ not if 128 alloc g_cpu_one! end
+        g_cpu_one @ 128 memzero
+        g_cell @ 0 ! g_cell @ 0 0 syscall.getcpu drop
+        g_cell @ @ 0xffffffff band
+        let cpu in g_cpu_one @ cpu 8 / + 1 cpu 7 band shl c! end
+        0 128 g_cpu_one @ syscall.sched_setaffinity drop
+    end
+end
+
+#cpu-any [*] -> [*]
+word cpu-any
+    g_cpu_was @ not if ret end
+    0 128 g_cpu_was @ syscall.sched_setaffinity drop
+    g_cpu_was @ 128 free 0 g_cpu_was!
 end
 
 #rp-event [*] -> [* | what]
@@ -1382,7 +1442,7 @@ word rp-event
                             p @ p 8 + @
                             let a k in
                                 311 a p 16 + k rc-mem-move drop
-                                g_rp_watchn @ if a g_rp_watch @ g_rp_watchn @ + < a k + g_rp_watch @ > and if g_rp_hits @ 1 bor g_rp_hits! end end
+                                g_rp_watchn @ g_rp_watchx @ not and if a g_rp_watch @ g_rp_watchn @ + < a k + g_rp_watch @ > and if g_rp_hits @ 1 bor g_rp_hits! end end
                                 way-writes? let m in
                                     m if a g_rp_w @ cur-a m + < a k + g_rp_w @ cur-a > and if g_rp_hits @ 4 bor g_rp_hits! end end
                                 end
@@ -1458,7 +1518,7 @@ end
 #dr-hits [* | dr6] -> [* | bits]
 # The places watched that debug register 6 says were written.
 word dr-hits
-    g_rp_watchn @ if 1 else 0 end way-writes? if 4 + end band
+    g_rp_watchn @ g_rp_watchx @ not and if 1 else 0 end way-writes? if 4 + end band
 end
 
 #rp-enter [*] -> [* | what]
@@ -1667,7 +1727,7 @@ word rp-run
         g_rp_dr3 @ if 0 g_rp_dr3! -1 g_rp_dr7! end
         rp-dr7
         R_R8 reg g_rc_r8!
-        time if rp-turns g_rp_turn! end
+        time if rp-cpu g_rp_cpu0! end
         0 g_rp_emu!
         rip
         let from in
@@ -1696,7 +1756,7 @@ word rp-run
                                     at-rep? dup if rp-rep-end else drop end
                                     rp-written 0 rp-arrive Rp.write ret
                                 end
-                                d6 6 band if 0 rp-arrive Rp.at ret end
+                                d6 6 band d6 1 band g_rp_watchx @ and or if 0 rp-arrive Rp.at ret end
                             end
                             rip 1 - bp-at 0 >= if Rp.bp ret end
                             W_FAULT 0 rp-note sig g_rp_sig! Rp.fault ret
@@ -1705,7 +1765,8 @@ word rp-run
                             0 g_rp_stop!
                             # (at an address that counts, not yet seen there: the flag tells)
                             R_FLAGS reg FLAG_RF band not if 0 rp-arrive end
-                            time if Rp.slice ret end
+                            look-stopped? if Rp.gone ret end
+                            time g_ctl_stop @ or if Rp.slice ret end
                         elif sig 11 == at-tsc? 0 != and if at-tsc? rp-tsc 0 rp-arrive ret
                         elif sig sync-signal? if W_FAULT 0 rp-note sig g_rp_sig! Rp.fault ret end
                     end
@@ -1719,14 +1780,10 @@ end
 # g_pid is a new process at the copy.
 word rp-from
     let c:Ck in
-        c.pid@ g_pid! get-regs
-        rc-fork g_pid!
-        64 strbuf_new "/proc/" strbuf_append g_pid @ strbuf_append_int "/schedstat" strbuf_append 0 strbuf_append_char
-        let sb in
-            g_rp_fd @ 0 >= if g_rp_fd @ syscall.close drop end
-            sb strbuf_data O_RDONLY 0 syscall.open g_rp_fd! sb strbuf_free
-        end
-        c.ev@ g_rp_ev! 0 g_rp_watchn! 0 g_rp_stop! 0 g_rp_emu! 0 g_rp_rep! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_sig!
+        c.pid@ rc-pid! get-regs
+        rc-fork rc-pid!
+        g_cpu_was @ if g_pid @ 128 g_cpu_one @ syscall.sched_setaffinity drop end
+        c.ev@ g_rp_ev! 0 g_rp_watchn! 0 g_rp_watchx! 0 g_rp_stop! 0 g_rp_emu! 0 g_rp_rep! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_sig!
         c.link@ g_rp_link!
         g_rp_w @ let w:Cursor in 0 w.ways! end
         c.link@ ck-after
@@ -1817,7 +1874,7 @@ word rv-first? g_rv_ck @ == end
 
 #rv-lost? [* | what] -> [* | flag]
 # The process does not come to the place.
-word rv-lost? let w in w Rp.gone == w Rp.fault == g_rp_w @ cur-done? not and or end end
+word rv-lost? let w in w Rp.gone == w Rp.fault == g_rp_w @ cur-done? not and or look-stopped? or end end
 
 #rv-add [*, i | offset] -> [*]
 # A copy of the process where it is, the i-th of the window, that long after
@@ -1867,13 +1924,92 @@ word rv-pass
     end
 end
 
+#times-at [*, x | most] -> [* | n]
+# How often the process comes to x until the way's end (-1: more often than most, or lost).
+word times-at
+    let x most in
+        1 g_rp_watchx! x g_rp_watch! 1 g_rp_watchn! -1 g_rp_dr7!
+        0
+        let n in
+            begin
+                g_rp_w @ cur-done? if n ret end
+                0 rp-run rv-lost? if -1 ret end
+                g_rp_wrote @ if n 1 + n! end
+                n most > if -1 ret end
+            again
+        end
+    end
+end
+
+const NARROW 40000              # so many times at an address are counted
+const NEAR_TIMES 100            # so many before the end is near
+
+#rv-last [*] -> [*]
+# g_pid is a new process at the window's last copy.
+word rv-last g_rv_cks @ g_rv_cks @ da_len 1 - da_get dup rv-first? rv-start end
+
+#rv-put [*] -> [*]
+# A copy of the process, the window's last.
+word rv-put g_rv_cks @ da_len g_rv_offs @ over 1 - da_get 1 + rv-add end
+
+#rv-narrow [*] -> [* | ok]
+# Times are not exact, so near the place it is counted: how often the process comes
+# again to the address where the last copy is (in a loop, most often) says where the last
+# rounds of that loop are.
+word rv-narrow
+    30 for
+        rv-last
+        rip
+        let x in
+            x NARROW times-at
+            let n in
+                g_rc_away @ if rp-end 0 ret end
+                n 0 < if
+                    # (more often: some of them)
+                    rv-put rp-end
+                elif n NEAR_TIMES 2 * > if
+                    rp-end rv-last
+                    x n NEAR_TIMES - run-times not if rp-end 0 ret end
+                    rv-put rp-end
+                else
+                    # (no loop, or its end: some way on)
+                    rp-end rv-last
+                    2000 for
+                        rp-block rv-lost? if rp-end 0 ret end
+                        g_rp_w @ cur-done? if break end
+                    end
+                    g_rp_w @ cur-done? if rp-end 1 ret end
+                    rv-put rp-end
+                end
+            end
+        end
+    end
+    1
+end
+
+#run-times [*, x | n] -> [* | ok]
+# The process on until it came to x n times.
+word run-times
+    let x n in
+        1 g_rp_watchx! x g_rp_watch! 1 g_rp_watchn! -1 g_rp_dr7!
+        while n 0 > do
+            g_rp_w @ cur-done? if 0 ret end
+            0 rp-run rv-lost? if 0 ret end
+            g_rp_wrote @ if n 1 - n! end
+        end
+        1
+    end
+end
+
 #rv-near [*] -> [* | ok]
 # Copies on the way to the place, each pass from the last one with smaller
 # times between them, until it is near.
 word rv-near
     20000000
     let gap in
-        8 for
+        0
+        let idle in
+        30 for
             g_rv_cks @ da_len
             let n in
                 n 1 - gap 0 12 rv-pass
@@ -1881,15 +2017,16 @@ word rv-near
                     off 0 < if 0 ret end
                     g_rv_cks @ da_len n ==
                     let none in
-                        none gap RV_GAP == and if 1 ret end
+                        none if idle 1 + idle! else 0 idle! end
+                        idle 2 > gap 4000 < and if break end
                         # (what is left is less than it seems: the first writes after a copy take long)
                         off g_rv_offs @ g_rv_offs @ da_len 1 - da_get - 12 / none if gap 4 / min end RV_GAP max gap!
                     end
                 end
             end
         end
-        1
-    end
+    end end
+    rv-narrow
 end
 
 #rv-chain-add [*, chain, ck | branches] -> [* | chain]
@@ -2185,6 +2322,7 @@ global g_rc_ssig
 #look-start [*] -> [*]
 # Processes are to be made to look for a place: the one looked at is kept.
 word look-start
+    cpu-one
     g_pid @ g_rc_saved! g_sig @ g_rc_ssig!
     g_rp_ev @ g_rc_sev! g_rp_link @ g_rc_slink! g_rp_l @ let l:Cursor in l.i@ g_rc_si! l.rem@ g_rc_srem! end
 end
@@ -2192,10 +2330,11 @@ end
 #look-end [*] -> [*]
 # ... the one looked at again, when the user is still there.
 word look-end
+    cpu-any
     g_rc_saved @ not if ret end
-    g_rc_saved @ g_pid! 0 g_rc_saved! get-regs g_rc_ssig @ g_sig!
+    g_rc_saved @ rc-pid! 0 g_rc_saved! get-regs g_rc_ssig @ g_sig!
     g_rc_past @ if
-        g_rc_sev @ g_rp_ev! g_rc_slink @ g_rp_link! 1 g_rp_emu! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_rp_watchn! 0 g_rp_rep!
+        g_rc_sev @ g_rp_ev! g_rc_slink @ g_rp_link! 1 g_rp_emu! 0 g_rp_dr1! 0 g_rp_dr2! 0 g_rp_dr2n! 0 g_rp_dr3! -1 g_rp_dr7! 0 g_rp_watchn! 0 g_rp_watchx! 0 g_rp_rep!
         g_rp_link @ ck-after let n:Ck in n if n.ways@ else g_rc_lways @ end end
         g_rp_l @ let w l:Cursor in w l.ways! g_rc_si @ l.i! g_rc_srem @ l.rem! end
         g_rp_w @ let l:Cursor in 0 l.ways! end
@@ -2206,7 +2345,7 @@ end
 # Back to the program itself.
 word rc-present
     g_rc_past @ not if ret end
-    rp-end 0 g_rc_past! g_rc_live @ g_pid! get-regs g_rc_lsig @ g_sig! frames-old 0 g_hide!
+    0 g_ctl_stop! rp-end 0 g_rc_past! g_rc_live @ rc-pid! get-regs g_rc_lsig @ g_sig! frames-old 0 g_hide!
 end
 
 #it-go [*] -> [* | ok]
@@ -2286,7 +2425,7 @@ word rp-present?
 end
 
 #present-say [*] -> [*]
-word present-say "The present: from here on the program runs for real" say end
+word present-say "present" reason "The present: from here on the program runs for real" say end
 
 #rp-fault-why [*] -> [* | why]
 # A fault of then.
@@ -2317,10 +2456,13 @@ end
 #rc-past-run [*] -> [* | why]
 # PT_CONT in the past (the int3s are in).
 word rc-past-run
+    g_rc_nck @ g_rc_nways @ da_clone g_rc_nback @
+    let c0 w0 b0 in
     begin
         rp-ended? if
             bps-remove rp-next drop bps-insert
             g_rc_past @ not if Stop.present ret end
+            rp-ended? if continue end
         end
         # (at a breakpoint already)
         rip bp-at 0 >= if
@@ -2332,6 +2474,14 @@ word rc-past-run
             0 rp-run
             let w in
                 w Rp.gone == if bps-remove rc-lost bps-insert Stop.present ret end
+                w Rp.slice == g_ctl_stop @ and if
+                    0 g_ctl_stop! g_ctl_pause @ not if Stop.asked ret end
+                    0 g_ctl_pause! g_ctl @ not if 1 g_rc_int! end
+                    # (this place has no number that finds it again)
+                    bps-remove look-start c0 w0 b0 it-set it-go drop w0 da_free
+                    "(stopped: this is where it was)" say "pause" reason bps-insert
+                    Stop.signal ret
+                end
                 w Rp.bp == if rip 1 - rec-at Stop.trap ret end
                 g_rp_ev @ e != if g_rp_ev @ rec-event elif w Rp.step == if 1 rec-steps end
                 w Rp.fault == if
@@ -2341,15 +2491,22 @@ word rc-past-run
             end
         end
     again
+    end
 end
 
 # ---------------------------------------------------------------------------
 #  Going back
 # ---------------------------------------------------------------------------
 
+const HOT 20000                 # so many writes are counted (each takes some 15 us), and then not
+const HOT_MOST 5000             # so many are few enough to find one by its number
+const HOT_EACH 2000             # a copy after each so many
+const HOT_STOPS 1000            # so many times at a breakpoint
+global g_it_all                 # all are
+
 #writes-to [*, address | n] -> [*, hits, value | ok]
 # How often the place looked for's way, from its copy, writes the n bytes, and
-# what is there at its end.
+# what is there at its end (ok 2: very often, not counted).
 word writes-to
     let a n in
         g_it_ck @ rp-from
@@ -2364,6 +2521,7 @@ word writes-to
                     w Rp.gone == w Rp.fault == g_rp_w @ cur-done? not and or if rp-end 0 0 0 ret end
                 end
                 g_rp_wrote @ if hits 1 + hits! end
+                g_it_all @ not hits HOT > and if rp-end 0 0 2 ret end
             again
             a n mem-load drop rp-end
             hits swap 1
@@ -2398,7 +2556,254 @@ end
 # What is there in the copy.
 word cell-of
     let c a n in
-        g_pid @ let p in c Ck.pid@ g_pid! a n mem-load drop p g_pid! end
+        g_pid @ let p in c Ck.pid@ rc-pid! a n mem-load drop p rc-pid! end
+    end
+end
+
+#write-start [*] -> [* | ok]
+# The place looked for, just after a write, goes back to before the instruction
+# (a string instruction: before its first step).
+word write-start
+    it-prev not if 2drop 0 ret end
+    drop
+    let at in
+        begin
+            g_it_ck @ g_it_ways @ da_clone g_it_back @
+            let c w b in
+                it-prev nip swap at == and not if c w b it-set w da_free 1 ret end
+                w da_free
+            end
+        again
+    end
+end
+
+#end-value [*, address | n] -> [* | x]
+# What is there where the way of the place looked for ends.
+word end-value
+    let a n in
+        it-at not if 0 ret end
+        g_rv_cks @ g_rv_cks @ da_len 1 - da_get dup rv-first? rv-start
+        begin g_rp_w @ cur-done? if break end 0 rp-run rv-lost? if rp-end 0 ret end again
+        a n mem-load drop rp-end
+    end
+end
+
+# A place that is written, or a breakpoint come to, a million times is not
+# counted from the copy on.  The last one is looked for from the end of the way: from
+# the window's copies, the last one first, more of them made where there are
+# too many between two.  The place found is then counted from what comes after it
+# and is rare: a system call, an address the program was not at before, or the end of
+# the way.
+
+global g_hot_a                  # what is looked for: writes of the n bytes there (n 0:
+global g_hot_n                  # breakpoints whose conditions hold)
+global g_hot_seen               # a byte for each of the program's code: it was run
+
+#hot-watch [*] -> [*]
+word hot-watch 0 g_rp_watchx! g_hot_a @ g_rp_watch! g_hot_n @ g_rp_watchn! -1 g_rp_dr7! end
+
+#at-stop? [*] -> [* | flag]
+# The process is at a breakpoint whose condition holds.
+word at-stop? rip bp-num-at if g_hide @ let h in rip bp-hit 0 >= h g_hide! end else 0 end end
+
+#step-off [*] -> [* | what]
+# A step, all of a string instruction.
+word step-off
+    rip
+    let from in
+        begin rp-step dup rv-lost? rip from != or at-rep? 0 == or g_rp_w @ cur-done? or if ret end drop again
+    end
+end
+
+#to-hit [*] -> [* | found]
+# The process on to the next of what is looked for (0: the way's end, -1: lost).
+word to-hit
+    begin
+        g_rp_w @ cur-done? if 0 ret end
+        g_hot_n @ if
+            0 rp-run rv-lost? if -1 ret end
+            g_rp_wrote @ if 1 ret end
+        else
+            rip bp-at 0 >= if step-off
+            else bps-insert 0 rp-run dup Rp.bp == if R_RIP rip 1 - reg! end bps-remove end
+            rv-lost? if -1 ret end
+            g_rp_w @ cur-done? if 0 ret end
+            at-stop? if 1 ret end
+        end
+    again
+end
+
+#hits-from [*, i | most] -> [* | n]
+# How many there are from copy i of the window to the way's end (at most so
+# many; -1: lost).  most 0: all, and copies made on the way, of which the last two are
+# put into the window after i.
+word hits-from
+    let i most in
+        g_rv_cks @ i da_get dup rv-first? rv-start hot-watch
+        0 0 0
+        let n old new in
+            begin
+                to-hit
+                let h in
+                    h 0 < if rp-end old if old ck-free end new if new ck-free end -1 ret end
+                    h 0 == if break end
+                end
+                n 1 + n!
+                most if n most >= if break end
+                elif n HOT_EACH % 0 == if
+                    old if old ck-free end new old! rp-copy new!
+                end
+            again
+            rp-end
+            new if i 1 + new hot-put old if i 1 + old hot-put end end
+            n
+        end
+    end
+end
+
+#hot-put [*, i | ck] -> [*]
+word hot-put
+    let i c in
+        g_rv_cks @ i c da_insert g_rv_cks! g_rv_offs @ i g_rv_offs @ i 1 - da_get 1 + da_insert g_rv_offs!
+        g_rv_from @ i >= if 1 g_rv_from+! end
+    end
+end
+
+#hits-after [*] -> [* | n]
+# How many are after the place looked for (it is some steps before the way's end).
+word hits-after
+    g_it_back @ 0 == if 0 ret end
+    it-start-near
+    let before in
+        hot-watch 0
+        let n in
+            before g_it_back @ + for k in
+                g_hot_n @ 0 == k before >= and if at-stop? if n 1 + n! end end
+                rp-step Rp.gone == if rp-end -1 ret end
+                g_hot_n @ g_rp_wrote @ and k before >= and if n 1 + n! end
+            end
+            rp-end n
+        end
+    end
+end
+
+#hot-near [* | after] -> [*, i | n]
+# The last copy of the window with some between it and the place, and how many (i -1:
+# not found); after: those not to count.
+word hot-near
+    -1 g_rv_cks @ da_len 1 -
+    let after tried i in
+        begin
+            i 0 < if -1 0 ret end
+            i after HOT_MOST + 1 + hits-from after -
+            let n in
+                n after + 0 < if -1 0 ret end
+                n 0 > n HOT_MOST <= and if i n ret end
+                n 0 > if
+                    # (too many: more copies between it and the next, by time, or
+                    # else as they are counted)
+                    g_rv_cks @ da_len
+                    let len in
+                        i tried != if
+                            i tried!
+                            i 1 + len < if g_rv_offs @ i 1 + da_get g_rv_offs @ i da_get - RV_GAP max else 0 end
+                            let time in
+                                i time 12 / RV_GAP max time 24 rv-pass 0 < if -1 0 ret end
+                            end
+                        else i 0 hits-from 0 < if -1 0 ret end end
+                        g_rv_cks @ da_len len - i + 1 + i!
+                    end
+                end
+            end
+            i 1 - i!
+        again
+    end
+end
+
+#hot-mark [*] -> [*]
+# The instruction the process is at was run.
+word hot-mark rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + 1 c! end end end
+
+#hot-new? [*] -> [* | flag]
+word hot-new? rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + c@ 0 == else 0 end end end
+
+#it-hot [*, address | n] -> [* | found]
+# The place looked for goes back to the last one before it (after the instruction that writes); 0: it could not be done so.
+word it-hot
+    g_hot_n! g_hot_a!
+    it-at not if -1 ret end
+    g_rc_text @ not if 0 ret end
+    hits-after
+    let after in
+        after 0 < if -1 ret end
+        after hot-near
+        let i n in
+            i 0 < if g_rc_away @ if -1 else 0 end ret end
+            g_rc_text_n @ alloc g_hot_seen! g_hot_seen @ g_rc_text_n @ memzero
+            0 8 for drop i n hot-place dup 2 != if break end end
+            dup 2 == if drop 0 end
+            g_hot_seen @ g_rc_text_n @ free
+        end
+    end
+end
+
+#hot-place [*, i | n] -> [* | found]
+# The n-th from copy i of the window is the place (2: another try may do).
+word hot-place
+    let i n in
+        g_rv_cks @ i da_get dup rv-first? rv-start hot-watch
+        # what is run before it, some of it
+        0
+        let k in
+            3000 for
+                k n 1 - >= g_rp_w @ cur-done? or if break end
+                hot-mark
+                step-off rv-lost? if rp-end -1 ret end
+                g_hot_n @ if g_rp_wrote @ else at-stop? end if k 1 + k! end
+            end
+            n k - for to-hit 1 != if rp-end 0 ret end end
+        end
+        g_hot_n @ 0 == if hot-mark end
+        # on from it, to something rare
+        0
+        let steps in
+            begin
+                g_rp_w @ cur-done? if
+                    # (the way's end)
+                    rp-end g_it_ck @ g_it_ways @ da_clone let c w in c w steps it-set w da_free end 1 ret
+                end
+                steps 0 > hot-new? and if break end
+                steps 20000 > if rp-end 0 ret end
+                g_rp_ev @
+                let ev in
+                    rp-step rv-lost? if rp-end -1 ret end
+                    steps 1 + steps!
+                    g_rp_ev @ ev != if
+                        4 da_new W_EVENT g_rp_ev @ 1 way-add
+                        let w in g_it_ck @ w steps it-set w da_free end
+                        rp-end 1 ret
+                    end
+                end
+            again
+            # an address not seen before: how often the way comes there, until here
+            rip
+            let x in
+                x HOT times-at rp-end
+                let late in
+                    # (often: not that one)
+                    g_hot_seen @ x g_text_lo @ - + 1 c!
+                    late 0 < if 2 ret end
+                    g_it_ck @ 1 rv-start
+                    x HOT times-at rp-end
+                    let all in
+                        all 0 < if 2 ret end
+                        4 da_new W_AT x all late - way-add
+                        let w in g_it_ck @ w steps it-set w da_free end
+                        1
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -2411,7 +2816,16 @@ word it-write
         0 0
         let next known in
             begin
-                a n writes-to not if 2drop 0 ret end
+                a n writes-to dup 2 == if
+                    drop 2drop
+                    known if a n end-value dup next != if drop known 2 == g_it_gap! 1 ret end drop end
+                    a n it-hot dup 0 < if drop 0 ret end
+                    if write-start ret end
+                    g_rc_away @ if 0 ret end
+                    # (it cannot be done quickly)
+                    1 g_it_all! a n writes-to 0 g_it_all!
+                end
+                not if 2drop 0 ret end
                 let hits v in
                     # (a cut did it: the place before that)
                     known if v next != if known 2 == g_it_gap! 1 ret end end
@@ -2420,18 +2834,7 @@ word it-write
                     hits 0 > if
                         4 da_new W_WRITE n 256 * + a hits way-add
                         let w in g_it_ck @ w 0 it-set w da_free end
-                        it-prev not if 2drop 0 ret end
-                        drop
-                        let at in
-                            # (to a string instruction's start)
-                            begin
-                                g_it_ck @ g_it_ways @ da_clone g_it_back @
-                                let c w b in
-                                    it-prev nip swap at == and not if c w b it-set w da_free 1 ret end
-                                    w da_free
-                                end
-                            again
-                        end
+                        write-start ret
                     end
                     g_it_ck @ Ck.cut@ known! known if g_it_ck @ a n cell-of next! end
                     it-origin not if 0 ret end
@@ -2448,6 +2851,13 @@ word it-stop
     begin
         it-stops
         let list ok in
+            ok 2 == if
+                list da_free
+                0 0 it-hot dup 0 < if drop 0 ret end
+                if 1 ret end
+                g_rc_away @ if 0 ret end
+                1 g_it_all! it-stops 0 g_it_all! ok! list!
+            end
             ok not if list da_free 0 ret end
             # (those after the place, when it is some steps before the way's end)
             0
@@ -2511,6 +2921,7 @@ word it-stops
                         end
                         let c in
                             g_it_total @ 1 + g_it_total!
+                            g_it_all @ not g_it_total @ HOT_STOPS > and if bps-remove rp-end seen da_free hide g_hide! list 2 ret end
                             bps-remove
                             a bp-hit 0 >= if
                                 list g_it_total @ da_push a da_push c da_push ev da_push list!
@@ -2774,6 +3185,7 @@ word place-note
     end
 end
 
+global g_rc_int                 # Ctrl-C ended a search, or a run in the past
 global g_rc_gapped              # how often rc-anew was made
 global g_it_gap                 # it-write: it was written in a gap after the place found
 global g_rc_marked              # past-mark was said already for the place that is to be shown
@@ -2808,7 +3220,7 @@ word cmd-goto
     let a n in
         a n "start" streq if 0 back-to ret end
         a n "end" streq if
-            look-end g_rc_past @ if rc-present 1 g_ran! "back" reason present-say else "this is the end of the recording" say end
+            look-end g_rc_past @ if rc-present 1 g_ran! present-say else "this is the end of the recording" say end
             rip inl-starts g_hide! rip show-place ret
         end
         a n parse_int not if drop "goto N (history lists the places), goto start, goto end" say ret end
@@ -2850,17 +3262,69 @@ word rc-off
     rc-forget
     g_pid @ if
         PR_SET_TSC PR_TSC_ENABLE rc-prctl
-        PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
+        PT_SETOPTIONS g_pid @ 0 PT_OPTIONS PT_O_EXITKILL bor pt drop
+        # (a signal it has not got yet)
+        g_sig @ 0 thr-at let sig t:Thr in sig t.sig! end
     end
     0 g_rc! 0 g_rc_over! 0 g_rc_live!
+end
+
+#rc-kill-now [*] -> [*]
+# The program itself is killed, when one in the past is looked at.
+word rc-kill-now g_rc @ g_rc_past @ and if g_rc_live @ 9 kill ignore end end
+
+#rc-on? [*] -> [* | flag]
+# The program is recorded (or in the past).  A recording that ended is given
+# up as the program goes on.
+word rc-on?
+    g_rc_over @ if g_rc_past @ not if rc-off end end
+    g_rc @
+end
+
+#rc-step-insn [*] -> [* | why]
+# step-insn, while recording.
+word rc-step-insn
+    0 g_hide! frames-old
+    begin
+        g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look 0 g_ctl_stop! end end
+        g_ctl_pause @ if 0 g_ctl_pause! 0 g_ctl_stop! "pause" reason Stop.signal ret end
+        g_rc_past @ if rc-past-step else rc-live-step end
+        dup Stop.asked != if ret end
+        drop ctl-later
+    again
+end
+
+#rc-go [*] -> [* | why]
+# go, while recording.
+word rc-go
+    rec-go
+    begin
+        0 g_hide! frames-old
+        g_ctl @ if ctl-later end
+        g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal ret end
+        # (off a breakpoint's address: its instruction run first, without the int3)
+        rip bp-at 0 >= if rc-step-insn dup Stop.trap != if ret end drop end
+        bps-insert
+        g_rc_past @ if rc-past-run else rc-live-run end
+        g_pid @ if bps-remove end
+        dup Stop.asked == if drop continue end
+        dup Stop.trap != if ret end
+        rip 1 - bp-at
+        let b in
+            b 0 < if ret end
+            R_RIP rip 1 - reg! b bp-hide g_hide!
+        end
+        rip stops-at? if frames-old ret end
+        drop
+    again
 end
 
 #rc-gone [*] -> [*]
 # The program is gone (or is to go), and with it the recording.
 word rc-gone
     g_rc @ not if ret end
-    g_rc_past @ if rp-end 0 g_rc_past! g_rc_live @ g_pid! end
-    g_pid @ let p in 0 g_pid! rc-off p g_pid! end
+    g_rc_past @ if rp-end 0 g_rc_past! g_rc_live @ rc-pid! end
+    g_pid @ let p in 0 rc-pid! rc-off p rc-pid! end
 end
 
 #maps-of [*] -> [*, addr, len | ok]
@@ -3023,7 +3487,6 @@ word rc-init
     g_rc_limit @ 0 == if 512 1048576 * g_rc_limit! end
     GAP_START g_rc_gap!
     rc-class-init
-    -1 g_rp_fd!
     # (exact sleeps)
     29 1 0 0 0 syscall.prctl drop
 end
@@ -3032,13 +3495,17 @@ end
 # Recording starts where the program is.
 word rc-start
     rc-init
+    g_attached @ if "a program attached to cannot be recorded: start it with l2db" say 0 ret end
     thread-count 1 > if "the program has more than one thread: it cannot be recorded" say 0 ret end
     R_RAX reg let r in r -512 <= r -516 >= and R_ORIG reg 0 >= and if rc-rewind end end
     rc-look-maps not if 0 ret end
+    # (a program linked with --pie is somewhere else each time)
+    g_rc_text @ g_rc_text_at @ g_text_lo @ != and if g_rc_syss @ da_free g_rc_text_n @ g_rc_text @ swap free 0 g_rc_text! end
     g_rc_text @ not if
+        g_text_lo @ g_rc_text_at!
         g_text_hi @ g_text_lo @ -
         let n in
-            n 8 + alloc g_rc_text!
+            n 8 + alloc g_rc_text! n 8 + g_rc_text_n!
             310 g_text_lo @ g_rc_text @ n rc-mem-move n != if g_rc_text @ n 8 + free 0 g_rc_text!
             else
                 64 da_new
@@ -3047,6 +3514,8 @@ word rc-start
             end
         end
     end
+    0 thr-at let t:Thr in 0 t.sig! -1 t.pend! end
+    g_ctl @ not if signals-open end
     0 rc-options
     PR_SET_TSC PR_TSC_SIGSEGV rc-prctl
     1 g_rc! 0 g_rc_past! g_pid @ g_rc_live! 0 g_rc_over! 0 g_rc_dropped! 0 g_rc_away! 0 g_rc_exit! 0 g_rc_look!
@@ -3107,7 +3576,7 @@ global g_rc_run                 # 1: the recording starts with the program
 word rc-say-state
     g_rc @ not if ret end
     "recording: " put ev-count g_rc_ev0 @ - say-int " system calls, " put ck-count dup say-int 1 == if " copy, " else " copies, " end put
-    g_pid @ let p in g_rc_live @ g_pid! rc-held 1048576 / say-int p g_pid! end
+    g_pid @ let p in g_rc_live @ rc-pid! rc-held 1048576 / say-int p rc-pid! end
     " of " put g_rc_limit @ 1048576 / say-int " MB" put
     g_rc_over @ if ", ended here" put end
     "" say

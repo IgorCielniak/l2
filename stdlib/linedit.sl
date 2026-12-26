@@ -321,7 +321,7 @@ word le_history_save
     end
 end
 
-#le_set_completer [*, le:ptr | fn:ptr] -> [*]
+#le_set_completer [*, le:ptr | fn:Quot] -> [*]
 # Tab's candidates: fn (a quotation, q( name )) is called as
 # [*, le, prefix | prefix_len] -> [*] with the word before the cursor and
 # gives each candidate that starts with it to le_add_candidate.

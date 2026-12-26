@@ -2,9 +2,11 @@
 
 - [The `l2` command](#the-l2-command)
 - [Dependencies](#dependencies)
+- [Merging by definitions](#merging-by-definitions)
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
+- [Debugging compile-time code](#debugging-compile-time-code)
 - [The documentation explorer](#the-documentation-explorer)
 - [lev, the editor](#lev-the-editor)
 - [Other editors](#other-editors)
@@ -19,9 +21,10 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`); build with `--profile` or `--coverage`, run and report |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
@@ -54,6 +57,40 @@ added mathlib: import mathlib/FILE.sl
 $ l2 deps
 mathlib  76b9e051ec60  https://example.com/mathlib.git
 ```
+
+## Merging by definitions
+
+git merges lines: two branches that add different words at the same place conflict. `l2 merge`
+merges definitions. In a repository, once per clone:
+
+```
+l2 merge --install
+```
+
+writes the driver into `.git/config` and the line `*.sl merge=l2` into `.gitattributes`, and
+says so (the global configuration stays as it is). `.gitattributes` can be committed: who has not
+installed the driver gets git's own merge. From then on `git merge`, `rebase`, `cherry-pick`
+and `stash pop` use it; `git config --remove-section merge.l2` ends it.
+
+- When git's own merge has no conflict and defines nothing twice, it is the result.
+- New words, constants, imports, structs and tests both sides added at one place are both there, ours
+  first. Two constants with the same number (over 1) are a conflict: both may have taken the
+  next free one.
+- A word one side changed is taken from that side. When both changed it, its comment and
+  its code are merged by git, each on its own, and a conflict is around those lines only.
+- A word one side moved or renamed keeps the other side's changes.
+- A word both sides added, not the same, or one that one side removed and the other
+  changed, is a conflict.
+- A long string on one line (eight `\n` or more) is merged by its lines, and entries both added
+  at one place are both there: lines, or parts that begin with `~~~ NAME`.
+- Lines outside definitions, and what is beside an `ifdef` both added, conflict as in git.
+
+Order, comments and blank lines stay as they are. When a file is not understood (a
+word without its `end`), or the merge would lose a line or have it twice, the result is
+git's. A name defined twice after the merge is told and is a conflict.
+
+The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
+is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
 
 ## The REPL
 
@@ -216,12 +253,107 @@ c = Color.red
 -21
 ```
 
+A program with threads stops as a whole. The stop is told of the thread that caused it
+(`[thread 3] Breakpoint 1, ...`), whose stacks and locals are the ones shown; `threads`
+lists them all with where each is, and `thread N` looks at another. A step moves the one
+thread, and the others only while it waits in a system call.
+
+### A program that runs
+
+`l2 db --attach PID` (`l2db --attach PID`, or `attach PID` at its prompt) stops a running
+L2 program where it is; `detach`, `quit`, the end of the input or of l2db itself take the
+breakpoints out and leave it running, its system calls and signals undisturbed:
+
+```
+$ l2 db --attach $(pgrep server)
+Attached to 48213, /home/me/server (3 threads), stopped in
+#0  syscall3 at /home/me/l2/stdlib/linux.sl:127
+#1  syscall.read at /home/me/l2/stdlib/linux.sl:150
+#2  serve at server.sl:28
+#3  main at server.sl:42
+#4  _start
+127         syscall
+(l2db) break tick
+Breakpoint 1 at 0x401b9f: tick, server.sl:9
+(l2db) continue
+[thread 2] Breakpoint 1, tick at server.sl:9
+9           let k in
+(l2db) detach
+Detached from 48213: it runs on
+```
+
+A program built without `--debug` has only its words' names (at `-O3` those that were not
+inlined): `break WORD`, `where`, the stacks and `threads` work with them. l2db reads the
+program that runs, not the file at its path, and says when that was built again since, or
+when a source file is newer than it. It says too why a program cannot be attached to: it
+is another user's, a debugger has it already, it is no L2 program. Many systems let a
+process be traced only by the one that started it (`kernel.yama.ptrace_scope` is 1):
+`sudo sysctl kernel.yama.ptrace_scope=0` allows it until the next boot, l2db as root needs
+nothing, and a program can allow it for itself with
+`0x59616d61 -1 0 0 0 syscall.prctl drop` (PR_SET_PTRACER, any process).
+
+A process the program forks runs on without the debugger.
+
 `l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
 commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
 OUT by a line of JSON with what it says, the breakpoint it made, or where the program
 stopped: the frames, both stacks, the locals and the watched expressions. The program
-has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs. The
+has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it runs.
+Without a PROGRAM the command `attach PID` comes first. The
 header of `tools/l2db.sl` has the whole of it.
+
+### Debugging compile-time code
+
+`l2 db --ct [OPTIONS] FILE` steps through what the compiler runs for the file: macros,
+compile-time words (those of `template.sl` and `enum.sl` too), event handlers, token hooks
+and rewrites. The commands are those above, and a stop shows two places: the line of
+compile-time code, and the line of the file the compiler is reading, with the token marked:
+
+```
+$ l2 db --ct check.sl
+(l2db) break twice
+Breakpoint 1 at twice
+(l2db) run
+Breakpoint 1, twice at check.sl:5
+5           list-new let expr in
+            ^
+reading `twice` at check.sl:19
+19          twice 2 3 * ; + puti cr
+            ^
+(l2db) break 13 if expr list-length 3 ==
+Breakpoint 2 at check.sl:13 if expr list-length 3 ==
+(l2db) continue
+Breakpoint 2, twice at check.sl:13
+13              expr list>syntax emit
+                ^
+reading `;` at check.sl:19
+19          twice 2 3 * ; + puti cr
+                        ^
+emitted
+    | 2 3 *
+(l2db) locals
+expr = [token `2`, token `3`, token `*`]
+```
+
+- `break` takes the name of a macro, a compile-time word or a handler, or a line of one (a
+  line without code: the next that has some). `step` instead of `run` stops at the first
+  line that the file runs. At the end, `l2db` names the breakpoints never reached: no
+  compile-time code ran there.
+- `print`, `watch` and `if` take compile-time words: `t token-lexeme`, `expr list-length`,
+  `dup` for the top of the stack. They run in a copy of the compiler, for 10 seconds at
+  most, and change nothing.
+- `stack`, `rstack` and `locals` show values as what they are: numbers, texts, lists, maps,
+  tokens. `where` goes down to the line of the source that started it.
+- `text` shows what was emitted, and what the compiler reads before it goes on with the file.
+- A macro of text is stepped through as the compiler reads its expansion, the token it is at
+  in brackets (`expands to 5 [sq] 1 +`); `stepi` goes a token on, `step` into another macro.
+- An error that compile-time code raises stops it there, before it is reported: its locals and
+  its callers can be looked at (`errors off`: not).
+- A token hook runs for each token, so `step` and `next` do not go into one: put a breakpoint
+  on it.
+
+The program is not built. `l2s --ct-control` is the compiler's side of it
+([compiler.md](compiler.md#looking-into-a-compile)).
 
 ## The documentation explorer
 
@@ -425,7 +557,12 @@ A fault is said with its place (`SIGSEGV in bad  prog.sl:5`), and so is the prog
 end. The marks move with the text, also while the program runs with the text it was built
 from, and `:mksession` keeps the breakpoints and the watched expressions. `:breaks` lists
 the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PROGRAM`
-debugs a program built already. lev talks to `l2db --control`; `:help debugging` has all
+debugs a program built already. `:debug --attach PID` stops a program that runs where it
+is, with its threads in the panel (Enter looks at one), and Shift-F5 (`:dbg stop`) or the
+end of lev leaves it running. `:debug --ct` steps through the file's macros and
+compile-time words, with the same keys: a second window shows the line that the compiler
+is reading (`▷`), and the panel the token, a text macro's expansion and the text emitted
+([above](#debugging-compile-time-code)). lev talks to `l2db --control`; `:help debugging` has all
 of it.
 
 **Speed beside the code.** `:profile [ARGS]` builds the L2 file with `-O3 --profile`, runs
@@ -437,7 +574,10 @@ quickfix list has the words by their own time, the standard library's too: Enter
 there. What is said of a word stays right while other text is edited and goes when the
 word's own text changes. `:coverage [ARGS]` does the same with `--coverage`: `✗` marks the
 lines that did not run, `never ran` and `2 of 9 lines ran` stand at the definitions, and
-the list has the words with such lines. For both, `list` shows the list again, `stop` ends
+the list has the words with such lines. `:heap [ARGS]` does it with `--heap-profile`: each
+line has the bytes it allocated and what of them was never freed (`4.8%  300 B in 3 blocks,
+300 B in 3 never freed`), the list has the lines by their bytes, and `:heap leaks` only
+those with blocks never freed. For all, `list` shows the list again, `stop` ends
 a program that runs on (what it did so far is shown), `off` takes the marks away.
 
 **Results as you type.** `gl` on a word or a test, or on an expression selected in visual
@@ -449,6 +589,38 @@ is in the window, written or not. Only what is marked runs (a word that writes f
 writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
+
+**A part of a word as a word of its own.** Select code in a word and type `gx`, then a
+name (or `:extract NAME`): the code becomes a word of that name before the one it was in,
+with its stack effect, and the name stands in its place. The program means the same as
+before, and `u` takes all of it back. With `p i 8 * + @    # the cell` and `dup *` selected
+in
+
+```
+        n for i in
+            p i 8 * + @    # the cell
+            dup *
+            +
+        end
+```
+
+and the name `cell-sq`, that is
+
+```
+#cell-sq [*, p:ptr | i:int] -> [* | x]
+word cell-sq
+    8 * + @    # the cell
+    dup *
+end
+```
+
+and `p i cell-sq` in the loop. A local the code reads is pushed before the call; one it
+sets that is read later comes back and is stored after it (`n m part n! m!`). A selection
+that starts or ends within a word takes it whole. When the same code is in other places of
+the file, their number and lines are shown: `y` replaces them too, `n` does not, Esc
+changes nothing. What cannot be a word of its own is not changed, and the message says why:
+a part of a block, a `break` or `ret` out of the selection's middle, `r@` of a loop outside
+it, a `defer`.
 
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it

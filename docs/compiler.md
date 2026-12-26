@@ -43,11 +43,12 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--artifact KIND` | builds a `shared` or `static` library, an `obj` or a `module` ([below](#libraries)) |
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
+| `--heap-profile` | [what each line allocates, and what is never freed](#the-heap-profile) |
 | `--type-info` | the program's types [as data in it](reference/types.md#types-while-the-program-runs-typeinfosl) |
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |
-| `--diagnostics-format json` (or `sarif`) | the messages for a program to read |
+| `--diagnostics-format json` (or `sarif`) | the messages for a program to read: a JSON object each on stderr (`code`, `message`, `path`, `line`, `column`, `length`, `fixes`; `end_line`, `end_column` and `related` when a lint gives them) |
 | `--error-limit N` | how many errors are reported before the compiler stops (20) |
 | `-v`, `-vv`, ... | tells what the compiler does |
 
@@ -101,7 +102,7 @@ output. No word goes through the form
   this off;
 - with an option that checks, traces or measures the words as they are written:
   `--debug`, `--check-dstack`, `--check-rstack`, `--check-overflow`,
-  `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--leak-check`,
+  `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--heap-profile`, `--leak-check`,
   `--live`, `--annotate-asm`, `--fast-build`, and with one that turns an optimization off
   (`--no-peephole`, `--no-auto-inline`, ...);
 - in the code of an `eval`.
@@ -230,8 +231,12 @@ echo $?                              # 1 when something leaked
 | `--check-rstack` | a word leaves the return stack otherwise than its comment says |
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
+| `--check-threads` | two threads touch the same memory with nothing that orders them, or take locks in different orders ([below](#data-races-and-the-order-of-locks)) |
 | `--crash-handler` | it crashes: the word and its callers are printed |
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
+
+A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
+and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does.
 
 A program without these options has no such code in it. A stack that runs over its end
 stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));
@@ -266,6 +271,84 @@ check, a word that leaves cells on the return stack still returns to its caller 
 addresses are on the native stack, `rsp`, not on the return stack); the stray cells
 stay behind and upset the caller's `r@`, `r>` or `for` counter instead.
 
+### Data races and the order of locks
+
+`--check-threads` is for programs that use `threads.sl`:
+
+```l2
+import stdlib.sl
+import threads.sl
+global hits
+
+word add
+    drop 1000 for 1 hits+! end 0
+end
+
+word main
+    &add 0 thread_spawn &add 0 thread_spawn
+    thread_free thread_free
+    hits @ puti cr
+    0
+end
+```
+
+```
+$ l2s hits.sl --check-threads --run
+threadcheck: data race on the global 'hits'
+  thread 1 (started in main (hits.sl:10)) wrote it in add (hits.sl:6), holding no lock
+  thread 2 (started in main (hits.sl:10)) wrote it in add (hits.sl:6), holding no lock
+  (nothing makes one of them wait for the other)
+2000
+threadcheck: 1 data race
+```
+
+The sum was right this time. The race is reported all the same: what counts is that
+nothing makes one thread wait for the other, not that they met. Each pair of places is
+reported once, on standard error, and a program that ends with 0 ends with 1 instead.
+
+A race is two accesses of the same bytes by two threads, at least one of them a write,
+with no order between them. Orders are made by everything in `threads.sl` (starting and
+joining a thread, mutexes, condition variables, semaphores, channels, wait groups,
+`once`, read-write locks), by the `atomic_` words, and by system calls: what a thread did
+before a `write` to a pipe is before what follows a `read`. An atomic access and a plain
+one of the same cell with no order between them are a race too. A `free` counts as a
+write of the whole block.
+
+Locks taken in different orders are reported even when no thread got stuck:
+
+```
+threadcheck: locks taken in different orders: 2 threads can each wait for the next for ever
+  thread 1 (started in main (pay.sl:15)) took the lock 'from' in move (pay.sl:7),
+    then the lock 'to' in move (pay.sl:7)
+  thread 2 (started in main (pay.sl:16)) took the lock 'to' in back (pay.sl:11),
+    then the lock 'from' in back (pay.sl:11)
+```
+
+There is no report when the two cannot happen at once: a third lock is held both times, or
+one thread ended before the other started. Reported too: a mutex locked twice by its
+thread (the program would wait for ever, so it ends there), unlocked by a thread that
+does not hold it, or not locked at all.
+
+`:asm` code is not looked into. Code with a lock or a wait of its own says what it does with
+the `thread_note_` words of `threads.sl` ([stdlib.md](reference/stdlib.md#telling---check-threads-what-orders-what)),
+and `thread_note_races` marks memory where races are on purpose. Those words do nothing
+in other builds.
+
+Good to know:
+
+- Only code that ran is checked. Use it with the tests.
+- One lock for a flag that another thread asks for again and again orders the memory, but not
+  the locks: `thread_note_release` and `thread_note_acquire` say so when that gives a
+  wrong report.
+- C functions' accesses are not seen, nor are those of `libl2`'s `eval`.
+- The four newest accesses of each 8 bytes are kept, so a race of accesses far apart, with
+  many others between, can be missed.
+- Work on shared memory runs about 15 times slower, locks and the heap about 6 times, and
+  arithmetic on the stack as before. Each 8 bytes that threads touch take 64 bytes more.
+- It works at each `-O` level and with `--check-memory`. For a library, or a program that does
+  not import `threads.sl`, it does nothing. A program built without it has the same code as
+  ever.
+
 ## Looking into a compile
 
 ```bash
@@ -284,6 +367,8 @@ l2s source.sl --macro-profile build/profile.txt
 # Time the words compile-time code runs; print the stack each time it runs WORD
 l2s source.sl --ct-profile
 l2s source.sl --ct-break WORD
+# Step through it, with breakpoints, the locals and the line being read
+l2 db --ct source.sl
 
 # Where the compile's time went: phases (files and imports, checks, passes,
 # emission, backend), the slowest definitions and compile-time words
@@ -292,6 +377,11 @@ l2s source.sl --time-report report.json --time-report-format json
 # Compile-time code's collapsed stacks, for flame graph tools
 l2s source.sl --time-report-stacks ct.folded --no-artifact
 ```
+
+[`l2 db --ct`](tools.md#debugging-compile-time-code) runs the compiler with
+`--ct-control IN,OUT`: commands (`go step`, `break 1 WORD`, `eval 0 EXPR`) come on the open
+descriptor IN, and each stop is a line of JSON on OUT. The header of
+`selfhost/l2s_ctdebug.sl` lists them. Without the option nothing of it runs.
 
 ## Debug information
 
@@ -384,6 +474,50 @@ after the rest). The profile goes by the lines' text, so it stays good for the l
 A `--coverage` build records the source lines it reaches in `l2cov.out`
 and lists them in `PROGRAM.covmap`; `l2 cov FILE` (or `build/l2cov PROGRAM`) reports the lines and the
 words that ran and those that did not.
+
+## The heap profile
+
+```bash
+l2 prof --heap source.sl              # build with --heap-profile, run, report
+l2 prof --heap --leaks source.sl      # only what was never freed
+l2s source.sl --heap-profile -o prog && ./prog && build/l2prof --heap prog --paths
+l2 prof --heap --attach PID           # a program that runs: what has grown
+```
+
+A `--heap-profile` build counts every block it allocates, by the calls that led there, in
+`l2heap.out`:
+
+```text
+6.1 KB in 23 blocks allocated, 600 B in use at most, 300 B in 3 blocks never freed
+
+ allocated    times      peak    in use   blocks  line
+    5.8 KB       20     300 B       0 B        0  prog.sl:11  churns
+     300 B        3     300 B     300 B        3  prog.sl:5  keeps
+```
+
+`allocated` and `times` are all the line ever got, `peak` is what it had when the program
+used the most, `in use` what was not freed at the end. A block counts for the line of your
+own files that asked for it: `str_cat` in your word is that word's line, not one of the
+stdlib. `--paths` shows each way there, `--at FILE:LINE` only those of one line; `--leaks`
+leaves what was not freed, `--by times`, `peak` or `use` sorts by another column.
+
+- Counted are the blocks of `halloc` and `alloc` and all that is made of them (strings,
+  arrays, maps). `hrealloc` frees the old block and allocates the new one, at its own line.
+  What an arena, a pool or slab hands out is in a table of its own; their chunks are the
+  memory, so an arena that is freed has no leaks. C's `malloc` and mappings made with
+  `mmap` are not counted.
+- The file is right whenever the program ends: by `exit`, a signal, `kill -9` or an
+  uncaught `throw`. Every thread is counted, also when another one frees its block. A child
+  made with `fork` that allocates writes `l2heap.out.PID`, which starts with the blocks it
+  was born with.
+- A block allocated and freed takes 0.1 to 0.3 microseconds more, and without an `-O` the
+  words with loops run as at `-O1`. A program that allocates a lot takes two to six times
+  as long. A program built without the option has nothing of it.
+- `--attach PID` reads the file of a program that runs, which goes on undisturbed. The
+  first look shows what is in use, each later one what has grown since the one before
+  (kept in `l2heap.out.last`); `--every 60` looks each minute. So a server that leaks
+  slowly shows the line. `--heap-profile` goes with `-O3`.
+- It does not go with `--profile`, `--check-memory` or `--leak-check`.
 
 ## Libraries
 

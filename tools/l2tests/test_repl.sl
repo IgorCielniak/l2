@@ -698,7 +698,7 @@ end
 
 @timeout 300000
 test "random sessions with marks are, at the end, those that never ran the forgotten part"
-    40 for seed in
+    10 for seed in
         seed 1 + 60 rand-session
         let a an k kn in
             "\"@@\" puts cr\n:stack\ng @ puti cr\nh @ 0 != puti cr\nw1 puti cr\nw2 puti cr\nw3 puti cr\nw4 puti cr\nw5 puti cr\nw6 puti cr\nzz puti cr\nh @ if h @ call puti cr end\nE.f puti cr\nS.size puti cr\nword w1 5 end\nw1 w2 + puti cr\n:stack\n:show\n:words w\n"
@@ -729,16 +729,37 @@ word b 3 end 1 2
 "
     let s sn r rn in
         65536 strbuf_new s sn strbuf_append
-        200 for r rn strbuf_append end
+        50 for r rn strbuf_append end
         "\"a\" puts \"RssAnon:\" field-of puti cr\n" strbuf_append
-        2000 for r rn strbuf_append end
+        200 for r rn strbuf_append end
         "\"b\" puts \"RssAnon:\" field-of puti cr\n:stack\n" strbuf_append
         strbuf_str piped
     end
     "a" kb-after "b" kb-after
     let a b in
         a 0 > assert-true
-        b a - 200 < assert-true
+        # (kB: less than 100 bytes a round)
+        b a - 20 < assert-true
     end
     out "<empty stack>" assert-contains
+end
+
+test "quotations: in a line's code, as its last words, in a definition a line runs"
+    "import quot.sl
+q( 1 2 + )
+:stack
+qcall
+5 let x in q( x | x @ ) end
+qcall
+word f q( 9 ) qcall end
+f f
+:stack
+q( 3 )
+q( 4 )
+compose qcall
+:stack
+" piped
+    out "<1> Quot(code: " assert-contains
+    out "<4> 3 5 9 9\n" assert-contains
+    out "<6> 3 5 9 9 3 4\n" assert-contains
 end

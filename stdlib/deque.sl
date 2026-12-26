@@ -177,7 +177,7 @@ word dq_clear
     dup 24 + 0 !
 end
 
-#dq_each [*, dq:ptr | fn:ptr] -> [*]
+#dq_each [*, dq:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each element, front to back, on top of the
 # caller's stack; fn takes the element.  fn must not push or pop this
 # deque.

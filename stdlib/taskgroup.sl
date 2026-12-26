@@ -313,7 +313,7 @@ word task_group_current
     end
 end
 
-#__start [*, g:TaskGroup, q:ptr | c:TaskCall] -> [*]
+#__start [*, g:TaskGroup, q:Quot | c:TaskCall] -> [*]
 # A task in the group running q, c its call or 0.
 word __start
     let g:TaskGroup q c in
@@ -334,7 +334,7 @@ word __start
     end
 end
 
-#task_group_start [*, g:TaskGroup | q:ptr] -> [*]
+#task_group_start [*, g:TaskGroup | q:Quot] -> [*]
 # task_start in the given group, which must not have ended.
 word task_group_start 0 __start end
 
@@ -344,13 +344,13 @@ word __group_here
     dup 0 == if "taskgroup.sl: a task is started outside a task-group" die end
 end
 
-#task_start [* | q:ptr] -> [*]
+#task_start [* | q:Quot] -> [*]
 # Starts a task running the quotation ([*] -> [*]) in the innermost group.
 # It first runs when the code here waits.  The group owns the quotation: a
 # `q( fd | fd @ client )` can be passed and forgotten.
 word task_start __group_here swap 0 __start end
 
-#task_call [* | q:ptr] -> [* | c:TaskCall]
+#task_call [* | q:Quot] -> [* | c:TaskCall]
 # task_start for a quotation with a result, the cell it leaves on top (0
 # when it leaves none): task_result waits for it.  The call is the group's
 # and lasts until its end.

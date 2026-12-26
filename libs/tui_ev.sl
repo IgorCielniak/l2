@@ -71,7 +71,7 @@ end
 #__tui_ev_winch [*, sig | te] -> [*]
 word __tui_ev_winch nip TUI_KEY_RESIZE swap 8 + @ qcall end
 
-#tui_ev_attach [*, loop | q] -> [* | te]
+#tui_ev_attach [*, loop | q:Quot] -> [* | te]
 # Calls q with the keys stdin gives and TUI_KEY_RESIZE for SIGWINCH, as
 # the loop runs (the attachment owns q).
 word tui_ev_attach

@@ -791,3 +791,20 @@ field Rec.next 16 8 - Rec*
 compile-time mk\nword main 0 end\n"
     "error[parser-struct-invalid]: invalid type 'nope' of the field 'a' in struct 'R'" fails
 end
+
+test "ct-kind-fields: a library's word for the fields on a let name"
+    "kf" "word cell ct-parser-current let name kind rest at in
+    name \"c\" string-equal? static-assert kind \"Cell\" string-equal? static-assert rest \".a.b\" string-equal? static-assert
+    list-new at name token-with-lexeme list-append at \"@\" token-with-lexeme list-append ct-parser-inject
+end end immediate compile-only
+kind Cell ptr
+word mk \"Cell\" \"cell\" ct-kind-fields end compile-only
+compile-time mk
+word c.own 5 end
+word main 8 alloc as Cell let c:Cell in c 7 ! c.a.b puti c.own puti cr c 8 free end 0 end
+" "" "75\n" runs
+    "word mk \"Nope\" \"cell\" ct-kind-fields end compile-only\ncompile-time mk\nword main 0 end\n"
+    "unknown kind 'Nope'" fails
+    "kind Cell ptr\nword mk \"Cell\" \"cell\" ct-kind-fields end compile-only\ncompile-time mk\nword main 0 let c:Cell in c.x end drop 0 end\n"
+    "error[let-field-unknown]: 'cell', the word for the fields of a Cell, is no immediate word" fails
+end

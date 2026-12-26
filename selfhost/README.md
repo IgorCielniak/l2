@@ -28,7 +28,8 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
 | `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
-| `l2s_expand.sl` | What `template.sl` needs of the compiler: a block's definitions and the comments above them, tokens put in the input as an expansion of a name, a made word's documentation. |
+| `l2s_expand.sl` | What `template.sl` needs of the compiler: a block's definitions and the comments above them, tokens put in the input as an expansion of a name, a made word's documentation. And the names a library's defining words make (`ct-parser-register-definition-form`), for `import ... as`, `only` and `private`. |
+| `l2s_ctdebug.sl` | `--ct-control`: a debugger for compile-time code (`l2 db --ct`): breakpoints, steps, the stacks, locals and where in the source it reads. |
 | `l2s_show.sl` | The kinds of what a definition leaves (the REPL's stack, `--emit-model`'s `leaves`), and a value written by its type: `Point(x: 1, y: 2)`. |
 | `l2s_fmt.sl` | `%v` in a literal format before a word marked `takes-format` (`printf`): the word that prints each value, picked by its kind. |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |

@@ -285,7 +285,7 @@ end
 word hd-need
     let k e in
         k hd-real k!
-        k K-STR <= if ret end
+        k K-CODE <= if ret end
         k 8 * hd-kinds @ + dup @ if drop ret end e !
         k kd-form
         match
@@ -363,6 +363,7 @@ word hd-type
             [3] => "int " type
             [4] => "double " type
             [5] => "uint8_t " type
+            [7] => "void *" type
             [_] =>
                 k hd-from-c? if
                     k kd-form 5 == if "void *" else "int64_t " end type

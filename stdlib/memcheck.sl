@@ -750,8 +750,14 @@ end
 
 elsedef
 
+ifdef __L2_CHECK_THREADS
+#_mc_busy [* | flag:flag] -> [*]
+# (threadcheck.sl does not look at what is done under this file's lock.)
+word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
+elsedef
 #_mc_busy [* | flag:flag] -> [*]
 word _mc_busy drop end
+endif
 #_mc_pages_live [* | rec:ptr] -> [*]
 word _mc_pages_live drop end
 #_mc_pages_freed [* | rec:ptr] -> [*]

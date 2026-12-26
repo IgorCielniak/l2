@@ -832,7 +832,7 @@ word value-option-c?
         a n "--include" s= or a n "-l" s= or a n "-L" s= or
         a n "--artifact" s= or a n "--temp-dir" s= or
         a n "--backend" s= or a n "--stack-size" s= or a n "--rstack-size" s= or
-        a n "--hot-words" s= or a n "--ct-break" s= or a n "--ct-time-limit" s= or
+        a n "--hot-words" s= or a n "--ct-break" s= or a n "--ct-control" s= or a n "--ct-time-limit" s= or
         a n "--profile-use" s= or
         a n "--ct-memory-limit" s= or a n "--max-expansions" s= or
         a n "--ct-max-depth" s= or a n "--explain" s= or
@@ -866,7 +866,7 @@ word comment-takes-value?
         a n "--temp-dir" arg_comments_out? or a n "--backend" arg_comments_out? or
         a n "--stack-size" arg_comments_out? or a n "--rstack-size" arg_comments_out? or
         a n "--profile-use" arg_comments_out? or
-        a n "--hot-words" arg_comments_out? or a n "--ct-break" arg_comments_out? or
+        a n "--hot-words" arg_comments_out? or a n "--ct-break" arg_comments_out? or a n "--ct-control" arg_comments_out? or
         a n "--ct-time-limit" arg_comments_out? or
         a n "--ct-memory-limit" arg_comments_out? or
         a n "--max-expansions" arg_comments_out? or
@@ -3164,13 +3164,43 @@ word warn-name?
     end
 end
 
+global warn-groups  # the names -W gave: 1 on, 0 off (a smap; "all": those not named)
+
+#warn-group-set [*, addr:ptr, n:int | on:flag] -> [*]
+# -W's NAME or no-NAME, for the warnings of libraries.
+word warn-group-set
+    let a n on in
+        a n "typed-effects" s= if "kinds" n! a! end
+        # (all: those named before too)
+        warn-groups @ 0 == a n "all" s= or if 8 smap_new warn-groups! end
+        warn-groups @ a n on smap_set drop
+    end
+end
+
+#warn-off? [*, code:ptr, code-n:int, group:ptr | group-n:int] -> [* | flag:flag]
+# A library's warning is off: -W no-CODE, else no-GROUP (group-n 0: it has
+# none), else no-all.
+word warn-off?
+    warn-groups @ 0 == if 2drop 2drop 0 ret end
+    let a n ga gn in
+        warn-groups @ a n smap_get rot drop not if
+            drop warn-groups @ ga gn smap_get rot drop not if
+                drop warn-groups @ "all" smap_get rot drop not if drop 1 end
+            end
+        end
+        0 ==
+    end
+end
+
 #warn-option [*, addr:ptr | n:int] -> [*]
 # -W NAME (-W no-NAME turns it off).
 word warn-option
     let a n in
         n 3 > if a 3 "no-" s= else 0 end if
+            a 3 + n 3 - 0 warn-group-set
             a 3 + n 3 - warn-option-off ret
         end
+        a n 1 warn-group-set
         a n "implicit-compile-only" s= if ico-off 0 ! ret end
         a n "kinds" s= a n "typed-effects" s= or a n "all" s= or if kd-off 0 ! end
         a n "redefine" s= a n "all" s= or if warn-redef 1 ! end
@@ -5078,6 +5108,8 @@ word fx-follow-ops
                             gave note or ct or nex @ 1 > or e 0 == or kd-off @ cp-n @ 0 == and or
                         end not if
                             e ops n sdep seen tgt heads nex @ if ex @ else 0 end mind 0 need @ - min kd-walk
+                        elif gave ct not and e 0 != and kd-off @ fv-seeing @ or not and if
+                            e ops n kw-beside
                         end
                         base fx-room-to
                         e if e fx-rec 0 mind - FxRec.drops! end
@@ -6639,7 +6671,7 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-frame-table 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-frame-table 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -7289,6 +7321,7 @@ word dg-record
                 ",\"path\":" type located if pa pn json-str else "null" type end
                 ",\"line\":" type line put-dec ",\"column\":" type col put-dec
                 ",\"length\":" type len put-dec
+                lint-span @ if lint-span @ span-json end
                 ",\"notes\":" type nt-buf nt-n @ json-lines
                 ",\"helps\":" type hp-buf hp-n @ json-lines
                 ",\"fixes\":[" type
@@ -7318,9 +7351,16 @@ word dg-record
                     ",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":" type pa pn json-str
                     "},\"region\":{\"startLine\":" type line put-dec
                     col if
-                        ",\"startColumn\":" type col put-dec ",\"endColumn\":" type col len + put-dec
+                        ",\"startColumn\":" type col put-dec
+                        lint-span @ if lint-span @ LintSpan.end_line@ else 0 end if
+                            ",\"endLine\":" type lint-span @ LintSpan.end_line@ put-dec
+                            ",\"endColumn\":" type lint-span @ LintSpan.end_col@ put-dec
+                        else
+                            ",\"endColumn\":" type col len + put-dec
+                        end
                     end
                     "}}}]" type
+                    lint-span @ if lint-span @ span-sarif end
                 end
                 fx-n @ if
                     ",\"fixes\":[" type
@@ -7883,6 +7923,7 @@ word fail-at
     xi-used @ if xi-fail-place end
     rec-f file @ ! rec-ln tok-line @ !
     let ma mn xa xn f ln in
+        cd-on @ if ma mn xa xn f ln cd-error end
         # (the words compile-time code runs end: the error unwinds them)
         ct-exec-unwind
         ma mn xa xn dg-split
@@ -14317,6 +14358,20 @@ word name?
     end
 end
 
+#aliased-name? [*] -> [* | flag]
+# The token is a name (name?) after the ALIAS. of its file's import, which may
+# have other characters (a plugin's, `lint-NAME.`).
+word aliased-name?
+    file @ dup if File.alias_len@ end tok @ tok-len @
+    let k a n in
+        k 0 == k 1 + n >= or if 0 ret end
+        a k file @ File.alias@ k s= a k + c@ '.' == and not if 0 ret end
+        tok a k + 1 + ! tok-len n k - 1 - !
+        0 name?
+        tok a ! tok-len n !
+    end
+end
+
 #put-name [*, addr:ptr | n:int] -> [*]
 # A word's label, w_ and its name: letters, digits and _ as they
 # are, any other byte as _ and its two hex digits (two names one label:
@@ -15224,6 +15279,8 @@ word call-entry
         e dict == rc? and if e rc-word ret end
         # (--check-overflow: the calls it checks, see ov-apply)
         opt-ov @ rc? and if e ov-word 0 != ov-in @ ov-wraps? not and if e rc-word ret end end
+        # (--check-threads: for tc-apply to find)
+        opt-tc @ rc? and if e rc-word ret end
         e.asm@ 0 != if
             e.asm@ e.asm_len@ inline-body ret
         end
@@ -16269,6 +16326,7 @@ end
 
 word compile-token
     opt-annot @ opt-debug @ or opt-cov @ or if annotate-here end
+    cd-on @ if cd-token end
     tok @ c@ '"' == if '"' closed? else 0 end if
         tok @ tok-len @ pv-string-text pv-pend-set
         fv-lit tok @ ! fv-litn tok-len @ ! fv-litc tok-count @ !
@@ -18610,6 +18668,7 @@ word expand-macro
         2dup ta ft-expanded
         push-input
         e ta pm-frame
+        cd-on @ if e cd-expanded end
     end
 end
 
@@ -18896,7 +18955,7 @@ inline :asm cg-wdepth [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xe58] }
 # --macro-profile), not while compile-time code reads a word again.
 word xm-want?
     ct-target @ if 0 ret end
-    opt-mprev @ mprof-to @ or if 1 ret end
+    opt-mprev @ mprof-to @ or cd-on @ or if 1 ret end
     "macro.expansion" ev-wanted?
 end
 
@@ -21891,7 +21950,7 @@ word add-aname
         a e.name!
         n e.name_len!
         st e.struct!
-        0 e.private! 0 e.prefix! 0 e.prefix_len!
+        0 e.private! 0 e.prefix! 0 e.prefix_len! 0 e.derived!
     end
     nanames nanames @ 1 + !
 end
@@ -22108,6 +22167,11 @@ word ns-mark
     end
 end
 
+#ns-derived [* | at:int] -> [*]
+# The name added last is made from the one before it, at bytes of it before
+# its prefix.
+word ns-derived nanames @ 1 - anames entry swap 1 + AliasName.derived! end
+
 #ns-before-paren [*, p:ptr | e] -> [*, a | n:int]
 # The name token just before the first ( from p on its line (n 0: none).
 word ns-before-paren
@@ -22140,35 +22204,23 @@ word ns-global-words
                 dup a n memcpy 2drop
                 dup n + sa sn memcpy 2drop
                 n sn + 0 add-aname
-                pr ns-mark
+                pr ns-mark 0 ns-derived
             end
         end
     end
 end
 
-#ns-enum-word? [*, addr:ptr | n:int] -> [* | flag:flag]
-# The word of one of enum.sl's or template.sl's forms, or kind.
-word ns-enum-word?
-    let a n in
-        a n "enum" s= a n "bits" s= or a n "variant" s= or a n "kind" s= or
-        a n "template" s= or a n "make" s= or
-    end
-end
-
-#ns-enum? [*, s:ptr, t, e, lo | col:int] -> [* | flag:flag]
-# The token s..t (e the text's end, lo its start) is kind, or enum, bits,
-# variant, template or make (forms of enum.sl and template.sl), declaring the name after it on its line: first on its
-# line, at most col columns in (a word's body, where bits may be a local,
-# is further in).
-word ns-enum?
-    let s t e lo col in
-        s t over -
-        ns-enum-word? not if 0 ret end
-        s lo ns-col not if drop 0 ret end
-        col > if 0 ret end
-        t e alias-next
-        let s2 t2 nm in
-            nm t s2 e ns-same-line? and if s2 t2 over - "end" s= not else 0 end
+#ns-form-place? [*, s:ptr, lo | col:int] -> [* | flag:flag]
+# The token at s (lo the text's start) is where a library's form that defines
+# names stands: first on its line, at most col columns in (a word's body, where
+# its word may be a local, is further in).
+word ns-form-place?
+    let s lo col in
+        s
+        let q in
+            while q lo > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
+            s q - col > if 0 ret end
+            q lo == if 1 else q 1 - c@ '\n' == end
         end
     end
 end
@@ -22197,7 +22249,6 @@ word ns-keyword?
             ['p'] => a n "private" s=
             [_] => 0
         end
-        dup if ret end drop a n ns-enum-word?
     end
 end
 
@@ -22206,9 +22257,13 @@ end
 # private block is a `private` alone on its line, its end the first `end`
 # starting a line at or left of its column (the parser checks the end it
 # closes the block with is that one); an extern's name is its C
-# function's, never private.
-word ns-names
-    nanames 0 !
+# function's, never private.  The names a library's forms define are
+# form-names'.
+word ns-names nanames 0 ! ns-names-more end
+
+# (added to those there)
+word ns-names-more
+    0 form-text!
     over 0 0 0
     let p e lo open ocol icol in
         begin
@@ -22231,11 +22286,6 @@ word ns-names
                                 0 open! 0 icol! continue
                             end
                         end
-                    end
-                    s t e lo icol ns-enum? if
-                        # (its words are NAME.MEMBER, as a struct's)
-                        p e alias-next drop over -
-                        2dup "__" starts? open or >r 1 add-aname r> ns-mark
                     end
                     s t over - alias-definer? if
                         p e alias-next
@@ -22295,6 +22345,8 @@ word ns-names
                         end
                         p e ns-decl-end p!
                     end
+                elif nm if
+                    s lo icol ns-form-place? if lo e s t open form-names end
                 end
             end
         again
@@ -22407,6 +22459,32 @@ word ns-only-fail
     end
 end noreturn
 
+#ns-only-add [*, s, own, a, n, at, aa, an, xa | xn] -> [*]
+# A name the import ... only at s lists, or one made from it, added: its
+# alias (an 0: none) at bytes into it, the prefix xa before that; an error when
+# it is one of the file's own (the first own).
+word ns-only-add
+    let s own a n at aa an xa xn in
+        an if a at aa an ns-prefix-str "." ns-prefix-str a at + n at - ns-prefix-str else a n end
+        let na nn in
+            own for
+                own r@ - anames entry
+                let g:AliasName in
+                    g.name@ g.name_len@ na nn s= if
+                        s a n ": this file defines " ns-prefix-str
+                        na nn " too" ns-prefix-str ns-only-fail
+                    end
+                end
+            end
+            na nn 1 add-aname 0 ns-mark
+            nanames @ 1 - anames entry
+            let g:AliasName in
+                xa g.prefix! xn g.prefix_len!
+            end
+        end
+    end
+end
+
 #ns-only-line [*, s:ptr, t | e] -> [* | added?]
 # The import at s (t after it): with `only` on its line, the names it
 # lists (ALIAS.NAME with an alias) renamed in this file, the target's unit
@@ -22442,31 +22520,14 @@ word ns-only-line
         pa pn ns-target-unit
         dup 0 == if 2drop 0 ret end
         "." ns-prefix-str
-        nanames @
-        let xa xn own in
+        nanames @ pa pn form-target
+        let xa xn own theirs in
             begin
                 t e alias-next drop
                 let s5 t5 in
                     t s5 e ns-same-line? not if break end
                     t5 t!
-                    an if aa an "." ns-prefix-str s5 t5 over - ns-prefix-str else s5 t5 over - end
-                    let na nn in
-                        # (a name of the file's own: an error)
-                        own for
-                            own r@ - anames entry
-                            let g:AliasName in
-                                g.name@ g.name_len@ na nn s= if
-                                    s s5 t5 over - ": this file defines " ns-prefix-str
-                                    na nn " too" ns-prefix-str ns-only-fail
-                                end
-                            end
-                        end
-                        na nn 1 add-aname 0 ns-mark
-                        nanames @ 1 - anames entry
-                        let g:AliasName in
-                            xa g.prefix! xn g.prefix_len!
-                        end
-                    end
+                    s own s5 t5 over - aa an xa xn theirs form-only
                 end
             again
         end
@@ -22597,9 +22658,10 @@ word ns-rename-file
     let s e in
         ns-nskip 0 !
         s e ns-names-nothing? if nanames 0 ! s e ret end
+        s e over - "only" has-text? form-all!
         s e ns-names
         file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
-        s e over - "only" has-text? if s e ns-only-scan else 0 end or
+        form-all @ if s e ns-only-scan else 0 end or
         if s e ns-rename-text else s e end
     end
 end
@@ -22720,13 +22782,25 @@ word effect-star?
     end
 end
 
+#ns-in-struct [*, addr:ptr, n | state] -> [* | state']
+# Where the token leaves the text: 0 in no struct, 1 in one, 2 after its
+# `field`, 3 it is a field's name.
+word ns-in-struct
+    let a n k in
+        k 2 == if 3 ret end
+        a n "struct" s= a n "cstruct" s= or a n "cunion" s= or if 1 ret end
+        k 0 == a n "end" s= or if 0 ret end
+        a n "field" s= a n "cfield" s= or if 2 else 1 end
+    end
+end
+
 #ns-rename-text [*, start:ptr | end:ptr] -> [*, start' | end']
 # The text with each name that has a prefix (anames') and its references
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
-# after it.
+# after it.  The name of a struct's field is none of them.
 word ns-rename-text
-    src-free @ ns-firsts
-    let p e out lo hi in
+    src-free @ ns-firsts 0
+    let p e out lo hi rec in
         p
         let last in
             begin
@@ -22736,7 +22810,8 @@ word ns-rename-text
                         break
                     end
                     t p!
-                    nm if s ns-skip? not else 0 end if
+                    # (rec: 1 in a struct, 2 after its `field`)
+                    nm if s t s - rec ns-in-struct dup rec! 3 != else 0 end if s ns-skip? not else 0 end if
                         s t over -
                         let a n in
                             # (a quotation's backticks and a pointer's & are
@@ -22748,13 +22823,17 @@ word ns-rename-text
                             dup if a n effect-star? if drop 0 end end
                             dup if
                                 let h:AliasName in
-                                    last a over - src-append
-                                    # (not in the file: its origins skip it)
-                                    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
-                                    ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
-                                    ains-n ains-n @ 1 + !
-                                    h.prefix@ h.prefix_len@ src-append
-                                    a n src-append
+                                    # (>NAME's is after the >)
+                                    h.derived@ dup if 1 - end
+                                    let at in
+                                        last a at + over - src-append
+                                        # (not in the file: its origins skip it)
+                                        ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
+                                        ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
+                                        ains-n ains-n @ 1 + !
+                                        h.prefix@ h.prefix_len@ src-append
+                                        a at + n at - src-append
+                                    end
                                     a n + last!
                                 end
                             else
@@ -25079,6 +25158,8 @@ end
 # directory's file of that name, another, is hidden by it, told once for
 # each file and name.
 word shadow-check
+    # (a look ahead: told when the import is read)
+    form-looks @ if drop ret end
     tok-at-path? if drop ret end
     file @ 0 == if drop ret end
     file @ File.path@ c@ '<' == if drop ret end
@@ -26695,6 +26776,7 @@ word ct-seq-in
             ";" tok= if
                 ct-body-semi? if 7 ret end
             end
+            cd-on @ if cd-point end
             "if" tok= if
                 # (the first if after an elif at its level continues its
                 # chain: one end closes them)
@@ -27896,6 +27978,7 @@ ifdef L2S_FULL_EVAL
         nm str-text fe-bound dup if asm-run ret end drop
 endif
         e 0 == if nm str-text sw-late dup if ct-call ret end drop end
+        e 0 == if nm str-text tail-late if nm ct-late ret end end
         nm ct-unknown
     end
 end
@@ -28783,6 +28866,38 @@ word ctx-stub
     end
 end
 
+#tail-late [*, addr:ptr | n:int] -> [* | flag:flag]
+# A word compile-time code runs or names is in the text put at the input's
+# end (a q( ... )'s word or its block, made as the code around it was read),
+# which is compiled now, where no definition is being read.
+word tail-late
+    let a n in
+        tail-n @ 0 == cur-def @ 0 != or wdepth @ 0 != or in-rword @ or if 0 ret end
+        tail tail-n @ a n index_of 0 < if 0 ret end
+        tail-n @ ct-alloc tail-n @
+        let t tn in
+            tail t tn copy-bytes
+            tail t tn rs-moved
+            tail-n 0 !
+            lex-state tok-count @ file @ at-end @
+            let c e l d mf t0 n0 tl otc of oa in
+                ct-floor @ ct-args @ ct-eb-base @ emit-direct @ ct-rtstr @
+                let ofl oargs oeb odir ort in
+                    # (the stack below is the code's that runs)
+                    ct-floor ct-sp @ ! ct-args 0 ! ct-eb-base ct-eb-n @ ! emit-direct 0 ! ct-rtstr 0 !
+                    at-end 0 !
+                    t tn "<quotations>" compile-text
+                    ct-floor ofl ! ct-args oargs ! ct-eb-base oeb ! emit-direct odir ! ct-rtstr ort !
+                end
+                at-end oa !
+                c e l d mf t0 n0 tl lex-leave
+                tok-count otc ! file of !
+            end
+        end
+        a n find-name 0 !=
+    end
+end
+
 #ct-word-ptr [*, addr:ptr | n:int] -> [*]
 # &name in compile-time code: the word's entry, an integer that call and
 # jmp run the word of.
@@ -28790,6 +28905,7 @@ word ct-word-ptr
     2dup find-name
     let a n e in
         e 0 == if a n sw-late e! end
+        e 0 == if a n tail-late if a n find-name e! end end
         e 0 == if
             ct-tb-n @
             let s in
@@ -29627,7 +29743,7 @@ word ct-code
             # error, not told again)
             r ct-failed? if dg-errs @ if dg-finish end end
             r ct-failed-add ct-ran-n 1 +!
-            r ct-compile r.code!
+            r cd-on @ if cd-compile else ct-compile end r.code!
             ct-failed-n ct-failed-n @ 1 - !
         end
         r.code@
@@ -29745,6 +29861,7 @@ word ct-compile-body-read
         cur r.start@ ! src-end r.end@ ! lineno r.line@ ! file r.file@ !
         mfloor mdepth @ !
         ct-seq r sa-eof-check r.ends@ ct-expect
+        cd-on @ if cd-point end
         # (a word's body ended before the end the look ahead took for its
         # last (ct-word-ahead-scan goes on past an end of no block): an end
         # after it is one at the top level, an error) (static-assert's: where
@@ -32012,6 +32129,16 @@ word cg-emit-op
                         end
                     end
                     tok sa ! tok-len sn !
+                end
+                ret
+            end
+            a n "word_ptr" s= k 1 == and if
+                # (found when it runs)
+                ct-tb-n @
+                let s0 in
+                    '&' tb-byte v str-text tb-append
+                    26 ct-tb s0 + ct-tb-n @ s0 - ct-str cg-op
+                    ct-tb-n s0 !
                 end
                 ret
             end
@@ -37579,6 +37706,8 @@ word ct-run-ops
                     [40] => ct-rtstr @ not if m-leave end
                     [41] => ct-rtstr @ if arg rm-drop else ct-op-loc arg rm-arg ! m-fail end
                     [42] => ct-rtstr @ if arg rm-drop else m-default end
+                    # (--ct-control: a token's place, see cd-at)
+                    [43] => fp arg cd-at ip!
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -40736,11 +40865,13 @@ inline :asm pend-dn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x9f8] } ;
 
 #pend-make [*, msg:StrRec, ca | cn] -> [*]
 # The error being dispatched, as it is printed if a handler
-# fails (pend-buf).
+# fails (pend-buf).  The notes and helps given stay for its own report.
 word pend-make
     dg-n @ dg-errs @ rec-term @ dg-col @ dg-len @ dg-line @ dg-emit @
+    nt-pre @ nt-n @ dup ct-alloc hp-n @ dup ct-alloc
     pend-on 1 !
-    let m ca cn sn se st c1 c2 c3 em in
+    let m ca cn sn se st c1 c2 c3 em ntp ntn ntb hpn hpb in
+        nt-buf ntb ntn copy-bytes hp-buf hpb hpn copy-bytes
         ct-tb-n @
         let s in
             "[" tb-append ca cn tb-append "] " tb-append m str-text tb-append
@@ -40755,6 +40886,7 @@ word pend-make
         pend-n dg-n @ sn - !
         dg-n sn ! dg-errs se ! rec-term st !
         dg-col c1 ! dg-len c2 ! dg-line c3 ! dg-emit em !
+        ntb nt-buf ntn copy-bytes nt-n ntn ! hpb hp-buf hpn copy-bytes hp-n hpn ! nt-pre ntp !
         pend-on 0 !
     end
 end
@@ -41568,6 +41700,12 @@ word diag-told?
             end
         end
         ct-reread @ if 1 ret end
+        # (a warning's category is its group: -W no-GROUP; -W no-CODE too)
+        sa sn "warning" s= if
+            d "code" map-str-field str-text
+            d "category" map-lookup drop swap 1 == if str-text else drop "" end
+            warn-off? if 1 ret end
+        end
         sa sn d "code" map-str-field str-text d "message" map-str-field str-text
         d diag-place let f l c n in
             f if f file-abs-path str-text else 0 0 end l c n dg-render
@@ -41879,6 +42017,11 @@ word b-diag-new
         sv str-text "error" s= if
             kk 1 == if kv str-text category-ok? else 0 end not if
                 "an error needs a lowercase snake_case category" dn-fail
+            end
+        elif sv str-text "warning" s= if
+            # (its group, a name of -W's)
+            kk 7 != kk 1 == if kv @ 0 == else 1 end and if
+                "a warning's category is a non-empty string (the NAME of -W no-NAME) or nil" dn-fail
             end
         else
             kk 7 != if
@@ -43986,7 +44129,8 @@ word pos-move
     tok-count @
     let wa wn q old in
         q old == if
-            at-end 0 ! ret
+            # (the input's end when nothing is left of it)
+            at-end remaining-count 0 == ! ret
         end
         q old < if
             q pos-state if
@@ -44923,7 +45067,7 @@ word ct-run-given? "--ct-run-main" given? "--script" given? or end
 # The ops' places kept, as for --dump-cfg (1), when what is written with
 # the code needs them.
 word ops-places
-    opt-cov @ opt-annot @ opt-pgo @ or rc-plain? and or opt-ov @ or opt-cfg @ 0 == and if opt-cfg 2 ! end
+    opt-cov @ opt-annot @ opt-pgo @ or rc-plain? and or opt-ov @ or opt-tc @ or opt-cfg @ 0 == and if opt-cfg 2 ! end
 end
 
 #check-option-combinations [*] -> [*]
@@ -44999,6 +45143,12 @@ word check-option-combinations
             "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" die-opt
         end
         "--profile" given? isexe not and if "--profile" "only a program (--artifact exe) is profiled" art-conflict end
+        "--heap-profile" given? if
+            isexe not if "--heap-profile" "only a program (--artifact exe) is profiled" art-conflict end
+            "--profile" given? if "--heap-profile" "--profile" "each needs the program to itself: build it once with each" conflict end
+            mc-on? if "--heap-profile" "--check-memory" "each has the allocators to itself: build it once with each" conflict end
+            "--leak-check" given? if "--heap-profile" "--leak-check" "the profile's own memory would be its leak (l2prof --heap --leaks reports what was not freed)" conflict end
+        end
         "--pie" given? isexe not and if
             "--pie" "only a program (--artifact exe) is linked position-independent by it" art-conflict
         end
@@ -45078,7 +45228,7 @@ word value-option?
         a n "--macro-expansion-limit" s= or
         a n "--stack-size" s= or a n "--rstack-size" s= or
         a n "--verbose" s= or a n "--temp-dir" s= or a n "--docs-query" s= or
-        a n "--ct-break" s= or a n "--hot-words" s= or a n "--backend" s= or
+        a n "--ct-break" s= or a n "--ct-control" s= or a n "--hot-words" s= or a n "--backend" s= or
         a n "--profile-use" s= or
         a n "--ct-time-limit" s= or a n "--ct-memory-limit" s= or
         a n "--max-expansions" s= or a n "--explain" s= or a n "--ct-argv" s= or
@@ -45219,6 +45369,14 @@ word long-value
             ct-breaks @ 0 == if list-make ct-breaks swap ! end
             ct-breaks @ 1 va vn ct-str list-push ret
         end
+        oa on "--ct-control" s= if
+            va vn cd-option not if
+                2 "[error] argument --ct-control: expected IN,OUT (two descriptors), got '" write-all
+                2 va vn write-all 2 "'\n" write-all
+                2 exit
+            end
+            ret
+        end
         oa on "--macro-profile" s= if mprof-to va ! mprof-ton vn ! ret end
         oa on "--time-report-format" s= if
             va vn "text" s= if 1 tr-init tr @ 0 TimeState.json! ret end
@@ -45313,7 +45471,7 @@ word long-option?
         a n "--pie" s= if opt-pie 1 ! 1 ret end
         # (and the runtime checks)
         a n "--debug" s= if
-            opt-debug 1 ! opt-sg 1 ! opt-ch 1 ! opt-ds 1 ! 1 ret
+            opt-debug 1 ! opt-sg 1 ! opt-ch 1 ! opt-ds 1 ! "__L2_CHECK_DSTACK" add-define 1 ret
         end
         a n "--coverage" s= if ":coverage" plg-add 1 ret end
         # (memcheck.sl's allocators, by the define: see l2s-main)
@@ -45321,7 +45479,11 @@ word long-option?
         a n "--check-memory=full" s= if
             "__L2_CHECK_MEMORY" add-define "__L2_CHECK_MEMORY_FULL" add-define 1 ret
         end
+        # (threads.sl's words with threadcheck.sl's checks: see tc-apply)
+        a n "--check-threads" s= if "__L2_CHECK_THREADS" add-define 1 opt-tc! 1 ret end
         a n "--profile" s= if ":profile" plg-add 1 ret end
+        # (the define: the allocators' calls of the plugin's hook)
+        a n "--heap-profile" s= if "__L2_HEAP_PROFILE" add-define ":heap" plg-add 1 ret end
         a n "--type-info" s= if ":typeinfo" plg-add 1 ret end
         a n "--watch" s= if opt-watch 1 ! 1 ret end
         a n "--repl" s= if opt-repl 1 ! 1 ret end
@@ -45344,7 +45506,7 @@ word long-option?
         # the headers in the code's page, as ld -z noseparate-code does)
         a n "--small" s= if opt-strip 2 ! 1 ret end
         a n "--check-rstack" s= if opt-rs 1 ! 1 ret end
-        a n "--check-dstack" s= if opt-ds 1 ! 1 ret end
+        a n "--check-dstack" s= if opt-ds 1 ! "__L2_CHECK_DSTACK" add-define 1 ret end
         a n "--check-overflow" s= if 1 opt-ov! 1 ret end
         a n "--stack-guard" s= if opt-sg 1 ! 1 ret end
         a n "--crash-handler" s= if opt-ch 1 ! 1 ret end
@@ -45804,9 +45966,10 @@ end
 # A word's code in a build not plain (its text in the output from from,
 # written from its ops): a call of a word in tail position a jump (a return
 # that checks the return stack is no tail position; not under --leak-check,
-# whose report names the words on the way, nor --annot).
+# whose report names the words on the way, nor --annot, nor with
+# ct-program-call-lines).
 word tail-jumps
-    opt-leak @ opt-annot @ or if drop ret end
+    opt-leak @ opt-annot @ or opt-prof @ 2 band or if drop ret end
     let from in
         from
         let pos in
@@ -45945,10 +46108,12 @@ end
 # The routines of the checks, in the program's text.
 word put-check-routines
     ov-reports
+    tc-tables
     rs-used @ if
         rt-rstack-fail
     end
-    mc-on? opt-lib @ not and if put-mc-exit put-mc-c end
+    mc-on? opt-tc @ or opt-lib @ not and if put-mc-exit end
+    mc-on? opt-lib @ not and if put-mc-c end
     opt-cov @ if cov-places end
     # (a library's words check their stacks too; the rest is a program's)
     opt-lib @ if
@@ -49779,7 +49944,7 @@ word ct-invoke
     xm-ct 0 ! ct-keep-out 0 ! xr-ct 0 !
     let e:Entry args ofl osp oeb oargs odir xe xa xn xt keep re ra rn in
         emit-direct next-direct @ ! next-direct 0 !
-        ct-floor ct-sp @ !
+        ct-floor ct-sp @ ct-given @ Value.size * - ! ct-given 0 !
         ct-args args !
         ct-eb-base ct-eb-n @ !
         xa-n @
@@ -50162,11 +50327,13 @@ word ct-builtin-id
         ["ct-type-last"] => 421 ["ct-program-events?"] => 422
         ["ct-program-at-start"] => 423 ["ct-program-frame-table"] => 424
         ["ct-program-point-code"] => 425 ["ct-program-points"] => 426 ["ct-file-write"] => 427
+        ["ct-program-call-lines"] => 428 ["ct-def-repeats"] => 429 ["ct-def-tokens-effect"] => 430
         ["ct-parser-definition"] => 440 ["ct-parser-register-definition-form"] => 441
         ["ct-parser-collect-definitions"] => 442 ["token-comment"] => 443
         ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
+        ["ct-kind-fields"] => 378
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -51271,7 +51438,7 @@ word add-builtins
         "ct-output-append-text-preamble ct-output-clear-bss ct-output-clear-data " pa pn l add-builtin-names
         "ct-output-clear-text-preamble ct-output-set-bss ct-output-set-data " pa pn l add-builtin-names
         "ct-output-set-text-preamble ct-parser-checkpoint " pa pn l add-builtin-names
-        "ct-parser-collect-block ct-scope-on-exit ct-kind-define ct-kind-info ct-definition-kinds ct-definition-set-kinds ct-struct-record " pa pn l add-builtin-names
+        "ct-parser-collect-block ct-scope-on-exit ct-kind-define ct-kind-fields ct-kind-info ct-definition-kinds ct-definition-set-kinds ct-struct-record " pa pn l add-builtin-names
         "ct-parser-clear-token-hook ct-parser-collect-balanced " pa pn l add-builtin-names
         "ct-parser-collect-until ct-parser-consume ct-parser-current ct-parser-eof? " pa pn l add-builtin-names
         "ct-parser-error ct-parser-error-at ct-parser-expected ct-parser-get-pos " pa pn l add-builtin-names
@@ -51283,7 +51450,7 @@ word add-builtins
         "ct-def-callees ct-def-callers ct-def-own? ct-def-reached? " pa pn l add-builtin-names
         "ct-program-add-source ct-event-current ct-plugin-arg ct-def-ops ct-def-tree ct-def-replace " pa pn l add-builtin-names
         "ct-lint-define ct-lint-warn ct-def-find-ops ct-file-words ct-source-token ct-def-made-by ct-type-last ct-program-events? " pa pn l add-builtin-names
-        "ct-program-at-start ct-program-frame-table ct-program-point-code ct-program-points ct-file-write " pa pn l add-builtin-names
+        "ct-program-at-start ct-program-frame-table ct-program-point-code ct-program-points ct-file-write ct-program-call-lines ct-def-repeats ct-def-tokens-effect " pa pn l add-builtin-names
         "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa pn l add-builtin-names
         "ct-parser-definition ct-parser-register-definition-form ct-parser-collect-definitions " pa pn l add-builtin-names
         "token-comment ct-definition-set-doc ct-definition-doc ct-parser-inject-as string-slice " pa pn l add-builtin-names
@@ -53376,11 +53543,13 @@ word ct-builtin
         [421] => 6 b-lint [422] => 7 b-lint
         [423] => b-program-at-start [424] => b-program-frame-table
         [425] => b-program-point-code [426] => b-program-points [427] => b-file-write
+        [428] => b-program-call-lines [429] => 8 b-lint [430] => 9 b-lint
         [440] => 0 b-expand [441] => 1 b-expand [442] => 2 b-expand [443] => 3 b-expand
         [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
+        [378] => b-kind-fields
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end
@@ -55299,6 +55468,7 @@ word rp-load
                 p file-read
                 let ta tn in
                     ta tn pa pn compile-text
+                    eval-read
                     rp @ ReplSession.loads@ ta tn rp-push rp-loads-n 1 +!
                 end
                 "\e[2m" "[repl] loaded " pa pn "" rp-say-word
@@ -55354,6 +55524,7 @@ word rp-reload
                     bn if
                         rp-fork if
                             ba bn pa pn compile-text
+                            eval-read
                             rp @ ReplSession.loads@ ba bn rp-push
                         end
                     end
@@ -55829,9 +56000,14 @@ word repl-eval
         top-cnt 0 !
         top-eval 2 !
         fv-done fv-n @ !
+        # (the file of what is put at its end)
+        plg-files nfiles @ ! at-end 0 !
         a n "<repl>" compile-text
         top-eval 0 !
+        # (what compile-time code put at its end: a q( ... )'s word and block)
+        tail-n @ if compile-tail end
         fv-nv @ if fv-define dg-errs @ 0 > if dg-finish end end
+        eval-read
         top-cnt @
         let k in
             0
@@ -56117,7 +56293,7 @@ word compile-embed
     tok-len @ 0 == if '"' else tok @ c@ end '"' == if
         "[parser-directive-invalid] 'embed' needs a name and a path: embed NAME \"path\"" fail-dsp
     end
-    '.' name? tok @ tok-len @ ":" has-text? or not if
+    '.' name? tok @ tok-len @ ":" has-text? or aliased-name? or not if
         ct-tb-n @
         let s in
             "[parser-directive-invalid] invalid embed name '" tb-append tok @ tok-len @ tb-append "'" tb-append
@@ -56205,7 +56381,7 @@ word compile-const
     tok-len @ 0 == if
         "[definition-const-invalid] 'const' needs a name and a value: const NAME value" fail-dsp
     end
-    '.' name? tok @ tok-len @ ":" has-text? or not if
+    '.' name? tok @ tok-len @ ":" has-text? or aliased-name? or not if
         ct-tb-n @
         let s in
             "[definition-const-invalid] invalid const name '" tb-append tok @ tok-len @ tb-append "'" tb-append
@@ -63840,7 +64016,13 @@ word mc-on? "__L2_CHECK_MEMORY" defined? end
 # A call of memcheck.sl's _mc_at_exit ([* | status] -> [* | status']) with
 # the status in the register (reg: its name), when the program has it.
 word put-mc-call
-    "_mc_at_exit" find-name
+    opt-tc @ if 2dup "_tc_at_exit" put-exit-call end
+    "_mc_at_exit" put-exit-call
+end
+
+#put-exit-call [*, reg:ptr, n:int, word:ptr | wn:int] -> [*]
+word put-exit-call
+    find-name
     let ra rn e in
         e if
             "    sub r12, 8\n    mov [r12], " type ra rn type nl
@@ -63934,7 +64116,7 @@ word put-start
     "    mov rdi, [r12]" say
     ".exit:" say
     opt-live @ if "    push rdi\n    call w_live_2dstop\n    pop rdi" say end
-    mc-on? if "    jmp __l2_mc_exit" say ret end
+    mc-on? opt-tc @ or if "    jmp __l2_mc_exit" say ret end
     # (--live: its thread ends with the program)
     opt-live @ if "    mov eax, 231" else "    mov eax, 60" end say
     "    syscall" say
@@ -63968,7 +64150,7 @@ word put-libc-main
     "    mov rax, [r12]" say
     ".no_exit_value:" say
     opt-live @ if "    push rax\n    push rax\n    call w_live_2dstop\n    pop rax\n    pop rax" say end
-    mc-on? if "rax" put-mc-call end
+    mc-on? opt-tc @ or if "rax" put-mc-call end
     "    add rsp, 8" say
     "    pop r15" say
     "    pop r14" say
@@ -64311,7 +64493,8 @@ word rc-st? rc? if rc-st @ else 0 end end
 #rc-plain? [*] -> [* | flag:flag]
 # A plain build (its words' code written from their ops).
 word rc-plain?
-    opt-debug @ opt-annot @ opt-rs @ or opt-ds @ or ssa-plain? not and or not
+    # (4, ct-program-call-lines', is taken from the ops' places here too)
+    opt-debug @ opt-annot @ 3 band opt-rs @ or opt-ds @ or ssa-plain? not and or not
 end
 
 #rc-auto? [*] -> [* | flag:flag]
@@ -64662,7 +64845,7 @@ word rc-add
         rc-ops rc-ops @ rc-cap @ CodeOp.size * hrealloc !
         opt-cfg @ if rc-ln rc-ln @ rc-cap @ 8 * hrealloc ! end
     end
-    opt-cfg @ if rc-ln @ rc-n @ 8 * + opt-ov @ if ov-place else cfg-place end cfg-mark @ bor ! end
+    opt-cfg @ if rc-ln @ rc-n @ 8 * + opt-ov @ opt-tc @ or opt-annot @ 4 band or if ov-place else cfg-place end cfg-mark @ bor ! end
     rc-ops @ rc-n @ CodeOp.[]
     let k a b p:CodeOp in
         k p.kind! a p.x! b p.y! 0 p.z!
@@ -65093,7 +65276,8 @@ word rc-expand
         rc-inl rc-inl @ 1 + ! rc-sfx rc-inl @ !
         rc-dep rc-dep @ 1 + !
         e rc-rec dup CodeOps.at@ swap CodeOps.count@ 0
-        opt-cov @ opt-annot @ or if e rc-dl-slot @ else 0 end
+        # (ct-program-call-lines: its ops are at the line of its call)
+        opt-cov @ opt-annot @ 3 band or if e rc-dl-slot @ else 0 end
         let p n i pl in
             sc-act @ if p n sc-heads-begin else 0 end
             0
@@ -65126,8 +65310,9 @@ end
 # code (what follows it, through labels and jumps, is a return): a jump
 # to it in place of the call.
 word rc-tail?
-    # (--leak-check names the words on the way: every call returns)
-    opt-leak @ if 0 ret end
+    # (--leak-check names the words on the way: every call returns; so do
+    # those of ct-program-call-lines)
+    opt-leak @ opt-annot @ or opt-prof @ 2 band or if 0 ret end
     rc-dep @ if rc-copy-tail @ ret end
     rc-ei @ 1 + 0
     let j hops in
@@ -79698,7 +79883,7 @@ end
 # --help OPTION's text of each option, after a line "~~~ NAMES" (the names
 # it goes by, space-separated; %c in the text: the compiler's name).
 word oh-texts
-    "~~~ -h --help\n-h, --help [OPTION]\nPrints the options and exits 0.  With another option on the command line\n(before or after it), prints that option's help instead: what it does,\nwhat it is used with, and examples.  --help wins over every other option;\nnothing is built.\nexamples:\n  %c --help\n  %c --help --check\n  %c -O3 --help\n~~~ -o\n-o OUTPUT\nThe path of what is built.  Without it: a.out for a program, libSTEM.so\nfor --artifact shared, libSTEM.a for static, STEM.o for obj and module,\nSTEM.asm with --emit-asm (STEM: the source's name without .sl).\nRefused with --check and --repl.\nexamples:\n  %c hello.sl -o hello\n  %c lib.sl --artifact shared -o build/libmine.so\n~~~ -I --include\n-I DIR, --include DIR\nAdds DIR to where imports are looked for (repeatable, in order).  An\n`import NAME` is looked for in the importing file's directory, ., ./stdlib,\nthe -I directories, then the compiler's own root and its stdlib.  --docs\nFILE looks there too.  Also -IDIR and --include=DIR.\nexamples:\n  %c app.sl -I libs -I vendor/l2\n  %c app.sl --include=../shared\n~~~ --artifact\n--artifact {exe,shared,static,obj,module}\nWhat is built: exe, a program (the default); shared, a shared library\n(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n(STEM.o); module, an object and a NAME.l2i interface that programs import.\n--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\nexe; --c-abi, --library-dce and --extern-runtime need another kind.  obj,\nstatic and module are not linked: -l, -L, -Wl, --strip and link files are\nrefused with them.\nexamples:\n  %c lib.sl --artifact shared\n  %c util.sl --artifact module -o util.o\n  %c lib.sl --artifact static --c-abi\n~~~ --c-abi --sysv-wrappers\n--c-abi, --sysv-wrappers\nA library whose words C calls: a SysV C ABI wrapper for each word, int64_t\nl2_NAME(size_t argc, ...), and a C header beside the output.  Needs\n--artifact shared, static, obj or module.  --emit-header gives C functions\nwith types.\nexamples:\n  %c mathlib.sl --artifact shared --c-abi\n  cc main.c -L. -lmathlib\n~~~ --emit-header\n--emit-header[=FILE]\nWith --c-abi: the words the program itself defines are C functions of their\nown names, with the C types of the kinds in their effect comments\n(double area(double w, double h);), declared in FILE or in the header beside\nthe output with the structs and enums they use.  The top output is the\nresult, the others are written where pointer parameters say.  A word whose\neffect is not known is left out.  Any thread may call them.  Refused with\n--artifact module and --extern-runtime.\nexamples:\n  %c geo.sl --artifact shared --c-abi --emit-header\n  %c geo.sl --artifact static --c-abi --emit-header=include/geo.h\n~~~ --emit-header-prefix\n--emit-header-prefix P\nPuts P before every C name --emit-header gives: functions, types and enum\nconstants (for words named as something of C is).\nexamples:\n  %c geo.sl --artifact shared --c-abi --emit-header --emit-header-prefix geo_\n~~~ --emit-asm\n--emit-asm\nWrites the assembly (OUTPUT, or STEM.asm) instead of building: no\nassembler, no linker.  Refused with --run, --dbg and --repl.\nexamples:\n  %c hello.sl --emit-asm\n  %c hello.sl --emit-asm -O3 -o hello.asm\n~~~ --events-stream\n--events-stream PATH\nWrites the compiler's events (compile.begin, definition.*, compiler.error,\nthe ones compile-time code emits, ...) to PATH as JSON lines, one object\neach, as they happen.  --events-filter limits which.  Refused with\n--no-events and --no-events-json.\nexamples:\n  %c app.sl --events-stream events.jsonl\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n~~~ --events-filter\n--events-filter PATTERNS\nComma-separated glob patterns (fnmatch) of the event names --events-stream\nwrites; the others are not written.  Needs --events-stream.\nexamples:\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n~~~ --no-events\n--no-events\nNo compiler events at all: no event file, no compile-time handlers, no\nerror recovery through them.  Refused with --events-stream.\nexamples:\n  %c app.sl --no-events\n~~~ --no-events-json\n--no-events-json\nNo event file (--events-stream is refused with it); compile-time handlers\nand error recovery stay on.\nexamples:\n  %c app.sl --no-events-json\n~~~ --temp-dir\n--temp-dir DIR\nWhere the compiler keeps its files: the build cache (.l2cache), a copy of\nthe assembly, the object files, --dump-cfg's graph, the REPL's session\n(default: build).  --clean removes the compiler's files from it.\nexamples:\n  %c app.sl --temp-dir /tmp/l2build\n  %c --clean --temp-dir /tmp/l2build\n~~~ --debug\n--debug\nDebug information: DWARF source lines for each word's code, a function per\nword named as the word, and the call frame information gdb and perf unwind\nwith.  No optimizations, as -O0, whatever -O is given.  Turns on\n--stack-guard, --crash-handler and --check-dstack.  Refused with --strip and\n--small, which drop it.\nexamples:\n  %c app.sl --debug -o app && gdb ./app\n  %c app.sl --debug --dbg\n~~~ --build\n--build [DIR|FILE] [-- ARGS]\nCompiles a build script (DIR/build.sl, FILE, else ./build.sl) and runs it in\nits directory with the arguments after --, L2S set to this compiler; the\ncompiler exits with its status.  The program is kept in the user's cache\n($XDG_CACHE_HOME/l2s, else ~/.cache/l2s; --temp-dir names another place) and\nused again until what it is made from changes.  Refused with the options that\nname, run or skip an output (-o, --artifact, --run, --script, --check, ...).\nSee stdlib/build.sl for what a build script does.\nexamples:\n  %c --build\n  %c --build examples/build_demo -- test -j 4\n~~~ --metaprogram\n--metaprogram FILE\nCompiles the program FILE (into the user's cache, as --build does) and runs it\nin place of the compiler, with all the other arguments and L2S set to this\ncompiler; its status is the command's.  It decides what is compiled, with the\nwords of stdlib/build.sl.  FILE with a / or ending in .sl is a path; else it\nis meta/FILE.sl, looked for where imports are: default compiles what its\narguments say, as l2s without the option does.\nexamples:\n  %c --metaprogram ./tools/checks.sl app.sl -o app\n  %c --metaprogram default app.sl --run\n~~~ --run\n--run [-- ARGS]\nBuilds the program, then runs it with the arguments after --; the compiler\nexits with its status.  Needs --artifact exe; refused with --emit-asm,\n--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n--script.\nexamples:\n  %c hello.sl --run\n  %c grep.sl --run -- pattern file.txt\n~~~ --dbg\n--dbg [-- ARGS]\nBuilds the program, then runs it under gdb (with the arguments after --).\nUse with --debug for source lines.  Needs --artifact exe; refused with\n--run and with the options --run is refused with.\nexamples:\n  %c app.sl --debug --dbg\n~~~ --clean\n--clean [SOURCE]\nRemoves the files the compiler writes in the temp directory (--temp-dir,\ndefault build): the build cache, repl.sl, and per source the .asm, .lock,\n.ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\nbeside its .asm; only SOURCE's when given.  The directory goes too when it\nends up empty.  Other files stay.  Prints what it did and exits; build\noptions given with it are ignored.\nexamples:\n  %c --clean\n  %c --clean app.sl --temp-dir out\n~~~ --repl\n--repl [SOURCE]\nAn interactive prompt: each line is compiled and run, definitions and the\nvalues left on the stack stay between lines (:help lists its commands).\nSOURCE, when given, is loaded first.  Refused with the options that build\nor run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n--no-artifact, --ct-run-main, --script, --leak-check).\nexamples:\n  %c --repl\n  %c --repl mylib.sl\n~~~ -l\n-l LIB\nLinks the library: -l m is libm, -l libc.so.6 is the file of that name, a\nname with a / is a path.  With alternatives, 'NAME|NAME2|...', the first one\ninstalled is linked.  Repeatable; also -lLIB.  Refused with\n--artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl -l m\n  %c app.sl -l sqlite3 -l z\n  %c app.sl -l 'libssl.so.3|libssl.so.4'\n~~~ -L\n-L DIR\nDIR is searched for -l's libraries.  Repeatable; also -LDIR.\nRefused with --artifact obj, static and module.\nexamples:\n  %c app.sl -L /opt/lib -l mine\n~~~ -Wl\n-Wl,OPT[,OPT...]\nPasses the comma-separated options to the linker, as ld's: what l2s's own\nlinker does not know, ld or cc links (see --linker).  Refused with --artifact obj,\nstatic and module.\nexamples:\n  %c app.sl -Wl,-rpath,/opt/lib\n~~~ --no-folding\n--no-folding\nNo constant folding: `2 3 +` stays two pushes and an add.\nexamples:\n  %c app.sl --no-folding --emit-asm\n~~~ --no-peephole\n--no-peephole\nNo peephole rewrites of the op lists (`swap drop` to `nip` and the like).\nexamples:\n  %c app.sl --no-peephole\n~~~ --no-loop-unroll\n--no-loop-unroll\nNo unrolling of counted loops with a small constant count.\nexamples:\n  %c app.sl --no-loop-unroll\n~~~ --no-auto-inline\n--no-auto-inline\nNo word is copied into its callers (small words are, by default; larger\nones at -O2).  Refused with --hot-words, whose words would be.\nexamples:\n  %c app.sl --no-auto-inline --emit-asm\n~~~ --no-dce\n--no-dce\nEvery word is emitted, even the ones main never reaches; eval needs them\nfor the words only named in eval'd source (with --word-table).\nexamples:\n  %c app.sl --no-dce --word-table\n~~~ --word-table\n--word-table\nEmits l2_word_table, each word's name and native address, so eval in\nlibl2 calls the program's own words natively.  Usually with --no-dce.\nexamples:\n  %c app.sl --word-table --no-dce\n~~~ --live\n--live\nFor development: the program takes new definitions of its words while it\nruns, from its own user only, through the socket $XDG_RUNTIME_DIR/l2-live-PID\n(mode 0600).  `l2 live PID FILE` sends a file's words, :attach PID in the\nREPL what is typed, :patch in lev the definition at the cursor.  A call of a\nreplaced word runs the new code from then on, one that is running ends in\nthe old; globals keep their values.  A word with another stack effect, or a\nstruct laid out otherwise, is refused.  Implies --word-table --no-dce\n--no-auto-inline and links l2s's library (4 MB); not with -O2, -O3, --strip,\n--coverage, --profile, --leak-check or a library.\nexamples:\n  %c app.sl --live -o app\n~~~ --no-string-dedup\n--no-string-dedup\nEach string literal gets its own copy in the data section (equal ones share\none by default).\nexamples:\n  %c app.sl --no-string-dedup\n~~~ --no-asm-opt\n--no-asm-opt\nNo optimization of the emitted assembly (the pass after code generation).\nexamples:\n  %c app.sl --no-asm-opt --emit-asm\n~~~ --no-gs\n--no-gs\nThe program does not set GS at its start.  By default an executable with a\n`defer` or arena-scope a throw may leave does (one system call), and finds\nthe chain of such scopes through it: linking one takes 3 instructions in\nplace of 7, leaving it 2 in place of 6.  For a program whose process uses GS\nitself, or that loads (dlopen) an L2 library that starts threads.\nexamples:\n  %c app.sl --no-gs\n~~~ -O0\n-O0\nNo optimizations: no folding, peephole, unrolling, inlining or assembly\npass, as with --debug.  The last -O given counts.  Refused with\n--hot-words.\nexamples:\n  %c app.sl -O0 --emit-asm\n~~~ -O1\n-O1\nThe optimizations of every level: folding, peephole, unrolling, small\nwords inlined, the assembly pass.  With no -O given, and at -O2, the words\nwith loops also go through -O3's SSA form.  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O3 -O1\n~~~ -O2\n-O2\n-O1, and larger words inlined, more so where a call has a constant on top,\nand the words with loops compiled through -O3's SSA form, more of them\nthan with no -O given (slower to compile, larger code).  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O2\n~~~ -O3\n-O3\n-O2, and words compiled through an SSA form: stack values and `with`\nlocals in registers, calls of words whose effect comment gives their cells\npassing them in registers.  --dump-ir and --ir-report show what it did.\nThe last -O given counts.  Refused with --fast-build.\nexamples:\n  %c app.sl -O3\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --dump-ir\n--dump-ir\nWith -O3: prints each word's SSA form, with the registers given to its\nvalues, to stderr.\nexamples:\n  %c app.sl -O3 --dump-ir --no-artifact\n~~~ --o3-fallbacks\n--o3-fallbacks\nWith -O3: lists the words its SSA form does not take, which are compiled\nas at -O2 (correct, but slower): where each is defined and why, on stderr,\nand how many there are.  Needs -O3.\nexamples:\n  %c app.sl -O3 --o3-fallbacks -o app\n~~~ --ir-report\n--ir-report\nWith -O3: says for each word whether it went through the SSA form, or why\nnot, on stderr.\nexamples:\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --backend\n--backend {native,nasm}\nHow the assembly becomes machine code: native, the compiler's own\nassembler (the default); nasm.  The own assembler writes a static\nexecutable itself; its object, or nasm's, is linked for the rest (see\n--linker).  L2_BACKEND sets the default.\nexamples:\n  %c app.sl --backend nasm\n  L2_BACKEND=nasm %c app.sl\n~~~ --emit-ir\n--emit-ir\nPrints the op lists of the program's own definitions, as parsed, and exits\nwithout building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-ir | less\n~~~ --emit-tokens\n--emit-tokens\nPrints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\nexits without building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-tokens\n~~~ --emit-effects\n--emit-effects\nPrints each word's stack effect as the stack check finds it, a line each\n(NAME INPUTS OUTPUTS FILE:LINE, then commented when an effect comment is\nabove the word), and exits without building; a ? is a count not known.\nl2 effects writes the missing comments from it.\nexamples:\n  %c app.sl --emit-effects\n~~~ --emit-kinds\n--emit-kinds\nPrints the program's kinds, a line each (NAME FORM BASE CELLS PARTS), and\nexits without building.\nexamples:\n  %c app.sl --emit-kinds\n~~~ --emit-structs\n--emit-structs\nPrints the program's structs, a line each (struct NAME SIZE ALIGN FORM),\nand a line for each field (field NAME.FIELD OFFSET SIZE COUNT TYPE), and\nexits without building.\nexamples:\n  %c app.sl --emit-structs\n~~~ --annotate-asm\n--annotate-asm\nPuts the source line of the code that follows in the assembly, as a\ncomment (`; file.sl:12 dup *`); at -O3 the line of the op each value of\nthe SSA form was made for.\nexamples:\n  %c app.sl --emit-asm --annotate-asm\n~~~ --pie\n--pie\nA position-independent executable: the dynamic loader loads it at a random\naddress.  Needs --artifact exe.\nexamples:\n  %c app.sl --pie\n~~~ --libc\n--libc\nThe C library starts the program (its main calls the L2 main) and is\nlinked in: C functions, stdio buffers and atexit work as in a C program.\nRefused with --leak-check, --ct-run-main and --script.\nexamples:\n  %c app.sl --libc -l m\n~~~ --stack-size\n--stack-size BYTES\nThe data stack's size (default 65536): a multiple of 16, at least 4096.\nexamples:\n  %c deep.sl --stack-size 1048576\n~~~ --rstack-size\n--rstack-size BYTES\nThe return stack's size (default 65536): a multiple of 16, at least 4096.\nexamples:\n  %c recurse.sl --rstack-size 1048576\n~~~ --stack-guard\n--stack-guard\nAn inaccessible page below each stack: overflowing one stops the program\nwith a fault and a line that names the stack.  Every program has it, asked\nfor or not; an :asm _start sets nothing up.\nexamples:\n  %c app.sl --stack-guard --crash-handler\n~~~ --crash-handler\n--crash-handler\nOn a crash, the program prints the signal, the word, the words that called\nit and the data stack's depth.  An overflowed stack is named.  The program has a frame table, DWARF call\nframe information (.debug_frame: gdb, perf, valgrind) and a function per\nword (.debug_info).  --debug turns it on.\nexamples:\n  %c app.sl --crash-handler\n~~~ --coverage\n--coverage\nThe program records the source lines it reaches in l2cov.out; OUTPUT.covmap\nlists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n--artifact exe.\nexamples:\n  %c app.sl --coverage -o app && ./app && build/l2cov app\n~~~ --type-info\n--type-info\nThe structs, enums, bits types and variants of the program's own files, and\nthose they hold, are in the program as data (l2_type_info): their fields,\noffsets, sizes and names.  typeinfo.sl reads them, and `type-info NAME` asks\nfor one type without the option.  stdlib/typetable.sl has the format.\nexamples:\n  %c app.sl --type-info -o app\n~~~ --profile\n--profile\nThe program samples where it runs every millisecond of CPU time into\nl2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n--hot-words file.  Needs --artifact exe.\nexamples:\n  %c app.sl --profile -o app && ./app && build/l2prof app\n~~~ --profile-use\n--profile-use FILE\nSteers -O3 by the profile FILE, the l2prof.out a program built with\n-O3 --profile wrote: larger words are inlined where the program was found\nin them, the loops it was found in are unrolled.  The profile goes by the\nsource lines' text, so it stays good for the lines not changed since.\n--profile-layout too: the code it never ran goes last.  Needs -O3.\nexamples:\n  %c app.sl -O3 --profile -o app && ./app\n  %c app.sl -O3 --profile-use l2prof.out -o app\n~~~ --profile-layout\n--profile-layout\nWith --profile-use: in the words the program was found in, the code it never\nran is written after the rest.  Measure it: some programs gain, others lose.\nexamples:\n  %c app.sl -O3 --profile-use l2prof.out --profile-layout -o app\n~~~ --hot-words\n--hot-words FILE\nThe words FILE lists (one a line; # starts a comment; l2prof --hot writes\nit) are inlined at their calls when up to 32 ops, as words called with a\nconstant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\nwhere nothing is inlined.\nexamples:\n  build/l2prof app --hot hot.txt\n  %c app.sl --hot-words hot.txt\n~~~ --check-dstack\n--check-dstack\nEach word whose effect comment takes cells checks, where it starts, that\nthe data stack holds them; such a word is not inlined.  --debug turns it on.\nexamples:\n  %c app.sl --check-dstack\n~~~ --check-overflow\n--check-overflow\nThe stdlib's signed arithmetic (+ - * neg abs inc dec shl sal +!) stops the\nprogram when the result does not fit in 64 bits: exit status 134, with the\nword, the line and the values.  A shl may reach the sign bit, but not lose\nbits.  Words marked `wrapping` are not checked, nor is compile-time code.\nexamples:\n  %c app.sl --check-overflow\n  %c app.sl -O3 --check-overflow --run\n~~~ --align\n--align\nStarts words and loop heads at 16-byte boundaries (larger code, sometimes\nfaster).\nexamples:\n  %c app.sl -O2 --align\n~~~ --strip\n--strip\nDrops the symbol table from the executable or the shared library.  Refused with --debug,\nand with --artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl --strip\n~~~ --small\n--small\nThe smallest executable: --strip, and the ELF headers share the code's\nsegment.  Refused with --debug.\nexamples:\n  %c hello.sl --small -o hello\n~~~ --fast-build\n--fast-build\nCompiles as fast as possible: no optimizations and no checks.  Refused\nwith -O1, -O2 and -O3, --hot-words and --check.\nexamples:\n  %c app.sl --fast-build --run\n~~~ -v --verbose\n-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\nHow much the compiler says on stderr: 1, a summary and the timings (-v\nalone); 2, each definition and pass, and what dead-code elimination dropped;\n3, the ops emitted; 4, the passes' diffs.  -vv to -vvvv are 2 to 4; -v N takes\nN only when it is a number; a level outside 0 to 4 is refused.\nexamples:\n  %c app.sl -v\n  %c app.sl -v 3\n  %c app.sl -vvvv --no-artifact\n~~~ --no-extern-type-check\n--no-extern-type-check\nNo check of the arguments C functions are called with (a warning when the\nstack holds fewer values than an extern takes).  Refused with --check.\nexamples:\n  %c app.sl --no-extern-type-check\n~~~ --no-stack-check\n--no-stack-check\nNo stack-effect checker: no warnings of words' and call sites' stack\neffects against their effect comments.  Refused with --check.\nexamples:\n  %c app.sl --no-stack-check\n~~~ --check-rstack\n--check-rstack\nEvery word checks that it returns with the return stack as it found it;\nthe program exits 134 naming the word otherwise.  Words that change it say\nso with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\ncompile-time half of it.\nexamples:\n  %c app.sl --check-rstack --run\n~~~ --no-cache\n--no-cache\nNo build cache (the source graph and assembly cache in the temp\ndirectory): everything is compiled again and nothing is stored.\nexamples:\n  %c app.sl --no-cache\n~~~ --force\n--force\nBuilds again even when the cache has the output: compile, assemble and\nlink; implies --no-cache.\nexamples:\n  %c app.sl --force\n~~~ --check-references\n--check-references\nReports every unknown word in all definitions and macro bodies, including\nthe ones main never reaches (by default only the reached ones are\ncompiled).  --check implies it.\nexamples:\n  %c lib.sl --check-references --no-artifact\n~~~ --ct-run-main\n--ct-run-main\nBuilds the program after parsing and runs it at compile time (CT is 1 in\nit); the compiler exits with its status.  The arguments come from\n--ct-argv.  Needs --artifact exe; refused with --libc.\nexamples:\n  %c tool.sl --ct-run-main --ct-argv input.txt\n~~~ --ct-argv\n--ct-argv ARG\nAn argument of the program --ct-run-main, --script or --leak-check runs\n(repeatable, in order).  The arguments of a program --run runs go after --\ninstead.\nexamples:\n  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n~~~ --check-memory --check-memory=full\n--check-memory, --check-memory=full\nThe blocks of halloc, salloc, blk_alloc and arena_alloc get guard bytes\non both sides; a freed block is filled with 0xfd and kept from reuse for\na while.  An overrun, an underrun, a write after a free, a double free\nand a free of what is no block are reported on standard error, with the\nwords that allocated and freed the block, at the free and at exit; the\nprogram then exits 1 (or its own status, when it is not 0).  In a program\nthat calls C functions, malloc's blocks too.  =full also\nchecks every @, !, c@, c! and +! that touches a guard or a freed block,\nas it happens (the program is built as -O0).  Turns on --crash-handler.\nOnly a program is checked: for another artifact it does nothing.  Normal\nbuilds are unchanged.\nexamples:\n  %c app.sl --check-memory && ./app\n  %c app.sl --check-memory=full --run\n~~~ --leak-check\n--leak-check\nRuns main as native code traced with ptrace and fails on the memory\nmappings and file descriptors it leaves open, or releases without owning\nthem (as --ct-run-main; no executable is written).  Refused with --run,\n--dbg, --libc and --repl.\nexamples:\n  %c app.sl --leak-check\n  %c app.sl --leak-check --ct-argv input.txt\n~~~ --source-embed\n--source-embed\nEmbeds the expanded source in the artifact, for eval in the program to\nread (l2_source_embed).\nexamples:\n  %c app.sl --source-embed --word-table\n~~~ --no-artifact\n--no-artifact\nCompiles the source and writes no artifact.  Refused with --run and --dbg.\nexamples:\n  %c app.sl --no-artifact -W all\n~~~ --docs\n--docs [FILE]\nLists the documented words (a `#name [...] -> [...]` comment above them)\nof the stdlib, or of FILE and the files it imports, with their effect and\nplace, then their count, and exits; a file's private words (__NAME) only\nfor a --docs-query starting with __.  --docs-query filters them.\nbuild/l2docs is the interactive browser.\nexamples:\n  %c --docs\n  %c app.sl --docs\n  %c --docs --docs-query split\n~~~ --docs-query\n--docs-query QUERY\nOnly the documented words whose name or comment holds QUERY; --docs-query\nalone is --docs (the last query given counts).\nexamples:\n  %c --docs-query str_\n  %c app.sl --docs-query parse\n~~~ --script\n--script\n--no-artifact --ct-run-main: the source runs as a script; the compiler\nexits with its status.  Its arguments come from --ct-argv.\nexamples:\n  %c tool.sl --script --ct-argv input.txt\n~~~ --dump-cfg\n--dump-cfg [PATH]\nWrites each word's control flow graph as Graphviz DOT (default:\nTEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n~~~ --macro-expansion-limit\n--macro-expansion-limit N\nThe deepest macro expansions may nest (default 256).\nexamples:\n  %c app.sl --macro-expansion-limit 1024\n~~~ --macro-preview\n--macro-preview\nPrints each macro expansion and rewrite as it is applied, to stderr, during\nparsing.\nexamples:\n  %c app.sl --macro-preview --no-artifact\n~~~ --preview\n--preview\nPrints the source as it is after macro expansion and compile-time\nexecution, and the compile-time code that ran.\nexamples:\n  %c app.sl --preview --no-artifact\n~~~ --macro-profile\n--macro-profile [PATH]\nPrints how often each macro expanded and how long it took, to stderr, or\nto PATH (- or stdout: stdout).  The next argument is PATH only when it does\nnot start with -.  A view of --time-report's call tree: the macros' rows\nthere, added up by macro (constants count as macros).\nexamples:\n  %c app.sl --macro-profile --no-artifact\n  %c app.sl --macro-profile macros.txt\n~~~ -D\n-D NAME\nDefines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n-DNAME).\nexamples:\n  %c app.sl -D DEBUG\n  %c app.sl -DLINUX -DFAST\n~~~ --check\n--check\nChecks the source without running it and writes nothing: parsing, every\ndefinition's words (as --check-references), stack effects, the return\nstack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n--no-stack-check, --no-extern-type-check and --fast-build.\nexamples:\n  %c app.sl --check\n  %c app.sl --check --Werror\n  %c lib.sl --check --artifact obj\n~~~ --check-integrity\n--check-integrity\nChecks the compiler's own table of diagnostic codes (each registered once and\nknown to --explain), prints ok or what is wrong, and exits.\nexamples:\n  %c --check-integrity\n~~~ -W\n-W NAME\nTurns on a warning: redefine, or a lint: self-recursion, unreachable,\nidiom, exit-code, main-effect, unused, unused-import, syscall-names,\nstack-juggling, else-if, must-use, or one of your own, NAME being\nplugins/lint/NAME.sl here, in an -I directory or in the stdlib; all turns\non every one of l2s's (as --lint).  -W no-NAME turns one off: must-use (a\ndropped result of a word marked so), kinds (a value of another kind than the\nword called takes) and implicit-compile-only are on by default.  Repeatable;\nalso -WNAME.\nexamples:\n  %c app.sl -W no-must-use\n  %c app.sl -W unused -W unreachable\n  %c app.sl -W all --Werror --no-artifact\n~~~ --Werror\n--Werror\nWarnings are errors: a compile with a warning fails (exit 1).\nexamples:\n  %c app.sl --check --Werror\n~~~ --version\n--version\nPrints the compiler's version and exits.  Wins over every option but\n--help.\nexamples:\n  %c --version\n~~~ --watch\n--watch\nBuilds, then builds again each time the source or an .sl file next to it\n(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n--repl.\nexamples:\n  %c app.sl --watch --run\n~~~ --ct-profile\n--ct-profile [PATH]\nTimes each word compile-time code runs (its calls included, a recursive\ncall's time once) and prints the 50 slowest to stderr, or to PATH (stdout:\nstdout): a view of --time-report's compile-time calls.  The next argument is\nPATH only when it does not start with - and is no .sl file.\nexamples:\n  %c app.sl --ct-profile --no-artifact\n~~~ --time-report\n--time-report [PATH]\nWhere the compile's time went, written to stderr after it (or to PATH; -:\nstdout): the phases as a tree, each with its time, its share of the whole\nand its own time (startup; the parse, each file with the imports it\npulled in, and in each its lexing, compile-time code and macros; the\nchecks; each optimizer pass; the emission, the SSA form at -O3; the\nbackend's encoding, layout and writing, or nasm and ld); the 20\ndefinitions that took the most time to parse and emit; the compile-time\nwords by the time in their own code, with their calls, their total time\nand their callers (the source line for the ones the parser ran).\nMacros and immediate words are charged to the line that used them.  The\nnext argument is PATH only when it does not start with - and is no .sl\nfile; also --time-report=PATH.  Without it the compile reads no clock\nfor it.\nexamples:\n  %c app.sl --time-report --no-artifact\n  %c app.sl --time-report report.json --time-report-format json\n~~~ --time-report-format\n--time-report-format {text,json}\nThe time report as text (the default) or one JSON object: total_ms, phases\n(name, ms, self_ms, share, count, children), definitions (name, place,\nms, parse_ms, emit_ms), compile_time (name, macro, calls, self_ms,\ntotal_ms, callers) and stacks.  Turns the report on.\nexamples:\n  %c app.sl --time-report-format json --no-artifact\n~~~ -p --plugin\n-p NAME[=ARG], --plugin NAME[=ARG]\nLoads a plugin, a file whose compile-time code watches or changes the\ncompile, before the program is read (repeatable, in order).  NAME with a /\nor ending in .sl is a path; else it is plugins/NAME.sl, looked for where\nimports are.  Its words are NAME.w, and its plugin-init runs, given ARG by\nct-plugin-arg.  The stdlib has test (runs the program's tests instead of\nits main) and registry (a table of commands).\nexamples:\n  %c -p test program.sl --run -- --format tap\n  %c -p ./tools/house_rules.sl=strict program.sl\n~~~ --emit-model\n--emit-model FILE\nWrites what the program is made of to FILE as one JSON object, {\"defs\":\n[...], \"types\": [...], \"imports\": [...]}, once its checks are done.  A\ndefinition has its name, kind, file, line, whether the file is one of the\nprogram's own, the cells it takes and leaves (in, out), its effect comment,\nand made_by when compile-time code, a struct or a macro made it: what, at\nwhich file, line and column.  With --check nothing else is written.\nexamples:\n  %c program.sl --check --emit-model model.json\n~~~ --time-report-stacks\n--time-report-stacks PATH\nWrites compile-time code's calls as collapsed stacks to PATH, one line\neach: the source line, the words called from it, and the microseconds\nspent in the last word's own code (FILE:LINE;WORD;WORD 123), the format\nl2 prof --collapsed writes and flame graph tools (flamegraph.pl,\nspeedscope) read.  Turns the report on.\nexamples:\n  %c gen.sl --time-report-stacks ct.folded --no-artifact\n~~~ --ct-break\n--ct-break NAME\nEach time compile-time code runs NAME, prints the stack and the calls\n(repeatable).\nexamples:\n  %c app.sl --ct-break my-macro-helper --no-artifact\n~~~ --ct-time-limit\n--ct-time-limit SECONDS\nThe CPU time compile-time code may take (default 60; 0: no limit): the\nprograms it starts and the parse of text it compiles do not count.  At\nthe limit, the error names the word running and the words that called it.\nexamples:\n  %c gen.sl --ct-time-limit 0\n~~~ --ct-memory-limit\n--ct-memory-limit MB\nThe memory parsing and compile-time code may use (default 8192; 0: no\nlimit).\nexamples:\n  %c gen.sl --ct-memory-limit 16384\n~~~ --max-expansions\n--max-expansions N\nThe macro expansions a compile may do in all (default 1000000).\nexamples:\n  %c dsl.sl --max-expansions 5000000\n~~~ --ct-max-depth\n--ct-max-depth N\nHow deep compile-time calls may nest (default 1000).\nexamples:\n  %c ctheavy.sl --ct-max-depth 10000\n~~~ --explain\n--explain CODE\nPrints what a diagnostic code (as in error[CODE]) means and how to fix it,\nand exits; an unknown code names the closest one.\nexamples:\n  %c --explain reference-unknown\n~~~ --diagnostics-format\n--diagnostics-format {text,json,sarif}\nHow errors and warnings are reported on stderr: text (the default); json,\none object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\nexamples:\n  %c app.sl --check --diagnostics-format json\n~~~ --error-limit\n--error-limit N\nStops after N errors (default 20).\nexamples:\n  %c app.sl --check --error-limit 100\n~~~ --lint\n--lint\nTurns on every warning and lint of l2s's own (as -W all): self-recursion,\nunreachable, idiom, exit-code, main-effect, unused, unused-import,\nsyscall-names, stack-juggling, else-if, must-use.\nexamples:\n  %c app.sl --lint --no-artifact\n~~~ --library-dce\n--library-dce\nA library holds only the words its preserve words reach (all its words by\ndefault).  Needs --artifact shared, static, obj or module.\nexamples:\n  %c lib.sl --artifact shared --library-dce\n~~~ --extern-runtime\n--extern-runtime\nA library's runtime labels (the stacks, print_buf, ...) are the program's\nthat links it (extern), not its own, so a program and its L2 libraries\nshare one runtime.  Needs --artifact shared, static, obj or module.\nexamples:\n  %c plugin.sl --artifact obj --extern-runtime\n"
+    "~~~ -h --help\n-h, --help [OPTION]\nPrints the options and exits 0.  With another option on the command line\n(before or after it), prints that option's help instead: what it does,\nwhat it is used with, and examples.  --help wins over every other option;\nnothing is built.\nexamples:\n  %c --help\n  %c --help --check\n  %c -O3 --help\n~~~ -o\n-o OUTPUT\nThe path of what is built.  Without it: a.out for a program, libSTEM.so\nfor --artifact shared, libSTEM.a for static, STEM.o for obj and module,\nSTEM.asm with --emit-asm (STEM: the source's name without .sl).\nRefused with --check and --repl.\nexamples:\n  %c hello.sl -o hello\n  %c lib.sl --artifact shared -o build/libmine.so\n~~~ -I --include\n-I DIR, --include DIR\nAdds DIR to where imports are looked for (repeatable, in order).  An\n`import NAME` is looked for in the importing file's directory, ., ./stdlib,\nthe -I directories, then the compiler's own root and its stdlib.  --docs\nFILE looks there too.  Also -IDIR and --include=DIR.\nexamples:\n  %c app.sl -I libs -I vendor/l2\n  %c app.sl --include=../shared\n~~~ --artifact\n--artifact {exe,shared,static,obj,module}\nWhat is built: exe, a program (the default); shared, a shared library\n(libSTEM.so); static, a static library (libSTEM.a); obj, an object file\n(STEM.o); module, an object and a NAME.l2i interface that programs import.\n--run, --dbg, --ct-run-main, --script, --coverage, --profile and --pie need\nexe; --c-abi, --library-dce and --extern-runtime need another kind.  obj,\nstatic and module are not linked: -l, -L, -Wl, --strip and link files are\nrefused with them.\nexamples:\n  %c lib.sl --artifact shared\n  %c util.sl --artifact module -o util.o\n  %c lib.sl --artifact static --c-abi\n~~~ --c-abi --sysv-wrappers\n--c-abi, --sysv-wrappers\nA library whose words C calls: a SysV C ABI wrapper for each word, int64_t\nl2_NAME(size_t argc, ...), and a C header beside the output.  Needs\n--artifact shared, static, obj or module.  --emit-header gives C functions\nwith types.\nexamples:\n  %c mathlib.sl --artifact shared --c-abi\n  cc main.c -L. -lmathlib\n~~~ --emit-header\n--emit-header[=FILE]\nWith --c-abi: the words the program itself defines are C functions of their\nown names, with the C types of the kinds in their effect comments\n(double area(double w, double h);), declared in FILE or in the header beside\nthe output with the structs and enums they use.  The top output is the\nresult, the others are written where pointer parameters say.  A word whose\neffect is not known is left out.  Any thread may call them.  Refused with\n--artifact module and --extern-runtime.\nexamples:\n  %c geo.sl --artifact shared --c-abi --emit-header\n  %c geo.sl --artifact static --c-abi --emit-header=include/geo.h\n~~~ --emit-header-prefix\n--emit-header-prefix P\nPuts P before every C name --emit-header gives: functions, types and enum\nconstants (for words named as something of C is).\nexamples:\n  %c geo.sl --artifact shared --c-abi --emit-header --emit-header-prefix geo_\n~~~ --emit-asm\n--emit-asm\nWrites the assembly (OUTPUT, or STEM.asm) instead of building: no\nassembler, no linker.  Refused with --run, --dbg and --repl.\nexamples:\n  %c hello.sl --emit-asm\n  %c hello.sl --emit-asm -O3 -o hello.asm\n~~~ --events-stream\n--events-stream PATH\nWrites the compiler's events (compile.begin, definition.*, compiler.error,\nthe ones compile-time code emits, ...) to PATH as JSON lines, one object\neach, as they happen.  --events-filter limits which.  Refused with\n--no-events and --no-events-json.\nexamples:\n  %c app.sl --events-stream events.jsonl\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*'\n~~~ --events-filter\n--events-filter PATTERNS\nComma-separated glob patterns (fnmatch) of the event names --events-stream\nwrites; the others are not written.  Needs --events-stream.\nexamples:\n  %c app.sl --events-stream ev.jsonl --events-filter 'compiler.error*,definition.*'\n~~~ --no-events\n--no-events\nNo compiler events at all: no event file, no compile-time handlers, no\nerror recovery through them.  Refused with --events-stream.\nexamples:\n  %c app.sl --no-events\n~~~ --no-events-json\n--no-events-json\nNo event file (--events-stream is refused with it); compile-time handlers\nand error recovery stay on.\nexamples:\n  %c app.sl --no-events-json\n~~~ --temp-dir\n--temp-dir DIR\nWhere the compiler keeps its files: the build cache (.l2cache), a copy of\nthe assembly, the object files, --dump-cfg's graph, the REPL's session\n(default: build).  --clean removes the compiler's files from it.\nexamples:\n  %c app.sl --temp-dir /tmp/l2build\n  %c --clean --temp-dir /tmp/l2build\n~~~ --debug\n--debug\nDebug information: DWARF source lines for each word's code, a function per\nword named as the word, and the call frame information gdb and perf unwind\nwith.  No optimizations, as -O0, whatever -O is given.  Turns on\n--stack-guard, --crash-handler and --check-dstack.  Refused with --strip and\n--small, which drop it.\nexamples:\n  %c app.sl --debug -o app && gdb ./app\n  %c app.sl --debug --dbg\n~~~ --build\n--build [DIR|FILE] [-- ARGS]\nCompiles a build script (DIR/build.sl, FILE, else ./build.sl) and runs it in\nits directory with the arguments after --, L2S set to this compiler; the\ncompiler exits with its status.  The program is kept in the user's cache\n($XDG_CACHE_HOME/l2s, else ~/.cache/l2s; --temp-dir names another place) and\nused again until what it is made from changes.  Refused with the options that\nname, run or skip an output (-o, --artifact, --run, --script, --check, ...).\nSee stdlib/build.sl for what a build script does.\nexamples:\n  %c --build\n  %c --build examples/build_demo -- test -j 4\n~~~ --metaprogram\n--metaprogram FILE\nCompiles the program FILE (into the user's cache, as --build does) and runs it\nin place of the compiler, with all the other arguments and L2S set to this\ncompiler; its status is the command's.  It decides what is compiled, with the\nwords of stdlib/build.sl.  FILE with a / or ending in .sl is a path; else it\nis meta/FILE.sl, looked for where imports are: default compiles what its\narguments say, as l2s without the option does.\nexamples:\n  %c --metaprogram ./tools/checks.sl app.sl -o app\n  %c --metaprogram default app.sl --run\n~~~ --run\n--run [-- ARGS]\nBuilds the program, then runs it with the arguments after --; the compiler\nexits with its status.  Needs --artifact exe; refused with --emit-asm,\n--emit-ir, --emit-tokens, --leak-check, --dbg, --check, --no-artifact and\n--script.\nexamples:\n  %c hello.sl --run\n  %c grep.sl --run -- pattern file.txt\n~~~ --dbg\n--dbg [-- ARGS]\nBuilds the program, then runs it under gdb (with the arguments after --).\nUse with --debug for source lines.  Needs --artifact exe; refused with\n--run and with the options --run is refused with.\nexamples:\n  %c app.sl --debug --dbg\n~~~ --clean\n--clean [SOURCE]\nRemoves the files the compiler writes in the temp directory (--temp-dir,\ndefault build): the build cache, repl.sl, and per source the .asm, .lock,\n.ctrun*, .cfg.dot, .link_src, the parallel assembly's parts and the .o\nbeside its .asm; only SOURCE's when given.  The directory goes too when it\nends up empty.  Other files stay.  Prints what it did and exits; build\noptions given with it are ignored.\nexamples:\n  %c --clean\n  %c --clean app.sl --temp-dir out\n~~~ --repl\n--repl [SOURCE]\nAn interactive prompt: each line is compiled and run, definitions and the\nvalues left on the stack stay between lines (:help lists its commands).\nSOURCE, when given, is loaded first.  Refused with the options that build\nor run (-o, --emit-*, --run, --dbg, --artifact, --watch, --check,\n--no-artifact, --ct-run-main, --script, --leak-check).\nexamples:\n  %c --repl\n  %c --repl mylib.sl\n~~~ -l\n-l LIB\nLinks the library: -l m is libm, -l libc.so.6 is the file of that name, a\nname with a / is a path.  With alternatives, 'NAME|NAME2|...', the first one\ninstalled is linked.  Repeatable; also -lLIB.  Refused with\n--artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl -l m\n  %c app.sl -l sqlite3 -l z\n  %c app.sl -l 'libssl.so.3|libssl.so.4'\n~~~ -L\n-L DIR\nDIR is searched for -l's libraries.  Repeatable; also -LDIR.\nRefused with --artifact obj, static and module.\nexamples:\n  %c app.sl -L /opt/lib -l mine\n~~~ -Wl\n-Wl,OPT[,OPT...]\nPasses the comma-separated options to the linker, as ld's: what l2s's own\nlinker does not know, ld or cc links (see --linker).  Refused with --artifact obj,\nstatic and module.\nexamples:\n  %c app.sl -Wl,-rpath,/opt/lib\n~~~ --no-folding\n--no-folding\nNo constant folding: `2 3 +` stays two pushes and an add.\nexamples:\n  %c app.sl --no-folding --emit-asm\n~~~ --no-peephole\n--no-peephole\nNo peephole rewrites of the op lists (`swap drop` to `nip` and the like).\nexamples:\n  %c app.sl --no-peephole\n~~~ --no-loop-unroll\n--no-loop-unroll\nNo unrolling of counted loops with a small constant count.\nexamples:\n  %c app.sl --no-loop-unroll\n~~~ --no-auto-inline\n--no-auto-inline\nNo word is copied into its callers (small words are, by default; larger\nones at -O2).  Refused with --hot-words, whose words would be.\nexamples:\n  %c app.sl --no-auto-inline --emit-asm\n~~~ --no-dce\n--no-dce\nEvery word is emitted, even the ones main never reaches; eval needs them\nfor the words only named in eval'd source (with --word-table).\nexamples:\n  %c app.sl --no-dce --word-table\n~~~ --word-table\n--word-table\nEmits l2_word_table, each word's name and native address, so eval in\nlibl2 calls the program's own words natively.  Usually with --no-dce.\nexamples:\n  %c app.sl --word-table --no-dce\n~~~ --live\n--live\nFor development: the program takes new definitions of its words while it\nruns, from its own user only, through the socket $XDG_RUNTIME_DIR/l2-live-PID\n(mode 0600).  `l2 live PID FILE` sends a file's words, :attach PID in the\nREPL what is typed, :patch in lev the definition at the cursor.  A call of a\nreplaced word runs the new code from then on, one that is running ends in\nthe old; globals keep their values.  A word with another stack effect, or a\nstruct laid out otherwise, is refused.  Implies --word-table --no-dce\n--no-auto-inline and links l2s's library (4 MB); not with -O2, -O3, --strip,\n--coverage, --profile, --leak-check or a library.\nexamples:\n  %c app.sl --live -o app\n~~~ --no-string-dedup\n--no-string-dedup\nEach string literal gets its own copy in the data section (equal ones share\none by default).\nexamples:\n  %c app.sl --no-string-dedup\n~~~ --no-asm-opt\n--no-asm-opt\nNo optimization of the emitted assembly (the pass after code generation).\nexamples:\n  %c app.sl --no-asm-opt --emit-asm\n~~~ --no-gs\n--no-gs\nThe program does not set GS at its start.  By default an executable with a\n`defer` or arena-scope a throw may leave does (one system call), and finds\nthe chain of such scopes through it: linking one takes 3 instructions in\nplace of 7, leaving it 2 in place of 6.  For a program whose process uses GS\nitself, or that loads (dlopen) an L2 library that starts threads.\nexamples:\n  %c app.sl --no-gs\n~~~ -O0\n-O0\nNo optimizations: no folding, peephole, unrolling, inlining or assembly\npass, as with --debug.  The last -O given counts.  Refused with\n--hot-words.\nexamples:\n  %c app.sl -O0 --emit-asm\n~~~ -O1\n-O1\nThe optimizations of every level: folding, peephole, unrolling, small\nwords inlined, the assembly pass.  With no -O given, and at -O2, the words\nwith loops also go through -O3's SSA form.  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O3 -O1\n~~~ -O2\n-O2\n-O1, and larger words inlined, more so where a call has a constant on top,\nand the words with loops compiled through -O3's SSA form, more of them\nthan with no -O given (slower to compile, larger code).  The last -O given counts.  Refused with\n--fast-build.\nexamples:\n  %c app.sl -O2\n~~~ -O3\n-O3\n-O2, and words compiled through an SSA form: stack values and `with`\nlocals in registers, calls of words whose effect comment gives their cells\npassing them in registers.  --dump-ir and --ir-report show what it did.\nThe last -O given counts.  Refused with --fast-build.\nexamples:\n  %c app.sl -O3\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --dump-ir\n--dump-ir\nWith -O3: prints each word's SSA form, with the registers given to its\nvalues, to stderr.\nexamples:\n  %c app.sl -O3 --dump-ir --no-artifact\n~~~ --o3-fallbacks\n--o3-fallbacks\nWith -O3: lists the words its SSA form does not take, which are compiled\nas at -O2 (correct, but slower): where each is defined and why, on stderr,\nand how many there are.  Needs -O3.\nexamples:\n  %c app.sl -O3 --o3-fallbacks -o app\n~~~ --ir-report\n--ir-report\nWith -O3: says for each word whether it went through the SSA form, or why\nnot, on stderr.\nexamples:\n  %c app.sl -O3 --ir-report --no-artifact\n~~~ --backend\n--backend {native,nasm}\nHow the assembly becomes machine code: native, the compiler's own\nassembler (the default); nasm.  The own assembler writes a static\nexecutable itself; its object, or nasm's, is linked for the rest (see\n--linker).  L2_BACKEND sets the default.\nexamples:\n  %c app.sl --backend nasm\n  L2_BACKEND=nasm %c app.sl\n~~~ --emit-ir\n--emit-ir\nPrints the op lists of the program's own definitions, as parsed, and exits\nwithout building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-ir | less\n~~~ --emit-tokens\n--emit-tokens\nPrints the tokens of the source file, one a line (LINE:COLUMN TOKEN), and\nexits without building.  Refused with --run, --dbg and --repl.\nexamples:\n  %c app.sl --emit-tokens\n~~~ --emit-effects\n--emit-effects\nPrints each word's stack effect as the stack check finds it, a line each\n(NAME INPUTS OUTPUTS FILE:LINE, then commented when an effect comment is\nabove the word), and exits without building; a ? is a count not known.\nl2 effects writes the missing comments from it.\nexamples:\n  %c app.sl --emit-effects\n~~~ --emit-kinds\n--emit-kinds\nPrints the program's kinds, a line each (NAME FORM BASE CELLS PARTS), and\nexits without building.\nexamples:\n  %c app.sl --emit-kinds\n~~~ --emit-structs\n--emit-structs\nPrints the program's structs, a line each (struct NAME SIZE ALIGN FORM),\nand a line for each field (field NAME.FIELD OFFSET SIZE COUNT TYPE), and\nexits without building.\nexamples:\n  %c app.sl --emit-structs\n~~~ --annotate-asm\n--annotate-asm\nPuts the source line of the code that follows in the assembly, as a\ncomment (`; file.sl:12 dup *`); at -O3 the line of the op each value of\nthe SSA form was made for.\nexamples:\n  %c app.sl --emit-asm --annotate-asm\n~~~ --pie\n--pie\nA position-independent executable: the dynamic loader loads it at a random\naddress.  Needs --artifact exe.\nexamples:\n  %c app.sl --pie\n~~~ --libc\n--libc\nThe C library starts the program (its main calls the L2 main) and is\nlinked in: C functions, stdio buffers and atexit work as in a C program.\nRefused with --leak-check, --ct-run-main and --script.\nexamples:\n  %c app.sl --libc -l m\n~~~ --stack-size\n--stack-size BYTES\nThe data stack's size (default 65536): a multiple of 16, at least 4096.\nexamples:\n  %c deep.sl --stack-size 1048576\n~~~ --rstack-size\n--rstack-size BYTES\nThe return stack's size (default 65536): a multiple of 16, at least 4096.\nexamples:\n  %c recurse.sl --rstack-size 1048576\n~~~ --stack-guard\n--stack-guard\nAn inaccessible page below each stack: overflowing one stops the program\nwith a fault and a line that names the stack.  Every program has it, asked\nfor or not; an :asm _start sets nothing up.\nexamples:\n  %c app.sl --stack-guard --crash-handler\n~~~ --crash-handler\n--crash-handler\nOn a crash, the program prints the signal, the word, the words that called\nit and the data stack's depth.  An overflowed stack is named.  The program has a frame table, DWARF call\nframe information (.debug_frame: gdb, perf, valgrind) and a function per\nword (.debug_info).  --debug turns it on.\nexamples:\n  %c app.sl --crash-handler\n~~~ --coverage\n--coverage\nThe program records the source lines it reaches in l2cov.out; OUTPUT.covmap\nlists the lines there are.  tools/l2cov.sl (l2 cov) reports them.  Needs\n--artifact exe.\nexamples:\n  %c app.sl --coverage -o app && ./app && build/l2cov app\n~~~ --type-info\n--type-info\nThe structs, enums, bits types and variants of the program's own files, and\nthose they hold, are in the program as data (l2_type_info): their fields,\noffsets, sizes and names.  typeinfo.sl reads them, and `type-info NAME` asks\nfor one type without the option.  stdlib/typetable.sl has the format.\nexamples:\n  %c app.sl --type-info -o app\n~~~ --profile\n--profile\nThe program samples where it runs every millisecond of CPU time into\nl2prof.out; tools/l2prof.sl (l2 prof) reports it, and its --hot writes a\n--hot-words file.  Needs --artifact exe.\nexamples:\n  %c app.sl --profile -o app && ./app && build/l2prof app\n~~~ --heap-profile\n--heap-profile\nThe program records what it allocates into l2heap.out: how much and how\noften, by the calls that led there, and what is still in use.  The file can\nbe read while the program runs, and is whole however it ends.  build/l2prof\n--heap (l2 prof --heap) reports it by source line.  Needs --artifact exe.\nexamples:\n  %c app.sl --heap-profile -o app && ./app && build/l2prof --heap app\n~~~ --profile-use\n--profile-use FILE\nSteers -O3 by the profile FILE, the l2prof.out a program built with\n-O3 --profile wrote: larger words are inlined where the program was found\nin them, the loops it was found in are unrolled.  The profile goes by the\nsource lines' text, so it stays good for the lines not changed since.\n--profile-layout too: the code it never ran goes last.  Needs -O3.\nexamples:\n  %c app.sl -O3 --profile -o app && ./app\n  %c app.sl -O3 --profile-use l2prof.out -o app\n~~~ --profile-layout\n--profile-layout\nWith --profile-use: in the words the program was found in, the code it never\nran is written after the rest.  Measure it: some programs gain, others lose.\nexamples:\n  %c app.sl -O3 --profile-use l2prof.out --profile-layout -o app\n~~~ --hot-words\n--hot-words FILE\nThe words FILE lists (one a line; # starts a comment; l2prof --hot writes\nit) are inlined at their calls when up to 32 ops, as words called with a\nconstant at -O2.  Refused with --fast-build, -O0 and --no-auto-inline,\nwhere nothing is inlined.\nexamples:\n  build/l2prof app --hot hot.txt\n  %c app.sl --hot-words hot.txt\n~~~ --check-dstack\n--check-dstack\nEach word whose effect comment takes cells checks, where it starts, that\nthe data stack holds them; such a word is not inlined.  --debug turns it on.\nexamples:\n  %c app.sl --check-dstack\n~~~ --check-overflow\n--check-overflow\nThe stdlib's signed arithmetic (+ - * neg abs inc dec shl sal +!) stops the\nprogram when the result does not fit in 64 bits: exit status 134, with the\nword, the line and the values.  A shl may reach the sign bit, but not lose\nbits.  Words marked `wrapping` are not checked, nor is compile-time code.\nexamples:\n  %c app.sl --check-overflow\n  %c app.sl -O3 --check-overflow --run\n~~~ --align\n--align\nStarts words and loop heads at 16-byte boundaries (larger code, sometimes\nfaster).\nexamples:\n  %c app.sl -O2 --align\n~~~ --strip\n--strip\nDrops the symbol table from the executable or the shared library.  Refused with --debug,\nand with --artifact obj, static and module, which are not linked.\nexamples:\n  %c app.sl --strip\n~~~ --small\n--small\nThe smallest executable: --strip, and the ELF headers share the code's\nsegment.  Refused with --debug.\nexamples:\n  %c hello.sl --small -o hello\n~~~ --fast-build\n--fast-build\nCompiles as fast as possible: no optimizations and no checks.  Refused\nwith -O1, -O2 and -O3, --hot-words and --check.\nexamples:\n  %c app.sl --fast-build --run\n~~~ -v --verbose\n-v [LEVEL], --verbose LEVEL, -vv ... -vvvv\nHow much the compiler says on stderr: 1, a summary and the timings (-v\nalone); 2, each definition and pass, and what dead-code elimination dropped;\n3, the ops emitted; 4, the passes' diffs.  -vv to -vvvv are 2 to 4; -v N takes\nN only when it is a number; a level outside 0 to 4 is refused.\nexamples:\n  %c app.sl -v\n  %c app.sl -v 3\n  %c app.sl -vvvv --no-artifact\n~~~ --no-extern-type-check\n--no-extern-type-check\nNo check of the arguments C functions are called with (a warning when the\nstack holds fewer values than an extern takes).  Refused with --check.\nexamples:\n  %c app.sl --no-extern-type-check\n~~~ --no-stack-check\n--no-stack-check\nNo stack-effect checker: no warnings of words' and call sites' stack\neffects against their effect comments.  Refused with --check.\nexamples:\n  %c app.sl --no-stack-check\n~~~ --check-rstack\n--check-rstack\nEvery word checks that it returns with the return stack as it found it;\nthe program exits 134 naming the word otherwise.  Words that change it say\nso with an R: effect comment.  Also L2_CHECK_RSTACK=1.  --check does the\ncompile-time half of it.\nexamples:\n  %c app.sl --check-rstack --run\n~~~ --no-cache\n--no-cache\nNo build cache (the source graph and assembly cache in the temp\ndirectory): everything is compiled again and nothing is stored.\nexamples:\n  %c app.sl --no-cache\n~~~ --force\n--force\nBuilds again even when the cache has the output: compile, assemble and\nlink; implies --no-cache.\nexamples:\n  %c app.sl --force\n~~~ --check-references\n--check-references\nReports every unknown word in all definitions and macro bodies, including\nthe ones main never reaches (by default only the reached ones are\ncompiled).  --check implies it.\nexamples:\n  %c lib.sl --check-references --no-artifact\n~~~ --ct-run-main\n--ct-run-main\nBuilds the program after parsing and runs it at compile time (CT is 1 in\nit); the compiler exits with its status.  The arguments come from\n--ct-argv.  Needs --artifact exe; refused with --libc.\nexamples:\n  %c tool.sl --ct-run-main --ct-argv input.txt\n~~~ --ct-argv\n--ct-argv ARG\nAn argument of the program --ct-run-main, --script or --leak-check runs\n(repeatable, in order).  The arguments of a program --run runs go after --\ninstead.\nexamples:\n  %c tool.sl --script --ct-argv a.txt --ct-argv b.txt\n~~~ --check-memory --check-memory=full\n--check-memory, --check-memory=full\nThe blocks of halloc, salloc, blk_alloc and arena_alloc get guard bytes\non both sides; a freed block is filled with 0xfd and kept from reuse for\na while.  An overrun, an underrun, a write after a free, a double free\nand a free of what is no block are reported on standard error, with the\nwords that allocated and freed the block, at the free and at exit; the\nprogram then exits 1 (or its own status, when it is not 0).  In a program\nthat calls C functions, malloc's blocks too.  =full also\nchecks every @, !, c@, c! and +! that touches a guard or a freed block,\nas it happens (the program is built as -O0).  Turns on --crash-handler.\nOnly a program is checked: for another artifact it does nothing.  Normal\nbuilds are unchanged.\nexamples:\n  %c app.sl --check-memory && ./app\n  %c app.sl --check-memory=full --run\n~~~ --leak-check\n--leak-check\nRuns main as native code traced with ptrace and fails on the memory\nmappings and file descriptors it leaves open, or releases without owning\nthem (as --ct-run-main; no executable is written).  Refused with --run,\n--dbg, --libc and --repl.\nexamples:\n  %c app.sl --leak-check\n  %c app.sl --leak-check --ct-argv input.txt\n~~~ --source-embed\n--source-embed\nEmbeds the expanded source in the artifact, for eval in the program to\nread (l2_source_embed).\nexamples:\n  %c app.sl --source-embed --word-table\n~~~ --no-artifact\n--no-artifact\nCompiles the source and writes no artifact.  Refused with --run and --dbg.\nexamples:\n  %c app.sl --no-artifact -W all\n~~~ --docs\n--docs [FILE]\nLists the documented words (a `#name [...] -> [...]` comment above them)\nof the stdlib, or of FILE and the files it imports, with their effect and\nplace, then their count, and exits; a file's private words (__NAME) only\nfor a --docs-query starting with __.  --docs-query filters them.\nbuild/l2docs is the interactive browser.\nexamples:\n  %c --docs\n  %c app.sl --docs\n  %c --docs --docs-query split\n~~~ --docs-query\n--docs-query QUERY\nOnly the documented words whose name or comment holds QUERY; --docs-query\nalone is --docs (the last query given counts).\nexamples:\n  %c --docs-query str_\n  %c app.sl --docs-query parse\n~~~ --script\n--script\n--no-artifact --ct-run-main: the source runs as a script; the compiler\nexits with its status.  Its arguments come from --ct-argv.\nexamples:\n  %c tool.sl --script --ct-argv input.txt\n~~~ --dump-cfg\n--dump-cfg [PATH]\nWrites each word's control flow graph as Graphviz DOT (default:\nTEMP-DIR/STEM.cfg.dot).  The next argument is PATH only when it does not\nstart with -.\nexamples:\n  %c app.sl --dump-cfg cfg.dot --no-artifact && dot -Tsvg cfg.dot > cfg.svg\n~~~ --macro-expansion-limit\n--macro-expansion-limit N\nThe deepest macro expansions may nest (default 256).\nexamples:\n  %c app.sl --macro-expansion-limit 1024\n~~~ --macro-preview\n--macro-preview\nPrints each macro expansion and rewrite as it is applied, to stderr, during\nparsing.\nexamples:\n  %c app.sl --macro-preview --no-artifact\n~~~ --preview\n--preview\nPrints the source as it is after macro expansion and compile-time\nexecution, and the compile-time code that ran.\nexamples:\n  %c app.sl --preview --no-artifact\n~~~ --macro-profile\n--macro-profile [PATH]\nPrints how often each macro expanded and how long it took, to stderr, or\nto PATH (- or stdout: stdout).  The next argument is PATH only when it does\nnot start with -.  A view of --time-report's call tree: the macros' rows\nthere, added up by macro (constants count as macros).\nexamples:\n  %c app.sl --macro-profile --no-artifact\n  %c app.sl --macro-profile macros.txt\n~~~ -D\n-D NAME\nDefines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also\n-DNAME).\nexamples:\n  %c app.sl -D DEBUG\n  %c app.sl -DLINUX -DFAST\n~~~ --check-threads\n--check-threads\nFor a program with threads (threads.sl): each access of memory that threads\nshare is noted, with what orders the threads (mutexes, channels, atomics,\njoins, ...).  Two accesses of the same bytes by two threads, one of them a\nwrite, with nothing that makes one wait for the other, are reported on\nstandard error, as are locks taken in different orders by two threads, a\nmutex locked twice by its thread, and one unlocked by another; the\nprogram then exits 1 (or its own status, when it is not 0).  It needs no\nbad luck in the run: the accesses need not meet.  The program runs 2 to\n20 times slower.  :asm code with orders of its own says so with the\nthread_note_ words.  Only a program is checked, and one that imports\nthreads.sl: for others it does nothing.  Normal builds are unchanged.\nexamples:\n  %c app.sl --check-threads --run\n  %c app.sl --check-threads -O3 && ./app\n~~~ --check\n--check\nChecks the source without running it and writes nothing: parsing, every\ndefinition's words (as --check-references), stack effects, the return\nstack (as --check-rstack's checks) and C functions' arguments.  Errors exit\n1; warnings exit 0 unless --Werror.  Refused with -o, --emit-*, --run,\n--dbg, --ct-run-main, --script, --leak-check, --watch, --repl,\n--no-stack-check, --no-extern-type-check and --fast-build.\nexamples:\n  %c app.sl --check\n  %c app.sl --check --Werror\n  %c lib.sl --check --artifact obj\n~~~ --check-integrity\n--check-integrity\nChecks the compiler's own table of diagnostic codes (each registered once and\nknown to --explain), prints ok or what is wrong, and exits.\nexamples:\n  %c --check-integrity\n~~~ -W\n-W NAME\nTurns on a warning: redefine, or a lint: self-recursion, unreachable,\nidiom, exit-code, main-effect, unused, unused-import, syscall-names,\nstack-juggling, else-if, must-use, or one of your own, NAME being\nplugins/lint/NAME.sl here, in an -I directory or in the stdlib; all turns\non every one of l2s's (as --lint).  -W no-NAME turns one off: must-use (a\ndropped result of a word marked so), kinds (a value of another kind than the\nword called takes) and implicit-compile-only are on by default.  Repeatable;\nalso -WNAME.\nexamples:\n  %c app.sl -W no-must-use\n  %c app.sl -W unused -W unreachable\n  %c app.sl -W all --Werror --no-artifact\n~~~ --Werror\n--Werror\nWarnings are errors: a compile with a warning fails (exit 1).\nexamples:\n  %c app.sl --check --Werror\n~~~ --version\n--version\nPrints the compiler's version and exits.  Wins over every option but\n--help.\nexamples:\n  %c --version\n~~~ --watch\n--watch\nBuilds, then builds again each time the source or an .sl file next to it\n(or under an -I directory) changes; Ctrl-C stops.  Refused with --check and\n--repl.\nexamples:\n  %c app.sl --watch --run\n~~~ --ct-profile\n--ct-profile [PATH]\nTimes each word compile-time code runs (its calls included, a recursive\ncall's time once) and prints the 50 slowest to stderr, or to PATH (stdout:\nstdout): a view of --time-report's compile-time calls.  The next argument is\nPATH only when it does not start with - and is no .sl file.\nexamples:\n  %c app.sl --ct-profile --no-artifact\n~~~ --time-report\n--time-report [PATH]\nWhere the compile's time went, written to stderr after it (or to PATH; -:\nstdout): the phases as a tree, each with its time, its share of the whole\nand its own time (startup; the parse, each file with the imports it\npulled in, and in each its lexing, compile-time code and macros; the\nchecks; each optimizer pass; the emission, the SSA form at -O3; the\nbackend's encoding, layout and writing, or nasm and ld); the 20\ndefinitions that took the most time to parse and emit; the compile-time\nwords by the time in their own code, with their calls, their total time\nand their callers (the source line for the ones the parser ran).\nMacros and immediate words are charged to the line that used them.  The\nnext argument is PATH only when it does not start with - and is no .sl\nfile; also --time-report=PATH.  Without it the compile reads no clock\nfor it.\nexamples:\n  %c app.sl --time-report --no-artifact\n  %c app.sl --time-report report.json --time-report-format json\n~~~ --time-report-format\n--time-report-format {text,json}\nThe time report as text (the default) or one JSON object: total_ms, phases\n(name, ms, self_ms, share, count, children), definitions (name, place,\nms, parse_ms, emit_ms), compile_time (name, macro, calls, self_ms,\ntotal_ms, callers) and stacks.  Turns the report on.\nexamples:\n  %c app.sl --time-report-format json --no-artifact\n~~~ -p --plugin\n-p NAME[=ARG], --plugin NAME[=ARG]\nLoads a plugin, a file whose compile-time code watches or changes the\ncompile, before the program is read (repeatable, in order).  NAME with a /\nor ending in .sl is a path; else it is plugins/NAME.sl, looked for where\nimports are.  Its words are NAME.w, and its plugin-init runs, given ARG by\nct-plugin-arg.  The stdlib has test (runs the program's tests instead of\nits main) and registry (a table of commands).\nexamples:\n  %c -p test program.sl --run -- --format tap\n  %c -p ./tools/house_rules.sl=strict program.sl\n~~~ --emit-model\n--emit-model FILE\nWrites what the program is made of to FILE as one JSON object, {\"defs\":\n[...], \"types\": [...], \"imports\": [...]}, once its checks are done.  A\ndefinition has its name, kind, file, line, whether the file is one of the\nprogram's own, the cells it takes and leaves (in, out), its effect comment,\nand made_by when compile-time code, a struct or a macro made it: what, at\nwhich file, line and column.  With --check nothing else is written.\nexamples:\n  %c program.sl --check --emit-model model.json\n~~~ --time-report-stacks\n--time-report-stacks PATH\nWrites compile-time code's calls as collapsed stacks to PATH, one line\neach: the source line, the words called from it, and the microseconds\nspent in the last word's own code (FILE:LINE;WORD;WORD 123), the format\nl2 prof --collapsed writes and flame graph tools (flamegraph.pl,\nspeedscope) read.  Turns the report on.\nexamples:\n  %c gen.sl --time-report-stacks ct.folded --no-artifact\n~~~ --ct-break\n--ct-break NAME\nEach time compile-time code runs NAME, prints the stack and the calls\n(repeatable).\nexamples:\n  %c app.sl --ct-break my-macro-helper --no-artifact\n~~~ --ct-control\n--ct-control IN,OUT\nCompile-time code run by a debugger: the commands are read from the open\ndescriptor IN and the stops written to OUT, a line of JSON each\n(selfhost/l2s_ctdebug.sl lists them).  l2 db --ct is that debugger, with a\nprompt.\nexamples:\n  l2 db --ct app.sl\n~~~ --ct-time-limit\n--ct-time-limit SECONDS\nThe CPU time compile-time code may take (default 60; 0: no limit): the\nprograms it starts and the parse of text it compiles do not count.  At\nthe limit, the error names the word running and the words that called it.\nexamples:\n  %c gen.sl --ct-time-limit 0\n~~~ --ct-memory-limit\n--ct-memory-limit MB\nThe memory parsing and compile-time code may use (default 8192; 0: no\nlimit).\nexamples:\n  %c gen.sl --ct-memory-limit 16384\n~~~ --max-expansions\n--max-expansions N\nThe macro expansions a compile may do in all (default 1000000).\nexamples:\n  %c dsl.sl --max-expansions 5000000\n~~~ --ct-max-depth\n--ct-max-depth N\nHow deep compile-time calls may nest (default 1000).\nexamples:\n  %c ctheavy.sl --ct-max-depth 10000\n~~~ --explain\n--explain CODE\nPrints what a diagnostic code (as in error[CODE]) means and how to fix it,\nand exits; an unknown code names the closest one.\nexamples:\n  %c --explain reference-unknown\n~~~ --diagnostics-format\n--diagnostics-format {text,json,sarif}\nHow errors and warnings are reported on stderr: text (the default); json,\none object per line, with fix-its; sarif, one SARIF 2.1.0 log at exit.\nexamples:\n  %c app.sl --check --diagnostics-format json\n~~~ --error-limit\n--error-limit N\nStops after N errors (default 20).\nexamples:\n  %c app.sl --check --error-limit 100\n~~~ --lint\n--lint\nTurns on every warning and lint of l2s's own (as -W all): self-recursion,\nunreachable, idiom, exit-code, main-effect, unused, unused-import,\nsyscall-names, stack-juggling, else-if, must-use.\nexamples:\n  %c app.sl --lint --no-artifact\n~~~ --library-dce\n--library-dce\nA library holds only the words its preserve words reach (all its words by\ndefault).  Needs --artifact shared, static, obj or module.\nexamples:\n  %c lib.sl --artifact shared --library-dce\n~~~ --extern-runtime\n--extern-runtime\nA library's runtime labels (the stacks, print_buf, ...) are the program's\nthat links it (extern), not its own, so a program and its L2 libraries\nshare one runtime.  Needs --artifact shared, static, obj or module.\nexamples:\n  %c plugin.sl --artifact obj --extern-runtime\n"
 end
 # END OPTION HELP
 
@@ -79832,6 +80017,7 @@ endif
     "  --check-memory=full the same, also at every @ and ! as it happens (-O0)" say
     "  --check-rstack      check each word's return stack (at run and compile time)" say
     "  --check-dstack      check each word's data stack inputs at run time" say
+    "  --check-threads     report data races and locks taken in different orders" say
     "  --check-overflow    stop at a signed + - * neg abs inc dec shl or +! whose" say
     "                      result does not fit (not in words marked wrapping)" say
     "  --stack-guard       a guard page below each stack (every program has it)" say
@@ -79871,6 +80057,8 @@ endif
     "                      l2 cov report it)" say
     "  --profile           the program samples where it runs each millisecond of" say
     "                      its CPU time to l2prof.out (tools/l2prof.sl reports it)" say
+    "  --heap-profile      the program records what it allocates, and what of it" say
+    "                      is in use, to l2heap.out (l2prof --heap reports it)" say
     "  --repl              an interactive prompt (the source file, when one is" say
     "                      given, loaded first): definitions and the values left" say
     "                      on the stack stay between inputs (:help in it)" say
@@ -79947,6 +80135,8 @@ endif
     "                      MICROSECONDS) to PATH, for flame graph tools" say
     "  --ct-break NAME     each time compile-time code runs NAME, print the stack" say
     "                      and the calls (repeatable)" say
+    "  --ct-control IN,OUT step through compile-time code: commands from the" say
+    "                      descriptor IN, stops to OUT (l2 db --ct uses it)" say
     "  --macro-profile [PATH]" say
     "                      each macro's expansions, tokens and time after the" say
     "                      compile, to stderr (the default), stdout (- or" say
@@ -81382,10 +81572,19 @@ end
 
 #pf-key-line [*, p:ptr | end:ptr] -> [*]
 # A note of an -O3 --profile build's code (    ;@ KEY): the code after it
-# is the line's with the key.
+# is the line's with the key.  (ct-program-call-lines': KEY is the file and
+# the line themselves.)
 word pf-key-line
     over - dup 7 > if over 7 "    ;@ " s= else 0 end not if 2drop ret end
-    drop dup 7 + 20 pf-dw-num drop pf-cline swap ! drop pf-cfile 0 !
+    drop dup 7 + 20 pf-dw-num drop nip
+    opt-annot @ 4 band if
+        # (the file's number and the line, see ssa-annot-text)
+        dup 32 shr files entry dw-path pf-file-no pf-cfile swap !
+        0xffffffff band
+    else
+        pf-cfile 0 !
+    end
+    pf-cline swap !
 end
 
 #pf-dw-label [*, id:int | entry] -> [*]
@@ -81468,10 +81667,13 @@ end
 # The DWARF sections: .debug_info (the unit and the words' subprograms),
 # .debug_abbrev and, with rows of lines, .debug_line.
 word pf-dw-out
-    pf-subs OaBuf.n@ 0 == if ret end
-    pf-subs OaBuf.a@ pf-subs OaBuf.n@ + PfSub.size - as PfSub
-    dup PfSub.end@ -1 == if -2 PfSub.end! else drop end
     pf-lrows OaBuf.n@ 0 != opt-annot @ 2 band 0 == and
+    pf-subs OaBuf.n@ if
+        pf-subs OaBuf.a@ pf-subs OaBuf.n@ + PfSub.size - as PfSub
+        dup PfSub.end@ -1 == if -2 PfSub.end! else drop end
+    elif dup not if
+        drop ret
+    end
     let lines in
         "section .debug_info progbits noalloc noexec nowrite align=1" say
         "..@l2dw_info:" say
@@ -81588,7 +81790,7 @@ end
 word frame-table
     pf-init
     # (the code's lines, for __l2_prof_lines)
-    opt-annot @ 2 band if pf-dw 1 ! end
+    opt-annot @ 6 band if pf-dw 1 ! end
     # (--check-memory: malloc and the like, the program's own (put-mc-c),
     # keep the registers C keeps, as externs do)
     mc-on? if "malloc, free, calloc, realloc" 2 pf-global end
@@ -81682,7 +81884,7 @@ word frame-table
                         0
                         let i in
                             while p src size + < do
-                                opt-annot @ 2 band if p src size + pf-key-line end
+                                opt-annot @ 6 band if p src size + pf-key-line end
                                 p src size + dw-at-line
                                 p src size + oa-next-line pf-dw-line
                                 -3 -1 -1 0 0
@@ -83232,7 +83434,7 @@ word bc-wanted?
     bc-off @ if 0 ret end
     in-path @ 0 == if 0 ret end
     opt-leak @ opt-ctmain @ or opt-script @ or evs-pa @ 0 != or opt-mprev @ or opt-prev @ or opt-prev-asked @ or
-    mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or opt-chkref @ or ct-breaks @ 0 != or
+    mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or opt-chkref @ or ct-breaks @ 0 != or cd-on @ or
     opt-cabi @ or opt-ir @ or opt-irrep @ or opt-pgo @ 0 != or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or opt-eff @ or pm-path @ 0 != or not
 end
 
@@ -86250,6 +86452,8 @@ word l2s-main
                 "__L2_CHECK_MEMORY" undefine "__L2_CHECK_MEMORY_FULL" undefine
             end
         end
+        # (--check-threads: a program's)
+        opt-tc @ art-kind @ 0 != and if 0 opt-tc! "__L2_CHECK_THREADS" undefine end
         "__L2_CHECK_MEMORY_FULL" defined? if opt-nopass dup @ 7 bor ! opt-o0 1 ! opt-o2 0 ! opt-o3 0 ! end
         check-option-combinations
         live-options
@@ -86277,6 +86481,7 @@ word l2s-main
         end
         events-stream-open
         rstack-env
+        cd-on @ if cd-wait end
         ct-limits-begin
         bc-begin
         tables-warm
@@ -86285,7 +86490,7 @@ word l2s-main
         plg-list @ lint-want @ or if
             plg-load
             # (ct-program-frame-table at -O3: the code's lines noted too)
-            opt-prof @ if ssa-plain? if opt-annot dup @ 2 bor ! end end
+            opt-prof @ opt-annot @ 4 band 0 == and if ssa-plain? if opt-annot dup @ 2 bor ! end end
             ops-places
         end
         live-begin
@@ -86386,6 +86591,7 @@ word l2s-main
     # (the optimizer runs before the call-site checks)
     "optimize" tr-in
     ov-apply
+    tc-apply
     rc-off @ not if rc-optimize rc-optd 1 ! end
     tr-out
     vb-dce
@@ -86508,6 +86714,9 @@ import l2s_live.sl
 # --check-overflow
 import l2s_overflow.sl
 
+# --check-threads
+import l2s_threads.sl
+
 # --emit-header
 import l2s_header.sl
 
@@ -86528,6 +86737,9 @@ import l2s_show.sl
 
 # What libraries that make definitions from others need
 import l2s_expand.sl
+
+# Stepping through compile-time code
+import l2s_ctdebug.sl
 
 # (the last: see l2s-vars-decl)
 global l2s-globals-end

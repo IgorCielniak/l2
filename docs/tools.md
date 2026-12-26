@@ -2,9 +2,11 @@
 
 - [The `l2` command](#the-l2-command)
 - [Dependencies](#dependencies)
+- [Merging by definitions](#merging-by-definitions)
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
+- [Debugging compile-time code](#debugging-compile-time-code)
 - [The documentation explorer](#the-documentation-explorer)
 - [lev, the editor](#lev-the-editor)
 - [Other editors](#other-editors)
@@ -19,9 +21,10 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs)); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
@@ -54,6 +57,40 @@ added mathlib: import mathlib/FILE.sl
 $ l2 deps
 mathlib  76b9e051ec60  https://example.com/mathlib.git
 ```
+
+## Merging by definitions
+
+git merges lines: two branches that add different words at the same place conflict. `l2 merge`
+merges definitions. In a repository, once per clone:
+
+```
+l2 merge --install
+```
+
+writes the driver into `.git/config` and the line `*.sl merge=l2` into `.gitattributes`, and
+says so (the global configuration stays as it is). `.gitattributes` can be committed: who has not
+installed the driver gets git's own merge. From then on `git merge`, `rebase`, `cherry-pick`
+and `stash pop` use it; `git config --remove-section merge.l2` ends it.
+
+- When git's own merge has no conflict and defines nothing twice, it is the result.
+- New words, constants, imports, structs and tests both sides added at one place are both there, ours
+  first. Two constants with the same number (over 1) are a conflict: both may have taken the
+  next free one.
+- A word one side changed is taken from that side. When both changed it, its comment and
+  its code are merged by git, each on its own, and a conflict is around those lines only.
+- A word one side moved or renamed keeps the other side's changes.
+- A word both sides added, not the same, or one that one side removed and the other
+  changed, is a conflict.
+- A long string on one line (eight `\n` or more) is merged by its lines, and entries both added
+  at one place are both there: lines, or parts that begin with `~~~ NAME`.
+- Lines outside definitions, and what is beside an `ifdef` both added, conflict as in git.
+
+Order, comments and blank lines stay as they are. When a file is not understood (a
+word without its `end`), or the merge would lose a line or have it twice, the result is
+git's. A name defined twice after the merge is told and is a conflict.
+
+The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
+is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
 
 ## The REPL
 
@@ -265,6 +302,59 @@ has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it 
 Without a PROGRAM the command `attach PID` comes first. The
 header of `tools/l2db.sl` has the whole of it.
 
+### Debugging compile-time code
+
+`l2 db --ct [OPTIONS] FILE` steps through what the compiler runs for the file: macros,
+compile-time words (those of `template.sl` and `enum.sl` too), event handlers, token hooks
+and rewrites. The commands are those above, and a stop shows two places: the line of
+compile-time code, and the line of the file the compiler is reading, with the token marked:
+
+```
+$ l2 db --ct check.sl
+(l2db) break twice
+Breakpoint 1 at twice
+(l2db) run
+Breakpoint 1, twice at check.sl:5
+5           list-new let expr in
+            ^
+reading `twice` at check.sl:19
+19          twice 2 3 * ; + puti cr
+            ^
+(l2db) break 13 if expr list-length 3 ==
+Breakpoint 2 at check.sl:13 if expr list-length 3 ==
+(l2db) continue
+Breakpoint 2, twice at check.sl:13
+13              expr list>syntax emit
+                ^
+reading `;` at check.sl:19
+19          twice 2 3 * ; + puti cr
+                        ^
+emitted
+    | 2 3 *
+(l2db) locals
+expr = [token `2`, token `3`, token `*`]
+```
+
+- `break` takes the name of a macro, a compile-time word or a handler, or a line of one (a
+  line without code: the next that has some). `step` instead of `run` stops at the first
+  line that the file runs. At the end, `l2db` names the breakpoints never reached: no
+  compile-time code ran there.
+- `print`, `watch` and `if` take compile-time words: `t token-lexeme`, `expr list-length`,
+  `dup` for the top of the stack. They run in a copy of the compiler, for 10 seconds at
+  most, and change nothing.
+- `stack`, `rstack` and `locals` show values as what they are: numbers, texts, lists, maps,
+  tokens. `where` goes down to the line of the source that started it.
+- `text` shows what was emitted, and what the compiler reads before it goes on with the file.
+- A macro of text is stepped through as the compiler reads its expansion, the token it is at
+  in brackets (`expands to 5 [sq] 1 +`); `stepi` goes a token on, `step` into another macro.
+- An error that compile-time code raises stops it there, before it is reported: its locals and
+  its callers can be looked at (`errors off`: not).
+- A token hook runs for each token, so `step` and `next` do not go into one: put a breakpoint
+  on it.
+
+The program is not built. `l2s --ct-control` is the compiler's side of it
+([compiler.md](compiler.md#looking-into-a-compile)).
+
 ## The documentation explorer
 
 `l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
@@ -469,7 +559,10 @@ from, and `:mksession` keeps the breakpoints and the watched expressions. `:brea
 the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PROGRAM`
 debugs a program built already. `:debug --attach PID` stops a program that runs where it
 is, with its threads in the panel (Enter looks at one), and Shift-F5 (`:dbg stop`) or the
-end of lev leaves it running. lev talks to `l2db --control`; `:help debugging` has all
+end of lev leaves it running. `:debug --ct` steps through the file's macros and
+compile-time words, with the same keys: a second window shows the line that the compiler
+is reading (`▷`), and the panel the token, a text macro's expansion and the text emitted
+([above](#debugging-compile-time-code)). lev talks to `l2db --control`; `:help debugging` has all
 of it.
 
 **Speed beside the code.** `:profile [ARGS]` builds the L2 file with `-O3 --profile`, runs

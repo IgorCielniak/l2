@@ -90,6 +90,28 @@ word __nv-known
 end
 compile-only
 
+# ---- The checks' code ----------------------------------------------------------
+#
+# What an option adds to the stdlib's words is not the program's, so that a
+# promise holds the same with every option.  It is known by two things: the
+# compiler's own labels are __l2_NAME (an :asm body that calls one, or an
+# address it reads from one), and the words that only an option has are its
+# own: memcheck.sl's (--check-memory) and mem.sl's _hp_NAME, with which the
+# allocators tell of each block (--heap-profile).  The words those branches stand in keep the calls they have
+# without the option.
+
+#__nv-own-label? [* | operand] -> [* | flag]
+# One of the compiler's labels, or the cell at one ([rel __l2_mc_hook]).
+word __nv-own-label? dup "__l2_" string-starts-with? swap "[rel __l2_" string-starts-with? or end
+compile-only
+
+#__nv-own-word? [* | record] -> [* | flag]
+word __nv-own-word?
+    dup "memcheck.sl" __nv-of-file? if drop 1 ret end
+    dup "name" __nv-get "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
+end
+compile-only
+
 # ---- Helpers -----------------------------------------------------------------
 
 #__nv-one-of? [*, words | word] -> [* | flag]
@@ -232,9 +254,10 @@ compile-only
 #__nv-asm-lines [* | text] -> [* | list]
 # The instructions: [label mnemonic operands] each, label or mnemonic ""
 # when there is none.  Those that change no answer are left out: in a body
-# with no system call, all but the calls, jumps, pushes and rets.
+# with no system call and none of the compiler's labels, all but the calls,
+# jumps, pushes and rets.
 word __nv-asm-lines
-    "\t" " " string-replace dup "syscall" string-contains? over "sysenter" string-contains? or over "0x80" string-contains? or
+    "\t" " " string-replace dup "syscall" string-contains? over "sysenter" string-contains? or over "0x80" string-contains? or over "__l2_" string-contains? or
     swap dup "w_" string-contains? rot or swap "\n" string-split list-new
     let all ls out in
         ls list-length for i in
@@ -265,6 +288,24 @@ word __nv-asm-lines
             end
         end
         out
+    end
+end
+compile-only
+
+#__nv-own-register? [*, instructions | register] -> [* | flag]
+# All that the body puts in the register is read from the compiler's labels.
+word __nv-own-register?
+    0 let ins reg found in
+        ins list-length for i in
+            ins i list-get dup 1 list-get swap 2 list-get "," string-split let mn ops in
+                " cmp test push call jmp " mn __nv-one-of? not if ops 0 list-get string-strip reg string-equal? else 0 end if
+                    mn "mov" string-equal? ops list-length 2 == and if ops 1 list-get string-strip __nv-own-label? else 0 end
+                    not if 0 ret end
+                    1 found!
+                end
+            end
+        end
+        found
     end
 end
 compile-only
@@ -306,7 +347,10 @@ word __nv-asm-facts
                             nil nr!
                         elif mn "call" string-equal? mn "j" string-starts-with? or mn "loop" string-starts-with? or if
                             ops __nv-asm-name let t in
-                                t nil? if
+                                t nil? if ins ops __nv-own-register? else 0 end ops __nv-own-label? or if
+                                    # (exit's last checks: then it is exit's)
+                                    ops "__l2_mc_exit" string-equal? if sys list-new 60 list-append 0 list-append list-new list-append list-append drop end
+                                elif t nil? if
                                     fs "holes" "an :asm body goes to an address" line file __nv-add
                                 elif t "." string-starts-with? labels t map-has? or if
                                     jumps list-new t list-append nr list-append list-append drop
@@ -672,6 +716,7 @@ word __nv-visit-call
                 ct-program-events? not if w n c __nv-quoted " is not defined yet" string-append line file __nv-hole end
                 ret
             end
+            r __nv-own-word? if ret end
             # (a word with the promise itself is looked at for its own)
             r w "goal" __nv-get __nv-promises? if ret end
             r "kind" __nv-get "external" string-equal? w "goal" __nv-get "no-alloc" string-equal? and if
@@ -832,18 +877,22 @@ end
 compile-only
 
 #_nv-on-checked [* | event] -> [*]
-# Every promise of the program looked at; the error is the first one's.
+# Every promise of the program looked at; the error is the first one's.  In an
+# eval, those made since the last (they have not the tag "never-seen:GOAL").
 word _nv-on-checked
     drop
     __nv-check-trust
+    ct-program-events? not if "never:trusts" list-new ct-store-set end
     "never:goals" map-new ct-store-get-or map-keys map-new nil 0 let goals cache first more in
         goals list-length for i in
             goals i list-get "never:" over string-append ct-defs-tagged let goal hs in
                 hs list-length for j in
                     hs j list-get dup ct-tags-of "never:" goal string-append __nv-get let h tok in
-                        goal tok __nv-check-goal
                         # (not of a definition another replaced)
-                        h ct-def-name __nv-def dup nil? if drop 0 else "handle" __nv-get h == end if
+                        h ct-tags-of "never-seen:" goal string-append map-has? not if h ct-def-name __nv-def else nil end
+                        dup nil? if drop 0 else "handle" __nv-get h == end if
+                            ct-program-events? not if h "never-seen:" goal string-append 1 ct-def-tag end
+                            goal tok __nv-check-goal
                             cache h ct-def-name goal __nv-check let p in
                                 p nil? not if
                                     first nil? if p tok list-append first! else more 1 + more! end
@@ -864,8 +913,7 @@ end
 compile-only
 
 #_nv-now [* | h] -> [*]
-# In an eval or the REPL, which have no program.checked: the promises of the
-# definition just read.
+# Without events (--no-events): the promises of the definition just read.
 word _nv-now
     map-new let h cache in
         __nv-check-trust
@@ -895,12 +943,12 @@ word __nv-promise
         "never:goals" map-new ct-store-get-or let goals in
             # (the handler comes with the first promise: without one an
             # import costs nothing)
-            goals map-empty? if ct-program-events? else 0 end if
-                "program.checked" "_nv-on-checked" nil ct-event-subscribe drop
+            goals map-empty? if ct-event-enabled? else 0 end if
+                ct-program-events? if "program.checked" else "eval.checked" end "_nv-on-checked" nil ct-event-subscribe drop
             end
             "never:goals" goals goal 1 map-set ct-store-set
         end
-        ct-program-events? not if h "_nv-now" ct-modifier-later end
+        ct-event-enabled? not if h "_nv-now" ct-modifier-later end
     end
 end
 compile-only

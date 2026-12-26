@@ -675,6 +675,104 @@ word main 1 f puti cr 0 end
     err "e.sl:4:40" assert-contains
 end
 
+# What is there several times is told once, with its other places, the word it
+# could be and what that saves; the same tokens as a word's body are a call of
+# that word.
+test "-W repeated"
+    "help.sl" "word far let a n in 0 while dup n < if a over + c@ '/' != else 0 end do 1 + end end end\n" write-scratch 2drop
+    "r.sl" "import stdlib.sl
+import help.sl
+word one let a n in
+    0 while dup n < if a over + c@ '/' != else 0 end do 1 + end puti cr end end
+word two let n a in 1 puti
+    0 while dup n < if a over + c@ '/' != else 0 end do 1 + end
+    puti end end
+word bump dup 100 > if drop 0 else dup 50 > if 2 * else 1 + end end end
+word three 1 + dup 100 > if drop 0 else dup 50 > if 2 * else 1 + end end puti cr end
+word main \"a/b\" one 1 \"a\" two drop 7 bump three \"a/b\" far drop 0 end
+" "-W repeated --diagnostics-format json" check-scratch
+    code 0 assert=
+    err records let rs in
+        rs da_len 2 assert=
+        # (the program's file is before those it imports)
+        rs 1 da_get let r in
+            r "message" json_get json_str "19 tokens that are here 3 times: a word `[*, n | a] -> [* | y]` saves 21" assert-str=
+            r "path" json_get json_str "help.sl" ends_with? assert-true
+            r "line" json_get json_int 1 assert= r "column" json_get json_int 21 assert=
+            r "end_line" json_get json_int 1 assert= r "end_column" json_get json_int 80 assert=
+            r "related" json_get let l in
+                l json_len 2 assert=
+                l 0 json_at let q in
+                    q "path" json_get json_str "/r.sl" ends_with? assert-true
+                    q "line" json_get json_int 4 assert= q "column" json_get json_int 5 assert=
+                    q "end_line" json_get json_int 4 assert= q "end_column" json_get json_int 64 assert=
+                end
+                l 1 json_at "line" json_get json_int 6 assert=
+            end
+        end
+        rs 0 da_get let r in
+            r "message" json_get json_str "18 tokens that are the body of 'bump': call it (17 tokens fewer)" assert-str=
+            r "line" json_get json_int 9 assert=
+            r "related" json_get 0 json_at "line" json_get json_int 8 assert=
+        end
+    end
+    scratch "--check --no-cache -W repeated r.sl" lint-in
+    err "note: also at " assert-contains
+    err "r.sl:4:5, " assert-contains
+    scratch "--check --no-cache -W repeated --diagnostics-format sarif r.sl" lint-in
+    err "\"relatedLocations\":[{\"physicalLocation\":" assert-contains
+end
+
+# What cannot be cut out is not told: a way out, a break of the loop around it,
+# a local set, the index of the `for` around it, the return stack.  A loop with
+# its own break can, and what is left between two such places.
+test "-W repeated: what cannot be cut out"
+    "n.sl" "import stdlib.sl
+word a1 let x in x 1 + 2 * 3 + 4 * dup 9 > if ret end 5 + 6 * 7 + 8 * end end
+word a2 let x in x 1 + 2 * 3 + 4 * dup 9 > if ret end 5 + 6 * 7 + 8 * end end
+word b1 let x in begin x 1 + 2 * 3 + 9 > if break end x 5 + 6 * 7 + puti again end end
+word b2 let x in 0 puti begin x 1 + 2 * 3 + 9 > if break end x 5 + 6 * 7 + puti again end end
+word c1 let x in x 1 + 2 * 3 + 4 * x! x 5 + 6 * 7 + 8 * puti end end
+word c2 let x in 0 puti x 1 + 2 * 3 + 4 * x! x 5 + 6 * 7 + 8 * puti end end
+word d1 3 for r@ 1 + 2 * r@ 3 + + r@ 4 + + r@ 5 + + r@ 6 + + puti end end
+word d2 4 for r@ 1 + 2 * r@ 3 + + r@ 4 + + r@ 5 + + r@ 6 + + puti end end
+word e1 1 >r 2 3 + 4 * 5 + r> + 1 >r 2 3 + 4 * 5 + r> + puti end
+word e2 0 puti 1 >r 2 3 + 4 * 5 + r> + 1 >r 2 3 + 4 * 5 + r> + puti end
+word main 1 a1 drop 1 a2 drop 1 b1 1 b2 1 c1 1 c2 d1 d2 e1 e2 0 end
+" "-W repeated" check-scratch
+    code 0 assert=
+    err "tokens that are here" count_of 1 assert=
+    err "n.sl:8:11" assert-contains
+    err "a word `[* | x] -> [*]`" assert-contains
+end
+
+# It is asked for by name: some of what is alike is better left so.
+test "-W all does not have -W repeated"
+    "r2.sl" "import stdlib.sl
+word a 1 + 2 * 3 + 4 * 5 + 6 * 7 + 8 * 9 + 10 * 11 + 12 * 13 + 14 * puti end
+word b 0 puti 1 + 2 * 3 + 4 * 5 + 6 * 7 + 8 * 9 + 10 * 11 + 12 * 13 + 14 * puti end
+word main 1 a 2 b 0 end
+" "-W all" check-scratch
+    err "" assert-str=
+    scratch "--check --no-cache -W repeated r2.sl" lint-in
+    err "the body of 'a': call it" assert-contains
+end
+
+# A lint is read as `lint-NAME`: its consts and its structs' fields keep their
+# names, a dash in NAME or a word with a field's name.
+test "a lint with consts and structs"
+    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint/two-words.sl" "import core.sl
+const LIMIT 3
+struct Seen field run int end
+word run drop 16 alloc-it let s:Seen in LIMIT s.run! \"two-words\" s.run@ int>string \"main\" ct-definition-get-by-name drop \"handle\" map-get drop ct-lint-warn end end compile-only
+word alloc-it 0 swap 3 34 -1 0 mmap end
+word plugin-init \"two-words\" \"run\" ct-lint-define end compile-only
+" write-scratch 2drop
+    "t.sl" "word main 0 end\n" "-W two-words" check-scratch
+    err "warning[warning-two-words]: 3" assert-contains
+end
+
 # A file of imports only is there for them.
 test "-W unused-import: a file that only imports"
     "all.sl" "import stdlib.sl\nimport gvars.sl\n" write-scratch 2drop

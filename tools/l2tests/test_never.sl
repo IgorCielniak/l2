@@ -72,6 +72,39 @@ test "every level gives the same answer"
     end
 end
 
+test "every option gives the same answer"
+    # (memory words, exit, a caught error, an allocator's cells: what the
+    # options add code to)
+    "global nn
+word mem nn@ 1 + nn! &nn @ drop &nn 1 +! &nn c@ drop &nn 7 c! end
+word kept mem try 1 throw catch drop end 0 exit end no-alloc never puts never hfree
+word quiet mem 3 4 + drop end never syscall"
+    let s sn in
+        11 for i in
+            i match
+                [0] => "--check-memory" [1] => "--check-memory=full" [2] => "--check-dstack" [3] => "--check-rstack"
+                [4] => "--debug" [5] => "--profile" [6] => "--coverage" [7] => "--crash-handler"
+                [8] => "--check-overflow" [9] => "--heap-profile" [_] => "--stack-guard"
+            end
+            "--no-artifact " 2swap str_cat
+            let o on in
+                "good" s sn "\nword main 0 end\n" str_cat o on compile-src
+                err "" assert-str=
+                code 0 assert=
+                "bad" s sn "\nword w mem grab end no-alloc\nword main 0 end\n" str_cat o on compile-src
+                code 1 assert=
+                err "'w' is no-alloc, but takes memory: w -> grab -> halloc (called at " assert-contains
+                "bad" "word w 0 exit end never syscall\nword main 0 end\n" o on compile-src
+                code 1 assert=
+                err "'w' promises never syscall, but calls it: w -> exit -> syscall (called at " assert-contains
+                "bad" "word w 0 swap call end no-alloc\nword main 0 end\n" o on compile-src
+                code 1 assert=
+                err "error[promise-unproved]: 'w' is no-alloc, which cannot be proved:\n  w: a call of an address (" assert-contains
+            end
+        end
+    end
+end
+
 test "what takes memory"
     "word w [ 1 2 ] drop end no-alloc" "w -> [ ... ] (at " breaks
     "word w 0 -1 34 3 4096 0 6 9 syscall drop end no-alloc" "w -> the system call mmap (called at " breaks
@@ -212,4 +245,56 @@ test "a promise leaves the program as it is"
             "one" scratch-path file_read assert-true "two" scratch-path file_read assert-true assert-str=
         end
     end
+end
+
+test "in an eval, once its text is read; in the REPL, after each input or file"
+    lib-a "the target's static eval library (tools/build_l2_lib.sh)" require
+    "evals" "import stdlib.sl
+import eval.sl
+word t eval if \"ok\" else \"failed\" end puts end
+word main
+    \"import hma.sl
+import never.sl
+trust grab no-alloc
+word user grab end no-alloc
+word early later end no-alloc never puts
+word grab 8 halloc ignore end
+word later 1 drop end\" t
+    \"word bad later2 end no-alloc
+word later2 8 halloc ignore end\" t
+    \"word bad 1 drop end no-alloc\" t
+    \"trust nothing no-alloc\" t
+    \"word fine user early end no-alloc fine 7 puti cr\" t
+    0
+end
+" write-scratch
+    let p pn in
+        "evals" scratch-path let e en in
+            l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg run
+            code 0 assert=
+            e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+        end
+    end
+    code 0 assert=
+    out "ok\nfailed\nok\nfailed\n7\nok\n" assert-str=
+    err "'bad' is no-alloc, but takes memory: bad -> later2 -> halloc (called at " assert-contains
+    err "trust: there is no word 'nothing'" assert-contains
+    l2s "--repl" cmd_arg "import hma.sl
+import never.sl
+word bad 8 halloc ignore end no-alloc
+word soon later end no-alloc
+word bad 1 drop end no-alloc
+word later bad end no-alloc
+later 7 puti cr
+" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
+    code 0 assert=
+    out err str_cat let o on in
+        o on "'bad' is no-alloc, but takes memory: bad -> halloc (called at " assert-contains
+        o on "soon: 'later' is not defined yet (" assert-contains
+        o on "7\n" assert-contains
+        o on "error" split strlist_len 1 - 4 assert=
+    end
+    "loaded.sl" "import stdlib.sl\nimport hma.sl\nimport never.sl\nword bad later end no-alloc\nword later 8 halloc ignore end\n" write-scratch
+    let p pn in l2s "--repl" cmd_arg p pn cmd_arg ":quit\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run end
+    out err str_cat "'bad' is no-alloc, but takes memory: bad -> later -> halloc (called at " assert-contains
 end

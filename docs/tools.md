@@ -135,7 +135,8 @@ The answers, for each word that changed:
   the word's assembly is the same. So is what it does, for every input.
 - **no difference found**: the code is another, and [`l2 fuzz --same`](reference/fuzz.md)
   gave the word and its old text the same inputs for a few seconds (`--time S`, all words
-  together).
+  together). They left the same values, memory, output and globals. A global that cannot be
+  compared, since it changes by itself, is named.
 - **different**: they do not do the same; an input that shows it is printed, and `--write`
   writes nothing.
 - **not checked**, and why: a plain `ptr` among the inputs, a word that writes files or

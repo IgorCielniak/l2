@@ -84,8 +84,10 @@ test "the old version stays when the new one is no good"
     err "the new version does not run: the old one stays" assert-contains
     out "\nv1\nextra extra1 l2 l2 same\n" assert-contains
     "up --rollback" go code 1 assert= err "no version before this one is kept" assert-contains
-    # (a file of the prefix that cannot be exchanged: all is put back)
-    "cd repo; git rm -qf norun; git commit -qm good; git tag v5; cd ..; chmod a-w $P/lib; up --yes" STATE str_cat "; chmod u+w $P/lib" str_cat go
+    # (a directory of the prefix that cannot be written: nothing is changed;
+    # root may write in any: for it the directory is not there)
+    "cd repo; git rm -qf norun; git commit -qm good; git tag v5; cd ..; chmod a-w $P/lib; [ ! -w $P/lib ] || mv $P/lib lib.away; up --yes" STATE str_cat
+    "; [ ! -d lib.away ] || mv lib.away $P/lib; chmod u+w $P/lib" str_cat go
     err "you may not write in " assert-contains out "v1\nextra extra1 l2 l2 same\n" assert-contains
     "up --yes" STATE str_cat go ok out "\nv5\nextra extra2 l2" assert-contains
 end

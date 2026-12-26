@@ -942,6 +942,7 @@ test-each "c@ and c! by what they are where they stand"
     ( "an :asm body" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g c@ end" ":asm f [* | p:rax] -> [*] { mov al, 1 ; c@ it's c!\n} ;\nword g u8@ end" )
     ( "a string with code" "word f \"word g let c in 5 c! end 5 c! end\\nc@\" end" "word f \"word g let c in 5 c! end 5 u8! end\\nu8@\" end" )
     ( "a string in a string" "word f \"a \\\"c@\\\"\\nc!\" end" "word f \"a \\\"u8@\\\"\\nu8!\" end" )
+    ( "a string with « and »" "word f \"«c@ 1 c!»\" end" "word f \"«u8@ 1 u8!»\" end" )
     ( "comments" "# `c@`, c! and abc@: don't.\nword f c@ end" "# `u8@`, u8! and abc@: don't.\nword f u8@ end" )
     ( "comments stay in their column" "word f\n    c@          # one\n    c@ c@ c@    # two\n    1           # three\nend" "word f\n    u8@         # one\n    u8@ u8@ u8@ # two\n    1           # three\nend" )
     ( "names that are block words elsewhere" "word f let test c in test if 1 c! end end 5 c! end" "word f let test c in test if 1 c! end end 5 u8! end" )

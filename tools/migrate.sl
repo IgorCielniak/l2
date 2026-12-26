@@ -2637,6 +2637,10 @@ word bt-joins?
     end
 end
 
+#bt-guillemet? [* | addr] -> [* | flag]
+# One of the quotation marks « and » (two bytes).
+word bt-guillemet? dup u8@ 0xc2 == swap 1 + u8@ dup 0xab == swap 0xbb == or and end
+
 #bt-alone? [*, from, to | p] -> [* | flag]
 # Whether the two bytes at p of the file stand alone in from..to-1.
 word bt-alone?
@@ -2645,7 +2649,7 @@ word bt-alone?
             p from > if
                 t 1 - c@ let b in
                     b '.' == if 0 ret end
-                    b bt-joins? if
+                    b bt-joins? p 1 - from > if t 2 - bt-guillemet? not and end if
                         # (the last letter of an escape: \n)
                         bt_part @ p 1 - from > and if t 2 - c@ '\\' == b 'n' == b 't' == or b 'r' == or and else 0 end
                         not if 0 ret end
@@ -2654,7 +2658,7 @@ word bt-alone?
             end
             p 2 + to >= if 1 ret end
             t 2 + c@ let b in
-                b bt-joins? b '(' == or b '[' == or if 0 ret end
+                b bt-joins? p 3 + to < if t 2 + bt-guillemet? not and end b '(' == or b '[' == or if 0 ret end
                 b '.' == p 3 + to < and if t 3 + c@ bt-joins? if 0 ret end end
             end
             1

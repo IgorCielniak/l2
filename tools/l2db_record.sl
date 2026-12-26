@@ -3419,7 +3419,7 @@ word rc-look-maps
                             let lo hi pa pn in
                                 pa 1 + c@ 119 == pa 3 + c@ 115 == and if
                                     "the program has memory it shares with others (what they write there cannot be known): it cannot be recorded" say
-                                    0 ret
+                                    r strlist_free f strlist_free l strlist_free a n str_free 0 ret
                                 end
                                 l i strlist_get "[vdso]" ends_with? if lo hi vdso-calls end
                                 pa 2 + c@ 120 == g_rc_sys @ 0 == and l i strlist_get "[" index_of 0 < and if lo hi sys-find end

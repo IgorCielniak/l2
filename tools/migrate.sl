@@ -2286,7 +2286,7 @@ word df-file
                     let a n in
                         n 1 > if a c@ 38 == else 0 end i 1 - tok-code? and if
                             i 1 - tok-off i tok-off i tok-len + i 1 - tok-off -
-                            "defer " a 1 + n 1 - str_cat " end" str_cat
+                            n 16 + strbuf_new "defer " strbuf_append a 1 + n 1 - strbuf_append " end" strbuf_append strbuf_detach
                             let ta tn in ta tn "&W defer -> defer W end" edit ta tn str_free end
                         end
                     end

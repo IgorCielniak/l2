@@ -487,6 +487,10 @@ word __heap_right
     let a n w in while w n > do " " __heap_say w 1 - w! end a n __heap_say end
 end
 
+#__heap_right_free [*, own addr, len | width] -> [*]
+# __heap_right for a string of its own, freed then.
+word __heap_right_free let a n w in a n w __heap_right a n str_free end end
+
 #heap_size [* | bytes] -> [*, addr | len]
 # The bytes as they are said: 512 B, 12.0 KB, 3.4 MB, 1.2 GB.
 word heap_size
@@ -572,13 +576,13 @@ word __heap_lines_say
                     l __heap_line_key 0 > if
                         shown top < if
                             __heap_by @ 4 == if
-                                "+" l.grown@ heap_size str_cat 10 __heap_right
-                                l.grown_blocks@ dup int>str rot 0 >= if "+" 2swap str_cat end 9 __heap_right
+                                l.grown@ heap_size let a n in "+" a n str_cat 10 __heap_right_free a n str_free end
+                                l.grown_blocks@ dup int>str rot 0 >= if "+" else "" end 2swap str_cat 9 __heap_right_free
                             else
-                                l.bytes@ heap_size 10 __heap_right l.times@ int>str 9 __heap_right
-                                l.peak@ heap_size 10 __heap_right
+                                l.bytes@ heap_size 10 __heap_right_free l.times@ int>str 9 __heap_right
+                                l.peak@ heap_size 10 __heap_right_free
                             end
-                            l.live@ heap_size 10 __heap_right l.blocks@ int>str 9 __heap_right
+                            l.live@ heap_size 10 __heap_right_free l.blocks@ int>str 9 __heap_right
                             "  " __heap_say
                             chart if
                                 most l __heap_line_key max most!

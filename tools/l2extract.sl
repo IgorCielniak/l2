@@ -424,7 +424,7 @@ word code-of
     let sb a:Asm w wn depth own in
         a w wn label-line
         let at found in
-            found not depth 4 > or if sb "?" strbuf_append w wn strbuf_append ret end
+            found not depth 4 > or if sb "?" strbuf_append w wn strbuf_append own strlist_free ret end
             at 1 + at!
             while at a.lines@ strlist_len < do
                 a.lines@ at strlist_get
@@ -514,21 +514,23 @@ word with-old
     let old:Text new:Text w:Word v:Word in
         new.len@ v.end@ + v.start@ - 64 + strbuf_new new.text@ w.start@ strbuf_append
         old.text@ v.start@ + v.kw@ v.start@ - lines
-        let sb l in
+        v.name@ v.name_len@ before-name
+        let sb l was wasn in
             l strlist_len for i in
                 l i strlist_get trim
                 let a n in
                     # (`#NAME [...`, and what modifies it)
-                    a n "#" v.name@ v.name_len@ str_cat " [" str_cat starts_with? if
-                        sb "#" strbuf_append v.name@ v.name_len@ before-name strbuf_append a 1 + v.name_len@ + n 1 - v.name_len@ - strbuf_append
+                    a n "#" strip_prefix drop v.name@ v.name_len@ strip_prefix drop " [" starts_with? a n "#" starts_with? and if
+                        sb "#" strbuf_append was wasn strbuf_append a 1 + v.name_len@ + n 1 - v.name_len@ - strbuf_append
                         10 strbuf_append_char sb!
                     end
                     n if a c@ 35 != else 0 end if sb a n strbuf_append 32 strbuf_append_char sb! end
                 end
             end
-            sb old.text@ v.kw@ + v.name_at@ v.kw@ - strbuf_append v.name@ v.name_len@ before-name strbuf_append
+            sb old.text@ v.kw@ + v.name_at@ v.kw@ - strbuf_append was wasn strbuf_append
             old.text@ v.name_at@ + v.name_len@ + v.end@ v.name_at@ - v.name_len@ - strbuf_append "\n\n" strbuf_append
             new.text@ w.start@ + new.len@ w.start@ - strbuf_append strbuf_detach
+            was wasn str_free l strlist_free
         end
     end
 end
@@ -638,12 +640,14 @@ word first-line let a n in a n 10 index_of_byte let i in a i 0 < if n else i end
 # And which globals the fuzzer could not compare.
 word no-difference
     let a n in
-        "no difference in " a n runs-in int>str str_cat " runs" str_cat
+        64 strbuf_new "no difference in " strbuf_append a n runs-in strbuf_append_int " runs" strbuf_append
         a n "\n" split let ls in
             ls strlist_len for i in
-                ls i strlist_get let l k in l k "  left out: " starts_with? l k "  compared in part: " starts_with? or if "\n" str_cat l k trim str_cat end end
+                ls i strlist_get let l k in l k "  left out: " starts_with? l k "  compared in part: " starts_with? or if "\n" strbuf_append l k trim strbuf_append end end
             end
+            ls strlist_free
         end
+        strbuf_detach
     end
 end
 

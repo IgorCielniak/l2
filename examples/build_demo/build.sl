@@ -41,8 +41,8 @@ word compile-all
             list i da_get
             let c in
                 c compilation-ok? if
-                    "built " c compilation-artifact-path path_base str_cat
-                    " in " str_cat c compilation-ms int>str str_cat " ms" str_cat puts
+                    "built " write_buf c compilation-artifact-path path_base write_buf
+                    " in " write_buf c compilation-ms int>str write_buf " ms" puts
                 end
                 c compilation-free
             end

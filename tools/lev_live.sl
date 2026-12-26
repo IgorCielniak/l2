@@ -1426,7 +1426,7 @@ word ex-live
             g_lvs @ da_len for i in
                 g_lvs @ i da_get
                 let v:Lv in
-                    v.buf@ buf-abs v lv-at 1 + 1 v.res@ v.resn@ qf-add
+                    v.buf@ buf-abs let a n in a n v lv-at 1 + 1 v.res@ v.resn@ qf-add a n str_free end
                 end
             end
             qf-refresh g_qf @ da_len if ex-copen else "nothing is marked (gl marks)" say end ret

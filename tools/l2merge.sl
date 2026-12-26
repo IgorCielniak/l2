@@ -452,7 +452,8 @@ word tell-apart
                     seen m.key@ m.key_len@ smap_get not if drop 0 end
                     let sm n in
                         sm m.key@ m.key_len@ n 1 + smap_set seen!
-                        m.key@ m.key_len@ "\n" str_cat n int>str str_cat m.key_len! m.key!
+                        m.key_len@ 24 + strbuf_new m.key@ m.key_len@ strbuf_append "\n" strbuf_append n strbuf_append_int strbuf_detach
+                        m.key_len! m.key!
                     end
                 end
             end
@@ -900,7 +901,7 @@ word entries
         l strlist_len for i in
             l i strlist_get let a n in
                 a n "~~~ " starts_with? if marked a n strlist_push marked! end
-                a n split_ws let w in w strlist_len if first w 0 strlist_get strlist_push first! end end
+                a n split_ws let w in w strlist_len if first w 0 strlist_get strlist_push first! end w strlist_free end
             end
         end
         marked strlist_len if marked else first end
@@ -1392,7 +1393,7 @@ word merge
                 end
             end
             twice strlist_len for i in
-                "l2merge: " o_path @ o_path_len @ str_cat ": both define " str_cat twice i strlist_get str_cat eputs
+                "l2merge: " ewrite_buf o_path @ o_path_len @ ewrite_buf ": both define " ewrite_buf twice i strlist_get eputs
             end
             g gn gc twice strlist_len +
         end
@@ -1476,8 +1477,9 @@ word install
                     l strlist_len for i in
                         l i strlist_get split_ws let w in
                             w "*.sl" strlist_index_of 0 == w "merge=l2" strlist_has? and if
-                                f fn ": *.sl merge=l2 is there" str_cat puts 0 ret
+                                f fn write_buf ": *.sl merge=l2 is there" puts w strlist_free 0 ret
                             end
+                            w strlist_free
                         end
                     end
                 end

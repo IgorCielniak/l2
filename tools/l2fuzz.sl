@@ -105,7 +105,7 @@ word take-args
                 elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! k 1 + k!
                 elif a n "--same" streq if
                     i 2 + argc >= if "--same needs two words: --same OLD NEW" fail end
-                    1 g_same! i 1 + arg "," str_cat i 2 + arg str_cat g_wordn! g_word! k 2 + k!
+                    1 g_same! i 1 + arg "," str_cat 2dup i 2 + arg str_cat 2swap str_free g_wordn! g_word! k 2 + k!
                 elif a n "-" starts_with? if
                     g_build @ a n strlist_push g_build!
                     compiler-values a n has-word? if g_build @ i a n next-arg strlist_push g_build! k 1 + k! end

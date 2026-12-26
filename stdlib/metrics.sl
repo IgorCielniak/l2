@@ -86,6 +86,7 @@ end
 # A thread's block: where it counts.  (Pages of it nobody counted in take
 # no memory.)
 const __ROOM 4194304
+const __CELL 49448             # where a thread's block (core.sl's tls) has the address of this
 const __CELLS 64                # its cells start here
 struct __Block
     field next __Block*
@@ -115,7 +116,7 @@ inline :asm __mine [*] -> [* | block:ptr:rax] {
     je .here
     mov rax, [gs:8]
 .here:
-    mov rax, [rax + 49448]      ; (core.sl's TLS_METRICS)
+    mov rax, [rax + 49448]      ; (__CELL)
 }
 ;
 
@@ -146,7 +147,7 @@ word __block_new
             b __blocks!
         end
         me b.owner!
-        b tls TLS_METRICS + swap !
+        b tls __CELL + swap !
         b
     end
 end
@@ -484,7 +485,7 @@ word metrics_free
     __blocks @ as __Block
     let b:__Block in while b do b b.next@ b! __ROOM syscall.munmap drop end end
     0 __blocks!
-    tls TLS_METRICS + 0 !
+    tls __CELL + 0 !
 end
 
 #__metric_free [* | m:__Metric] -> [*]

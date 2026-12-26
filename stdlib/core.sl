@@ -64,8 +64,7 @@ inline :asm jmp {
 #   40 getc's byte   48 catch_runtime_error's wait status   56 the generator
 #   running; the buffers from 64 (the TLS_ constants); at TLS_DSTACK the
 #   bounds of the data stack the code runs on (lowest address, top), 0 0
-#   for the thread's own: see stack_bounds_set; at TLS_METRICS where the
-#   thread counts (metrics.sl); the cell before it is --check-threads'.
+#   for the thread's own: see stack_bounds_set.  49440: threadcheck.sl's, 49448: metrics.sl's.
 # The shared state (hma.sl's heap, slab.sl's) is under a lock once threads
 # run: _tls_lock and _tls_unlock, which do nothing before.
 const TLS_SIZE 65536
@@ -90,7 +89,6 @@ const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
 const TLS_BW_STDOUT 45056
 const TLS_DSTACK 49408
-const TLS_METRICS 49448
 const TLS_HDR_SELF 0
 const TLS_HDR_BLOCK 8
 const TLS_HDR_CAPTURE 16

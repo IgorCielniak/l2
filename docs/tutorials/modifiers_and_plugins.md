@@ -415,6 +415,39 @@ it.
 
 </details>
 
+## max-stack: a promise about the stacks
+
+A thread with a small stack must not run over it. How much a word takes, with all that it calls,
+is hard to see in the source. `max_stack.sl` lets the compiler add it up:
+
+<!-- file: report.sl -->
+
+```l2
+# docs:skip-check (it has a mistake on purpose)
+import stdlib.sl
+import max_stack.sl
+
+#report [* | n:int] -> [*]
+word report "so far: " write_buf puti cr end max-stack 64
+
+word main 7 report 0 end
+```
+
+```bash
+l2s report.sl -o report 2>&1 | grep '^error' | sed 's/, but.*//'
+```
+
+```text
+error[max-stack-broken]: 'report' promises max-stack 64
+```
+
+The message goes on with what it can take, and with the way that goes deepest: `report 16 -> puti 64`.
+With `max-stack 256` the program compiles, and stays
+as it was: this promise costs nothing either. `l2 stack-depth report.sl` prints the numbers for a
+whole program. A word that calls itself needs your word for how often:
+`trust fib max-nested 25`. [The reference](../reference/modifiers.md#promises-about-the-stacks-max_stacksl)
+has the rules, and a thread whose stack is just as large as it must be.
+
 ## hook: a word that can be exchanged
 
 A library wants to say something, but the program decides where it goes: to the terminal, to a file, or nowhere.

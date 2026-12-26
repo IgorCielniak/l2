@@ -474,6 +474,82 @@ commands.
 
 `gdb` works too: `l2 debug crash.sl` starts it. Words are functions there, with their lines.
 
+### Going back
+
+The place of a crash is often not the place of the mistake. This program divides by a limit that
+is 0. It was 50 at first, so who made it 0?
+
+<!-- file: limit.sl -->
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global g_limit
+global g_sum
+
+#take [* | price:int] -> [*]
+word take
+    dup 100 > if drop 0 g_limit! ret end
+    g_sum @ + g_sum!
+end
+
+word main
+    50 g_limit!
+    20 take 5 take 250 take 15 take
+    g_sum @ 100 * g_limit @ / puti cr
+    0
+end
+```
+
+Told to `record`, the debugger can go back in what the program did. `last-write` goes to where a
+variable was written last, and `rcontinue` runs backwards to the breakpoint before:
+
+<!-- file: back.txt -->
+
+```text
+record
+run
+last-write g_limit
+break take
+rcontinue
+stack
+where
+quit
+```
+
+```bash
+l2 db limit.sl < back.txt; echo
+```
+
+<!-- varies: Breakpoint 1 at -->
+
+```text
+(l2db) Recording starts when the program does
+(l2db) Program received SIGFPE
+main at limit.sl:16
+16	    g_sum @ 100 * g_limit @ / puti cr
+(l2db) g_limit is written here
+(past 2) take at limit.sl:9
+9	    dup 100 > if drop 0 g_limit! ret end
+(l2db) Breakpoint 1 at 0x40025d: take, limit.sl:9
+(l2db) (past 3) Breakpoint 1, take at limit.sl:9
+9	    dup 100 > if drop 0 g_limit! ret end
+(l2db) <1> 250
+(l2db) #0  take at limit.sl:9
+#1  main at limit.sl:15
+#2  _start
+(l2db) 
+```
+
+It was `take`, and it was called with 250. No second run was needed, and no guess where to stop
+it. `rstep`, `rnext` and `rfinish` go back by a line, over a call and to the caller.
+
+The same in lev, the editor: F5 starts the program, and Shift-F7 records from where it stands.
+Later, with the cursor on `g_limit`, Shift-F8 goes to the line that wrote it last. F7 goes to the
+breakpoint before. The line is marked `◀` while you are in the past, and the usual keys go
+forward again. [The tools](../tools.md#going-back) lists all of it, and its limits.
+
 ## Print something
 
 Often a line of output is the quickest way. `debug.sl` prints the stack and leaves it as it

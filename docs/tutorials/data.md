@@ -627,6 +627,48 @@ not on the way.
 
 </details>
 
+### When you know the file: `import_data.sl`
+
+`json_get` finds out at run time that a name is misspelt. When you have a file as it will look,
+the compiler can make a struct of it. `import-json` reads the sample while compiling, and every
+field has a name and a type:
+
+```l2
+import stdlib.sl
+import import_data.sl
+
+import-json "examples/typed_config.json" as Config with
+    server.port u16
+end
+
+word main
+    "examples/typed_config.json" Config.load exit_if_error let c:Config in
+        c.name@ puts
+        c.server.port@ puti cr
+        c.users.count@ for i in i c.users[] let u:Config.Users in u.name@ puts end end
+        c Config.free
+    end
+    Config.sample "8080" "80800" replace let bad:str in
+        bad Config.parse let c err:str in err puts err str_free end
+        bad str_free
+    end
+    0
+end
+```
+
+```output
+shop
+8080
+Ada
+Bo
+line 4:43: server.port: expected an int from 0 to 65535, got 80800
+```
+
+`c.server.prot@` would be an error of the compiler. And a file that does not fit is refused with
+its line and its field. `import-csv` and `import-ini` do the same for those formats. Keep
+`json_parse` for JSON whose shape you do not know. [The reference](../reference/stdlib.md#types-from-data-files-import_datasl)
+has the options, such as fields that may be missing.
+
 ## Money: numbers with a point
 
 A price in JSON is written `19.90`. As a float it is only close to that: 0.1 + 0.2 is

@@ -1,0 +1,9 @@
+{
+  "description": "the test runner of test.sl with --cpu-time: the limits count what a test works, not what it waits, and one that only waits ends after five times its limit",
+  "env": {
+    "L2TEST_OPTS": "--no-timing --cpu-time"
+  },
+  "expected_exit": 1,
+  "native_only": true,
+  "ct_run_main": false
+}

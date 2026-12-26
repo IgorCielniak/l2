@@ -172,7 +172,7 @@ end
 word check-file
     let e in
         g_learn @ e learn_work let p:str res in
-            res 0 < if res strerror p "cannot write %s: %s" sprintf fail end
+            res 0 < if p res strerror "cannot write %s: %s" sprintf fail end
             p file_read ignore
             let t:str in e t p g_compiler @ g_compiler_n @ learn_check t str_free end
             p str_free
@@ -294,7 +294,7 @@ word work-on
     let e:LearnExercise in
         e show-exercise
         g_learn @ e learn_work let p:str res in
-            res 0 < if res strerror p "cannot write %s: %s" sprintf fail end
+            res 0 < if p res strerror "cannot write %s: %s" sprintf fail end
             "Edit this file and save it: " write_buf p SGR_BOLD say cr
             show-help cr
             0 0

@@ -295,6 +295,17 @@ test "--list and --check"
     "--reset one/double" learn ok "xdg/l2-learn/one/double.sl" read-scratch "word double end" assert-contains
 end
 
+test "what waits is told from what never ends"
+    "p.sl:3: the test had not ended after 10000 ms, most of them spent waiting (its time limit is 2000 ms)" learn_plain "What does it wait for?" assert-contains
+    "p.sl:3: the test ran past its time limit of 2000 ms" learn_plain "It ran and ran" assert-contains
+end
+
+test "a program on a slow machine is not one that never ends"
+    # (it takes longer than its limit, but does not work so long)
+    PAGE docs "xdg/l2-learn/one/double.sl" "import stdlib.sl\nword double 2300 sleep_ms 2 * end\n" write-scratch 2drop
+    "--check one/double" learn ok out "ok  one/double" assert-contains
+end
+
 test-each "how it goes wrong"
     ( "word double zork end" "unknown word 'zork'" )
     ( "word double begin again end" "It ran and ran, so it was stopped." )

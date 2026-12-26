@@ -427,7 +427,9 @@ end
 test "a program that prints and crashes"
     PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main \"hello\" puts \"you\" puts 0 @ end\n" write-scratch 2drop
     "--check one/hello" learn code 1 assert= out "(segmentation fault in word main)" assert-contains
-    # (one that never ends, printing)
+    # (one that never ends, printing; also when the signal that stops it was
+    # ignored where l2 learn was started, as Python does)
+    25 signal_ignore ignore
     "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main begin \"hello\" puts again end\n" write-scratch 2drop
     "--check one/hello" learn code 1 assert= out "It printed and printed, so it was stopped." assert-contains
     "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main \"hello\" puts begin again end\n" write-scratch 2drop

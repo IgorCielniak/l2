@@ -965,7 +965,7 @@ end
 word lv-command
     let lesson in
         "sh" cmd_new "-c" cmd_arg
-        lesson if g_compiler @ g_compiler_n @ learn_compiler let c:str in "L2S" c cmd_env c str_free end end
+        lesson if learn_can_stop g_compiler @ g_compiler_n @ learn_compiler let c:str in "L2S" c cmd_env c str_free end end
         64 strbuf_new lesson if "ulimit -f 1024; " strbuf_append end
         # (the CPU time is lv-look's and the test runner's to watch; this is for a
         # lev that was killed)

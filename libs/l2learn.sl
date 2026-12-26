@@ -792,7 +792,11 @@ word __learn_run
         let o:str err:str code in
             e.tests@ if
                 r o __learn_tests
-                r.tests@ da_len 0 == if r 0 "the tests" code err __learn_ended __learn_add end
+                r.tests@ da_len 0 == if
+                    r 0 "the tests" path __learn_main? if
+                        "None of them ran: your code has a word `main`, which is then the program. Give it another name." str_copy
+                    else code err __learn_ended end __learn_add
+                end
             elif code 0 < code 128 >= or if
                 r 0 "it runs to its end" code err __learn_ended __learn_add
             else
@@ -803,6 +807,13 @@ word __learn_run
             o str_free err str_free
         end
     end
+end
+
+#__learn_main? [*, path:ptr | len:int] -> [* | flag]
+# Whether the file defines main.
+word __learn_main?
+    __learn_read not if 2drop 0 ret end
+    let t:str in t "\nword main" contains? t.ptr t.len str_free end
 end
 
 #__learn_ended [*, code:int, err:ptr | len:int] -> [*, text:ptr | len:int]

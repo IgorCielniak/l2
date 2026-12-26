@@ -315,6 +315,8 @@ test-each "how it goes wrong"
     ( "word double 0 / end" "it divided by 0.\n        (arithmetic error" )
     ( "word double 1 40 shl alloc ignore end" "It asked for more memory than there is." )
     ( "word double 0 exit end" "The program ended itself" )
+    ( "word double 2 * end\nword main 0 end" "your code has a word `main`" )
+    ( "word double 2 *" "'double' has no `end`: the `import` at line " )
     ( "word double 0 @ drop 2 * end" "It crashed: it read or wrote at a place that is not its own." )
     let body:str why:str in
         PAGE docs "xdg/l2-learn/one/double.sl" "import stdlib.sl\n" body str_cat "\n" str_cat write-scratch 2drop

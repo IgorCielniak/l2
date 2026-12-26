@@ -17,6 +17,7 @@ import json.sl
 import process.sl
 import ../../libs/vt.sl
 import ../../libs/l2top.sl
+import ../../libs/l2top_net.sl
 import ../../libs/tui_chart.sl
 
 global __top_tool           # the program this test built (a path), or 0
@@ -406,9 +407,12 @@ test "as JSON"
         j "processes" json_get let list in
             list json_len 4 assert=
             list 0 json_at "read" json_get json_type JSON_NULL assert=
+            list 0 json_at "sent" json_get json_type JSON_NULL assert=
             list 3 json_at "name" json_get json_str "odd) (name" assert-str=
             list 2 json_at "memory" json_get json_int 20480000 assert=
         end
+        # (not asked of a copy's files)
+        j "network_by_process" json_get json_type JSON_NULL assert=
         j json_free
     end
 end
@@ -462,6 +466,37 @@ test "the other views"
     "--screen 30x100" "3" l2top-keys out "/dev/sda1" line-with "ext4" assert-contains out "66.7" assert-contains
     "--screen 30x100" "4" l2top-keys out "eth0" line-with "1000B" assert-not-contains out "eth0" assert-contains
     "--screen 30x100" "\t\t\t\t" l2top-keys out "COMMAND" assert-contains
+end
+
+test "what each program sends and receives: the numbers"
+    # (counting itself needs a kernel that lets us: test_bpf.sl tries it in one)
+    machine TICK top_open let t:Top in
+        t.net_known@ 0 assert= t 20 top_find TopProc.send_rate@ -1 assert=
+        # a copy of files: nothing is asked of this machine
+        t top_net_open t.net_known@ 0 assert= t.net_why_len@ 0 assert=
+        t 20 top_find let p:TopProc in 3000 p.send_rate! 0 p.receive_rate! end
+        t 31 top_find let p:TopProc in 1000 p.send_rate! 5000 p.receive_rate! end
+        t 30 top_find let p:TopProc in 0 p.send_rate! 1 p.receive_rate! end
+        t 10 top_talkers let ps in
+            ps ProcList.len 3 assert= ps 0 ProcList.get TopProc.pid@ 31 assert= ps 2 ProcList.get TopProc.pid@ 30 assert= ps ProcList.free
+        end
+        t 1 top_talkers let ps in ps ProcList.len 1 assert= ps 0 ProcList.get TopProc.pid@ 31 assert= ps ProcList.free end
+        t TopBy.send -1 top_sort t.procs@ 0 ProcList.get TopProc.pid@ 20 assert=
+        t TopBy.receive -1 top_sort t.procs@ 0 ProcList.get TopProc.pid@ 31 assert=
+        t top_free
+    end
+end
+
+test "what each program sends and receives: why it is not known"
+    EPERM neg net_why "needs root" assert-str=
+    EXDEV neg net_why "not in a container" assert-str=
+    machine 2drop
+    "--screen 30x100 --sort send" "4" l2top-keys 0 code assert= out "by program" assert-not-contains
+    # on this machine: the numbers, or a line that says why not
+    __top_tool "l2top" _sup_tool dup strlen cmd_new "--screen 30x140 --keys 4" args run
+    0 code assert= err "" assert-str= out "by program: " contains? out "SEND/s  RECV/s" contains? or assert-true
+    __top_tool "l2top" _sup_tool dup strlen cmd_new "--screen 30x140 --no-bpf --keys 4" args run
+    0 code assert= out "by program" assert-not-contains out "RECV/s" assert-not-contains
 end
 
 test-each "any size" ( "1x1" ) ( "1x80" ) ( "2x10" ) ( "3x3" ) ( "5x20" ) ( "8x200" ) ( "12x40" ) ( "24x80" ) ( "60x20" ) ( "50x300" )

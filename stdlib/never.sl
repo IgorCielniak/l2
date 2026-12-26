@@ -95,8 +95,9 @@ compile-only
 # What an option adds to the stdlib's words is not the program's, so that a
 # promise holds the same with every option.  It is known by two things: the
 # compiler's own labels are __l2_NAME (an :asm body that calls one, or an
-# address it reads from one), and the words of memcheck.sl are
-# --check-memory's.  The words those branches stand in keep the calls they have
+# address it reads from one), and the words that only an option has are its
+# own: memcheck.sl's (--check-memory) and mem.sl's _hp_NAME, with which the
+# allocators tell of each block (--heap-profile).  The words those branches stand in keep the calls they have
 # without the option.
 
 #__nv-own-label? [* | operand] -> [* | flag]
@@ -105,7 +106,10 @@ word __nv-own-label? dup "__l2_" string-starts-with? swap "[rel __l2_" string-st
 compile-only
 
 #__nv-own-word? [* | record] -> [* | flag]
-word __nv-own-word? "memcheck.sl" __nv-of-file? end
+word __nv-own-word?
+    dup "memcheck.sl" __nv-of-file? if drop 1 ret end
+    dup "name" __nv-get "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
+end
 compile-only
 
 # ---- Helpers -----------------------------------------------------------------

@@ -80,11 +80,11 @@ word mem nn@ 1 + nn! &nn @ drop &nn 1 +! &nn c@ drop &nn 7 c! end
 word kept mem try 1 throw catch drop end 0 exit end no-alloc never puts never hfree
 word quiet mem 3 4 + drop end never syscall"
     let s sn in
-        10 for i in
+        11 for i in
             i match
                 [0] => "--check-memory" [1] => "--check-memory=full" [2] => "--check-dstack" [3] => "--check-rstack"
                 [4] => "--debug" [5] => "--profile" [6] => "--coverage" [7] => "--crash-handler"
-                [8] => "--check-overflow" [_] => "--stack-guard"
+                [8] => "--check-overflow" [9] => "--heap-profile" [_] => "--stack-guard"
             end
             "--no-artifact " 2swap str_cat
             let o on in

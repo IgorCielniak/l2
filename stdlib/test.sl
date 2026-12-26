@@ -1080,11 +1080,15 @@ word __l2t_pass
     __l2t_slot @ dup if 8 + dup @ 1 + ! else drop end
 end
 
+#__l2t_count_failed [*] -> [*]
+# One more failed check of the running test.
+inline word __l2t_count_failed __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end end
+
 #__l2t_failhead [*, loc:ptr, loc_len:int, expr:ptr, expr_len:int, kind:ptr | kind_len:int] -> [*]
 # Counts a failed check and adds "LOC: KIND failed" and the check's source.
 word __l2t_failhead
     let la ll ea el ka kl in
-        __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_count_failed
         la ll __l2t_rel __l2t_out ": " __l2t_out
         ka kl __l2t_out " failed\n" __l2t_out
         el 0 > if "    " __l2t_out ea el __l2t_out "\n" __l2t_out end
@@ -1136,7 +1140,7 @@ end
 # fail-test: a failed check with the message, then the test ends.
 word _l2t_fail_test
     let ma ml la ll ea el in
-        __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+        __l2t_count_failed
         1 __l2t_childfail!
         la ll __l2t_rel __l2t_out ": " __l2t_out ma ml __l2t_out "\n" __l2t_out
     end
@@ -1888,7 +1892,7 @@ end
 # Counts a failure of the running test itself and starts its message with
 # "FILE:LINE: " of the test.
 word __l2t_casefail
-    __l2t_slot @ dup if 16 + dup @ 1 + ! else drop end
+    __l2t_count_failed
     __l2t_cur @ dup L2tCase.file@ swap L2tCase.file_len@ __l2t_rel __l2t_out
     ":" __l2t_out __l2t_cur @ L2tCase.line@ __l2t_outi ": " __l2t_out
 end

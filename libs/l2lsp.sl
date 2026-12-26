@@ -464,6 +464,10 @@ word __ll_ftext ll_texts @ swap strlist_get end
 #_ll_ftoks [* | file] -> [* | toks]
 word _ll_ftoks ll_toks @ swap da_get end
 
+#ll_def_line [* | def] -> [* | line]
+# The line the definition's name is on (from 1).
+word ll_def_line let d in d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + end end
+
 #__ll_line_of [*, toks | i] -> [* | line]
 word __ll_line_of 2 ll_tok end
 
@@ -2749,12 +2753,14 @@ end
 # ---------------------------------------------------------------------------
 
 import ./l2extract.sl
+import ./l2repeat.sl
 
 # ---------------------------------------------------------------------------
 #  The server
 # ---------------------------------------------------------------------------
 
 global ls_compiler      # the compiler the diagnostics come from (a path)
+global ls_lints         # what is asked of it besides (-W NAME: a string list), 0: nothing
 global ls_compiler_n
 global ls_root          # the workspace's directory (from initialize), or 0
 global ls_root_n
@@ -3471,11 +3477,11 @@ word ls_hover
                         d ls_made_from @ >= if
                             sb "\n\nmade by `" strbuf_append ls_makers @ d ls_made_from @ - strlist_get strbuf_append
                             "` at " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base strbuf_append
-                            ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
+                            ":" strbuf_append d ll_def_line
                             strbuf_append_int drop
                         elif d 3 ll_def if
                             sb "\n\ndefined in " strbuf_append ll_paths @ d 3 ll_def strlist_get strbuf_append
-                            ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
+                            ":" strbuf_append d ll_def_line
                             strbuf_append_int drop
                         end
                     end
@@ -4273,6 +4279,7 @@ word __ls_job_start
         ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
         "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
         "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
+        ls_lints @ if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
         pa pn str_free
         open_pipe
         let cmd r w in
@@ -4375,6 +4382,84 @@ word __ls_word_named
     end
 end
 
+#__ls_related_at [*, list, text, text_len, path, path_len, place | message, message_len] -> [* | list]
+# A place (RpPlace) as an item of a diagnostic's relatedInformation.  In
+# another file, whose text is not here, its columns are taken as they are.
+word __ls_related_at
+    let list ta tn pa pn p:RpPlace ma mn in
+        p.to_line@ 0 == if p.line@ p.to_line! p.col@ 1 + p.to_col! end
+        p pa pn rp_in? if
+            ta tn ta tn p.line@ p.col@ rp_offset lsp_position ta tn ta tn p.to_line@ p.to_col@ rp_offset lsp_position
+        else
+            p.line@ 1 - 0 max p.col@ 1 - 0 max p.to_line@ 1 - 0 max p.to_col@ 1 - 0 max
+        end
+        lsp_range p.path@ p.pathn@ lsp_path_to_uri
+        let range ua un in
+            list json_new_object "location" json_new_object "uri" ua un json_new_str json_set "range" range json_set json_set
+            "message" ma mn json_new_str json_set json_push
+            ua un str_free
+        end
+    end
+end
+
+#__ls_related [*, diagnostic, r, text, text_len, path | path_len] -> [*]
+# The other places of the compiler's diagnostic r.
+word __ls_related
+    json_new_array RpPlace.size halloc
+    let dg r ta tn pa pn list p:RpPlace in
+        r "related" json_get
+        let l in
+            l json_len for i in
+                l i json_at
+                let q in
+                    q "path" json_get json_str p.pathn! p.path!
+                    q "line" json_get json_int p.line! q "column" json_get json_int p.col!
+                    q "end_line" json_get dup if json_int end p.to_line! q "end_column" json_get dup if json_int end p.to_col!
+                    list ta tn pa pn p "related" __ls_related_at list!
+                end
+            end
+        end
+        dg "relatedInformation" list json_set drop p hfree
+    end
+end
+
+#__ls_repeated [*, diags, kept, text, text_len, path, path_len, r | f:RpFind] -> [*]
+# A finding of the lint `repeated`: told at its first place in the document
+# (not at all when it has none), the others related; kept for a code action at
+# each place here.
+word __ls_repeated
+    let diags kept ta tn pa pn r f:RpFind in
+        f pa pn rp_first json_new_array
+        let p:RpPlace list in
+            p 0 == if list json_free ret end
+            f.places@ da_len for i in
+                f.places@ i da_get
+                let q in q p != if list ta tn pa pn q "the same code" __ls_related_at list! end end
+            end
+            f pa pn rp_what
+            let ma mn in
+                diags json_new_object
+                # (underlined on one line: all of it, or what is on the first)
+                "range" ta tn p.line@ p.col@ r "length" json_get json_int p.line@ r "line" json_get json_int == not p.path@ p.pathn@ r "path" json_get json_str streq not or if drop 1 end __ls_where json_set
+                "severity" r "severity" json_get json_str __ls_severity json_new_int json_set
+                "code" "warning-repeated" json_new_str json_set "source" "l2" json_new_str json_set
+                "message" ma mn json_new_str json_set "relatedInformation" list json_set json_push drop
+                ma mn str_free
+            end
+            f.places@ da_len for i in
+                f.places@ i da_get
+                let q:RpPlace in
+                    q pa pn rp_in? if
+                        kept json_new_object
+                        "range" ta tn ta tn q.line@ q.col@ rp_offset lsp_position ta tn ta tn q.to_line@ q.to_col@ rp_offset lsp_position lsp_range json_set
+                        "repeated" r json_to_str 2dup json_new_str -rot str_free json_set json_push drop
+                    end
+                end
+            end
+        end
+    end
+end
+
 #__ls_publish [*, uri, uri_len, model, model_len, out | out_len] -> [*]
 # The compiler's output and model for the open document (both freed): its
 # diagnostics sent, their fixes kept for code actions.
@@ -4393,6 +4478,13 @@ word __ls_publish
                         sl @ over strlist_get trim
                         2dup "{" starts_with? if json_parse else 2drop 0 end
                         with r in
+                            r @ if r @ rp_find else 0 end
+                            let f in
+                                f if
+                                    diags @ kept @ ta @ tn @ pa @ pn @ r @ f __ls_repeated
+                                    f rp_find_free r @ json_free r 0 !
+                                end
+                            end
                             r @ if
                                 r @ "line" json_get json_int r @ "column" json_get json_int r @ "length" json_get json_int
                                 r @ "path" json_get json_str
@@ -4423,6 +4515,7 @@ word __ls_publish
                                     "source" "l2" json_new_str json_set
                                     "message" r @ "message" json_get json_str json_new_str json_set
                                     let dg in
+                                        r @ "related" json_get dup if json_len end if dg r @ ta @ tn @ pa @ pn @ __ls_related end
                                         diags @ dg json_push drop
                                         r @ "fixes" json_get json_len if
                                             kept @ json_new_object "range" dg "range" json_get __ls_range_copy json_set
@@ -4515,10 +4608,10 @@ end
 
 #ls_code_action [* | params] -> [* | result]
 # The compiler's fixes of the diagnostics in the range, a quick fix each,
-# and the selection made a word of its own.
+# the repeated code there made a word, and the selection made one.
 word ls_code_action
     let p in
-        p "quickfix" __ls_only? if p __ls_fix_actions else json_new_array end
+        p "quickfix" __ls_only? if p __ls_fix_actions p __ls_repeated_actions else json_new_array end
         p "refactor.extract" __ls_only? if p __ls_extract_actions end
     end
 end
@@ -4567,8 +4660,8 @@ word __ls_extract_actions
                             json_push arr!
                         end
                     else
-                        arr p x 0 __ls_extract_action arr!
-                        x lx_repeats if arr p x 1 __ls_extract_action arr! end
+                        arr p x 0 "refactor.extract" __ls_extract_action arr!
+                        x lx_repeats if arr p x 1 "refactor.extract" __ls_extract_action arr! end
                     end
                     x lx_free
                 end
@@ -4579,10 +4672,10 @@ word __ls_extract_actions
     end
 end
 
-#__ls_extract_action [*, actions, params, plan | all] -> [* | actions]
-# The action with a plan's edits (all: in the other places too).
+#__ls_extract_action [*, actions, params, plan, all, kind | kind_len] -> [* | actions]
+# The action, of the kind, with a plan's edits (all: in the other places too).
 word __ls_extract_action
-    let arr p x:LxPlan all in
+    let arr p x:LxPlan all ka kn in
         json_new_array x all lx_edits
         let edits changes in
             changes da_len for i in
@@ -4597,16 +4690,64 @@ word __ls_extract_action
                 end
             end
             changes da_free
-            32 strbuf_new "extract to a new word '" strbuf_append x.name@ x.namen@ strbuf_append "'" strbuf_append
-            all if ", in " strbuf_append x.spots@ da_len 1 + strbuf_append_int " places" strbuf_append end
+            32 strbuf_new x.def@ if "extract to a new word '" else "call '" end strbuf_append x.name@ x.namen@ strbuf_append "'" strbuf_append
+            all if x.spots@ da_len 0 != else 0 end if ", in " strbuf_append x.spots@ da_len 1 + strbuf_append_int " places" strbuf_append end
             strbuf_detach
             let ta tn in
                 arr json_new_object "title" ta tn json_new_str json_set ta tn str_free
             end
-            "kind" "refactor.extract" json_new_str json_set
+            "kind" ka kn json_new_str json_set
             "edit" json_new_object "changes" json_new_object p lsp_param_uri edits json_set json_set json_set
             json_push
         end
+    end
+end
+
+#__ls_repeated_actions [*, actions | params] -> [* | actions]
+# The repeated code (the lint's findings, when it was asked for) that has a
+# place in the range made a word in all its places in the document, or a call
+# of the word whose body it is.
+word __ls_repeated_actions
+    "" let arr p sa sn in
+        p lsp_param_uri __ls_analyse not if arr ret end
+        ls_diags @ p lsp_param_uri smap_get rot drop not if drop arr ret end
+        p "range" json_get
+        let kept rg in
+            kept json_len for i in
+                kept i json_at
+                let k in
+                    k "repeated" json_get if
+                        k "range" json_get "start" __ls_lc rg "end" __ls_lc __ls_before?
+                        rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and
+                        k "repeated" json_get json_str
+                        let near a n in
+                            # (each once: the range may have more of its places)
+                            near a n sa sn streq not and if a sa! n sn! arr p a n __ls_repeated_action arr! end
+                        end
+                    end
+                end
+            end
+        end
+        arr
+    end
+end
+
+#__ls_repeated_action [*, actions, params, record | record_len] -> [* | actions]
+# The action for one, the compiler's record of it.
+word __ls_repeated_action
+    json_parse __ls_extract_name
+    let arr p r na nn in
+        r rp_find p lsp_param_uri __ls_path
+        let f:RpFind pa pn in
+            f pa pn na nn rp_plan
+            let x:LxPlan in
+                x.why@ 0 == if arr p x 1 "quickfix" __ls_extract_action arr! end
+                x lx_free
+            end
+            pa pn str_free f rp_find_free
+        end
+        na nn str_free r json_free
+        arr
     end
 end
 
@@ -4627,7 +4768,7 @@ word __ls_fix_actions
                     kept over json_at
                     let k in
                         k "range" json_get "start" __ls_lc rg "end" __ls_lc __ls_before?
-                        rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and if
+                        rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and k "fixes" json_get 0 != and if
                             json_new_object ua @ un @ k "fixes" json_get __ls_fixes_copy json_set
                             let changes in
                                 "fix: " k "message" json_get json_str str_cat
@@ -5370,7 +5511,7 @@ word ll_print_defs
         let d in
             d ll_def_name " " str_cat d 2 ll_def int>str str_cat " " str_cat
             ll_paths @ d 3 ll_def strlist_get path_base str_cat ":" str_cat
-            d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + int>str str_cat
+            d ll_def_line int>str str_cat
             " " str_cat d ll_effect str_cat puts
             d 1 +
         end
@@ -5413,7 +5554,7 @@ end
 
 #__ll_usage [*] -> [*]
 word __ll_usage
-    "usage: l2lsp [--compiler PATH] [--root DIR]" puts
+    "usage: l2lsp [--compiler PATH] [--root DIR] [-W NAME]..." puts
     "       l2lsp --stack FILE WORD" puts
     "       l2lsp --defs FILE" puts
     "" puts
@@ -5421,7 +5562,9 @@ word __ll_usage
     "--compiler is the compiler the diagnostics come from (DIR/selfhost/l2s, else" puts
     "l2s in PATH); --root the L2 tree whose stdlib imports resolve in ($L2_ROOT," puts
     "else the one the program is in).  --stack prints the stack after each token" puts
-    "of WORD; --defs the definitions the analysis of FILE finds." puts
+    "of WORD; --defs the definitions the analysis of FILE finds.  -W turns a" puts
+    "warning or lint on (l2s --help lists them): -W repeated tells code that is" puts
+    "there several times, with a code action that makes it a word." puts
 end
 
 #l2lsp_run [* | args] -> [* | status]
@@ -5443,6 +5586,10 @@ word l2lsp_run
                             2drop "l2lsp: no directory " args @ i @ 1 + strlist_get str_cat eputs 2 ret
                         end
                         ll_root_n! ll_root! i i @ 2 + ! continue
+                    end
+                    a n "-W" streq if
+                        ls_lints @ dup 0 == if drop strlist_new end args @ i @ 1 + strlist_get strlist_push ls_lints!
+                        i i @ 2 + ! continue
                     end
                     a n "--defs" streq if defs i @ 1 + ! i i @ 2 + ! continue end
                 end

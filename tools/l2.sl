@@ -62,6 +62,14 @@ word usage
                                        --install makes it git's merge of *.sl in this repository
     l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
                                        --bench FILE.sl), looked for in a worktree of its own (--help)
+    l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
+                                       word NAME: the diff, and whether the program does the
+                                       same (--write changes FILE; l2 extract --help)
+    l2 find PATTERN [FILE|DIR...]      the places a pattern of tokens matches: 'dup 0 ==',
+                                       'if $$body end', '$x:int +' (l2 rewrite --help)
+    l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
+                                       what replacing them would change, as a diff; --write does it,
+                                       -i asks for each place, --check compiles the files
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
@@ -1188,6 +1196,20 @@ word cmd-fuzz
     end
 end command "fuzz"
 
+#cmd-extract [* | args] -> [* | code]
+# Code made a word (tools/l2extract.sl), with the compiler this driver would
+# take and this driver, whose `fuzz` it uses.
+word cmd-extract
+    let args in
+        args strlist_len 0 == if args "--help" strlist_push args! end
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            strlist_new "--compiler" strlist_push ca cn strlist_push "--l2" strlist_push "/proc/self/exe" realpath ignore strlist_push
+            args append "l2extract" cmd-tool
+        end
+    end
+end command "extract"
+
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.
 word words split_ws end
@@ -1718,6 +1740,21 @@ word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
+word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
+
+#cmd-rewrite [* | args] -> [* | code]
+# l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the
+# other commands use.
+word cmd-rewrite
+    let args in
+        args "--check" strlist_has? if
+            args compiler-cmd
+            strlist_new "--compiler" strlist_push g_compiler @ 0 strlist_get strlist_push args append args!
+        end
+        args "l2rewrite" cmd-tool
+    end
+end command "rewrite"
+
 word cmd-lev "lev" cmd-tool end command "lev"
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"

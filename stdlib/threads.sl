@@ -976,6 +976,19 @@ word chan_put
     end
 end
 
+#__chan_take [* | ch:ptr] -> [*, x | ok:flag]
+# The front cell of a channel that has one, and 1; the channel (locked by the caller) is
+# unlocked and who waits to put is woken.
+inline word __chan_take
+    let ch in
+        ch 24 + @ ch 40 + @ cell@
+        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
+        ch 48 + -1 +!
+        ch ch 16 + @ __chan_unlock_wake
+        1
+    end
+end
+
 #chan_get [* | ch:ptr] -> [*, x | ok:flag]
 # Takes the cell at the front of the queue, waiting while it is empty: x
 # and 1, or 0 0 once the channel is closed and empty.
@@ -986,11 +999,7 @@ word chan_get
             ch 8 + @ ch @ cond_wait
         end
         ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
-        ch 24 + @ ch 40 + @ cell@
-        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
-        ch 48 + -1 +!
-        ch ch 16 + @ __chan_unlock_wake
-        1
+        ch __chan_take
     end
 end
 
@@ -1000,11 +1009,7 @@ word chan_try_get
     let ch in
         ch @ mutex_lock
         ch 48 + @ 0 == if ch @ mutex_unlock 0 0 ret end
-        ch 24 + @ ch 40 + @ cell@
-        ch 40 + dup @ 1 + dup ch 32 + @ == if drop 0 end !
-        ch 48 + -1 +!
-        ch ch 16 + @ __chan_unlock_wake
-        1
+        ch __chan_take
     end
 end
 

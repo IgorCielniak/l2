@@ -39,6 +39,16 @@ const __INF_DSYM 2624
 const __INF_LENS 2864
 const __INF_OFFS 5424
 
+#__inf_more [* | s:ptr] -> [*]
+# The input's next byte put above the bits waiting.
+inline word __inf_more
+    let s in
+        s @ s 16 + @ + c@ s 32 + @ shl s 24 + @ bor s 24 + swap !
+        s 16 + 1 +!
+        s 32 + 8 +!
+    end
+end
+
 #__inf_bits [*, s:ptr | n:int] -> [* | value:int]
 # The next n bits (n <= 32), the first one lowest; 0 and the error set
 # when the input runs out.
@@ -46,9 +56,7 @@ word __inf_bits
     let s n in
         while s 32 + @ n < do
             s 16 + @ s 8 + @ >= if s 48 + 1 ! 0 ret end
-            s @ s 16 + @ + c@ s 32 + @ shl s 24 + @ bor s 24 + swap !
-            s 16 + 1 +!
-            s 32 + 8 +!
+            s __inf_more
         end
         s 32 + n neg +!
         s 24 + @ dup n shr s 24 + swap !
@@ -157,9 +165,7 @@ end
 word __inf_decode
     let s counts in
         while s 32 + @ 15 < if s 16 + @ s 8 + @ < else 0 end do
-            s @ s 16 + @ + c@ s 32 + @ shl s 24 + @ bor s 24 + swap !
-            s 16 + 1 +!
-            s 32 + 8 +!
+            s __inf_more
         end
         counts s 24 + @ s 32 + @ __inf_long
         s 32 + over neg +!

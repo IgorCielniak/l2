@@ -9,8 +9,8 @@
 # What it does: a page for each directory (or its index.html), content
 # types, parts of files (so a video can be sought and a download resumed),
 # 304 for what the browser has already, an access log, and at /_status what
-# the server is doing (for this machine only).  Ctrl-C lets the transfers
-# end, a second one cuts them.
+# the server is doing, at /_metrics the same for Prometheus (both for this
+# machine only).  Ctrl-C lets the transfers end, a second one cuts them.
 #
 # How it does it: one thread; each connection is a task of async.sl, code
 # that reads as if it waited for its client while the others run.  A file
@@ -37,6 +37,8 @@ import quot.sl
 import process.sl
 import argparse.sl
 import term.sl
+import metrics.sl
+import metrics_http.sl
 import tz.sl
 import ./request.sl
 import ./files.sl
@@ -91,8 +93,9 @@ struct Server
     field conns Conn*
     field open i64
     field began i64             # monotonic ns
-    field answers i64 6         # by the hundreds of their status
-    field sent i64
+    field answers Counter       # by their status
+    field sent Counter          # bytes
+    field took Histogram        # from a request's last line to its answer's end
 end
 
 # (one server: its record is made by main and lives as long as it runs)
@@ -189,7 +192,7 @@ const FILE_PIECE 262144
 word count_sent
     let c:Conn n in
         c.sent.addr n +!
-        server Server.sent.addr n +!
+        server Server.sent@ n counter_add
         c server Server.limits.idle_ms@ allow
     end
 end
@@ -256,7 +259,7 @@ end
 variant Reply
     case refuse status:Status
     case moved to:ptr                   # a string buffer: the address
-    case page text:ptr                  # another: the HTML
+    case page text:ptr type:ptr         # another: the HTML, or plain text
     case file part:Part type:ptr        # the file is Conn.file
     case unchanged part:Part type:ptr
     case no_range size:int
@@ -347,8 +350,8 @@ word send_reply
                 c Status.moved "text/plain" 0 head_new
                 "Location" to strbuf_str append_header
                 c swap send_head drop
-            [Reply.page text] =>
-                c Status.ok "text/html; charset=utf-8" text strbuf_len head_new
+            [Reply.page text type] =>
+                c Status.ok type dup strlen text strbuf_len head_new
                 "Cache-Control" "no-store" append_header
                 c swap send_head if c text strbuf_str send_text drop end
             [Reply.file part type] =>
@@ -377,6 +380,9 @@ end
 # These words run in the request's arena-scope: what they make there is gone
 # with it, on every way out, and nobody frees it.  mem is that arena as an
 # allocator, for string buffers.
+
+#html_type [*] -> [*, type:str]
+word html_type "text/html; charset=utf-8" end
 
 #refuse [* | s:Status] -> [* | r:Reply]
 word refuse reply_room Reply.refuse.at end
@@ -480,7 +486,7 @@ word reply_listing
             path.len l.path_len!
             names l.names!
             server Server.hidden@ l.hidden!
-            4096 mem strbuf_new_in l listing_page reply_room Reply.page.at
+            4096 mem strbuf_new_in l listing_page html_type drop reply_room Reply.page.at
         end
     end
 end
@@ -513,7 +519,10 @@ word decide
         c.request@ http_method method_of c.method!
         c.method@ Method.other == if Status.not_allowed refuse ret end
         c.request@ http_path "/_status" streq if
-            c may_see_status? if 4096 mem strbuf_new_in status_page reply_room Reply.page.at ret end
+            c may_see_status? if 4096 mem strbuf_new_in status_page html_type drop reply_room Reply.page.at ret end
+        end
+        c.request@ http_path "/_metrics" streq if
+            c may_see_status? if 4096 mem strbuf_new_in metrics_text metrics_type drop reply_room Reply.page.at ret end
         end
         256 mem strbuf_new_in c.request@ http_path server Server.hidden@ append_file_path
         let path status in
@@ -571,19 +580,25 @@ word append_conn_row
     end
 end
 
+#append_report [* | sb] -> [* | sb]
+# The metrics as a person reads them.
+word append_report
+    4096 strbuf_new chart_new
+    let text c:Chart in
+        defer text strbuf_free c chart_free end
+        # (a browser's characters, whatever this terminal's are)
+        0 c.ascii! 0 c.color!
+        text c metrics_report strbuf_str append_html
+    end
+end
+
 #append_status [*, s:Server | sb] -> [* | sb]
 word append_status
     let s:Server sb in
         sb "<meta http-equiv=refresh content=2>\n<p>Up " strbuf_append
         monotonic_ns s.began@ - append_seconds
-        "; " strbuf_append s.sent@ append_size " sent.</p>\n<p>Answers:" strbuf_append
-        Server.answers.count for i in
-            i s.answers@[]
-            let n in
-                n 0 > if ' ' strbuf_append_char i strbuf_append_int "xx: " strbuf_append n strbuf_append_int end
-            end
-        end
-        "</p>\n<table>\n<tr><th>Client</th><th>Is</th><th>Path</th><th class=n>Sent</th></tr>\n" strbuf_append
+        ".</p>\n<pre>" strbuf_append append_report "</pre>\n" strbuf_append
+        "<table>\n<tr><th>Client</th><th>Is</th><th>Path</th><th class=n>Sent</th></tr>\n" strbuf_append
         q( append_conn_row ) each_conn
         "</table>" strbuf_append
     end
@@ -615,9 +630,7 @@ end
 
 #count_answer [* | s:Status] -> [*]
 word count_answer
-    100 / let i in
-        server i server i Server.answers@[] 1 + Server.answers![]
-    end
+    let s in server Server.answers@ "status" s int>str counter_with counter_inc end
 end
 
 #log_answer [* | c:Conn] -> [*]
@@ -626,6 +639,7 @@ end
 word log_answer
     let c:Conn in
         c.status@ count_answer
+        server Server.took@ c.began@ histogram_since
         server Server.quiet@ if ret end
         realtime_ns 1000000000 /
         let now in 256 strbuf_new "%T " now now local_offset strbuf_append_time end
@@ -862,13 +876,20 @@ word announce
     end
 end
 
+#make_metrics [*] -> [*]
+word make_metrics
+    server "http_answers_total" "Answers sent." counter_new Server.answers!
+    server "http_sent_bytes_total" "Bytes sent." counter_new Server.sent!
+    server "http_request_seconds" "Time to answer a request." METRIC_NS histogram_new Server.took!
+    "http_open_connections" "Clients connected." METRIC_COUNT q( server Server.open@ ) gauge_call
+end
+
 #run_server [*] -> [*]
 word run_server
     16 sched_new &acceptor sched_spawn &keeper sched_spawn
     sched_run sched_free
-    0 Server.answers.count for i in server i Server.answers@[] + end
-    puti " answers, " write_buf
-    64 strbuf_new server Server.sent@ append_size
+    server Server.took@ histogram_count puti " answers, " write_buf
+    64 strbuf_new server Server.sent@ counter_value append_size
     let sb in sb strbuf_str write_buf " sent" puts sb strbuf_free end
 end
 
@@ -894,6 +915,8 @@ word main
             # (a client that is gone is an error of a write, not the end of us)
             SIGPIPE sig_block "SIGPIPE" checked drop
             server monotonic_ns Server.began!
+            make_metrics
+            defer metrics_free end
             folder host announce
             run_server
             server Server.listener@ sock_close

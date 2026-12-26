@@ -21473,7 +21473,7 @@ word ctype-entry 100 - ctypes entry end
 
 # ---- Structs ---------------------------------------------------------------
 #
-# struct NAME (field F WIDTH)* end, cstruct NAME (cfield F TYPE [COUNT])*
+# struct NAME (field F WIDTH)* end, cstruct NAME (cfield F TYPE [COUNT|...])*
 # end and cunion, the words NAME.size, NAME.F.size, NAME.F.offset, NAME.F@
 # and NAME.F! and a cstruct's NAME.align, written as words (not inline) and
 # read next.  A struct's WIDTH is a number of bytes or a type (i8 u8 i16 u16
@@ -21711,6 +21711,7 @@ word compile-cstruct
                 end
             end
             token
+            tok @ tok-len @ sf-after-open? drop
             tok @ tok-len @
             token
             tok @ tok-len @ sf-ctype
@@ -21739,6 +21740,7 @@ word compile-cstruct
                         end
                     end
                     tok @ tok-len @ sr-find sf-st!
+                    2 pick 2 pick sf-st @ sf-holds-open? drop
                     dup ctypes entry dup CType.size@ swap CType.align@ rot
                 end
             else
@@ -21749,6 +21751,11 @@ word compile-cstruct
                 if -2 else -1 end
             end
             1 0 sf-counted!
+            open-count? if
+                # (as C's flexible array member: the type's alignment, no room)
+                union if ct-tb-n @ "[parser-struct-invalid] an array of open length cannot be in a cunion" sf-error end
+                drop 0 2 sf-counted!
+            end
             peek-token
             let pa pn in
                 pn 0 > if pa c@ digit-value 10 < else 0 end if
@@ -21811,8 +21818,9 @@ word compile-cstruct
                     end
                 end
                 fa fn off size sf-acc @ sf-counted @ if count else -1 end sf-st @ sf-ta @ sf-tn @ sf-add
+                sf-counted @ 2 == if sf-n @ 1 - sf-ent 1 FieldRec.open! end
                 size count * size!
-                fa fn ".size" size gen-value
+                sf-counted @ 2 != if fa fn ".size" size gen-value end
                 fa fn ".offset" off gen-value
                 size 8 == if
                     fa fn gen-access

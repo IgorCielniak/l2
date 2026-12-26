@@ -941,8 +941,8 @@ word pm-put-const
 end
 
 #pm-field [* | field:FieldRec] -> [* | map]
-# A struct's field {name offset size count type array? signed? holds kind},
-# count 1 when it is no array (array? 0); holds what it, or an element, is:
+# A struct's field {name offset size count type array? open? signed? holds kind},
+# count 1 when it is no array (array? 0), 0 when its length is open (size: one element's); holds what it, or an element, is:
 # "value" (it is read and written, signed? or not), "struct" or "bytes"; kind the
 # value's kind or the struct's name (nil: none).
 word pm-field
@@ -955,13 +955,14 @@ word pm-field
         end
         let sg in m "signed?" 0 sg map-sput end
         m "array?" 0 f.count@ 0 >= map-sput
+        m "open?" 0 f.open@ map-sput
         f.access@ dup 9 == if drop 0 end if "value" elif f.struct@ if "struct" else "bytes" end
         let ha hn in m "holds" 1 ha hn ct-str map-sput end
         f sf-kind
         let k in m "kind" k 0 > if 1 k kd-name ct-str else 7 0 end map-sput end
         m "name" 1 f.name@ f.name_len@ ct-str map-sput
         m "offset" 0 f.off@ map-sput
-        m "size" 0 f sf-size map-sput
+        m "size" 0 f.open@ if f.bytes@ else f sf-size end map-sput
         m "count" 0 f.count@ dup 0 < if drop 1 end map-sput
         m "type" 1 f.type@ f.type_len@ ct-str map-sput
         m

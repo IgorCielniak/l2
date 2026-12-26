@@ -22,8 +22,7 @@
 #
 # The analysis of the source is libs/l2source.sl's.  The diagnostics are
 # the compiler's (`--check --diagnostics-format json` on a copy of the
-# document beside it, --artifact obj so a file without main is not an
-# error), the fixes they carry as code actions.
+# document beside it), the fixes they carry as code actions.
 
 import stdlib.sl
 import str.sl
@@ -1612,7 +1611,7 @@ word __ls_job_start
         256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
         ls_job_copy @ ls_job_copy_n @ ta tn file_write 0 < if pa pn str_free __ls_job_end 0 ret end
         ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
-        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+        "--diagnostics-format" cmd_arg "json" cmd_arg
         "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
         ls_lints @ if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
         pa pn str_free

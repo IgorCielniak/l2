@@ -165,7 +165,7 @@ word rf-lint
             g_rj_copy @ g_rj_copyn @ str_free 0 g_rj_copy!
             pa pn str_free "repeated: the file's directory cannot be written to" say-err ret
         end
-        g_compiler @ g_compiler_n @ cmd_new g_rj_copy @ g_rj_copyn @ cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
+        g_compiler @ g_compiler_n @ cmd_new g_rj_copy @ g_rj_copyn @ cmd_arg "--check" cmd_arg
         "-W" cmd_arg "repeated" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg pa pn path_dir cmd_cwd
         pa pn str_free
     end

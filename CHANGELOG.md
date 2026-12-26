@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `--check` (and `l2 check`) checks a file without `main` as a library, all its words, and says so in one line; it stopped with "missing 'main' definition". A `main` written wrongly (`Main`, `mian`) is named, in the error of the other modes too.
+- Warnings are told in every file of a program, imported ones too, but no longer in the installed `stdlib/` and `libs/`, unless the program is itself below that install. A directory of your own called `stdlib` counts as yours for the lints.
 - `match` in a word of the program tests its value also when compile-time code runs the word (it tested the input's tokens there, and took the `[_]` clause without a word); a match on a variant works there too. `ct-control-depth` and `ct-control-peek` count the compiler's own blocks in compile-time code as in a program's words.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
 - Fixed: `l2 find` said nothing when it could not run the compiler.

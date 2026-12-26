@@ -1010,7 +1010,7 @@ end
 
 #chan_len [* | ch:ptr] -> [* | n:int]
 # The number of cells waiting in the queue.
-word chan_len 48 + atomic_load end
+word chan_len dup @ mutex_lock dup 48 + @ swap @ mutex_unlock end
 
 #chan_close [* | ch:ptr] -> [*]
 # Closes the channel: waiting puts fail, gets drain the queue and then

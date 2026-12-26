@@ -389,6 +389,42 @@ test-each "tests/ programs with threads, unchanged"
     end
 end
 
+test "the stdlib's words from two threads at once"
+    "import tz.sl
+import log.sl
+import str.sl
+import strbuf.sl
+import regex.sl
+import rand.sl
+import hash.sl
+import json.sl
+import sma.sl
+import slab.sl
+#w [* | i] -> [*]
+word w let i in
+    40 for
+        0 local_offset drop
+        x @ i chan_put drop
+        x @ chan_len drop
+        x @ chan_try_get 2drop
+        \"(a+)b\" \"xaab\" regex_matches? drop
+        \"abc\" crc32 drop
+        rand drop
+        flag_ q( 1 y! ) once
+        i int>str 2drop
+        24 salloc dup i ! sfree
+        \"[1, 2, {}]\" json_parse json_free
+    end
+end end
+word main
+    100 chan_new x! LOG_WARN log_set_level
+    &w 1 thread_spawn &w 2 thread_spawn &w 3 thread_spawn 3 for thread_free end
+    x @ chan_free 0
+end
+" program "" checked
+    err "" assert-str= rc 0 assert=
+end
+
 test "with no threads, or not a program, nothing"
     "import stdlib.sl\nword main 1 puti cr 0 end\n" "" checked
     rc 0 assert= out "1\n" assert-str= err "" assert-str=

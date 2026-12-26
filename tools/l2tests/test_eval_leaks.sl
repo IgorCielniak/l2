@@ -260,13 +260,20 @@ int main(int n, char **v) {
     "grow" scratch-path
 end
 
+#memo-full [* | setup:str] -> [* | setup:str]
+# The setup with an :asm word of so many lines that the assembler's memo of
+# lines is full (1 MB at most): it does not grow during the evals then.
+word memo-full
+    100000 strbuf_new -rot strbuf_append "\n:asm memo_full [*] -> [*] {\n" strbuf_append
+    4000 upto 100000 + swap "mov rax, " strbuf_append swap strbuf_append_int "\n" strbuf_append end
+    "} ;\n" strbuf_append strbuf_detach
+end
+
 # What a failing eval made is given back when it ends: 0 KB over 10000 of a
 # kind (the limit is for what the C library and the kernel round).
 @timeout 600000
 test "10000 failing evals of a kind keep no memory"
-    # (the assembler's memo of a text's lines, 1 MB at most, is full after
-    # the first evals)
-    grow-host cmd_new "import gvars.sl import except.sl" cmd_arg "7000" cmd_arg "10000" cmd_arg "64" cmd_arg
+    grow-host cmd_new "import gvars.sl import except.sl" memo-full cmd_arg "500" cmd_arg "10000" cmd_arg "64" cmd_arg
     # (an unknown word; what is left open)
     "nosuch" cmd_arg
     "begin" cmd_arg
@@ -306,12 +313,12 @@ end
 
 @timeout 600000
 test "failing evals that import, or use compile-time libraries, keep no memory"
-    grow-host 2dup cmd_new "import stdlib.sl" cmd_arg "900" cmd_arg "300" cmd_arg "512" cmd_arg
+    grow-host 2dup cmd_new "import stdlib.sl" memo-full cmd_arg "100" cmd_arg "300" cmd_arg "64" cmd_arg
     "import str.sl nosuch" cmd_arg "import json.sl nosuch" cmd_arg
     "import enum.sl enum E a b end nosuch" cmd_arg "import template.sl nosuch" cmd_arg 290000 cmd_timeout run
     code 0 assert=
     out "done\n" assert-str=
-    cmd_new "import enum.sl import derive.sl import modifiers.sl" cmd_arg "300" cmd_arg "2000" cmd_arg "512" cmd_arg
+    cmd_new "import enum.sl import derive.sl import modifiers.sl" memo-full cmd_arg "100" cmd_arg "2000" cmd_arg "64" cmd_arg
     "enum E a b c end nosuch" cmd_arg "bits B x y end nosuch" cmd_arg
     "variant V case none case some v int end nosuch" cmd_arg
     "struct P field x int field y int end\nderive eq hash for P\nnosuch" cmd_arg

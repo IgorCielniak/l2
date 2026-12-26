@@ -3481,8 +3481,10 @@ end
 word ft-top ft-sp @ 1 - swap - dup 0 < if drop 0 else 8 * ft-st @ + @ end end
 
 #ft-start [*] -> [*]
-# The state at the definition's start: its inputs.
+# The state at the definition's start: its inputs.  The frames of the
+# definition before are given back.
 word ft-start
+    ft-frn @ for i in i 1 + ft-frame FloatFrame.at@ hfree end
     ft-made 1 ! ft-live 1 ! ft-frn 0 ! ft-fr 0 ! ft-pndn 0 ! ft-sp 0 !
     ft-st @ 0 == if ft-st 8192 halloc ! end
     kd-own @ dup if ft-sig else drop 1 end

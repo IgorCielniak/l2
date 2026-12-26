@@ -28,7 +28,7 @@ word main
     end
     strlist_new "ab" strlist_push "cde" strlist_push "" strlist_push
     let sl in
-        sl strlist_foreach 2dup write_buf 58 putc puti cr end
+        sl strlist_foreach 2dup write_buf 58 putc puti drop cr end
         sl strlist_foreach i in 2dup write_buf 61 putc i puti 32 putc 2drop end cr
         0 sl strlist_foreach 2drop 1 + end puti cr
         sl strlist_free

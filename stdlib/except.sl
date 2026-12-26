@@ -356,6 +356,17 @@ end
 word err_new 32 halloc __err_fill end
 must-use
 
+#err_copy [*, code:int, addr:ptr | len:int] -> [* | err:ptr]
+# An error record with the code and a copy of the message, which err_free
+# frees with it.
+word err_copy
+    dup 32 + halloc let code addr len err in
+        err 32 + addr len memcpy 2drop
+        code err 32 + len err __err_fill
+    end
+end
+must-use
+
 #err_free [* | err] -> [*]
 # Frees an error record (a code: nothing).
 word err_free

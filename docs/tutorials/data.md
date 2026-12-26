@@ -258,6 +258,141 @@ Worth keeping: `regex_replace` leaves a new string, and the pattern is yours too
 
 </details>
 
+### A pattern in the source: `regex_words.sl`
+
+Both patterns above stand in the source. The compiler can read such a pattern itself. `regex`
+makes words from it, and there is nothing to compile, to free or to go wrong while the program
+runs:
+
+```l2
+import stdlib.sl
+import regex_words.sl
+
+regex Request "\"[A-Z]+ (?P<page>[^ ?\"]+)[^\"]*\" (?P<status>\\d{3}) (?P<bytes>\\d+|-)"
+
+word main
+    "- [24/Dec/2026] \"GET /docs?page=2 HTTP/1.1\" 200 8000" Request.search
+    let r:Request in
+        r if
+            r.page@ puts
+            r.status@ puts
+            r.bytes@ puts
+        else
+            "no match" puts
+        end
+    end
+    0
+end
+```
+
+```output
+/docs
+200
+8000
+```
+
+`(?P<page>...)` is a group with a name, and the match has a field of that name. A group without
+a name is `r.g1@`, by its number, and the whole match is `r.all@`. `Request.search` leaves 0
+when nothing matches.
+
+There is a word for each thing you did above: `Request.matches?`, `Request.count`,
+`Request.find_all`, `Request.split` and `Request.replace`. Options stand at the start of the
+pattern: `(?i)` for `REGEX_ICASE`, `(?m)` and `(?s)` for the two others. A pattern that is wrong is an
+error of the compiler, at the place in the string where it is wrong. The search is also faster,
+as the code is made for this pattern alone.
+
+Keep `regex.sl` for the patterns a user gives.
+
+### Try it: the key and the value
+
+<!-- exercise: setting -->
+
+A line of a settings file is `name = value`, with any number of spaces around the `=`. Give the
+pattern its two groups, `key` and `value`. The value is all from the first byte that is no space
+to the last. The words that use it are there.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import regex_words.sl
+
+# your pattern goes here: a line with a key and a value
+regex Setting "="
+
+#key_of [* | line:str] -> [* | key:str]
+word key_of
+  Setting.search let m:Setting in
+    m if m.key@ else "" end
+  end
+end
+
+#value_of [* | line:str] -> [* | value:str]
+word value_of
+  Setting.search let m:Setting in
+    m if m.value@ else "" end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "a setting"
+  "colour = dark green" key_of "colour" assert-str=
+  "colour = dark green" value_of "dark green" assert-str=
+end
+
+test "spaces around it"
+  "  size=12  " key_of "size" assert-str=
+  "  size=12  " value_of "12" assert-str=
+end
+
+test "no setting"
+  "just a line" key_of "" assert-str=
+  "= 5" value_of "" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `(?P<key>\w+)` is a group with the name `key`. In an L2 string `\` is `\\`.
+2. Between the two stand `\s*=\s*`: spaces, or none, around the `=`.
+3. `.*` would take the spaces at the end too. `\S` is a byte that is no space: a value begins with one
+   and ends with one, `\S.*\S`, or is only one.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import regex_words.sl
+
+regex Setting "(?P<key>\\w+)\\s*=\\s*(?P<value>\\S(?:.*\\S)?)"
+
+#key_of [* | line:str] -> [* | key:str]
+word key_of
+  Setting.search let m:Setting in
+    m if m.key@ else "" end
+  end
+end
+
+#value_of [* | line:str] -> [* | value:str]
+word value_of
+  Setting.search let m:Setting in
+    m if m.value@ else "" end
+  end
+end
+```
+
+Worth keeping: a pattern with named groups is a struct. The names say what the parts are, and a wrong
+name is an error before the program runs.
+
+</details>
+
 ## Counting pages
 
 Each page has a record, and a map finds the record by the path:

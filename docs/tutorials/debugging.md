@@ -55,6 +55,20 @@ warning: stack effect: word 'to-byte' leaves the stack +1 on one path and +0 on 
 - The comment of `square` is wrong. It names two inputs, the word takes one. Correct it: the
   compiler checks the callers against the comment.
 
+A loop is checked too: each round must leave the stack as it found it. `for` pushes
+nothing, so the `let` of this word takes a cell that is not its own, once a round:
+
+```l2
+#show [* | n:int] -> [*]
+word show for let i in i puti cr end end end
+```
+
+```text
+warning: stack effect: word 'show' has a loop at line 2 that takes 1 cell a round, so what the word leaves depends on how often it runs, but it has the comment [1 in] -> [0 out]
+```
+
+`for i in ... end` is what was meant.
+
 The program is built all the same, and even seems to work. Do not run it. A warning about
 the stack is almost always a bug. With `--Werror` a warning stops the build.
 
@@ -446,10 +460,10 @@ quit
 l2 db crash.sl < session.txt; echo
 ```
 
-<!-- varies: (l2db) <3> -->
+<!-- varies: (l2db) <3> | Breakpoint 1 at -->
 
 ```text
-(l2db) Breakpoint 1 at 0x40045a: report, crash.sl:16
+(l2db) Breakpoint 1 at 0x40049a: report, crash.sl:16
 (l2db) Breakpoint 1, report at crash.sl:16
 16	    let name:str list in
 (l2db) <3> 4197347 5 136931438415872

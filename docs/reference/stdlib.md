@@ -32,6 +32,7 @@ effect comment.
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
+| `regex_words.sl` | `regex Date "(?P<year>\\d{4})-..."`: a pattern known when the program is compiled becomes words with code of its own, its groups the fields of a struct (see [Patterns as words](#patterns-as-words-regex_wordssl)) |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE data read (`inflate`, `zlib_decompress`, `gunzip`) and written (`deflate`, `zlib_compress`, `gzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
@@ -46,7 +47,7 @@ effect comment.
 | `find.sl`, `find_all.sl`, `plugins/find.sl` | what `l2 find` puts into the program it runs: the search for words by an example, and the modules it looks in (see [Finding a word by an example](find.md)) |
 | `law.sl`, `str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
-| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
+| `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `err_copy` for a text made at run time, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
 | `on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw or a `?ret` of a negative value leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](../tutorials/embedding.md)) |
@@ -60,6 +61,7 @@ effect comment.
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
 | `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
+| `sqlite.sl`, `sqlite_sql.sl` | SQLite database files, read without SQLite: `"users" sq_rows sq-each name:str age:int in ... end`, rows found by rowid or by an index, WAL files, locks (see [SQLite files](#sqlite-files-sqlitesl)) |
 | `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
@@ -733,6 +735,195 @@ a way that is given up are given up too, and nothing else is allocated.
 a tree takes 1.1 times as long as `json_parse` (which also decodes the strings), one that only checks
 0.8 times; on 29 MB of CSV, with a node for each field, 0.8 times `csv_parse`. A grammar of ten rules
 adds about 15 ms to a compilation, the import 30 ms.
+
+## SQLite files (`sqlite.sl`)
+
+`sqlite.sl` reads the database files of SQLite 3 itself: no `libsqlite3`, no SQL.
+
+```l2
+import stdlib.sl
+import sqlite.sl
+
+word main
+    "examples/books.db" sq_open let db:Sqlite in
+        defer db sq_close end
+        # all rows of a table, in the order of their rowids
+        0 let n in
+            db "book" sq_rows sq-each price:float in price 40.0 f> if n 1 + n! end end
+            n puti cr
+        end
+        # one row
+        db "author" 2 sq_row sq-each name:str born:int in name puts born puti cr end
+        # by an index, here on (author, year desc)
+        db "book_author" 1 sq_where_int sq-each title:str in title puts end
+    end
+    0
+end
+```
+
+```output
+2
+Olga Tokarczuk
+1962
+Fiasko
+Cyberiada
+Solaris
+```
+
+A walk (`SqRows`) goes over rows. These words make one:
+
+| Word | The rows |
+|---|---|
+| `db "t" sq_rows` | of a table, by rowid (`WITHOUT ROWID`: by the primary key) |
+| `db "i" sq_rows_by` | of an index's table, in the index's order |
+| `db "t" 5 sq_row` | the one with the rowid 5, or none |
+| `db "i" "Bob" sq_where_text`, `db "i" 7 sq_where_int` | whose first column in the index is this |
+| `db "i" key sq_where` | with this key: values for the first columns of the index |
+
+Where an index is named, a table `WITHOUT ROWID` can be too: it is the index of its primary
+key. An index is searched with its own collation (`BINARY`, `NOCASE`, `RTRIM`), and a value
+is made what the column would keep of it, so the text `"7"` finds the integer 7 in an `int`
+column. A partial index has only some of the rows.
+
+A key of several values is a `SqValues`: `sq_values_new`, `vs "pl" sq_add_text`,
+`vs 5 sq_add_int` (`sq_add_real`, `sq_add_blob`, `sq_add_null`), `sq_values_free`. Before the
+first row a walk can be limited: `c key sq_from` (from this key on), `c key sq_to` (up to it),
+`c key sq_only`, and turned round: `c sq_reverse`. Each leaves the walk, so
+`db "i" sq_rows_by key sq_from sq_reverse` is one too. `sq_count` says how many rows it has.
+
+`sq-each NAME:KIND ... in BODY end` takes a walk and runs BODY for each row, with the columns
+of these names as locals: `:str`, `:float`, and `:int` or any other kind for an integer.
+`rowid:int` is the rowid. The columns are looked up once, before the first row; a column that
+is not there is an error. One name without a kind is the walk itself, for what a local does
+not tell: `sq-each c name:str in c 3 sq_null? ...`. The walk is freed when the loop is left,
+also by `break`, `ret` or a throw. The text of a row is good until the next row:
+`str_copy` it to keep it.
+
+By hand it is `sq_next` until it leaves 0, then `sq_rows_free`. `sq_text`, `sq_int`, `sq_real`,
+`sq_blob`, `sq_null?`, `sq_kind` and `sq_append` (to a string buffer) take the walk and the
+number of a column, from 0; `c "name" sq_col` is the number. They convert as SQLite does: the
+text of an integer is its digits, the integer of `"12 apples"` is 12, that of `NULL` 0. A text
+is UTF-8 whatever the file has. `c rowid sq_find` moves the walk of a table to a row, which is
+the fastest way to look up many.
+
+`db sq_table_count`, `db i sq_table_at` and `db "t" sq_table` give a table's `SqTable`: `name`,
+`sql`, `form` (`SqForm.table`, `view` or `virtual`), its columns (`sq_column_count`,
+`t i sq_column_at`, an `SqColumn` with `name`, `type`, `not_null`, `primary`,
+`default_sql`, ...) and its indexes (`sq_index_count`, `sq_index_at`). `sqlite_schema` can be
+walked too.
+
+**Errors are thrown** ([except.sl](../tutorials/errors.md#throwing)), with a text such as
+`shop.db: damaged: page 12: a cell is outside of it` and a code: `SQ_NOT_A_DATABASE`,
+`SQ_DAMAGED`, `SQ_LOCKED`, `SQ_HOT_JOURNAL`, `SQ_UNSUPPORTED`, `SQ_NOT_FOUND`, `SQ_MISUSE`,
+or a negative errno. A damaged file is noticed where it is read; no file makes a read go
+outside of its pages or on without an end.
+
+**Locks.** While a walk is open the file has SQLite's read lock, and does not change. Others
+can read it. A program that writes with SQLite waits at its `COMMIT` as long as its busy
+timeout says, and then gets `database is locked` (`SQLITE_BUSY`): so free a walk as soon as it
+is done, and do not leave one open while a user thinks. A database in WAL mode is written on
+meanwhile, and the walk goes on to show the state it began with. The other way round, a walk
+waits for a writer for `db.wait` milliseconds (5000), then throws `SQ_LOCKED`. `sq_hold` keeps
+one state for several walks, until `sq_release`; many short lookups are faster in it, as each
+walk else takes the lock and looks whether the file has changed.
+
+A program that was stopped while it wrote leaves a journal beside the file. The database is
+half changed then, and is not read: `SQ_HOT_JOURNAL`. `sqlite3 FILE .tables` puts it right.
+
+Not in the file, so not read: the rows of views and virtual tables, and columns
+`GENERATED ... VIRTUAL`. An index with a collation of the program that made it can be walked,
+not searched. A `Sqlite` is for one thread; two threads open the file twice.
+
+On a table of a million rows (64 MB) reading two columns of all rows takes about 1.3 times as
+long as with SQLite; finding 100,000 rows by rowid with `sq_find` as long as in one SQL
+statement; by an index of texts, each a walk of its own, 2 to 3 times as long.
+
+## Patterns as words (`regex_words.sl`)
+
+`regex NAME "PATTERN"`, at the top level, makes words from a regular expression while
+compiling, with code for this pattern alone. The syntax is that of `regex.sl` (its header has
+it), and so are the matches, the groups included.
+
+```l2
+import stdlib.sl
+import regex_words.sl
+
+regex Date "(?P<year>\\d{4})-(?P<month>\\d\\d)-(?P<day>\\d\\d)"
+regex Pair "(\\w+)\\s*=\\s*"             # several strings are one pattern
+           "(\"[^\"]*\"|\\d+)"
+
+word main
+  "due 2026-12-24, paid" Date.search let d:Date in
+    d if d.year@ puts d.all@ puts end
+  end
+  "a = 1, b = \"x\"" let text:str in
+    Pair.size alloc let m:Pair in       # (zeros: no match yet)
+      while m text Pair.next do m.g1@ puts m.g2@ puts end
+      m Pair.size free
+    end
+  end
+  "2026-12-24 and 2027-01-06" "\\3.\\2." Date.replace 2dup puts str_free
+  "no date" Date.matches? puti cr
+  0
+end
+```
+
+```output
+2026
+2026-12-24
+a
+1
+b
+"x"
+24.12. and 06.01.
+0
+```
+
+`NAME` is a struct with what a match took, each a `str` that is a part of the text searched:
+
+| Field | What it is |
+|---|---|
+| `m.all@` | the whole match |
+| `m.year@` | the group `(?P<year>...)` |
+| `m.g1@`, `m.g2@`, ... | a group without a name, by its number |
+
+A group that took no part in the match is "" at address 0.
+
+| Word | Effect | What it does |
+|---|---|---|
+| `NAME.matches?` | `[*, text \| len] -> [* \| flag]` | whether it matches somewhere in the text |
+| `NAME.search` | `[*, text \| len] -> [* \| m:NAME]` | the first match, 0 for none; `m` is one place for the pattern, which the next `NAME.search` writes again |
+| `NAME.search_from` | `[*, m:NAME, text, len \| start] -> [* \| found]` | the first match from the position `start` on, into an `m` of your own |
+| `NAME.next` | `[*, m:NAME, text \| len] -> [* \| found]` | the match after the one in `m`, or the first when `m` is zeros |
+| `NAME.count` | `[*, text \| len] -> [* \| n]` | how many matches there are |
+| `NAME.find_all`, `NAME.split` | `[*, text \| len] -> [* \| sl]` | `regex_find_all`, `regex_split`: a string list |
+| `NAME.replace` | `[*, text, len, new \| new_len] -> [*, addr \| len]` | `regex_replace`: a new string, with `\1` and `\g<N>` for the groups |
+
+- Options stand in the pattern, at its start: `(?i)`, `(?m)`, `(?s)`, or together `(?im)`.
+- A wrong pattern is the error `regex-invalid`, at its place in the string:
+
+  ```text
+  error[regex-invalid]: nothing to repeat
+    --> log.sl:3:19
+      |
+    3 | regex Level "INFO|*WARN"
+      |                   ^^^^^^
+  ```
+
+- Only the words that are used are in the program. There is no table and nothing of `regex.sl`
+  in it. A pattern takes about 1 KB of code. A counted repetition is written out: `\w{1,300}`
+  takes 70 KB.
+- Compiling takes about 10 ms for the library and 3 ms for a pattern.
+- Searching is about 2 to 60 times faster than with `regex.sl`, by the pattern, and takes about as
+  long as a loop written by hand. A pattern that begins with bytes, or with a set of few of them, is looked for
+  16 places at a time, and so is the end of `[^"]*` or `.*`.
+- A search takes time in proportion to the text. A choice that can go only one way, as in
+  `\w+=` or `"[^"]*"`, is not gone back to. Of the others a long search notes which failed, and
+  takes none twice. With a back-reference, or a look-around that has a choice or a group in it,
+  it cannot: as `regex.sl`, it finds nothing after 50 million choices and 64 for each byte.
+- `NAME.search` has its one place; the other words can run in several threads at once.
+- For a pattern that is known only when the program runs, and for text held in pieces, use
+  `regex.sl`.
 
 ## Decimals (`decimal.sl`)
 

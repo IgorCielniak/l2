@@ -15928,7 +15928,9 @@ word call-entry
                     ret
                 end
                 lg-mute lg-mute @ 1 + !
-                e expand-inline
+                rc? rc-mute @ 0 == and if
+                    rc-n @ on @ let from at in e expand-inline e from at ic-note end
+                else e expand-inline end
                 lg-mute lg-mute @ 1 - !
                 ret
             end
@@ -15942,7 +15944,10 @@ word call-entry
         # (--check-threads: for tc-apply to find)
         opt-tc @ rc? and if e rc-word ret end
         e.asm@ 0 != if
-            e.asm@ e.asm_len@ inline-body ret
+            e.asm@ e.asm_len@ inline-body
+            # (its word: another may have the name in the end, see ic-apply)
+            rc? rc-mute @ 0 == and if rc-ops @ rc-n @ 1 - CodeOp.[] e CodeOp.z! end
+            ret
         end
         opt-leak @ if e.flags@ 16 band e.label@ 0 >= and else 0 end if
             "    call LA" type e dict - Entry.size / put-dec nl ret
@@ -66335,7 +66340,8 @@ end
 #   3 V       push the integer V
 #   4 E       the label of definition E
 #   5 E       definition E, read while this one was: its code here
-#   6 A N     an :asm body copied here (its address and length)
+#   6 A N     an :asm body copied here (its address and length; its fourth
+#             value the word's entry)
 #   7 A N     a call of the word named by the N bytes at A (the word of
 #             that name once the program is read: a word called, an
 #             :asm body or an inline word's ops copied)
@@ -66803,6 +66809,176 @@ word rc-last
     rc-flush
     rc-n @ 0 == if 0 ret end
     rc-ops @ rc-n @ 1 - CodeOp.[]
+end
+
+# Where --debug, --check-rstack, --check-dstack and --annotate-asm copied an
+# inline word as its call was read.  A plain build copies it once the program is
+# read, so a definition of the name that comes later, or one of a higher
+# priority, is the one copied; these copies are put right then (ic-apply).
+struct InlineCopy
+    field host ptr              # the definition it is in (0: done with)
+    field word ptr              # the word copied
+    field from int              # its first op, and where in the parse's output
+    field from_at int           # its text starts (an op's text may start before)
+    field to int                # the op after it, and where its text ends
+    field to_at int
+end
+
+global ic-tab
+global ic-n
+global ic-op            # ic-final's op
+
+#ic-note [*, entry:Entry, from:int | at:int] -> [*]
+# A copy of the word was just made, from op `from` and the output's `at` on.
+word ic-note
+    ic-tab @ 0 == if "ic-tab" grow-table ic-tab! end
+    ic-tab @ ic-n @ InlineCopy.[]
+    let e from at c:InlineCopy in
+        rc-cur @ c.host!  e c.word!  from c.from!  at c.from_at!  rc-n @ c.to!  on @ c.to_at!
+    end
+    1 ic-n+!
+end
+
+#ic-final [* | entry:Entry] -> [* | entry:Entry]
+# The word that a call of entry is once the program is read.
+word ic-final
+    ic-op @ 0 == if CodeOp.size ct-alloc ic-op! end
+    ic-op @
+    let e:Entry o:CodeOp in e.name@ o.x!  e.name_len@ o.y!  e o.z!  o rc-callee end
+end
+
+#ic-replace [* | copy:InlineCopy] -> [*]
+# The copy's ops taken out of its definition's, a call of the word in their
+# place (op 7).  A definition read inside it stays.
+word ic-replace
+    let c:InlineCopy in
+        c.host@ rc-rec opt-cfg @ if c.host@ rc-dl-slot @ else 0 end
+        let r:CodeOps places in
+            r.at@ r.count@ dup 3 + CodeOp.size * halloc 0
+            places if r.count@ 3 + 8 * halloc else 0 end
+            0
+            let ops n new m newp i in
+                while i n <= do
+                    i c.from@ == if
+                        # (the part of a text before the copy)
+                        i n < if ops i CodeOp.[] else 0 end
+                        let o:CodeOp in
+                            o if o.kind@ 0 == o.x@ c.from_at@ < and else 0 end if
+                                new m CodeOp.[]
+                                let t:CodeOp in
+                                    0 t.kind! o.x@ t.x! c.from_at@ o.x@ - o.y@ min t.y! 0 t.z!
+                                end
+                                newp if newp m 8 * + places i 8 * + @ ! end
+                                m 1 + m!
+                            end
+                        end
+                        new m CodeOp.[]
+                        let t:CodeOp in
+                            7 t.kind!  c.word@ Entry.name@ t.x!  c.word@ Entry.name_len@ t.y!  c.word@ t.z!
+                        end
+                        newp if newp m 8 * + i n < if places i 8 * + @ else 0 end ! end
+                        m 1 + m!
+                    end
+                    i n < if
+                        ops i CodeOp.[]
+                        let o:CodeOp in
+                            # (the op after it: a text's part behind the copy, or not its)
+                            i c.from@ < i c.to@ > or o.kind@ 5 == or
+                            i c.to@ == o.kind@ 0 != o.x@ o.y@ + c.to_at@ > or and or
+                            if
+                                new m CodeOp.[]
+                                let t:CodeOp in
+                                    o.kind@ t.kind! o.x@ t.x! o.y@ t.y! o.z@ t.z!
+                                    i c.to@ == o.kind@ 0 == and o.x@ c.to_at@ < and if
+                                        c.to_at@ t.x!  o.x@ o.y@ + c.to_at@ - t.y!
+                                    end
+                                end
+                                newp if newp m 8 * + places i 8 * + @ ! end
+                                m 1 + m!
+                            end
+                        end
+                    end
+                    i 1 + i!
+                end
+                ops hfree new r.at! m r.count!
+                newp if places hfree c.host@ rc-dl-slot newp ! end
+            end
+        end
+    end
+end
+
+#ic-host [*, host:Entry | last:int] -> [*]
+# The copies in the definition, up to number `last`, put right: the last one
+# first, so that the places of those before it stay, and an outer one before
+# those in it.
+word ic-host
+    # (where the copy put right last begins)
+    1 62 shl dup
+    let h last lim lim_at in
+        while last 0 >= do
+            ic-tab @ last InlineCopy.[]
+            let c:InlineCopy in
+                c.host@ h == if
+                    c.to@ lim < c.to@ lim == c.to_at@ lim_at <= and or if
+                        c.word@ ic-final c.word@ != if
+                            c ic-replace  c.from@ lim!  c.from_at@ lim_at!
+                        end
+                    end
+                    0 c.host!
+                end
+            end
+            last 1 - last!
+        end
+    end
+end
+
+#ic-apply [*] -> [*]
+# The program is read: the copies made while it was read (inline words, and
+# in these builds :asm words) of a word that is not its name's in the end become
+# calls of the one that is.
+word ic-apply
+    ic-n @ 1 -
+    let i in
+        while i 0 >= do
+            ic-tab @ i InlineCopy.[]
+            let c:InlineCopy in
+                c.host@ if c.word@ ic-final c.word@ != if c.host@ i ic-host end end
+            end
+            i 1 - i!
+        end
+    end
+    0 ic-n!
+    rc-st @ if ret end
+    # (an :asm word's: only when some is not its name's word)
+    0 0
+    let some i in
+        while i nwords @ < do
+            dict i Entry.[]
+            let e:Entry in
+                e.asm@ if e ic-final e != if 1 some! break end end
+            end
+            i 1 + i!
+        end
+        some not if ret end
+    end
+    rc-from @
+    let i in
+        while i nwords @ < do
+            dict i Entry.[] rc-rec
+            let r:CodeOps in
+                r.count@ for
+                    r.at@ r@ 1 - CodeOp.[]
+                    let o:CodeOp in
+                        o.kind@ 6 == if o.z@ else 0 end
+                        let e:Entry in
+                            e if e ic-final e != if 7 o.kind!  e.name@ o.x!  e.name_len@ o.y! end end
+                        end
+                    end
+                end
+            end
+            i 1 + i!
+        end
+    end
 end
 
 #rc-begin [* | entry:Entry] -> [*]
@@ -68978,7 +69154,8 @@ word rc-call
     let a n e:Entry in
         e if
             e rc-flag-inline? if
-                e rc-copying? not if e rc-inline-ok? else 0 end if
+                # (not where the text of a body has its return)
+                rc-plain? if e rc-copying? not if e rc-inline-ok? else 0 end else 0 end if
                     e rc-expand ret
                 end
             end
@@ -73065,6 +73242,7 @@ end
 # text's, its definitions from rc-from on).
 word rc-assemble-at
     rc-off @ if drop ret end
+    ic-apply
     # (before the folding runs their calls)
     pure-check
     rc-optd @ if rc-optd 0 ! else rc-optimize end
@@ -89091,6 +89269,7 @@ word l2s-main
     vb-start
     # (the optimizer runs before the call-site checks)
     "optimize" tr-in
+    ic-apply
     ov-apply
     tc-apply
     rc-off @ not if rc-optimize rc-optd 1 ! end

@@ -1224,6 +1224,31 @@ end
 " assert-str=
 end
 
+test "l2 stack in an and-if"
+    "short.sl" "import stdlib.sl
+import short_circuit.sl
+#five? [* | p:ptr] -> [* | r:int]
+word five?
+    let p in
+        p 0 != and-if p @ 5 == end if 7 else 8 end
+    end
+end
+" write-scratch 2drop
+    "short.sl" "five?" stack-of
+    out "five? [* | p:ptr] -> [* | r:int]
+      6:9  p     [p]
+     6:11  0     [p 0]
+     6:13  !=    [flag:flag]
+     6:23  p     [p]
+     6:25  @     [x]
+     6:27  5     [x 5]
+     6:29  ==    [flag:flag]
+     6:36  if    []
+     6:39  7     [7]
+     6:46  8     [8]
+" assert-str=
+end
+
 test "the words of a struct's fields, and a let name's: hover, definition and completion"
     begin-session
     "ws/fields.sl" "import stdlib.sl

@@ -39,7 +39,7 @@
   (#any-of? @keyword.exception "try" "catch" "finally" "throw" "rethrow" "throw_msg"))
 
 ((word) @keyword
-  (#any-of? @keyword "end" "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "in" "match" "when" "=>"))
+  (#any-of? @keyword "end" "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>"))
 
 ((word) @keyword.return
   (#any-of? @keyword.return "ret" "exit"))
@@ -148,7 +148,7 @@
   "defer"
   "arena-scope"
   "task-group"
-  "task-group-ms"
+  "task-group-ms" "and-if" "or-if"
   "in"
   "match"
   "when"

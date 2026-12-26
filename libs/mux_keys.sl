@@ -12,6 +12,7 @@
 # C-Space, which sends a 0.
 
 import stdlib.sl
+import short_circuit.sl
 import str.sl
 import strbuf.sl
 import ./tui.sl
@@ -140,7 +141,7 @@ end
 word mux_key_parse
     let name:str in
         0 let mods in
-            while name.len 2 > if name.ptr 1 + c@ '-' == else 0 end do
+            while name.len 2 > and-if name.ptr 1 + c@ '-' == end do
                 name.ptr c@ let m in
                     m 'C' == m 'c' == or if TUI_MOD_CTRL
                     elif m 'M' == m 'm' == or if TUI_MOD_ALT
@@ -150,7 +151,7 @@ word mux_key_parse
                 end
                 name.ptr 2 + name.len 2 - name!
             end
-            name.len 2 == if name.ptr c@ '^' == else 0 end if TUI_MOD_CTRL mods bor mods! name.ptr 1 + 1 name! end
+            name.len 2 == and-if name.ptr c@ '^' == end if TUI_MOD_CTRL mods bor mods! name.ptr 1 + 1 name! end
             0 let key in
                 name.len 0 == if 0 ret end
                 name utf8_decode let cp used in used name.len == cp 0xfffd != and if cp key! end end
@@ -159,7 +160,7 @@ word mux_key_parse
                         __MUX_KEY_NAMES let all:str in
                             while at all.len < do
                                 at let from in
-                                    while at all.len < if all.ptr at + c@ ' ' != else 0 end do at 1 + at! end
+                                    while at all.len < and-if all.ptr at + c@ ' ' != end do at 1 + at! end
                                     all.ptr from + at from - name streq_ci if i __mux_key_code key! end
                                 end
                                 at 1 + at! i 1 + i!
@@ -202,7 +203,7 @@ word mux_key_name
                 __MUX_KEY_NAMES let all:str in
                     while at all.len < do
                         at let from in
-                            while at all.len < if all.ptr at + c@ ' ' != else 0 end do at 1 + at! end
+                            while at all.len < and-if all.ptr at + c@ ' ' != end do at 1 + at! end
                             i __mux_key_code base == if sb all.ptr from + at from - strbuf_append strbuf_detach ret end
                         end
                         at 1 + at! i 1 + i!
@@ -226,7 +227,7 @@ word __mux_letter
         mods 1 > if
             sb "\e[1;" strbuf_append mods strbuf_append_int letter strbuf_append_char
         else
-            sb v if v vt_app_cursor? else 0 end if "\eO" else "\e[" end strbuf_append letter strbuf_append_char
+            sb v and-if v vt_app_cursor? end if "\eO" else "\e[" end strbuf_append letter strbuf_append_char
         end
     end
 end

@@ -870,6 +870,10 @@ rewrites); they are never turned back into source text.
   Insert a list of tokens at the cursor, in list order, without
   moving it. Every element must be a token. Build tokens with
   `token-with-lexeme` or `token-from-origin`.
+- `ct-parser-inject-end` `[* | tokens] -> [*]`\
+  The same at the end of the input: the tokens are compiled after the
+  program's text, those of an earlier call first (`q( )` puts the words it
+  makes there).
 - `ct-parser-inject-as` `[*, tokens, kind, name | site] -> [*]`\
   The same, the tokens being an expansion: they get an ExpansionFrame of
   that kind and name, its call site the token site (`ct-parser-current` at

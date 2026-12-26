@@ -387,6 +387,8 @@ word __lf_track
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
         # (format.sl's block: lines of fields)
         a n "format" streq __lf_top dup 0 == swap 'P' == or and if 'S' __lf_push 1 __lf_named! ret end
+        # (peg.sl's: definitions, the L2 code in { } has blocks)
+        a n "grammar" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push 1 __lf_named! ret end
         # (template.sl's block: the same)
         a n "template" streq __lf_top dup 0 == swap 'P' == or and if 'P' __lf_push 1 __lf_named! ret end
         # (static-assert CODE "message" end, at the top level: after a

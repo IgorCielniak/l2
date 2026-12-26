@@ -55,6 +55,8 @@ effect comment.
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
+| `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
+| `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
@@ -427,6 +429,101 @@ The strings and arrays belong to the struct until `NAME.free`; a field may be se
 an array of the program's own. Reading takes about as long as `json_parse` or `csv_parse` alone,
 without a tree. The sample is read by compile-time code, about 2 s for each MB: a few records say
 as much as a million.
+
+## Parsers from a grammar (`peg.sl`)
+
+`grammar NAME ... end`, at the top level, makes a parser from its rules while compiling: a word
+`NAME.parse` that takes a text and leaves a value, or a tree, and an error.
+
+```l2
+import stdlib.sl
+import str.sl
+import peg.sl
+
+grammar Calc
+    skip [' '\t\n]*
+    operators expr -> int = atom
+        left "+" { + } "-" { - }
+        left "*" { * } "/" { / }
+        prefix "-" { neg }
+    rule atom "a number" -> int = "(" expr ")" / <[0-9]+> { parse_int drop }
+end
+
+#neg [* | x:int] -> [* | y:int]
+word neg 0 swap - end
+
+word main
+    "2 * (3 + 4) - 1" Calc.parse exit_if_error puti cr
+    "2 * (3 + " Calc.parse let v err:str in err puts err str_free end
+    0
+end
+```
+
+```output
+13
+line 1:10: expected '-' or a number, got the end of the text
+```
+
+A grammar has definitions; the first rule, node or operators is the start, and the whole text has
+to match it.
+
+| Form | |
+|---|---|
+| `skip E` | what may stand between tokens: blanks, comments |
+| `token NAME ["what"] = E` | a piece of text, nothing skipped inside |
+| `rule NAME ["what"] [-> KIND] = E` | text may be skipped before each part; with a KIND it leaves a value of it |
+| `node NAME ["what"] = E` | a rule that makes a node of a tree |
+| `operators NAME ["what"] [-> KIND] = OPERAND LEVEL ...` | operators; the levels are `left`, `right`, `prefix` and `postfix`, the weakest first, each with `"text" { ACTION }` for its operators |
+
+`"what"` is what an error calls it. In an expression E:
+
+| | |
+|---|---|
+| `"text"`, `'c'` | these bytes |
+| `[a-z0-9_]`, `[^...]`, `.` | a byte of the class, one not in it, any. `\n \t \r \\ \- \xNN` as in a string; a blank, a quote and `#` stand in quotes: `[' '\t'#']`, `["\"#"]` |
+| `NAME` | a token or a rule |
+| `( E )`, `E E`, `E / E` | a group; one after the other; the first that matches |
+| `E*`, `E+`, `E?` | any number, one or more, one or none: always as many as there are |
+| `&E`, `!E` | E follows, does not follow; nothing is taken |
+| `< E >` | the text E matched, a `str` that points into the text parsed |
+| `{ CODE }`, `&{ CODE }` | L2 code; code that leaves a flag, and the parser goes on when it is not 0 |
+| `NAME:E`, `NAME:KIND:E` | E's value as a local of the rule, for the code after it (`x`, `x!`) |
+
+- An action finds the values before it that have no name on the stack; what it leaves is the
+  rule's value when it is the last part: `rule sum -> int = a:num ( "+" b:num { a b + a! } )* { a }`.
+  A rule that ends with no action has the value of its only part with one: `"(" sum ")"`.
+- An action runs when the parser comes to it, also when what follows does not match and another
+  way is tried. What must not happen twice belongs at the end of a rule, or after the parse, on
+  a tree.
+- `"a month is 1 to 12" peg peg_fail` in an action ends the parse with that error, at the token read
+  last.
+- `grammar Ini with t:Table` makes `Ini.parse` take one value of the program's on top of the text;
+  actions use it as `t`.
+- `/` takes the first way that matches: `"<" / "<="` never comes to `"<="`, which is an error of
+  the compiler. So are left recursion (told with the way it goes: `a -> b -> a`), a repetition of
+  what may be empty, an action in a token and a rule without its value.
+- In a rule, `[0-9]+` is one token; `![a-z]` looks at the very next byte: `"if" ![a-z]` is the word
+  `if`.
+- Rules inside each other nest up to 1024 deep (`PEG_MAX_DEPTH`; at `-O0` and `--debug` less: 48 KB of
+  the return stack), then the text is refused.
+
+| Word | Effect | |
+|---|---|---|
+| `NAME.parse` | `[*, text \| len] -> [*, v, err \| err_len]` | err is empty, or v is 0 and err (a new string) says what is wrong; without a value `[*, err \| err_len]`. `exit_if_error` prints it and ends the program |
+| `NAME.show` | `[*, sb:ptr \| node:PegNode] -> [* \| sb:ptr]` | a tree as text: `(sum (num "1") (num "2"))` |
+| `NAME.kind_name` | `[* \| kind] -> [*, addr \| len]` | the name of a node's kind |
+| `peg_free` | `[* \| root:PegNode] -> [*]` | frees a tree at once |
+
+With `node` definitions `NAME.parse` leaves the root of a tree of `PegNode`s: `node.kind@` (a const
+for each: `NAME.sum`; the root's is 0), `node.text@` (addr len), `node.first@`, the first child, and
+`node.next@`, the next of its parent (0: none). A `rule` between makes none. `operators` without a
+KIND make a node for each operator, its text the operator, its children the operands. The nodes of
+a way that is given up are given up too, and nothing else is allocated.
+
+`examples/grammars.sl` has arithmetic, INI and a subset of JSON. On 36 MB of JSON a grammar that makes
+a tree takes 1.1 times as long as `json_parse` (which also decodes the strings), one that only checks
+0.8 times; on 29 MB of CSV, with a node for each field, 0.8 times `csv_parse`. A grammar of ten rules
+adds about 15 ms to a compilation, the import 30 ms.
 
 ## Decimals (`decimal.sl`)
 

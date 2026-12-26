@@ -112,6 +112,14 @@ word str_free
     drop hfree
 end
 
+#str@ [* | p:ptr] -> [* | s:str]
+# The string whose address and length are at p: what a struct's `field NAME
+# str` is read with.
+inline word str@ let p in p @ p 8 + @ end end
+
+#str! [*, p:ptr | s:str] -> [*]
+inline word str! let p s:str in p s.ptr ! p 8 + s.len ! end end
+
 #strbuf_reset [* | sb:ptr] -> [* | sb:ptr]
 # Empties the buffer, keeping its memory.
 word strbuf_reset

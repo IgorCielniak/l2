@@ -3621,6 +3621,7 @@ word ls_completion
             "enum" "enum ${1:Name} $0 end" __ls_snippet
             "bits" "bits ${1:Name} $0 end" __ls_snippet
             "variant" "variant ${1:Name}\n    case ${2:name} $0\nend" __ls_snippet
+            "grammar" "grammar ${1:Name}\n    skip [' '\\t\\n]*\n    rule ${2:start} -> ${3:int} = $0\nend" __ls_snippet
             "format" "format ${1:Name} ${2:big}\n    field ${3:size} ${4:u32}\n    $0\nend" __ls_snippet
             "template" "template ${1:Name}(${2:T})\n    $0\nend" __ls_snippet
             "make" "make ${1:Ints} ${2:Vec}(${3:int})$0" __ls_snippet arr swap !
@@ -4116,7 +4117,7 @@ word __ls_symbol_keyword
         a n "global" streq a n "sized_global" streq or if 13 ret end
         a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 23 ret end
         a n "enum" streq a n "bits" streq or a n "variant" streq or if 10 ret end
-        a n "format" streq if 23 ret end
+        a n "format" streq a n "grammar" streq or if 23 ret end
         -1
     end
 end

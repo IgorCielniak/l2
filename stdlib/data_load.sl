@@ -9,6 +9,7 @@
 # file: it has no string literals and no match, which are other things there.
 
 import stdlib.sl
+import errors.sl
 import mem.sl
 import arena.sl
 import strbuf.sl
@@ -1248,14 +1249,6 @@ end
 # Gives back all a parse or a load made.
 word _data_free dup if 8 - @ arena_free else drop end end
 
-#exit_if_error [*, err:ptr | len:int] -> [*]
-# Nothing for an empty text (what T.load leaves when all went well), else the
-# text on stderr and the end of the program, status 1.
-word exit_if_error
-    dup 0 == if 2drop ret end
-    "error: " ewrite_buf ewrite_buf ecr 1 exit
-end
-
 # ---------------------------------------------------------------------------
 #  Writing
 # ---------------------------------------------------------------------------
@@ -1489,14 +1482,6 @@ end
 # ---------------------------------------------------------------------------
 #  Strings in structs, and arrays
 # ---------------------------------------------------------------------------
-
-#str@ [* | p:ptr] -> [* | s:str]
-# The string whose address and length are at p: what a struct's `field NAME
-# str` is read with.
-inline word str@ let p in p @ p 8 + @ end end
-
-#str! [*, p:ptr | s:str] -> [*]
-inline word str! let p s:str in p s.ptr ! p 8 + s.len ! end end
 
 # An array of a data file: its elements one after the other, and how many
 # there are.  An array of structs S is an S.List, whose data is an S*.

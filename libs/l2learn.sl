@@ -748,13 +748,15 @@ word __learn_args
 end
 
 #__learn_said [*, text:ptr | len:int] -> [*, text:ptr | len:int]
-# What the compiler said without its lines on what it did (a new string).
+# What the compiler said without its lines on what it did, also in its own
+# compile-time code (a new string).
 word __learn_said
     lines 256 strbuf_new
     let ls sb in
         ls strlist_foreach
             let t:str in
-                t "[info]" starts_with? t " emitted" ends_with? or not if sb t strbuf_append "\n" strbuf_append sb! end
+                t "[info]" starts_with? t " emitted" ends_with? or t "= note: compile-time stack:" contains? or
+                t "= note: raised by compile-time code" contains? or t "= note: event handler " contains? or not if sb t strbuf_append "\n" strbuf_append sb! end
             end
         end
         ls strlist_free
@@ -1099,8 +1101,8 @@ const __LR_SPACE 1          # a space that stays in its line, until the end
 
 #learn_render [*, markdown:ptr, len:int | width:int] -> [*, text:ptr | len:int]
 # Markdown as text in lines of at most WIDTH columns (a new string): code is
-# four columns in, a heading's marks, a link's address and an HTML comment are
-# left out.
+# four columns in, a heading's marks, a link's address, an HTML comment and a
+# mark for the docs' tests are left out.
 word learn_render
     let md:str width in
         md lines 1024 strbuf_new 64 strbuf_new 0
@@ -1112,7 +1114,7 @@ word learn_render
                     let t:str in
                         fence if
                             t trim "```" streq if 0 fence! sb __lr_gap sb!
-                            else sb "    " strbuf_append t strbuf_append "\n" strbuf_append sb! end
+                            elif t trim "# docs:skip-check" starts_with? not if sb "    " strbuf_append t strbuf_append "\n" strbuf_append sb! end
                         elif t trim "```" starts_with? if
                             sb par width __lr_flush sb!
                             1 fence!

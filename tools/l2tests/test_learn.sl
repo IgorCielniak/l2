@@ -251,6 +251,7 @@ test-each "markdown in plain letters"
     ( "| word | what it does |\n|---|---|\n| dup | copies the top of it all |" "word\n  what it does\ndup\n  copies the top of it all" )
     ( "now we say `one two three four`" "now we say\n`one two three four`" )
     ( "<!-- not seen -->\n## Head\ntext" "Head\n\ntext" )
+    ( "```l2\n# docs:skip-check (a part)\nword a end\n```" "    word a end" )
     ( "3 * 4 and a*b" "3 * 4 and a*b" )
     let md:str want:str in
         md 28 learn_render let got:str in got want assert-str= got str_free end
@@ -395,6 +396,12 @@ Worth keeping: a check says what must come out.
 
 </details>
 "
+
+test "what the compiler says of its own code is left out"
+    PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nimport never.sl\nword a 8 alloc drop end no-alloc\nword main a 0 end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert=
+    out "error[promise-broken]: 'a' is no-alloc" assert-contains out "compile-time" assert-not-contains out "event handler" assert-not-contains
+end
 
 test "an exercise where one writes the tests"
     CHECKS docs "--verify one" learn code 0 assert= out "" assert-str=

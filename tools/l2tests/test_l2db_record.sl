@@ -571,6 +571,14 @@ test "nothing outlives the debugger, also when it is killed"
     end
 end
 
+test "back from the program's end by lines: main's last one"
+    "import stdlib.sl\nword one 1 end\nword main\n    one drop\n    7\nend\n" "--debug" build
+    "break main\nrun\nrecord\ndelete\ncontinue\nrnext\nrnext\n" l2db
+    4 answer "is about to end with exit code 7" assert-contains
+    5 answer "    7\n" assert-contains
+    6 answer "    one drop\n" assert-contains
+end
+
 test "what is refused, and what the past does not let one do"
     CRASH "--debug" build
     "rstep\nlast-write g_head\nbreak main\nrun\nrstep\nrecord\nrecord\nnext\nlast-write zz\nlast-write 5 7 +\nrstep\nrstep\nrecord off\nrstep\nrecord nonsense\ngoto 77\nhistory\n" l2db

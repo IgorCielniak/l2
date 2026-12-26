@@ -3128,10 +3128,12 @@ end
 word cmd-rstepi it-now it-prev let ok in 2drop ok end back-to end
 
 #cmd-rstep [* | next] -> [*]
+# (from a place with no line, as the program's end, there is no word to stay
+# in: next would go back over all of main)
 word cmd-rstep
     let next in
         g_lines @ not if "no line table (built without --debug): rstepi goes back an instruction" say ret end
-        it-now next it-line-back back-to
+        it-now next rip line-of nip 0 > and it-line-back back-to
     end
 end
 

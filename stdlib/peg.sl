@@ -228,6 +228,32 @@ compile-only
 word __pg-set-add let s b in s b 3 shr + dup c@ 1 b 7 band shl bor c! end end
 compile-only
 
+#__pg-set-range [*, set:ptr, lo:int | hi:int] -> [*]
+# The bytes from lo to hi, a cell of the set at a time.
+word __pg-set-range
+    let s lo hi in
+        4 for i in
+            lo i 64 * - 0 max hi i 64 * - 63 min let from to in
+                from to <= if s i 8 * + dup @ -1 from shl -1 63 to - shr band bor ! end
+            end
+        end
+    end
+end
+compile-only
+
+#__pg-low-bit [* | x] -> [* | n:int]
+# The place of the lowest 1 bit of x, which is not 0.
+word __pg-low-bit
+    0 32 let x n step in
+        while step do
+            x 1 step shl 1 - band 0 == if x step shr x!  n step + n! end
+            step 2 / step!
+        end
+        n
+    end
+end
+compile-only
+
 #__pg-set-or [*, set:ptr | other:ptr] -> [* | changed:flag]
 word __pg-set-or
     0 let s o new in
@@ -249,10 +275,21 @@ compile-only
 # The first and last byte of a set that is one range, else -1 -1.
 word __pg-set-one
     -1 -1 let s lo hi in
-        256 for b in
-            s b __pg-set-in? if
-                lo 0 < if b lo! elif hi b 1 - != if -1 -1 ret end
-                b hi!
+        4 for i in
+            s i 8 * + @ let x in
+                x if
+                    x __pg-low-bit let l in
+                        # (the 1 bits are one run when what is over them is all 0)
+                        x l shr -1 bxor dup if __pg-low-bit else drop 64 end let n in
+                            n 64 l - min n!
+                            l n + 64 < if x l n + shr if -1 -1 ret end end
+                            i 64 * l + let at in
+                                lo 0 < if at lo! elif hi at 1 - != if -1 -1 ret end
+                                at n + 1 - hi!
+                            end
+                        end
+                    end
+                end
             end
         end
         lo hi
@@ -351,7 +388,7 @@ word __pg-class
                                             i 2 + n < if bs i 1 + list-get 0 < else 0 end if
                                                 bs i 2 + list-get let hi in
                                                     hi lo < if "a range of a class goes from the smaller byte to the larger" tok __pg-fail end
-                                                    hi lo - 1 + for k in set lo k + __pg-set-add end
+                                                    set lo hi __pg-set-range
                                                 end
                                                 i 3 + i!
                                             else set lo __pg-set-add i 1 + i! end
@@ -1566,15 +1603,16 @@ compile-only
 # The word that gives the grammar's data: the classes' rows, then the sets of
 # names, then the nodes' names (`offset NAMES` in m).
 word __pg-data
-    list-new let m out in
+    list-new "0,0,0,0 1,0,0,0 0,1,0,0 1,1,0,0 0,0,1,0 1,0,1,0 0,1,1,0 1,1,1,0 0,0,0,1 1,0,0,1 0,1,0,1 1,1,0,1 0,0,1,1 1,0,1,1 0,1,1,1 1,1,1,1" " " string-split let m out fours in
         out "\n    lea rax, [rel .t]\n    jmp .out\n.t:" __pg-add
         m "row-sets" __pg-get let rs in
             rs list-length for i in
                 rs i list-get let set in
-                    257 for b in
-                        out b 32 % if ", " else "\n    db " end __pg-add
-                        out b 256 < if set b __pg-set-in? else 0 end if "1" else "0" end __pg-add
+                    64 for k in
+                        out k 8 % if "," else "\n    db " end __pg-add
+                        out fours set k 2 / + c@ k 1 band 4 * shr 15 band list-get __pg-add
                     end
+                    out "\n    db 0" __pg-add
                 end
             end
         end

@@ -113,6 +113,7 @@ word mux_value
                     ["window_panes"] => w.panes@ da_len int>str str_copy ret
                     ["window_width"] => w.cols@ int>str str_copy ret
                     ["window_height"] => w.rows@ int>str str_copy ret
+                    ["window_layout"] => w.root@ q( as MuxPane MuxPane.id@ ) mux_layout_text ret
                     ["window_active"] => w.s@ MuxSession.cur@ w == int>str str_copy ret
                     ["window_zoomed_flag"] => w.zoom@ int>str str_copy ret
                     ["window_bell_flag"] => w.bell@ int>str str_copy ret

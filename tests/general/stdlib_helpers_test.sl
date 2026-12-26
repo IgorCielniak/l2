@@ -91,6 +91,15 @@ word main
     "SIGTERM" signal_number puti space "kill" signal_number puti space "9" signal_number puti space
     "99" signal_number puti space "SIG" signal_number puti space "" signal_number puti cr
 
+    # a crash's report
+    "error: segmentation fault in word get at a.sl:4: reading address 8 (a null pointer?)\n  called from main at a.sl:9\n" crash_brief puts
+    "error: data stack overflow in word f at a.sl:1 (a recursion without an end?)\n" crash_brief puts
+    "division by zero in word at:it (3 times)" crash_brief puts
+    "error: bus error: executing address 0" crash_brief puts
+    "error: data stack underflow in word: add3\n" crash_brief puts
+    "error: disk full at 3: no space\nmore" crash_brief puts
+    "" crash_brief puts
+
     # JSON strings
     64 strbuf_new "say \"hi\"\n\tbye\\" json_emit_string
     32 strbuf_append_char "" json_emit_string

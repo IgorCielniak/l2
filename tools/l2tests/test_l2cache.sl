@@ -47,7 +47,7 @@ end
 
 #kept [*] -> [*, names:str]
 # What is in the folders of the entries.
-word kept "cd home/.cache && ls -d l2/run/* l2/find/* l2s/* 2> /dev/null; true" sh-ok out end
+word kept "cd home/.cache && ls -d l2/run/* l2/find/* l2/mux/* l2s/* 2> /dev/null; true" sh-ok out end
 
 #there? [* | path:str] -> [* | flag:flag]
 word there? "home/.cache" 2swap path_join scratch-path exists? end
@@ -72,13 +72,15 @@ test "one limit for all: what was not used for the longest time goes"
     hello
     "l2/run/00000000000000aa" 2 entry "l2/run/00000000000000bb" 90 entry
     "l2/find/00000000000000cc" 3 entry "l2/find/00000000000000dd" 80 entry
+    "l2/mux/00000000000000ab" 3 entry "l2/mux/00000000000000ac" 85 entry
     "l2s/build-00000000000000ee" 4 entry "l2s/build-00000000000000ff" 70 entry
     "run h.sl" l2
     out "hi\n" assert-str=
-    # (1.2 MB: to four fifths of 1 MB, and the new program is small)
+    # (1.6 MB: to four fifths of 1 MB, and the new program is small)
     "l2/run/00000000000000aa" there? assert-true "l2/find/00000000000000cc" there? assert-true
     "l2s/build-00000000000000ee" there? assert-true
     "l2/run/00000000000000bb" there? assert-false "l2/find/00000000000000dd" there? assert-false
+    "l2/mux/00000000000000ab" there? assert-true "l2/mux/00000000000000ac" there? assert-false
     "l2/cleaned" there? assert-true
     # once an hour
     "l2/run/00000000000000bb" 90 entry "l2/find/00000000000000dd" 80 entry

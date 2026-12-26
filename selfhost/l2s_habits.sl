@@ -209,11 +209,27 @@ word hab-ends
     end
 end
 
+#hab-effect? [* | a:ptr] -> [* | flag:flag]
+# The , or | at a is in an effect written after the word's name, not in a
+# comment: `word get [*, a | b] -> [* | n]`.
+word hab-effect?
+    let a in
+        a addr-file dup 0 == if ret end
+        File.start@ let from in
+            a while dup from > if dup 1 - c@ '\n' != else 0 end do 1 - end
+            dup a over - "word " text-starts? swap a over - "[*" has-text? and
+        end
+    end
+end
+
 #hab-word [*, a:ptr | n:int] -> [*, help:str | fix:str]
 # What a word of Forth or C is here: the help (none: "write `FIX`") and the
 # text to write (either may be none; both: it is no such word).
 word hab-word
     let a n in
+        n 1 == if a c@ dup ',' == swap '|' == or else 0 end if
+            a hab-effect? if "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" "" ret end
+        end
         a n match
             ["="] => "" "=="
             ["==="] => "" "=="

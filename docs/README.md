@@ -57,6 +57,26 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
 - [Modifiers and plugins](tutorials/modifiers_and_plugins.md): `must-use`, `pure` and your own;
   a lint and a plugin for a project
 
+**Projects**
+
+A project builds one program in small steps, each with its tests. `l2 learn wordfreq` begins one,
+and every step goes on with what you wrote in the step before.
+
+- [Which words come most often?](projects/wordfreq.md): strings and containers
+- [Always in one of a few states](projects/state_machine.md): an enum, match, and a machine that becomes a table
+- [A picture from one formula](projects/mandelbrot.md): numbers with a fraction, a grid as a plane
+- [Cells that live and die](projects/game_of_life.md): a state worked out from the one before, moving pictures
+- [Search as grep does](projects/minigrep.md): options, files and an exit status: how a good command behaves
+- [What comes first, times or plus?](projects/calc.md): a parser written by hand, precedence, errors with their place
+- [Run another language](projects/bf.md): an interpreter: operations and a jump table
+- [Walk through a tree](projects/json_query.md): a word that calls itself, JSON printed and searched
+- [A game, and the screen beside it](projects/snake.md): a model without a screen, a picture, keys and a clock
+- [Nothing gets lost](projects/kvstore.md): a small database: a file that is always whole, and a journal
+- [Many things at once](projects/primes.md): generators in a chain, threads that share the work
+- [Describe a language, get its parser](projects/grammars.md): parsers made from grammars: a value, actions, a tree
+- [A file that is a data structure](projects/mapped_dict.md): relative pointers, a file that is mapped and not read
+- [A conversation over a socket](projects/http_server.md): a web server, and a client to test it with
+
 The [examples](../examples/README.md) are larger programs to read and change.
 
 ## Looking something up

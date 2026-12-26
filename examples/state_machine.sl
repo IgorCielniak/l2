@@ -30,6 +30,9 @@
 # The table is computed while compiling, so running a machine costs one
 # load per input byte.  Mistakes in a description (an unknown class or
 # state) stop the compile with an error at the place they are made.
+#
+# docs/projects/state_machine.md builds the same two machines without it, with
+# enums, `match` and a table made when the program starts.
 
 import stdlib.sl
 import ct_store.sl

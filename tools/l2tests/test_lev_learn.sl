@@ -106,6 +106,90 @@ Worth keeping: a line for each `puts`.
 </details>
 "
 
+# (a program built in two steps)
+const STEPS "# sum: add numbers
+
+## Step 1: twice
+
+About twice.
+
+### To do
+
+<!-- exercise: twice -->
+
+`twice` shall leave twice its number.
+
+```l2 start
+import stdlib.sl
+
+word twice
+end
+
+word main 0 end
+```
+
+```l2 tests
+import test.sl
+
+test \"twice\" 4 twice 8 assert= end
+```
+
+1. A nudge.
+2. `2 *`.
+
+```l2 solution
+word twice
+    2 *
+end
+```
+
+## Step 2: read them
+
+### To do
+
+<!-- exercise: read -->
+
+Print twice each number.
+
+```l2 start
+import str.sl
+import bufio.sl
+
+word times 1 end
+```
+
+<!-- args: 10 -->
+
+```input
+1
+2
+```
+
+```output
+20
+40
+```
+
+1. `br_line`.
+2. `1 arg`.
+
+```l2 solution
+word times 1 arg parse_int drop end
+
+word main
+    0 4096 br_new
+    let r in
+        while r br_line do parse_int drop twice times * puti cr end
+        2drop
+        r br_free
+    end
+    0
+end
+```
+"
+
+global g_project            # the pages have the project too
+
 #lev-on [*, args, len, keys | len] -> [*]
 # lev in the scratch directory with `-c \"learn ARGS\"` and the keys (a line
 # each, what runs waited for after it); `out` is the screen.
@@ -115,6 +199,11 @@ word lev-on
         "pages/README.md" "(tutorials/one.md) (tutorials/two.md)" write-scratch 2drop
         "pages/tutorials/one.md" "# First steps\n\n" DOUBLE str_cat HELLO str_cat write-scratch 2drop
         "pages/tutorials/two.md" "# Next steps\n\n## More\n\n" HELLO str_cat write-scratch 2drop
+        g_project @ if
+            "pages/projects" scratch-path mkdir_p drop
+            "pages/README.md" "(tutorials/one.md) (projects/sum.md)" write-scratch 2drop
+            "pages/projects/sum.md" STEPS write-scratch 2drop
+        end
         g_lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
         "--screen" cmd_arg "46x120" cmd_arg "-u" cmd_arg "NONE" cmd_arg "--keys" cmd_arg keys cmd_arg
         "--compiler" cmd_arg compiler-path cmd_arg "-c" cmd_arg "learn " what str_cat cmd_arg
@@ -227,4 +316,34 @@ end
 test "a narrow screen has the page above"
     "one" ":set nonu\r:q\r" lev-on
     code 0 assert=
+end
+
+test "a project: a step goes on with one's own program, and is given what it reads"
+    1 g_project!
+    "" "" lev-on out "      . say hello\n\nProjects: a program each, built in steps\n\n  sum: add numbers                              ..           0 of 2\n\n0 of 4 exercises are done" assert-contains
+    "sum" "\n" lev-on out "sum: add numbers " assert-starts-with out "Step 1: twice" assert-contains
+    out "sum 1 of 2: not done" assert-contains out "=> expected: 8" assert-contains
+    # (without step 1 done, step 2 has the page's program)
+    "sum/read" "\n" lev-on
+    out "It is started with the arguments: 10" assert-contains out "It reads" assert-contains
+    out "sum 2 of 2: not done" assert-contains
+    "xdg/l2-learn/sum/read.sl" read-scratch "word twice\n    2 *\nend" assert-contains
+    # (with it, one's own; and the page's with :learn take, u takes that back)
+    "sum/twice" "/^word twice\rodup +\e\n" lev-on out "sum 1 of 2: done" assert-contains
+    "sum/read" ":learn reset\r\n" lev-on
+    "xdg/l2-learn/sum/read.sl" read-scratch "word twice\ndup +\nend" assert-contains
+    "sum/read" ":learn take\r\n" lev-on
+    "xdg/l2-learn/sum/read.sl" read-scratch "word twice\n    2 *\nend" assert-contains
+    # (the page shows what is new, and the program is given its text and argument)
+    "sum/read" ":learn solution\r" lev-on out "what is new or changed" assert-contains
+    out "word times 1 arg parse_int drop end" assert-contains
+    "sum/read" ":%d\riimport stdlib.sl\rimport str.sl\rimport bufio.sl\rword main\r0 64 br_new let r in\rwhile r br_line do\rparse_int drop 2 * 1 arg parse_int drop * puti cr\rend\r2drop r br_free end 0\rend\e\n" lev-on
+    out "=> it prints what it shall" assert-contains out "sum 2 of 2: done" assert-contains
+end
+
+test "a program that writes a file does not write it here"
+    1 g_project!
+    "sum/read" ":%d\riimport stdlib.sl\rimport fs.sl\rword main\r\"made.txt\" \"x\" file_write puti cr 0\rend\e\n" lev-on
+    out "but it is: 1" assert-contains
+    "made.txt" scratch-path exists? assert-false
 end

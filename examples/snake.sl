@@ -1,468 +1,233 @@
-# Terminal Snake (classic real-time: WASD steer, q quit)
+# snake - the Snake game in the terminal, in real time
+#
+#   l2 run examples/snake.sl          # W A S D steer, q or Ctrl-C quits
+#
+# The game itself, `Game`, knows nothing of keys and screens: words turn the
+# snake, move it one step, and put food on the board, with the random number
+# handed in.  So each rule can be tried and tested without a terminal.  `draw`
+# writes a picture of it, `play` reads the keys and keeps the time.
+#
+# A place on the board is one number, y * WIDTH + x.  The snake is the list of
+# its places with the head at the end: a step adds one there and takes the
+# first one away, and nothing between them moves.
+#
+# docs/projects/snake.md builds this program step by step.
 
 import stdlib.sl
-import arr.sl
-import linux.sl
-import time.sl
-import termios.sl
-import term.sl
 import bufio.sl
+import dyn_arr.sl
+import enum.sl
+import linux.sl
+import math.sl
+import poll.sl
+import process.sl
+import signalfd.sl
+import term.sl
+import termios.sl
 
-macro WIDTH `20` emit ;
-macro HEIGHT `12` emit ;
-macro CELLS `WIDTH HEIGHT *` emit ;
+const WIDTH 20
+const HEIGHT 12
+const FRAME_MS 350          # the time of a step
 
-macro CH_W `119` emit ;
-macro CH_A `97` emit ;
-macro CH_S `115` emit ;
-macro CH_D `100` emit ;
-macro CH_Q `113` emit ;
-macro CH_w `87` emit ;
-macro CH_a `65` emit ;
-macro CH_s `83` emit ;
-macro CH_d `68` emit ;
-macro CH_q `81` emit ;
-macro FRAME_DELAY_NS `350000000` emit ;
+# (the opposite direction is two further)
+enum Dir right down left up end
 
-# state layout (qwords)
-macro ST_DIR `0` emit ;
-macro ST_LEN `8` emit ;
-macro ST_FOOD_X `16` emit ;
-macro ST_FOOD_Y `24` emit ;
-macro ST_GAME_OVER `32` emit ;
-macro ST_QUIT `40` emit ;
-macro ST_WIN `48` emit ;
+enum State playing lost won quit end
 
-# direction constants
-macro DIR_RIGHT `0` emit ;
-macro DIR_DOWN `1` emit ;
-macro DIR_LEFT `2` emit ;
-macro DIR_UP `3` emit ;
-
-#xy_idx [*, x | y] -> [* | idx]
-word xy_idx
-    WIDTH * +
+struct Game
+    field board ptr         # a byte for each place, 1 where the snake is
+    field body ptr          # the snake's places, a dyn_arr, the head last
+    field dir Dir           # where it goes
+    field food int          # the food's place
+    field state State
 end
 
-#board_get [*, board, x | y] -> [* | value]
-word board_get
-    xy_idx
-    1 - arr_get
-end
+# ── The game ──────────────────────────────────────────────────
 
-#board_set [*, board, x, y | value] -> [*]
-word board_set
-    >r
-    xy_idx
-    r> swap 1 - arr_set
-end
-
-#state_dir@ [* | state] -> [* | dir]
-word state_dir@
-    ST_DIR + @
-end
-
-#state_dir! [*, state | dir] -> [*]
-word state_dir!
-    swap ST_DIR + swap !
-end
-
-#state_len@ [* | state] -> [* | len]
-word state_len@
-    ST_LEN + @
-end
-
-#state_len! [*, state | len] -> [*]
-word state_len!
-    swap ST_LEN + swap !
-end
-
-#state_food_x@ [* | state] -> [* | x]
-word state_food_x@
-    ST_FOOD_X + @
-end
-
-#state_food_x! [*, state | x] -> [*]
-word state_food_x!
-    swap ST_FOOD_X + swap !
-end
-
-#state_food_y@ [* | state] -> [* | y]
-word state_food_y@
-    ST_FOOD_Y + @
-end
-
-#state_food_y! [*, state | y] -> [*]
-word state_food_y!
-    swap ST_FOOD_Y + swap !
-end
-
-#state_game_over@ [* | state] -> [* | flag]
-word state_game_over@
-    ST_GAME_OVER + @
-end
-
-#state_game_over! [*, state | flag] -> [*]
-word state_game_over!
-    swap ST_GAME_OVER + swap !
-end
-
-#state_quit@ [* | state] -> [* | flag]
-word state_quit@
-    ST_QUIT + @
-end
-
-#state_quit! [*, state | flag] -> [*]
-word state_quit!
-    swap ST_QUIT + swap !
-end
-
-#state_win@ [* | state] -> [* | flag]
-word state_win@
-    ST_WIN + @
-end
-
-#state_win! [*, state | flag] -> [*]
-word state_win!
-    swap ST_WIN + swap !
-end
-
-#clear_board [* | board] -> [*]
-word clear_board CELLS 8 * memzero end
-
-#init_state [* | state] -> [*]
-word init_state
-    dup DIR_RIGHT state_dir!
-    dup 3 state_len!
-    dup 0 state_food_x!
-    dup 0 state_food_y!
-    dup 0 state_game_over!
-    dup 0 state_quit!
-    dup 0 state_win!
-    drop
-end
-
-#init_snake [*, board, xs | ys] -> [*]
-word init_snake
-    let b xs ys in
-        WIDTH 2 /
-        HEIGHT 2 /
-        let cx cy in
-            xs 0 cx swap 1 - arr_set
-            ys 0 cy swap 1 - arr_set
-            b cx cy 1 board_set
-
-            xs 1 cx 1 - swap 1 - arr_set
-            ys 1 cy swap 1 - arr_set
-            b cx 1 - cy 1 board_set
-
-            xs 2 cx 2 - swap 1 - arr_set
-            ys 2 cy swap 1 - arr_set
-            b cx 2 - cy 1 board_set
-        end
+#put_head [*, g:Game | place:int] -> [*]
+# The snake's head at the place, before the head it had.
+word put_head
+    let g:Game place in
+        g.body@ place da_push g.body!
+        g.board@ place + 1 c!
     end
 end
 
-#spawn_food [*, board | state] -> [*]
-word spawn_food
-    let b s in
-        rand syscall.getpid + CELLS %
-        0
-        0
-        with start tried found in
-            while tried @ CELLS < do
-                start @ tried @ + CELLS %
-                dup b swap 1 - arr_get 0 == if
-                    dup WIDTH % s swap state_food_x!
-                    dup WIDTH / s swap state_food_y!
-                    drop
-                    1 found swap !
-                    CELLS tried swap !
-                else
-                    drop
-                    tried @ 1 + tried swap !
+#drop_tail [* | g:Game] -> [*]
+# The snake's last place is free again.
+word drop_tail
+    let g:Game in
+        g.body@ 0 da_remove nip
+        let place in g.board@ place + 0 c! end
+    end
+end
+
+#game_new [*] -> [* | g:Game]
+# A snake of three in the middle, going right, and no food yet.
+word game_new
+    Game.size halloc
+    let g:Game in
+        WIDTH HEIGHT * dup halloc tuck swap memzero g.board!
+        16 da_new g.body!
+        Dir.right g.dir! State.playing g.state! -1 g.food!
+        3 for i in g HEIGHT 2 / WIDTH * WIDTH 2 / + 2 - i + put_head end
+        g
+    end
+end
+
+#game_free [* | g:Game] -> [*]
+word game_free
+    let g:Game in g.board@ hfree g.body@ da_free g hfree end
+end
+
+#score [* | g:Game] -> [* | n:int]
+# How much it has eaten.
+word score Game.body@ da_len 3 - end
+
+#next_place [* | g:Game] -> [* | place:int]
+# The place before the snake's head, or -1 when the wall is there.
+word next_place
+    let g:Game in
+        g.body@ da_last
+        let head in
+            head WIDTH %
+            let x in
+                g.dir@
+                match
+                    [Dir.right] => x WIDTH 1 - == if -1 else head 1 + end
+                    [Dir.left] => x 0 == if -1 else head 1 - end
+                    [Dir.up] => head WIDTH < if -1 else head WIDTH - end
+                    [Dir.down] => head WIDTH + dup WIDTH HEIGHT * >= if drop -1 end
                 end
             end
+        end
+    end
+end
 
-            found @ 0 == if
-                s 1 state_win!
+#turn [*, g:Game | dir:Dir] -> [*]
+# The snake goes there from now on; it cannot turn back on itself.
+word turn
+    let g:Game dir in
+        g.dir@ dir - abs 2 != if dir g.dir! end
+    end
+end
+
+#place_food [*, g:Game | r:int] -> [*]
+# Food at the free place that comes first from the number R on.  When the snake
+# is everywhere the game is won.
+word place_food
+    let g:Game r in
+        WIDTH HEIGHT * for i in
+            r i + WIDTH HEIGHT * floormod
+            let place in
+                g.board@ place + c@ 0 == if place g.food! ret end
+            end
+        end
+        State.won g.state!
+    end
+end
+
+#step [*, g:Game | r:int] -> [*]
+# The snake goes one place on.  It grows when food is there, and new food comes
+# with the random number R; at the wall or at itself the game is lost.
+word step
+    let g:Game r in
+        g next_place
+        let place in
+            place 0 < if State.lost g.state! ret end
+            place g.food@ ==
+            let eats in
+                # (the tail goes first: the head may follow into its place)
+                eats not if g drop_tail end
+                g.board@ place + c@ if State.lost g.state! ret end
+                g place put_head
+                eats if g r place_food end
             end
         end
     end
 end
 
-#draw_game [*, board, xs, ys | state] -> [*]
-# Into the stdout writer's buffer: a frame goes out in one write, not one
-# per cell.
-word draw_game
-    let b xs ys s in
-        bw_stdout
-        "Snake (WASD to steer, q to quit)" bw_line
-        "Score: " bw_write
-        s state_len@ 3 - bw_int
-        bw_cr
+# ── What one sees ─────────────────────────────────────────────
 
-        xs drop
-        ys drop
-
-        0
-        while dup HEIGHT < do
-            0
-            while dup WIDTH < do
-                over s state_food_y@ == if
-                    dup s state_food_x@ == if
-                        42
-                    else
-                        over WIDTH * over +
-                        b swap 1 - arr_get
-                        if 111 else 46 end
+#draw [* | g:Game] -> [*]
+# The score and the board: `o` is the snake, `*` the food.  All of it goes out
+# in one write.
+word draw
+    bw_stdout
+    let g:Game out in
+        out "Snake (WASD to steer, q to quit)" bw_line
+        "Score: " bw_write g score bw_int bw_cr drop
+        HEIGHT for y in
+            WIDTH for x in
+                y WIDTH * x +
+                let place in
+                    out
+                    place g.food@ == if '*'
+                    elif g.board@ place + c@ if 'o'
+                    else '.'
                     end
-                else
-                    over WIDTH * over +
-                    b swap 1 - arr_get
-                    if 111 else 46 end
+                    bw_char drop
                 end
-                # bw x y byte
-                3 pick swap bw_char drop
-                1 +
             end
-            drop
-            over bw_cr drop
-            1 +
+            out bw_cr drop
         end
-        drop
-
-        s state_game_over@ if
-            "Game over!" bw_line
-        end
-        s state_win@ if
-            "You win!" bw_line
-        end
-        bw_flush drop
+        g.state@ State.lost == if out "Game over!" bw_line drop end
+        g.state@ State.won == if out "You win!" bw_line drop end
+        out bw_flush drop
     end
 end
 
-#read_input [*, input_buf | state] -> [*]
-word read_input
-    let ibuf s in
-        FD_STDIN ibuf 8 syscall.read
-        dup 0 <= if
-            drop
-        else
-            drop
-            ibuf c@
+# ── Playing ───────────────────────────────────────────────────
 
-            dup CH_Q == if
-                drop
-                s 1 state_quit!
-            elif dup CH_q == if
-                drop
-                s 1 state_quit!
-            elif dup CH_W == if
-                drop
-                s state_dir@ DIR_DOWN != if
-                    s DIR_UP state_dir!
-                end
-            elif dup CH_w == if
-                drop
-                s state_dir@ DIR_DOWN != if
-                    s DIR_UP state_dir!
-                end
-            elif dup CH_S == if
-                drop
-                s state_dir@ DIR_UP != if
-                    s DIR_DOWN state_dir!
-                end
-            elif dup CH_s == if
-                drop
-                s state_dir@ DIR_UP != if
-                    s DIR_DOWN state_dir!
-                end
-            elif dup CH_A == if
-                drop
-                s state_dir@ DIR_RIGHT != if
-                    s DIR_LEFT state_dir!
-                end
-            elif dup CH_a == if
-                drop
-                s state_dir@ DIR_RIGHT != if
-                    s DIR_LEFT state_dir!
-                end
-            elif dup CH_D == if
-                drop
-                s state_dir@ DIR_LEFT != if
-                    s DIR_RIGHT state_dir!
-                end
-            elif dup CH_d == if
-                drop
-                s state_dir@ DIR_LEFT != if
-                    s DIR_RIGHT state_dir!
-                end
-            else
-                drop
-            end
+#key [*, g:Game | c:byte] -> [*]
+# What a key does; others do nothing.
+word key
+    let g:Game c in
+        c
+        match
+            ['w' | 'W'] => g Dir.up turn
+            ['a' | 'A'] => g Dir.left turn
+            ['s' | 'S'] => g Dir.down turn
+            ['d' | 'D'] => g Dir.right turn
+            ['q' | 'Q'] => State.quit g.state!
+            [_] =>
         end
     end
 end
 
-#step_game [*, board, xs, ys | state] -> [*]
-word step_game
-    let b xs ys s in
-        xs 0 1 - arr_get
-        ys 0 1 - arr_get
-        let hx hy in
-            # Compute next head from direction.
-            s state_dir@ DIR_RIGHT == if
-                hx 1 +
-                hy
-            elif s state_dir@ DIR_DOWN == if
-                hx
-                hy 1 +
-            elif s state_dir@ DIR_LEFT == if
-                hx 1 -
-                hy
-            else
-                hx
-                hy 1 -
-            end
+#read_key [*] -> [* | c:byte]
+# The key that was pressed, 0 for none (standard input does not wait).
+word read_key
+    0 with buf in FD_STDIN buf 1 syscall.read 1 == if buf c@ else 0 end end
+end
 
-            let nx ny in
-                # dead flag from wall collision
-                0
-                nx 0 < if drop 1 end
-                nx WIDTH >= if drop 1 end
-                ny 0 < if drop 1 end
-                ny HEIGHT >= if drop 1 end
-
-                let dead in
-                    dead if
-                        s 1 state_game_over!
-                    else
-                        # grow flag
-                        0
-                        nx s state_food_x@ == if
-                            ny s state_food_y@ == if
-                                drop 1
-                            end
-                        end
-
-                        let grow in
-                            # when not growing, remove tail before collision check
-                            grow 0 == if
-                                s state_len@ 1 -
-                                let ti in
-                                    xs ti 1 - arr_get
-                                    ys ti 1 - arr_get
-                                    let tx ty in
-                                        b tx ty 0 board_set
-                                    end
-                                end
-                            end
-
-                            # self collision
-                            b nx ny board_get if
-                                s 1 state_game_over!
-                            else
-                                # shift body
-                                s state_len@
-                                grow if
-                                    # start at len for growth
-                                else
-                                    1 -
-                                end
-                                while dup 0 > do
-                                    dup >r
-                                    xs r@ xs r@ 2 - arr_get swap 1 - arr_set
-                                    ys r@ ys r@ 2 - arr_get swap 1 - arr_set
-                                    rdrop
-                                    1 -
-                                end
-                                drop
-
-                                # write new head
-                                xs 0 nx swap 1 - arr_set
-                                ys 0 ny swap 1 - arr_set
-                                b nx ny 1 board_set
-
-                                grow if
-                                    s state_len@ 1 + s swap state_len!
-                                    b s spawn_food
-                                end
-                            end
-                        end
-                    end
-                end
-            end
+#play [*, g:Game | frame_ms:int] -> [*]
+# The game in the terminal until it ends, a step each FRAME_MS milliseconds.
+word play
+    SIGINT signalfd_new 64 halloc 64 halloc 8 halloc
+    let g:Game frame_ms stop before work flags in
+        before work term_raw_on flags stdin_nonblock_on term_enter
+        g rand place_food
+        while g.state@ State.playing == do
+            term_clear_home g draw
+            # (the pause between two steps, and Ctrl-C ends it)
+            stop POLLIN frame_ms wait_fd if State.quit g.state! end
+            g read_key key
+            g.state@ State.playing == if g rand step end
         end
+        term_clear_home g draw
+        flags stdin_nonblock_off before term_raw_off term_leave
+        flags hfree work hfree before hfree
+        stop close ignore SIGINT sig_unblock ignore
     end
 end
 
 word main
-    CELLS 8 * alloc
-    CELLS 8 * alloc
-    CELLS 8 * alloc
-    56 alloc
-    8 alloc
-    64 alloc
-    64 alloc
-    8 alloc
-    16 alloc
-
-    let board xs ys state input term_orig term_work fd_flags sleep_ts in
-        board clear_board
-        state init_state
-        board xs ys init_snake
-        board state spawn_food
-
-        sleep_ts 0 !
-        sleep_ts 8 + FRAME_DELAY_NS !
-
-        term_orig term_work term_raw_on
-        fd_flags stdin_nonblock_on
-        term_enter
-
-        1
-        while dup do
-            drop
-            term_clear_home
-            board xs ys state draw_game
-
-            state state_game_over@ if
-                0
-            elif state state_win@ if
-                0
-            elif state state_quit@ if
-                0
-            else
-                input state read_input
-                state state_quit@ if
-                    0
-                else
-                    board xs ys state step_game
-                    sleep_ts nanosleep
-                    1
-                end
-            end
-        end
-        drop
-
-        term_clear_home
-        board xs ys state draw_game
-
-        fd_flags stdin_nonblock_off
-        term_orig term_raw_off
-        term_leave
-
-        sleep_ts 16 free
-        fd_flags 8 free
-        term_work 64 free
-        term_orig 64 free
-        input 8 free
-        state 56 free
-        ys CELLS 8 * free
-        xs CELLS 8 * free
-        board CELLS 8 * free
+    game_new
+    let g:Game in
+        g FRAME_MS play
+        g.state@ State.quit != if g draw end
+        g game_free
     end
-
     0
 end

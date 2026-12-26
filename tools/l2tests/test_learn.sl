@@ -128,6 +128,136 @@ word docs
     end
 end
 
+# (a program built in two steps)
+const STEPS "# sum: add numbers
+
+What it does.
+
+## Step 1: twice
+
+About twice.
+
+### To do
+
+<!-- exercise: twice -->
+
+`twice` shall leave twice its number.
+
+```l2 start
+import stdlib.sl
+
+#twice [* | n:int] -> [* | m:int]
+word twice end
+
+word main 0 end
+```
+
+```l2 tests
+import test.sl
+
+test \"twice\" 4 twice 8 assert= end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A nudge.
+2. `2 *`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+#twice [* | n:int] -> [* | m:int]
+word twice 2 * end
+```
+
+Worth keeping: `2 *`.
+
+</details>
+
+## Step 2: read them
+
+It reads numbers.
+
+### To do
+
+<!-- exercise: read -->
+
+Print twice each number that is read, times the argument.
+
+```l2 start
+import str.sl
+import bufio.sl
+
+const ONE 1
+
+#times [*] -> [* | n:int]
+word times ONE end
+```
+
+<!-- args: 10 x -->
+
+```input
+1
+2
+```
+
+It shall print:
+
+```output
+20
+40
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `br_line`.
+2. `1 arg`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+#times [*] -> [* | n:int]
+word times 1 arg parse_int not if drop ONE end end
+
+word main
+    0 4096 br_new
+    let r in
+        while r br_line do parse_int drop twice times * puti cr end
+        2drop
+        r br_free
+    end
+    0
+end
+```
+
+Worth keeping: a line at a time.
+
+</details>
+
+## It is done
+
+Try it with *yours*.
+
+- More.
+"
+
+#project-docs [*] -> [*]
+# The lesson of `docs`, and the project after it.
+word project-docs
+    PAGE docs
+    "pages/projects" scratch-path mkdir_p drop
+    "pages/README.md" "- [Sum](projects/sum.md)\n- [One](tutorials/one.md)\n" write-scratch 2drop
+    "pages/projects/sum.md" STEPS write-scratch 2drop
+end
+
 #open [*] -> [* | learn]
 word open "pages" scratch-path "data" scratch-path learn_open end
 
@@ -465,11 +595,148 @@ end
 test "--plain watches the file"
     PAGE docs
     g_tool "l2learn" _sup_tool dup strlen let exe:str in
-        # (saved by another program while it runs; Enter goes on once all is green)
-        "(sleep 1; printf 'import stdlib.sl\\nword double 2 * end\\n' > xdg/l2-learn/one/double.sl; sleep 2; echo; sleep 1; echo q) | XDG_DATA_HOME=$PWD/xdg NO_COLOR=1 '" exe str_cat
-        "' --compiler '" str_cat compiler-path str_cat "' --docs pages --plain" str_cat sh
+        # (saved by another program while it runs, and Enter goes on once all is
+        # green: each when the screen shows what comes before it, a minute at most)
+        "seen() { i=0; until grep -q \"$1\" screen.txt || [ $i -ge 600 ]; do sleep 0.1; i=$((i+1)); done; }
+: > screen.txt
+(seen 'twice 4 is 8'; printf 'import stdlib.sl\nword double 2 * end\n' > xdg/l2-learn/one/double.sl
+seen 'All green'; echo; seen '2 of 2: say hello'; echo q) | XDG_DATA_HOME=$PWD/xdg NO_COLOR=1 '" exe str_cat
+        "' --compiler '" str_cat compiler-path str_cat "' --docs pages --plain > screen.txt && cat screen.txt" str_cat sh
     end
     ok out "  --  twice 4 is 8" assert-contains out "  ok  twice 4 is 8\n  ok  twice (0 0)\n  ok  twice (3 6)\n\nWorth keeping: `2 *` is twice.\n\nAll green. Enter: the next one." assert-contains
     out "First steps, 2 of 2: say hello" assert-contains
     "xdg/l2-learn/progress" read-scratch "done one/double\n" assert-str=
+end
+
+test-each "a program with other definitions put in"
+    # (in their place)
+    ( "word a 1 end\n\nword b 2 end\n" "word a 3 end" 0 "word a 3 end\n\nword b 2 end\n" )
+    ( "word a 1 end\n\nword b 2 end\n" "word a 3 end" 1 "word a 1 end\n\nword b 2 end\n" )
+    # (new ones: imports, data before the words, words before the next that is there, or before main)
+    ( "import stdlib.sl\n\nword b 2 end\n\nword main 0 end\n" "import str.sl\n\nconst N 1\n\nword a 1 end\n\nword b 3 end\n\nword z 9 end" 0
+      "import stdlib.sl\nimport str.sl\n\nconst N 1\n\nword a 1 end\n\nword b 3 end\n\nword z 9 end\n\nword main 0 end\n" )
+    ( "word a 1 end\n" "word b 2 end" 0 "word a 1 end\n\nword b 2 end\n" )
+    ( "" "word b 2 end" 0 "word b 2 end\n" )
+    ( "word b 2 end\n" "" 0 "word b 2 end\n" )
+    # (the comment above goes along; one that stands alone stays)
+    ( "# alone\n\n#a [*] -> [*]\n# old\nword a\n    1\nend\n" "#a [*] -> [*]\nword a\n    2\nend" 0 "# alone\n\n#a [*] -> [*]\nword a\n    2\nend\n" )
+    # (a string over lines, a quote and a # that begin nothing, end with a word after it)
+    ( "const T \"x\nword a\n\"\n\nword a '\"' '#' drop drop end\n" "word a 1 end" 0 "const T \"x\nword a\n\"\n\nword a 1 end\n" )
+    # (one that is not indented, with a comment in it; the next one may follow at once)
+    ( "word a\n1 if 2 drop end 3\n# note\ndrop\nend\nword b 2 end\n" "word b 3 end" 0 "word a\n1 if 2 drop end 3\n# note\ndrop\nend\n\nword b 3 end\n" )
+    ( "word a\n    1 end # one\n# of b\nword b 2 end\n" "word a 3 end" 0 "word a 3 end\n\n# of b\nword b 2 end\n" )
+    ( "word a 1 end\nmust-use\n\nword b 2 end\n" "word b 3 end" 0 "word a 1 end\n\nmust-use\n\nword b 3 end\n" )
+    let have:str new:str keep want:str in
+        have new keep learn_merge let got:str in got want assert-str= got str_free end
+    end
+end
+
+test-each "what differs between two programs"
+    ( "word a 1 end\n\nword b 2 end" "# head\n\nword b 2 end\n\nword a 1 end\n" "" )
+    ( "word a 1 end" "word a 2 end" "only in the first: word a\nonly in the second: word a\n" )
+    ( "word a 1 end\n\nconst X 1" "word a 1 end" "only in the first: const X\n" )
+    ( "relative struct A\n    field x i64\nend\n\ninline word b 1 end" "relative struct B\n    field x i64\nend\n\nword b 1 end" "only in the first: struct A\nonly in the first: word b\nonly in the second: struct B\nonly in the second: word b\n" )
+    let a:str b:str want:str in
+        a b learn_differs let got:str in got want assert-str= got str_free end
+    end
+end
+
+test "a project is read: a step goes on with the program of the one before"
+    project-docs open let l:Learn in
+        l.wrong@ strlist_len 0 assert=
+        l.lessons@ da_len 2 assert=
+        # (after the lessons, wherever its link stands)
+        l "one/hello" learn_find l swap learn_next let e:LearnExercise in
+            e.name@ e.namen@ "twice" assert-str=
+            e.title@ e.titlen@ "Step 1: twice" assert-str=
+            e.lesson@ LearnLesson.project@ 1 assert=
+        end
+        l "sum/read" learn_find let e:LearnExercise in
+            e.start@ e.startn@ "import stdlib.sl\nimport str.sl\nimport bufio.sl\n\nconst ONE 1\n\n#twice [* | n:int] -> [* | m:int]\nword twice 2 * end\n\n#times [*] -> [* | n:int]\nword times ONE end\n\nword main 0 end\n" assert-str=
+            e.solution@ e.solutionn@ "word twice 2 * end" assert-contains
+            e.solution@ e.solutionn@ "word main 0 end" assert-not-contains
+            e.part@ e.partn@ "#times" assert-starts-with
+            e.input@ e.inputn@ "1\n2" assert-str=
+            e.args@ e.argsn@ "10 x" assert-str=
+        end
+        l learn_free
+    end
+end
+
+test "input and arguments are for a program that prints"
+    project-docs
+    "pages/projects/sum.md" STEPS "```l2 tests\n" "<!-- args: 1 -->\n\n```l2 tests\n" replace write-scratch 2drop
+    open let l:Learn in
+        l.wrong@ 0 strlist_get "```input and args are for ```output" assert-contains
+        l learn_free
+    end
+end
+
+test "a step goes on with one's own program"
+    project-docs
+    # (without one, with the page's)
+    "--check sum/read" learn code 1 assert=
+    "xdg/l2-learn/sum/read.sl" read-scratch "word twice 2 * end" assert-contains
+    "--reset sum/twice" learn ok
+    "xdg/l2-learn/sum/twice.sl" "import stdlib.sl\n\nconst MINE 7\n\nword twice dup + end\n\nword main 0 end\n\nimport test.sl\ntest \"twice\" 4 twice 8 assert= end\n" write-scratch 2drop
+    # (the step before is not solved yet: not with it)
+    "--reset sum/read" learn ok
+    "xdg/l2-learn/sum/read.sl" read-scratch "MINE" assert-not-contains
+    "--check sum/twice" learn ok
+    "--reset sum/read" learn ok
+    "xdg/l2-learn/sum/read.sl" read-scratch let t:str in
+        t "const MINE 7" assert-contains t "word twice dup + end" assert-contains
+        t "word times ONE end" assert-contains t "test " assert-not-contains
+    end
+    # (or with the page's, when one says so)
+    "--take sum/read" learn ok
+    "xdg/l2-learn/sum/read.sl" read-scratch let t:str in
+        t "MINE" assert-not-contains t "word twice 2 * end" assert-contains
+    end
+end
+
+test "a program that reads and has arguments"
+    project-docs
+    "xdg/l2-learn/sum" scratch-path mkdir_p drop
+    "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nimport str.sl\nimport bufio.sl\nword main\n    0 64 br_new let r in while r br_line do parse_int drop 2 * 1 arg parse_int drop * puti cr end 2drop r br_free end\n    2 arg \"x\" streq not\nend\n" write-scratch 2drop
+    "--check sum/read" learn ok
+end
+
+test "a program that writes a file does not write it here"
+    project-docs
+    "xdg/l2-learn/sum" scratch-path mkdir_p drop
+    "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nimport fs.sl\nword main \"made.txt\" \"x\" file_write puti cr 0 end\n" write-scratch 2drop
+    "--check sum/read" learn out "shall be: 20\n" assert-contains out "but it is: 1\n" assert-contains
+    "made.txt" scratch-path exists? assert-false
+end
+
+test "a project's --list, --verify and --plain"
+    project-docs
+    "--list" learn ok
+    out "one   " assert-starts-with
+    out "\n\nProjects: a program each, built in steps\nsum                       0 of  2  ..\n\n0 of 4 exercises are done.\n" assert-ends-with
+    "--verify sum" learn ok out "" assert-str=
+    # (the last program is the example's)
+    "examples" scratch-path mkdir_p drop
+    "examples/sum.sl" "word twice 2 * end\n" write-scratch 2drop
+    "--verify sum" learn code 1 assert=
+    out "sum/read: the last program and " assert-contains out "only in the second: word twice\n" assert-contains
+    # (or prints the same, where the page says so)
+    "pages/projects/sum.md" STEPS "\n<!-- example: the same output -->\n" str_cat write-scratch 2drop
+    "examples/sum.expected" "20\n4\n" write-scratch 2drop
+    "--verify sum" learn code 1 assert=
+    out "sum/read: the last program's output and " assert-contains out "sum.expected differ\n" assert-contains
+    "examples/sum.expected" "20\n40\n" write-scratch 2drop
+    "--verify sum" learn ok out "" assert-str=
+    "pages/projects/sum.md" STEPS write-scratch 2drop
+    "--plain sum/read" "s\np\n" learn-typing ok
+    out "sum: add numbers, 2 of 2: Step 2: read them\n\nIt reads numbers.\n\nYour task\n\nPrint twice" assert-contains
+    out "It is started with the arguments: 10 x\n\nIt reads\n\n    1\n    2\n\nIt shall print\n\n    20\n    40\n" assert-contains
+    out "A solution (what is new or changed)\n\n    #times" assert-contains
+    out "It is done" assert-not-contains
+    # (what the page says at its end, when the last step is solved)
+    "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nword main \"20\" puts \"40\" puts 0 end\n" write-scratch 2drop
+    "--plain sum/read" "q\n" learn-typing ok
+    out "\nIt is done\n\nTry it with yours.\n\n- More.\n\nAll green." assert-contains
+    "--take one/double" learn code 2 assert=
 end

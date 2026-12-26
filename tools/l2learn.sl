@@ -13,27 +13,31 @@ import ../libs/l2learn.sl
 
 #usage [*] -> [*, addr | len]
 word usage
-    "l2 learn: lessons with exercises, from the tutorials.
+    "l2 learn: lessons with exercises, from the tutorials, and projects in steps.
 
     l2 learn [LESSON[/EXERCISE]]
     l2 learn --plain [LESSON[/EXERCISE]]
     l2 learn --list
     l2 learn --check [LESSON[/EXERCISE]]
     l2 learn --reset LESSON[/EXERCISE]
+    l2 learn --take PROJECT/STEP
 
 `l2 learn` opens the lessons in lev, the editor, with the results as you type.
 It goes on where you stopped; LESSON is a tutorial's name (strings), EXERCISE
-one in it (strings/tail).
+one in it (strings/tail).  A project (wordfreq) is a program you build in steps; each
+step goes on with what you wrote in the one before.
 
     --plain          without lev: the task is printed, you edit the file it names
                      in any editor, and each time you save it, it is checked
     --list           the lessons and what is done
     --check          the files as they are now checked once
     --reset          the exercise's file as it was at the start (a lesson: all its)
+    --take           a project's step begun with the page's program of the step
+                     before, not with yours
     --verify         for who writes lessons: each exercise is complete, its start
                      fails and its solution passes
     --docs DIR       lessons of your own: DIR/README.md links to them in their
-                     order, (tutorials/NAME.md); $L2_LEARN_DOCS is the same
+                     order, (tutorials/NAME.md) and (projects/NAME.md); $L2_LEARN_DOCS is the same
     --compiler PATH  the compiler (l2s)
 
 What you write and what is done is in ~/.local/share/l2-learn ($XDG_DATA_HOME).
@@ -77,12 +81,16 @@ end
 word show-text width learn_render 2dup puts str_free end
 
 #show-list [*] -> [*]
-# The lessons with what is done.
+# The lessons with what is done, the tutorials' and then the projects.
 word show-list
-    0 0
-    let done all in
+    0 0 0
+    let done all part in
         g_learn @ Learn.lessons@ da_foreach
             let s:LearnLesson in
+                s.project@ part != if
+                    s.project@ part!
+                    cr "Projects: a program each, built in steps" SGR_BOLD say cr
+                end
                 s learn_done s.exercises@ da_len
                 let d n in
                     s.name@ s.namen@ d n "%-24s %2d of %2d  " printf
@@ -113,10 +121,13 @@ word show-exercise
             e.at@ 1 + s.exercises@ da_len ", %d of %d: " printf
             e.title@ e.titlen@ SGR_BOLD say cr cr
             e.moren@ if s.path@ s.pathn@ e.more@ e.moren@ "(The page %s has more: %s.)\n\n" printf end
-            e.section@ e.sectionn@ SGR_CYAN say cr cr
+            # (a step's section is its title)
+            s.project@ not if e.section@ e.sectionn@ SGR_CYAN say cr cr end
             e.text@ e.textn@ show-text cr
             "Your task" SGR_CYAN say cr cr
             e.task@ e.taskn@ show-text
+            e.args@ if e.args@ e.argsn@ "\nIt is started with the arguments: %s\n" printf end
+            e.input@ if "\nIt reads\n" puts e.input@ e.inputn@ 4 indent 2dup puts str_free end
             e.tests@ not if "\nIt shall print\n" puts e.out@ e.outn@ 4 indent 2dup puts str_free end
             cr
         end
@@ -125,7 +136,7 @@ end
 
 #show-help [*] -> [*]
 word show-help
-    "h a hint   s the solution   n the next one   b the one before   r start again\nt the task   l the lessons   q quit (each with Enter)" SGR_DIM say cr
+    "h a hint   s the solution   n the next one   b the one before   r start again\np start with the page's program (a project)   t the task   l the lessons   q quit (each with Enter)" SGR_DIM say cr
 end
 
 #show-done [* | exercise] -> [*]
@@ -144,6 +155,10 @@ word show-done
                 way str_free
             end
             t str_free
+        end
+        e learn_end
+        let head:str text:str in
+            head.len if cr head SGR_CYAN say cr cr text show-text end
         end
     end
 end
@@ -226,10 +241,61 @@ word check-one
     end
 end
 
+#take-one [* | exercise] -> [*]
+word take-one
+    let e:LearnExercise in
+        e.lesson@ LearnLesson.project@ not if "--take: only a project has a program to take" fail end
+        g_learn @ e learn_take ignore
+    end
+end
+
+#same-output [*, exercise, name | len] -> [* | flag]
+# Whether the project's page says that the example does the same in another way;
+# then the last step's output is compared with the example's.
+word same-output
+    let e:LearnExercise name:str in
+        g_docs @ g_docs_n @ name "%s/projects/%s.md" sprintf let p:str in p file_read ignore p str_free end
+        let page:str in page "\n<!-- example: the same output -->\n" contains? page str_free end
+        not if 0 ret end
+        g_docs @ g_docs_n @ name "%s/../examples/%s.expected" sprintf
+        let p:str in
+            p file_read ignore
+            let t:str in
+                e.out@ e.outn@ t learn_compare let why:str in t.len 0 == why.len 0 != or why str_free end
+                if e full-name p ": the last program's output and %s differ\n" printf 1 g_bad! end
+                t str_free
+            end
+            p str_free
+        end
+        1
+    end
+end
+
+#verify-example [*, exercise, name | len] -> [*]
+word verify-example
+    2 pick 2 pick 2 pick same-output if 2drop drop ret end
+    g_docs @ g_docs_n @ 2swap "%s/../examples/%s.sl" sprintf
+    let e:LearnExercise p:str in
+        p file_read not if 2drop ""  end
+        let t:str in
+            t.len if
+                e.solution@ e.solutionn@ t learn_differs
+                let d:str in d.len if e full-name p d ": the last program and %s differ:\n%s" sprintf let m:str in m write_buf m str_free end 1 g_bad! end d str_free end
+                t str_free
+            end
+        end
+        p str_free
+    end
+end
+
 #verify-one [* | exercise] -> [*]
-# --verify: the start fails, the solution passes, without a warning.
+# --verify: the start fails, the solution passes, without a warning, and a
+# project's last step has the definitions of the example of its name.
 word verify-one
     let e:LearnExercise in
+        e.lesson@ let s:LearnLesson in
+            s.project@ e.at@ 1 + s.exercises@ da_len == and if e s.name@ s.namen@ verify-example end
+        end
         "l2-verify-" mkdtemp ignore
         let tmp:str in
             tmp "exercise.sl" path_join
@@ -282,8 +348,8 @@ end
 #show-solution [* | exercise] -> [*]
 word show-solution
     let e:LearnExercise in
-        "A solution" SGR_CYAN say cr cr
-        e.solution@ e.solutionn@ 4 indent 2dup puts str_free cr
+        "A solution" SGR_CYAN say e.lesson@ LearnLesson.project@ if " (what is new or changed)" write_buf end cr cr
+        e.part@ e.partn@ 4 indent 2dup puts str_free cr
     end
 end
 
@@ -324,6 +390,7 @@ word work-on
                             ["t" | "task"] => e show-exercise
                             ["l" | "list"] => show-list
                             ["r" | "reset"] => g_learn @ e learn_reset ignore "The file is as it was at the start: load it again in your editor." puts
+                            ["p" | "take"] => g_learn @ e learn_take ignore "The file has the page's program of the step before: load it again in your editor." puts
                             ["b" | "back"] => g_learn @ e learn_before dup if p str_free ret end drop "This is the first one." puts
                             ["n" | "next"] =>
                                 good not if g_learn @ e LEARN_SKIPPED learn_mark ignore end
@@ -373,7 +440,7 @@ word main
                         continue
                     end
                     a "--" starts_with? if
-                        a "--plain" streq a "--list" streq or a "--check" streq or a "--reset" streq or a "--verify" streq or not if
+                        a "--plain" streq a "--list" streq or a "--check" streq or a "--reset" streq or a "--take" streq or a "--verify" streq or not if
                             a "unknown option %s (l2 learn --help)" sprintf fail
                         end
                         a mode!
@@ -393,6 +460,9 @@ word main
             ["--reset"] =>
                 what.len not if "--reset needs a LESSON or LESSON/EXERCISE" fail end
                 what q( g_learn @ swap learn_reset ignore ) each-of
+            ["--take"] =>
+                what.len not if "--take needs a PROJECT/STEP" fail end
+                what q( take-one ) each-of
             ["--verify"] =>
                 g_learn @ Learn.wrong@ strlist_foreach puts 1 g_bad! end
                 what q( verify-one ) each-of

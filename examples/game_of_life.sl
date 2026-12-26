@@ -1,194 +1,163 @@
-# Conway's Game of Life
+# game_of_life - Conway's Game of Life in the terminal
+#
+#   l2 run examples/game_of_life.sl            # 80 generations of a glider
+#   l2 run examples/game_of_life.sl quick      # 4 of them, without a pause
+#
+# The board is an array of bytes, 1 for a living cell and 0 for a dead one, a
+# row after the other.  A generation is worked out into a second board, since
+# every cell looks at its neighbours as they were; then the two change places.
+# Beyond the edge all is dead.
+#
+# docs/projects/game_of_life.md builds this program step by step.
 
-import stdlib/stdlib.sl
-import stdlib/io.sl
-import stdlib/mem.sl
-import stdlib/time.sl
-import stdlib/term.sl
-import stdlib/bufio.sl
+import stdlib.sl
+import bufio.sl
+import linux.sl
+import poll.sl
+import process.sl
+import signalfd.sl
+import str.sl
+import term.sl
 
-#macro WIDTH `40` emit ;
-#macro HEIGHT `24` emit ;
-#macro GENERATIONS `80` emit ;
-#macro CELLS `WIDTH HEIGHT *` emit ;
-#macro FRAME_DELAY_NS `100000000` emit ;   # 0.1 s between generations
-
-const WIDTH  40
+const WIDTH 40
 const HEIGHT 24
 const GENERATIONS 80
-const FRAME_DELAY_NS 100000000
-macro CELLS `WIDTH HEIGHT *` emit ;
+const FRAME_MS 100          # the pause between two generations
 
+#board_new [*] -> [* | board:ptr]
+# A board with no living cell (free it with board_free).
+word board_new WIDTH HEIGHT * dup alloc tuck swap memzero end
 
-#cell_addr [*, grid, x | y] -> [* | addr]
-word cell_addr
-    WIDTH * + 8 * +
-end
+#board_free [* | board:ptr] -> [*]
+word board_free WIDTH HEIGHT * free end
 
-#get_cell [*, grid, x | y] -> [* | value]
-word get_cell
-    dup 0 < if
-        2drop drop 0
-    elif dup HEIGHT >= if
-        2drop drop 0
-    elif over 0 < if
-        2drop drop 0
-    elif over WIDTH >= if
-        2drop drop 0
-    else
-        cell_addr @
+#on_board? [*, x:int | y:int] -> [* | flag:flag]
+word on_board?
+    let x y in
+        x 0 >= x WIDTH < and y 0 >= y HEIGHT < and and
     end
 end
 
-#quick? [*] -> [* | flag]
-# With an argument (`game_of_life quick`: what the test suite runs) a few
-# generations without the pause between them.
-word quick? active_argc 1 > end
-
-#frame_sleep [*] -> [*]
-# The pause between two generations (none when quick?).
-word frame_sleep
-    quick? if else FRAME_DELAY_NS sleep_ns end
+#cell [*, board:ptr, x:int | y:int] -> [* | alive:int]
+# 1 for a living cell, 0 for a dead one and for every place beyond the edge.
+word cell
+    let board x y in
+        x y on_board? if board y WIDTH * + x + c@ else 0 end
+    end
 end
 
-#set_cell [*, grid, x, y | value] -> [*]
+#set_cell [*, board:ptr, x:int, y:int | alive:int] -> [*]
+# Beyond the edge it does nothing.
 word set_cell
-    >r
-    cell_addr
-    r> !
-end
-
-#count_neighbors [*, grid, x | y] -> [* | n]
-word count_neighbors
-    let g x y in
-        0
-        g x 1 - y 1 - get_cell +
-        g x     y 1 - get_cell +
-        g x 1 + y 1 - get_cell +
-        g x 1 - y     get_cell +
-        g x 1 + y     get_cell +
-        g x 1 - y 1 + get_cell +
-        g x     y 1 + get_cell +
-        g x 1 + y 1 + get_cell +
+    let board x y alive in
+        x y on_board? if board y WIDTH * + x + alive c! end
     end
 end
 
-#print_cell [* | state] -> [*]
-# Into the stdout writer's buffer: a frame goes out in one write, not one
-# per cell.
-word print_cell
-    bw_stdout swap if 35 else 46 end bw_char drop
-end
-
-#print_board [* | grid] -> [*]
-word print_board
+#neighbours [*, board:ptr, x:int | y:int] -> [* | n:int]
+# How many of the eight cells around it live.
+word neighbours
     0
-    while dup HEIGHT < do
-        0
-        while dup WIDTH < do
-            2 pick
-            1 pick
-            3 pick
-            get_cell print_cell
-            1 +
+    let board x y n in
+        3 for i in
+            3 for j in
+                i 1 == j 1 == and not if
+                    board x 1 - i + y 1 - j + cell n + n!
+                end
+            end
         end
-        drop
-        bw_stdout bw_cr drop
-        1 +
-    end
-    drop
-    drop
-    bw_stdout bw_cr bw_flush drop
-end
-
-#evolve [*, state | neighbors] -> [* | new_state]
-word evolve
-    over 1 == if
-        nip
-        dup 2 == if
-            drop 1
-        else
-            dup 3 == if drop 1 else drop 0 end
-        end
-    else
-        nip
-        dup 3 == if drop 1 else drop 0 end
+        n
     end
 end
 
-#clear_board [* | grid] -> [*]
-word clear_board CELLS 8 * memzero end
-
-#seed_glider [* | grid] -> [*]
-word seed_glider
-    dup 1 0 1 set_cell
-    dup 2 1 1 set_cell
-    dup 0 2 1 set_cell
-    dup 1 2 1 set_cell
-    dup 2 2 1 set_cell
-    drop
+#next_state [*, alive:int | n:int] -> [* | alive:int]
+# A living cell with 2 or 3 neighbours lives on, a dead one with 3 is born.
+word next_state
+    let alive n in
+        n 3 == if 1
+        elif n 2 == if alive
+        else 0
+        end
+    end
 end
 
-#step [*, current | next] -> [*, current | next]
+#step [*, board:ptr | next:ptr] -> [*]
+# The generation after the board's, into the other board.
 word step
-    0
-    while dup HEIGHT < do
-        0
-        while dup WIDTH < do
-            # current next y x
-            3 pick
-            1 pick
-            3 pick
-            get_cell
-            # current next y x state
-
-            4 pick
-            2 pick
-            4 pick
-            count_neighbors
-            # current next y x state neighbors
-
-            evolve
-            # current next y x new_state
-
-            3 pick
-            2 pick
-            4 pick
-            cell_addr
-            swap !
-            # current next y x
-
-            1 +
+    let board next in
+        HEIGHT for y in
+            WIDTH for x in
+                next x y
+                board x y cell board x y neighbours next_state
+                set_cell
+            end
         end
-        drop
-        1 +
     end
-    drop
+end
+
+#seed [*, board:ptr, x:int, y:int, shape:ptr | len:int] -> [*]
+# Draws the shape with its upper left corner at x y: `#` is a living cell, a
+# space begins the next row.
+word seed
+    let board x y shape:str in
+        x
+        let at in
+            shape.len for i in
+                shape.ptr i + c@
+                let mark in
+                    mark ' ' == if
+                        y 1 + y! x at!
+                    else
+                        board at y mark '#' == set_cell
+                        at 1 + at!
+                    end
+                end
+            end
+        end
+    end
+end
+
+#show [* | board:ptr] -> [*]
+# The board as text: `#` and `.`, and an empty line.  All of it goes out in one
+# write.
+word show
+    bw_stdout
+    let board out in
+        HEIGHT for y in
+            WIDTH for x in
+                out board x y cell if '#' else '.' end bw_char drop
+            end
+            out bw_cr drop
+        end
+        out bw_cr bw_flush drop
+    end
+end
+
+#play [*, board:ptr, generations:int | pause:int] -> [*]
+# Shows one generation after the other, each at the same place, PAUSE
+# milliseconds apart; Ctrl-C ends it.  The board is freed.
+word play
+    board_new SIGINT signalfd_new
+    let board generations pause next stop in
+        term_enter
+        generations for
+            term_clear_home
+            board show
+            stop POLLIN pause wait_fd if break end
+            board next step
+            board next board! next!
+        end
+        term_leave
+        stop close ignore
+        next board_free board board_free
+    end
 end
 
 word main
-    CELLS 8 * alloc
-    CELLS 8 * alloc
-
-    over clear_board
-    dup clear_board
-
-    over seed_glider
-
-    term_enter
-
-    quick? if 4 else GENERATIONS end for
-        term_clear_home
-        over print_board
-        frame_sleep
-        step
-        over over CELLS cells memcpy 2drop
+    board_new
+    let board in
+        board 0 0 ".#. ..# ###" seed
+        argc 1 > if board 4 0 else board GENERATIONS FRAME_MS end play
     end
-
-    term_leave
-
-    swap CELLS 8 * free
-    CELLS 8 * free
-
     0
 end

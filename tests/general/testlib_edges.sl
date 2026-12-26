@@ -8,7 +8,8 @@ import test.sl
 # before-all fails the run; a one-line test's message shows its own source;
 # skip-test after a failed check is a failure; `@timeout 0` is no limit;
 # inf and inf are equal to assert-float~; "" occurs in any text; capture
-# blocks put the fd back when the test ends inside them.
+# blocks put the fd back when the test ends inside them, and hold what a child
+# process of a check inside them wrote (outside them it goes away).
 
 suite "stack"
 before-each 5 end
@@ -71,3 +72,12 @@ test "capture then abort"
 end
 
 test "output after it" "visible" puts 1 1 assert= end
+
+test "a child's output inside a capture"
+    "bye\n" assert-stderr ( 3 assert-exits ( "bye" eputs 3 exit ) )
+    "hi\n" assert-stdout ( assert-raises ( "hi" puts "no" eputs 1 exit ) )
+    "ab" assert-stdout ( "a" write_buf 9 assert-signal ( 0 assert-exits ( "b" write_buf 0 exit ) syscall.getpid 9 syscall.kill drop ) )
+    capture-stderr ( 1 assert-exits ( "x" eputs 1 exit ) capture-stdout ( 1 assert-exits ( "y" eputs 1 exit ) ) str_free )
+    2dup "x\ny\n" assert-str= str_free
+    1 assert-exits ( "not shown" puts 1 exit )
+end

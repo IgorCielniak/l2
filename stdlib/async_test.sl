@@ -977,6 +977,8 @@ end
 # async.sl's: resumes each ready task once, in a drawn order.
 word _sched_round
     __on @ not if _at_real__sched_round ret end
+    # (async.sl's own looks at all of them when it goes on)
+    dup 128 + 1 !
     __round_n 1 +!
     let sched in
         begin

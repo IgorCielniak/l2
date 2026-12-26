@@ -77,7 +77,7 @@ word sf-add
         sf-n @ sf-ent
         let f:FieldRec in
             a f.name! n f.name_len! off f.off! size f.bytes! acc f.access! count f.count!
-            st 1 + f.struct! ta f.type! tn f.type_len! file @ f.file! 0 f.lazy!
+            st 1 + f.struct! ta f.type! tn f.type_len! file @ f.file! 0 f.lazy! 0 f.open!
         end
         sf-n sf-n @ 1 + !
     end
@@ -117,6 +117,26 @@ end
 #sf-size [* | field:FieldRec] -> [* | bytes:int]
 # The size of a whole field.
 word sf-size dup FieldRec.bytes@ swap FieldRec.count@ dup 0 < if drop else * end end
+
+#sr-open [* | struct:int] -> [* | field:FieldRec]
+# The array of open length the struct ends in (0: none).
+word sr-open
+    sr-ent let s:StructRec in
+        s.count@ 0 == if 0 ret end
+        s.first@ s.count@ + 1 - sf-ent dup FieldRec.open@ if ret end drop
+        0
+    end
+end
+
+#sr-spare [* | struct:int] -> [* | field:FieldRec]
+# The array at the struct's end S.size_for makes room for: one of open length, or
+# of a COUNT of 0, as cimport makes of C's flexible array member (0: none).
+word sr-spare
+    sr-ent let s:StructRec in
+        s.count@ 0 == if 0 ret end
+        s.first@ s.count@ + 1 - sf-ent dup FieldRec.count@ if drop 0 end
+    end
+end
 
 #sr-end [*, size:int, align:int | form:int] -> [*]
 # The struct being read is done (its name struct-name).
@@ -273,6 +293,54 @@ word field-count
     end
 end
 
+# `field NAME TYPE ...`, the last one: an array of as many as there is room for
+# (FieldRec.open).  The struct's size is that without them.
+
+#sf-tb-open [* | field:FieldRec] -> [*]
+# "'S' ends in 'F ...', an array of open length", appended to ct-tb, for the
+# struct sr-open found the field of.
+word sf-tb-open
+    let f:FieldRec in
+        " ends in '" tb-append f.name@ f.name_len@ tb-append "', an array of open length" tb-append
+    end
+end
+
+#sf-after-open? [*, addr:ptr | n:int] -> [* | flag:flag]
+# An error at the token, a field's name: it comes after the array of open
+# length (1; 0: it does not).
+word sf-after-open?
+    sf-n @ sf-first @ == if 2drop 0 ret end
+    sf-n @ 1 - sf-ent let fa fn f:FieldRec in
+        f.open@ not if 0 ret end
+        ct-tb-n @ "[parser-struct-invalid] the field '" tb-append fa fn tb-append "' of '" tb-append
+        struct-name @ struct-name-len @ tb-append "' comes after '" tb-append f.name@ f.name_len@ tb-append
+        " ...'" tb-append "; an array of open length is the last field" sf-error
+    end
+    1
+end
+
+#sf-holds-open? [*, addr:ptr, n:int | struct:int] -> [* | flag:flag]
+# An error at the token, the field's type (struct: the one it is, -1: none): one
+# that ends in an array of open length has no size of its own (1; 0: it does not).
+word sf-holds-open?
+    dup 0 < if 2drop drop 0 ret end
+    dup sr-open let fa fn st f in
+        f 0 == if 0 ret end
+        ct-tb-n @ "[parser-struct-invalid] the field '" tb-append fa fn tb-append "' of '" tb-append
+        struct-name @ struct-name-len @ tb-append "' cannot be a '" tb-append
+        st sr-ent dup StructRec.name@ swap StructRec.name_len@ tb-append "': it" tb-append
+        f sf-tb-open "; keep its address (" tb-append
+        st sr-ent dup StructRec.name@ swap StructRec.name_len@ tb-append "*)" sf-error
+    end
+    1
+end
+
+#open-count? [*] -> [* | flag:flag]
+# The next token is `...`, read.
+word open-count?
+    peek-token "..." s= dup if token end
+end
+
 #field-read [* | off:int] -> [* | off':int]
 # A struct's field, its name the token, read: the field at the offset off
 # added, the offset after it.
@@ -285,12 +353,18 @@ word field-read
                 struct-name @ struct-name-len @ tb-append "' twice" sf-error off ret
             end
         end
+        fa fn sf-after-open? if off ret end
         token
         sf-type
         let size acc st new ok in
             ok not if fa fn sf-type-error off ret end
+            fa fn st sf-holds-open? if off ret end
             fa fn off size acc -1 st tok @ tok-len @ sf-add
             sf-n @ 1 - sf-ent new FieldRec.lazy!
+            open-count? if
+                sf-n @ 1 - sf-ent dup 0 FieldRec.count! dup 1 FieldRec.lazy! 1 FieldRec.open!
+                off ret
+            end
             field-count if
                 let count in
                     count 0 <= if
@@ -333,6 +407,7 @@ word b-struct-record
                             fname str-text sf-type-error tok t ! tok-len tn !
                             ret
                         end
+                        fname str-text st sf-holds-open? if tok t ! tok-len tn ! ret end
                         fname str-text off fsize acc -1 st type str-text sf-add
                         sf-n @ 1 - sf-ent new FieldRec.lazy!
                     end
@@ -348,7 +423,7 @@ end
 #sr-emit [*] -> [*]
 # --emit-structs: `struct NAME SIZE ALIGN FORM`, then a line a field,
 # `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of all its elements,
-# COUNT - when it is no array), on stdout.
+# COUNT - when it is no array, ... and one's SIZE when its length is open), on stdout.
 word sr-emit
     sr-n @ for i in
         ct-tb-n @ i sr-ent
@@ -359,8 +434,8 @@ word sr-emit
                 s.first@ j + sf-ent
                 let f:FieldRec in
                     "field " tb-append s.name@ s.name_len@ tb-append '.' tb-byte f.name@ f.name_len@ tb-append ' ' tb-byte
-                    f.off@ tb-dec ' ' tb-byte f sf-size tb-dec ' ' tb-byte
-                    f.count@ dup 0 < if drop '-' tb-byte else tb-dec end ' ' tb-byte
+                    f.off@ tb-dec ' ' tb-byte f.open@ if f.bytes@ else f sf-size end tb-dec ' ' tb-byte
+                    f.open@ if "..." tb-append elif f.count@ 0 < if '-' tb-byte else f.count@ tb-dec end ' ' tb-byte
                     f.type@ f.type_len@ tb-append '\n' tb-byte
                 end
             end
@@ -401,7 +476,8 @@ inline word SW-ELEM-GET 8 end   # S.f@[]
 inline word SW-ELEM-SET 9 end   # S.f![]
 inline word SW-NTH 10 end       # S.[]
 inline word SW-GLOBAL 11 end    # a global's NAME@
-inline word SW-ADD 12 end       # p.f+! of a let name: p.f@, an add, p.f!
+inline word SW-ROOM 12 end      # S.size_for
+inline word SW-ADD 13 end       # p.f+! of a let name: p.f@, an add, p.f!
 
 #sw-ends? [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | flag:flag]
 # The text is longer than the end and ends with it.
@@ -424,7 +500,10 @@ word sw-split
                 a n "[]" sw-ends? if n 2 - SW-ELEM ret end
                 n 0 ret
             end
-            c 'r' == if a n ".addr" sw-ends? if n 5 - SW-ADDR ret end end
+            c 'r' == if
+                a n ".addr" sw-ends? if n 5 - SW-ADDR ret end
+                a n ".size_for" sw-ends? if n 9 - SW-ROOM ret end
+            end
             c 'e' == if a n ".size" sw-ends? if n 5 - SW-SIZE ret end end
             c 't' == if
                 a n ".offset" sw-ends? if n 7 - SW-OFFSET ret end
@@ -462,6 +541,7 @@ end
 # The field has a word of that form.
 word sf-has?
     let f:FieldRec op in
+        f.open@ op SW-SIZE == op SW-COUNT == or and if 0 ret end
         op SW-ADDR >= op SW-OFFSET <= and if 1 ret end
         op SW-COUNT >= f.count@ 0 >= != if 0 ret end
         op SW-COUNT == op SW-ELEM == or if 1 ret end
@@ -499,7 +579,13 @@ word sw-read
         op 0 == if 0 ret end
         op SW-ELEM == if a m 1 - + c@ '.' == else 0 end if
             a m 1 - sr-find dup 0 < if drop 0 ret end
+            dup sr-open if drop 0 ret end
             sw-s swap ! sw-f 0 ! sw-off 0 ! sw-op SW-NTH ! SW-NTH ret
+        end
+        op SW-ROOM == if
+            a m sr-find dup 0 < if drop 0 ret end
+            dup sr-spare 0 == if drop 0 ret end
+            sw-s swap ! sw-f 0 ! sw-off 0 ! sw-op SW-ROOM ! SW-ROOM ret
         end
         m 1 -
         let k in
@@ -537,6 +623,7 @@ word sw-text
             [6] => f.count@ tb-dec ret
             [_] => 0 drop
         end
+        op SW-ROOM == if sw-s @ sr-spare FieldRec.bytes@ sw-tb-times sw-s @ sr-ent StructRec.bytes@ tb-dec " +" tb-append ret end
         op SW-NTH == if sw-s @ sr-ent StructRec.bytes@ sw-tb-times "+" tb-append ret end
         # (the address)
         op SW-SET == if
@@ -998,6 +1085,14 @@ word sf-wrong
     let s p pn a n op in
         s sr-ent dup StructRec.name@ swap StructRec.name_len@
         let sa sn in
+            # (S.[])
+            n 0 == op SW-ELEM == and if
+                s sr-open dup if
+                    "'" tb-append sa sn tb-append "'" tb-append sf-tb-open
+                    ": an array of them has no fixed step, keep their addresses" tb-append ret
+                end
+                drop
+            end
             s sr-ent StructRec.count@ for i in
                 s sr-ent StructRec.first@ i + sf-ent dup FieldRec.name_len@
                 let f:FieldRec fn in
@@ -1015,6 +1110,10 @@ word sf-wrong
                             p pn n + tb-append
                             f.access@ if op SW-SET == if '!' else '@' end tb-byte end
                             "[]'" tb-append ret
+                        end
+                        f.open@ op SW-SIZE == op SW-COUNT == or and if
+                            "'" tb-append p pn n + tb-append "' is an array of open length: the program knows how many there are; '" tb-append
+                            sa sn tb-append ".size_for' [* | n] -> [* | bytes] is the size with n of them" tb-append ret
                         end
                         f.count@ 0 < op SW-COUNT >= and if
                             "'" tb-append p pn n + tb-append "' is no array" tb-append ret
@@ -1065,7 +1164,7 @@ word sw-help
                     s 0 >= if
                         1 + dup a + swap m swap -
                         let f fn in
-                            fn 0 == if ret end
+                            fn 0 == if op SW-ELEM == if s sr-open else 0 end 0 == if ret end end
                             ct-tb-n @
                             s a f a - f fn op sf-wrong
                             tb-take str-text help+

@@ -826,3 +826,177 @@ word main 8 alloc as Cell let c:Cell in c 7 ! c.a.b puti c.own puti cr c 8 free 
     "kind Cell ptr\nword mk \"Cell\" \"cell\" ct-kind-fields end compile-only\ncompile-time mk\nword main 0 let c:Cell in c.x end drop 0 end\n"
     "error[let-field-unknown]: 'cell', the word for the fields of a Cell, is no immediate word" fails
 end
+
+const OPEN "struct Row field a i32 field b i64 end
+struct Msg field len u32 field kind u16 field rows Row ... end
+struct Text field n int field bytes u8 ... end
+struct Cells field at Cells* field v float ... end
+struct Raw field n u8 field parts 3 ... end
+"
+
+test-each "an array of open length: the size without it, with room for n, and its elements" ( "-O0" ) ( "" ) ( "-O3" ) ( "--check-memory" )
+    let a an in
+        "open" "import arena.sl\nimport float.sl\n" OPEN str_cat "word show puti 32 putc end
+word main
+    Msg.size show Msg.rows.offset show 0 Msg.size_for show 3 Msg.size_for show Text.size show 5 Text.size_for show 2 Cells.size_for show 4 Raw.size_for show cr
+    3 Msg.size_for alloc as Msg let m:Msg in
+        3 m.len! 7 m.kind!
+        3 for i in m i Msg.rows[] i 1 + Row.a! i m.rows[] i 100 * Row.b! end
+        m.len@ show m.kind@ show m 2 Msg.rows[] Row.a@ show 2 m.rows[] Row.b@ show m 1 Msg.rows[] m - show m.rows.addr m - show cr
+        m 3 Msg.size_for free
+    end
+    4096 arena_new let arena in
+        arena 5 Text.size_for arena_alloc as Text let t:Text in
+            5 t.n! 5 for i in t i 'a' i + Text.bytes![] end
+            t.bytes.addr t.n@ write_buf 32 putc 4 t.bytes@[] show cr
+        end
+        arena arena_free
+    end
+    2 Cells.size_for alloc as Cells let c:Cells in c 0 1.5 Cells.v![] 1 2.5 c.v![] 0 c.v@[] 1 c.v@[] + float>int show cr end
+    0
+end
+" str_cat a an "6 6 6 42 8 13 24 13 
+3 7 3 200 18 6 
+abcde 101 
+4 
+" runs
+    end
+end
+
+test "S.size_for is the code of the size by hand, and an array of structs' in the structs' words"
+    OPEN "word room Msg.size_for end\nword nth Msg.rows[] end\nword main 0 end\n" str_cat
+    OPEN "word room Row.size * Msg.size + end\nword nth let m i in m Msg.rows.addr i Row.[] end end\nword main 0 end\n" str_cat
+    let w wn h hn in
+        "oroom" w wn "-O3 --emit-asm --no-dce" build code 0 assert=
+        "oroom" read-scratch "w_main:" index_of
+        "ohand" h hn "-O3 --emit-asm --no-dce" build code 0 assert=
+        "ohand" read-scratch "w_main:" index_of
+        let i j in i 0 > assert-true i j assert= end
+    end
+end
+
+const OPEN_C "#include <stddef.h>
+#include <stdlib.h>
+#include <stdint.h>
+struct R { int a; long b; short c; };
+struct A { unsigned n; char k; struct R rows[]; };
+struct B { char k; double v[]; };
+struct C { long n; char k; char text[]; };
+struct D { short n; int k; short v[]; };
+#define ROW(T, F) sizeof(struct T), _Alignof(struct T), offsetof(struct T, F), sizeof(((struct T *)0)->F[0])
+long open_at(int k) {
+    size_t at[] = { ROW(A, rows), ROW(B, v), ROW(C, text), ROW(D, v) };
+    return at[k];
+}
+struct A *open_make(int n) {
+    struct A *a = malloc(sizeof(struct A) + n * sizeof(struct R));
+    a->n = n; a->k = -3;
+    for (int i = 0; i < n; i++) { a->rows[i].a = i; a->rows[i].b = i * 1000L; a->rows[i].c = -i; }
+    return a;
+}
+long open_sum(struct A *a) {
+    long s = a->k;
+    for (unsigned i = 0; i < a->n; i++) s += a->rows[i].a * 2 + a->rows[i].b * 3 + a->rows[i].c * 5;
+    return s;
+}
+"
+
+const OPEN_C_USE "
+extern long open_at(int k)
+extern void *open_make(int n)
+extern long open_sum(void *a)
+word show puti 32 putc end
+word main
+    A.size 0 open_at == A.align 1 open_at == and A.rows.offset 2 open_at == and 5 A.size_for 5 3 open_at * 0 open_at + == and show
+    B.size 4 open_at == B.align 5 open_at == and B.v.offset 6 open_at == and 5 B.size_for 5 7 open_at * 4 open_at + == and show
+    C.size 8 open_at == C.align 9 open_at == and C.text.offset 10 open_at == and 5 C.size_for 5 11 open_at * 8 open_at + == and show
+    D.size 12 open_at == D.align 13 open_at == and D.v.offset 14 open_at == and 5 D.size_for 5 15 open_at * 12 open_at + == and show cr
+    4 open_make as A let a:A in
+        a.n@ show a.k@ show 3 a.rows[] R.b@ show 3 a.rows[] R.c@ show a open_sum show cr
+    end
+    2 A.size_for alloc as A let a:A in
+        2 a.n! 1 a.k!
+        2 for i in i a.rows[] let r:R in 10 r.a! 20 r.b! 30 r.c! end end
+        a open_sum show cr
+    end
+    0
+end
+"
+
+const OPEN_CSTRUCTS "cstruct R cfield a int cfield b long cfield c short end
+cstruct A cfield n uint32_t cfield k char cfield rows struct R ... end
+cstruct B cfield k char cfield v double ... end
+cstruct C cfield n long cfield k char cfield text char ... end
+cstruct D cfield n short cfield k int cfield v short ... end
+"
+
+const OPEN_ZERO "cstruct R cfield a int cfield b long cfield c short end
+cstruct A cfield n uint32_t cfield k char cfield rows struct R 0 end
+cstruct B cfield k char cfield v double 0 end
+cstruct C cfield n long cfield k char cfield text char 0 end
+cstruct D cfield n short cfield k int cfield v short 0 end
+"
+
+test-each "a cstruct's array of open length lies where a C compiler has a flexible array member" (
+    "..." OPEN_CSTRUCTS
+) ( "a COUNT of 0" OPEN_ZERO
+) ( "cimport" "cimport \"open.h\"\n" )
+    let what what_len types types_len in
+        cc 2drop
+        OPEN_C "struct R {" index_of let from in
+            "open.h" OPEN_C from - swap from + swap 2dup "#define" index_of nip write-scratch 2drop
+        end
+        "open.c" OPEN_C write-scratch
+        let s sn in cc cmd_new "-c" cmd_arg "-g0" cmd_arg "-O1" cmd_arg s sn cmd_arg "-o" cmd_arg "open.o" scratch-path cmd_arg run code 0 assert= end
+        "copen" types types_len OPEN_C_USE str_cat " open.o" build
+        code 0 assert= err "" assert-str=
+        "copen" scratch-path scratch 2swap _sup_command run
+        code 0 assert=
+        out "1 1 1 1 \n4 -3 3000 -3 17979 \n461 \n" assert-str=
+    end
+end
+
+test-each "what an array of open length cannot be" (
+    "struct A field x int ... field y int end" "the field 'y' of 'A' comes after 'x ...'; an array of open length is the last field"
+) ( "cstruct A cfield x int ... cfield y int end" "the field 'y' of 'A' comes after 'x ...'; an array of open length is the last field"
+) ( "struct A field m Msg end" "the field 'm' of 'A' cannot be a 'Msg': it ends in 'rows', an array of open length; keep its address (Msg*)"
+) ( "struct A field m Msg 3 end" "the field 'm' of 'A' cannot be a 'Msg': it ends in 'rows', an array of open length; keep its address (Msg*)"
+) ( "cstruct I cfield n int cfield v int ... end\ncstruct A cfield m struct I end" "the field 'm' of 'A' cannot be a 'I': it ends in 'v', an array of open length; keep its address (I*)"
+) ( "cunion A cfield x int cfield y int ... end" "an array of open length cannot be in a cunion"
+) ( "word main Msg.rows.count end" "help: 'Msg.rows' is an array of open length: the program knows how many there are; 'Msg.size_for' [* | n] -> [* | bytes] is the size with n of them"
+) ( "word main Msg.rows.size end" "help: 'Msg.rows' is an array of open length"
+) ( "word main 0 3 Msg.[] end" "help: 'Msg' ends in 'rows', an array of open length: an array of them has no fixed step, keep their addresses"
+) ( "word main let m:Msg in m.rows.count end end" "'m.rows' is an array of open length"
+) ( "word main let m:Msg in 2 m.[] end end" "'m' is a Msg: 'Msg' ends in 'rows', an array of open length: an array of them has no fixed step"
+) ( "word main 3 Row.size_for end" "unknown word 'Row.size_for'"
+) ( "import soa.sl\nmake Msgs Soa(Msg)" "Soa(Msg): Msg ends in 'rows', an array of open length, so each one's size is its own"
+) ( "import derive.sl\nderive eq for Msg" "derive eq: 'Msg.rows' is an array of open length: nothing says how many there are; write the word yourself"
+) ( "import derive.sl\nderive hash for Msg" "derive hash: 'Msg.rows' is an array of open length"
+) ( "import derive.sl\nimport json.sl\nderive json for Msg" "derive json: 'Msg.rows' is an array of open length"
+) ( "import relptr.sl\nrelative struct A field x i32 field k rel A ... end" "an array of open length has no count a file could be checked with: make the field `rels T`"
+) ( "import relptr.sl\nrelative struct A field x i32 field k rel Msg end" "Msg.rows is an array of open length, which has no count a file could be checked with" )
+    let s sn m mn in
+        OPEN s sn str_cat s sn "word main" index_of 0 < if "\nword main 0 end\n" str_cat end m mn fails
+    end
+end
+
+test "a struct that ends in an array of open length is shown with [...], pointed to and listed"
+    "oshow" "import derive.sl\nimport typeinfo.sl\n" OPEN str_cat "derive show for Msg
+type-info Msg
+type-info Raw
+struct Link field to Msg* end
+word main
+    2 Msg.size_for alloc as Msg let m:Msg in
+        2 m.len!
+        64 strbuf_new m Msg.show strbuf_str puts
+        m type-of Msg print_any
+        Link.size alloc as Link let l:Link in m l.to! l.to@ Msg.len@ puti cr end
+    end
+    1 Raw.size_for alloc as Raw type-of Raw print_any
+    0
+end
+" str_cat "" "Msg(len: 2, kind: 0, rows: [...])\nMsg(len: 2, kind: 0, rows: [...])\n2\nRaw(n: 0, parts: [...])\n" runs
+    "olist" OPEN "word main 0 end\n" str_cat "--emit-structs" build
+    code 0 assert=
+    out "field Msg.rows 6 12 ... Row\n" assert-contains
+end

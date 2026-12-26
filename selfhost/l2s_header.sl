@@ -500,7 +500,11 @@ word hd-field
         f.name@ f.name_len@ c-abi-name 2dup type hd-c-names hd-listed? if "_" type end
         f.count@
         let count in
-            f hd-inner 0 == if f hd-fits? not else 0 end if
+            f.open@ if
+                # (C has none in a struct without another field, GNU C's [0] is
+                # the same)
+                f.off@ 0 == if "[0]" else "[]" end type
+            elif f hd-fits? not if
                 # (bytes, all its elements')
                 "[" type f sf-size put-dec "]" type
             elif count 0 >= if "[" type count put-dec "]" type end

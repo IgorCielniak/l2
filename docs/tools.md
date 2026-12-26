@@ -1379,7 +1379,8 @@ a text.
 
 A comparison with a rowid or with an index's first column uses it (for `<`, `>` and `BETWEEN` only
 when the index has all the columns asked for, or few of the rows are between the ends). Two tables joined on equality
-without an index are joined by a table in memory. An answer that is sorted or grouped is kept in
+are joined by a table in memory; when the conditions leave few rows of one of them, the other's are looked
+up by its index. An answer that is sorted or grouped is kept in
 memory, up to two gigabytes; more is an error. The viewer keeps the first 100,000 rows of an answer.
 When the file changes while a query runs, the query begins again; after the third time it holds the
 file until it has read all of it. An answer that is there stays, with a note, until `r`.

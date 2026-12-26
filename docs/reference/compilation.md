@@ -68,7 +68,7 @@ In a handler of these events the program can be read. A definition is the handle
 | Word | Effect | Gives |
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
-| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? open? signed?}` (`open?`: an array of open length, `count` 0 and `size` one element's; `holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
 | `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
@@ -243,7 +243,8 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
 | `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition. Also `elif A B if end`: the body `B` is part of the condition, and the `if` has none |
 
-`must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
+`must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
+always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only` and `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was meant) are on by default and part of the compiler.
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:

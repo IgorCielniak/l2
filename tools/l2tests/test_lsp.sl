@@ -1367,6 +1367,31 @@ end
     8 result "Shape.tags.size [*] -> [* | bytes]" assert-contains
 end
 
+test "the words of a struct that ends in an array of open length"
+    begin-session
+    "ws/open.sl" "import stdlib.sl
+struct Row field a i32 end
+struct Msg field n int field rows Row ... end
+word main
+    2 Msg.size_for alloc as Msg let m:Msg in 1 m.rows[] Row.a@ end
+    drop 0
+end
+" write-scratch 2drop
+    "open.sl" open-doc
+    2 "textDocument/hover" "open.sl" 4 10 at request
+    3 "textDocument/hover" "open.sl" 4 49 at request
+    4 "textDocument/completion" "open.sl" 4 6 at request
+    end-session
+    2 result "Msg.size_for [* | n] -> [* | bytes]" assert-contains
+    3 result "Msg.rows[] [*, ptr | i] -> [* | addr]" assert-contains
+    4 result
+    2dup "\"label\":\"Msg.rows.addr\"" assert-contains
+    2dup "\"label\":\"Row.[]\"" assert-contains
+    2dup "\"label\":\"Msg.[]\"" assert-not-contains
+    2dup "\"label\":\"Msg.rows.count\"" assert-not-contains
+    "\"label\":\"Msg.rows.size\"" assert-not-contains
+end
+
 test "a format's words: the comments of its fields, and where they are"
     begin-session
     "ws/fmt.sl" "import stdlib.sl

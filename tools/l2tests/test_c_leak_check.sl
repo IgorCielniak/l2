@@ -9,7 +9,8 @@
 # expect_compile_error, expected_exit, args, compile_args, libs,
 # native_only, use_l2, nor sets ct_run_main false.  (Not process_late: how often it
 # opens /proc's files while it waits depends on the machine's load; nor
-# async_uring_test: how many files it opens while a timer runs does.)  Each
+# async_uring_test and async_uring_cancel_test: how many files they open does,
+# and whether there is a ring; test_async_uring looks at them.)  Each
 # is run from the root as `L2C X.sl --leak-check --temp-dir DIR`; its report is the lines of stdout then stderr without
 # the compiler's and the assembler's warnings and notes, addresses (0x...)
 # written as 0x?, DIR as <tmp> and the root as <root>, then "exit STATUS".
@@ -35,6 +36,7 @@ word programs
                     t tn in-build? not
                     t tn "tests/general/process_late.sl" streq not and
                     t tn "tests/general/async_uring_test.sl" streq not and
+                    t tn "tests/general/async_uring_cancel_test.sl" streq not and
                     t tn ".expected" with-suffix exists? and
                     m "compile_only" meta? not and
                     m "expect_compile_error" meta? not and

@@ -448,6 +448,8 @@ word _ts_fields
             ty i type_member let m:MemberInfo in
                 m member_name let a n in sb a n strbuf_append ": " strbuf_append sb! end
                 how.text@ m.what@ TM_PTR == and if sb p ty i how _ts_counted swap sb! else 0 end if
+                # (an array of open length: the type does not say how long it is)
+                elif m.count@ 0 == if sb "[...]" strbuf_append sb!
                 elif m.count@ 0 < m.what@ TM_BYTES == or if sb p m.value@ + m how level _ts_member sb!
                 else sb p m.value@ + m how level _ts_array sb! end
             end

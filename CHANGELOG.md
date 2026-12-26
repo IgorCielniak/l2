@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Reading a clock (`monotonic_ns`, `realtime`, `time`, `elapsed_ms`, ...) takes some 45 ns, not a system call's 1600 to 2400 (measured here): the kernel's vDSO is used, where there is one. `clock_read` reads any clock. `l2 prof` calls code outside the program (a C library's, the vDSO's) `[outside]`.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
 - chart.sl: charts made of text: bars, columns, lines (braille, blocks or ASCII), histograms, heat maps, and small lines of bars inside a text; round axes, units for times and bytes, colours only on a terminal. `l2 prof --time` shows with it when the busiest words ran, and on a terminal `l2 prof` and `l2 prof --heap` have a bar on each line.
 - `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.

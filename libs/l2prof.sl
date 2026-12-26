@@ -22,6 +22,7 @@ import float.sl
 import dyn_arr.sl
 import process.sl
 import elf.sl
+import chart.sl
 import l2heap.sl
 
 # The first cell of a profile with call chains ("L2PROF\0\2").
@@ -75,6 +76,8 @@ word __lp_usage
       --depth N                       the callers --chains shows (default 4)
       --tree                          the call tree from main down, each word with
                                       the time spent in it and its callees
+      --time                          when the busiest words ran: a row for each,
+                                      darker where more of the time was its own
       --min PERCENT                   the least share of the samples --tree shows,
                                       and that --hot takes (default 1 for --tree,
                                       2 for --hot)
@@ -650,9 +653,10 @@ word __lp_take swap da_len min 0 max end
 
 #__lp_busiest [*, order, top | total] -> [*]
 # The words the samples were taken in, most first: their share, samples
-# and (with call chains) total share.
+# and (with call chains) total share; on a terminal with a bar.
 word __lp_busiest
-    let order top total in
+    1 isatty if chart_new else 0 end
+    let order top total chart in
         # (the names' widest, 4 for none)
         order top __lp_take 0 == if 4 else 0 end 0
         while dup order top __lp_take < do
@@ -673,11 +677,38 @@ word __lp_busiest
                     __lp_walked @ if
                         "  " __lp_append __lp_incl @ w da_get total 6 __lp_pctw
                     end
+                    chart if
+                        "  " __lp_append __lp_out @ chart __lp_self @ w da_get __lp_self @ order 0 da_get da_get 20 chart_gauge drop
+                    end
                     "" __lp_put
                 end
                 1 +
             end
             drop
+        end
+        chart if chart chart_free end
+    end
+end
+
+#__lp_when [*, order | total] -> [*]
+# When the busiest words ran: a row for each, the time from left to right.
+word __lp_when
+    let order total in
+        chart_new total 8 * halloc
+        let c:Chart at in
+            defer c chart_free at hfree end
+            CHART_NS c.x_unit! 0.0 c.x_low! total int>float 1000000.0 f* c.x_high!
+            CHART_PERCENT c.unit! 100.0 c.high!
+            order 12 __lp_take for i in
+                order i da_get
+                let w in
+                    total for k in at k k 0 __lp_word w == if 100 else 0 end cell! end
+                    c w __lp_name at total chart_series
+                end
+            end
+            "" __lp_put
+            "when they ran, by CPU time" __lp_put
+            __lp_out @ c chart_heat drop
         end
     end
 end
@@ -1141,8 +1172,8 @@ word l2prof_run
     dup "--heap" strlist_has? if l2heap_run ret end
     # (the options: 0 top, 1 hot, 2 hot's length, 3 minimum, 4 minimum
     # given, 5 lines, 6 chains, 7 depth, 8 tree, 9 collapsed, 10 its
-    # length, 11 callers, 12 callees, 13 positionals)
-    14 8 * alloc __lp_opts!
+    # length, 11 callers, 12 callees, 13 positionals, 14 time)
+    15 8 * alloc __lp_opts!
     0 __lp_opt 20 ! 7 __lp_opt 4 ! 11 __lp_opt strlist_new ! 12 __lp_opt strlist_new !
     13 __lp_opt strlist_new !
     4096 strbuf_new __lp_out!
@@ -1187,8 +1218,9 @@ word l2prof_run
                         t tn "--lines" streq if 5 __lp_opt 1 ! end
                         t tn "--chains" streq if 6 __lp_opt 1 ! end
                         t tn "--tree" streq if 8 __lp_opt 1 ! end
+                        t tn "--time" streq if 14 __lp_opt 1 ! end
                         t tn "-h" streq t tn "--help" streq or if __lp_usage puts 0 ret end
-                        t tn "--lines" streq t tn "--chains" streq or t tn "--tree" streq or not if
+                        t tn "--lines" streq t tn "--chains" streq or t tn "--tree" streq or t tn "--time" streq or not if
                             13 __lp_opt dup @ t tn strlist_push !
                         end
                     end
@@ -1233,6 +1265,7 @@ word l2prof_run
                 end
                 "" __lp_put
                 order top total __lp_busiest
+                14 __lp_opt @ if order total __lp_when end
                 __lp_walked @ top 0 > and if top total __lp_totals end
                 11 __lp_opt @
                 let sl in

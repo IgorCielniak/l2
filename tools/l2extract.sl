@@ -622,7 +622,7 @@ word compare
                     end
                     # (no run that went well: nothing was compared)
                     a n ", 0 places of the code reached" contains? if
-                        "it fails with every input tried (" b m first-line oa on shown-name nip 2 + skip-label str_cat ")" str_cat VERDICT_UNKNOWN ret
+                        "it fails with every input tried (" b m oa on shown-name nip 2 + skip-label crash_brief str_cat ")" str_cat VERDICT_UNKNOWN ret
                     end
                     a n no-difference " (with some inputs it fails, as before)" str_cat VERDICT_ALIKE
                 end

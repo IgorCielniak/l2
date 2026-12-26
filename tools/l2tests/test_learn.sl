@@ -442,7 +442,7 @@ test-each "how it goes wrong"
     ( "word double begin \"0123456789012345678901234567890123456789\" puts again end" "It printed and printed, so it was stopped." )
     ( "word double begin 1 again end" "The stack grew and grew" )
     ( "word double double 1 + end" "A word calls itself again and again." )
-    ( "word double 0 / end" "it divided by 0.\n        (arithmetic error" )
+    ( "word double 0 / end" "it divided by 0.\n        (division by zero in word double)" )
     ( "word double 1 40 shl alloc ignore end" "It asked for more memory than there is." )
     ( "word double 0 exit end" "The program ended itself" )
     ( "word double 2 * end\nword main 0 end" "your code has a word `main`" )

@@ -242,7 +242,7 @@ word form-names
         t e alias-next
         let s2 t2 nm in
             # (a string: `import-json "x.json" as NAME`)
-            nm s2 c@ '"' == or not if ret end
+            nm if 1 elif s2 e < if s2 c@ '"' == else 0 end not if ret end
             t s2 e ns-same-line? not if ret end
             s2 t2 over - "end" s= if ret end
             s t over - form-of

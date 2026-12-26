@@ -459,7 +459,7 @@ end
 test-each "a program's own events are the recorded ones" ( "tests/fib.sl" ) ( "tests/general/with_frames.sl" )
     ( "tests/general/const_decl.sl" ) ( "tests/macros/match_repetition.sl" )
     ( "tests/ct/meta_rewrite_superpowers.sl" ) ( "tests/general/http_lib.sl" )
-    ( "extra_tests/fn_dsl_test.sl" )
+    ( "extra_tests/fn_dsl_test.sl" ) ( "tests/general/import_alias.sl" )
     let p pn in
         "test_c_events" p pn p pn program-events golden
     end

@@ -3111,6 +3111,15 @@ test-each "dce: the words of test programs" ( "tests" "hashmap.sl" ) ( "tests/ge
     end
 end
 
+#stream-ended [*] -> [*]
+# The last run, a compile whose events are read, came to its end: the
+# program built (0) or refused (1).  A crash's events would be a shorter
+# list, which nothing else tells apart (also while goldens are recorded).
+word stream-ended
+    "" no-crash
+    rc 0 != rc 1 != and if "l2s did not end its compile: " rep-err str_cat fail-test end
+end
+
 #eliminated [*, dir, dir_len, name | name_len] -> [*, addr | len]
 # The payloads of the dce.eliminate events stage 1 (-I ROOT/stdlib
 # -I ROOT) writes for the program NAME in DIR, a line each (with sorted
@@ -3121,6 +3130,7 @@ word eliminated
         d @ dn @ s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
         nm @ nmn @ cmd_arg "--no-artifact --events-stream" args "dce.jsonl" scratch-path cmd_arg
         "--events-filter dce.*" args run
+        stream-ended
         "dce.jsonl" read-scratch line-list 256 strbuf_new
         with sl sb in
             sl @ strlist_len upto
@@ -3456,6 +3466,7 @@ word event-rows
         "e.jsonl" scratch-path unlink drop
         d @ dn @ s1-own-in
         a @ an @ semi-args "--no-artifact --events-stream" args "e.jsonl" scratch-path cmd_arg 120000 cmd_timeout run
+        stream-ended
         "e.jsonl" read-scratch line-list 0 1024 strbuf_new
         with sl emitting sb in
             sl @ strlist_len upto
@@ -4150,6 +4161,28 @@ test "errors: a body read again under rules added since"
     s1 "word r list-new \"five\" list-append list-new \"6\" list-append ct-rewrite-add-grammar drop end compile-only\ncompile-time r\nword g five end\ncompile-time r\ncompile-time g\nword main end\n"
     1 compile-text
     rep-err "exit 0\n--- stderr\n" assert-str=
+end
+
+# The words that pass over the tokens that change nothing, against the plain
+# ones, on texts before a page that cannot be read.
+@timeout 600000
+test "a file's names looked for: the tokens passed at once are the plain words'"
+    need-l2s
+    root s1-in "tools/l2tests/names_scan.sl -W no-all -o" args "names" scratch-path cmd_arg run ran-ok
+    "names" scratch-path cmd_new run ran-ok
+    out "same\n" assert-str=
+end
+
+# An aliased cimport before the first file is read, and before any import.
+test-each "cimport ... as c, first in a program" ( "" ) ( "--events-stream e.jsonl" ) ( "--events-stream e.jsonl -O0" )
+    need-l2s
+    with a an in
+        "z.h" "int zz(int bb);\n#define ZZ 5\n" write-scratch 2drop
+        "p.sl" "cimport \"z.h\" as c\nimport stdlib.sl\nword main c.ZZ puti cr 0 end\n" write-scratch 2drop
+        scratch s1-own-in "p.sl --no-cache -o p" args a @ an @ args run ran-ok
+        "p" scratch-path cmd_new run ran-ok
+        out "5\n" assert-str=
+    end
 end
 
 # An l2s built with -D L2S_FULL_EVAL: compile-time code calls l2s's own

@@ -608,13 +608,24 @@ word golden-record
     end
 end
 
+#no-crash [*, text | text_len] -> [*]
+# Fails the test when the text, or the last run's stderr, has l2s's report
+# of a crash (its status is 2, as that of wrong arguments).
+word no-crash
+    "internal error:" contains? err "internal error:" contains? or if
+        "l2s crashed: " err str_cat fail-test
+    end
+end
+
 #golden [*, name, name_len, key, key_len, text | text_len] -> [*]
 # Checks the text against the one recorded under KEY in
 # tools/goldens/NAME.json: a failure shows how
 # they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
-# (golden-record); review the change with git diff tools/goldens.
+# (golden-record); review the change with git diff tools/goldens.  A crash of
+# l2s is a failure then too (no-crash): none is recorded.
 word golden
     let nm nmn k kn a an in
+        a an no-crash
         "L2_UPDATE_GOLDENS" env-set? if nm nmn k kn a an golden-record ret end
         nm nmn golden-doc k kn json_get
         dup 0 == if

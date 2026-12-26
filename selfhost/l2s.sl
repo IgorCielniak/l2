@@ -22119,21 +22119,27 @@ end
 }
 ;
 
-global alias-stops      # alias-dull-end's marks for ns-names; ns-rename-text's after them
+global alias-stops-at   # alias-stops' bytes (0: not made yet)
 
-#alias-stops-init [*] -> [*]
-# (ns-keyword?'s first letters)
-word alias-stops-init
-    512 halloc alias-stops!
-    alias-stops @ 256 0 fill-bytes
-    "w:cegsmp" for dup c@ alias-stops @ + 1 c! 1 + end drop
+#alias-stops [*] -> [* | stops:ptr]
+# alias-dull-end's marks for ns-names (ns-keyword?'s first letters), then
+# room for ns-rename-text's.
+word alias-stops
+    alias-stops-at @ dup if ret end drop
+    512 halloc
+    let t in
+        t 512 0 fill-bytes
+        "w:cegsmp" for dup c@ t + 1 c! 1 + end drop
+        t alias-stops-at!
+        t
+    end
 end
 
 #alias-stops-set [*, lo | hi] -> [* | stops:ptr]
 # Those for ns-rename-text: the first bytes of the names (ns-firsts'), those
 # of the words that start a struct, and &.
 word alias-stops-set
-    alias-stops @ 256 +
+    alias-stops 256 +
     let lo hi t in
         128 for i in
             i 64 band if hi else lo end i 63 band shr 1 band
@@ -22484,11 +22490,11 @@ word ns-names nanames 0 ! ns-names-more end
 word ns-names-more
     0 form-text!
     over 0 0 0
-    alias-stops @ 0 == if alias-stops-init end
-    let p e lo open ocol icol in
+    alias-stops
+    let p e lo open ocol icol stops in
         begin
             # (the tokens that change nothing, at once)
-            icol 0 == p lo > and if alias-stops @ char-classes p e 1 alias-dull-end p! end
+            icol 0 == p lo > and if stops char-classes p e 1 alias-dull-end p! end
             p e alias-next
             let s t nm in
                 s e >= if

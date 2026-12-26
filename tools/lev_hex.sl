@@ -50,6 +50,7 @@ global g_hxs                    # the views (a da; 0: none yet)
 global g_hx_g                   # a g typed in the bytes: another goes to the start
 global g_hx_sb                  # the listing being made
 global g_hx_new                 # and its view
+global g_hx_err                 # 1: the message was an error at the last draw
 
 # ---------------------------------------------------------------------------
 #  The bytes
@@ -69,6 +70,10 @@ end
 
 #hex? [* | buf] -> [* | flag]
 word hex? hx-of 0 != end
+
+#hx-path [* | buf] -> [*, addr | len]
+# The file a view's buffer shows.
+word hx-path hx-of let h:Hx in h.path@ h.pathn@ end end
 
 #hx-bytes? [* | buf] -> [* | flag]
 # The buffer of a view's bytes.
@@ -517,15 +522,23 @@ end
 #  Both kept together
 # ---------------------------------------------------------------------------
 
-#hx-go [*, hx | at] -> [*]
-# To a byte: the listing with it, and what it is said.
-word hx-go
+#hx-with [*, hx | at] -> [*]
+# To a byte, the listing with it.
+word hx-with
     let h:Hx at in
         at h.at! h hx-place
         h.side@ if h h hx-field-at hx-side-to end
-        h hx-say
     end
 end
+
+#hx-go [*, hx | at] -> [*]
+# To a byte, and what it is said.
+word hx-go let h at in h at hx-with h hx-say end end
+
+#error-said? [*] -> [* | flag]
+# Whether the message is an error's not shown yet (a command moved the cursor
+# and failed): it stays.
+word error-said? g_msg_err @ g_msg @ strbuf_len 0 != and g_hx_err @ not and end
 
 #hx-fit [* | hx] -> [*]
 # As many lines as the window has.
@@ -554,14 +567,15 @@ word hx-sync
             cbuf h.side@ == h.side@ 0 != and if
                 cline h.line@ != if
                     cline h.line! h.line@ HF_CELLS * h.fields@ da_len < if
-                        h.fields@ h.line@ HF_CELLS * da_get h.at! h hx-place h hx-side-say
+                        h.fields@ h.line@ HF_CELLS * da_get h.at! h hx-place error-said? not if h hx-side-say end
                     end
                 end
             elif cbuf h.buf@ == if
-                h.put@ cpos != if h hx-take h h.at@ hx-go end
+                h.put@ cpos != if h hx-take h h.at@ hx-with error-said? not if h hx-say end end
             end
         end
     end
+    g_msg_err @ g_msg @ strbuf_len 0 != and g_hx_err!
 end
 
 #hx-side-say [* | hx] -> [*]
@@ -821,13 +835,9 @@ word hx-show
         end
         h.side@ if h hx-side-open end
         layout-all h hx-fit h hx-page h hx-place
-        h.side@ if h h.bad@ 0 >= if h.bad@ hx-place-at else h.at@ hx-go end end
+        h.side@ if h h.bad@ 0 >= if h.bad@ hx-with else h.at@ hx-go end end
     end
 end
-
-#hx-place-at [*, hx | at] -> [*]
-# To the byte, what was said left.
-word hx-place-at let h:Hx at in at h.at! h hx-place h h hx-field-at hx-side-to end end
 
 #hx-cmd-docs [*] -> [*]
 word hx-cmd-docs

@@ -708,7 +708,9 @@ Chunk.data: needs 6 bytes at 8, 5 are left
 ```
 
 Everything read is checked first: a parse never looks outside of its input, whatever the
-bytes say. `format_error` says what was wrong last in the thread, in which field and where
+bytes say. An N is compared with the bytes left before anything is multiplied by it, and one
+whose own arithmetic (`+ - * / % shl`) is over 64 bits or divides by 0 is refused. The E of `if`,
+`match` and `check` is plain L2: compare before you multiply there. `format_error` says what was wrong last in the thread, in which field and where
 (`PngFile.chunks[3].data: needs 1024 bytes at 97, 12 are left`), `format_error_at` where alone.
 
 `format NAME [big|little]` sets the byte order of the numbers (little when it is not given).

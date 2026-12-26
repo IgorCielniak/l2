@@ -39,8 +39,9 @@ the keys.
   l2 mux kill-session -t NAME, kill-server
   l2 mux list-commands          all of them
 
-~/.config/l2/mux.sl has settings: commands, one in a line, run when the
-server starts; `l2 mux source-file` reads it again.
+~/.config/l2/mux.sl has the settings, keys and commands, in L2; it is read
+when the server starts and again with `l2 mux source-file`.  A tmux.conf
+goes on with one line there: \"~/.tmux.conf\" source-tmux
 
 options:
   -h, --help           show this help and exit
@@ -114,7 +115,7 @@ word screen-size
 end
 
 #config-path [* | g:Given] -> [*, path:str | needed:flag]
-# The file of settings: -f's, or mux.conf in the user's directory l2 for
+# The file of settings: -f's, or mux.sl in the user's directory l2 for
 # such, which may be missing.  "" for none.
 word config-path
     let g:Given in

@@ -3,6 +3,7 @@
 #
 #   ~/.cache/l2/run/HASH        a program of l2 run, and its build cache
 #   ~/.cache/l2/find/HASH       a program of l2 find
+#   ~/.cache/l2/mux/HASH        a script of l2 mux
 #   ~/.cache/l2s/build-HASH     a build script's program, and its cache
 #   ~/.cache/l2s/helper-HASH    what calls C functions at compile time
 #
@@ -25,7 +26,7 @@
 # files of runs that were.  A name that L2 never gives is left alone, and so
 # is what belongs to another user.
 #
-# `l2 run`, `l2 find`, `l2 clean`, `l2 doctor` and the compiler use it.
+# `l2 run`, `l2 find`, `l2 mux`, `l2 clean`, `l2 doctor` and the compiler use it.
 
 import stdlib.sl
 import str.sl
@@ -238,6 +239,7 @@ word cache_entries
         base.len 0 == if ret end
         base "l2/run" path_join q( "" 16 __kind ) __entries
         base "l2/find" path_join q( "" 16 __kind ) __entries
+        base "l2/mux" path_join q( "" 16 __kind ) __entries
         base "l2s" path_join q( "build-" 16 __kind ) __entries
         base "l2s" path_join q( "helper-" 16 __kind ) __entries
         base "l2" path_join q( cache_old_name? 2 * ) __entries

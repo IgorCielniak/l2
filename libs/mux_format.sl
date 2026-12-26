@@ -113,6 +113,7 @@ word mux_value
                     ["window_panes"] => w.panes@ da_len int>str str_copy ret
                     ["window_width"] => w.cols@ int>str str_copy ret
                     ["window_height"] => w.rows@ int>str str_copy ret
+                    ["window_layout"] => w.root@ q( as MuxPane MuxPane.id@ ) mux_layout_text ret
                     ["window_active"] => w.s@ MuxSession.cur@ w == int>str str_copy ret
                     ["window_zoomed_flag"] => w.zoom@ int>str str_copy ret
                     ["window_bell_flag"] => w.bell@ int>str str_copy ret
@@ -239,6 +240,8 @@ word __in_braces
                     n parse_int if most! else drop end rest s!
                 end
             end
+            # (what a script gives has its styles)
+            who.m@ s mux_part let q:MuxPart in q if sb q.text@ strbuf_append ret end end
             who s mux_value let v:str in
                 v most mux_cut_width let t:str in
                     double if t "#" "##" replace let u:str in sb u strbuf_append u str_free end

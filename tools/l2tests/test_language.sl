@@ -621,6 +621,12 @@ test "let's errors"
     "word w 1 let a in end 2 a! end" "unknown word 'a!'" let-error
     # (at the name)
     "word w 1 2 let a a in end end" "bad.sl:2:18" let-error
+    # (an address: of a cell the name has for itself, and only in the block)
+    "word w \"a\" let s:str in &s drop end end"
+    "error[parser-let-invalid]: a local of two cells has no address of its own: &s.ptr and &s.len are its cells'" let-error
+    "word w 3 for i in &i drop end end" "error[parser-loop-index-invalid]: a for loop's index has no address" let-error
+    "word w 3 for i in &i drop end end immediate" "error[parser-loop-index-invalid]: a for loop's index has no address" let-error
+    "word w 1 let a in end &a drop end" "unknown word 'a'" let-error
 end
 
 # ---- defer blocks -----------------------------------------------------------

@@ -29,6 +29,8 @@ import strbuf.sl
 import termios.sl
 import time.sl
 import ../libs/proc.sl
+import ../libs/l2cache.sl
+import ../libs/l2leftovers.sl
 
 enum State ok note wrong end
 
@@ -127,48 +129,9 @@ word sh-word
     end
 end
 
-#counted [*, n:int, one:str | many:str] -> [* | text:str]
-# `1 file`, `3 files`.
-word counted
-    let n one:str many:str in n int>str " " str_cat n 1 == if one else many end str_cat end
-end
-
-#bytes [* | n:int] -> [* | text:str]
-word bytes
-    let n in
-        n 1000 < if n "byte" "bytes" counted
-        elif n 1000000 < if n 500 + 1000 / int>str " KB" str_cat
-        elif n 1000000000 < if n 500000 + 1000000 / int>str " MB" str_cat
-        else n 50000000 + 100000000 / let t in t 10 / int>str "." str_cat t 10 % int>str str_cat " GB" str_cat end end
-    end
-end
-
-#days [* | seconds:int] -> [* | text:str]
-word days
-    let s in
-        s 172800 >= if s 86400 / "day" "days" counted
-        elif s 7200 >= if s 3600 / "hour" "hours" counted
-        else s 60 / 1 max "minute" "minutes" counted end
-    end
-end
-
 # ---------------------------------------------------------------------------
 #  Files
 # ---------------------------------------------------------------------------
-
-sized_global g_stat 256
-
-#lstat [* | path:str] -> [* | ok:flag]
-# What the path itself is, for the words below.
-word lstat "\0" str_cat drop let z in z g_stat syscall.lstat 0 == z hfree end end
-
-word st-mode g_stat 24 + u32@ end
-word st-uid g_stat 28 + u32@ end
-word st-size g_stat 48 + @ end
-word st-disk g_stat 64 + @ 512 * end
-word st-mtime g_stat 88 + @ end
-word st-dir? st-mode 0o170000 band 0o040000 == end
-word st-socket? st-mode 0o170000 band 0o140000 == end
 
 #may? [*, path:str | how:int] -> [* | flag:flag]
 # access(2): 4 read, 2 write, 1 run.
@@ -546,7 +509,7 @@ LEV_TERM|what lev takes the terminal for|
 NO_COLOR|messages are without colour|"
 
 # Those that L2's programs and test runs set for each other, in what they start.
-const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2_TEST_REBUILT L2TEST_OPTS L2_REQUIRE_TARGET L2_CORPUS_JOBS"
+const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2MUX_SCRIPT L2MUX_FILES L2_TEST_REBUILT L2TEST_OPTS L2_REQUIRE_TARGET L2_CORPUS_JOBS L2_NASM_CACHE_DIR"
 
 #value-fault [*, value:str | rule:str] -> [* | fault:str]
 # What is wrong with a variable's value, "" when it will do.
@@ -709,41 +672,53 @@ word trial-text
     end
 end
 
+global g_trials                 # those that run (a dyn_arr; 0: none), and their folder
+global g_trials_dir
+global g_trials_dirn
+
+#start-trials [*] -> [*]
+# They run while the other checks are made.
+word start-trials
+    g_l2s @ g_l2s_n @ 1 may? not if ret end
+    "l2-doctor-" mkdtemp 0 < if g_trials_dirn! g_trials_dir! ret end
+    g_trials_dirn! g_trials_dir!
+    getcwd let back:str in
+        g_trials_dir @ g_trials_dirn @ chdir ignore
+        4 da_new
+        "a program" "" "import stdlib.sl\nimport str.sl\nword main \"works\" puts 0 end\n" trial
+        "a program with -O3" "-O3" "import stdlib.sl\nimport str.sl\nword main \"works\" puts 0 end\n" trial
+        "a program with a C function" "" "import stdlib.sl\nextern long labs(long n)\nword main -7 labs 7 == if \"works\" puts end 0 end\n" trial
+        "a program with eval.sl" "" "import stdlib.sl\nimport eval.sl\nword main \"\\\"works\\\" puts\" eval 0 end\n" trial
+        g_trials!
+        back chdir ignore
+    end
+end
+
 #check-trials [*] -> [*]
+# What came of them.
 word check-trials
     g_l2s @ g_l2s_n @ 1 may? not if ret end
-    "l2-doctor-" mkdtemp let dir:str res in
-        res 0 < if "a program" State.wrong "no folder can be made for it in " temp-dir tilde str_cat "" found ret end
-        getcwd let back:str in
-            dir chdir ignore
-            4 da_new
-            "a program" "" "import stdlib.sl\nimport str.sl\nword main \"works\" puts 0 end\n" trial
-            "a program with -O3" "-O3" "import stdlib.sl\nimport str.sl\nword main \"works\" puts 0 end\n" trial
-            "a program with a C function" "" "import stdlib.sl\nextern long labs(long n)\nword main -7 labs 7 == if \"works\" puts end 0 end\n" trial
-            "a program with eval.sl" "" "import stdlib.sl\nimport eval.sl\nword main \"\\\"works\\\" puts\" eval 0 end\n" trial
-            let l in
-                l da_len for i in
-                    l i da_get as Trial let t:Trial in
-                        t trial-text let text:str in
-                            text "\nworks\n" contains? text "works\n" starts_with? or if
-                                t.name@ State.ok "compiled, linked and run" "" found
+    g_trials @ g_trials_dir @ g_trials_dirn @ let l dir:str in
+        l 0 == if "a program" State.wrong "no folder can be made for it in " temp-dir tilde str_cat "" found ret end
+        l da_len for i in
+            l i da_get as Trial let t:Trial in
+                t trial-text let text:str in
+                    text "\nworks\n" contains? text "works\n" starts_with? or if
+                        t.name@ State.ok "compiled, linked and run" "" found
+                    else
+                        text dir "" replace first-line let why:str in
+                            i 2 == if
+                                t.name@ State.note "it does not work: " why str_cat
+                                "install the C library's development files (libc6-dev, glibc-devel)" found
                             else
-                                text dir "" replace first-line let why:str in
-                                    i 2 == if
-                                        t.name@ State.note "it does not work: " why str_cat
-                                        "install the C library's development files (libc6-dev, glibc-devel)" found
-                                    else
-                                        t.name@ State.wrong "it does not work: " why.len if why else "it printed nothing" end str_cat rebuild found
-                                    end
-                                end
+                                t.name@ State.wrong "it does not work: " why.len if why else "it printed nothing" end str_cat rebuild found
                             end
                         end
                     end
                 end
             end
-            back chdir ignore
         end
-        # (its own folder, made above)
+        # (its own folder, made in start-trials)
         dir rm_tree ignore
     end
 end
@@ -807,13 +782,15 @@ word check-kernel
         g_uid @ 0 != scope 0 > and if
             "ptrace of others" State.note
             "refused (kernel.yama.ptrace_scope is " scope int>str str_cat "), so not available: l2 db --attach, l2 trace --attach" str_cat
-            scope 3 < if "sudo sysctl kernel.yama.ptrace_scope=0" else "it stays so until the next boot" end found
+            scope 1 == if "start the program under l2 db or l2 trace; for one that runs: sudo l2 db --attach PID.  (sudo sysctl kernel.yama.ptrace_scope=0 lets every program read the others of its user, until the next boot: it weakens the whole machine)"
+            elif scope 2 == if "sudo l2 db FILE, for that one command"
+            else "it stays so until the next boot" end found
         end
     end
     "perf counters" try-perf "l2 bisect --time and --bench count instructions; without, they only measure times"
-    "/proc/sys/kernel/perf_event_paranoid" proc-number 2 > if "sudo sysctl kernel.perf_event_paranoid=2" else "" end kernel-check
+    "/proc/sys/kernel/perf_event_paranoid" proc-number 2 > if "nothing has to be done: times are measured.  (sudo sysctl kernel.perf_event_paranoid=2, until the next boot, lets the programs of all users count: it weakens the whole machine)" else "" end kernel-check
     "io_uring" try-uring "async_uring.sl and uring.sl; async_uring.sl works without it, by epoll"
-    "/proc/sys/kernel/io_uring_disabled" proc-number if "sudo sysctl kernel.io_uring_disabled=0" else "" end kernel-check
+    "/proc/sys/kernel/io_uring_disabled" proc-number if "nothing has to be done for async_uring.sl.  (sudo sysctl kernel.io_uring_disabled=0, until the next boot, opens it to all programs: it weakens the whole machine)" else "" end kernel-check
     # (the filter's address 0: EFAULT where there are filters, and nothing is changed)
     "system call filters" 22 2 0 0 0 syscall.prctl let r in r EFAULT neg == if 0 else r end end
     "l2 find EXAMPLE, l2 fuzz and l2 extract, which run words where they can do no harm (seccomp BPF)" "" kernel-check
@@ -823,12 +800,6 @@ end
 # ---------------------------------------------------------------------------
 #  The caches
 # ---------------------------------------------------------------------------
-
-#cache-home [*] -> [* | dir:str]
-word cache-home
-    "XDG_CACHE_HOME" getenv over 0 > and if ret end
-    2drop home nip if home ".cache" path_join else "" end
-end
 
 #fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # As the compiler names a file of the build cache by what is in it (its bc-fnv2).
@@ -936,28 +907,31 @@ word rm-command
     end
 end
 
-# What the tools keep, and since when a size is worth a word.
-const CACHES "l2/run|the programs of l2 run
-l2/find|the programs of l2 find
-l2/bisect|the versions that l2 bisect built
-l2/upgrade|the source that l2 upgrade builds from
-l2s|build scripts and what compile-time C functions need"
+# What the tools keep; 1: under the limit that is for all of them.
+const CACHES "l2/run|1|the programs of l2 run
+l2/find|1|the programs of l2 find
+l2s|1|build scripts and what compile-time C functions need
+l2/bisect|0|the versions that l2 bisect built
+l2/upgrade|0|the source that l2 upgrade builds from
+l2/try-packages|0|what tools/try_packages.sh works in"
 
 #check-caches [*] -> [*]
 word check-caches
     40000000 g_left!
-    cache-home let base:str in
+    cache_home let base:str in
         base.len 0 == if "caches" State.note "no home folder, so nothing is kept between two runs" "" found ret end
-        0 strs let total big in
+        0 let some in
             CACHES lines let l in
                 l strlist_len for i in
-                    l i strlist_get '|' str_cut drop let sub:str what:str in
+                    l i strlist_get '|' str_cut drop '|' str_cut drop let sub:str limited:str what:str in
                         base sub path_join let d:str in
                             d is_dir? not if continue end
+                            1 some!
                             d tree-of let t:Tree in
-                                total t.disk@ + total!
-                                sub State.ok d tilde ", " str_cat t.disk@ bytes str_cat ": " str_cat what str_cat "" found
-                                t.disk@ 500000000 > if big d strlist_push big! end
+                                limited "0" streq t.disk@ 500000000 > and if
+                                    sub State.note d tilde ", " str_cat t.disk@ bytes str_cat ": " str_cat what str_cat "; made again when it is needed" str_cat
+                                    d one-rm found
+                                else sub State.ok d tilde ", " str_cat t.disk@ bytes str_cat ": " str_cat what str_cat "" found end
                                 t.foreign@ if
                                     sub State.wrong t.first_foreign@ tilde
                                     t.foreign@ 1 > if t.foreign@ 1 - " and %d more" sprintf str_cat end
@@ -970,10 +944,7 @@ word check-caches
                     end
                 end
             end
-            total 0 == if "caches" State.ok "nothing is kept yet in " base tilde str_cat "" found end
-            big strlist_len if
-                "caches" State.note "nothing limits their size; what is in them is made again when it is needed" big rm-command found
-            end
+            some if check-limit else "caches" State.ok "nothing is kept yet in " base tilde str_cat "" found end
         end
         base "l2" path_join check-old-files
     end
@@ -981,15 +952,37 @@ word check-caches
     getcwd "build/.l2cache/l2s" path_join "the build cache here" 2swap check-build-cache
 end
 
+#check-limit [*] -> [*]
+# The one limit of run, find and l2s together.
+word check-limit
+    cache_entries cache_limit let l limit in
+        l cache_total let total in
+            "limit" State.ok
+            total bytes " in " str_cat l da_len "entry" "entries" counted str_cat
+            limit 0 == if ", without a limit (L2_CACHE_MAX_MB is 0)" str_cat
+            else
+                " of at most " str_cat limit 1048576 / int>str str_cat " MB (L2_CACHE_MAX_MB)" str_cat
+                total limit > if "; l2 run and l2 find make room, once an hour" str_cat end
+            end
+            "" found
+        end
+        l cache_free
+    end
+end
+
+#one-rm [* | path:str] -> [* | command:str]
+word one-rm sh-word "rm -r " 2swap str_cat end
+
 #check-old-files [* | dir:str] -> [*]
-# Files in ~/.cache/l2 that no tool of this version has: of earlier ones, or foreign.
+# Files in ~/.cache/l2 that no version of L2 made: nothing of L2 removes them.
 word check-old-files
     let dir:str in
         dir listdir strs 0 let dl old size in
             dl 0 < if ret end
             dl dl_len for i in
                 dl i dl_name let n:str in
-                    "run find bisect upgrade" split_ws n strlist_has? not if
+                    # (cleaned: when the limit was looked at last)
+                    "run find bisect upgrade try-packages cleaned" split_ws n strlist_has? n cache_old_name? or not if
                         dir n path_join let p:str in
                             old p strlist_push old!
                             p tree-of Tree.disk@ size + size!
@@ -998,7 +991,7 @@ word check-old-files
                 end
             end
             old strlist_len if
-                "l2" State.note old strlist_len "file" "files" counted " that this version does not know, " str_cat size bytes str_cat " (of an earlier one?)" str_cat
+                "l2" State.note old strlist_len "file" "files" counted " that L2 did not make, " str_cat size bytes str_cat
                 old rm-command found
             end
         end
@@ -1009,180 +1002,33 @@ end
 #  What was left behind
 # ---------------------------------------------------------------------------
 
-# Names in the folder for temporary files: a # is a process id, a * twelve random
-# letters and digits (mkdtemp's).
-const SCRATCH "l2find*|l2 find
-l2fuzz*|l2 fuzz
-l2extract*|l2 extract
-l2merge-*|l2 merge
-l2migrate-*|tools/migrate.sl
-l2-learn-*|l2 learn
-l2-verify-*|l2 learn --verify
-l2-tree-sitter-*|l2 editor
-l2-emacs-*|l2 editor
-l2-vscode-*|l2 editor
-l2-doctor-*|l2 doctor
-l2-bench-*|the benchmarks
-l2-bench-run-*|the benchmarks
-l2-speed-*|the benchmarks
-asm_same.*|tools/asm_same.sl
-lev-same*|lev
-l2rewrite-#.sl|l2 rewrite
-l2docs-run-#|l2 docs
-lev-run-#|lev
-lev-live-#|lev
-lev-hex-#|lev
-l2s-ct-#.s|l2s
-l2s-ct-#.bin|l2s
-l2s-ct-#.bin.tmp|l2s
-l2s-deps-#|l2s"
-
-#fits [*, name:str | pattern:str] -> [* | pid:int]
-# Whether the name is one of the pattern: the process id in it, 0 with none, -1 when it is not.
-word fits
-    let n:str pat:str in
-        pat '#' index_of_byte let i in
-            i 0 >= if
-                n pat.ptr i starts_with? not if -1 ret end
-                i while dup n.len < if n.ptr over + c@ is_digit? else 0 end do 1 + end let e in
-                    e i == if -1 ret end
-                    # (lev-live-PID and lev-hex-PID have an ending)
-                    n.ptr e + n.len e - pat.ptr i 1 + + pat.len i 1 + - let rest:str want:str in
-                        rest want streq want.len 0 == rest "." starts_with? and or not if -1 ret end
-                    end
-                    n.ptr i + e i - parse_int drop
-                end
-                ret
+#check-leftovers [*] -> [*]
+word check-leftovers
+    leftovers realtime drop let l now_ in
+        l da_len for i in
+            l i da_get as Leftover let k:Leftover in
+                k.name@ State.note
+                k.paths@ strlist_len k.sockets@ if "socket" "sockets" else "piece" "pieces" end counted " " str_cat k.what@ str_cat
+                k.sockets@ not if ", " str_cat k.disk@ bytes str_cat ", up to " str_cat now_ k.oldest@ - days str_cat " old" str_cat end
+                "l2 clean --leftovers" found
             end
         end
-        pat.len 1 - let i in
-            n.len i 12 + == if n pat.ptr i starts_with? else 0 end not if -1 ret end
-            12 for k in n.ptr i + k + c@ let c in c is_digit? c 'a' >= c 'z' <= and or not if -1 ret end end end
-            0
-        end
+        l da_len 0 == if "temporary files" State.ok "nothing was left behind" "" found end
     end
-end
-
-#alive? [* | pid:int] -> [* | flag:flag]
-# A process of any user has the id.
-word alive? 0 kill dup 0 == swap EPERM neg == or end
-
-global g_uses                   # what this user's processes were started with and stand in (a strbuf)
-
-#read-uses [*] -> [*]
-word read-uses
-    65536 strbuf_new g_uses!
-    g_reader @ 256 da_new proc_pids let pids in
-        pids da_len for i in
-            pids i da_get let pid in
-                pid "/proc/%d/cmdline" sprintf let p:str in g_reader @ p proc_text if proc_command g_uses @ -rot strbuf_append "\n" strbuf_append g_uses! else 2drop end end
-                pid "/proc/%d/cwd" sprintf let p:str in g_reader @ p proc_link if g_uses @ -rot strbuf_append "\n" strbuf_append g_uses! else 2drop end end
-            end
-        end
-    end
-end
-
-#check-scratch [*] -> [*]
-# Folders and files of tools that ended without removing them.
-word check-scratch
-    SCRATCH lines realtime drop let patterns now_ in
-        patterns strlist_len 8 * halloc dup patterns strlist_len 8 * memzero let lists in
-            # (the compiler's are always in /tmp)
-            strs temp-dir strlist_push temp-dir "/tmp" streq not if "/tmp" strlist_push end let dirs in
-                dirs strlist_len for d in
-                    dirs d strlist_get listdir let dl in
-                        dl 0 < if continue end
-                        dl dl_len for i in
-                            dl i dl_name let n:str in
-                                n.ptr c@ dup 'l' == swap 'a' == or not if continue end
-                                patterns strlist_len for k in
-                                    n patterns k strlist_get '|' str_cut drop 2drop fits let pid in
-                                        pid 0 < if continue end
-                                        dirs d strlist_get n path_join let p:str in
-                                            p lstat st-uid g_uid @ == and if
-                                                pid if pid alive? not else
-                                                    # (an hour old, and nobody's argument or folder)
-                                                    now_ st-mtime - 3600 > if g_uses @ strbuf_str n contains? not else 0 end
-                                                end
-                                                if lists k 8 * + dup @ dup 0 == if drop strs end p strlist_push ! end
-                                            end
-                                        end
-                                    end
-                                    break
-                                end
-                            end
-                        end
-                        dl dl_free
-                    end
-                end
-            end
-            0 let any in
-                patterns strlist_len for k in
-                    lists k 8 * + @ let l in
-                        l if
-                            1 any!
-                            0 now_ let disk oldest in
-                                l strlist_len for i in
-                                    l i strlist_get lstat drop st-mtime oldest min oldest!
-                                    l i strlist_get tree-of Tree.disk@ disk + disk!
-                                end
-                                patterns k strlist_get '|' str_cut drop let pat:str who:str in
-                                    pat State.note l strlist_len "left by " who str_cat ", " str_cat rot "piece" "pieces" counted str_cat
-                                    ", " str_cat disk bytes str_cat ", up to " str_cat now_ oldest - days str_cat " old" str_cat
-                                    l rm-command found
-                                end
-                            end
-                        end
-                    end
-                end
-                any not if "temporary files" State.ok "nothing was left behind" "" found end
-            end
-        end
-    end
-end
-
-#check-sockets [*] -> [*]
-# Sockets whose program is gone: of --live programs and of l2 mux.
-word check-sockets
-    strs let gone in
-        "XDG_RUNTIME_DIR" getenv let d:str there in
-            there if
-                d listdir let dl in
-                    dl 0 >= if
-                        dl dl_len for i in
-                            dl i dl_name let n:str in
-                                n "l2-live-#" fits let pid in pid 0 > if pid alive? not if gone d n path_join strlist_push gone! end end end
-                            end
-                        end
-                        dl dl_free
-                    end
-                end
-            end
-        end
-        gone strlist_len if
-            "l2-live-#" State.note gone strlist_len "socket" "sockets" counted " of --live programs that were killed" str_cat gone rm-command found
-        end
-    end
-    strs 0 let gone servers in
-        "L2MUX_TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end g_uid @ "l2mux-%d" sprintf path_join let d:str in
+    0 let servers in
+        mux_dir let d:str in
             d listdir let dl in
                 dl 0 < if ret end
                 dl dl_len for i in
                     d dl i dl_name path_join let p:str in
-                        p lstat st-socket? and if
-                            p unix_connect let fd in
-                                fd 0 >= if servers 1 + servers! fd as Fd close ignore
-                                elif fd ECONNREFUSED neg == if gone p strlist_push gone! end
-                            end
+                        p lstat if st-socket? else 0 end if
+                            p unix_connect let fd in fd 0 >= if servers 1 + servers! fd as Fd close ignore end end
                         end
                     end
                 end
             end
         end
         servers if "l2 mux" State.ok servers "server runs" "servers run" counted "" found end
-        gone strlist_len if
-            "l2 mux" State.note gone strlist_len "socket" "sockets" counted " of a server that was killed" str_cat gone rm-command found
-        end
     end
 end
 
@@ -1351,13 +1197,14 @@ word look
     "stdlib/stdlib.sl" in-root is_file? not if
         "l2 doctor: " root str_cat " is no installation of L2: it has no stdlib/stdlib.sl" str_cat eputs 2 exit
     end
+    start-trials
     "Installation" section check-tree check-compiler check-ages check-path check-libraries
     "Environment" section check-folders check-variables
     "Programs of the system" section check-programs
     "Small programs" section check-trials
     "Kernel" section check-kernel
     "Caches" section check-caches
-    "Left behind" section read-uses check-scratch check-sockets check-processes
+    "Left behind" section check-leftovers check-processes
 end
 
 word main

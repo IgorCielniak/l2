@@ -16,6 +16,7 @@ import linux.sl
 import process.sl
 import time.sl
 import sqlite_write.sl
+import ../../libs/dbview_sql.sl
 
 const ROWS 200000
 const MANY 1000000
@@ -81,6 +82,53 @@ end
 # A new string: `name N of all`.
 word text-of
     let i in 32 strbuf_new "name " strbuf_append i 7919 * 1000003 % strbuf_append_int " of all" strbuf_append strbuf_detach end
+end
+
+# ---- Queries --------------------------------------------------------------------
+
+#query-of [*, name:str] -> [* | sql:str]
+word query-of
+    match
+        ["q-count"] => "SELECT count(*) FROM b"
+        ["q-sums"] => "SELECT sum(a), avg(w), max(w) FROM b"
+        ["q-where"] => "SELECT count(*) FROM b WHERE a * 2 > 1000 AND name LIKE '%99'"
+        ["q-distinct"] => "SELECT DISTINCT a FROM b ORDER BY 1"
+        ["q-join"] => "SELECT count(*), sum(b.w) FROM b JOIN s ON b.a = s.id"
+        ["q-order"] => "SELECT id, a FROM b ORDER BY a, id"
+        ["q-sort"] => "SELECT id, w FROM b ORDER BY w, id"
+        ["q-all"] => "SELECT * FROM b"
+        ["q-group"] => "SELECT name, count(*) FROM b GROUP BY name"
+        [_] => ""
+    end
+end
+
+#ask [*, sql:str] -> [*]
+# A SELECT, and each value of its answer.
+word ask
+    "query.db" in-dir let sql:str path:str in
+        path dbv_open let f:DbvFile in
+            f.db@ 67108864 Sqlite.cache!
+            begin-time
+            f sql dbq_new let q:DbQuery in
+                q DBV_ALL dbq_step drop
+                q dbq_rows for i in
+                    q.width@ for k in
+                        q i k dbq_value let v:SqValue in
+                            v.kind@ match
+                                [SqKind.int] => v.v@
+                                [SqKind.real] => v.v@ as float float>int
+                                [SqKind.null] => 0
+                                [_] => v.n@
+                            end count-up
+                        end
+                    end
+                end
+                q dbq_free
+            end
+            end-time
+            f dbv_close path str_free
+        end
+    end
 end
 
 # ---- Reading --------------------------------------------------------------------
@@ -179,7 +227,7 @@ word insert
         fresh let db:Sqlite in
             begin-time
             db sq-transaction
-                db TABLE_W sq_define drop
+                db indexes 0 < if TABLE_W "PRIMARY KEY" "PRIMARY KEY AUTOINCREMENT" replace else TABLE_W end sq_define drop
                 indexes 0 > if db "CREATE INDEX wa ON w(a)" sq_define drop end
                 indexes 1 > if db "CREATE INDEX wb ON w(b)" sq_define drop db "CREATE INDEX wc ON w(c)" sq_define drop end
                 random if
@@ -250,8 +298,9 @@ word main
                 begin-time db "m" sq_rows let c in 20 for c sq_count count-up end c sq_rows_free end end-time
                 db sq_close
             end
-        ["insert-each"] => insert-each
+        ["insert-each" | "insert-each-extra"] => insert-each
         ["insert"] => 0 ROWS 0 insert
+        ["insert-auto"] => -1 ROWS 0 insert
         ["insert-1-index"] => 1 ROWS 0 insert
         ["insert-3-indexes"] => 3 ROWS 0 insert
         ["insert-random"] => 0 ROWS 1 insert
@@ -281,7 +330,7 @@ word main
         ["index-mixed"] => "read.db" copy-of "CREATE INDEX n1 ON t(d)" index-on
         ["index-unique"] => "read.db" copy-of "CREATE UNIQUE INDEX n1 ON t(b COLLATE NOCASE)" index-on
         ["index-million"] => "many.db" copy-of "CREATE INDEX n1 ON m(name)" index-on
-        [_] => "no such case" eputs 1 exit
+        [_] => 1 arg query-of let sql:str in sql.len if sql ask else "no such case" eputs 1 exit end end
     end
     spent-cpu @ puti " " write_buf spent-wall @ 1000 / puti " " write_buf check @ puti cr
     0

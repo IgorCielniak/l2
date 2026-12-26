@@ -18,6 +18,8 @@ import errno.sl
 import live_client.sl
 import plugins/registry.sl
 import ../libs/l2editor.sl
+import ../libs/l2leftovers.sl
+import ../libs/l2cache.sl
 import find.sl
 
 #usage [*] -> [*, addr | len]
@@ -112,6 +114,10 @@ word usage
     l2 live PID FILE                   FILE's words into the program PID, while it runs
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
+    l2 clean --cache                   empty L2's caches in the home folder (l2 run, l2 find, build
+                                       scripts), but for what a program uses now
+    l2 clean --leftovers               remove what killed programs of L2 left in the folder for
+                                       temporary files, and their sockets; -n: only list it
     l2 version                         print the version
     l2 upgrade [--check] [--rollback]  a newer version from the git repository this installation
                                        came from, the one before kept (--help)
@@ -402,8 +408,7 @@ end
 #cache-dir [*] -> [*, addr | len]
 # $XDG_CACHE_HOME/l2/run, else ~/.cache/l2/run.
 word cache-dir
-    "XDG_CACHE_HOME" getenv over 0 > and if "l2/run" path_join ret end
-    2drop "HOME" getenv drop ".cache/l2/run" path_join
+    cache_home "l2/run" path_join
 end
 
 #split-file [* | args] -> [* | index]
@@ -500,6 +505,24 @@ word hex16
     end
 end
 
+global g_held           # the folder of it that is held (a string), and its descriptor
+global g_heldn
+global g_held_fd
+
+#hold-cache [* | dir:str] -> [*]
+# The program's folder made and held until this process ends (or runs the
+# program in its place); now and then the cache is cleaned.
+word hold-cache
+    let d:str in
+        d cache_use let fd in
+            # (l2 watch comes here each time)
+            g_heldn @ if g_held_fd @ syscall.close drop end
+            fd 0 >= if d g_heldn! g_held! fd g_held_fd! else 0 g_heldn! end
+        end
+        cache_clean_sometimes
+    end
+end
+
 #build-for-run [* | extra] -> [*, addr, len | ok]
 # Compiles the file (with the extra options first): a project's output
 # where its flags say, a single file into the user's cache, not next to
@@ -513,7 +536,7 @@ word build-for-run
                 let ra rn in
                     cache-dir ra rn hex16 path_join
                     let da dn in
-                        da dn mkdir_p drop
+                        da dn hold-cache
                         sl @ "-o" strlist_push da dn ra rn path_base path_stem path_join strlist_push
                         "--temp-dir" strlist_push da dn "build" path_join strlist_push sl swap !
                     end
@@ -2026,7 +2049,67 @@ end command "learn"
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"
 word cmd-explain "--explain" cmd-flag end command "explain"
-word cmd-clean "--clean" cmd-flag end command "clean"
+
+#clean-cache [* | dry:flag] -> [*]
+# L2's caches in the user's folder emptied, but for what is in use.
+word clean-cache
+    let dry in
+        dry if
+            cache_entries let l in
+                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left write_buf "  " write_buf e entry_path puts end end
+                l da_len "entry" "entries" counted ", " str_cat l cache_total bytes str_cat puts
+            end
+        else
+            -1 1 cache_shrink let n size in
+                cache_entries da_len let kept in
+                    "removed " n "entry" "entries" counted str_cat ", " str_cat size bytes str_cat
+                    kept if "; " str_cat kept "is" "are" counted str_cat " in use" str_cat end puts
+                end
+            end
+        end
+    end
+end
+
+#clean-leftovers [* | dry:flag] -> [* | code:int]
+# What killed programs left behind removed; 1 when some of it stays.
+word clean-leftovers
+    leftovers 0 0 0 let dry l n size failed in
+        l da_len for i in
+            l i da_get as Leftover let k:Leftover in
+                k.paths@ strlist_len for j in
+                    k.paths@ j strlist_get let p:str in
+                        dry if p puts n 1 + n! continue end
+                        p rm_tree let r in
+                            r 0 < if "l2 clean: cannot remove " p str_cat ": " str_cat r neg strerror str_cat eputs 1 failed!
+                            else n 1 + n! end
+                        end
+                    end
+                end
+                size k.disk@ + size!
+            end
+        end
+        dry if n "piece" "pieces" counted else "removed " n "piece" "pieces" counted str_cat end
+        n if ", " str_cat size bytes str_cat end puts
+        failed
+    end
+end
+
+#cmd-clean [* | args] -> [* | code]
+# The compiler's --clean; --cache and --leftovers: what is not in the project.
+word cmd-clean
+    let args in
+        args "--cache" strlist_has? args "--leftovers" strlist_has? args "-n" strlist_has? args "--dry-run" strlist_has? or let cache left dry in
+            cache left or not if args "--clean" cmd-flag ret end
+            args strlist_len for i in
+                "--cache --leftovers -n --dry-run" args i strlist_get one-of? not if
+                    "usage: l2 clean [--cache] [--leftovers] [-n]" eputs 2 ret
+                end
+            end
+            cache if dry clean-cache end
+            left if dry clean-leftovers else 0 end
+        end
+    end
+end command "clean"
 word cmd-version "--version" cmd-flag end command "version"
 
 #live-program [* | pid] -> [*]
@@ -2058,9 +2141,10 @@ word live-list
                     a n "l2-live-" starts_with? if a 8 + n 8 - parse_int else 0 0 end
                     let pid ok in
                         ok if
-                            # (ESRCH)
-                            pid 0 syscall.kill -3 == if d dn a n path_join unlink drop
-                            else pid live-program end
+                            d dn a n path_join let p:str in
+                                p pid live_dead? if p unlink drop
+                                elif pid pid_gone? not if pid live-program end
+                            end
                         end
                     end
                 end
@@ -2215,7 +2299,7 @@ word simple-options
         elif ca cn "add" streq if "--ref" 1
         elif ca cn "effects" streq if "--write --compiler --l2s --python --release" 1
         elif ca cn "test" streq if "--compiler --l2s --python --release" 1
-        elif ca cn "clean" streq if "--temp-dir --compiler --l2s --python --release" 1
+        elif ca cn "clean" streq if "--cache --leftovers -n --dry-run --temp-dir --compiler --l2s --python --release" 1
         else "" 0 end
     end
 end

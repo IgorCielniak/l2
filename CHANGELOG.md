@@ -8,6 +8,26 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `--check-threads`: reports data races (two threads use the same memory with nothing that orders them) and locks taken in different orders, also when the run went well, with both places, their threads and the locks held; a mutex locked twice or unlocked by another thread too. The `thread_note_` words of threads.sl tell it about locks of the program's own.
+- soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
+- relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
+- `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.
+- `--heap-profile`: the program counts what it allocates by the calls that led there, in `l2heap.out`; `l2 prof --heap` (`l2prof --heap PROGRAM`) shows for each source line the bytes and blocks, the peak and what was never freed, `--paths` the ways there, `--leaks` only what stayed. `l2 prof --heap --attach PID` shows what has grown in a program that runs since the last look.
+- lev: `:heap` shows what each line allocated and did not free beside it, `:heap leaks` lists the lines with blocks never freed.
+- `l2 db --attach PID`: the debugger on a program that runs: where it is, breakpoints, steps, and `detach` leaves it running unharmed; without `--debug` by its words' names. It says why when it cannot (another user's, `ptrace_scope`, not an L2 program) and when the file was built again since.
+- `l2db`: programs with threads: a stop is of the whole program, `threads` lists them, `thread N` looks at one, a step moves only one. `--pie` programs can be debugged.
+- lev: `:debug --attach PID` debugs a program that runs; the panel lists the threads, Shift-F5 leaves it running.
+- `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
+- Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
+- lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.
+- `l2 lsp`: the code action `refactor.extract` does the same in other editors (`libs/l2extract.sl`).
+- Fixed: `l2 lsp`, `l2 stack` and lev: an effect's `NAME:str` is two cells, a local named `kind` compared at a line's start and a field named `struct` start no definition.
+- Fixed: `l2 fmt`: a struct's field may be called `word`, `if` or as any other word that opens a block.
+- typeinfo.sl: types a program can read while it runs, only those asked for: `type-info Point`, or `--type-info` for all of the program's own; `print_any` prints a value of any of them (`Point(x: 1, y: 2)`), and a struct's fields, an enum's names and a variant's cases are data (`type-of Point`, `type_find`). Without either the program is the same byte for byte. The table's format is documented for other tools (typetable.sl).
+- The REPL's `:stack` and lev's `:live` write values by their kinds too: `<2> Point(x: 1, y: 2) Color.red`. `--emit-model`: `leaves`, the kinds of what each of the program's own words leaves.
+- l2db and lev's debugger write values by their types, as `derive show` does: `Point(x: 1, y: 2)`, `Color.red`, `Perm.r|Perm.x`, `Shape.rect(w: 2, h: 0.5)`, a `char*` or a pointer with its length as text. `--debug` describes enums, bits and variants, so gdb prints them by name too.
+- `ct-program-types` and `--emit-model`: `own?` of a type, whether it is one of the program's own files.
+- Fixed: a variant's field of a struct field's type (`case box h:f64`) ended the compiler with a memory fault; it is an error that names the kind to write, and an unknown kind in an effect compile-time code gives a word is the usual warning, at the word.
+- Fixed: after `import control.sl` a `for NAME in` failed (`unknown word 'in'`), also in the libraries read after it (never.sl, template.sl): a for with a name is the compiler's own, whatever replaces `for`.
 - taskgroup.sl: groups of async.sl's tasks: `task-group ... end` is left when all tasks started in it have ended; when one fails the others are cancelled and its error is thrown at the `end`. `task-group-ms` has a time limit, `task_call` and `task_result` give results, `task_group_cancel` ends a group from anywhere. In `main` a group needs no scheduler.
 - except.sl: any number of tasks and generators can each have a `try` open (the 257th ended the program). In each other 256 can be open, as before.
 - async.sl: `task_park` and `task_wake`, for tasks that wait for each other; tasks that all do so end the program with a message. A task's `yield` takes 0.8 to 0.9 of the time without `-O3`.

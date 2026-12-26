@@ -505,7 +505,11 @@ word __h_region_add
             nip dup _h_region_size@ swap 0 __h_spare!
         else
             drop
+ifdef __L2_HEAP_PROFILE
+            dup _try_map
+elsedef
             dup try_alloc
+endif
             dup 0 < if drop drop ret end
         end
     end
@@ -529,7 +533,11 @@ word __h_region_release
     dup _hma_static == if
         drop 0 __h_static_used!
     else
+ifdef __L2_HEAP_PROFILE
+        dup _h_region_size@ munmap drop
+elsedef
         dup _h_region_size@ free
+endif
     end
 end
 
@@ -583,9 +591,14 @@ ifdef __L2_CHECK_MEMORY
 #__hshutdown_heap [*] -> [*]
 word __hshutdown_heap
 elsedef
+ifdef __L2_HEAP_PROFILE
+#__hshutdown_heap [*] -> [*]
+word __hshutdown_heap
+elsedef
 # Releases all allocator regions and resets allocator state.
 #hshutdown [*] -> [*]
 word hshutdown
+endif
 endif
     _h_regions@
     while dup 0 != do
@@ -606,6 +619,12 @@ ifdef __L2_CHECK_MEMORY
 #hshutdown [*] -> [*]
 # Releases all allocator regions and resets allocator state.
 word hshutdown 1 _mc_forget_kind __hshutdown_heap end
+endif
+ifdef __L2_HEAP_PROFILE
+
+#hshutdown [*] -> [*]
+# Releases all allocator regions and resets allocator state.
+word hshutdown _hp_clear __hshutdown_heap end
 endif
 
 #__h_static_start [*] -> [*]
@@ -652,8 +671,13 @@ end
 #__halloc [* | size:int] -> [* | ptr:ptr]
 # halloc without the lock.
 word __halloc
+ifdef __L2_HEAP_PROFILE
+    dup dup __h_take dup if nip else drop __halloc_slow end
+    dup rot 1 _hp_new
+elsedef
     dup __h_take dup if nip ret end
     drop __halloc_slow
+endif
 end
 
 #__halloc_slow [* | size:int] -> [* | ptr:ptr]
@@ -675,6 +699,9 @@ end noinline
 #__hfree [* | ptr:ptr] -> [*]
 # hfree without the lock.
 word __hfree
+ifdef __L2_HEAP_PROFILE
+    dup 0 _hp_gone
+endif
     __h_put dup if __hfree_rest else drop end
 end
 
@@ -687,7 +714,11 @@ word __hfree_rest
 ifdef __L2_CHECK_MEMORY
         __hshutdown_heap
 elsedef
+ifdef __L2_HEAP_PROFILE
+        __hshutdown_heap
+elsedef
         hshutdown
+endif
 endif
     else
         __h_unmap_region
@@ -701,7 +732,11 @@ word __hrealloc
     dup 0 == if drop __hfree 0 ret end
     # a size below 0, or too large: no block (the old one stays)
     dup __h_req_block_size 0 == if 2drop 0 ret end
+ifdef __L2_HEAP_PROFILE
+    2dup __h_resize if over 0 _hp_gone over swap 1 _hp_new ret end
+elsedef
     2dup __h_resize if drop ret end
+endif
     # a new block, larger: the old one's bytes copied, the old one freed
     __halloc dup 0 == if nip ret end
     2dup swap dup 8 - __h_block_size 16 - memcpy 2drop
@@ -728,7 +763,11 @@ word __hrealloc_locked __hma_lock _tls_lock __hrealloc __hma_lock _tls_unlock en
 # Whether an allocation or a free is under way (its lock taken; before
 # threads run it takes none): for a signal handler, which must not
 # allocate then.
+ifdef __L2_HEAP_PROFILE
+word hlocked? __hma_lock @ _hp_busy? bor 0 != end
+elsedef
 word hlocked? __hma_lock @ 0 != end
+endif
 
 #hlock_reset [*] -> [*]
 # The heap's lock let go of, whoever holds it: for a handler that leaves
@@ -837,7 +876,11 @@ end
 
 #__halloc_any [* | size:int] -> [* | ptr:ptr]
 word __halloc_any
+ifdef __L2_HEAP_PROFILE
+    dup _threads_on? if __halloc_locked else __halloc end
+elsedef
     dup _threads_on? if __halloc_locked else __halloc_slow end
+endif
     dup 0 == if drop __halloc_failed else nip end
 end noinline
 
@@ -847,8 +890,10 @@ end noinline
 # tried again; then the program ends with a message on standard error (try_halloc returns -12
 # instead).  Safe from any number of threads.
 word halloc
+ifndef __L2_HEAP_PROFILE
     # (one thread, and a block in the free lists: at once)
     _threads_on? not if dup __h_take dup if nip ret end drop end
+endif
     __halloc_any
 end noinline
 must-use
@@ -858,7 +903,11 @@ must-use
 # and at 0 the heap's regions are let go of (hshutdown).
 word hfree
     _threads_on? if __hfree_locked ret end
+ifdef __L2_HEAP_PROFILE
+    __hfree
+elsedef
     __h_put dup if __hfree_rest else drop end
+endif
 end noinline
 
 #__hrealloc_any [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]

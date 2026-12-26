@@ -2874,6 +2874,15 @@ word ir_flatten
                     ok b callee.body.addr out_ stack depth 1 + inner ir_flatten !
                     stack.len@ 1 - stack.len!
                     ok @ if
+                        # (ct-program-call-lines: an inline word's ops are at its call's line)
+                        opt-annot @ 4 band if
+                            outer
+                            while dup out_.len@ u< do
+                                out_.data@ over Op.[] dup Op.loc@ if drop else fr.op.loc@ Op.loc! end
+                                1 +
+                            end
+                            drop
+                        end
                         has_ret if
                             fr.end_.addr Op.size 0 fill-bytes
                             4 fr.end_.kind!

@@ -532,10 +532,10 @@ word targets
     "l2fmt" "l2fmt" fast-tool
     "l2cov" "l2cov" fast-tool
     "l2prof" "l2prof elf" fast-tool
-    "l2lsp" "l2lsp lsp l2fmt" fast-tool
+    "l2lsp" "l2lsp l2extract lsp l2fmt" fast-tool
     "l2docs" "tui" fast-tool
     # (its flags pragma links build/libl2.a, for its scripts)
-    "lev" "text tui tui_ev vt l2lsp lsp l2fmt l2prof l2cov elf" fast-tool "tools/lev_debug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "libs" target-dep
+    "lev" "text tui tui_ev vt l2lsp l2extract lsp l2fmt l2prof l2cov elf" fast-tool "tools/lev_debug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "tools/lev_extract.sl" target-input "libs" target-dep
     "l2db" "elf" fast-tool
     "l2" "l2editor" tool
     "l2migrate" "tools/migrate.sl" "build/l2migrate" "" program

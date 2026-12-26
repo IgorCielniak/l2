@@ -43,6 +43,8 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--artifact KIND` | builds a `shared` or `static` library, an `obj` or a `module` ([below](#libraries)) |
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
+| `--heap-profile` | [what each line allocates, and what is never freed](#the-heap-profile) |
+| `--type-info` | the program's types [as data in it](reference/types.md#types-while-the-program-runs-typeinfosl) |
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |
@@ -100,7 +102,7 @@ output. No word goes through the form
   this off;
 - with an option that checks, traces or measures the words as they are written:
   `--debug`, `--check-dstack`, `--check-rstack`, `--check-overflow`,
-  `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--leak-check`,
+  `--crash-handler`, `--no-stack-check`, `--coverage`, `--profile`, `--heap-profile`, `--leak-check`,
   `--live`, `--annotate-asm`, `--fast-build`, and with one that turns an optimization off
   (`--no-peephole`, `--no-auto-inline`, ...);
 - in the code of an `eval`.
@@ -409,7 +411,8 @@ and `break MACRO` or a line of its body stops in each of its expansions. An argu
 code is the caller's, at the caller's line. The locals of `with` and `let` and a named
 `for`'s index are its variables, in the callers' frames too (`info locals`, `print s`;
 a `str` is a struct of its length and
-address, a `p:Point` the address of its struct: `print *p`). The compiler writes
+address, a `p:Point` the address of its struct: `print *p`; an enum, `bits` or a variant's
+case has its name). The compiler writes
 all of it as data in the assembly, so the own assembler writes the program with it and
 nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
 named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.
@@ -460,6 +463,50 @@ after the rest). The profile goes by the lines' text, so it stays good for the l
 A `--coverage` build records the source lines it reaches in `l2cov.out`
 and lists them in `PROGRAM.covmap`; `l2 cov FILE` (or `build/l2cov PROGRAM`) reports the lines and the
 words that ran and those that did not.
+
+## The heap profile
+
+```bash
+l2 prof --heap source.sl              # build with --heap-profile, run, report
+l2 prof --heap --leaks source.sl      # only what was never freed
+l2s source.sl --heap-profile -o prog && ./prog && build/l2prof --heap prog --paths
+l2 prof --heap --attach PID           # a program that runs: what has grown
+```
+
+A `--heap-profile` build counts every block it allocates, by the calls that led there, in
+`l2heap.out`:
+
+```text
+6.1 KB in 23 blocks allocated, 600 B in use at most, 300 B in 3 blocks never freed
+
+ allocated    times      peak    in use   blocks  line
+    5.8 KB       20     300 B       0 B        0  prog.sl:11  churns
+     300 B        3     300 B     300 B        3  prog.sl:5  keeps
+```
+
+`allocated` and `times` are all the line ever got, `peak` is what it had when the program
+used the most, `in use` what was not freed at the end. A block counts for the line of your
+own files that asked for it: `str_cat` in your word is that word's line, not one of the
+stdlib. `--paths` shows each way there, `--at FILE:LINE` only those of one line; `--leaks`
+leaves what was not freed, `--by times`, `peak` or `use` sorts by another column.
+
+- Counted are the blocks of `halloc` and `alloc` and all that is made of them (strings,
+  arrays, maps). `hrealloc` frees the old block and allocates the new one, at its own line.
+  What an arena, a pool or slab hands out is in a table of its own; their chunks are the
+  memory, so an arena that is freed has no leaks. C's `malloc` and mappings made with
+  `mmap` are not counted.
+- The file is right whenever the program ends: by `exit`, a signal, `kill -9` or an
+  uncaught `throw`. Every thread is counted, also when another one frees its block. A child
+  made with `fork` that allocates writes `l2heap.out.PID`, which starts with the blocks it
+  was born with.
+- A block allocated and freed takes 0.1 to 0.3 microseconds more, and without an `-O` the
+  words with loops run as at `-O1`. A program that allocates a lot takes two to six times
+  as long. A program built without the option has nothing of it.
+- `--attach PID` reads the file of a program that runs, which goes on undisturbed. The
+  first look shows what is in use, each later one what has grown since the one before
+  (kept in `l2heap.out.last`); `--every 60` looks each minute. So a server that leaks
+  slowly shows the line. `--heap-profile` goes with `-O3`.
+- It does not go with `--profile`, `--check-memory` or `--leak-check`.
 
 ## Libraries
 

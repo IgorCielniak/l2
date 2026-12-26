@@ -1,10 +1,11 @@
 # lev_prof - what a run of the program cost, beside the text (a part of
 # tools/lev.sl): :profile shows at each hot line and word its share of the
-# time, :coverage the lines that did not run.
+# time, :coverage the lines that did not run, :heap what each line allocated
+# and did not free.
 #
 # The program is built in a terminal window, with -O3 --profile (or with
-# --coverage), and run there; when it ended its l2prof.out (l2cov.out) is
-# read with libs/l2prof.sl (libs/l2cov.sl).  An -O3 --profile program knows
+# --coverage or --heap-profile), and run there; when it ended its l2prof.out
+# (l2cov.out, l2heap.out) is read with libs/l2prof.sl (l2cov.sl, l2heap.sl).  An -O3 --profile program knows
 # its samples' source lines by a hash of their text, so the optimized
 # program is measured and a word inlined into another is still told apart.
 #
@@ -17,18 +18,22 @@ import smap.sl
 import hashmap.sl
 import ../libs/l2prof.sl
 import ../libs/l2cov.sl
+import ../libs/l2heap.sl
 
 const MS_PROF 1
 const MS_COV 2
+const MS_HEAP 3
 
 struct Meas
     field kind 8
-    field total 8               # the samples (a millisecond each); the lines with code
-    field ran 8                 # the lines that ran (coverage)
+    field total 8               # the samples (a millisecond each); the lines with code; the bytes allocated
+    field ran 8                 # the lines that ran (coverage); the bytes never freed (heap)
+    field heap 8                # the heap profile (0: another kind)
     field paths 8               # the files of the program (a string list), the file run the first,
     field texts 8               # and their texts as built
     field lines 8               # each file's lines, 0 or two cells a line: the samples taken in it, and in
-                                # it or what it called; or 0 no code, 1 not run, 2 run
+                                # it or what it called; or 0 no code, 1 not run, 2 run; or its
+                                # HeapLine (0: nothing allocated)
     field nlines 8              # how many lines each has
     field defs 8                # its definitions, as they come (a da of MDef)
     field first 8               # each file's first one (a da, the end after it)
@@ -42,15 +47,16 @@ struct MDef
     field to 8
     field name 8                # its name (in the text kept)
     field namen 8
-    field own 8                 # the samples taken in it (or its lines that ran), and in it or what
-    field all 8                 # it called (or its lines with code)
+    field own 8                 # the samples taken in it (or its lines that ran, or the bytes its lines
+    field all 8                 # allocated), and in it or what it called (its lines with code, the bytes never freed)
     field stamp 8               # the last sample counted for it
     field test 8                # it is a test
     field ct 8                  # it is compiled only for the compiler (immediate, compile-only)
 end
 
-global g_ms_prof                # what is shown: :profile's, :coverage's (0: nothing)
+global g_ms_prof                # what is shown: :profile's, :coverage's, :heap's (0: nothing)
 global g_ms_cov
+global g_ms_heap
 global g_ms_new                 # the one its program runs for now (0: none)
 global g_ms_buf                 # its terminal's buffer
 global g_ms_out                 # where its program is built (a string)
@@ -65,9 +71,22 @@ global g_ms_stamp               # counts the lines' samples: file and line -> th
 #  A program's files and their definitions
 # ---------------------------------------------------------------------------
 
+#ms-name [* | kind] -> [*, addr | len]
+# The command of the kind of measurement.
+word ms-name match [1] => "profile" [2] => "coverage" [_] => "heap" end end
+
+#ms-file [* | kind] -> [*, addr | len]
+# The file its program writes.
+word ms-file match [1] => "l2prof.out" [2] => "l2cov.out" [_] => "l2heap.out" end end
+
+#ms-shown [* | kind] -> [* | cell]
+# Where the measurement shown is kept.
+word ms-shown match [1] => g_ms_prof [2] => g_ms_cov [_] => g_ms_heap end end
+
 #ms-free [* | meas] -> [*]
 word ms-free
     let m:Meas in
+        m.heap@ if m.heap@ heap_free end
         m.paths@ strlist_len for i in m.paths@ i strlist_get str_free m.texts@ i strlist_get str_free end
         m.paths@ strlist_free m.texts@ strlist_free
         m.lines@ da_len for i in m.lines@ i da_get dup if hfree else drop end end
@@ -380,6 +399,33 @@ word ms-coverage-read
     end
 end
 
+#ms-heap-read [* | meas] -> [* | ok]
+# The program's l2heap.out read into the measurement.
+word ms-heap-read
+    let m:Meas in
+        g_ms_out @ g_ms_outn @ "l2heap.out" heap_open m.heap!
+        m.heap@ 0 == if "heap: " heap_error str_cat 2dup say-err str_free 0 ret end
+        m.heap@ heap_total drop m.total!
+        m.heap@ heap_in_use drop m.ran!
+        m.heap@ Heap.lines@ da_len for i in
+            m.heap@ Heap.lines@ i da_get
+            let l:HeapLine in
+                l.place@ if
+                    m.paths@ m.heap@ l.place@ heap_place_file strlist_index_of
+                    let f in
+                        f 0 >= if
+                            m f l.place@ HeapPlace.line@ 1 - ms-line l !
+                            m f l.place@ HeapPlace.line@ 1 - ms-def-at
+                            let d:MDef in d if d.own@ l.bytes@ + d.own! d.all@ l.live@ + d.all! end end
+                        end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  The lists
 # ---------------------------------------------------------------------------
@@ -414,15 +460,73 @@ word ms-now-line
     end
 end
 
+#ms-heap-add [*, sb, line:HeapLine | total] -> [* | sb]
+# "12.0%  4.2 MB in 13 blocks, 1.0 KB in 2 never freed".
+word ms-heap-add
+    let sb l:HeapLine total in
+        l.times@ if
+            sb l.bytes@ total percent "  " strbuf_append l.bytes@ heap_size strbuf_append " in " strbuf_append
+            l.times@ strbuf_append_int l.times@ 1 == if " block" else " blocks" end strbuf_append sb!
+            l.blocks@ if
+                sb ", " strbuf_append l.live@ heap_size strbuf_append " in " strbuf_append l.blocks@ strbuf_append_int
+                " never freed" strbuf_append sb!
+            end
+        end
+        l.pieces@ if
+            l.times@ if sb ", " strbuf_append sb! end
+            sb l.piece_bytes@ heap_size strbuf_append " in " strbuf_append l.pieces@ strbuf_append_int
+            l.pieces@ 1 == if " piece" else " pieces" end strbuf_append " of an arena or pool" strbuf_append sb!
+        end
+        sb
+    end
+end
+
+#ms-by-bytes [*, a | b] -> [* | order]
+word ms-by-bytes HeapLine.bytes@ swap HeapLine.bytes@ - end
+#ms-by-live [*, a | b] -> [* | order]
+word ms-by-live HeapLine.live@ swap HeapLine.live@ - end
+
+#ms-heap-list [*, meas | leaks] -> [*]
+# The lines that allocated on the quickfix list, by their bytes; or those
+# with blocks never freed, by these.
+word ms-heap-list
+    let m:Meas leaks in
+        leaks if "never freed" else "heap" end qf-clear
+        m.heap@ Heap.lines@ da_clone leaks if q( ms-by-live ) else q( ms-by-bytes ) end da_sort_by
+        let ls in
+            ls da_len 200 min for i in
+                ls i da_get
+                let l:HeapLine in
+                    l.place@ if leaks if l.live@ else l.bytes@ end 0 > else 0 end if
+                        m.heap@ l.place@ heap_place_file
+                        let pa pn in
+                            m.paths@ pa pn strlist_index_of l.place@ HeapPlace.line@
+                            let f n in
+                                f 0 >= if m f n 1 - ms-now-line 1 + n! end
+                                64 strbuf_new l m.total@ ms-heap-add "  " strbuf_append
+                                l.place@ HeapPlace.name@ l.place@ HeapPlace.name_len@ strbuf_append
+                                let sb in pa pn n 1 sb strbuf_str qf-add sb strbuf_free end
+                            end
+                        end
+                    end
+                end
+            end
+            ls da_free
+        end
+        qf-refresh
+    end
+end
+
 #ms-by-own [*, a | b] -> [* | order]
 word ms-by-own MDef.own@ swap MDef.own@ - end
 
 #ms-list [* | meas] -> [*]
 # What the measurement says on the quickfix list: the words by their time,
-# or those with lines that did not run.
+# or those with lines that did not run, or the lines that allocated.
 word ms-list
     let m:Meas in
-        m.kind@ MS_PROF == if "profile" else "coverage" end qf-clear
+        m.kind@ MS_HEAP == if m 0 ms-heap-list ret end
+        m.kind@ ms-name qf-clear
         m.kind@ MS_PROF == if
             m.defs@ da_clone q( ms-by-own ) da_sort_by
             let ds in
@@ -479,6 +583,10 @@ word ms-say
                 m.defs@ da_len for i in m.defs@ i da_get let d:MDef in d.own@ top if top MDef.own@ else 0 end > if d top! end end end
                 top if sb ", " strbuf_append top MDef.own@ m.total@ percent " in " strbuf_append top MDef.name@ top MDef.namen@ strbuf_append sb! end
             end
+        elif m.kind@ MS_HEAP == if
+            sb "heap: " strbuf_append m.total@ heap_size strbuf_append " in " strbuf_append
+            m.heap@ heap_total nip strbuf_append_int " blocks, " strbuf_append m.heap@ heap_peak heap_size strbuf_append
+            " in use at most, " strbuf_append m.ran@ heap_size strbuf_append " never freed" strbuf_append sb!
         else
             sb "coverage: " strbuf_append m.ran@ strbuf_append_int " of " strbuf_append m.total@ strbuf_append_int " lines ran (" strbuf_append
             m.ran@ m.total@ percent ")" strbuf_append sb!
@@ -543,7 +651,7 @@ end
 word ms-start
     let k aa an in
         g_ms_new @ if "a program is measured already (:profile stop ends it)" say-err ret end
-        cbuf l2-file? not if k MS_PROF == if "profile: not an L2 file" else "coverage: not an L2 file" end say-err ret end
+        cbuf l2-file? not if k ms-name ": not an L2 file" str_cat 2dup say-err str_free ret end
         # (from anew: another file of it may have changed)
         0 g_ana_buf! analyse not ms-write not or if ret end
         k ms-capture
@@ -565,15 +673,18 @@ word ms-spawn
         find-compiler
         run-output "-m" str_cat g_ms_outn! g_ms_out!
         g_ms_out @ g_ms_outn @ unlink ignore
-        m.kind@ MS_PROF ==
-        let prof in
-            prof if "l2prof.out" else "l2cov.out" end is_file? g_ms_had!
+        m.kind@
+        let k in
+            k ms-file is_file? g_ms_had!
             "sh" cmd_new "-c" cmd_arg
-            prof if "\"$0\" \"$1\" -O3 --profile -o \"$2\" && o=$2 && shift 2 && exec \"$o\" \"$@\""
-            else "\"$0\" \"$1\" --coverage -o \"$2\" && o=$2 && shift 2 && exec \"$o\" \"$@\"" end cmd_arg
+            k match
+                [1] => "\"$0\" \"$1\" -O3 --profile -o \"$2\" && o=$2 && shift 2 && exec \"$o\" \"$@\""
+                [2] => "\"$0\" \"$1\" --coverage -o \"$2\" && o=$2 && shift 2 && exec \"$o\" \"$@\""
+                [_] => "\"$0\" \"$1\" --heap-profile -o \"$2\" && o=$2 && shift 2 && exec \"$o\" \"$@\""
+            end cmd_arg
             g_compiler @ g_compiler_n @ cmd_arg m.paths@ 0 strlist_get cmd_arg g_ms_out @ g_ms_outn @ cmd_arg
             aa an split_ws let ws in ws strlist_len for i in ws i strlist_get cmd_arg end ws strlist_free end
-            prof if "[profiled] " else "[covered] " end m.paths@ 0 strlist_get path_base_of str_cat
+            k match [1] => "[profiled] " [2] => "[covered] " [_] => "[heap] " end m.paths@ 0 strlist_get path_base_of str_cat
             let cmd na nn in
                 g_ms_buf @ if g_ms_buf @ dbg-term-close 0 g_ms_buf! end
                 m g_ms_new!
@@ -588,7 +699,7 @@ word ms-spawn
                     end
                 end
             end
-            prof if "profile: building" else "coverage: building" end say
+            k ms-name ": building" str_cat 2dup say str_free
             # (no loop: waited for)
             g_headless @ if
                 g_ms_buf @
@@ -633,12 +744,12 @@ word ms-ended
         g_ms_out @ g_ms_outn @ is_file? not if
             m ms-free "the build failed: see the program's window" say-err ret
         end
-        m.kind@ MS_PROF == if m ms-profile-read else m ms-coverage-read end
-        g_ms_had @ not if m.kind@ MS_PROF == if "l2prof.out" else "l2cov.out" end unlink ignore end
+        m m.kind@ match [1] => ms-profile-read [2] => ms-coverage-read [_] => ms-heap-read end
+        g_ms_had @ not if m.kind@ ms-file unlink ignore end
         g_ms_out @ g_ms_outn @ unlink ignore
         g_ms_out @ g_ms_outn @ ".covmap" str_cat 2dup unlink ignore str_free
         not if m ms-free ret end
-        m.kind@ MS_PROF == if g_ms_prof @ m g_ms_prof! else g_ms_cov @ m g_ms_cov! end
+        m.kind@ ms-shown dup @ swap m !
         dup if ms-free else drop end
         m ms-list
         # (typing is not disturbed: the list is there for :copen then)
@@ -652,8 +763,8 @@ end
 word ms-drop-buf
     let b in
         b g_ms_buf @ == b 0 != and if 0 g_ms_buf! g_ms_new @ if g_ms_new @ ms-free 0 g_ms_new! end end
-        2 for i in
-            i if g_ms_prof @ else g_ms_cov @ end
+        3 for i in
+            i 1 + ms-shown @
             let m:Meas in
                 m if
                     m.srcs@ da_len 3 / for j in
@@ -757,7 +868,7 @@ end
 # What the measurements say of the line (0: dim): of a definition's first
 # line what the whole of it took, or that it never ran.
 word ms-note
-    g_ms_prof @ g_ms_cov @ bor 0 == if 2drop "" 0 ret end
+    g_ms_prof @ g_ms_cov @ bor g_ms_heap @ bor 0 == if 2drop "" 0 ret end
     g_ms_sb @ 0 == if 64 strbuf_new g_ms_sb! end
     g_ms_sb @ strbuf_reset 0
     let b l sb c in
@@ -811,6 +922,36 @@ word ms-note
                 end
             end
         end
+        g_ms_heap @
+        let m:Meas in
+            m if
+                m b l ms-at
+                let f o in
+                    o 0 >= if
+                        sb strbuf_len if sb "  " strbuf_append sb! end
+                        m f o ms-def-at
+                        let d:MDef in
+                            # (of a word of one line its line says it)
+                            d if d.from@ o == d.to@ o != and d.own@ 0 > and else 0 end if
+                                sb d.test@ if "test " else "word " end strbuf_append d.own@ m.total@ percent "  " strbuf_append
+                                d.own@ heap_size strbuf_append sb!
+                                d.all@ if sb ", " strbuf_append d.all@ heap_size strbuf_append " never freed" strbuf_append sb! end
+                                d.own@ m.total@ ms-weight dup if c! else drop end
+                            end
+                        end
+                        m.lines@ f da_get if
+                            m f o ms-line @
+                            let x:HeapLine in
+                                x if
+                                    sb x m.total@ ms-heap-add sb!
+                                    x.bytes@ m.total@ ms-weight dup if c! else drop end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
         sb strbuf_str c
     end
 end
@@ -837,6 +978,18 @@ word ms-sign
                 end
             end
         end
+        g_ms_heap @
+        let m:Meas in
+            m if
+                m b l ms-at
+                let f o in
+                    o 0 >= if m.lines@ f da_get if
+                        m f o ms-line @
+                        let x:HeapLine in x if x.bytes@ m.total@ ms-weight dup if "▌" rot ret end drop end end
+                    end end
+                end
+            end
+        end
         "" 0
     end
 end
@@ -847,6 +1000,7 @@ word ms-signs?
     let b in
         g_ms_prof @ if g_ms_prof @ b ms-src 0 >= if 1 ret end end
         g_ms_cov @ if g_ms_cov @ b ms-src 0 >= if 1 ret end end
+        g_ms_heap @ if g_ms_heap @ b ms-src 0 >= if 1 ret end end
         0
     end
 end
@@ -856,15 +1010,21 @@ end
 # ---------------------------------------------------------------------------
 
 #ms-command [* | kind] -> [*]
-# :profile and :coverage.
+# :profile, :coverage and :heap.
 word ms-command
     let k in
-        k MS_PROF == if g_ms_prof else g_ms_cov end ex-arg
+        k ms-shown ex-arg
         let at a n in
             a n "off" streq if at @ if at @ ms-free at 0 ! else "nothing measured is shown" say end ret end
             a n "list" streq if
-                at @ 0 == if "nothing measured: :profile (:coverage) runs the program" say-err ret end
+                at @ 0 == if "nothing measured: :" k ms-name str_cat " runs the program" str_cat say-err ret end
                 at @ ms-list ex-copen at @ ms-say ret
+            end
+            k MS_HEAP == if a n "leaks" streq else 0 end if
+                at @ 0 == if "nothing measured: :heap runs the program" say-err ret end
+                at @ 1 ms-heap-list
+                g_qf @ da_len 0 == if "everything was freed" say ret end
+                ex-copen at @ ms-say ret
             end
             a n "stop" streq if
                 g_ms_new @ 0 == if "no program is measured now" say-err ret end
@@ -882,10 +1042,14 @@ word ex-profile MS_PROF ms-command end command "profile"
 #ex-coverage [*] -> [*]
 word ex-coverage MS_COV ms-command end command "coverage"
 
+#ex-heap [*] -> [*]
+word ex-heap MS_HEAP ms-command end command "heap"
+
 #ms-cmd-docs [*] -> [*]
 word ms-cmd-docs
     "profile" ":profile [ARGS|list|stop|off]" "the L2 file (or its tests) built with -O3 --profile and run with ARGS in a window; then each hot line and word has its share of the time and its milliseconds beside it, and the quickfix list the words by their time.  A file that is no program: the one measured last again.  list: the list again; stop: the program ended now (what it did so far is shown); off: nothing shown" doc-cmd
     "coverage" ":coverage [ARGS|list|stop|off]" "the same built with --coverage: the lines that did not run are marked, the words with such lines on the quickfix list" doc-cmd
+    "heap" ":heap [ARGS|list|leaks|stop|off]" "the same built with --heap-profile: each line has the bytes it allocated, in how many blocks, and what of them was never freed beside it; the lines on the quickfix list by their bytes.  leaks: only those with blocks never freed" doc-cmd
 end
 
 #help-profiling [* | sb] -> [* | sb]
@@ -921,7 +1085,21 @@ COVERAGE
     "
 The quickfix list has the program's own words that have such lines.
 
+THE HEAP
+
+:heap builds with --heap-profile and shows what each line allocated; a
+word of the library that allocates counts for the line that called it:
+
+" strbuf_append
+    "12.0%  4.2 MB in 13 blocks" "at a line's end: its share of all bytes allocated, and what it got" help-row
+    "1.0 KB in 2 never freed" "what of it was still in use when the program ended" help-row
+    "word 40.1%  9.0 MB" "at a definition's first line: its lines together" help-row
+    "▌" "in the margin: red from 15% of the bytes, yellow from 4%" help-row
+    "
+The quickfix list has the lines by their bytes, :heap leaks those with
+blocks never freed.  The way that led to a block: l2 prof --heap --paths.
+
 COMMANDS
 " strbuf_append
-    "profile coverage" help-cmds-of
+    "profile coverage heap" help-cmds-of
 end

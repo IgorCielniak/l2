@@ -390,9 +390,11 @@ word fv-follow
 end
 
 #fv-pending? [* | entry] -> [* | flag]
-# The definition has a %v whose word is not made.
+# The definition has a %v whose word is not made (or what it leaves is asked
+# for: l2s_show.sl).
 word fv-pending?
     let e in
+        e ko-asked? if 1 ret end
         fv-n @ fv-done @ - for i in
             fv-done @ i + fv-rec
             let r:FormatCall in r.own@ e == if r.shown@ if 1 ret end end end

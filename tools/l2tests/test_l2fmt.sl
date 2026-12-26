@@ -134,6 +134,11 @@ test "template blocks"
     "word f\n    v Ints.foreach\n        puti\n    end\nend\n" assert-str=
 end
 
+test "a field called as a word that opens a block"
+    "struct A\nfield word int\nfield if int\nfield n int\nend\nword f\nlet field in\nfield if\n1 drop\nend\nend\nend\n" format
+    "struct A\n    field word int\n    field if int\n    field n int\nend\nword f\n    let field in\n        field if\n            1 drop\n        end\n    end\nend\n" assert-str=
+end
+
 test "derive for a type is no loop"
     "derive eq hash for Point\nword f\n1\nend\nstruct P field x 8 end derive eq\nword g\n3 for\n1\nend\nend\n" format
     "derive eq hash for Point\nword f\n    1\nend\nstruct P field x 8 end derive eq\nword g\n    3 for\n        1\n    end\nend\n" assert-str=

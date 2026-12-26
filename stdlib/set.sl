@@ -44,7 +44,7 @@ import quot.sl
 
 # ── Integer sets ──────────────────────────────────────────────
 
-#iset_new [* | cap_hint:int] -> [* | set:ptr]
+#iset_new [* | cap_hint:int] -> [* | own set:ptr]
 # An empty integer set (the capacity is cap_hint rounded up to a power
 # of two, at least 8); free it with iset_free.
 word iset_new hm_new end
@@ -125,7 +125,7 @@ word __sset_alloc_slots
     32 * dup halloc dup rot memzero
 end
 
-#sset_new [* | cap_hint:int] -> [* | set:ptr]
+#sset_new [* | cap_hint:int] -> [* | own set:ptr]
 # An empty set; the capacity is a power of two, at least 8.
 word sset_new
     8 max

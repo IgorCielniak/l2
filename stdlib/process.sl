@@ -248,7 +248,7 @@ word cmd_arg
     end
 end
 
-#cmd_new [*, prog_addr:ptr | prog_len:int] -> [* | cmd:ptr]
+#cmd_new [*, prog_addr:ptr | prog_len:int] -> [* | own cmd:ptr]
 # A command running the program (looked up in PATH when it has no '/');
 # the name is also its argv[0].
 word cmd_new
@@ -374,7 +374,7 @@ word __cmd_runnable?
     end
 end
 
-#which [*, name_addr:ptr | name_len:int] -> [*, path_addr:ptr, path_len:int | ok:flag]
+#which [*, name_addr:ptr | name_len:int] -> [*, own path_addr:ptr, path_len:int | ok:flag]
 # Where the shell would find the program: the first directory of PATH
 # (or /usr/local/bin:/usr/bin:/bin without one) holding an executable
 # regular file of that name, as a new string (free it with str_free); ok
@@ -746,7 +746,7 @@ word cmd_spawn_pipes
 end
 must-use
 
-#cmd_output [* | cmd:ptr] -> [*, addr:ptr, len:int | code:int]
+#cmd_output [* | cmd:ptr] -> [*, own addr:ptr, len:int | code:int]
 # Runs the command with its stdout captured: the output as a new string
 # (free it with str_free) and the exit code.  On failure the string is
 # empty and the code a negative errno.
@@ -773,7 +773,7 @@ word cmd_output
 end
 must-use
 
-#cmd_capture [* | cmd:ptr] -> [*, out_addr:ptr, out_len:int, err_addr:ptr, err_len:int | code:int]
+#cmd_capture [* | cmd:ptr] -> [*, own out_addr:ptr, out_len:int, own err_addr:ptr, err_len:int | code:int]
 # Runs the command with its stdout and its stderr captured: each as a new
 # string (free them with str_free) and the exit code.  On failure both
 # strings are empty and the code a negative errno.  The stderr goes to an
@@ -827,7 +827,7 @@ word run_shell
     __shell_cmd dup cmd_run swap cmd_free
 end
 
-#shell_output [*, cmd_addr:ptr | cmd_len:int] -> [*, addr:ptr, len:int | code:int]
+#shell_output [*, cmd_addr:ptr | cmd_len:int] -> [*, own addr:ptr, len:int | code:int]
 # Runs a shell command line with its stdout captured, as cmd_output.
 word shell_output
     __shell_cmd dup cmd_output
@@ -1072,7 +1072,7 @@ word strbuf_append_shell_quoted
     end
 end
 
-#shell_quote [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#shell_quote [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The string as one word for /bin/sh (see strbuf_append_shell_quoted), a
 # new string (free it with str_free).
 word shell_quote

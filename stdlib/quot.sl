@@ -91,11 +91,11 @@ word __quot_new
     dup 16 + 1 !
 end
 
-#quot [* | word_ptr:WordAddr] -> [* | q:Quot]
+#quot [* | word_ptr:WordAddr] -> [* | own q:Quot]
 # A quotation running the word.
 word quot 0 __quot_new end
 
-#curry [*, x | q:Quot] -> [* | q':Quot]
+#curry [*, x | q:Quot] -> [* | own q':Quot]
 # A quotation pushing x, then running q (q's code, with x before q's cells).
 word curry
     dup @ over 8 + @ 1 + __quot_new
@@ -120,7 +120,7 @@ inline word _quot_put 8 * 24 + over + rot ! end
 # A composed quotation's code: q1, then q2.
 word __compose_run >r qcall r> qcall end
 
-#compose [*, q1:Quot | q2:Quot] -> [* | q':Quot]
+#compose [*, q1:Quot | q2:Quot] -> [* | own q':Quot]
 # A quotation running q1, then q2.
 word compose
     &__compose_run 2 __quot_new
@@ -141,7 +141,7 @@ end
 # How many cells the quotation holds.
 word qlen 8 + @ end
 
-#box_new [* | x] -> [* | box:ptr]
+#box_new [* | x] -> [* | own box:ptr]
 # A cell on the heap holding x: quotations given the box share it.
 word box_new 8 halloc tuck swap ! end
 must-use

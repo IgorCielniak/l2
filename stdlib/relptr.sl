@@ -163,7 +163,7 @@ inline word _relpair! 2 pick 8 + swap ! rel64! end
 
 # ---- A block being built ----------------------------------------------------------
 
-#rel_new [* | max:int] -> [* | b:RelBlock]
+#rel_new [* | max:int] -> [* | own b:RelBlock]
 # An empty block that can grow to max bytes. Only what is used takes memory,
 # so max can be generous; the block never moves.
 word rel_new

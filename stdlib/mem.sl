@@ -121,7 +121,7 @@ word _hp_count 0 -rot 3 _hp_tell end noinline
 # Every block of the heap is freed.
 word _hp_clear 0 0 0 4 _hp_tell end noinline
 
-#try_alloc [* | size:int] -> [* | addr]
+#try_alloc [* | size:int] -> [* | own addr]
 # size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
 word try_alloc
     dup _try_map
@@ -133,7 +133,7 @@ must-use
 # try_alloc, not told of.
 word _try_map
 elsedef
-#try_alloc [* | size:int] -> [* | addr]
+#try_alloc [* | size:int] -> [* | own addr]
 # size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
 word try_alloc
 endif
@@ -163,7 +163,7 @@ word __alloc_failed
     dup 0 < if drop "alloc" _oom_die else nip end
 end
 
-#map_alloc [* | size:int] -> [* | addr:ptr]
+#map_alloc [* | size:int] -> [* | own addr:ptr]
 # size bytes of fresh zeroed memory (an anonymous mapping); free them with size map_free.  When
 # none can be had the out-of-memory handler is called, if one is set, and the mapping tried
 # again; then the program ends with a message on standard error (try_alloc returns -errno
@@ -208,7 +208,7 @@ word __redirect_free call end noinline
 #__redirect_realloc [*, addr:ptr, old_len:int, new_len:int | w:WordAddr] -> [* | new_addr:ptr]
 word __redirect_realloc call end noinline
 
-#alloc [* | size:int] -> [* | addr:ptr]
+#alloc [* | size:int] -> [* | own addr:ptr]
 # size bytes of zeroed memory, freed with size free: map_alloc's, or the current arena's in
 # an arena-scope that takes alloc (then 8-byte aligned, and gone at the scope's end).
 word alloc
@@ -746,7 +746,7 @@ word __realloc_failed
     end
 end
 
-#map_realloc [*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]
+#map_realloc [*, own addr:ptr, old_len:int | new_len:int] -> [* | own new_addr:ptr]
 # A block of new_len bytes holding the old one's first bytes (as many as both have; old_len
 # bytes at addr, from map_alloc: the mapping is resized with mremap, moved when it must be, and
 # its new bytes are 0); the old block is gone.  Memory that cannot be had is as in map_alloc.
@@ -772,7 +772,7 @@ endif
 end
 must-use
 
-#realloc [*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr:ptr]
+#realloc [*, own addr:ptr, old_len:int | new_len:int] -> [* | own new_addr:ptr]
 # map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
 # (the old one's bytes copied, the new ones 0) when the old one is the arena's or new.
 word realloc

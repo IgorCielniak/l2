@@ -93,6 +93,7 @@ and `x!` through the address, also in other words and when the block runs in a l
 
 ```l2
 import stdlib.sl
+import arr.sl
 
 #divmod [*, a, b, quotient:ptr | remainder:ptr] -> [*]
 word divmod
@@ -119,6 +120,7 @@ word main
   [ 1 2 4 6 7 ] 0 let cells n in
     cells 8 + 5 &n count_even
     n puti cr                    # 3
+    cells arr_free
   end
   0
 end

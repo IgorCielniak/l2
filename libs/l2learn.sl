@@ -1323,7 +1323,7 @@ word __learn_why
             said "error: " index_of
             let k in
                 k 0 < if plain str_copy ret end
-                said.ptr k + 7 + said.len k - 7 - 10 str_cut drop 2drop
+                said.ptr k + said.len k - crash_brief
                 let what:str in
                     what " in word __" index_of dup 0 >= if what.ptr swap what! else drop end
                     plain what "%s\n(%s)" sprintf ret
@@ -1402,7 +1402,7 @@ word learn_plain
         t "segmentation fault" contains? t "SIGSEGV" contains? or if
             "It crashed: it read or wrote at a place that is not its own. `@` and `!` need an address, and for `!` the address comes first: `addr value !`." ret
         end
-        t "arithmetic error" contains? t "SIGFPE" contains? or if "It crashed: it divided by 0." ret end
+        t "arithmetic error" contains? t "division" contains? or t "SIGFPE" contains? or if "It crashed: it divided by 0." ret end
         t "crashed" contains? if "It crashed." ret end
         t "before it ended" contains? if "The program ended itself in the middle of the test, with `exit` or with an error." ret end
         ""

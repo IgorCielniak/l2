@@ -664,6 +664,7 @@ word __sq_references
             b "on" __sq_take if
                 b __sq_need_name 2drop
                 b "set" __sq_take if b "null" __sq_take not if b "default" __sq_need end
+                elif b "no" __sq_take if b "action" __sq_need
                 else b __sq_need_name 2drop end
             elif b "not" __sq_is if
                 b.at@ b.start@ let after here in

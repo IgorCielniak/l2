@@ -88,16 +88,30 @@ test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
             rc 0 assert= out "5\n" assert-str= err "" assert-str=
             e en "a" run-with
             rc -8 assert=
-            err "error: arithmetic error in word boom" assert-contains
+            err "error: division by zero in word boom at " assert-contains
             err "called from main" assert-contains
             e en "a b" run-with
             rc -11 assert=
-            err "segmentation fault (data stack overflow) in word grow" assert-contains
+            err "error: data stack overflow in word grow at " assert-contains
             e en "a b c" run-with
             rc -11 assert=
-            err "(return stack overflow) in word rgrow" assert-contains
+            err "error: return stack overflow in word rgrow at " assert-contains
             e en "a b c d" run-with
             rc 134 assert= err "error: data stack underflow in word: takes3\n" assert-str=
+        end
+    end
+end
+
+#uncounted [*, addr | len] -> [*, addr | len]
+# The report without how many times a word called itself: how much of the
+# page under a stack is used up depends on where the linker put it.
+word uncounted
+    let a n in
+        a n " times)" index_of
+        a over 0 max " (" last_index_of
+        let e b in
+            e 0 < if a n ret end
+            a b a e + n e - str_cat
         end
     end
 end
@@ -112,10 +126,10 @@ test "-O3: the checks as -O2's"
         rc 0 assert= out "5\n" assert-str= err "" assert-str=
         e3 e3n "a" run-with
         rc -8 assert=
-        err "error: arithmetic error in word boom\n  called from main\n  called from _start\n" assert-contains
+        err "error: division by zero in word boom at " assert-contains err "crash.sl:2\n  called from main at " assert-contains err "crash.sl:9\ndata stack: " assert-contains
         # (stderr: the depth of the data stack is -O3's)
-        e3 e3n "a b c" run-with rc int>s err str_cat
-        e2 e2n "a b c" run-with rc int>s err str_cat assert-str=
+        e3 e3n "a b c" run-with rc int>s err uncounted str_cat
+        e2 e2n "a b c" run-with rc int>s err uncounted str_cat assert-str=
         e3 e3n "a b c d" run-with rc int>s err str_cat
         e2 e2n "a b c d" run-with rc int>s err str_cat assert-str=
         err "error: data stack underflow in word: takes3\n" assert-str=
@@ -129,10 +143,10 @@ test "--crash-handler alone guards the stacks"
     let e en in
         e en "a b" run-with
         rc -11 assert=
-        err "error: segmentation fault (data stack overflow) in word grow\n  called from grow\n" assert-contains
+        err "error: data stack overflow in word grow at " assert-contains err "\n  called from grow at " assert-contains err " times)\n  called from main at " assert-contains
         e en "a b c" run-with
         rc -11 assert=
-        err "(return stack overflow) in word rgrow" assert-contains
+        err "error: return stack overflow in word rgrow at " assert-contains
     end
 end
 
@@ -225,21 +239,173 @@ word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
             "compiling t.sl" ok
             e en "a" run-with
             rc -8 assert=
-            err "error: arithmetic error in word boom\n  called from worker\n" assert-contains
+            err "error: division by zero in word boom at " assert-contains err "t.sl:3\n  called from worker at " assert-contains
             err "error:" count_of 1 assert=
             e en "a b" run-with
             rc -11 assert=
-            err "(data stack overflow) in word grow" assert-contains
+            err "error: data stack overflow in word grow at " assert-contains
             # (the thread's 64 KiB, less the 64 bytes threads.sl keeps free
             # above its top: optimized code may read a cell or two above an
             # empty stack)
             err "data stack: 8184 cells" assert-contains
             e en "a b c" run-with
             rc -11 assert=
-            err "(return stack overflow) in word rgrow" assert-contains
+            err "error: return stack overflow in word rgrow at " assert-contains
             e en "a b c d" run-with
             rc -11 assert=
-            err "error: segmentation fault (native stack overflow) in word ngrow" assert-contains
+            err "error: native stack overflow in word ngrow at " assert-contains
+        end
+    end
+end
+
+# What a crash is told as: the word, the place, the callers with theirs, the
+# address, and what it may be.
+const CRASHES "import stdlib.sl
+import linux.sl
+import str.sl
+global zero
+word get 8 + @ end
+word through 0 get 1 + end
+word literal \"hello\" drop 'x' c! end
+word wild 0x6162636465666768 5 ! end
+word below 0 8 - @ drop end
+word divide 7 zero @ / drop end
+word divides 7 zero @ % drop end
+word too-large 1 63 shl zero @ 1 - / drop end
+:asm trap [*] -> [*] { ud2 } ;
+word illegal trap end noinline
+:asm nowhere [*] -> [*] { xor eax, eax
+    call rax } ;
+word no-code nowhere end noinline
+:asm on-data [*] -> [*] { lea rax, [rel dstack]
+    call rax } ;
+word data-code on-data end noinline
+word recur dup 0 == if @ ret end 1 - recur 1 + end noinline
+word ping dup 0 == if @ ret end 1 - pong 1 + end noinline
+word pong 1 - ping 1 + end noinline
+:asm no-stack [*] -> [*] { mov esp, 4096
+    mov rax, [rsp] } ;
+word lost no-stack end noinline
+:asm spoil [*] -> [*] { cld
+    lea rdi, [rel __l2_frames]
+    mov ecx, 64
+    mov eax, 0x7f
+    rep stosb
+    lea rdi, [rel __l2_crash_words]
+    mov ecx, 64
+    rep stosb } ;
+word spoiled spoil 0 @ drop end noinline
+word sent syscall.getpid 11 syscall.kill drop end noinline
+word past
+    \"cut\" drop 66 420 syscall.open let fd in 0 4096 3 1 fd 0 syscall.mmap @ drop end
+end
+macro of-macro 0 `0 get drop` emit ;
+word from-macro of-macro end
+word run-it
+    match
+        [\"get\"] => through drop
+        [\"literal\"] => literal
+        [\"wild\"] => wild
+        [\"below\"] => below
+        [\"divide\"] => divide
+        [\"divides\"] => divides
+        [\"too-large\"] => too-large
+        [\"illegal\"] => illegal
+        [\"no-code\"] => no-code
+        [\"data-code\"] => data-code
+        [\"again\"] => 30 recur drop
+        [\"ping\"] => 60 ping drop
+        [\"lost\"] => lost
+        [\"spoiled\"] => spoiled
+        [\"sent\"] => sent
+        [\"past\"] => past
+        [\"macro\"] => from-macro [\"asm\"] => 7 9 ':' index_of_byte drop
+        [_] => dense
+    end
+    0 zero !
+end noinline
+# (a match with a jump table: its clauses keep their lines)
+word dense
+    zero @ 2 + match
+        [0] => 1
+        [1] => 2
+        [2] => 3 zero @
+            16 + @ +
+        [3] => 4
+        [4] => 5
+        [_] => 6
+    end drop
+end noinline
+word main
+    1 argv@ dup strlen run-it
+    0
+end
+"
+
+#crashes [*, arg, arg_len, sig, said | said_len] -> [*]
+# The program crashes by the signal, and says so at first (@ the place of a
+# line of it, crash.sl:N).
+word crashes
+    let a n sig t m in
+        "./c" cmd_new a n cmd_arg scratch cmd_cwd run
+        rc sig neg assert=
+        t m "@" "c.sl:" replace let w wn in
+            err w wn starts_with? not if err w wn assert-str= end
+        end
+        # (the report is whole: one, and its last line)
+        err "error:" count_of 1 assert=
+        err "\ndata stack: " assert-contains
+        err "\n" ends_with? 1 assert=
+    end
+end
+
+test-each "what a crash says" ( "--crash-handler" ) ( "--crash-handler -O0" ) ( "--crash-handler -O3" ) ( "--debug" ) ( "--crash-handler --backend nasm" ) ( "--crash-handler --pie" ) ( "--crash-handler --linker ld --strip" )
+    let f fn in
+        l2s "c.sl" CRASHES write-scratch cmd_arg "-o" cmd_arg "c" scratch-path cmd_arg "--no-cache" cmd_arg f fn args run
+        f fn ok
+        "get" 11 "error: segmentation fault in word get at @5: reading address 8 (a null pointer?)\n  called from through at @6\n  called from run-it at @44\n  called from main at @78\ndata stack: " crashes
+        "literal" 11 "error: segmentation fault in word literal at @7: writing address 0x" crashes
+        err " (it can only be read: a string literal?)\n  called from run-it at " assert-contains
+        "dense" 11 "error: segmentation fault in word dense at @71: reading address 16 (a null pointer?)\n  called from run-it at @61\n  called from main at @78\n" crashes
+        "asm" 11 "error: segmentation fault in word index_of_byte at stdlib/mem.sl:" crashes
+        err ": reading address 7 (a null pointer?)\n  called from run-it at " assert-contains
+        "wild" 11 "error: segmentation fault in word wild at @8: using address 0x6162636465666768 (no program has such an address: is it another value?)\n" crashes
+        "below" 11 "error: segmentation fault in word below at @9: reading address -8 (a null pointer?)\n" crashes
+        "divide" 8 "error: division by zero in word divide at @10\n  called from run-it" crashes
+        "divides" 8 "error: division by zero in word divides at @11\n  called from run-it" crashes
+        "too-large" 8 "error: division overflow in word too-large at @12 (the quotient does not fit)\n  called from run-it" crashes
+        "no-code" 11 "error: segmentation fault: executing address 0 (a null pointer?)\n  called from " crashes
+        "data-code" 11 "error: segmentation fault: executing address 0x" crashes
+        err " (it holds no code)\n  called from " assert-contains
+        "again" 11 "error: segmentation fault in word recur at @21: reading address 0 (a null pointer?)\n  called from recur at @21 (30 times)\n  called from run-it" crashes
+        "ping" 11 "error: segmentation fault in word ping at @22: reading address 0 (a null pointer?)\n  called from pong at @23\n  called from ping at @22\n" crashes
+        err " more calls\n" assert-contains
+        err "\n  called from run-it at c.sl:" assert-contains
+        err lines dup strlist_len 24 < 1 assert= drop
+        # (the handler goes on where it fails itself)
+        "lost" 11 "error: segmentation fault in word " crashes
+        err ": reading address " assert-contains err "\n  (the rest of the stack cannot be read)\ndata stack: " assert-contains
+        "spoiled" 11 "error: segmentation fault" crashes
+        err "\n  (the program's tables are damaged)\n  (the rest of the stack cannot be read)\ndata stack: " assert-contains
+        "sent" 11 "error: segmentation fault in " crashes err ": sent by process " assert-contains
+        "past" 7 "error: bus error in word past at @38: reading address 0x" crashes
+        err " (past the end of a mapped file?)\n" assert-contains
+        "illegal" 4 "error: illegal instruction in word " crashes
+    end
+end
+
+test "what a crash says: a macro, a C function, a program elsewhere"
+    l2s "c.sl" CRASHES write-scratch cmd_arg "-o" cmd_arg "c" scratch-path cmd_arg "--no-cache --debug" args run "--debug" ok
+    "macro" 11 "error: segmentation fault in word get at @5: reading address 8 (a null pointer?)\n  called from macro of-macro at @40\n  called from from-macro at @41\n" crashes
+    # (a path under the directory it runs in is told from there; elsewhere it
+    # is the whole one)
+    "c" scratch-path cmd_new "get" cmd_arg "/" cmd_cwd run
+    err " in word get at " "c.sl" scratch-path str_cat ":5: reading" str_cat assert-contains
+    "e.sl" "import stdlib.sl\nextern long strlen(char *s)\nword bad 0 strlen end\nword main bad drop 0 end\n" write-scratch 2drop
+    "" "-O3" 2 for
+        let f fn in
+            l2s "e.sl" scratch-path cmd_arg "-o" cmd_arg "c" scratch-path cmd_arg "--no-cache --libc --crash-handler" args f fn args run "--libc" ok
+            "" 11 "error: segmentation fault in a C function: reading address 0 (a null pointer?)\n  called from bad at e.sl:3\n  called from main at e.sl:4\ndata stack: " crashes
         end
     end
 end

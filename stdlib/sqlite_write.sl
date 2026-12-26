@@ -89,7 +89,7 @@ struct _SqWriter
     field changing i64          # 1: in the middle of a change
     field broken i64            # 1: one failed there: only sq_rollback helps
     field schema i64            # 1: the tables are others than before
-    field unsynced i64          # 1: do not wait for the disk
+    field unsynced i64          # 1: do not wait for the disk; 2: not for the journal's end
     field pages i64             # the file's before the transaction
     field head u8 104           # and its header
     field dirty ptr             # a da: the pages that are changed
@@ -2006,10 +2006,10 @@ word __sq_journal_write
                                 end
                                 db w __sq_out_end "cannot write its journal" __sq_must
                             end
-                            w.unsynced@ not if db fd _sq_sync "cannot write its journal" __sq_must end
+                            w.unsynced@ 1 != if db fd _sq_sync "cannot write its journal" __sq_must end
                             buf 8 + n be32!
                             db fd buf _SQ_SECTOR 0 _sq_put "cannot write its journal" __sq_must
-                            w.unsynced@ not if
+                            w.unsynced@ 1 != if
                                 db fd _sq_sync "cannot write its journal" __sq_must
                                 path _sq_sync_dir
                             end
@@ -2138,7 +2138,7 @@ word __sq_pages_write
                 end
             end
             w __sq_out_end ?ret drop
-            w.unsynced@ if 0 else db.fd@ _sq_sync end
+            w.unsynced@ 1 == if 0 else db.fd@ _sq_sync end
         end
     end
 end
@@ -3140,6 +3140,13 @@ end
 # transactions.  A program that is stopped still leaves the file whole; a
 # power cut can damage it.
 word sq_no_sync let db:Sqlite in db __sq_writer let w:_SqWriter in 1 w.unsynced! end end end
+
+#sq_full_sync [* | db:Sqlite] -> [*]
+# Wait for the disk as SQLite does with synchronous=FULL, its default: once
+# less for each commit, not for the directory that the journal is gone from.
+# The file is whole after a power cut all the same, but the cut can undo the
+# last commit, though sq_commit had returned.
+word sq_full_sync let db:Sqlite in db __sq_writer let w:_SqWriter in 2 w.unsynced! end end end
 
 # ---------------------------------------------------------------------------
 #  The blocks

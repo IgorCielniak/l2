@@ -246,8 +246,11 @@ word insert
     end
 end
 
+#insert-each [* | full:flag] -> [*]
+# (full: as many waits for the disk as SQLite's FULL)
 word insert-each
-    fresh let db:Sqlite in
+    fresh let full db:Sqlite in
+        full if db sq_full_sync end
         db TABLE_W sq_define drop
         begin-time 100 for i in db i insert-row end end-time
         db sq_close
@@ -298,7 +301,8 @@ word main
                 begin-time db "m" sq_rows let c in 20 for c sq_count count-up end c sq_rows_free end end-time
                 db sq_close
             end
-        ["insert-each" | "insert-each-extra"] => insert-each
+        ["insert-each"] => 1 insert-each
+        ["insert-each-extra"] => 0 insert-each
         ["insert"] => 0 ROWS 0 insert
         ["insert-auto"] => -1 ROWS 0 insert
         ["insert-1-index"] => 1 ROWS 0 insert

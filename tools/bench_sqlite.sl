@@ -7,10 +7,9 @@
 #   build/bench_sqlite --json out.json      # also write the results
 #
 # Both have the same page size, 64 MB of page cache, a DELETE journal and
-# synchronous FULL (insert-each-extra: EXTRA.  A commit of L2's syncs as many
-# times as SQLite's does with that: once more than with FULL, for the
-# directory that the journal is gone from.  Else a power cut could undo a
-# change that was committed.)  The files are in the kernel's memory.  The runs take
+# wait for the disk as often: insert-each as synchronous FULL (sq_full_sync),
+# insert-each-extra as EXTRA, which is what L2 does when nothing is said; the
+# others commit once, SQLite with FULL.  The files are in the kernel's memory.  The runs take
 # turns.  Time is the processor's, the program's own and the kernel's for it
 # together (how it is split between the two is sampled, so neither alone can
 # be compared), and the wall's, which a busy machine and the disk make

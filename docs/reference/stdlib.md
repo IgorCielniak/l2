@@ -987,7 +987,9 @@ or `ret`, it is kept. `sq_begin`, `sq_commit` and `sq_rollback` do it by hand. W
 killed or the power fails, the file has the state before or after the transaction, never one
 between: a journal is written first, as SQLite does. `db sq_no_sync` does not wait for the disk:
 many small transactions are then much faster, a killed program still leaves the file whole, but
-a power cut can damage it.
+a power cut can damage it. `db sq_full_sync` is between the two, and what SQLite does by default:
+each commit waits for the disk once less, for the removal of the journal. After a power cut the
+file is whole, but the last commit can be undone, though the program was told that it was done.
 
 A walk can go over the table that is being changed: the next row is looked for in what is there
 then. Take the values of a row before you change it. Do not drop a table that a walk is on.
@@ -1013,7 +1015,7 @@ table `sqlite_sequence`, which is made with the first such table.
 Reading and writing take no more of the processor's time than with SQLite's own library:
 `build/bench_sqlite` measures both on the same work. The one exception is a row in a transaction
 of its own, whose commit waits for the disk once more than SQLite's (as SQLite's does with
-`PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it.
+`PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it; `sq_full_sync` leaves that out.
 An index made for rows that are there already is sorted first, in parts of
 `db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name
 beside the database. The index itself is in memory until the commit. A row in a transaction

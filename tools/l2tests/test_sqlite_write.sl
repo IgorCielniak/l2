@@ -845,15 +845,17 @@ word either
     end
 end
 
+# (with 1, as SQLite waits for the disk: the last commit may be gone, not half of it)
 test-each "stopped before any write, the old state or the new one is there"
-    ( 0 ) ( 1 ) ( 2 )
-    let which in
+    ( 0 0 ) ( 1 0 ) ( 2 0 ) ( 1 1 )
+    let which less in
         _sqt_rng which 5 + xs64_init drop
         "a.db" scratch-path "b.db" scratch-path let path:str copy:str in
             path a-base
             path file_read assert-true path 0 db-text let bytes:str old:str in
                 path sq_open_write let db:Sqlite in
                     steps 64 da_new !  database-fd db.fd@ !  fail-at -1 !
+                    less if db sq_full_sync end
                     db which the-change
                     db sq_close
                 end
@@ -875,7 +877,7 @@ test-each "stopped before any write, the old state or the new one is there"
                                     end
                                     copy text-after old new either if news 1 + news! else olds 1 + olds! end
                                     # done is done
-                                    n list da_len == if copy 0 db-text new assert-str= end
+                                    n list da_len == less not cut 0 == or and if copy 0 db-text new assert-str= end
                                 end
                             end
                             olds 20 assert>=  news 4 assert>=

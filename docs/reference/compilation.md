@@ -258,7 +258,8 @@ warning[warning-repeated]: 19 tokens that are here 3 times: a word `[*, n | a] -
 
 Only code that can be cut out is told: whole blocks, without a `ret`, a `break` of a loop
 around it, a macro, the return stack or a local that is set; of 12 tokens or more, when 14
-or more are saved.
+or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-word) and lev's
+`:repeated` make it a word.
 
 A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
 directory. Its `plugin-init` names a word that is given the program's own definitions once

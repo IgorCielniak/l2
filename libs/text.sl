@@ -314,6 +314,16 @@ word __tb_stat
     end
 end
 
+#__tb_crlfs [*, a:ptr | n:int] -> [* | count:int]
+# How many of the text's lines end with CR LF.
+word __tb_crlfs
+    let a n in
+        0 n upto
+            dup a + c@ 10 == if dup 0 > if a over + 1 - c@ 13 == else 0 end if swap 1 + swap end end drop
+        end
+    end
+end
+
 #__tb_crlf [*, addr | len] -> [*, addr, len | crlf]
 # A file's text with every line ending in CR LF made one with LF (the old
 # string freed), crlf 1; else as it is.
@@ -323,9 +333,7 @@ word __tb_crlf
         let nl in
             nl 0 == if a n 0 ret end
             # (every LF after a CR)
-            0 n upto
-                dup a + c@ 10 == if dup 0 > if a over + 1 - c@ 13 == else 0 end if swap 1 + swap end end drop
-            end
+            a n __tb_crlfs
             nl != if a n 0 ret end
             n nl - strbuf_new
             n upto
@@ -378,9 +386,7 @@ word __tb_crlf_text?
         drop
         a n __tb_nl
         let nl in
-            0 n upto
-                dup a + c@ 10 == if dup 0 > if a over + 1 - c@ 13 == else 0 end if swap 1 + swap end end drop
-            end
+            a n __tb_crlfs
             nl ==
         end
     end

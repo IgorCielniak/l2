@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- law.sl: rewrite rules that test themselves. `law $x 0 + => $x`: the compiler puts the right side in place of the left one in the program's own words, and `l2 test` and `l2 fuzz --laws` run both sides with the same random inputs. A law nothing can test is told and not used (`trusted-law` is), one that never ends is told and switched off. `-p law=show`, `-p law=cost`, `-p law=off`. See docs/reference/laws.md.
+- str_laws.sl: 21 laws for the words of texts (`strcmp 0 ==` is `streq`, `split strlist_len` makes no list), opt-in: `import str_laws.sl` or `-p ./stdlib/str_laws.sl`.
+- Fixed: `c@` and `c!` had no effect comment under `--check-memory=full`.
 - Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
 - Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.

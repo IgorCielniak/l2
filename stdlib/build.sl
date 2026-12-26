@@ -1587,7 +1587,7 @@ end
 word targets-new 16 da_new end
 
 #target-add [*, t:ptr, name_addr:ptr, name_len:int | fn:Quot] -> [* | t:ptr]
-# Adds a target named name, made by the quotation fn [*] -> [* | code]
+# Adds a target named name, made by the quotation fn [*] -> [* | code:int]
 # (0: nothing to run but its dependencies).
 word target-add
     let t na nn fn in

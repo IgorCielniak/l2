@@ -812,10 +812,65 @@ word xi-notes
     end
 end
 
+# A store into a let local whose NAME! is a word too (`c!` where a local is
+# called c): it is told with what is wrong in the definition, as the word may be
+# what was meant.
+struct HidingStore
+    field def Entry*
+    field name ptr          # NAME!, where it is written
+    field name_len int
+    field line int
+    field pos int           # the log's end then
+end
+global hs-tab
+global hs-n
+global hs-c
+
+#hs-note [*] -> [*]
+# The token sets a let local: kept when a word has its name, once for each
+# name in a definition.
+word hs-note
+    lg-on @ 0 == if ret end
+    tok @ tok-len @ find-name 0 == if ret end
+    # (those of a log that was taken back go)
+    while hs-n @ if hs-tab @ hs-n @ 1 - HidingStore.[] HidingStore.pos@ lg-n @ > else 0 end do hs-n @ 1 - hs-n! end
+    hs-n @ for i in
+        # (from the latest on)
+        hs-tab @ hs-n @ 1 - i - HidingStore.[] let r:HidingStore in
+            r.def@ kd-own @ != if break end
+            r.name@ r.name_len@ tok @ tok-len @ s= if ret end
+        end
+    end
+    hs-tab hs-n hs-c HidingStore.size sr-room
+    hs-tab @ hs-n @ HidingStore.[] let r:HidingStore in
+        kd-own @ r.def! tok @ r.name! tok-len @ r.name_len! tok-line @ r.line! lg-n @ r.pos!
+    end
+    hs-n @ 1 + hs-n!
+end
+
+#hs-tb [* | r:HidingStore] -> [*]
+# "line 7: `c!` sets the local `c` here" into ct-tb.
+word hs-tb
+    let r:HidingStore in
+        r.name@ r.name_len@ let a n in
+            "line " tb-append r.line@ tb-dec ": `" tb-append a n tb-append
+            "` sets the local `" tb-append a n 1 - tb-append "` here" tb-append
+        end
+    end
+end
+
 #xi-def-tb [* | entry:Entry] -> [*]
 # " (KIND 'NAME' at PATH:LINE)" into ct-tb, for a warning on a line of its own
-# about a word such an expansion made.
+# about a word such an expansion made; and the stores hs-note kept.
 word xi-def-tb
+    let e in
+        hs-n @ for i in
+            hs-tab @ i HidingStore.[] let r:HidingStore in
+                r.def@ e == if " (" tb-append r hs-tb ')' tb-byte end
+            end
+        end
+        e
+    end
     xr-n @ 0 == if drop ret end
     def-name-at xi-outer
     let r in
@@ -824,8 +879,16 @@ word xi-def-tb
 end
 
 #xi-def-notes [* | entry:Entry] -> [*]
-# The definition's xi-notes.
+# The definition's xi-notes, and a note for each store hs-note kept.
 word xi-def-notes
+    let e in
+        hs-n @ for i in
+            hs-tab @ i HidingStore.[] let r:HidingStore in
+                r.def@ e == if ct-tb-n @ let s in r hs-tb s tb-take str-text note+ end end
+            end
+        end
+        e
+    end
     xr-n @ 0 == if drop ret end
     def-name-at xi-notes
 end

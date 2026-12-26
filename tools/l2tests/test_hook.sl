@@ -37,8 +37,8 @@ test-each "the errors of hook and is"
     ( "word w hook a [*] -> [*] end" "hook-invalid" "hook stands at the top level, not in the definition of 'w'" "10:8" )
     ( "word w &w is nope end" "hook-invalid" "there is no hook nope (`hook nope ...` defines one)" "10:14" )
     ( "word w 0 is h end" "hook-invalid" "0 is no handler: `&h.default is h` gives the hook its first one" "10:8" )
-    ( "word w q( 1 ) is h end" "hook-invalid" "a handler is a word's address, &WORD, not a quotation" "10:13" )
-    ( "word w 4 q( 1 ) curry is h end" "hook-invalid" "a handler is a word's address, &WORD, not a quotation" "10:17" )
+    ( "word w q( 1 ) is h end" "warning-kinds" "'h.handler!' takes handler:WordAddr, but gets a Quot" "10:18" )
+    ( "word w 4 q( 1 ) curry is h end" "warning-kinds" "'h.handler!' takes handler:WordAddr, but gets a Quot" "10:26" )
     let s sn c cn m mn w wn in
         "bad" s sn "\nword main 0 end\n" str_cat s sn "hook" streq if 2drop s sn end "--check" compile-src
         code 1 assert=
@@ -47,31 +47,29 @@ test-each "the errors of hook and is"
     end
 end
 
-test-each "a handler of another effect is an error"
-    ( "#w [* | n:int] -> [* | n]\nword w end" "w, [* | n:int] -> [* | n]: it takes 1 cell, not 3" )
-    ( "#w [*, p:P, a, fd:Fd | n:int] -> [* | n]\nword w drop drop nip end" "it takes 4 cells, not 3" )
-    ( "#w [*, p:P, fd:Fd | n:int] -> [*]\nword w 2drop drop end" "it leaves 0 cells, not 1" )
-    ( "#w [*, p:P, fd:Fd | n:int] -> [* | s:str]\nword w 2drop drop \"\" end" "it leaves 2 cells, not 1" )
+test-each "a handler of another effect is told"
+    ( "#w [* | n:int] -> [* | n]\nword w end" "'w' takes 1 cell and leaves 1" )
+    ( "#w [*, p:P, a, fd:Fd | n:int] -> [* | n]\nword w drop drop nip end" "'w' takes 4 cells and leaves 1" )
+    ( "#w [*, p:P, fd:Fd | n:int] -> [*]\nword w 2drop drop end" "'w' takes 3 cells and leaves 0" )
+    ( "#w [*, p:P, fd:Fd | n:int] -> [* | s:str]\nword w 2drop drop \"\" end" "'w' takes 3 cells and leaves 2" )
+    ( "word w 2drop drop end" "'w' takes 3 cells and leaves 0" )
     let s sn m mn in
         # (before the word is defined, and as the first handler)
         "bad" "word main &w is h 0 end\n" s sn str_cat "--check" compile-src
         code 1 assert=
-        err "error[hook-effect]: the hook h, [*, p:P, fd:Fd | n:int] -> [* | r:Fd], cannot call w, " assert-contains
-        err m mn assert-contains
+        err "error[warning-stack-effect]: " m mn str_cat ", but 'h.handler!' calls its `handler` as [*, p:P, fd:Fd | n:int] -> [* | r:Fd]\n" str_cat assert-contains
         err "bad.sl:10:11\n" assert-contains
         "bad2" "#g [*, p:P, fd:Fd | n:int] -> [* | r:Fd]\nhook g &w\n" s sn str_cat "\nword main 0 end\n" str_cat "--check" compile-src
-        code 1 assert=
-        err m mn assert-contains
-        err "bad2.sl:11:8\n" assert-contains
+        err "word 'g.default' has the comment [3 in] -> [1 out]" assert-contains
     end
 end
 
 test-each "a kind that does not fit is a warning"
-    ( "#w [*, p:Q, fd:Fd | n:int] -> [* | fd]" "the hook h gives P where w takes Q" )
-    ( "#w [*, p:P, fd:int | n:int] -> [* | r:Fd]" "the hook h gives Fd where w takes int" )
-    ( "#w [*, p:P, fd:Fd | n:ptr] -> [* | fd]" "the hook h gives int where w takes ptr" )
-    ( "#w [*, p:P, fd:Fd | n:int] -> [* | n]" "w leaves int where the hook h leaves Fd" )
-    ( "#w [*, p:P, fd:Fd | n:int] -> [* | p]" "w leaves P where the hook h leaves Fd" )
+    ( "#w [*, p:Q, fd:Fd | n:int] -> [* | fd]" "'w' takes p:Q, but gets a P" )
+    ( "#w [*, p:P, fd:int | n:int] -> [* | r:Fd]" "'w' takes fd:int, but gets a Fd" )
+    ( "#w [*, p:P, fd:Fd | n:ptr] -> [* | fd]" "'w' takes n:ptr, but gets an int" )
+    ( "#w [*, p:P, fd:Fd | n:int] -> [* | n]" "'w' leaves n (an int), but a Fd is asked" )
+    ( "#w [*, p:P, fd:Fd | n:int] -> [* | p]" "'w' leaves p (a P), but a Fd is asked" )
     ( "#w [*, p:ptr, fd:Fd | n:flag] -> [* | fd]" "" )
     ( "#w [*, p, fd | n] -> [* | r]" "" )
     ( "#w [*, p:any, fd:Fd | n:byte] -> [* | r]" "" )
@@ -79,18 +77,17 @@ test-each "a kind that does not fit is a warning"
     let s sn m mn in
         "w" s sn "\nword w drop nip as Fd end\nword main &w is h 0 end\n" str_cat "-o w" compile-src
         code 0 assert=
-        mn 0 == if err "hook-kinds" assert-not-contains ret end
-        err "warning[hook-kinds]: " m mn str_cat "\n" str_cat assert-contains
+        mn 0 == if err "" assert-str= ret end
+        err "warning[warning-kinds]: " m mn str_cat ": 'h.handler!' calls its `handler` as " str_cat assert-contains
         err "w.sl:12:11\n" assert-contains
     end
 end
 
 test-each "-W and the warning of a kind"
-    ( "" 1 ) ( "-W no-kinds" 0 ) ( "-W no-typed-effects" 0 ) ( "-W no-hook-kinds" 0 ) ( "-W no-all" 0 )
-    ( "-W no-all -W kinds" 1 ) ( "-W no-kinds -W all" 1 ) ( "-W no-redefine" 1 )
+    ( "" 1 ) ( "-W no-kinds" 0 ) ( "-W no-all" 0 ) ( "-W no-redefine" 1 )
     let o on told in
         "g" "#w [*, p:Q, fd:Fd | n:int] -> [* | r:Fd]\nword w 2drop drop 1 as Fd end\nword main &w is h 0 end\n" "--check " o on str_cat compile-src
-        err "warning[hook-kinds]" contains? told assert=
+        err "[warning-kinds]" contains? told assert=
     end
 end
 

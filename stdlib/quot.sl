@@ -165,15 +165,13 @@ end
 compile-only
 
 #__q-define [*, body | template] -> [*]
-# Compile time: emits the code of a quotation of the body: a word made of
-# its tokens and the quotation's static block, both defined at the end of
-# the input (`sized_global NAME_qb 24`, `word NAME BODY end`).
+# Compile time: the code of a quotation of the body, `&NAME NAME_qb
+# _quot_static` in the place of its q: a word made of its tokens and the
+# quotation's static block, both defined at the end of the input
+# (`sized_global NAME_qb 24`, `word NAME BODY end`).
 word __q-define
     "__quot" gensym                                 # body tmpl name
-    dup "word_ptr" swap ct-op-emit
     dup "_qb" string-append                         # body tmpl name blk
-    dup "word" swap ct-op-emit
-    "word" "_quot_static" ct-op-emit
     list-new                                        # body tmpl name blk out
     3 pick "sized_global" token-with-lexeme list-append
     3 pick 2 pick token-with-lexeme list-append
@@ -182,9 +180,14 @@ word __q-define
     3 pick 3 pick token-with-lexeme list-append
     4 pick list-extend
     3 pick "end" token-with-lexeme list-append
-    nip nip nip nip
+    list-new                                        # body tmpl name blk out code
+    4 pick "&" 5 pick string-append token-with-lexeme list-append
+    4 pick 3 pick token-with-lexeme list-append
+    4 pick "_quot_static" token-with-lexeme list-append
+    >r nip nip nip nip r> swap
     ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
     >r ct-parser-inject r> ct-parser-set-pos drop
+    ct-parser-inject
 end
 compile-only
 

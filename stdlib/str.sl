@@ -1355,8 +1355,8 @@ _sl-register
 word strlist_has? strlist_index_of 0 >= end
 
 #strlist_each [*, sl:ptr | fn:Quot] -> [*]
-# Calls the quotation fn with each string of the list, first to last, on
-# top of the caller's stack (fn takes it).
+# Calls the quotation fn [*, ..., text:str] -> [*, ...] with each string of the
+# list, first to last, on top of the caller's stack.
 word strlist_each
     with sl fn in
         sl @ strlist_len upto sl @ swap strlist_get fn @ qcall end

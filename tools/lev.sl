@@ -16076,7 +16076,7 @@ end
 #git-signs-later [*] -> [*]
 # The signs guessed found anew once nothing was typed for a while.
 word git-signs-later
-    g_loop @ 250 0 q(
+    g_loop @ 250 0 q( drop
         0 g_git_timer!
         monotonic_ns g_changed_at @ - 200000000 < if git-signs-later else
             g_bufs @ da_len for i in g_bufs @ i da_get -1 Buf.git_chg! end

@@ -777,7 +777,7 @@ end
 must-use
 
 #walk [*, addr:ptr, len:int | fn:Quot] -> [* | res:int]
-# Calls the quotation fn [*, path_addr, path_len | type] -> [*] for every
+# Calls the quotation fn [*, ..., path:str | type:int] -> [*, ...] for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,
 # DT_LNK, ...  Symbolic links are not followed.  The path is valid only

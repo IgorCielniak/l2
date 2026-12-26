@@ -71,13 +71,14 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   `qcall`, `task_start`, `sort_by`, `da_each` and the others that take a quotation ask for one.
   `call`, `quot`, `thread_spawn`, `sched_spawn` and `gen_new` ask for a `WordAddr`. So
   `&fetch task_start` warns and says to write `q( fetch )` or `&fetch quot`. A word of your own says
-  it the same way: `[*, list | f:Quot]`.
+  it the same way: `[*, list | f:Quot]`. What it calls the code with is written in its comment, see
+  [Code given to a word](#code-given-to-a-word).
 - A call of a word whose effect varies (`[*, ... | q:Quot]`) has the inputs after its `...` checked.
 - Compile-time words and those the stack check gives up on are not checked, but for a number,
   a word's address or a quotation given right before a word that asks for a `Quot` or a `WordAddr`
   (`&w qcall`).
 
-`-W no-kinds` turns the warnings off (a library's about kinds too, as hook.sl's), `--check` makes them errors, and they go with the
+`-W no-kinds` turns the warnings off (a library's about kinds too), `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).
 
 With `float.sl` imported, `+ - * /` and `== != < > <= >=` on two values known to be floats are
@@ -109,3 +110,38 @@ be said there. `#:` without a `[` after it is a plain comment.
 `l2s --emit-kinds FILE` lists a program's kinds, a line each: `NAME FORM BASE CELLS PARTS`
 (`Span tuple Span 2 ptr,int`). A wrong declaration or an unknown name in a `kind`, a `let`
 or after `as` is `error[parser-kind-invalid]`.
+
+## Code given to a word
+
+A word that takes a quotation or a word's address says in its comment what the code is called
+with: the input's name, and right after it an effect.
+
+```l2
+#sort_by [*, addr:ptr, n:int | cmp:Quot] -> [*]
+# Sorts the n cells at addr by cmp [*, a | b] -> [* | order:int], negative when a goes first.
+```
+
+The code given is then checked where it is given:
+
+```l2
+xs 5 q( drop drop ) sort_by
+```
+
+```text
+warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'sort_by' calls its `cmp` as [*, a | b] -> [* | order:int] (arr.sl:962)
+```
+
+- The input is of kind `Quot` or `WordAddr`. The effect may go on in the comment's next line.
+- A struct's field has it in the comment behind it (or in the comment lines below it), alone:
+  `field cells Quot*  # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]`. What is stored with
+  `t.cells!` is checked.
+- `...` on both sides, `fn [*, ... | x] -> [*, ...]`, is for code that may work with what
+  lies below, as with a sum (`0 xs q( + ) da_each`): only the difference in cells is checked.
+- The kinds in it are the kinds of what the code is given: in a `q( ... )` they are known as
+  a word's inputs are, and a word's own comment must fit them.
+- The cells a quotation takes along (`curry`, `q( n | ... )`) are counted.
+- Where nothing is written, nothing is checked. A name that no effect follows is prose, but one with a
+  `[` after it that begins no effect is told, at the comment.
+- Checked are a `q( ... )`, `&WORD` and `&WORD quot`, also through `dup`, `swap`, a local or `curry`. Code that a
+  call or a field leaves is not known, and not checked.
+- [hook.sl](stdlib.md#hooks-hooksl)'s `is` is checked in the same way.

@@ -432,13 +432,13 @@ These fields take a quotation each, which stays the program's:
 
 | Field | Effect | |
 |---|---|---|
-| `t.keys` | `[* \| row] -> [* \| key]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
-| `t.values` | `[*, row \| col] -> [* \| n]` | what a column of numbers is sorted by; without it the number in the cell's text |
-| `t.where` | `[* \| row] -> [* \| flag]` | 0 leaves the row out |
-| `t.style` | `[*, row, col \| attr] -> [* \| attr]` | how a cell looks |
-| `t.more` | `[* \| n] -> [*, count \| more]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
-| `t.sorter` | `[*, col \| dir] -> [*]` | the program sorts its rows itself (a database): called when the user asks for another order |
-| `t.find` | `[* \| key] -> [* \| row]` | the row with that key, or -1, in place of a look at every row |
+| `t.keys` | `[* \| row:int] -> [* \| key]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
+| `t.values` | `[*, row:int \| col:int] -> [* \| n:int]` | what a column of numbers is sorted by; without it the number in the cell's text |
+| `t.where` | `[* \| row:int] -> [* \| flag]` | 0 leaves the row out |
+| `t.style` | `[*, row:int, col:int \| attr:int] -> [* \| attr:int]` | how a cell looks |
+| `t.more` | `[* \| n:int] -> [*, count:int \| more:flag]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
+| `t.sorter` | `[*, col:int \| dir:int] -> [*]` | the program sorts its rows itself (a database): called when the user asks for another order |
+| `t.find` | `[* \| key] -> [* \| row:int]` | the row with that key, or -1, in place of a look at every row |
 
 - Sorting or filtering looks at every row. 100,000 rows take 20 ms to sort by `t.values`, 60 to
   80 ms by their text, and 12 ms to filter.
@@ -488,9 +488,9 @@ read error
 - `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
   first. Without one, a call before the first `is` ends the program with status 1 and
   `error: the hook on-error is called and has no handler (&WORD is on-error)`.
-- `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
-  the error `hook-effect`, a kind that does not fit the warning `hook-kinds` (which
-  `-W no-kinds` turns off with the others about kinds). An address that comes from elsewhere (a local, an `if`) is not checked.
+- What `is` is given is checked against the hook's effect, as the code given to any word is
+  ([kinds.md](kinds.md#code-given-to-a-word)): another number of cells is
+  `warning-stack-effect`, a kind that does not fit `warning-kinds`; `--check` makes both errors.
 - `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
   and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
 - A call is a load and a jump. The handler is one for the whole program: a thread that sets

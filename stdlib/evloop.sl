@@ -163,7 +163,7 @@ word __ev_add
 end
 
 #ev_on_fd [*, loop:ptr, fd:Fd, events:int | q:Quot] -> [* | w]
-# Calls q with the events each time fd has some of them (EPOLLIN,
+# Calls q [* | events:int] -> [*] each time fd has some of the events (EPOLLIN,
 # EPOLLOUT, ... or'd; EPOLLERR and EPOLLHUP always count).  The loop does
 # not close fd.
 word ev_on_fd
@@ -171,8 +171,8 @@ word ev_on_fd
 end
 
 #ev_timer [*, loop:ptr, ms:int, every_ms:int | q:Quot] -> [* | w]
-# Calls q ms milliseconds from now, then every every_ms (0: once, and the
-# watcher ends).
+# Calls q [* | count:int] -> [*] ms milliseconds from now, then every every_ms
+# (0: once, and the watcher ends); count is the expirations since the last call.
 word ev_timer
     let loop ms every q in
         timerfd_new dup 0 < if q qfree ret end
@@ -186,7 +186,7 @@ word ev_timer
 end
 
 #ev_signal [*, loop:ptr, sig:int | q:Quot] -> [* | w]
-# Blocks the signal and calls q with it each time it comes.
+# Blocks the signal and calls q [* | sig:int] -> [*] each time it comes.
 word ev_signal
     let loop sig q in
         sig signalfd_new dup 0 < if q qfree ret end
@@ -195,8 +195,9 @@ word ev_signal
 end
 
 #ev_watch [*, loop:ptr, path_addr:ptr, path_len:int, mask:int | q:Quot] -> [* | w]
-# Calls q for each inotify event on the file or directory: its mask and
-# the name of the file in the directory ("" for the watched one).
+# Calls q [*, mask:int, name:str] -> [*] for each inotify event on the file or
+# directory: the event's mask and the name of the file in the directory ("" for
+# the watched one).
 word ev_watch
     let loop a n mask q in
         inotify_new dup 0 < if q qfree ret end
@@ -210,7 +211,7 @@ word ev_watch
 end
 
 #ev_child [*, loop:ptr, pid:int | q:Quot] -> [* | w]
-# Calls q with the child's exit code when it ends (the child is reaped);
+# Calls q [* | code:int] -> [*] with the child's exit code when it ends (the child is reaped);
 # then the watcher ends.
 word ev_child
     let loop pid q in

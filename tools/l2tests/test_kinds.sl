@@ -979,3 +979,119 @@ test-each "a word's address or a number is no quotation, nor the other way round
         kinds-told 1 assert=
     end
 end
+
+#code-body [*, body | body_len] -> [*]
+# The body in a word of a program whose words say how they call their code.
+word code-body
+    let b bn in
+        "cg" "import quot.sl
+kind Row int
+struct Grid
+    field cells Quot*    # [*, sb:ptr | row:Row] -> [* | sb:ptr]
+    field key Quot*      # called as
+                         # it says
+    field other Quot*
+end
+# Sorts.  cmp [*, a:int |
+# b:int] -> [* | order:int] says which goes first.
+#sorted [* | cmp:Quot] -> [*]
+word sorted drop end
+#each_ [*, ... | fn:Quot] -> [*, ...]
+# Calls fn [*, ..., x:int | y:int] -> [*, ...] twice.
+word each_ let fn in 1 2 fn qcall 3 4 fn qcall end end
+#thr [* | w:WordAddr] -> [*]
+# Runs it; w [* | row:Row] -> [* | n:int].
+word thr drop end
+#free_ [* | f:Quot] -> [*]
+# f is not told, and the f (or two f) is no effect.
+word free_ drop end
+#none [*] -> [*]
+word none end
+#nil_ [*] -> [* | n]
+word nil_ 0 end
+#text [* | s:ptr] -> [* | n:int]
+word text drop 1 end
+#same [* | r:Row] -> [* | r]
+word same end
+#two [*, a | b] -> [* | a]
+word two drop end
+word bare drop 7 end
+#t [*, n:int | g:Grid] -> [*]
+word t let n g:Grid in " b bn str_cat " end end
+word main 0 0 t 0 end
+" str_cat "-O0 --no-artifact" build
+        code 0 assert=
+    end
+end
+
+test-each "code that fits what the word calls it as"
+    ( "q( - ) sorted q( drop drop 0 ) sorted q( 2drop 1 ) sorted &two quot sorted" )
+    ( "q( + drop ) each_ 0 q( + + ) each_ drop 0 0 q( let x y in swap x + swap y + end ) each_ 2drop" )
+    ( "&bare thr &same drop" )
+    ( "5 q( + + ) curry sorted n q( drop drop drop 1 ) curry sorted q( n | - n @ + ) sorted" )
+    ( "q( 1 2 3 ) free_ q( ) free_" )
+    ( "q( drop ) g.cells! q( n | drop ) g.cells! q( nip ) q( swap ) compose drop q( 1 2 ) g.key! q( 1 2 ) g.other!" )
+    ( "0 sorted 0 g.cells! g.cells@ sorted" )
+    ( "n if q( - ) else q( + ) end sorted" )
+    ( "q( n | n @ if drop else nip end ) sorted q( dup if + ret end 2drop 0 ) sorted" )
+    let b bn in
+        b bn code-body
+        err "" assert-str=
+    end
+end
+
+test-each "code that does not fit it"
+    ( "q( drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls its `cmp` as [*, a:int | b:int] -> [* | order:int] (cg.sl:10)" )
+    ( "n q( drop ) curry sorted" "stack-effect" "the quotation takes 2 cells and leaves 2," )
+    ( "q( ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 2, but 'sorted' calls" )
+    ( "q( + + ) sorted" "stack-effect" "the quotation takes 3 cells and leaves 1, but 'sorted' calls" )
+    ( "&two quot 1 drop sorted &none quot sorted" "stack-effect" "'none' takes 0 cells and leaves 0, but 'sorted' calls" )
+    ( "5 q( - ) curry sorted" "stack-effect" "the quotation takes 2 cells and leaves 2, but 'sorted' calls" )
+    ( "q( n | drop drop ) sorted" "stack-effect" "the quotation takes 2 cells and leaves 0, but 'sorted' calls" )
+    ( "q( drop ) each_" "stack-effect" "the quotation takes 2 cells and leaves 1, but 'each_' calls its `fn` as [*, ..., x:int | y:int] -> [*, ...] (cg.sl:15)" )
+    ( "&nil_ thr" "stack-effect" "'nil_' takes 0 cells and leaves 1, but 'thr' calls its `w` as [* | row:Row] -> [* | n:int] (cg.sl:18)" )
+    ( "q( ) g.cells!" "stack-effect" "the quotation takes 2 cells and leaves 2, but the field `cells` of Grid is called as [*, sb:ptr | row:Row] -> [* | sb:ptr] (cg.sl:5)" )
+    ( "&text thr" "kinds" "'text' takes s:ptr, but gets a Row: 'thr' calls its `w` as [* | row:Row] -> [* | n:int] (cg.sl:18)" )
+    ( "&same thr" "kinds" "'same' leaves r (a Row), but an int is asked: 'thr' calls its `w` as" )
+    ( "q( text + ) g.cells!" "kinds" "'text' takes s:ptr, but gets a Row" )
+    let b bn k kn m mn in
+        b bn code-body
+        err "warning[warning-" k kn str_cat "]: " str_cat m mn str_cat assert-contains
+        kinds-told k kn "kinds" streq assert=
+    end
+end
+
+test "where the warning about code points to"
+    "q( - ) sorted q( drop drop ) sorted" code-body
+    err "let n g:Grid in q( - ) sorted q( drop drop ) sorted end end\n" assert-contains
+    err "|                                      ^^\n" assert-contains
+end
+
+test-each "an effect that cannot be read"
+    ( "#w [* | f:Quot] -> [*]\n# Calls f [*, a -> [*] twice.\nword w drop end" "the comment names 'f' and then no effect: after the name of what is called stand its cells, `f [*, a | b] -> [* | c]`" "4:11" )
+    ( "#w [* | f:Quot] -> [*]\n# Calls f [*, ... a | b] -> [*, ...] twice.\nword w drop end" "the comment names 'f' and then no effect" "4:11" )
+    ( "struct S\nfield f Quot*  # [*, a] - [* | b]\nend\nword w q( ) S.size alloc as S let s:S in s.f! end end" "the comment of the field starts with a bracket and is no effect" "4:18" )
+    ( "#w [* | f:Quot] -> [*]\n# Calls it, or f [*, a | b] -> [* | c] || [* | a] -> [* | c].\nword w drop end" "" "" )
+    ( "#w [* | f:Quot] -> [*]\n# Calls it with a [*, a -> thing, f being [ and ].\nword w drop end" "" "" )
+    let s sn m mn p pn in
+        "un" "import quot.sl\n" s sn str_cat "\nword main 0 end\n" str_cat
+        "-O0 --no-artifact" build
+        code 0 assert=
+        mn 0 == if err "" assert-str= ret end
+        err "warning[warning-kinds]: " m mn str_cat assert-contains
+        err "un.sl:" p pn str_cat "\n" str_cat assert-contains
+    end
+end
+
+test-each "a warning says where a store sets a local and not the word of its name"
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let c in to 65 c! end end end" "its net effect is +0 (line 3: `c!` sets the local `c` here)\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let c in 1 c! c \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `c!` sets the local `c` here\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let d in to 65 d! end end end" "its net effect is +0\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let c in 1 c! end end end" "" )
+    let s sn m mn in
+        "hs" s sn "\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+        code 0 assert=
+        mn 0 == if err "" assert-str= ret end
+        err m mn assert-contains
+    end
+end

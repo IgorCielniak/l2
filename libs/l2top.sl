@@ -182,7 +182,7 @@ struct TopSource
     field name_len i64
     field every i64
     field last i64
-    field read Quot*
+    field read Quot*            # [* | t:Top] -> [*]
 end
 make TopSources Vec(TopSource)
 

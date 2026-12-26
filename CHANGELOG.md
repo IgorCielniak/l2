@@ -25,6 +25,14 @@ l2c's said `(l2c)`).
 - The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
 - Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
 - A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- Code given to a word is checked against what the word calls it with. The comment says it, after the name of the input:
+  `# Sorts by cmp [*, a | b] -> [* | order:int]`, or behind a struct's field: `field cells Quot*  # [*, row:int | col:int] -> [* | n:int]`.
+  `xs n q( drop drop ) sort_by` warns that the quotation leaves no cell where one is asked, and `&WORD` is checked with its kinds. The
+  words of the library say it. See "Code given to a word" in docs/reference/kinds.md.
+- `hook.sl`: `is` is checked in the same way, also for a handler without a comment. A handler with another number of cells is a warning
+  (`warning-stack-effect`, an error under `--check`) in place of the error `hook-effect`, and `hook-kinds` is `warning-kinds`.
+- A warning about a word's cells or kinds says when a store in it sets a local that hides a word: "line 3: `c!` sets the local `c` here".
+- Fixed, found by it: five timers of lev left a cell on the stack each time they ran.
 - Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
 - `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
 - Fixed: `import core.sl as c` did not compile since `fail-ret`.

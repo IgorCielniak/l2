@@ -164,9 +164,10 @@ test "--summary, the times, and words that have no code"
     err "         4         0             -             -             -             -  fib\n" assert-contains
     err "         2         1             -             -             -             -  bad\n" assert-contains
     "fib -- p" trace
-    err " us\n" assert-contains
+    # (us, or ms on a busy machine)
+    err "fib(n: 1) -> f: 1    " assert-contains err "s\nfib -> f: 1    " assert-contains
     "--summary fib -- p" trace
-    err " us  fib\n" assert-contains
+    err "s  fib\n" assert-contains
     "twice nothere dup -- p" trace
     code 2 assert= out "" assert-str=
     err "l2 trace: 'twice' is a macro: its code is in the words that use it (at 1 places), it is not called\n" assert-contains

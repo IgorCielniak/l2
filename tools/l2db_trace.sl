@@ -1489,16 +1489,24 @@ callback void tr-on-int(int sig)
 word tr-on-tick drop end
 callback void tr-on-tick(int sig)
 
+#tr-waits? [* | tid:int] -> [* | flag]
+# The thread sleeps in a system call.
+word tr-waits?
+    int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
+    2dup ") S " contains? -rot str_free
+end
+
 #tr-tick [*] -> [*]
 # Now and then: a call that takes long is told of before it ends, and the lines
-# are written.
+# are written.  (With --no-times only one that waits, so that a busy machine
+# changes nothing in them.)
 word tr-tick
     tr-held? not if
         monotonic_ns let now in
             g_tr_threads @ da_len for i in
                 g_tr_threads @ i da_get let t:TrThread in
                     t.calls@ da_len if
-                        t.calls@ da_last let c:TrCall in now c.t0@ - 150000000 > if t c tr-show-start end end
+                        t.calls@ da_last let c:TrCall in now c.t0@ - 150000000 > g_tr_untimed @ not t.tid@ tr-waits? or and if t c tr-show-start end end
                     end
                 end
             end

@@ -751,6 +751,8 @@ name is shown so here; a negative number that is an errno has its name (`-2 ENOE
 - A word that ends by calling another as its last thing is left before that one starts:
   `outer(n: 5) -> as bad does`, and the call of `bad` comes next. With `--if`, `--failed` or
   `--first`, or when only `outer` is traced, it has the other's result.
+- A line is written when the call returns. One that takes long has its start shown before that, so
+  that you see what the program waits in.
 - With threads each line begins with its thread, `[2] `. Tasks (`async.sl`) and generators keep
   their own nesting. A process the program forks is not traced.
 - A word without an effect comment has its cells without names where the compiler can count them,

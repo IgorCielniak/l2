@@ -16,6 +16,8 @@ import gvars.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
+import values.sl
+import fs.sl
 ifdef __L2_CHECK_MEMORY
 import memcheck.sl
 endif

@@ -508,7 +508,7 @@ end
 }
 ;
 
-#arr_clone [* | arr:ptr] -> [* | arr_copy:ptr]
+#arr_clone [* | arr:ptr] -> [* | own arr_copy:ptr]
 # Clone built-in static array (len header + payload)
 word arr_clone
     dup @ 1 +
@@ -520,7 +520,7 @@ word arr_clone
 end
 must-use
 
-#sorted [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
+#sorted [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len qword elements (len * 8 bytes, at least 8: free it
 # with `len 8 * free`).
 word sorted
@@ -531,7 +531,7 @@ word sorted
     end
 end
 
-#sorted8 [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
+#sorted8 [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len bytes (at least 1: free it with `len free`).
 word sorted8
     with src n in
@@ -550,7 +550,7 @@ word arr_sort
     r>
 end
 
-#arr_sorted [* | arr:ptr] -> [* | arr_sorted:ptr]
+#arr_sorted [* | arr:ptr] -> [* | own arr_sorted:ptr]
 # A sorted copy of arr (ascending, signed); arr is unchanged.  Free the
 # copy with arr_free.
 word arr_sorted

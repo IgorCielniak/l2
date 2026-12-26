@@ -16,7 +16,7 @@ import arr.sl
 import math.sl
 import quot.sl
 
-#bitset_new [* | n:int] -> [* | bs:ptr]
+#bitset_new [* | n:int] -> [* | own bs:ptr]
 # A set of the numbers 0 .. n - 1, all clear (free it with bitset_free).
 word bitset_new
     0 max dup 63 + 64 / 1 + cells halloc

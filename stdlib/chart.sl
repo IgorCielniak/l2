@@ -140,7 +140,7 @@ word chart_fit
     end
 end
 
-#chart_new [*] -> [* | c:Chart]
+#chart_new [*] -> [* | own c:Chart]
 # A chart without numbers, as wide as standard output's terminal; free it
 # with chart_free.
 word chart_new

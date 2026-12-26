@@ -319,7 +319,7 @@ word __build_lines_to
     end
 end
 
-#diagnostic-text [* | d:ptr] -> [*, addr:ptr | len:int]
+#diagnostic-text [* | d:ptr] -> [*, own addr:ptr | len:int]
 # The diagnostic as text, as l2s writes it without the source lines (a
 # new string, ending in a newline):
 #   error[CODE]: MESSAGE
@@ -354,7 +354,7 @@ word diagnostic-print diagnostic-text 2dup ewrite_buf str_free end
 #  Compilations and their options
 # ---------------------------------------------------------------------------
 
-#compilation-new [*] -> [* | c:ptr]
+#compilation-new [*] -> [* | own c:ptr]
 # A compilation of nothing yet, with no options.
 word compilation-new
     Compilation.size halloc
@@ -1037,7 +1037,7 @@ word __build_argc
     argc
 end
 
-#build-arguments [*] -> [* | sl:ptr]
+#build-arguments [*] -> [* | own sl:ptr]
 # The program's arguments after a "--" (a string list; free it with
 # strlist_free): what a target hands to a program it runs.
 word build-arguments
@@ -1487,7 +1487,7 @@ word __build_glob_step
     end
 end
 
-#build-glob [*, pattern_addr:ptr | pattern_len:int] -> [* | sl:ptr]
+#build-glob [*, pattern_addr:ptr | pattern_len:int] -> [* | own sl:ptr]
 # The paths that exist and match the pattern, as a string list of new
 # strings, sorted (free it with build-list-free): the pattern is a
 # path whose parts may have * ? and [...] (glob_match?'s, within one part)
@@ -1582,11 +1582,11 @@ struct BuildTarget
     field state i64
 end
 
-#targets-new [*] -> [* | t:ptr]
+#targets-new [*] -> [* | own t:ptr]
 # An empty target table.
 word targets-new 16 da_new end
 
-#target-add [*, t:ptr, name_addr:ptr, name_len:int | fn:Quot] -> [* | t:ptr]
+#target-add [*, own t:ptr, name_addr:ptr, name_len:int | fn:Quot] -> [* | own t:ptr]
 # Adds a target named name, made by the quotation fn [*] -> [* | code]
 # (0: nothing to run but its dependencies).
 word target-add
@@ -1643,7 +1643,7 @@ word targets-force
     end
 end
 
-#target-compile [*, t:ptr, name_addr:ptr, name_len:int | c:ptr] -> [* | t:ptr]
+#target-compile [*, own t:ptr, name_addr:ptr, name_len:int | own c:ptr] -> [* | own t:ptr]
 # Adds a target named name made by the compilation: its source files are
 # inputs, its output is the output (its directory made when missing).  What
 # the files import, and the compiler, are inputs to add; when their
@@ -1664,7 +1664,7 @@ word target-compile
     end
 end
 
-#target-inputs [*, t:ptr | sl:ptr] -> [* | t:ptr]
+#target-inputs [*, t:ptr | own sl:ptr] -> [* | t:ptr]
 # Each string of the list an input of the last target; the list (a
 # build-glob's) is freed.
 word target-inputs
@@ -1896,7 +1896,7 @@ word __build_option_known?
     end
 end
 
-#targets-main [* | t:ptr] -> [* | code:int]
+#targets-main [* | own t:ptr] -> [* | code:int]
 # Makes the targets the command line names, in order, else the first
 # target added: its arguments before a "--" that are neither options (-j
 # N's value neither) nor NAME=VALUE.  -f (--force) runs them and their

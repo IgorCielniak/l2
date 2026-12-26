@@ -39,7 +39,7 @@ ifdef __L2_CHECK_MEMORY
 # (--check-memory: a block is one of memcheck.sl's; at compile time, where
 # memcheck.sl is off, a plain one)
 
-#blk_alloc [* | size:int] -> [* | ptr:ptr]
+#blk_alloc [* | size:int] -> [* | own ptr:ptr]
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 word blk_alloc
     _mc_on? not if dup blk_big? if map_alloc else halloc end ret end
@@ -54,7 +54,7 @@ word blk_alloc
 end noinline
 must-use
 
-#blk_alloc0 [* | size:int] -> [* | ptr:ptr]
+#blk_alloc0 [* | size:int] -> [* | own ptr:ptr]
 # A block of size bytes, zeroed.
 word blk_alloc0
     dup blk_alloc dup rot memzero
@@ -68,7 +68,7 @@ word blk_free
     blk_big? if 3 else 1 end "blk_free" _mc_free drop
 end noinline
 
-#blk_realloc [*, ptr:ptr, old:int | new:int] -> [* | ptr':ptr]
+#blk_realloc [*, own ptr:ptr, old:int | new:int] -> [* | own ptr':ptr]
 # The block made new bytes (old is its size now), its first bytes kept; the
 # old block is gone.
 word blk_realloc
@@ -80,14 +80,14 @@ word blk_realloc
 end
 must-use
 elsedef
-#blk_alloc [* | size:int] -> [* | ptr:ptr]
+#blk_alloc [* | size:int] -> [* | own ptr:ptr]
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 word blk_alloc
     dup blk_big? if map_alloc else halloc end
 end
 must-use
 
-#blk_alloc0 [* | size:int] -> [* | ptr:ptr]
+#blk_alloc0 [* | size:int] -> [* | own ptr:ptr]
 # A block of size bytes, zeroed.
 word blk_alloc0
     dup blk_big? if map_alloc ret end
@@ -101,7 +101,7 @@ word blk_free
     dup blk_big? if map_free else drop hfree end
 end
 
-#blk_realloc [*, ptr:ptr, old:int | new:int] -> [* | ptr':ptr]
+#blk_realloc [*, own ptr:ptr, old:int | new:int] -> [* | own ptr':ptr]
 # The block made new bytes (old is its size now), its first bytes kept; the
 # old block is gone.  Two mappings are resized in place when they can be.
 word blk_realloc
@@ -120,7 +120,7 @@ end
 must-use
 endif
 
-#allocator_new [*, alloc_q:Quot, free_q:Quot | realloc_q:Quot] -> [* | A:ptr]
+#allocator_new [*, alloc_q:Quot, free_q:Quot | realloc_q:Quot] -> [* | own A:ptr]
 # An allocator of the three quotations (see above); free it with
 # allocator_free.
 word allocator_new
@@ -140,7 +140,7 @@ word allocator_free
     dup @ qfree dup 8 + @ qfree dup 16 + @ qfree hfree
 end
 
-#allocator_hma [*] -> [* | A:ptr]
+#allocator_hma [*] -> [* | own A:ptr]
 # An allocator of the blk_ words: what a container with no allocator uses (hma,
 # a mapping of its own over BLK_BIG bytes).
 word allocator_hma
@@ -157,13 +157,13 @@ word __a_call_free qcall end noinline
 #__a_call_realloc [*, ptr:ptr, old:int, new:int | q:Quot] -> [* | ptr':ptr]
 word __a_call_realloc qcall end noinline
 
-#a_alloc [*, A:ptr | size:int] -> [* | ptr:ptr]
+#a_alloc [*, A:ptr | size:int] -> [* | own ptr:ptr]
 # size bytes from the allocator A (0: blk_alloc).
 word a_alloc
     over if swap @ __a_call_alloc else nip blk_alloc end
 end
 
-#a_alloc0 [*, A:ptr | size:int] -> [* | ptr:ptr]
+#a_alloc0 [*, A:ptr | size:int] -> [* | own ptr:ptr]
 # size zeroed bytes from the allocator A.
 word a_alloc0
     over 0 == if nip blk_alloc0 ret end
@@ -176,7 +176,7 @@ word a_free
     2 pick if rot 8 + @ __a_call_free else rot drop blk_free end
 end
 
-#a_realloc [*, A:ptr, ptr:ptr, old:int | new:int] -> [* | ptr':ptr]
+#a_realloc [*, A:ptr, own ptr:ptr, old:int | new:int] -> [* | own ptr':ptr]
 # The block made new bytes (old is its size now), its first bytes kept.
 word a_realloc
     with a p o n in

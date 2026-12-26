@@ -262,6 +262,43 @@ around it, a macro, the return stack or a local that is set; of 12 tokens or mor
 or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-word) and lev's
 `:repeated` make it a word.
 
+### Memory: `-W memory`
+
+`-W memory` follows the memory each word makes and frees, on all its paths and through the
+words it calls, and warns where one of these is certain:
+
+- memory is used after it was freed, freed twice, or returned after it was freed;
+- memory that is freed on one way through the word is not freed on another (an early `ret`);
+- memory is made in each round of a loop and never freed.
+
+```
+warning[warning-memory]: the memory `str_cat` makes is freed on line 6, but not on the way that ends on line 5
+  --> greet.sl:4:31
+```
+
+`-W memory=all` adds memory that a word makes and never frees, returns, stores or gives
+away. A program that ends soon after may well do that, so it is not in `-W memory`. Neither
+is in `-W all`. Without `-W memory` the check costs nothing.
+
+What a called word does with memory is found from its code. For an `:asm` word, or one
+whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
+in its effect comment says. Memory that is stored in other memory or a global, or given to a
+word that keeps it, is not followed any further, and memory that is alive when `main` ends
+is not told, nor what a word leaves that only `main` calls, and not in a loop.
+
+So these are not found; `--check-memory` and [`--heap-profile`](../compiler.md) see them
+when the program runs:
+
+- memory freed only under a condition, and used after it (`c if p hfree end p @`): it may
+  be that the condition never holds then;
+- memory freed in each round of a loop and used in the next one, when it was made before the
+  loop: it may be that there is only one round;
+- memory that goes through a word which neither its code nor its comment shows to give it
+  back: a list that an `:asm` word without `own` in its comment takes and returns.
+
+`-W memory=marks` compares the marks in the effect comments with the code: a word that
+returns new memory or frees an input without an `own`, or with one where it does not.
+
 A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
 directory. Its `plugin-init` names a word that is given the program's own definitions once
 the code is made:

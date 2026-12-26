@@ -1,0 +1,135 @@
+# -W memory: what it says of memory used after it was freed, freed twice, freed
+# on one way and not on another, lost in a loop or never freed, that it is
+# silent where it is not certain, and the marks in effect comments.
+#
+#   selfhost/l2s tools/l2tests/test_memory_check.sl -o build/l2tests/test_memory_check
+#   build/l2tests/test_memory_check
+
+import ./support.sl
+
+#told [*, option, option_len, text | text_len] -> [*, addr | len]
+# What the compiler says of the words with -W OPTION: "LINE MESSAGE" each.
+# (The text starts at line 2; nobody calls its words, so each may run often.)
+word told
+    let o on a n in
+        "lib.sl" "import stdlib.sl\nimport hma.sl\nimport strbuf.sl\nimport str.sl\nimport dyn_arr.sl\n" write-scratch 2drop
+        "import lib.sl\n" a n str_cat
+        "\nword main end\n" str_cat let t tn in
+            "memory.sl" t tn write-scratch 2drop
+        end
+        scratch l2s-in "memory.sl --no-cache --check -W " o on str_cat args run
+    end
+    256 strbuf_new err lines let sb sl in
+        sl strlist_len for i in
+            sl i strlist_get let a n in
+                a n "[warning-memory" index_of 0 >= if
+                    sl i 1 + strlist_get ':' split_char 1 strlist_get sb -rot strbuf_append drop
+                    sb " " strbuf_append a n "]: " index_of 3 + let k in a k + n k - end strbuf_append "\n" strbuf_append drop
+                end
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
+#silent [*, text | text_len] -> [*]
+word silent "memory=all" 2swap told "" assert-str= code 0 assert= end
+
+test "used after it was freed, freed twice, returned after that"
+    "memory" "word f 64 halloc let p in p 7 !\n p hfree p @ puti end end" told
+    "3 the memory `halloc` makes (line 2) is used after it was freed on line 3\n" assert-str=
+    "memory" "word f 64 halloc let p in p hfree\n p hfree end end" told
+    "3 the memory `halloc` makes (line 2) is freed twice: it was freed on line 2\n" assert-str=
+    "memory" "word f \"a\" \"b\" str_cat 2dup str_free end" told
+    "2 the word returns the memory `str_cat` makes after freeing it on line 2\n" assert-str=
+end
+
+test "what a freed value held"
+    "memory" "word f 64 strbuf_new \"ab\" strbuf_append let sb in\n sb strbuf_str let a n in sb strbuf_free\n a n puts end end end" told
+    "4 memory held by what `strbuf_new` makes (line 2) is used after it was freed on line 3\n" assert-str=
+end
+
+test "freed on one way, not on another"
+    "memory" "word f let n in 64 halloc let p in\n n 0 < if 0 ret end\n p 7 ! p @ p hfree end end end" told
+    "2 the memory `halloc` makes is freed on line 4, but not on the way that ends on line 3\n" assert-str=
+end
+
+test "lost in each round of a loop"
+    "memory" "word f let n in n for i in\n i int>str \"x\" str_cat puts end end end" told
+    "3 the memory `str_cat` makes in each round of the loop is never freed\n" assert-str=
+end
+
+test "never freed: only with memory=all"
+    "word f 64 halloc let p in p 7 ! p @ puti end end\nword g \"a\" \"b\" str_cat let a n in \"c\" \"d\" str_cat n! a! a n puts a n str_free end end"
+    2dup "memory" 2swap told "" assert-str=
+    "memory=all" 2swap told
+    "2 the memory `halloc` makes is never freed\n3 the memory `str_cat` makes is never freed\n" assert-str=
+end
+
+test "through the words called"
+    # (what makes memory, what frees it and what keeps it, by their code)
+    "memory=all" "word made int>str \"#\" str_cat end\nword gone hfree end\nglobal g\nword kept g! end\nword a 3 made puts end\nword b 8 halloc dup gone gone end\nword c 8 halloc kept end" told
+    "6 the memory `made` makes is never freed\n7 the memory `halloc` makes (line 7) is freed twice: it was freed on line 7\n" assert-str=
+end
+
+test "own in a comment says it where the code does not"
+    "memory=all" "#mk [*] -> [* | own p:ptr]\n:asm mk { sub r12, 8\n mov qword [r12], 0 } ;\n#eat [* | own p:ptr] -> [*]\n:asm eat { add r12, 8 } ;\nword a mk eat end\nword b mk drop end" told
+    "8 the memory `mk` makes is never freed\n" assert-str=
+    # (with a flag: only when it says so)
+    "memory=all" "#mk [*] -> [*, own p:ptr | ok:flag]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\nword a mk not if drop ret end hfree end" told "" assert-str=
+end
+
+test "a list a word gives back"
+    # (own arr -> own arr of one name: the memory that went in, maybe moved)
+    "memory=all" "word f 8 da_new 1 da_push da_len puti end\nword g 8 da_new let l in l 1 da_push l! l da_free l da_len puti end end" told
+    "2 the memory `da_new` makes is never freed\n3 the memory `da_new` makes (line 3) is used after it was freed on line 3\n" assert-str=
+    "word f 8 da_new let l in l 1 da_push drop l da_free end end" silent
+    "word f 8 da_new let l in 3 for i in l i da_push l! end l da_free end end" silent
+end
+
+test "silent where it is right"
+    "word f let k in 0 let p in k if 64 halloc p! end k if p @ puti end p if p hfree end end end end" silent
+    "word f 64 halloc let p in defer p hfree end p 5 ! p @ puti end end" silent
+    "global g_x word f 64 halloc g_x! end" silent
+    "word f 8 da_new let l in l \"a\" \"b\" str_cat drop da_push l! l end end" silent
+    "word f let n in 0 0 let a k in n for i in k if a k str_free end i int>str \"x\" str_cat k! a! end k if a k str_free end end end end" silent
+    "word f 16 strbuf_new \"x\" strbuf_append strbuf_detach 2dup puts str_free end" silent
+    "word f 64 halloc dup 0 == if drop ret end hfree end" silent
+    "word f begin 64 halloc let p in p @ 3 == if p hfree break end p hfree end again end" silent
+    "word f let k in \"a\" \"b\" str_cat let a n in k if a n puts a n str_free else a n eputs a n str_free end end end end" silent
+    "word f \"a\" \"b\" str_cat end" silent
+end
+
+test "silent where it is not certain"
+    # (freed under a condition and then used; in each round of a loop)
+    "word f let k in 64 halloc let p in k if p hfree end p 1 ! end end end" silent
+    "word f 64 halloc let p in 3 for i in p @ puti p hfree end end end" silent
+end
+
+test "a word main calls once keeps what it likes; off unless it is asked for"
+    "memory2.sl" "import hma.sl\nword f 64 halloc 7 ! end\nword g 64 halloc hfree end\nword main f g end\n" write-scratch 2drop
+    scratch l2s-in "memory2.sl --no-cache --check -W memory=all" args run err "" assert-str=
+    "memory2.sl" "import hma.sl\nword main 64 halloc dup hfree hfree end\n" write-scratch 2drop
+    scratch l2s-in "memory2.sl --no-cache --check -W all" args run err "warning-memory" assert-not-contains
+    scratch l2s-in "memory2.sl --no-cache --check -W memory -W no-memory" args run err "" assert-str=
+    scratch l2s-in "memory2.sl --no-cache --check -W memory --Werror" args run code 1 assert= err "error[warning-memory]" assert-contains
+end
+
+test "the marks against the code"
+    "memory=marks" "#a [* | n] -> [* | p:ptr]\nword a halloc end\n#b [* | n] -> [* | own p:ptr]\nword b halloc end\n#c [* | own p:ptr] -> [* | n]\nword c @ end\n#d [* | p:ptr] -> [*]\nword d hfree end\n#e [* | p:ptr] -> [* | own q:ptr]\nword e 8 + end\n#x_free [* | p:ptr] -> [*]\nword x_free hfree end\n#h [* | n] -> [* | tmp p:ptr]\nword h halloc end" told
+    "3 'a': `p:ptr` is new memory that the caller has to free: mark it `own`\n7 'c': `p:ptr` is only used, and still the caller's: no `own`\n9 'd': `p:ptr` is freed by the word: mark it `own`\n11 'e': `q:ptr` is a part of an input: no `own`\n15 'h': `p:ptr` is new memory that the caller has to free: `own`, not `tmp`\n" assert-str=
+end
+
+test "a value with a mark has its kind and its cells"
+    "import str.sl\n#gives [*] -> [*, own a:ptr | len:int]\nword gives \"ab\" str_copy end\n#text [*, tmp s:str | n:int] -> [* | n:int]\nword text nip nip end\n#own? [* | own] -> [* | tmp]\nword own? end\n#two [*, own own:int | tmp] -> [*]\nword two 2drop end\n"
+    let t tn in
+        "marks.sl" t tn "word main \"ab\" 1 text own? drop 1 2 two gives str_free end\n" str_cat write-scratch 2drop
+        scratch l2s-in "marks.sl --no-cache --check" args run code 0 assert= err "" assert-str=
+        "marks.sl" t tn "word main 1 2 3 text drop\n gives own? ! end\n" str_cat write-scratch 2drop
+        scratch l2s-in "marks.sl --no-cache --check" args run
+        err "'text' takes s:str (ptr int), but gets (int int)" assert-contains
+        "marks.sl" t tn "word main gives swap ! end\n" str_cat write-scratch 2drop
+        scratch l2s-in "marks.sl --no-cache --check" args run
+        err "'!' takes an address, but gets an int" assert-contains
+    end
+end

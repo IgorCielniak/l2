@@ -119,6 +119,15 @@
     ],
     "description": "A block with an arena of its own (arena.sl), freed where it is left"
   },
+  "task-group": {
+    "prefix": "task-group",
+    "body": [
+      "task-group",
+      "    $0",
+      "end"
+    ],
+    "description": "Tasks that all have ended at its end (taskgroup.sl)"
+  },
   "match": {
     "prefix": "match",
     "body": [

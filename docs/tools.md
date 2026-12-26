@@ -71,14 +71,64 @@ until it is closed (or end a line with `\`). The commands:
 | `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
 | `:call WORD` | run a word |
 | `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
+| `:mark [NAME]`, `:forget [NAME]`, `:marks` | remember the session as it is; go back to that; list the marks (see below) |
 | `:edit [FILE]`, `:seteditor [CMD]` | edit the session (or FILE) in `$EDITOR` and reload it; set the editor |
 | `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
 | `:help`, `:quit` (`:q`) | the commands; leave |
+
+The stack has a value as its kind says, when the compiler knows it: the address of a struct
+or a variant as what is there (`Point(x: 1, y: 2)`, `Shape.rect(w: 3, h: 4)`, three deep), an
+enum's or bits type's name, a float, a `str` as its text in the place of its two cells. A word
+whose effect comment gives no kinds has those found in its code:
+
+```
+l2> import enum.sl
+l2> enum Color red green blue end
+l2> struct Point field x i32 field y i32 field c Color end
+l2> Point.size alloc as Point
+l2> dup 3 Point.x! dup Color.blue Point.c!
+l2> Color.green "hi" 7
+l2> :stack
+<5> Point(x: 3, y: 0, c: Color.blue) Color.green "hi" 7
+```
 
 On a terminal the line is edited in place (`stdlib/linedit.sl`): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
 Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
 the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
 lines), and Tab completes a word's name.
+
+`:mark` remembers the session, `:forget` goes back to it:
+
+```
+l2> word area dup * end
+l2> :mark
+[repl] mark 1 set; :forget goes back to it
+l2> word area dup * 3 * end
+l2> import json.sl
+l2> 5 area
+l2> :forget
+[repl] back at mark 1: 1 definition, 1 import forgotten
+l2> 5 area puti cr
+25
+```
+
+- Everything in the session is as it was at the mark: definitions (a word defined again
+  is the old one), imports, kinds, rules, the data stack, and the values of globals and
+  of all other memory. What the forgotten part took is given back.
+- The mark goes too: `:mark` again before the next try. A mark without a name is called
+  by its number. `:forget NAME` goes back past the newer marks, which are dropped; a name
+  is used by one mark at a time.
+- The history, `:autostack`, `:seteditor` and `:attach` stay as they are now. `:clear`
+  empties only the stack and keeps the marks. `:reset` and an edit of the session with
+  `:edit` start the session again without them. `:quit` ends it at once, whatever is marked.
+- What left the session does not come back: files written, text printed, what a program
+  got by `:attach` or through a socket, memory shared with other processes, processes
+  started. A file opened before the mark is open again, but reads on from where the
+  forgotten part had got to.
+
+At each mark a process waits with the session as it was, so a mark costs the memory that
+changes after it, half a MB or more. In a program that evals text, `l2_words_mark` and
+`l2_words_forget` (`libs/l2.h`) take back definitions only, not values.
 
 ## Changing a program while it runs
 
@@ -146,7 +196,10 @@ main at prog.sl:15
 ```
 
 `locals` shows what the code sees by its name: `let` and `with` locals and the index of a
-named `for`, a struct with its fields; `frame N` looks at the caller N of `where`, whose
+named `for`. A value is written by its type, as `derive show` and `print_any` do: the address of
+a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color.red`,
+`Perm.r|Perm.w`, a `char*` or a pointer with its length (`name`, `name_len`) as a text;
+`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
 stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
 globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
@@ -157,7 +210,8 @@ line:
 (l2db) break prog.sl:12 if i 3 == p.x@ 10 > and
 (l2db) locals
 i = 3
-p = 0x7a11c0a01000 {x 12, y -7}
+p = Point(x: 12, y: -7)
+c = Color.red
 (l2db) print p.y@ i *
 -21
 ```
@@ -400,7 +454,7 @@ it: its output and its input have a window at the bottom (`i` there types to it)
 stops at the breakpoints, or in `main` when there are none. At a stop:
 
 - the file is shown with the program's line marked (`▶`), and each local's value stands
-  beside the nearest line above that names it, a struct with its fields;
+  beside the nearest line above that names it, a struct with its fields (`p = Point(x: 1, y: 2)`);
 - a panel shows the calls, the locals, the watched expressions, the breakpoints and both
   stacks. Enter on a call goes there and shows its locals; `c n s f` continue and step,
   `w` asks for an expression to watch, `d` takes one (or a breakpoint) away;
@@ -435,13 +489,45 @@ a program that runs on (what it did so far is shown), `off` takes the marks away
 
 **Results as you type.** `gl` on a word or a test, or on an expression selected in visual
 mode, marks it: after each pause in typing it runs, and its result stands at the line's
-end: the stack it leaves (`=> 7 "abc" 1.5`) and its output's first line, `passed` or what a
+end: the stack it leaves (`=> 7 "abc" 1.5`, `=> Point(x: 1, y: 2) Color.red`) and its output's first line, `passed` or what a
 test expected and got, or a short error (`!! unknown word 'x'`). A word that takes values
 asks for them; `:live 3 4 add` sets any expression at the cursor's line. The text is as it
 is in the window, written or not. Only what is marked runs (a word that writes files
 writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
+
+**A part of a word as a word of its own.** Select code in a word and type `gx`, then a
+name (or `:extract NAME`): the code becomes a word of that name before the one it was in,
+with its stack effect, and the name stands in its place. The program means the same as
+before, and `u` takes all of it back. With `p i 8 * + @    # the cell` and `dup *` selected
+in
+
+```
+        n for i in
+            p i 8 * + @    # the cell
+            dup *
+            +
+        end
+```
+
+and the name `cell-sq`, that is
+
+```
+#cell-sq [*, p:ptr | i:int] -> [* | x]
+word cell-sq
+    8 * + @    # the cell
+    dup *
+end
+```
+
+and `p i cell-sq` in the loop. A local the code reads is pushed before the call; one it
+sets that is read later comes back and is stored after it (`n m part n! m!`). A selection
+that starts or ends within a word takes it whole. When the same code is in other places of
+the file, their number and lines are shown: `y` replaces them too, `n` does not, Esc
+changes nothing. What cannot be a word of its own is not changed, and the message says why:
+a part of a block, a `break` or `ret` out of the selection's middle, `r@` of a loop outside
+it, a `defer`.
 
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it

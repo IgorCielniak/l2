@@ -75,7 +75,9 @@ const DW_T_FLOAT 4
 const DW_T_CHARS 5      # an address of characters
 const DW_T_CHAR 6
 const DW_T_SMALL 7      # and on: u8 i8 u16 i16 u32 i32 f32
+const DW_T_BYTE 14      # one of bytes without a type
 const DW_T_STRUCT 16    # and 2 for each struct: it, and an address of it
+const DW_T_KIND 0x40000000      # and the kind's id: an enum, or a set of bits
 
 # What the code at a place sees: its locals, the innermost first.
 struct DwSet
@@ -238,6 +240,23 @@ word dw-see-loop
     end
 end
 
+#dw-members [*, name:ptr | n:int] -> [* | members:List]
+# The members of enum.sl's type of that name: maps {name value ...} (0: none).
+word dw-members
+    ct-tb-n @
+    let a n b in
+        "enum.type:" tb-append a n tb-append b tb-take str-text
+        let ka kn in
+            pm-store ka kn pm-get
+            let m in m if m "members" pm-get else 0 end end
+        end
+    end
+end
+
+#dw-named-members [* | kind:int] -> [* | members:List]
+# An enum's or bits type's.
+word dw-named-members kd-name dw-members end
+
 #dw-kind-type [* | kind:int] -> [* | type:int]
 # The type of a cell of the kind (-1: none).
 word dw-kind-type
@@ -251,6 +270,7 @@ word dw-kind-type
                 k kd-ent Kind.struct@
                 let s in s if s 1 - 2 * DW_T_STRUCT + 1 + else DW_T_PTR end ret end
             end
+            f 7 == f 8 == or if k dw-named-members if k DW_T_KIND + else DW_T_CELL end ret end
             f 2 == if DW_T_PTR else DW_T_CELL end
         end
     end
@@ -698,11 +718,31 @@ word dw-struct-named
     end
 end
 
+global dw-kinds         # the same for each kind
+global dw-kinds-n
+
+#dw-kind-named [* | kind:int] -> [*]
+# The enum's or bits type's type is to be written.
+word dw-kind-named
+    let i in
+        i dw-kinds-n @ >= if
+            i 64 +
+            let n in
+                dw-kinds @ 0 == if n halloc else dw-kinds @ n hrealloc end dw-kinds!
+                dw-kinds @ dw-kinds-n @ + n dw-kinds-n @ - 0 fill-bytes
+                n dw-kinds-n!
+            end
+        end
+        dw-kinds @ i + dup c@ 0 == if 1 c! else drop end
+    end
+end
+
 #dw-type-label [* | type:int] -> [*]
 word dw-type-label
     "..@l2dw_" type
     let t in
         t DW_T_STRUCT < if "t" type t put-dec ret end
+        t DW_T_KIND >= if "k" type t DW_T_KIND - dup dw-kind-named put-dec ret end
         t DW_T_STRUCT - 1 band if "p" else "s" end type
         t DW_T_STRUCT - 2 / dup dw-struct-named put-dec
     end
@@ -734,6 +774,7 @@ word dw-type-out
         [11] => "    db 10, 'u32', 0, 7, 4" say
         [12] => "    db 10, 'i32', 0, 5, 4" say
         [13] => "    db 10, 'f32', 0, 4, 4" say
+        [14] => "    db 10, 'byte', 0, 8, 1" say
         [_] => "    db 14, 8" say
     end
 end
@@ -746,6 +787,7 @@ word dw-field-type
         f.access@ 1 > if f.access@ 2 - DW_T_SMALL + ret end
         f sf-kind dw-kind-type
         dup DW_T_CELL == f.type@ f.type_len@ "f64" s= and if drop DW_T_FLOAT end
+        dup DW_T_PTR == f.type@ f.type_len@ "char*" s= and if drop DW_T_CHARS end
     end
 end
 
@@ -753,21 +795,108 @@ end
 # A name, NUL-ended.
 word dw-name-out let a n in n for k in a k + c@ pf-cfi-byte end 0 pf-cfi-byte end end
 
+#dw-list-end [*] -> [*]
+# The end of an entry's children.
+word dw-list-end 0 pf-cfi-byte pf-cfi-flush end
+
+#dw-enum-out [* | kind:int] -> [*]
+# An enum's or a bits type's type: its names and their values.
+word dw-enum-out
+    let k in
+        k DW_T_KIND + dw-type-label ":" say
+        pf-cfi-out 1 ! pf-cfi-pend 0 !
+        k kd-form 8 == if 20 else 19 end pf-cfi-byte k kd-name dw-name-out 8 pf-cfi-byte
+        k dw-named-members let ms:List in
+            ms.count@ for i in
+                ms i list-at Value.payload@ let m in
+                    21 pf-cfi-byte m "name" pm-get str-text dw-name-out m "value" pm-get pf-dw-sleb
+                end
+            end
+        end
+        dw-list-end pf-cfi-out 0 !
+    end
+end
+
+#dw-case-label [*, struct:int | case:int] -> [*]
+word dw-case-label "..@l2dw_c" type swap put-dec "_" type put-dec end
+
+#dw-variant-out [*, struct:int | cases:List] -> [*]
+# A variant's type: a struct for each case with fields, then the record, its
+# parts by the tag in the first cell.
+word dw-variant-out
+    let i cs:List in
+        cs.count@ for c in
+            cs c list-at Value.payload@ let m in
+                i c dw-case-label ":" say
+                m "fields" pm-get let fs:List in
+                    pf-cfi-out 1 ! pf-cfi-pend 0 !
+                    17 pf-cfi-byte m "name" pm-get str-text dw-name-out
+                    fs if fs.count@ else 0 end 1 + 8 * pf-cfi-uleb pf-cfi-flush
+                    fs if
+                        fs.count@ for k in
+                            fs k list-at Value.payload@ let f in
+                                18 pf-cfi-byte f "name" pm-get str-text dw-name-out pf-cfi-flush
+                                f "kind" pm-get let kr in
+                                    kr if kr str-text else "" end
+                                    dup if kd-find-last-exact else 2drop -1 end
+                                end
+                                dw-kind-type dw-type-ref
+                                k 1 + 8 * pf-cfi-uleb pf-cfi-flush
+                            end
+                        end
+                    end
+                    dw-list-end pf-cfi-out 0 !
+                end
+            end
+        end
+        i sr-ent let r:StructRec in
+            i 2 * DW_T_STRUCT + dw-type-label ":" say
+            pf-cfi-out 1 ! pf-cfi-pend 0 !
+            22 pf-cfi-byte r.name@ r.name_len@ dw-name-out r.bytes@ pf-cfi-uleb pf-cfi-flush
+            "..@l2dw_d" type i put-dec ":" say
+            18 pf-cfi-byte "tag" dw-name-out pf-cfi-flush DW_T_CELL dw-type-ref
+            0 pf-cfi-uleb 23 pf-cfi-byte pf-cfi-flush
+            "    dd ..@l2dw_d" type i put-dec " - ..@l2dw_info" say
+            cs.count@ for c in
+                cs c list-at Value.payload@ let m in
+                    24 pf-cfi-byte m "value" pm-get pf-dw-sleb
+                    18 pf-cfi-byte m "name" pm-get str-text dw-name-out pf-cfi-flush
+                    "    dd " type i c dw-case-label " - ..@l2dw_info" say
+                    0 pf-cfi-uleb 0 pf-cfi-byte
+                end
+            end
+            0 pf-cfi-byte dw-list-end pf-cfi-out 0 !
+        end
+    end
+end
+
+#dw-field-bytes [* | field:FieldRec] -> [* | n:int]
+# How many bytes without a type the field is (0: it has one).
+word dw-field-bytes
+    let f:FieldRec in
+        f.struct@ f.access@ 0 != f.access@ 9 != and or if 0 else f.bytes@ f.count@ 1 max * end
+    end
+end
+
 #dw-struct-out [* | struct:int] -> [*]
 # A struct's type, its arrays' types before it, and an address of it.
 word dw-struct-out
     let i in
+        i pm-variant? if
+            i dup sr-ent dup StructRec.name@ swap StructRec.name_len@ dw-members dw-variant-out
+            i dw-address-out ret
+        end
         i sr-ent
         let r:StructRec in
             r.count@ for k in
                 r.first@ k + sf-ent
                 let f:FieldRec in
-                    f.count@ 0 > if
+                    f.count@ 0 > f dw-field-bytes or if
                         "..@l2dw_a" type r.first@ k + put-dec ":" say
                         "    db 15" say
-                        f dw-field-type dw-type-ref
+                        f dw-field-bytes dup if DW_T_BYTE else drop f.count@ f dw-field-type end dw-type-ref
                         pf-cfi-out 1 ! pf-cfi-pend 0 !
-                        16 pf-cfi-byte f.count@ pf-cfi-uleb 0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
+                        16 pf-cfi-byte pf-cfi-uleb 0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
                     end
                 end
             end
@@ -778,17 +907,25 @@ word dw-struct-out
                 r.first@ k + sf-ent
                 let f:FieldRec in
                     18 pf-cfi-byte f.name@ f.name_len@ dw-name-out pf-cfi-flush
-                    f.count@ 0 > if
+                    f.count@ 0 > f dw-field-bytes or if
                         "    dd ..@l2dw_a" type r.first@ k + put-dec " - ..@l2dw_info" say
                     else f dw-field-type dw-type-ref end
                     f.off@ pf-cfi-uleb pf-cfi-flush
                 end
             end
             0 pf-cfi-byte pf-cfi-flush pf-cfi-out 0 !
-            i 2 * DW_T_STRUCT + 1 + dw-type-label ":" say
-            "    db 13, 8" say
-            i 2 * DW_T_STRUCT + dw-type-ref
+            i dw-address-out
         end
+    end
+end
+
+#dw-address-out [* | struct:int] -> [*]
+# The type of an address of the struct.
+word dw-address-out
+    let i in
+        i 2 * DW_T_STRUCT + 1 + dw-type-label ":" say
+        "    db 13, 8" say
+        i 2 * DW_T_STRUCT + dw-type-ref
     end
 end
 
@@ -1030,9 +1167,12 @@ end
 word dw-types
     dw-nspans 0 == if ret end
     DW_T_STRUCT for i in i dw-type-label ":" say i dw-type-out end
-    # (the structs named by the ones written too)
+    # (the structs and enums named by the ones written too)
     begin
         0
+        dw-kinds-n @ for i in
+            dw-kinds @ i + c@ 1 == if dw-kinds @ i + 2 c! drop 1 i dw-enum-out end
+        end
         dw-structs-n @ for i in
             dw-structs @ i + c@ 1 == if
                 dw-structs @ i + 2 c! drop 1
@@ -1066,7 +1206,11 @@ end
 # children), 12 its member (name, type, data_member_location), 13 a pointer
 # (byte_size, type), 14 one to no type (byte_size), 15 an array (type; with
 # children), 16 its length (count), 17 a struct (name, byte_size; with
-# children), 18 its field (name, type, data_member_location).
+# children), 18 its field (name, type, data_member_location), 19 an enum
+# (name, byte_size; with children), 20 a set of bits, the same (and 0x2c33:
+# l2s's), 21 a name of one (name, const_value), 22 a variant's record (as 17,
+# and 0x2c33), 23 its cases (discr; with children), 24 a case (discr_value;
+# with a field, a struct of the case's name).
 word dw-abbrevs
     "    db 4, 46, 0, 3, 8, 32, 11, 58, 15, 59, 15, 0, 0" say
     "    db 6, 46, 1, 3, 8, 17, 1, 18, 7, 63, 25, 0, 0" say
@@ -1082,6 +1226,12 @@ word dw-abbrevs
     "    db 16, 33, 0, 55, 15, 0, 0" say
     "    db 17, 19, 1, 3, 8, 11, 15, 0, 0" say
     "    db 18, 13, 0, 3, 8, 73, 19, 56, 15, 0, 0" say
+    "    db 19, 4, 1, 3, 8, 11, 11, 0, 0" say
+    "    db 20, 4, 1, 3, 8, 11, 11, 179, 88, 25, 0, 0" say
+    "    db 21, 40, 0, 3, 8, 28, 13, 0, 0" say
+    "    db 22, 19, 1, 3, 8, 11, 15, 179, 88, 25, 0, 0" say
+    "    db 23, 51, 1, 21, 19, 0, 0" say
+    "    db 24, 25, 1, 22, 13, 0, 0" say
 end
 
 #dw-done [*] -> [*]
@@ -1089,6 +1239,7 @@ word dw-done
     dw-ptr oa-unbuf dw-rows oa-unbuf
     dw-vars oa-unbuf dw-sets oa-unbuf dw-spans oa-unbuf
     dw-structs @ if dw-structs @ hfree end 0 dw-structs! 0 dw-structs-n!
+    dw-kinds @ if dw-kinds @ hfree end 0 dw-kinds! 0 dw-kinds-n!
     0 dw-set! 0 dw-see-at! 0 dw-see-last! 0 dw-span! 0 dw-span-new! 0 dw-row-at!
     0 dw-now! 0 dw-at! 0 dw-last! 0 dw-fns! dw-paths oa-unbuf 0 dw-path-at!
 end

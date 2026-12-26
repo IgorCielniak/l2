@@ -160,3 +160,24 @@ test "a narrow screen"
     screen "main 0 end" assert-contains
     lev-quit
 end
+
+test "structs, enums, bits and variants by their types"
+    "import stdlib.sl
+import enum.sl
+import float.sl
+enum Color red green blue end
+bits Perm r w end
+struct Vec field x f64 field y f32 end
+variant Shape case dot case rect w:int v:Vec end
+struct Thing field id u8 field name ptr field name_len int field q char* field sh Shape field v Vec end
+#thing [*] -> [* | t:Thing]
+word thing Thing.size alloc as Thing let t:Thing in t Thing.size memzero 7 t.id! \"bob\" t.name_len! t.name! 0.5 t.v.x! 2 t.v.addr Shape.rect t.sh! t end end
+word main 0 end
+" 34 200 opened
+    ":3\r:live Color.green 5 Perm.r Perm.w bor as Perm\r" keys "import float.sl  => Color.green 5 Perm.r|Perm.w" wait-screen
+    ":1\r:live thing\r" keys
+    "=> Thing(id: 7, name: \"bob\", name_len: 3, q: 0x0, sh: Shape.rect(w: 2, v: Vec(x: 0.5, y: 0.0)), v: Vec(x: 0.5, y: 0.0))" wait-screen
+    ":2\r:live 0 as Thing 16 as Vec 2.0 \"abc\" Shape.dot\r" keys
+    "=> Thing(nil) Vec(<cannot read 0x10>) 2.0 \"abc\" Shape.dot" wait-screen
+    lev-quit
+end

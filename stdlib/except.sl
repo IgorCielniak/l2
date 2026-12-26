@@ -40,8 +40,8 @@
 # in a try ... finally.
 #
 # Leave a try only by its end (or a throw): a `ret`, `exit` or `break`
-# out of a try's body leaves its handler in place.  At most 256 tries and
-# finally parts run at once.  async.sl's tasks each have their own innermost
+# out of a try's body leaves its handler in place.  At most 256 tries can
+# be open in each other.  async.sl's tasks each have their own innermost
 # try, and so does each OS thread; a throw that leaves a generator (gen.sl)
 # goes on from the gen_next that ran it.
 #
@@ -72,7 +72,7 @@ import hma.sl
 # (__exc_mem):
 #   +0   the free records' list
 #   +8   the error being caught
-#   +16  how many records were ever taken
+#   +16  how many of its 256 records were ever taken
 #   +24  the innermost finally part running (0: none; async.sl and gen.sl
 #        keep it per task and generator): a record, its first cell the
 #        pending error (__EXC_NONE: none), at +64 the
@@ -83,9 +83,17 @@ import hma.sl
 #         part running, throw's address (for gen.sl), at +96 the data
 #         stack's bounds (core.sl's TLS_DSTACK) and at +112 the error thrown to it (a defer run on the way may catch
 #         errors of its own, or let other code run and throw)
+#   +30864  pages of more records, linked: for tasks and generators that each
+#         have a try open when all of those are taken
+#   +30872  __rec_pages_free once there are any: sched_free calls it
 const __EXC_RECORDS 32
+const __EXC_PAGES 30864
 const __EXC_MAX 256
 const __EXC_REC_SIZE 120
+# (such a page: this, the next page, a cell free, then the records; gen.sl
+# knows it too)
+const __EXC_PAGE_MARK 0x7365697274324c
+const __EXC_PAGE_RECORDS 33
 # (what gen.sl's gen_free throws in a generator that has not finished: its
 # __GEN_CLOSING)
 const __GEN_CLOSING -0x67656e636c6f7365
@@ -113,12 +121,61 @@ word exc_depth
     drop
 end
 
+#__rec_paged? [* | rec:ptr] -> [* | flag:flag]
+# The record is one of a page's.
+word __rec_paged? -4096 band @ __EXC_PAGE_MARK == end
+
+#__rec_pages_free [*] -> [*]
+# Unmaps the pages when all their records are free.
+word __rec_pages_free
+    __exc_mem 0
+    let mem open in
+        mem __EXC_PAGES + @
+        while dup do open __EXC_PAGE_RECORDS + open! 8 + @ end
+        drop
+        mem @
+        while dup do dup __rec_paged? if open 1 - open! end 64 + @ end
+        drop
+        open if ret end
+        # (off the free list, then unmapped)
+        mem
+        while dup @ do
+            dup @ dup __rec_paged? if 64 + @ over swap ! else nip 64 + end
+        end
+        drop
+        mem __EXC_PAGES + @
+        while dup do dup 8 + @ swap 4096 map_free end
+        drop
+        mem __EXC_PAGES + 0 !
+        mem __EXC_PAGES + 8 + 0 !
+    end
+end
+
+#__rec_page [*] -> [* | rec:ptr]
+# A page of records: the last one, the others on the free list.
+word __rec_page
+    exc_depth __EXC_MAX >= if "try: more than 256 tries are open in each other" die end
+    4096 map_alloc __exc_mem __EXC_PAGES +
+    let page pages in
+        page __EXC_PAGE_MARK !
+        page 8 + pages @ !
+        pages page !
+        pages 8 + &__rec_pages_free !
+        page 24 +
+        __EXC_PAGE_RECORDS 1 - for
+            dup 88 + &throw !
+            dup __rec_free
+            __EXC_REC_SIZE +
+        end
+        dup 88 + &throw !
+    end
+end
+noinline
+
 #__rec_fresh [*] -> [* | rec:ptr]
 # A record never taken before (the free list has none).
 word __rec_fresh
-    __exc_mem 16 + @ dup __EXC_MAX >= if
-        drop "try: more than 256 tries and finally parts run at once" die
-    end
+    __exc_mem 16 + @ dup __EXC_MAX >= if drop __rec_page ret end
     dup 1 + __exc_mem 16 + swap !
     __EXC_REC_SIZE * __exc_mem __EXC_RECORDS + +
     # (it stays there: gen_free throws by it)
@@ -203,6 +260,41 @@ word _try_pop
         rec 64 + t TLS_EXC + @ !
         t TLS_EXC + rec !
     end
+end
+
+# A try's record in memory of the caller's own, not one of the 256
+# (taskgroup.sl: one per task and group): _try_enter, then _try_save, and on
+# either way out _try_leave or _try_thrown.
+
+#_try_enter [* | rec:ptr] -> [*]
+# rec (120 bytes) made the innermost try's record, its error none.
+word _try_enter
+    tls let rec t in
+        rec 64 + t 16 + @ !
+        rec 72 + t 24 + @ !
+        rec 80 + t TLS_EXC 24 + + @ !
+        rec 88 + &throw !
+        rec 96 + t TLS_DSTACK + @ !
+        rec 104 + t TLS_DSTACK 8 + + @ !
+        rec 112 + __EXC_NONE !
+        t 16 + rec !
+    end
+end
+
+#_try_leave [* | rec:ptr] -> [*]
+# The body ended normally.
+word _try_leave 64 + @ tls 16 + swap ! end
+
+#_try_threw? [* | rec:ptr] -> [* | flag:flag]
+# An error was thrown to rec: this code (a defer's, say) runs on its way.
+word _try_threw? 112 + @ __EXC_NONE != end
+
+#_try_thrown [* | rec:ptr] -> [* | err]
+# First after a throw to rec: the error (also gen_free's end of a generator,
+# __GEN_CLOSING), rec off the free list again.
+word _try_thrown
+    64 + @ tls TLS_EXC + swap !
+    __exc_mem 8 + @
 end
 
 #_caught [*] -> [* | err]
@@ -355,6 +447,14 @@ ifdef L2_DEBUG_NAMES
 #__exc_again [*] -> [*]
 # The next throw's error was thrown before.
 word __exc_again __exc_mem 30752 + 1 ! end
+
+#_exc_place [* | addr:ptr] -> [*]
+# The place of the last throw copied to addr (96 bytes), to be put back by
+# _exc_place_back when its error is thrown again after others.
+word _exc_place __exc_mem 30760 + 96 memcpy 2drop end
+
+#_exc_place_back [* | addr:ptr] -> [*]
+word _exc_place_back __exc_mem 30760 + swap 96 memcpy 2drop end
 
 #__exc_caller [*, addr | cell] -> [*, name, name_len, addr | cell]
 # The word the address is in (--debug's table; a length of 0: none), and

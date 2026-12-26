@@ -29,6 +29,7 @@ effect comment.
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
@@ -44,11 +45,110 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
+| `typeinfo.sl`, `typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)); the table's format, for tools |
+| `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
+| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
+| `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
+| `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
+
+## Task groups: `taskgroup.sl`
+
+```
+task-group BODY end
+MS task-group-ms BODY end
+```
+
+A group is left only when all the tasks started in it have ended. No task outlives its
+group, and no error of a task is lost.
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+
+#price [* | n] -> [* | price]
+# As if a server was asked for it.
+word price dup async_sleep_ms 100 * end
+
+word main
+    task-group
+        q( 20 price ) task_call
+        q( 10 price ) task_call
+        task_result swap task_result +
+    end
+    puti cr
+
+    try
+        50 task-group-ms
+            q( defer "closed" puts end 60000 async_sleep_ms ) task_start
+        end
+    catch err_msg puts end
+    0
+end
+```
+
+```output
+3000
+closed
+Connection timed out
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `task_start` | `[* \| q] -> [*]` | starts a task that runs the quotation |
+| `task_call` | `[* \| q] -> [* \| call]` | the same for a quotation that leaves a result |
+| `task_result` | `[* \| call] -> [* \| value]` | waits for the result; throws `-ECANCELED` when the task ended without one |
+| `task_done?` | `[* \| call] -> [* \| flag]` | 1 when its task has ended |
+| `task_cancel` | `[* \| call] -> [*]` | cancels this task alone |
+| `task_group_current` | `[*] -> [* \| group]` | the innermost group here, 0 for none: hand it to other code |
+| `task_group_start` | `[*, group \| q] -> [*]` | `task_start` in that group |
+| `task_group_cancel` | `[* \| group] -> [*]` | cancels its tasks, and its BODY |
+| `task_group_count` | `[* \| group] -> [* \| n]` | how many of its tasks have not ended |
+
+**Quotations.** `q( fd | fd @ client ) task_start` gives the task a copy of `fd`. The group
+frees the quotation. A new task first runs when the code that started it waits.
+
+**Without a scheduler.** In `main`, or anywhere outside a task, a group brings its own
+scheduler, and its BODY may wait as a task does. In a task (of `sched_run`, `ev_sched_run`
+or another group) it uses that task's scheduler.
+
+**Errors.** When a task throws an error it does not catch, or BODY does, the other tasks are
+cancelled. When all have ended, the error is thrown at the group's `end`. Only the first
+error counts. `task-group-ms` throws `-ETIMEDOUT` when the time is up. In a server, put a
+`try` in each connection's task, or one bad connection ends them all.
+
+**Cancelling.** A cancelled task is thrown out of what it waits for: `yield`, `await_fd`,
+`async_read`, `async_write_all`, `async_accept`, `async_sleep_ms`, `task_result`,
+`task_park` or the end of a group. Its open `defer`s, `finally` parts and `arena-scope`s
+run. Its `catch` parts do not, so a loop that catches every error ends too.
+
+- A task that does not wait is not stopped: it goes on until it waits or returns, and the
+  group waits for it. Give a long computation a `yield` now and then.
+- A task cancelled before it first ran still starts, and ends where it first waits. So what
+  it was given (a socket) is closed by its `defer`.
+- Clean-up code may wait, and is not cancelled again. Use `task-group-ms` around what might
+  wait for ever.
+- When a `defer` throws an error while the task ends, and a `catch` of the task takes it, the
+  task goes on from there.
+- The words of `threads.sl` (`chan_get`, `mutex_lock`) stop the whole thread, not one task:
+  no cancelling reaches them.
+
+`task_group_cancel` is no error: the code after `end` goes on. It is for the first answer
+of several, or for a server that stops. Only when BODY itself was cut off does `end` throw
+`-ECANCELED`.
+
+**What tasks share.** A `defer` or `let` in BODY ends with BODY, before the group waits.
+Make what the tasks use before the group, and free it after.
+
+`ret` and `break` out of BODY wait for the tasks too. Groups nest: an inner one ends before
+the outer one goes on. A group is not for compile-time code.
+
+`task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
+between tasks can be made of them. Test the condition in a loop around `task_park`.
 
 ## The larger libraries: `libs/`
 
@@ -63,5 +163,197 @@ Import them with their directory: `import libs/tui.sl`.
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Hooks (`hook.sl`)
+
+`hook NAME` defines a word that calls its handler, a word set while the program runs
+(Forth's `DEFER`). `&WORD is NAME` sets it.
+
+```l2
+import stdlib.sl
+import hook.sl
+
+#on-error [*, code:int, msg:ptr | len:int] -> [*]
+# Called for each request that fails.
+hook on-error
+
+#log_error [*, code:int, msg:ptr | len:int] -> [*]
+word log_error puts puti cr end
+#quiet [*, code:int, msg:ptr | len:int] -> [*]
+word quiet 2drop drop end
+
+word main
+  &log_error is on-error
+  -2 "no such file" on-error
+  on-error.handler@ let old in     # another one for a while
+    &quiet is on-error
+    -13 "not shown" on-error
+    old is on-error
+  end
+  -5 "read error" on-error
+  0
+end
+```
+
+```output
+no such file
+-2
+read error
+-5
+```
+
+- A hook needs its effect: in the comment above it, or after its name,
+  `hook on-error [*, code:int] -> [*]`.
+- `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
+  first. Without one, a call before the first `is` ends the program with status 1 and
+  `error: the hook on-error is called and has no handler (&WORD is on-error)`.
+- `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
+  the error `hook-effect`, a kind that does not fit the warning `hook-kinds`. An address that
+  comes from elsewhere (a local, an `if`) is not checked.
+- `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
+  and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
+- A call is a load and a jump. The handler is one for the whole program: a thread that sets
+  it sets it for all.
+
+## Stacks of your own (`stack.sl`)
+
+`stack NAME N`, at the top level, defines a stack of N cells beside the data stack. N is a
+number or a `const`. `stack NAME:KIND N` gives its cells a kind of one cell: another kind
+put on it is a warning.
+
+```l2
+import stdlib.sl
+import stack.sl
+
+stack todo 64
+
+#count_down [* | n:int] -> [*]
+word count_down for i in i >todo end end
+
+word main
+  5 count_down
+  todo.depth puti cr
+  todo@ puti cr                    # the top one, left there
+  0 while todo.depth do todo> + end puti cr
+  0
+end
+```
+
+```output
+5
+4
+10
+```
+
+| Word | Effect | |
+|---|---|---|
+| `>NAME` | `[* \| x] -> [*]` | puts x on it |
+| `NAME>` | `[*] -> [* \| x]` | takes the top one off |
+| `NAME@` | `[*] -> [* \| x]` | the top one, left there |
+| `NAME.depth` | `[*] -> [* \| n]` | how many are on it |
+| `NAME.clear` | `[*] -> [*]` | takes them all off |
+| `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
+
+- The words are a few instructions and look at no limit. A program built with `--debug`,
+  `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
+  `error: the stack todo is full (size 64) at >todo` or
+  `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
+  that did it. `--check-dstack` checks the data stack only.
+- A stack is one for the whole program, as a `global` is. Threads that share one need a
+  mutex round it, and tasks and generators find on it what the others left.
+
+## Decimals (`decimal.sl`)
+
+A `Dec` is an exact decimal number, a whole number and how many of its digits stand after
+the point (its scale). Sums, differences and products are exact; a division and a rounding
+are told how many digits to leave and how to round.
+
+```l2
+import stdlib.sl
+import decimal.sl
+
+#show [* | d:Dec] -> [*]
+word show dup dec_to_str 2dup puts str_free dec_free end
+
+word main
+  "19.99" dec_parse drop let price:Dec in
+    3 dec_from_int let n:Dec in
+      price n dec_mul show
+      price n 2 ROUND_HALF_EVEN dec_div show
+      n dec_free
+    end
+    price 1 ROUND_HALF_UP dec_round show
+    price dec_free
+  end
+  0
+end
+```
+
+```output
+59.97
+6.66
+20.0
+```
+
+| Word | Effect | |
+|---|---|---|
+| `dec_parse` | `[*, addr \| len] -> [*, d \| ok]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
+| `dec_new` | `[*, n \| scale] -> [* \| d]` | `1999 2` is 19.99 |
+| `dec_from_int`, `dec_from_float`, `dec_from_big` | | from a cell, a double (its shortest text: 0.1 is 0.1; leaves `d ok`), a big and a scale |
+| `dec_to_str` | `[* \| d] -> [*, addr \| len]` | a new string, all digits: `1000.00` |
+| `dec_to_int` | `[*, d \| mode] -> [*, n \| ok]` | rounded to a whole number; `0 0` when no cell holds it |
+| `dec_to_float`, `dec_to_big` | | the nearest double; the number without its point |
+| `dec_add`, `dec_sub`, `dec_mul` | `[*, a \| b] -> [* \| d]` | the larger scale of the two; for a product the sum of both |
+| `dec_div` | `[*, a, b, places \| mode] -> [* \| d]` | 0, no Dec, when b is zero |
+| `dec_round` | `[*, d, places \| mode] -> [* \| d]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
+| `dec_trim` | `[* \| d] -> [* \| d]` | without the zeros at its end: 2.500 is 2.5 |
+| `dec_cmp` | `[*, a \| b] -> [* \| c]` | -1, 0, 1; 1.0 and 1.00 are equal |
+| `dec_neg`, `dec_abs`, `dec_copy`, `dec_sign`, `dec_zero?`, `dec_scale`, `dec_free` | | |
+
+- The modes: `ROUND_HALF_EVEN`, `ROUND_HALF_UP`, `ROUND_HALF_DOWN`, `ROUND_UP` (away from
+  zero), `ROUND_DOWN` (toward zero), `ROUND_CEILING`, `ROUND_FLOOR`.
+- No word changes a Dec: each returns a new one, and every one is freed with `dec_free`. A
+  Dec of up to 16 digits is held in the cell and allocates nothing; freeing it does nothing.
+
+## Secrets (`secret.sl`)
+
+`streq` stops at the first byte that differs, so the time it takes tells someone who sends
+guesses how much of one is right. For passwords, tokens and keys:
+
+```l2
+import stdlib.sl
+import hma.sl
+import hash.sl
+import secret.sl
+
+#signed? [*, msg:ptr, msg_len:int, mac:ptr | mac_len:int] -> [* | flag:flag]
+# Whether the mac is the message's.
+word signed?
+  let msg:str mac:str in
+    32 halloc let buf in
+      "the server's key" msg buf hmac_sha256
+      buf 32 mac secret_eq?
+      buf 32 secret_wipe buf hfree
+    end
+  end
+end
+
+word main
+  "hello" "no such mac" signed? puti cr
+  0
+end
+```
+
+```output
+0
+```
+
+- `secret_eq?` `[*, a, a_len, b | b_len] -> [* | flag]` reads every byte of two strings of
+  the same length and jumps on none: the time depends on the length alone. Of two lengths
+  it is 0 at once, so whether the lengths are equal shows. When that must not show, compare
+  digests, which all have the same.
+- `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
+  also when the memory is freed or left right after. Copies made before stay where they are.
+- `hmac_sha256` wipes the key's copy with it.

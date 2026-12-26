@@ -68,7 +68,7 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "breakpoint: look  p.sl:8" wait-screen
     screen "▶ 8             i n +" assert-contains
     screen "i n +  i = 0  n = 40" assert-contains
-    screen "let p:Pt n in  p = {x 0, y 0}" assert-contains
+    screen "let p:Pt n in  p = Pt(x: 0, y: 0)" assert-contains
     screen "> look  p.sl:8" assert-contains
     screen "  main  p.sl:21" assert-contains
     screen "BREAKPOINTS" assert-contains
@@ -78,7 +78,7 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "\e[21~" keys "▶10                 sum p.x!  sum = 40" wait-screen
     # F5: the next stop
     "\e[15~" keys "i n +  i = 1  n = 40" wait-screen
-    screen "p = {x 40, y 0}" assert-contains
+    screen "p = Pt(x: 40, y: 0)" assert-contains
     # an expression watched, and one printed
     ":dbg watch p.x@ i +\r" keys "p.x@ i + = 41" wait-screen
     ":dbg print n 2 *\r" keys "80" wait-screen

@@ -1558,7 +1558,7 @@ word block-delta
                 let ta tn in
                     ta tn "elif" streq if d d @ 1 - ! end
                     ta tn "if" streq ta tn "word" streq or ta tn "while" streq or
-                    ta tn "for" streq or ta tn "with" streq or ta tn "let" streq or ta tn "defer" streq or ta tn "arena-scope" streq or ta tn "match" streq or
+                    ta tn "for" streq or ta tn "with" streq or ta tn "let" streq or ta tn "defer" streq or ta tn "arena-scope" streq or ta tn "task-group" streq or ta tn "task-group-ms" streq or ta tn "match" streq or
                     ta tn "upto" streq or ta tn "range" streq or ta tn "begin" streq or
                     ta tn "struct" streq or
                     if d d @ 1 + ! end

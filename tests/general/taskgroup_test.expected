@@ -1,0 +1,144 @@
+-- waits
+body 0
+start 2
+start 1
+end 1
+defer 1
+end 2
+defer 2
+after 0
+started 3
+start 3
+end 3
+defer 3
+after 1
+-- results
+base 1000
+before 0
+total 22
+after 1
+one has 5
+two has 5
+body has 5
+-- one fails
+start 9
+start 8
+defer of the one that fails 2
+defer 8
+the body's defer 0
+defer 9
+caught 102
+start 9
+defer of the one that fails 0
+defer 9
+caught 100
+a message
+defer of the one that fails 2
+caught 102
+one
+-- the body fails
+start 5
+defer 5
+caught 55
+start 5
+defer 5
+caught 56
+caught 57
+defer of the one that fails 2
+caught 102
+-- a catch part does not stop it
+defer of the one that fails 1
+stubborn's finally 0
+caught 101
+-- cancelling
+start 9
+still here 0
+defer 9
+quiet 0
+still here 1
+caught -125
+start 9
+goes on 0
+defer 9
+caught -125
+start 6
+start 7
+defer 6
+defer 7
+computed 4999950000
+start 9
+defer 9
+caught -125
+b 33
+-- first
+first 2
+-- nested
+start 40
+start 41
+start 50
+start 51
+defer of the one that fails 2
+defer 40
+defer 41
+left the word 4
+defer 50
+defer 51
+left the word 5
+caught 102
+start 2
+defer of the one that fails 1
+caught 101
+goes on 1
+end 2
+defer 2
+start 9
+defer of the one that fails 2
+defer 9
+between 0
+caught 102
+start 9
+tasks 2
+defer 9
+-- cleaning up
+defer of the one that fails 1
+says goodbye 1
+helper 1
+said 1
+caught 101
+defer of the one that fails 2
+Connection timed out
+caught 102
+defer of the one that fails 1
+says goodbye 2
+helper 1
+said 2
+caught 77
+-- limits
+in time 1
+cut 1
+Connection timed out
+cut 2
+Connection timed out
+cut 3
+Connection timed out
+inner: Connection timed out
+outer: Connection timed out
+outer: Connection timed out
+-- ways out
+start 1
+end 1
+defer 1
+ret 11
+start 2
+end 2
+defer 2
+ret 22
+start 0
+end 0
+defer 0
+start 1
+end 1
+defer 1
+break 0
+tries open 0
+no scheduler left 1

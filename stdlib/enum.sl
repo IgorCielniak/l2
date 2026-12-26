@@ -980,6 +980,11 @@ word __en-field
                 kind "str" string-equal? if
                     t "a field is one cell, and a str takes two: make it a ptr field and an int field" tok __en-verr
                 end
+                " i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 " " " kind string-append " " string-append string-contains?
+                if kind ct-kind-info nil? else 0 end if
+                    t "'" kind string-append "' is a type of a struct's field, not a kind; a variant's field is a cell: write " string-append
+                    parts 0 list-get string-append kind "f" string-starts-with? if ":float" else ":int" end string-append tok __en-verr
+                end
                 fs list-length for k in
                     fs k list-get "name" map-get drop parts 0 list-get string-equal? if
                         t "case " c string-append " has the field '" string-append parts 0 list-get string-append

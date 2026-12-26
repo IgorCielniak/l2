@@ -44,6 +44,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
 | `--heap-profile` | [what each line allocates, and what is never freed](#the-heap-profile) |
+| `--type-info` | the program's types [as data in it](reference/types.md#types-while-the-program-runs-typeinfosl) |
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |
@@ -332,7 +333,8 @@ and `break MACRO` or a line of its body stops in each of its expansions. An argu
 code is the caller's, at the caller's line. The locals of `with` and `let` and a named
 `for`'s index are its variables, in the callers' frames too (`info locals`, `print s`;
 a `str` is a struct of its length and
-address, a `p:Point` the address of its struct: `print *p`). The compiler writes
+address, a `p:Point` the address of its struct: `print *p`; an enum, `bits` or a variant's
+case has its name). The compiler writes
 all of it as data in the assembly, so the own assembler writes the program with it and
 nasm needs no `-g`; an object's or a library's `--debug` build has it too (its words
 named, its relocations in `.rela.debug_*`), for the program that links it. gdb stops `bt` at `main`; `set backtrace past-main on` shows `_start` too.

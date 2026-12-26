@@ -51,16 +51,14 @@ negative errno. The comment above a word says what it does on failure:
 <!-- exercise: explain -->
 
 `explain` gets the result of a word such as `open_file`. It shall leave "ok" for a result
-that is not negative, and the text of the error for one that is.
+that is not negative, and the text of the error for one that is. There is only the comment yet. Write
+the whole word.
 
 ```l2 start
 import stdlib.sl
 import errno.sl
 
 #explain [* | res:int] -> [* | s:str]
-word explain
-  drop "ok"
-end
 ```
 
 ```l2 tests
@@ -102,6 +100,8 @@ word explain
   end
 end
 ```
+
+Worth keeping: A negative result is an errno, and `strerror` has its text.
 
 </details>
 
@@ -198,8 +198,7 @@ word number parse_int not if drop EINVAL neg end end
 
 #after [* | s:str] -> [* | n:int]
 word after
-  number
-  1 +
+  # your code goes here
 end
 ```
 
@@ -243,6 +242,8 @@ word after
   1 +
 end
 ```
+
+Worth keeping: `?ret` leaves the word with a negative result, and goes on with any other.
 
 </details>
 
@@ -392,6 +393,8 @@ word divide
 end
 ```
 
+Worth keeping: Look at the values before the work begins, and say what is wrong with them.
+
 </details>
 
 ### Try it: catch it
@@ -470,15 +473,17 @@ word port-or
 end
 ```
 
+Worth keeping: After `catch` the error is on the stack. Free it with `err_free` when you
+are done with it.
+
 </details>
 
 ### Try it: from one style to the other
 
 <!-- exercise: save -->
 
-`save` calls `store`, which leaves a negative number when it fails. Nobody looks at it, so
-the program says "saved" each time. Let `save` throw an error with the message
-"cannot save" when `store` fails.
+`save` calls `store`, which leaves a negative number when it fails. Let `save` print
+"saved" when it went well, and else throw an error with the message "cannot save".
 
 ```l2 start
 import stdlib.sl
@@ -491,7 +496,7 @@ word store 100 < if 0 else -28 end end
 #save [* | n:int] -> [*]
 word save
   store drop
-  "saved" puts
+  # your code goes here
 end
 
 word main
@@ -539,6 +544,9 @@ word main
   0
 end
 ```
+
+Worth keeping: `throw` when the caller cannot go on, a negative result when it is an
+answer like any other.
 
 </details>
 
@@ -674,6 +682,8 @@ word main
   0
 end
 ```
+
+Worth keeping: `defer` runs on every way out, also when something is thrown.
 
 </details>
 

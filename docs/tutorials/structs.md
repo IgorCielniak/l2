@@ -109,6 +109,8 @@ word area
 end
 ```
 
+Worth keeping: `r.w@` reads a field of a local, and `x r.w!` writes it.
+
 </details>
 
 ## Words for a type
@@ -217,6 +219,8 @@ word Rect.grow
 end
 ```
 
+Worth keeping: A word gets the address of a record, so what it changes stays changed.
+
 </details>
 
 ### Try it: make one
@@ -286,6 +290,8 @@ word Rect.new
 end
 ```
 
+Worth keeping: `NAME.size alloc` is the memory for one record. Then set every field.
+
 </details>
 
 ## A struct in a struct
@@ -334,7 +340,8 @@ Use it for lists and trees, where a record points to others.
 <!-- exercise: wide -->
 
 A `Box` has two corners, and each is a `Vec`. `Box.width` shall leave how wide the box is:
-the x of `max` less the x of `min`.
+the x of `max` less the x of `min`. There
+is only the comment yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
@@ -347,11 +354,6 @@ struct Box
 end
 
 #Box.width [* | b:Box] -> [* | n:int]
-word Box.width
-  let b:Box in
-    b.max.x@
-  end
-end
 ```
 
 ```l2 tests
@@ -369,8 +371,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. The other corner's x has the same form of name.
-2. `A B -` is A - B, so `max` comes first.
+1. Give the box a name with its kind: `let b:Box in`. Then `b.max.x@` reads one of the two
+   numbers.
+2. `A B -` is A - B, so `max` comes first and `min` second.
 
 </details>
 
@@ -394,6 +397,8 @@ word Box.width
   end
 end
 ```
+
+Worth keeping: `b.max.x@` goes through a record inside a record, in one step.
 
 </details>
 
@@ -528,6 +533,8 @@ word Week.sum
   end
 end
 ```
+
+Worth keeping: In an array field, the index comes first: `i w.hours@[]`.
 
 </details>
 
@@ -691,6 +698,9 @@ word Shape.area
 end
 ```
 
+Worth keeping: A `match` over a variant without `[_]` lets the compiler tell you when a
+case is new.
+
 </details>
 
 ## derive: words you do not write
@@ -816,6 +826,9 @@ word same?
   Point.eq
 end
 ```
+
+Worth keeping: `==` compares addresses. `derive eq` makes the word that compares what is
+in the records.
 
 </details>
 

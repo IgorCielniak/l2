@@ -96,6 +96,9 @@ word tail
 end
 ```
 
+Worth keeping: A string is an address and a length. A part of it is two other numbers, and
+no copy.
+
 </details>
 
 ## Who frees a string
@@ -187,6 +190,8 @@ word shout
   to_upper 2dup puts str_free
 end
 ```
+
+Worth keeping: Who gets a new string gives it back with `str_free`.
 
 </details>
 
@@ -309,6 +314,9 @@ word value
 end
 ```
 
+Worth keeping: `'=' str_cut` leaves what is before, what is after, and whether there was a
+`=`.
+
 </details>
 
 ### Try it: how many words
@@ -376,6 +384,8 @@ word word-count
 end
 ```
 
+Worth keeping: `split_ws` makes a list, and `strlist_free` gives it back.
+
 </details>
 
 ## Searching
@@ -413,17 +423,13 @@ end
 <!-- exercise: picture -->
 
 `picture?` shall say whether a file's name ends in `.png` or in `.jpg`.
+There is only the comment yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import str.sl
 
 #picture? [* | name:str] -> [* | yes:flag]
-word picture?
-  let name:str in
-    name ".png" ends_with?
-  end
-end
 ```
 
 ```l2 tests
@@ -445,8 +451,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. Ask twice, once for each ending. Each question leaves a 1 or a 0.
-2. `or` makes one answer of two: `A B or` is true when one of them is.
+1. `ends_with?` answers for one ending. You need the name twice, so give it one with
+   `let name:str in`.
+2. Ask twice. Each question leaves a 1 or a 0, and `or` makes one answer of the two.
 
 </details>
 
@@ -465,6 +472,9 @@ word picture?
   end
 end
 ```
+
+Worth keeping: `or` joins two answers. Each question needs the text again, so give it a
+name.
 
 </details>
 
@@ -580,6 +590,8 @@ word age
 end
 ```
 
+Worth keeping: `parse_int` leaves a number and whether it was one. Do not drop the second.
+
 </details>
 
 ## Building strings
@@ -689,6 +701,8 @@ word bar
 end
 ```
 
+Worth keeping: Build a long text in a `strbuf`. It grows by itself.
+
 </details>
 
 ## Formatting with `printf`
@@ -781,6 +795,8 @@ word main
   0
 end
 ```
+
+Worth keeping: `%-8s` fills up on the right, `%4d` on the left.
 
 </details>
 

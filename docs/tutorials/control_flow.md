@@ -120,6 +120,8 @@ word ticket
 end
 ```
 
+Worth keeping: Both branches of an `if` leave the same number of cells.
+
 </details>
 
 ### Try it: three cases
@@ -180,6 +182,9 @@ word water
   end
 end
 ```
+
+Worth keeping: Test the cases from one end to the other. Then each `elif` needs only one
+comparison.
 
 </details>
 
@@ -282,6 +287,8 @@ word days
 end
 ```
 
+Worth keeping: `[4 | 6 | 9 | 11] => 30` is one clause for several values.
+
 </details>
 
 ## Naming values: `let`
@@ -358,18 +365,15 @@ example to pass a cell to another word. Use `let` everywhere else.
 
 <!-- exercise: price -->
 
-`each count off price` shall leave what COUNT things cost at EACH, less OFF. The sum in the
-middle is right, but the answers are wrong. Look at the names.
+`each count off price` shall leave what COUNT things cost at EACH, less OFF.
+
+This time there is no word yet, only the comment that says what it takes and leaves. Write
+it all, from `word` to `end`.
 
 ```l2 start
 import stdlib.sl
 
 #price [*, each:int, count:int | off:int] -> [* | sum:int]
-word price
-  let off count each in
-    each count * off -
-  end
-end
 ```
 
 ```l2 tests
@@ -387,9 +391,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. Which value is on top of the stack when `20 3 5 price` is called? Which name gets it?
-2. The names stand in the order of the stack: the deepest first, the top last. That is
-   also the order in the comment above the word.
+1. Begin with `word price` and end with `end`. Three values are easier with names: `let ... in`,
+   and one more `end`.
+2. The names stand in the order of the stack, the deepest first: `let each count off in`.
+   Then multiply two of them, and take the third away.
 
 </details>
 
@@ -406,6 +411,9 @@ word price
   end
 end
 ```
+
+Worth keeping: The names of a `let` stand in the order of the effect comment: the last one
+is the top of the stack.
 
 </details>
 
@@ -531,6 +539,8 @@ word sum-to
 end
 ```
 
+Worth keeping: `sum x + sum!` adds x to the local `sum`.
+
 </details>
 
 ### Try it: until it is small enough
@@ -594,6 +604,8 @@ word digits
   end
 end
 ```
+
+Worth keeping: A `while` tests before each round, so it may run no round at all.
 
 </details>
 
@@ -707,6 +719,8 @@ word prime?
   end
 end
 ```
+
+Worth keeping: A `ret` in a loop ends the whole word as soon as the answer is known.
 
 </details>
 
@@ -838,6 +852,8 @@ word main
   0
 end
 ```
+
+Worth keeping: Write the `defer` right after what it undoes. Then no way out can miss it.
 
 </details>
 

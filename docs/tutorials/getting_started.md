@@ -126,6 +126,8 @@ word main
 end
 ```
 
+Worth keeping: `puts` prints a text and ends the line.
+
 </details>
 
 ## The stack
@@ -219,6 +221,8 @@ word main
 end
 ```
 
+Worth keeping: What a word leaves on the stack is what the next one works with.
+
 </details>
 
 ### Try it: a value that waits
@@ -271,6 +275,9 @@ word main
     0
 end
 ```
+
+Worth keeping: A value waits on the stack until it is needed: `10 2 3 + -` is 10 - (2 +
+3).
 
 </details>
 
@@ -362,6 +369,9 @@ word double
     2 *
 end
 ```
+
+Worth keeping: A word finds its values on the stack and leaves its result there. The body
+is only what comes after them.
 
 </details>
 
@@ -473,6 +483,8 @@ word even?
 end
 ```
 
+Worth keeping: `n 2 % 0 ==` asks whether n can be divided by 2.
+
 </details>
 
 ## Moving values on the stack
@@ -569,6 +581,8 @@ word from
     swap -
 end
 ```
+
+Worth keeping: `swap -` turns the order of a subtraction round.
 
 </details>
 
@@ -672,6 +686,8 @@ word seconds
     end
 end
 ```
+
+Worth keeping: From three values on, give them names with `let`.
 
 </details>
 
@@ -1097,6 +1113,9 @@ word main
     0
 end
 ```
+
+Worth keeping: Mend the first error first, then compile again: others are often only its
+echo.
 
 </details>
 

@@ -138,29 +138,22 @@ word squares
 end
 ```
 
+Worth keeping: `arr x da_push` may move the array, so keep what it leaves: `arr!`.
+
 </details>
 
 ### Try it: the largest
 
 <!-- exercise: largest -->
 
-`largest` shall leave the largest number of an array that is not empty. `best` begins with
-the first element.
+`largest` shall leave the largest number of an array that is not empty.
+There is only the comment yet. Write the whole word.
 
 ```l2 start
 import stdlib.sl
 import dyn_arr.sl
 
 #largest [* | arr] -> [* | x:int]
-word largest
-  dup 0 da_get
-  let arr best in
-    arr da_foreach
-      drop
-    end
-    best
-  end
-end
 ```
 
 ```l2 tests
@@ -180,9 +173,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. In the body of `da_foreach` the element is on the stack. Compare it with `best`, and
-   keep the larger one.
-2. `max` leaves the larger of two numbers. The body becomes `best max best!`.
+1. Keep the best number so far in a local. It begins with the first element,
+   `arr 0 da_get`. Then go over all of them.
+2. In the body of `da_foreach` the element is on the stack. `max` leaves the larger of two
+   numbers: `best max best!`.
 
 </details>
 
@@ -204,6 +198,8 @@ word largest
   end
 end
 ```
+
+Worth keeping: Begin with the first element, not with 0: all numbers may be below 0.
 
 </details>
 
@@ -379,6 +375,9 @@ word cost
 end
 ```
 
+Worth keeping: A lookup leaves a value and whether it was found. Ask before you use the
+value.
+
 </details>
 
 ## Seen it before: sets
@@ -479,6 +478,8 @@ word different
   end
 end
 ```
+
+Worth keeping: A set answers "how many different ones" without a loop inside a loop.
 
 </details>
 
@@ -655,6 +656,8 @@ word main
   0
 end
 ```
+
+Worth keeping: `pq_pop` gives the entry with the smallest number first.
 
 </details>
 
@@ -843,6 +846,8 @@ word main
 end
 ```
 
+Worth keeping: A comparison is a subtraction: `a - b` below 0 puts a first.
+
 </details>
 
 ## Queues
@@ -931,6 +936,8 @@ word main
   0
 end
 ```
+
+Worth keeping: Take from the front, push at the back: that is a queue.
 
 </details>
 

@@ -8,6 +8,7 @@
 #   build/l2tests/test_docs_links
 
 import ./parity_support.sl
+import regex_words.sl
 
 global g_wrong                  # what a test found wrong (a string list)
 
@@ -63,20 +64,17 @@ word without-code
     end
 end
 
-#replaced [*, addr, len, pattern, pattern_len, by | by_len] -> [*, addr | len]
-# The text with each match of the pattern replaced.
-word replaced
-    let s:str p:str by:str in
-        p REGEX_MULTILINE regex_compile
-        let re in re s by regex_replace re regex_free end
-    end
-end
+regex Heading "^#{1,6} "
+regex LinkText "\\[([^\\]]*)\\]\\([^)]*\\)"
+regex Code "`[^`\\n]*`"
+regex Link "\\]\\((?P<target>[^)\\s]+)\\)"
+regex Named "\\bdocs/[A-Za-z0-9_/]+\\.(md|txt)\\b"
 
 #anchor [*, addr | len] -> [*, addr | len]
 # A heading's anchor: links' words alone, small letters, digits, _ and -
 # (a space gives a -), bytes above 127 as they are.
 word anchor
-    "\\[([^\\]]*)\\]\\([^)]*\\)" "\\1" replaced to_lower
+    "\\1" LinkText.replace to_lower
     let s:str in
         s.len 1 + strbuf_new
         s.len for i in
@@ -102,7 +100,7 @@ word anchors
     with ls out seen in
         ls @ strlist_foreach
             let l:str in
-                l "^#{1,6} " regex_matches? not if continue end
+                l Heading.matches? not if continue end
                 l 32 str_cut drop 2swap 2drop trim anchor
                 let a:str in
                     0 seen @ strlist_foreach a streq + end
@@ -122,21 +120,20 @@ end
 # The targets of a document's links, but the ones of other places
 # (https://...).
 word links
-    page-text without-code "`[^`\\n]*`" "" replaced
-    "\\]\\(([^)\\s]+)\\)" 0 regex_compile
-    let text:str re in
-        strlist_new 0
-        with out at in
-            while re text at @ regex_search_from do
-                re 0 regex_group nip at swap !
-                re 1 regex_group over - swap text.ptr + swap
+    page-text without-code "" Code.replace
+    Link.size halloc dup Link.size memzero
+    let text:str m:Link in
+        strlist_new
+        with out in
+            while m text Link.next do
+                m.target@
                 let t:str in
                     t "://" contains? t "mailto:" starts_with? or not if
                         out out @ t strlist_push !
                     end
                 end
             end
-            re regex_free
+            m hfree
             out @
         end
     end
@@ -217,12 +214,11 @@ test "the documents named in sources and texts are there"
     "tools" ".sl" files-under strlist_extend
     "selfhost" ".sl" files-under strlist_extend "examples" ".sl" files-under strlist_extend
     "build.sl" strlist_push
-    "\\bdocs/[A-Za-z0-9_/]+\\.(md|txt)\\b" 0 regex_compile
-    let files re in
+    let files in
         files strlist_foreach
             let f:str in
                 f "CHANGELOG.md" streq f "/vendor/" contains? or if continue end
-                re f page-text regex_find_all
+                f page-text Named.find_all
                 strlist_foreach
                     let d:str in
                         d root-path exists? not if f " names " str_cat d str_cat wrong end
@@ -230,7 +226,6 @@ test "the documents named in sources and texts are there"
                 end
             end
         end
-        re regex_free
     end
     none-wrong
 end

@@ -160,7 +160,7 @@ word fuzz_cells
         t 32 + 16 _fs_range "the arena scope" t 32 + 8 _fs_name "getc's byte" t 40 + 8 _fs_name
         t 56 + 8 _fs_range "the generator running" t 56 + 8 _fs_name
         t TLS_JSON_ERR + 48 _fs_range "json_error's place" t TLS_JSON_ERR + 48 _fs_name
-        t TLS_REGEX + 48 + 16 _fs_range "regex_error's text" t TLS_REGEX + 48 + 16 _fs_name
+        t TLS_REGEX + 48 + 16 _fs_range "regex's last error" t TLS_REGEX + 48 + 16 _fs_name
         t TLS_BW_STDOUT + 4144 _fs_range "bw_stdout's buffer" t TLS_BW_STDOUT + 4144 _fs_name
     end
 end

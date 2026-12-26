@@ -1,0 +1,13 @@
+note[short-circuit-end]: is the 'end' of this 'and-if' missing? It comes before the 'if' or 'do' that tests the condition
+  --> ct_short_circuit_no_end.sl:7:11
+    |
+  7 |         n and-if a @ 1 == if "one" puts end
+    |           ^^^^^^
+error[parser-nested-definition]: 'word' inside the definition of 'first-is-one': nested definitions are not supported; is an 'end' missing before it, to close 'first-is-one'?
+  --> ct_short_circuit_no_end.sl:11:1
+     |
+  11 | word main 0 0 first-is-one 0 end
+     | ^^^^
+     | = note: while parsing definition 'first-is-one'
+
+1 error(s) emitted

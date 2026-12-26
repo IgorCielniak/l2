@@ -1,0 +1,288 @@
+# The cases of tools/bench/c/sqlite_speed.c with stdlib/sqlite.sl and
+# sqlite_write.sl, for tools/bench_sqlite.sl:  PROGRAM CASE DIRECTORY  does
+# the case and prints
+#
+#     processor-us wall-us check
+#
+# (check: a number made of what was read or written, the same as the C
+# program's, which also makes the files).  The two are to be kept the same.
+
+import stdlib.sl
+import str.sl
+import strbuf.sl
+import float.sl
+import fs.sl
+import linux.sl
+import process.sl
+import time.sl
+import sqlite_write.sl
+
+const ROWS 200000
+const MANY 1000000
+
+global check
+global seed
+global start-cpu
+global start-wall
+global spent-cpu
+global spent-wall
+
+#below [* | n:int] -> [* | x:int]
+word below
+    let n in
+        seed @ 6364136223846793005 * 1442695040888963407 + let s in
+            seed s !
+            s 33 shr n %
+        end
+    end
+end
+wrapping
+
+#cpu-us [*] -> [* | us:int]
+# The processor time, the program's and the kernel's for it.
+word cpu-us
+    144 halloc let r in
+        0 r syscall.getrusage drop
+        r @ r 16 + @ + 1000000 * r 8 + @ + r 24 + @ +
+        r hfree
+    end
+end
+
+word begin-time start-cpu cpu-us ! start-wall monotonic_ns ! end
+word end-time spent-cpu cpu-us start-cpu @ - ! spent-wall monotonic_ns start-wall @ - ! end
+
+word count-up check @ + check swap ! end
+
+#in-dir [*, name:str] -> [* | path:str]
+word in-dir 2 arg 2swap path_join end
+
+#open-file [*, name:str] -> [* | db:Sqlite]
+word open-file
+    in-dir let p:str in p sq_open p str_free end
+    dup 67108864 Sqlite.cache!
+end
+
+#fresh [*] -> [* | db:Sqlite]
+word fresh
+    "l2_w.db" in-dir let p:str in p unlink ignore p sq_create p str_free end
+    dup 67108864 Sqlite.cache!
+end
+
+#copy-of [*, name:str] -> [* | db:Sqlite]
+word copy-of
+    in-dir "l2_w.db" in-dir let from_:str to_:str in
+        from_ to_ copy_file 0 < if "cannot copy" eputs 1 exit end
+        to_ sq_open_write from_ str_free to_ str_free
+    end
+    dup 67108864 Sqlite.cache!
+end
+
+#text-of [* | i:int] -> [*, s | s_len]
+# A new string: `name N of all`.
+word text-of
+    let i in 32 strbuf_new "name " strbuf_append i 7919 * 1000003 % strbuf_append_int " of all" strbuf_append strbuf_detach end
+end
+
+# ---- Reading --------------------------------------------------------------------
+
+word scan-all
+    let db:Sqlite in
+        begin-time
+        db "t" sq_rows let c:SqRows in
+            while c sq_next do
+                c 0 sq_int c 1 sq_int + c 2 sq_text nip + c 3 sq_real float>int + c 4 sq_text nip + c 5 sq_int +
+                c 6 sq_text nip + c 7 sq_int + c 8 sq_text nip + c 9 sq_real float>int + count-up
+            end
+            c sq_rows_free
+        end
+        end-time
+        db sq_close
+    end
+end
+
+word find-rowid
+    let db:Sqlite in
+        begin-time
+        db sq_hold
+        db "t" sq_rows let c:SqRows in
+            ROWS for c ROWS below 1 + sq_find drop c 1 sq_int count-up end
+            c sq_rows_free
+        end
+        db sq_release
+        end-time
+        db sq_close
+    end
+end
+
+word find-int
+    let db:Sqlite in
+        begin-time
+        db sq_hold
+        ROWS for db "ta" ROWS below 7919 * 1000003 % sq_where_int sq-each e:int in e count-up end end
+        db sq_release
+        end-time
+        db sq_close
+    end
+end
+
+word find-text
+    let db:Sqlite in
+        begin-time
+        db sq_hold
+        ROWS for
+            ROWS below text-of let s:str in
+                db "tb" s sq_where_text sq-each e:int in e count-up end
+                s str_free
+            end
+        end
+        db sq_release
+        end-time
+        db sq_close
+    end
+end
+
+word range
+    let db:Sqlite in
+        begin-time
+        db sq_hold
+        sq_values_new sq_values_new let low high in
+            2000 for
+                990000 below let a in low sq_values_clear low a sq_add_int high sq_values_clear high a 500 + sq_add_int end
+                db "ta" sq_rows_by low sq_from high sq_to sq-each e:int in e count-up end
+            end
+            low sq_values_free high sq_values_free
+        end
+        db sq_release
+        end-time
+        db sq_close
+    end
+end
+
+# ---- Writing --------------------------------------------------------------------
+
+#insert-row [*, db:Sqlite | i:int] -> [*]
+word insert-row
+    let db:Sqlite i in
+        i text-of let s:str in
+            db "w" sq-insert a:int b:str c:float in i 7919 * 1000003 % s i int>float 0.5 f* end drop
+            s str_free
+        end
+        i count-up
+    end
+end
+
+const TABLE_W "CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)"
+
+#insert [*, indexes:int, n:int | random:flag] -> [*]
+word insert
+    let indexes n random in
+        fresh let db:Sqlite in
+            begin-time
+            db sq-transaction
+                db TABLE_W sq_define drop
+                indexes 0 > if db "CREATE INDEX wa ON w(a)" sq_define drop end
+                indexes 1 > if db "CREATE INDEX wb ON w(b)" sq_define drop db "CREATE INDEX wc ON w(c)" sq_define drop end
+                random if
+                    n for i in
+                        i text-of let s:str in
+                            db "w" sq-insert id:int a:int b:str c:float in i 7919 * 1000003 % dup s i int>float 0.5 f* end drop
+                            s str_free
+                        end
+                        i count-up
+                    end
+                else n for i in db i insert-row end end
+            end
+            end-time
+            db sq_close
+        end
+    end
+end
+
+word insert-each
+    fresh let db:Sqlite in
+        db TABLE_W sq_define drop
+        begin-time 100 for i in db i insert-row end end-time
+        db sq_close
+    end
+end
+
+word insert-long
+    fresh 20000 strbuf_new let db:Sqlite sb in
+        20000 for sb 'x' strbuf_append_char drop end
+        begin-time
+        db sq-transaction
+            db "CREATE TABLE l(id INTEGER PRIMARY KEY, x TEXT)" sq_define drop
+            2000 for i in db "l" sq-insert x:str in sb strbuf_str end drop i count-up end
+        end
+        end-time
+        db sq_close sb strbuf_free
+    end
+end
+
+#index-on [*, db:Sqlite | sql:str] -> [*]
+word index-on let db:Sqlite sql:str in begin-time db sql sq_define drop end-time db sq_close end end
+
+word main
+    seed 1 !
+    1 arg match
+        ["open"] =>
+            begin-time
+            1000 for
+                "read.db" open-file let db:Sqlite in
+                    db "t" sq_rows let c:SqRows in c sq_next drop c 2 sq_text nip count-up c sq_rows_free end
+                    db sq_close
+                end
+            end
+            end-time
+        ["scan-int"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each a:int in a count-up end end-time db sq_close end
+        ["scan-text"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each b:str in b.ptr c@ b.len + count-up end end-time db sq_close end
+        ["scan-all"] => "read.db" open-file scan-all
+        ["scan-last"] => "read.db" open-file let db:Sqlite in begin-time db "t" sq_rows sq-each i:float in i float>int count-up end end-time db sq_close end
+        ["scan-million"] => "many.db" open-file let db:Sqlite in begin-time db "m" sq_rows sq-each age:int in age count-up end end-time db sq_close end
+        ["scan-long"] => "long.db" open-file let db:Sqlite in begin-time db "l" sq_rows sq-each x:str in x.ptr c@ x.len + count-up end end-time db sq_close end
+        ["order"] => "read.db" open-file let db:Sqlite in begin-time db "ta" sq_rows_by sq-each b:str in b.ptr c@ b.len + count-up end end-time db sq_close end
+        ["find-rowid"] => "read.db" open-file find-rowid
+        ["find-int"] => "read.db" open-file find-int
+        ["find-text"] => "read.db" open-file find-text
+        ["range"] => "read.db" open-file range
+        ["count"] =>
+            "many.db" open-file let db:Sqlite in
+                begin-time db "m" sq_rows let c in 20 for c sq_count count-up end c sq_rows_free end end-time
+                db sq_close
+            end
+        ["insert-each" | "insert-each-extra"] => insert-each
+        ["insert"] => 0 ROWS 0 insert
+        ["insert-1-index"] => 1 ROWS 0 insert
+        ["insert-3-indexes"] => 3 ROWS 0 insert
+        ["insert-random"] => 0 ROWS 1 insert
+        ["insert-million"] => 0 MANY 0 insert
+        ["insert-long"] => insert-long
+        ["update"] =>
+            "read.db" copy-of let db:Sqlite in
+                begin-time
+                db sq-transaction 100000 for i in db "t" ROWS below 1 + sq-update e:int in i end drop i count-up end end
+                end-time db sq_close
+            end
+        ["update-index"] =>
+            "read.db" copy-of let db:Sqlite in
+                begin-time
+                db sq-transaction 100000 for i in 1000000 below let a in db "t" ROWS below 1 + sq-update a:int in a end drop end i count-up end end
+                end-time db sq_close
+            end
+        ["delete"] =>
+            "read.db" copy-of let db:Sqlite in
+                begin-time
+                db sq-transaction 100000 for i in db "t" ROWS below 1 + sq_delete drop i count-up end end
+                end-time db sq_close
+            end
+        ["index-int"] => "read.db" copy-of "CREATE INDEX n1 ON t(g)" index-on
+        ["index-real"] => "read.db" copy-of "CREATE INDEX n1 ON t(i)" index-on
+        ["index-text"] => "read.db" copy-of "CREATE INDEX n1 ON t(b, a)" index-on
+        ["index-mixed"] => "read.db" copy-of "CREATE INDEX n1 ON t(d)" index-on
+        ["index-unique"] => "read.db" copy-of "CREATE UNIQUE INDEX n1 ON t(b COLLATE NOCASE)" index-on
+        ["index-million"] => "many.db" copy-of "CREATE INDEX n1 ON m(name)" index-on
+        [_] => "no such case" eputs 1 exit
+    end
+    spent-cpu @ puti " " write_buf spent-wall @ 1000 / puti " " write_buf check @ puti cr
+    0
+end

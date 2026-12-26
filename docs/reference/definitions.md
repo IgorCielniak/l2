@@ -20,7 +20,10 @@ NAME (priority N)`; `-W redefine` also reports it as the warning
 `warning-redefine`, with its source line). `priority N` before a definition sets
 its priority (0 by default; 1 for an `extern`; -1 for what `cimport` declares). Calls are resolved when the program
 is emitted, so the selected candidate is used everywhere, also by words defined
-before it.
+before it, and in place of an inline or `:asm` word that they copy, in every mode
+(`--debug` and `--check-rstack` too). A `macro` and a `const` are the exception:
+they are put in as the code is read, so code before the later definition keeps the
+earlier one.
 
 That includes the standard library's own calls: a program's word with the name of a
 stdlib word replaces it inside the stdlib too (with the warning above). To keep

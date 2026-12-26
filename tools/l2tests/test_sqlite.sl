@@ -44,6 +44,15 @@ test "all rows of a recorded file, both ways, and by its indexes"
     end
 end
 
+test-each "a double's 15 digits are SQLite's, also in the middle between two"
+    ( 0x4001b5ad6b5ad6b6 "2.21370967741935" ) ( 0x42dc12218377de60 "123456789012346.0" )
+    ( 0x40c0f00a140f1c4a "8672.07873715287" ) ( 0x41726839432b6912 "19301268.1980982" )
+    ( 0x3fb999999999999a "0.1" ) ( 0x8000000000000000 "0.0" ) ( 0x54b249ad2594c37d "1.0e+100" )
+    let bits want:str in
+        32 strbuf_new let sb in sb bits as float _sq_real_text strbuf_str want assert-str= sb strbuf_free end
+    end
+end
+
 test "UTF-16, and bytes reserved in each page"
     "utf16.db" recorded sq_open let db:Sqlite in
         db.encoding@ 3 assert=  db.usable@ 1000 assert=

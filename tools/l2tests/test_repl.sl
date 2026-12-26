@@ -502,7 +502,7 @@ end
 test "marks set and gone back to over and over keep no memory and no process"
     "import fs.sl
 import str.sl
-word field-of let key kn in \"/proc/self/status\" file_read drop lines let sl in sl strlist_len for i in sl i strlist_get key kn starts_with? if sl i strlist_get split_ws 1 strlist_get parse_int drop ret end end end 0 end end
+word field-of let key kn in \"/proc/self/status\" file_read drop let text:str in text lines let sl in -1 sl strlist_len for i in sl i strlist_get key kn starts_with? if drop sl i strlist_get split_ws let w in w 1 strlist_get parse_int drop w strlist_free end end end sl strlist_free text str_free end end end end
 \"RssAnon:\" field-of puti cr
 "
     ":mark

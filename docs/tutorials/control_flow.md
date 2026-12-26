@@ -188,6 +188,105 @@ comparison.
 
 </details>
 
+## Only when it matters: `and-if` and `or-if`
+
+`and` joins two conditions, but both are computed first. Often the second one is only safe
+when the first holds: there is no first letter in an empty text. `and-if` from
+`short_circuit.sl` computes the second one only then:
+
+```l2
+import stdlib.sl
+import short_circuit.sl
+
+#order? [* | s:str] -> [* | yes:int]
+word order?
+  let s:str in
+    s.len 0 > and-if s.ptr c@ '/' == end
+  end
+end
+
+word main
+  "/quit" order? puti
+  "hello" order? puti
+  "" order? puti cr
+  0
+end
+```
+
+```output
+100
+```
+
+When the cell before `and-if` is 0, the result is 0 and the code up to `end` does not run.
+Otherwise that code runs and leaves the result. `or-if` is the other way round: a cell that
+is not 0 gives 1 at once, and only a 0 runs the code.
+
+The `end` closes the condition, so it comes before the `if` that tests it:
+`a and-if b end if ... end`.
+
+### Try it: safe to divide
+
+<!-- exercise: fits -->
+
+`fits?` gets a sum and a number of people. It shall leave 1 when the sum can be divided
+among them with nothing left over, and 0 when it cannot, or when there are no people. It works, but
+for 0 people it crashes.
+
+```l2 start
+import stdlib.sl
+import short_circuit.sl
+
+#fits? [*, sum:int | people:int] -> [* | yes:int]
+word fits?
+  let sum people in
+    people 0 > sum people % 0 == and
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "12 among 4"
+  12 4 fits? 1 assert=
+end
+
+test "13 among 4"
+  13 4 fits? 0 assert=
+end
+
+test "nobody is there"
+  12 0 fits? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `%` by 0 crashes, and `and` is too late to stop it: both sides ran already.
+2. Put `and-if` right after the first condition, and `end` where the `and` is.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import short_circuit.sl
+
+#fits? [*, sum:int | people:int] -> [* | yes:int]
+word fits?
+  let sum people in
+    people 0 > and-if sum people % 0 == end
+  end
+end
+```
+
+Worth keeping: Write the condition that makes the other one safe first, then `and-if`.
+
+</details>
+
 ## Choosing by value: `match`
 
 When a word compares one value with many constants, `match` is shorter. It

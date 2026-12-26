@@ -46,11 +46,12 @@ compiler):
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
-| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables and their rows ([below](#a-sqlite-file-l2-dbview)) |
+| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 doctor [--json]` | what is wrong with this installation, and how to mend it ([below](#when-something-does-not-work-l2-doctor)) |
+| `l2 clean`, `l2 clean --cache`, `l2 clean --leftovers [-n]` | removes what builds left in `build/`, L2's caches in your home folder, or what killed programs left behind ([below](#what-l2-keeps-in-your-home-folder)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
@@ -205,11 +206,37 @@ Installation
 
 `ok` is fine. A `note` is something to know: a part you may not need, or something to clean up.
 `WRONG` has to be mended, and the exit status is then 1, else 0. The line after `->` is the command that
-does it. `l2 doctor` only looks: it ends nothing and deletes nothing.
+does it. `l2 doctor` only looks: it ends nothing and deletes nothing. Where the kernel refuses
+something, the way that opens the least comes first. A setting like `kernel.yama.ptrace_scope` is
+for all programs of the machine, so it is only named, with what it gives away.
 
 You can paste the output into a bug report. Your home folder is written `~`, and of other programs only
 the name is shown. `--json` prints the same as JSON (`checks`, each with `section`, `name`, `state`, `text`
 and `fix`), and `--root DIR` looks at another installation.
+
+### What L2 keeps in your home folder
+
+`l2 run`, `l2 find`, build scripts and C functions called at compile time keep what they built in
+`~/.cache/l2` and `~/.cache/l2s` (in `$XDG_CACHE_HOME` when that is set), so that the next time is
+faster. All of it together takes at most 512 MB, or `L2_CACHE_MAX_MB` megabytes: the variable that
+also limits the build cache of a project. 0 is no limit. A program and its build cache take
+about 2 MB, so 512 MB hold some hundred of them.
+
+At most once an hour, one of these commands looks at the size. When it is over the limit, what was
+not used for the longest time goes until four fifths are left. These stay:
+
+- what a program has in use, and what was used in the last ten minutes;
+- a file or folder with a name L2 does not give, and one of another user;
+- the worktrees of `l2 bisect` and the source of `l2 upgrade`, which are not part of the limit.
+
+The same cleaning removes files that only earlier versions of L2 made (`peephole-v1-....pack`), the
+sockets of `--live` programs that were killed, and temporary files of a compiler that was.
+
+- `l2 clean --cache` removes all of the caches that is not in use.
+- `l2 clean --leftovers` removes what programs of L2 that were killed left in the folder for temporary
+  files, and their sockets. A folder without a process id in its name has to be an hour old, and no
+  process may have it as an argument or work in it.
+- `-n` with either only lists what it would remove.
 
 ### Trying the packages
 
@@ -637,7 +664,7 @@ process is refused, root's too. Whoever may send definitions runs code in the pr
 so `--live` is for development; a build without it has none of this. When
 `XDG_RUNTIME_DIR` is unset or others may write there, the program says so and runs
 without. A program ended by a signal or by `exit_process` leaves the socket's file,
-which `l2 live` removes.
+which `l2 live` removes, as `l2 run` does now and then.
 
 `--live` implies `--word-table --no-dce --no-auto-inline`, adds the compiler's library
 (4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
@@ -735,9 +762,10 @@ program that runs, not the file at its path, and says when that was built again 
 when a source file is newer than it. It says too why a program cannot be attached to: it
 is another user's, a debugger has it already, it is no L2 program. Many systems let a
 process be traced only by the one that started it (`kernel.yama.ptrace_scope` is 1):
-`sudo sysctl kernel.yama.ptrace_scope=0` allows it until the next boot, l2db as root needs
-nothing, and a program can allow it for itself with
+start it under l2db, run l2db as root, or let the program allow it for itself with
 `0x59616d61 -1 0 0 0 syscall.prctl drop` (PR_SET_PTRACER, any process).
+`sudo sysctl kernel.yama.ptrace_scope=0` allows it until the next boot, but for all
+programs: each may then read the memory of the others of its user.
 
 A process the program forks runs on without the debugger.
 
@@ -1155,7 +1183,7 @@ each source of numbers is one entry in a list there (`top_source`).
 
 `l2 dbview FILE [TABLE]` (`build/l2dbview`, `tools/l2dbview.sl`) shows a SQLite database file in
 the terminal: `1` its tables, views and indexes with their columns and numbers of rows, `2` the rows
-of one. It reads the file itself (`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing.
+of one, `3` the answer to a query. It reads the file itself (`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing.
 
 Only the rows near those shown are read, so a table of a million rows opens at once, and its last
 row or a rowid is there as fast as the first. A line at the bottom has the value the cursor is on.
@@ -1177,7 +1205,7 @@ row or a rowid is there as fast as the first. A line at the bottom has the value
 | `w` | wide columns, or not |
 | `r` | read again |
 | Esc | stop what is being done |
-| `?`, Tab, `q` | help, the other view, quit |
+| `?`, Tab, `q` | help, the next view, quit |
 
 `=` and `s` use an index when there is one with the column's order; the title names it. Else
 every row is read: the bottom line says how far that is, and Esc stops it. Sorting without an index
@@ -1191,8 +1219,60 @@ some hundredths of a second at most. What they wrote is shown within a second; s
 they were, with a note, until `r`. When the file is replaced by another one, `r` opens that. A
 damaged file gives a message with the page that is wrong; the other tables can still be read.
 
+### Queries
+
+`3` shows the line for a query and its answer. The line begins with the table that was looked at.
+
+| Key | |
+|---|---|
+| `e`, `/` | write in the line |
+| Enter in it | run the query; one that is wrong can be written on |
+| Tab, Shift-Tab in it | complete the name of a table or column or a word of SQL: the next one, the one before |
+| Up, Down in it | the queries before |
+| Esc in it | leave the line |
+| Enter on a row, `y`, `Y`, `w` | the row as a card, copy the value or the row, wide columns |
+| `r` | run it again |
+| Esc | stop it; the rows found so far stay |
+
+The queries are kept in `$XDG_STATE_HOME/l2/dbview_history` (else `~/.local/state/l2/`), which only
+you can read. The file keeps the newest thousand or two.
+
+A query is a `SELECT`: expressions, `WHERE`, `JOIN`, `LEFT JOIN`, `GROUP BY`, `HAVING`, `ORDER BY`,
+`LIMIT`, `OFFSET`, `DISTINCT`, `CASE`, `CAST`, `LIKE`, `GLOB`, `IN` with a list, `COLLATE`; `count`,
+`sum`, `total`, `avg`, `min`, `max` and `group_concat`; and `abs`, `coalesce`, `hex`, `ifnull`,
+`iif`, `instr`, `length`, `lower`, `ltrim`, `nullif`, `replace`, `round`, `rtrim`, `sign`, `substr`,
+`trim`, `typeof` and `upper`. Values, their comparison and collation, and the order of rows that are
+grouped are as in SQLite. `sqlite_schema` is a table too.
+
+What it does not have is an error that says so, never another answer: a `SELECT` in a `SELECT`,
+`UNION`, `WITH`, windows, `RIGHT` and `FULL JOIN`, `USING`, parameters, views, virtual tables,
+`REGEXP`, functions of dates and of JSON. A blob is `LIKE` nothing; some builds of SQLite take it for
+a text.
+
+A comparison with a rowid or with an index's first column uses it. Two tables joined on equality
+without an index are joined by a table in memory. An answer that is sorted or grouped is kept in
+memory, up to two gigabytes; more is an error. The viewer keeps the first 100,000 rows of an answer.
+When the file changes while a query runs, the query begins again; after the third time it holds the
+file until it has read all of it. An answer that is there stays, with a note, until `r`.
+
+### For scripts
+
+| | |
+|---|---|
+| `l2 dbview FILE --query SQL` | the answer in columns (`-q -` reads the query from the input) |
+| `l2 dbview FILE TABLE --csv` | a table, or the answer, as CSV with the names first |
+| `l2 dbview FILE TABLE --json` | the same as an array of objects |
+| `l2 dbview FILE --table` | the tables and indexes; `--csv` and `--json` do that too |
+
+In CSV `NULL` is an empty field and an empty text `""`. A blob is `x'00ff'` in CSV and JSON, and
+numbers have as many digits as it takes to read the same number again. An infinite one is `9e999`.
+In columns (`--table`, `-t`) the first thousand rows say how wide a column is, 60 at most. Rows are
+written as they are found, and the file is locked meanwhile as `sqlite3` does it. The exit code is 1
+when there is no answer or not all of it, 2 for wrong options; the reason is on the error output.
+
 `--screen ROWSxCOLS --keys TEXT` draws one screen as text without a terminal, after these keys; the
-tests use it. `libs/dbview.sl` reads the rows (its header says how to use it).
+tests use it. `libs/dbview.sl` reads the rows and `libs/dbview_sql.sl` answers the queries (their
+headers say how to use them).
 
 ## Several terminals in one, `l2 mux`
 

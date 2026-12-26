@@ -361,12 +361,12 @@ word __ls_tok_at
 end
 
 #__ls_lookup [* | i] -> [* | def]
-# The definition token i of the document names (&NAME too, and p.x@ on a let
-# name p with a struct's kind), or -1.
+# The definition token i of the document names (&NAME too, a global's NAME@,
+# and p.x@ on a let name p with a struct's kind), or -1.
 word __ls_lookup
     dup 0 swap _ll_tok_text
     over c@ 38 == over 1 > and if 1 - swap 1 + swap end
-    ll_find
+    ll_named
     dup 0 < if drop 0 swap ll_field_def else nip end
 end
 
@@ -871,6 +871,27 @@ word __ls_field_items
     end
 end
 
+#__ls_global_items [*, array, name | name_len] -> [* | array]
+# A global's words NAME@, NAME! and NAME+! as completion items (one the
+# program defines itself is listed as its own).
+word __ls_global_items
+    let arr na nn in
+        "[* | n] -> [*]" "+!" "[* | v] -> [*]" "!" "[*] -> [* | v]" "@"
+        3 for
+            let ea en sa sn in
+                na nn sa sn str_cat let la ln in
+                    la ln ll_find 0 < if
+                        arr json_new_object "label" la ln json_new_str json_set
+                        "kind" 6 json_new_int json_set "detail" ea en json_new_str json_set json_push arr!
+                    end
+                    la ln str_free
+                end
+            end
+        end
+        arr
+    end
+end
+
 #ls_completion [* | params] -> [* | result]
 # The keywords, snippets for the blocks, and the words in scope (not
 # those starting __), each with its effect.
@@ -959,6 +980,7 @@ word ls_completion
                                 en if "detail" ea en json_new_str json_set end
                             end
                             json_push arr swap !
+                            x 2 ll_def LD_GLOBAL == if arr @ x ll_def_name __ls_global_items arr swap ! end
                         end
                         d d @ 1 + !
                     end
@@ -1065,14 +1087,34 @@ word __ls_texts
 end
 
 #_ls_name_skip [*, token, token_len, name | name_len] -> [* | skip]
-# Where the name starts in the token: 0 for NAME, 1 for &NAME, else -1.
+# Where the name starts in the token: 0 for NAME, 1 for &NAME, else -1.  A
+# global's NAME@, NAME! and NAME+! name it too.
 word _ls_name_skip
     let xa xn na nn in
+        xn nn < if -1 ret end
         xa xn na nn streq if 0 ret end
-        xn nn 1 + != if -1 ret end
-        xa c@ 38 != if -1 ret end
-        xa 1 + nn na nn streq if 1 ret end
-        -1
+        xn 1 > if xa c@ '&' == else 0 end if 1 else 0 end
+        let skip in
+            skip xa + xa! xn skip - xn!
+            xn nn < if -1 ret end
+            xa nn na nn streq not if -1 ret end
+            xn nn == if skip ret end
+            # (longer: one of a global's)
+            xa xn ll_global_part nn == if skip else -1 end
+        end
+    end
+end
+
+#_ls_new_name [*, new, new_len, old, old_len | name_len] -> [*, new | new_len]
+# The name a rename gives, where the word renamed (old) is a global's NAME@,
+# NAME! or NAME+! (name_len NAME's length, 0: it is not) and the new one is
+# given like it: without the end the two have.
+word _ls_new_name
+    let ra rn oa on nn in
+        nn if
+            ra rn oa nn + on nn - ends_with? rn on nn - > and if ra rn on nn - - ret end
+        end
+        ra rn
     end
 end
 
@@ -1135,6 +1177,7 @@ end
 #ls_references [* | params] -> [* | result]
 word ls_references
     __ls_name_at not if 2drop json_new_array ret end
+    2dup ll_global_part dup if nip else drop end
     __ls_occurrences
 end
 
@@ -1154,7 +1197,10 @@ end
 word ls_rename
     with p in
         p @ __ls_name_at not if 2drop 0 ret end
-        with na nn in
+        2dup ll_global_part
+        with na nn part in
+            na @ nn @ let oa on in
+            part @ if nn part @ ! end
             na @ nn @ ll_find
             with d in
                 d @ 0 >= if
@@ -1172,7 +1218,8 @@ word ls_rename
                     end
                 end
             end
-            p @ "newName" json_get json_str
+            p @ "newName" json_get json_str oa on part @ _ls_new_name
+            end
             na @ nn @ __ls_occurrences json_new_object
             with ra rn locs changes in
                 0

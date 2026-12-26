@@ -5224,7 +5224,7 @@ word insert-hint
             e p @ == if "" str_copy ret end
             p @ e p @ - slice
             let a n in
-                a n ll_find
+                a n ll_named
                 let d in
                     d 0 < if a n str_free "" str_copy ret end
                     d ll_effect
@@ -10222,6 +10222,12 @@ word name-at-cursor
     end
 end
 
+#name-of-global [*, addr | len] -> [*, addr | len]
+# A new string of it: NAME for a global's NAME@, NAME! and NAME+!.
+word name-of-global
+    2dup ll_global_part dup if nip else drop end str_copy
+end
+
 #short-path [*, addr | len] -> [*, addr | len]
 # A path in the L2 tree from the tree (a part of the path), else the path.
 word short-path
@@ -10241,7 +10247,7 @@ word c-hover
     analyse not if "K: not an L2 file" say-err ret end
     name-at-cursor
     let a n in
-        a n ll_find
+        a n ll_named
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             g_popup @ strbuf_reset a n strbuf_append
@@ -10353,7 +10359,7 @@ word c-definition
     analyse not if "gd: not an L2 file" say-err ret end
     name-at-cursor
     let a n in
-        a n ll_find
+        a n ll_named
         a n str_free
         let d in
             d 0 < if "no definition found" say-err ret end
@@ -11017,6 +11023,11 @@ word ex-rename
     # (&NAME: the name)
     over c@ 38 == over 1 > and if
         let oa on in oa 1 + on 1 - str_copy oa on str_free end
+    end
+    # (a global's NAME@: NAME, and the new name without its @)
+    let ra rn oa on in
+        ra rn oa on 2dup ll_global_part _ls_new_name str_copy ra rn str_free
+        oa on name-of-global oa on str_free
     end
     with ra rn na nn in
         nn @ 0 == if "rename: no word at the cursor" say-err ra @ rn @ str_free na @ nn @ str_free ret end
@@ -15081,6 +15092,7 @@ word c-references
     over c@ 38 == over 1 > and if
         let oa on in oa 1 + on 1 - str_copy oa on str_free end
     end
+    cbuf l2-file? if analyse drop 2dup name-of-global 2swap str_free end
     with na nn in
         nn @ 0 == if "no word at the cursor" say-err na @ nn @ str_free ret end
         "references of " na @ nn @ str_cat 2dup qf-clear str_free
@@ -19586,7 +19598,7 @@ word ex-doc
     analyse not if "doc: not an L2 file" say-err ret end
     ex-arg dup if str_copy else 2drop name-at-cursor end
     let a n in
-        a n ll_find
+        a n ll_named
         let d in
             d 0 < if "not defined in the analysis: " a n str_cat say-err-str a n str_free ret end
             512 strbuf_new a n strbuf_append

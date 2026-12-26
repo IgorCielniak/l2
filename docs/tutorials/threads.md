@@ -139,7 +139,7 @@ word main
   &bump 100000 thread_spawn
   &bump 100000 thread_spawn
   2 for dup thread_join drop thread_free end
-  counter @ puti cr
+  counter@ puti cr
   0
 end
 ```

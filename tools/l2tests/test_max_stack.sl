@@ -153,8 +153,21 @@ end
     "error[max-stack-unproved]: what 'fib' takes of the stacks cannot be proved:\n  fib: fib calls itself...bad.sl:12:22" breaks
 end
 
+# (the options tools/matrix.sl has the corpus under)
+test-each "promises, trusts and stack-need hold under every option"
+    ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-memory --check-overflow" ) ( "--check-memory=full" ) ( "--check-threads" )
+    ( "--check-overflow --check-rstack" ) ( "-O3 --check-overflow --check-rstack" )
+    ( "--debug" ) ( "--ct-run-main" ) ( "--script" ) ( "--leak-check" ) ( "-O3 --leak-check" )
+    let a an in
+        l2s "tests/general/max_stack_test.sl" root-path cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "m" scratch-path cmd_arg a an args run
+        code 0 assert=
+        "m" scratch-path exists? if "m" scratch-path cmd_new run code 0 assert= end
+        out "tests/general/max_stack_test.expected" root-path file_read assert-true assert-contains
+    end
+end
+
 test-each "in a build with more in it than the program's a promise is not looked at"
-    ( "--live" ) ( "--check-memory" ) ( "--heap-profile" )
+    ( "--live" ) ( "--check-memory" ) ( "--check-memory=full" ) ( "--check-threads" ) ( "--heap-profile" )
     let a an in
         "good" "trust fib max-nested 2\nword a 3 fib puti cr end max-stack 1\nword main a stack-need a 100000 > puti drop drop 0 end\n"
         "-o good " a an str_cat compile-src
@@ -256,10 +269,11 @@ test-each "the bound is never below what a run takes"
 end
 
 test-each "the bound under the checks and with debug information"
+    ( "-O3 --check-rstack" ) ( "-O3 --check-overflow --check-rstack" ) ( "-O2 --check-overflow --check-rstack" ) ( "-O3 --check-dstack" )
     ( "--debug" ) ( "--check-dstack" ) ( "--check-rstack" ) ( "--check-overflow" ) ( "--check-references" ) ( "--crash-handler" ) ( "--coverage" ) ( "--profile" )
     let a an in
         "tools/l2tests/stack_paint.sl=" root-path "m.asm" scratch-path str_cat let p pn in
-            l2s "tests/general/stack_mix.sl" root-path cmd_arg "-o" cmd_arg "m" scratch-path cmd_arg "--no-cache" cmd_arg "-p" cmd_arg p pn cmd_arg a an cmd_arg run
+            l2s "tests/general/stack_mix.sl" root-path cmd_arg "-o" cmd_arg "m" scratch-path cmd_arg "--no-cache" cmd_arg "-p" cmd_arg p pn cmd_arg a an args run
             code 0 assert=
             1 bound-of
         end

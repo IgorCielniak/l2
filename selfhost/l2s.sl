@@ -45535,7 +45535,7 @@ word long-option?
         a n "--c-abi" s= a n "--sysv-wrappers" s= or if opt-cabi 1 ! 1 ret end
         a n "--no-artifact" s= if opt-noart 1 ! 1 ret end
         a n "--ct-run-main" s= if opt-ctmain 1 ! 1 ret end
-        a n "--leak-check" s= if opt-leak 1 ! 1 ret end
+        a n "--leak-check" s= if "__L2_LEAK_CHECK" add-define opt-leak 1 ! 1 ret end
         a n "--emit-asm" s= if opt-asm 1 ! 1 ret end
         a n "--run" s= if opt-run 1 ! 1 ret end
         a n "--build" s= if opt-build 1 ! opt-run 1 ! 1 ret end

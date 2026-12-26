@@ -296,8 +296,9 @@ one that never runs. The promise adds nothing to the program, but the word is no
 and what to write:
 
 - a word that calls itself: `trust NAME max-nested N`;
-- a call of an address that is not known. One given as `&f` or `q( ... )` in the same way is
-  followed. A trusted word that calls an address needs its effect comment, for how many cells it
+- a call of an address that is not known. One given as `&f` where the word is called is followed; a
+  quotation `q( ... )` only where the optimizer put it in place of the call (`-O2`, `-O3`), so trust the word
+  that calls it. A trusted word that calls an address needs its effect comment, for how many cells it
   leaves;
 - a C function (the kernel's clock, which `clock_read` calls, counts as 4096 bytes): `trust cbrt max-stack 16384`. Be generous: the first call of one goes through the
   dynamic linker, which takes about 2 KB itself;
@@ -310,8 +311,9 @@ a task (async.sl) have a fixed size, which `max-stack data 8192 return 4096 nati
 
 **What is not counted.** A signal handler that runs on the same stack, and the defers of the words outside of the promise
 that a `throw` runs. Nothing is looked at with `--check` or `--no-events`, in an eval and in the REPL,
-nor with `--check-memory`, `--heap-profile` and `--live`, which add code of their own (`stack-need` gives
-256 KB more there).
+nor with `--check-memory`, `--check-threads`, `--leak-check`, `--heap-profile` and `--live`, which add
+code of their own (`stack-need` gives 256 KB more there). The other checks (`--check-rstack`,
+`--check-overflow`, `--debug`) are counted.
 
 ## Worked examples
 

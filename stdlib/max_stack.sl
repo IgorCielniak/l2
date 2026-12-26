@@ -38,8 +38,8 @@
 # A signal handler that runs on the thread's own stack is not counted, nor are
 # the defers of the words a throw leaves outside of the word.  Nothing is
 # looked at with --check, in an eval and in the REPL, nor in a build whose code
-# has more in it than the program's: --check-memory, --heap-profile, --live
-# (stack-need gives 256 KB more there).
+# has more in it than the program's: --check-memory, --check-threads,
+# --leak-check, --heap-profile, --live (stack-need gives 256 KB more there).
 #
 # See docs/reference/modifiers.md, "Promises about the stacks: max_stack.sl".
 
@@ -267,17 +267,23 @@ end
 compile-only
 
 #__ms-tool? [*] -> [* | flag]
-# A build whose allocations are looked at while it runs, or whose words can be
-# replaced: what is put in for that is not the program's, and calls addresses.
+# A build whose allocations or accesses are looked at while it runs, or whose
+# words can be replaced: what is put in for that is not the program's, and calls
+# addresses.  (--leak-check runs the program in the compiler, where each
+# :asm word is a call.)
 word __ms-tool?
-ifdef __L2_CHECK_MEMORY
-    1
-elsedef
-ifdef __L2_HEAP_PROFILE
-    1
-elsedef
     "live.sl:__live_main" ct-definition-exists?
+ifdef __L2_CHECK_MEMORY
+    drop 1
 endif
+ifdef __L2_CHECK_THREADS
+    drop 1
+endif
+ifdef __L2_HEAP_PROFILE
+    drop 1
+endif
+ifdef __L2_LEAK_CHECK
+    drop 1
 endif
 end
 compile-only

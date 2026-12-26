@@ -32,6 +32,8 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one
+  warning made every compile a full one.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time

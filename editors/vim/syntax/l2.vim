@@ -160,6 +160,8 @@ syn match l2Comment /\%(^\|\s\)\zs#.*$/ contains=l2Todo,@Spell
 syn match l2EffectComment /^\s*\zs#[^ \t#\[]\+\s\+\[.*$/ contains=l2EffectName,l2EffectArrow
 syn match l2EffectName /#\zs[^ \t\[]\+/ contained
 syn match l2EffectArrow /->\|[|*]\|\.\.\./ contained
+" [int int -> int] above a word, R:[...] behind it
+syn match l2Effect /^\s*\zs\[\_[^*"\]]*->\_[^\]]*\]\(\_s*R:\s*\(\[\_[^\]]*\]\|?\)\)\?/ contains=l2EffectArrow,l2Comment
 
 syn match l2Delimiter /[()\[\]{},]/
 " S.tags[], S.tags@[]: one word, its [] too
@@ -173,6 +175,7 @@ syn sync fromstart
 
 hi def link l2Comment       Comment
 hi def link l2EffectComment SpecialComment
+hi def link l2Effect        Type
 hi def link l2EffectName    Function
 hi def link l2EffectArrow   SpecialComment
 hi def link l2Todo          Todo

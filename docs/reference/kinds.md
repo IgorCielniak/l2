@@ -15,13 +15,15 @@ let p:Point n:int in ... end
 ```
 
 The built-in kinds are `int`, `ptr`, `flag`, `float`, `byte`, `str` (the tuple `(ptr int)`:
-an address and a length), `WordAddr` (a word's address) and `any`. The name of a `struct`, `cstruct`, `cunion` or
+an address and a length), `WordAddr` (a word's address) and `any`; `bool` is `flag` by another name. The name of a `struct`, `cstruct`, `cunion` or
 `variant` is the kind of a pointer to one, and an `enum`'s or `bits` type's name is a kind
 of its own over `int`.
 
 - `kind NAME BASE` declares a kind over another one, `kind NAME (K1 K2 ...)` a tuple, at the
   top level, before the kind is used in a `kind`, a `let` or after `as` (an effect comment
   may name one declared later). Declaring a name again as the same kind is accepted.
+- `kind NAME BASE error` marks a kind whose values say that something failed (`kind Errno int error`).
+  In an effect it stands behind the value it comes instead of: `[path:str -> Fd|Errno]`.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
 - In an effect comment an item is `NAME` or `NAME:KIND`; one of a tuple stands for its cells:
   `[* | s:str]` is two.

@@ -70,6 +70,21 @@ test "the stack after each line (:autostack)"
     end
 end
 
+test "an effect above a word, over lines; a list is no effect"
+    "--repl" pty-start
+    let p in
+        p "[a:int  # one\r -> int]\r" pty-send
+        p "word i3 3 + end\r" pty-send
+        p "4 i3 puti cr\r" pty-send
+        p pty-text "7\n" assert-contains
+        p ":effect i3\r" pty-send
+        p pty-text "[a:int -> int]\n" assert-contains
+        p "[ 7 8 ] 16 + @ puti cr\r" pty-send
+        p pty-text "8\n" assert-contains
+        p pty-end 0 assert=
+    end
+end
+
 test "a let block over lines"
     "--repl" pty-start
     let p in

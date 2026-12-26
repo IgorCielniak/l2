@@ -9,7 +9,8 @@ Words, macros and constants, and what can be written next to them. (Part of the
 - [`:asm NAME { ... } ;`](#asm-name----)
 - [`:asm` words that declare their operands](#asm-words-that-declare-their-operands)
 - [`macro NAME (PARAMS) ... ;` and `const`](#macro-name-params---and-const)
-- [Stack effects: comments and `stack-effect`](#stack-effects-comments-and-stack-effect)
+- [Stack effects](#stack-effects)
+- [Effects in comments, and `stack-effect`](#effects-in-comments-and-stack-effect)
 - [Labels, word pointers and returns](#labels-word-pointers-and-returns)
 - [`here` and `CT`](#here-and-ct)
 
@@ -226,7 +227,60 @@ backtick quotation per parameter from the input that follows, and the Syntax it
 `emit`s takes the macro's place. `const NAME VALUE` is a macro of one token. See
 [Quotations and macros](macros.md) and [tutorials/macros.md](../tutorials/macros.md).
 
-## Stack effects: comments and `stack-effect`
+## Stack effects
+
+A word's effect stands on the line above it: the types of the cells it takes, `->`,
+and the types of those it leaves. The last one of a side is the top of the stack.
+
+```l2
+import stdlib.sl
+
+[int int -> int]
+word add2 + end
+
+[n:int -> bool]
+word even? 2 % 0 == end
+
+word main
+  1 2 add2 puti cr
+  4 even? puti cr
+  0
+end
+```
+
+```output
+3
+1
+```
+
+| In an effect | Meaning |
+|---|---|
+| `int`, `float`, `bool`, `str`, `ptr`, `any`, a struct, an enum, a kind | the type of a cell (`str` is two cells); one declared later in the file will do |
+| `n:int` | a name and its type; the name is for the reader and the tools. A name alone is an error |
+| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[a -> a a]` |
+| `[ -> ]` | takes nothing, leaves nothing |
+| `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)` |
+| `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |
+| `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell |
+| `[int -> ptr int \|\| int]` | leaves different numbers of cells |
+| `...`, `n...` | any number of cells, or as many as the input `n` says |
+| `R:[int -> int]` | behind the effect: what the word does to its caller's return stack (below); `R:?` not known |
+| `dst:ptr:rdi`, `ptr:rdi` | above an `:asm` word: the register the cell is in |
+
+An effect can take several lines and have `#` comments between its items. It stands above
+`word`, `inline word`, `:asm` and their modifiers, also in a `template` or a `private` block.
+Above anything else it is an error (`effect-invalid`).
+
+What the compiler finds wrong in a word's own effect is an error: the number of cells
+(`effect-wrong`), an output that surely is of another type, a name that is no type. What it
+cannot follow is believed. At a call, an argument that does not fit is the warning
+`warning-kinds`.
+
+`-W effect-missing` tells of the words of the program's files that have no effect, one line
+a file. `main` needs none. `--no-effects` turns the warning off, as does the line
+`no-effects` in a file for that file; effects that are there are checked all the same.
+
+## Effects in comments, and `stack-effect`
 
 The comment `#NAME [*, a | b] -> [* | c]` above a definition documents and
 declares its effect, one name per cell; `...` marks a varying number of cells

@@ -2474,6 +2474,7 @@ end
 word ssa-chk-needs
     lw-rec
     let r:Def in
+        r.effect@ if r.effect@ Effect.needs@ ret end
         r.at@ 0 == r.file@ 0 == or if 0 ret end
         file @ file r.file@ ! r.at@ fx-needs swap file swap !
     end

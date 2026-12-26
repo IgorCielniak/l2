@@ -26,6 +26,7 @@ import ../stdlib/hashmap.sl
 import ../stdlib/errno.sl
 import ../stdlib/time.sl
 import ../stdlib/except.sl
+import ../libs/l2effect.sl
 
 # What an item of an effect is shown as
 const TR_INT 0
@@ -583,6 +584,16 @@ word tr-source-effect
                         da dn "[*" index_of let k in da k + dn k - end
                         2dup "{" index_of dup 0 > if nip else drop end ret
                     end
+                end
+                # (one above it)
+                256 strbuf_new
+                let sb in
+                    l for i in sb sl i strlist_get strbuf_append 10 strbuf_append_char sb! end
+                    sb strbuf_str dup 1 - 0 max _ll_effect_above
+                    let s e has in
+                        has if sb strbuf_data s + e s - ll_effect_form sb strbuf_free ret end
+                    end
+                    sb strbuf_free
                 end
                 "#" a n str_cat " [" str_cat
                 let ha hn in

@@ -486,6 +486,38 @@ test "workspace symbols by stack effect (effect:)"
     4 result "[]" assert-str=
 end
 
+test "effects written above words"
+    "above.sl" "import stdlib.sl
+# Adds the two.
+[a:int     # the first
+ b:int -> int]
+inline
+word plus2 + end
+[str -> bool]
+word any? nip 0 > end
+word main 1 2 plus2 \"a\" any? 2drop 0 end
+" write-scratch 2drop
+    begin-session
+    "above.sl" open-doc
+    2 "textDocument/hover" "above.sl" 8 15 at request
+    3 "textDocument/signatureHelp" "above.sl" 8 19 at request
+    4 "workspace/symbol" "{\"query\":\"effect:[int int -> int]\"}" request
+    5 "textDocument/hover" "above.sl" 8 25 at request
+    end-session
+    2 result
+    2dup "plus2 [a:int b:int -> int]" assert-contains
+    2dup "Adds the two." assert-contains
+    "the first" assert-not-contains
+    3 result
+    2dup "plus2 [a:int b:int -> int]" assert-contains
+    "{\"label\":\"a:int\"}" assert-contains
+    4 result
+    2dup "\"name\":\"plus2\"" assert-contains
+    # (a text is two cells)
+    "\"name\":\"any?\"" assert-contains
+    5 result "any? [str -> bool]" assert-contains
+end
+
 test "symbols, formatting, completion, signature help, folding, tokens and hints"
     begin-session
     "ws/messy.sl" "import stdlib.sl\nword  f\n1   2 +\nend\n" write-scratch 2drop

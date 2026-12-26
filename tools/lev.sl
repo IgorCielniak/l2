@@ -9063,7 +9063,7 @@ word define-command-docs
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
     lx-cmd-docs cm-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
-    "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
+    "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([ptr int -> int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
     "action" ":action" "the language server's code actions at the cursor (or for the lines) in a menu; the one chosen made" doc-cmd
     "symbols" ":symbols" "the buffer's symbols (its language server's) in a picker; to the one chosen" doc-cmd
@@ -10897,6 +10897,15 @@ end
 # The numbers of inputs and outputs of the first `[...] -> [...]` in the
 # text (names ignored, * the rest; ok 0 for none, or a side not known).
 word effect-shape
+    ll_effect_form
+    let a n in
+        a n effect-shape-in a n str_free
+    end
+end
+
+#effect-shape-in [*, addr | len] -> [*, nin, nout | ok]
+# The same of an effect as comments have it.
+word effect-shape-in
     let a n in
         a n 91 index_of_byte
         dup 0 < if drop 0 0 0 ret end
@@ -10932,7 +10941,7 @@ word ex-effect
     with ea en in
         ea @ en @ effect-shape
         with qi qo ok in
-            ok @ not if "effect: a stack effect, as [* | ptr, int] -> [* | int]" say-err ret end
+            ok @ not if "effect: a stack effect, as [ptr int -> int]" say-err ret end
             cbuf "workspaceSymbolProvider" lsp-cap
             dup if
                 "effect:" ea @ en @ str_cat

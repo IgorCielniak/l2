@@ -48,7 +48,7 @@ word kd-put
         a n c-copy
         kd-n @ kd-ent a n kd-bucket
         let name e:Kind b in
-            name e.name! n e.name_len! form e.form! base e.base! cells e.cells! parts e.parts! 0 e.struct! 0 e.access!
+            name e.name! n e.name_len! form e.form! base e.base! cells e.cells! parts e.parts! 0 e.struct! 0 e.access! 0 e.error!
             b @ e.next!
             b kd-n @ 1 + !
         end
@@ -89,6 +89,7 @@ word kd-init
         "str" 6 K-STR 2 p kd-put drop
     end
     "WordAddr" 5 K-PTR 1 0 kd-put drop
+    "bool" K-FLAG kd-alias
 end
 
 #kd-real [* | id] -> [* | id']
@@ -365,7 +366,16 @@ word compile-kind
                 end
             end
         end
-        kd-define 0 < if tok na ! tok-len nn ! tok-line nl ! na nn kd-taken tok-fail end
+        kd-define
+        # (`error` on its line: the kind of what says that it failed)
+        dup 0 >= if
+            tok-line @ lex-keep
+            let l st in
+                token
+                "error" tok= tok-line @ l == and if dup kd-ent 1 Kind.error! else st lex-back end
+            end
+        end
+        0 < if tok na ! tok-len nn ! tok-line nl ! na nn kd-taken tok-fail end
     end
 end
 
@@ -1064,6 +1074,7 @@ struct GivenEffect
     field text_len int
     field next int          # the next of its hash chain (from 1, 0: none)
     field file File*        # where it was given: its kinds are named as there
+    field codes ptr         # the code in it with an effect (GivenCode)
 end
 
 global ks-tab           # by name: GivenEffects
@@ -1098,14 +1109,14 @@ word ks-put
     let a n t tn in
         ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
         a n ks-find dup if let r:GivenEffect in
-            r.text.addr ev-keep-cell r.text_len.addr ev-keep-cell r.file.addr ev-keep-cell
-            t r.text! tn r.text_len! file @ r.file!
+            r.text.addr ev-keep-cell r.text_len.addr ev-keep-cell r.file.addr ev-keep-cell r.codes.addr ev-keep-cell
+            t r.text! tn r.text_len! file @ r.file! 0 r.codes!
         end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
         ks-tab @ ks-n @ GivenEffect.[] a n ks-bucket
         let r:GivenEffect b in
             a n c-copy r.name! n r.name_len! t r.text! tn r.text_len! b @ r.next!
-            file @ r.file!
+            file @ r.file! 0 r.codes!
             ks-n ks-n @ 1 + !
             b ks-n @ !
         end
@@ -1159,10 +1170,13 @@ word b-def-set-kinds
     "ct-definition-set-kinds" cpop-string-for str-text
     "ct-definition-set-kinds" cpop-string-for str-text
     let t tn a n in
+        # (as it is written above a word, or as in a comment)
+        0 ef-codes!
+        t tn "[*" has-text? not if t tn ef-form dup if tn! t! else 2drop end end
         fx-clear
         t tn 0 fx-line-from drop
         fx-ok @ 0 == if 0 cpush-int ret end
-        a n t tn ks-put
+        a n t tn ks-put a n ks-find ef-codes @ GivenEffect.codes!
         a n find-name
         let e:Entry in
             e if
@@ -2814,6 +2828,9 @@ word kq-make
                     k n < if a k + c@ '[' == else 0 end not if 1 ret end
                     a k + a! n k - n!
                 end
+            elif e ef-coded? if
+                e c.item@ ef-code-of dup 0 == if drop 1 ret end
+                dup GivenCode.text@ a! GivenCode.text_len@ n!
             else
                 e dc-find dup 0 == if
                     2drop
@@ -2832,7 +2849,13 @@ word kq-make
                 e q.owner! f as FieldRec q.field! st q.struct! c kf-name q.name_len! q.name!
                 q a n kq-read
                 let known in
-                    known 1 == if kq-all @ q.next! q kq-all! q ret end
+                    known 1 == if
+                        kq-all @ q.next! q kq-all!
+                        e ef-coded? if
+                            e c.item@ ef-code-of dup if let g:GivenCode in g.src@ q.text! g.src_len@ q.text_len! end else drop end
+                        end
+                        q ret
+                    end
                     q hfree
                     known 0 == if
                         kw-e @ let was in kw-e e ! 0 18 a f if 2 else 1 end c kw-warn kw-e was ! end
@@ -3535,7 +3558,8 @@ end
 # The item of the signature's cell, as the comment writes it.
 word kw-tb-item
     let c:SigCell in
-        c.item@ c.item_len@ tb-append
+        # (an item without a name: its type)
+        c.item@ c.item_len@ dup if over c@ ':' == if 1 - swap 1 + swap end end tb-append
         c.kind@ kc-id 0 != c.like@ -2 != and if c kf-name nip c.item_len@ == if ':' tb-byte c.kind@ kc-id kd-name tb-append end end
     end
 end
@@ -3710,7 +3734,7 @@ word kw-tb-message
         let o:LogOp x y z in
             w.what@
             match
-                [0] =>
+                [0] => w.entry@ lw-rec Def.effect@ if x y ef-tb-unknown ret end
                     "the effect of '" tb-append w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append
                     "' names the kind '" tb-append x y tb-append "', which is not defined" tb-append
                     x y kd-tb-near
@@ -3853,6 +3877,14 @@ end
 # About a checkpoint, not a kind.
 word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
 
+#kw-wrong? [* | warning:KindWarning] -> [* | flag]
+# The effect written above a word is wrong: an error.
+word kw-wrong?
+    let w:KindWarning in
+        w.what@ dup 0 == swap 11 == or if w.entry@ lw-rec Def.effect@ 0 != else 0 end
+    end
+end
+
 #kw-report [*] -> [*]
 # The warnings, in the order of the definitions.
 word kw-report
@@ -3880,6 +3912,7 @@ word kw-report
                                 ct-tb-n @
                                 let s in
                                     w kw-tb-message
+                                    was mu-err @ or w kw-wrong? or opt-werror swap !
                                     w.what@ 6 == if
                                         w s tb-take str-text kw-float-error
                                     else

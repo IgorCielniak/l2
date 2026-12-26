@@ -17,6 +17,8 @@
 #
 #   hook on-error [*, code:int, msg:ptr | len:int] -> [*]
 #   hook on-error [*, code:int, msg:ptr | len:int] -> [*] &log_error
+#
+# or above it, `[code:int msg:str -> ]`.
 #   hook on-error &log_error        # (the effect in the comment above)
 #
 # `&WORD` at the end of the line is the handler it has at first.  Without one
@@ -76,7 +78,8 @@ compile-only
 # One side of an effect, `[*, a:int | b]`, with a fixed number of cells.
 word __hk-side?
     string-strip let s in
-        s "[" string-starts-with? s "]" string-ends-with? and
+        # (one written above a word is a pair of brackets around both sides)
+        s "[" string-starts-with? s "]" string-ends-with? or
         s "..." string-contains? s "||" string-contains? or not and
     end
 end
@@ -113,7 +116,7 @@ word __hk-written
                 ct-parser-eof? if "hook-invalid" nil "hook " name token-lexeme ": its effect has no end" __hk-join name __hk-fail end
                 ct-parser-consume token-lexeme let s in
                     nil text " " s __hk-join text!
-                    s "]" string-equal? if sides 1 + sides! end
+                    s "]" string-equal? if sides text "->" string-contains? if 2 else 1 end + sides! end
                 end
                 sides 2 == if break end
             again
@@ -238,6 +241,7 @@ word hook
                     "hook-invalid" nil "there is a hook " n " already" __hk-join name __hk-fail
                 end
                 at n __hk-comment let above doc in
+                    at token-effect dup nil? if drop else above! end
                     name __hk-written dup nil? if drop above end let effect in
                         effect nil? if
                             "hook-invalid" nil "hook " n " needs its effect: a comment `#" n " [*, code:int] -> [*]` above it, or that after the name" __hk-join name __hk-fail

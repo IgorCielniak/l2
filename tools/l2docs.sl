@@ -36,6 +36,7 @@ import arr.sl
 import smap.sl
 import encoding.sl
 import find.sl
+import ../libs/l2effect.sl
 
 # The colours: the theme's.
 global g_theme                  # 0 dark (the default), 1 light, 2 none (NO_COLOR), 3 the 16 colours
@@ -88,7 +89,7 @@ library's files and the examples.
                       all (every tab's entries at once), files, examples
     --query TEXT      the search to start with (as the QUERY arguments)
     --effect EFFECT   only the words whose stack effect has the shape of EFFECT,
-                      as '[* | ptr, int] -> [* | int]': the same number of
+                      as '[ptr int -> int]': the same number of
                       inputs and outputs (names are ignored, * is the rest,
                       spaces do not matter); the f filter's in: and out:
     --mouse           take mouse clicks and the wheel
@@ -560,17 +561,21 @@ end
 # The inputs and outputs of a stack effect (the first of alternatives,
 # its return stack part left out); -1 for a side that varies.
 word effect-counts
+    ll_effect_form 2dup
     2dup "||" index_of dup 0 >= if nip else drop end
     2dup " R:" index_of dup 0 >= if nip else drop end
-    let s n in
+    let fa fn s n in
         s n "->" index_of
-        dup 0 < if drop -1 -1 ret end
+        dup 0 < if drop fa fn str_free -1 -1 ret end
         let at in
             s at side-count
             s at + 2 + n at - 2 - side-count
         end
+        fa fn str_free
     end
 end
+
+global g_effs           # the effects written above words, on one line (a string list)
 
 #parse-block [*, addr, len, name | name_len] -> [*, eff, eff_len, desc | desc_len]
 # The effect and the description the comment lines before a definition
@@ -580,6 +585,15 @@ end
 word parse-block
     0 0
     with s n na nn ea en in
+        # (one above the word: the comments are above it)
+        s @ n @ n @ _ll_effect_above
+        let from to has in
+            has if
+                s @ from + to from - _ll_one_line
+                let oa on in g_effs @ oa on strlist_push g_effs! ea oa ! en on ! end
+                n from !
+            end
+        end
         256 strbuf_new
         let sb in
             s @ n @ lines
@@ -688,6 +702,17 @@ word scan-file
                 let ta tn in
                     tn 0 > if ta c@ 35 == else 0 end if
                         cstart @ 0 < if cstart at @ ! end
+                    elif s @ n @ ta s @ - _ll_effect_at dup at @ ll + > if
+                        # (an effect over several lines)
+                        s @ n @ rot _ll_line_at nip
+                        cstart @ 0 < if cstart at @ ! end
+                        let to in
+                            lno lno @ s @ at @ + to at @ - 10 count_byte + 1 + !
+                            at to 1 + !
+                        end
+                        continue
+                    elif 0 >= if
+                        cstart @ 0 < if cstart at @ ! end
                     else
                         ta tn def-kind
                         let na nn kind in
@@ -722,6 +747,7 @@ global g_byname                 # the entries by name (a smap of their names)
 word free-entries
     g_byname @ smap_free
     nents upto E_DESC ent-str dup if str_free else 2drop end end
+    g_effs @ strlist_len for i in g_effs @ i strlist_get str_free end g_effs @ strlist_free
     g_ents @ da_free
 end
 
@@ -730,6 +756,7 @@ end
 # first of a name kept.
 word load-entries
     load-files
+    strlist_new g_effs!
     strlist_new g_rels!
     g_paths @ strlist_len upto file-path rel-path g_rels @ -rot strlist_push g_rels! end
     256 da_new g_ents!
@@ -2148,11 +2175,12 @@ end
 # leaves, the top of the stack first (nothing for an effect without
 # brackets on both sides).
 word add-stack-columns
+    ll_effect_form 2dup
     2dup "||" index_of dup 0 >= if nip else drop end
     2dup " R:" index_of dup 0 >= if nip else drop end
-    let s n in
+    let fa fn s n in
         s n "->" index_of
-        dup 0 < if drop ret end
+        dup 0 < if drop fa fn str_free ret end
         let at in
             s at effect-side s at + 2 + n at - 2 - effect-side
             let ins outs in
@@ -2171,6 +2199,7 @@ word add-stack-columns
                 ins strlist_free outs strlist_free
             end
         end
+        fa fn str_free
     end
 end
 
@@ -4440,7 +4469,7 @@ word main
                             va vn effect-counts
                             let ni no in
                                 ni 0 < no 0 < and if
-                                    "l2docs: --effect takes a stack effect, as '[* | ptr, int] -> [* | int]'" die
+                                    "l2docs: --effect takes a stack effect, as '[ptr int -> int]'" die
                                 end
                                 g_fargs ni ! g_frets no !
                             end

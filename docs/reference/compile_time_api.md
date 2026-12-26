@@ -561,7 +561,14 @@ bare lexeme.
   line is its origin's (`NAME handle ct-def-place token-from-origin
   token-comment`: a definition's). (The token stream has no comments: this
   is how a word that reads definitions gets a word's effect and
-  description.)
+  description.) An effect above the definition, `[int -> int]`, is not part
+  of it: the comment is what stands above that.
+- `token-effect` `[* | token] -> [* | text]`\
+  The effect above the token's line, `[a:int b:int -> int]`, on one line and
+  without its comments; nil when there is none. A word that makes a definition
+  of its own out of what follows it (`hook NAME`) takes the effect with it, and
+  gives it to its words with `ct-definition-set-kinds`; one that nobody takes
+  is the next `word`'s.
 
 A SourceOrigin is an immutable span: canonical path, 0-based
 half-open code-point offsets into the original file, and 1-based
@@ -799,7 +806,8 @@ are errors in compile-time code.
   own. soa.sl's `i ps.x@` is made so.
 - `ct-definition-set-kinds` `[*, name | text] -> [* | ok]`\
   Give a word, or a const, the effect in the text, with kinds, as a
-  comment above it would: `"[* | c:Color] -> [* | s:str]"`. The name may
+  effect above it would: `"[c:Color -> str]"` (or, as in a comment,
+  `"[* | c:Color] -> [* | s:str]"`). The name may
   be defined later (generated code). ok is 0 when text has no effect.
 - `ct-struct-record` `[*, name, size | fields] -> [*]`\
   Describe a struct the program has no `struct` for: fields is a list of

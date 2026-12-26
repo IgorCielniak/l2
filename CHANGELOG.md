@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Stack effects are part of the language: `[dst:ptr src:ptr int -> ptr]` on the lines above a word, types with names where they help. A wrong
+  one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
+  a value or an error in one cell. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
+  file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
+- `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`.
 - `short_circuit.sl`: `A and-if B end` and `A or-if B end`, conditions whose second half runs only when it matters. The compiler's code is that of `A if B else 0 end` and `A if 1 else B end`.
 - `ct-parser-restore` works in an immediate word that runs in a body read for compile time (an immediate or compile-only word's).
 - Fixed: with `--debug`, `--check-rstack`, `--check-dstack` or `--annotate-asm`, code before a later definition of an inline or

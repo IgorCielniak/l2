@@ -245,7 +245,7 @@ stops every program, with a line that names the stack ([machine.md](reference/ma
 
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see
-[Stack effects](reference/definitions.md#stack-effects-comments-and-stack-effect)), two ways. While compiling, each word's paths are
+[Stack effects](reference/definitions.md#stack-effects)), two ways. While compiling, each word's paths are
 followed with their return stack depth (`for` counters, `with` frames, and the effect
 of each word called, `>r` and `r>` among them), and a word that returns with another
 depth than its `R:` effect gives, reaches further into its caller's return stack than

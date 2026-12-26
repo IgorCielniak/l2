@@ -1205,7 +1205,12 @@ word pm-def-map
             end
         end
         e fx-read
-        fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+        # (as it is written above the word, or in its comment)
+        e lw-rec Def.effect@ dup if
+            m swap let ef:Effect in "effect" 1 ef.text@ ef.text_len@ ef-one-line ct-str map-sput end
+        else
+            drop fx-ok @ if m "effect" 1 fx-txa @ fx-txn @ ct-str map-sput end
+        end
         e dc-find let da dn in dn if m "doc" 1 da dn ct-str map-sput end end
         e pm-written let w in w if m "written" 8 w map-sput end end
         e pm-made

@@ -17282,6 +17282,8 @@ word effect-ahead?
     end
 end
 
+inline :asm top-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b88] } ;      # the line a run word began on
+
 #top-stop? [*] -> [* | flag:flag]
 # The token ends a run word's body: a form (macros and immediate
 # words run in the run word).
@@ -17295,7 +17297,14 @@ word top-stop?
     "wrapping" tok= or "takes-format" tok= or "priority" tok= or
     "embed" tok= if find-word 0 == else 0 end or
     "kind" tok= if find-word 0 == else 0 end or
-    top-eval @ 3 == if "private" tok= tok @ first-on-line? and or cur-def @ top-entry @ != if effect-ahead? or end end
+    top-eval @ 3 == if
+        "private" tok= tok @ first-on-line? and or
+        cur-def @ top-entry @ != if
+            effect-ahead? or
+            # (each line is a word of its own, with the blocks that it opens)
+            tok-line @ top-line @ != lst-n @ 0 == and mdepth @ mfloor @ > not and if tok @ first-on-line? or end
+        end
+    end
     # (in --repl's code `cond static-assert` is the built-in's call)
     top-eval @ 2 != "static-assert" tok= and or
     md-n @ if md-here 0 != or end
@@ -44420,6 +44429,10 @@ end
 #def-origin [* | entry:Entry] -> [*, kind | payload]
 # The origin of the definition's name (nil: none).
 word def-origin
+    # (code outside of definitions: where it begins)
+    dup dup Entry.name@ swap Entry.name_len@ "__l2s_top_" starts? if
+        dup def-places drop src-place dup if nip src-word-origin ret end drop
+    end
     dup Entry.flags@ 0x200000 band if
         so-get dup addr-file 1 rot rot
     else
@@ -62474,6 +62487,7 @@ word top-run
     end
     tok-line @ mdepth @ src-end @ cur @
     let na nn tl depth send from in
+        top-line tl !
         tok na ! tok-len nn !
         kw-addr tok @ !
         wordno nwords @ !

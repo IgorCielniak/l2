@@ -455,6 +455,10 @@ word __clients_go
     end
 end
 
+const __IDLE_NS 10000000000     # so long a server without a session waits for one
+const __GOING_NS 2000000000     # and one that is told to end for the last to read that
+const __GONE_S 15
+
 #mux_serve [*, path:str | listen:Fd] -> [*]
 # The server, until its last session ends or it is told to.
 word mux_serve
@@ -472,20 +476,32 @@ word mux_serve
                     1 2 3 13 20 21 22 7 for let sig in loop sig q( drop ) ev_signal drop end end
                     loop SIGTERM q( m | drop m @ 1 Mux.stop! ) ev_signal drop
                     loop SIGUSR1 q( sv | drop sv @ as MuxServer __again ) ev_signal drop
-                    monotonic_ns 10000000000 + let patience in
+                    # (somebody who is connected and says nothing, or does not read
+                    # what he is told, does not keep a server that has nothing to do)
+                    monotonic_ns 0 let started since in
                         begin
                             m mux_turn let wait in
                                 m.stop@ if m.clients@ da_len for i in m.clients@ i da_get as MuxClient "server exited" mux_client_leave end end
                                 sv __clients_go
                                 m.stop@ sv.links@ da_len 0 == and if break end
-                                m.sessions@ da_len sv.links@ da_len or 0 == if sv.met@ m.now@ patience > or if break end end
-                                loop sv.met@ if wait else 1000 end ev_run_once drop
+                                m.sessions@ da_len sv.links@ da_len or 0 == if sv.met@ m.now@ started - __IDLE_NS > or if break end end
+                                m.stop@ m.sessions@ da_len 0 == or if
+                                    since 0 == if m.now@ since! end
+                                    m.now@ since - m.stop@ if __GOING_NS else __IDLE_NS end > if break end
+                                    wait 0 < if 500 else wait 500 min end wait!
+                                else 0 since! end
+                                loop wait ev_run_once drop
                             end
                         again
                     end
+                    # (in any case it is gone then, whatever it waits for)
+                    __GONE_S syscall.alarm drop
                     # (a new one can start from here on)
                     path __node sv.node@ == if path unlink ignore end
                     sv.watch@ ev_cancel sv.listen@ close ignore
+                    while sv.links@ da_len do
+                        sv.links@ 0 da_get as MuxLink let l:MuxLink in l.c@ if l.c@ mux_client_free end l __link_free end
+                    end
                     m mux_end
                     sv.path@ str_free sv.links@ da_free sv hfree
                 end

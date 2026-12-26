@@ -340,7 +340,7 @@ word tier-paths
             ret
         end
         na nn "L2: tools/l2tests/test_seed.sl" streq if
-            "selfhost/*.sl selfhost/seed stdlib build.sh build.sl tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
+            "selfhost/*.sl selfhost/seed stdlib libs/l2cache.sl build.sh build.sl tools/bootstrap_l2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/test_seed.sl"
             ret
         end
         na nn "nasm backend" ends_with? if

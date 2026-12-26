@@ -39,6 +39,7 @@ import json.sl
 import float.sl
 import time.sl
 import chart.sl
+import ../libs/l2leftovers.sl
 
 global bh_tmp
 global bh_tmp_n
@@ -215,7 +216,7 @@ end
 #record [*, file, file_len | runs] -> [*]
 word record
     let fa fn runs in
-        "l2-speed-" mkdtemp ignore bh_tmp_n! bh_tmp!
+        "l2-speed-" scratch_dir ignore bh_tmp_n! bh_tmp!
         perf-works bh_perf!
         json_new_object 8 alloc dup 16 da_new !
         let items refs in

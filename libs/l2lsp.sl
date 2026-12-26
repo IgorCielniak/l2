@@ -22,8 +22,7 @@
 #
 # The analysis of the source is libs/l2source.sl's.  The diagnostics are
 # the compiler's (`--check --diagnostics-format json` on a copy of the
-# document beside it, --artifact obj so a file without main is not an
-# error), the fixes they carry as code actions.
+# document beside it), the fixes they carry as code actions.
 
 import stdlib.sl
 import str.sl
@@ -68,7 +67,7 @@ global ls_written       # where each is written, as a template's word: file, pla
 #__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
 word __ls_keyword_list
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
 end
 
 #__ls_keywords [*] -> [* | sl]
@@ -671,35 +670,49 @@ word __ls_frame_names
     end
 end
 
+#__ls_quotation? [* | i] -> [* | flag]
+# Token i of the document is the q of a `q(`: the quotation, also where a
+# local is called q.
+word __ls_quotation?
+    let i in
+        0 i "q" _ll_tok_is? 0 i 1 + "(" _ll_tok_is? and if
+            0 i 1 + _ll_tok_text drop 0 i _ll_tok_text drop 1 + ==
+        else 0 end
+    end
+end
+
 #__ls_frame_detail [* | i] -> [*, addr | len, found]
 # What the with or let local token i of the open document names is
-# (NAME, or NAME! setting a let local), a new string; found 0 when it
-# names none.
+# (NAME, NAME! setting a let local, or &NAME its address), a new string;
+# found 0 when it names none.
 word __ls_frame_detail
     let i in
-        0 i _ll_tok_kind LK_WORD != if 0 0 0 ret end
+        0 i _ll_tok_kind LK_WORD != i __ls_quotation? or if 0 0 0 ret end
         0 _ll_ftoks i 0 ll_tok __ls_frame_names
         0 i _ll_tok_text
         let names a n in
-            0 0 0
-            names strlist_len 4 / upto
-                let j in
-                    names j __ls_frame_label
-                    let na nn in
-                        na nn a n streq
-                        n nn 1 + == if a n 1 - na nn streq a n + 1 - c@ 33 == and else 0 end
-                        let same st in
-                            same st or if
-                                rot rot 2dup or if str_free else 2drop end drop
-                                names j __ls_frame_text
-                                st if "sets " 2swap 2dup >r >r str_cat r> r> str_free end 1
+            n 1 > if a c@ '&' == else 0 end let addr in
+                addr if a 1 + a! n 1 - n! end
+                0 0 0
+                names strlist_len 4 / upto
+                    let j in
+                        names j __ls_frame_label
+                        let na nn in
+                            na nn a n streq
+                            n nn 1 + == addr not and if a n 1 - na nn streq a n + 1 - c@ 33 == and else 0 end
+                            let same st in
+                                same st or if
+                                    rot rot 2dup or if str_free else 2drop end drop
+                                    names j __ls_frame_text
+                                    st addr or if st if "sets " else "the address of the cell of " end 2swap 2dup >r >r str_cat r> r> str_free end 1
+                                end
                             end
+                            na nn str_free
                         end
-                        na nn str_free
                     end
                 end
+                names strlist_free
             end
-            names strlist_free
         end
     end
 end
@@ -920,6 +933,8 @@ word ls_completion
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
             "task-group" "task-group\n    $0\nend" __ls_snippet
             "task-group-ms" "${1:1000} task-group-ms\n    $0\nend" __ls_snippet
+            "and-if" "and-if $0 end" __ls_snippet
+            "or-if" "or-if $0 end" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
             "kind" "kind ${1:Name} ${2:int}$0" __ls_snippet
             "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet
@@ -1612,7 +1627,7 @@ word __ls_job_start
         256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
         ls_job_copy @ ls_job_copy_n @ ta tn file_write 0 < if pa pn str_free __ls_job_end 0 ret end
         ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
-        "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+        "--diagnostics-format" cmd_arg "json" cmd_arg
         "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
         ls_lints @ if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
         pa pn str_free
@@ -2402,10 +2417,11 @@ word __ls_word_at?
 end
 
 #__ls_local? [*, locals, addr | len] -> [* | flag]
-# Whether the word names one of the locals: as it is, as NAME.part or as
-# NAME! .
+# Whether the word names one of the locals: as it is, as NAME.part, as
+# NAME! or as &NAME.
 word __ls_local?
     let sl a n in
+        n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
         sl a n strlist_index_of 0 >= if 1 ret end
         sl a n 46 _ll_cut strlist_index_of 0 >= if 1 ret end
         n 1 > if a n 1 - + c@ 33 == if sl a n 1 - strlist_index_of 0 >= ret end end
@@ -2528,7 +2544,7 @@ word __ls_mark_locals
                     else
                         def @ if
                             def 0 !
-                        elif locs @ a @ n @ __ls_local? if
+                        elif locs @ a @ n @ __ls_local? i @ __ls_quotation? not and if
                             flags @ i @ 8 * + 1 !
                         end
                         i i @ 1 + !

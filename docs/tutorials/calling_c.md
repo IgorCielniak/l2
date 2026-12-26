@@ -525,12 +525,47 @@ end
 3 2
 ```
 
+## A result by its address: `&x`
+
+A C function has one result. For a second one it often takes an address, and writes there.
+`double modf(double x, double* whole)` splits a number: its result is the part after the
+point, and the part before it goes to the address `whole`. A local has such an address:
+`&whole` is the address of the cell the `let` name `whole` stands for.
+
+```l2
+import stdlib.sl
+import float.sl
+
+extern double modf(double x, double* whole)
+
+word main
+    0.0 let whole:float in
+        3.75 &whole modf fputln
+        whole fputln
+    end
+    0
+end
+```
+
+```output
+0.750000
+3.000000
+```
+
+After the call `whole` has what C wrote. Two things to know:
+
+- The address is good only inside the `let` block. After its `end` the cell is used for something
+  else, and the compiler warns when the address is still on the stack there.
+- A cell has 8 bytes, and so have C's `long`, `double` and pointers. An `int*` gets 4 bytes: start the
+  local with 0 and read it with `&n i32@`, so that a number below 0 is right too.
+
+The same works between words of your own: `17 5 &q &r divmod`, where the word stores with `!`.
+
 ### Try it: two answers
 
 <!-- exercise: hex -->
 
-A C function has one result. For a second one it often takes an address, and writes there. `strtol`
-reads a number at the start of a text, and stores at `end` the *address* where it stopped.
+`strtol` reads a number at the start of a text, and stores at `end` the *address* where it stopped.
 `"ff rest" read-hex` shall leave the number, 255, and how many characters it had, 2.
 
 ```l2 start
@@ -541,9 +576,8 @@ extern long strtol(const char* text, char** end, int base)
 
 #read-hex [*, text:ptr | len:int] -> [*, n:int | used:int]
 word read-hex
-  drop 1 cells alloc let text stop in
+  drop 0 let text stop in
     0 0
-    stop 1 cells free
   end
 end
 ```
@@ -563,9 +597,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `stop` is the address of a cell that is yours. Pass it to C: `text stop 16 strtol`.
-2. After the call `stop @` is an address in the text.
-3. The address where it stopped, less the one where the text begins: `stop @ text -`.
+1. C writes into the local `stop` when you give its address: `text &stop 16 strtol`.
+2. After the call `stop` is an address in the text.
+3. The address where it stopped, less the one where the text begins: `stop text -`.
 
 </details>
 
@@ -580,16 +614,15 @@ extern long strtol(const char* text, char** end, int base)
 
 #read-hex [*, text:ptr | len:int] -> [*, n:int | used:int]
 word read-hex
-  drop 1 cells alloc let text stop in
-    text stop 16 strtol
-    stop @ text -
-    stop 1 cells free
+  drop 0 let text stop in
+    text &stop 16 strtol
+    stop text -
   end
 end
 ```
 
 Worth keeping: `type**` in a C declaration mostly means: give me the address of a cell, and I put a
-pointer in it.
+pointer in it. `&x` is such an address.
 
 </details>
 

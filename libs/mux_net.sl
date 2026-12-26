@@ -50,6 +50,7 @@ import mux.sl
 import mux_draw.sl
 import mux_cmd.sl
 import mux_loop.sl
+import mux_scripts.sl
 
 const MUX_PROTOCOL 1
 const MUX_FRAME_MAX 4194304     # a message that is longer is not read
@@ -183,6 +184,7 @@ struct MuxServer
     field node i64              # the socket's inode: whether it is still this server's
     field links ptr             # MuxLinks
     field watch ptr
+    field settled flag          # the scripts have been read, or take too long
     field met flag              # someone was here: without sessions it ends
 end
 
@@ -199,6 +201,9 @@ struct MuxLink
     field over flag             # closed when `out` is gone
     field gone flag             # the other end is
     field asleep flag
+    field wait MuxWait*         # an answer that comes later
+    field waits flag            # its command waits for the server's settings
+    field later str
 end
 
 #__link_say [*, l:MuxLink, kind:MuxSays | s:str] -> [*]
@@ -240,8 +245,9 @@ end
 word __link_free
     let l:MuxLink in
         l.watch@ ev_cancel l.fd@ close ignore
+        l.wait@ if 0 as ptr l.wait@ MuxWait.data! end
         l.tty@ 0 >= if l.tty@ close ignore end
-        l.in@ strbuf_free l.out@ strbuf_free
+        l.in@ strbuf_free l.out@ strbuf_free l MuxLink.later.addr "" mux_reset_str l.later@ str_free
         l.sv@ let sv:MuxServer in sv.links@ dup l da_find da_remove drop sv.links! end
         l hfree
     end
@@ -253,6 +259,20 @@ word __cstr
     let s:str in
         s 0 index_of_byte let at in
             at 0 < if s s.ptr s.len + 0 else s.ptr at s.ptr at + 1 + s.len at - 1 - end
+        end
+    end
+end
+
+#__link_answered [* | w:MuxWait] -> [*]
+# The answer that the shell waits for.
+word __link_answered
+    let w:MuxWait in
+        w.data@ as MuxLink let l:MuxLink in
+            l 0 == if ret end
+            0 as MuxWait l.wait!
+            w.out@ strbuf_len if l w.failed@ if MuxSays.err else MuxSays.out end w.out@ strbuf_str __link_say end
+            l w.failed@ __link_exit
+            l __link_flush
         end
     end
 end
@@ -283,7 +303,12 @@ word __link_run
                         k line strbuf_str mux_run_in
                         line strbuf_free
                     end
-                    k.out@ strbuf_len if l k.failed@ if MuxSays.err else MuxSays.out end k.out@ strbuf_str __link_say end
+                    k.wait@ if
+                        k.wait@ let w:MuxWait in
+                            # (one that shows a session now sees it there)
+                            k.attach@ k.failed@ not and if 0 w.done! else l w.data! &__link_answered w.done! w l.wait! end
+                        end
+                    elif k.out@ strbuf_len if l k.failed@ if MuxSays.err else MuxSays.out end k.out@ strbuf_str __link_say end
                     k.attach@ k.failed@ not and m.sessions@ k.attach@ da_find 0 >= and if
                         m 24 80 term more mux_term_colors tty mux_client_new let c_:MuxClient in
                             c_ l.tty@ mux_tty_open if
@@ -297,9 +322,10 @@ word __link_run
                                 l MuxSays.err "cannot use the terminal\n" __link_say l 1 __link_exit
                             end
                         end
-                    else
+                    elif k.wait@ 0 == if
                         l k.failed@ __link_exit
                     end
+                    k.wait@ if l.c@ if k.wait@ l.c@ MuxClient.id@ MuxWait.client! end k.wait@ k.out@ strbuf_str k.failed@ mux_wait_end end
                     k mux_call_free
                 end
             end end end end end end
@@ -317,7 +343,12 @@ word __link_frame
         end
         l.c@ let c_:MuxClient in
             kind as MuxSays match
-                [MuxSays.run] => c_ 0 == if l s __link_run end
+                [MuxSays.run] => c_ 0 == if
+                    # (what the settings say is to count for the first session)
+                    l.sv@ let sv:MuxServer in sv.settled@ sv.m@ mux_scripts_busy? not or let now in
+                        now if l s __link_run else l MuxLink.later.addr s mux_reset_str 1 l.waits! end
+                    end end
+                end
                 [MuxSays.resize] => c_ if l.asleep@ not if c_ mux_tty_size end end
                 [MuxSays.wake] => c_ l.asleep@ and if 0 l.asleep! c_ mux_tty_size c_ mux_tty_on end
                 [MuxSays.leave] => c_ if c_ "ended by a signal" mux_client_leave end
@@ -456,17 +487,35 @@ word __clients_go
 end
 
 const __IDLE_NS 10000000000     # so long a server without a session waits for one
+const __SETTLE_NS 2000000000    # the first session waits so long for the scripts
 const __GOING_NS 2000000000     # and one that is told to end for the last to read that
 const __GONE_S 15
 
-#mux_serve [*, path:str | listen:Fd] -> [*]
-# The server, until its last session ends or it is told to.
+#__settle [* | sv:MuxServer] -> [*]
+# The commands that waited for the settings.
+word __settle
+    let sv:MuxServer in
+        1 sv.settled!
+        sv.m@ mux_scripts_busy? if sv.m@ "the scripts are not ready yet: they are read while the shells run" mux_tell end
+        sv.links@ da_len for i in
+            sv.links@ i da_get as MuxLink let l:MuxLink in
+                l.waits@ if 0 l.waits! l l.later@ __link_run l __link_flush end
+            end
+        end
+    end
+end
+
+#mux_serve [*, path:str, listen:Fd, config:str | needed:flag] -> [*]
+# The server, until its last session ends or it is told to.  config: the file
+# of its settings, needed: it has to be there.
 word mux_serve
-    let path:str fd in
+    let path:str fd config:str needed in
         ev_new let loop in
             loop mux_new let m:Mux in
                 m mux_commands
                 m Mux.socket.addr path mux_reset_str
+                m mux_scripts_on
+                config.len if m config needed mux_settings end
                 MuxServer.size halloc dup MuxServer.size memzero as MuxServer let sv:MuxServer in
                     m sv.m! fd sv.listen! path str_copy sv.path! 8 da_new sv.links!
                     fd F_SETFL O_RDWR O_NONBLOCK bor syscall.fcntl drop
@@ -482,6 +531,10 @@ word mux_serve
                         begin
                             m mux_turn let wait in
                                 m.stop@ if m.clients@ da_len for i in m.clients@ i da_get as MuxClient "server exited" mux_client_leave end end
+                                sv.settled@ not if
+                                    m mux_scripts_busy? not m.now@ started - __SETTLE_NS > or if sv __settle 0 wait!
+                                    else wait 0 < if 50 else wait 50 min end wait! end
+                                end
                                 sv __clients_go
                                 m.stop@ sv.links@ da_len 0 == and if break end
                                 m.sessions@ da_len sv.links@ da_len or 0 == if sv.met@ m.now@ started - __IDLE_NS > or if break end end
@@ -502,6 +555,7 @@ word mux_serve
                     while sv.links@ da_len do
                         sv.links@ 0 da_get as MuxLink let l:MuxLink in l.c@ if l.c@ mux_client_free end l __link_free end
                     end
+                    m mux_scripts_off
                     m mux_end
                     sv.path@ str_free sv.links@ da_free sv hfree
                 end
@@ -523,11 +577,11 @@ word __mux_crashed
 end
 callback void __mux_crashed(int sig)
 
-#__become_server [*, path:str | listen:Fd] -> [*]
+#__become_server [*, path:str, listen:Fd, config:str | needed:flag] -> [*]
 # In the new process: a session of its own, nothing open but the socket, what
 # a crash says in a file beside it.
 word __become_server
-    let path:str fd in
+    let path:str fd config:str needed in
         syscall.setsid drop
         "/dev/null" O_RDWR 0 open_file let null in
             null 0 syscall.dup2 drop null 1 syscall.dup2 drop
@@ -542,7 +596,7 @@ word __become_server
         "/" chdir ignore
         stack_guard ignore
         4 7 8 11 4 for __mux_crashed.cb signal_handle_fault ignore end                 # ILL BUS FPE SEGV
-        path 3 as Fd mux_serve
+        path 3 as Fd config needed mux_serve
     end
 end
 
@@ -550,12 +604,12 @@ end
 #  The client
 # ---------------------------------------------------------------------------
 
-#mux_connect [*, path:str | start:flag] -> [* | fd:Fd] || [* | neg_errno:int]
+#mux_connect [*, path:str, start:flag, config:str | needed:flag] -> [* | fd:Fd] || [* | neg_errno:int]
 # A connection to the server there, which is started when there is none and it
 # is asked for.  Two that start one at once: the lock lets the first do it,
 # the second then finds it.
 word mux_connect
-    let path:str start in
+    let path:str start config:str needed in
         path unix_connect let fd in
             fd 0 >= start not or if fd ret end
             fd ENOENT neg == fd ECONNREFUSED neg == or not if fd ret end
@@ -570,7 +624,7 @@ word mux_connect
                     path mux_listen let sock in
                         sock 0 < if held as Fd close ignore sock ret end
                         fork let pid in
-                            pid 0 == if path sock __become_server 0 exit end
+                            pid 0 == if path sock config needed __become_server 0 exit end
                             sock close ignore
                             pid 0 < if held as Fd close ignore pid as Fd ret end
                         end

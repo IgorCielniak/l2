@@ -845,7 +845,7 @@ end
 #lint [*, path | path_len] -> [*, out | out_len]
 # The compiler's findings in the program, a line of JSON each.
 word lint
-    o_compiler @ o_compiler_len @ a-program -rot cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg "-W" cmd_arg "repeated" cmd_arg
+    o_compiler @ o_compiler_len @ a-program -rot cmd_arg "--check" cmd_arg "-W" cmd_arg "repeated" cmd_arg
     "--diagnostics-format" cmd_arg "json" cmd_arg add-build
     "-I" cmd_arg g_path @ g_path_len @ path_dir cmd_arg cmd_capture
     let oa on ea en code in

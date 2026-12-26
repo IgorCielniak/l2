@@ -34,6 +34,6 @@ test "second" meet PEERS assert= end
 test "third" meet PEERS assert= end
 test "fourth" meet PEERS assert= end
 test "fifth" meet PEERS assert= end
-test "sixth (and crashes)" meet PEERS assert= 0 @ drop end
+test "sixth (and crashes)" meet PEERS assert= 0 as ptr @ drop end
 
 end-suite

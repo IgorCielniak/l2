@@ -130,7 +130,7 @@ main calls square drop
 | `end` | the token that closes it |
 
 The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
-name of a `with`, `let` or `for`; with `set` for `a!`), `ret`, `break`, `continue`,
+name of a `with`, `let` or `for`; with `set` for `a!` and `address` for `&a`), `ret`, `break`, `continue`,
 `if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
 (a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
 word; the tokens it reads are the nodes after it), or `block` (a word that opens a
@@ -241,7 +241,7 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
 | `repeated` | the same code in several places that could be a word, or is one already (see below); only when it is named, not in `-W all` |
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
-| `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition |
+| `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition. Also `elif A B if end`: the body `B` is part of the condition, and the `if` has none |
 
 `must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
 

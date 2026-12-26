@@ -356,7 +356,7 @@ end
 
 test "with and let names in hover and completion"
     begin-session
-    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end\n        7 with w in w @ drop end\n    end\nend\n" write-scratch 2drop
+    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end &n drop\n        7 with w in w @ drop end\n    end\nend\n" write-scratch 2drop
     "lets.sl" open-doc
     2 "textDocument/hover" "lets.sl" 3 8 at request
     3 "textDocument/hover" "lets.sl" 3 10 at request
@@ -365,8 +365,10 @@ test "with and let names in hover and completion"
     6 "textDocument/hover" "lets.sl" 5 21 at request
     7 "textDocument/completion" "lets.sl" 4 23 at request
     8 "textDocument/completion" "lets.sl" 7 4 at request
+    9 "textDocument/hover" "lets.sl" 4 39 at request
     end-session
     2 result "`a`: let local (its value)" assert-contains
+    9 result "`&n`: the address of the cell of let local (its value), kind int" assert-contains
     3 result "`n`: let local (its value), kind int" assert-contains
     4 result "`s.len`: the length of the str local" assert-contains
     5 result "`n!`: sets let local (its value), kind int" assert-contains
@@ -533,6 +535,16 @@ test "semantic tokens: compile-time words, :asm words and locals"
     end-session
     # ct (9) at its definition and use; a and i (11) declared and read
     2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,4,0,0,0,5,1,11,0,0,2,2,0,0,0,3,1,11,0,0,4,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
+end
+
+# (`q(`: the quotation, whatever the local q is)
+test "semantic tokens: q( where a local is called q"
+    begin-session
+    "ws/qq.sl" "word f\n    let q in q q( q ) end\nend\n" write-scratch 2drop
+    "qq.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "qq.sl" doc str_cat "}" str_cat request
+    end-session
+    2 result ",0,2,1,11,0," assert-contains
 end
 
 test "diagnostics and their quick fixes"
@@ -1211,6 +1223,31 @@ end
     50:10  2     [1 2]
     50:17  3     [3]
     50:23  4     [?]
+" assert-str=
+end
+
+test "l2 stack in an and-if"
+    "short.sl" "import stdlib.sl
+import short_circuit.sl
+#five? [* | p:ptr] -> [* | r:int]
+word five?
+    let p in
+        p 0 != and-if p @ 5 == end if 7 else 8 end
+    end
+end
+" write-scratch 2drop
+    "short.sl" "five?" stack-of
+    out "five? [* | p:ptr] -> [* | r:int]
+      6:9  p     [p]
+     6:11  0     [p 0]
+     6:13  !=    [flag:flag]
+     6:23  p     [p]
+     6:25  @     [x]
+     6:27  5     [x 5]
+     6:29  ==    [flag:flag]
+     6:36  if    []
+     6:39  7     [7]
+     6:46  8     [8]
 " assert-str=
 end
 

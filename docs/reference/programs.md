@@ -14,13 +14,16 @@ A program is a source file and the files it imports. At the top level there are
 only definitions and directives (`word`, `:asm`, `macro`, `const`, `extern`,
 `import`, `struct`, ...); code outside a definition is an error
 (`emission-top-level-form`), except that immediate words and `compile-time` run
-there while the file is parsed.
+there while the file is parsed. A library can ask for such code
+([`ct-parser-top-code`](compile_time_api.md#parser-stream)) and make `main` of it: `l2 mux`'s
+scripts are written so.
 
 `main` is the entry point. When it returns, the program exits with the value on
 top of the data stack as its status (0 when the stack is empty). `exit` ends the
 program at once with the status on top of the stack. A program without `main`
 is an error (`emission-main-missing`) unless it is built as a library
-(`--artifact shared`, `static`, `obj` or `module`).
+(`--artifact shared`, `static`, `obj` or `module`). `--check` takes such a file as a
+library too: it checks all its words and says `[note] no 'main': checked as a library`.
 
 Only the words `main` reaches are emitted; `--no-dce` emits every word, and
 `preserve` keeps one. The data nothing names is left out with them: the globals and

@@ -65,6 +65,16 @@ test "a shared cache directory"
     "b/.l2cache" scratch-path exists? assert-false
 end
 
+test "an entry that was not written to its end is not taken"
+    program
+    "--temp-dir t -v 1 -o x" build hit? assert-false
+    "--temp-dir t -v 1 -o x" build hit? assert-true
+    # (as a full disk or a crash leaves it)
+    "f=$(ls t/.l2cache/l2s/*.asm) && head -c 300 $f > g && cat g > $f" sh-ok
+    "--temp-dir t -v 1 -o x" build hit? assert-false
+    "--temp-dir t -v 1 -o x" build hit? assert-true
+end
+
 test "the size limit drops the least recently used first"
     program
     # three old 1 MB entries in the target's directory of the cache
@@ -454,4 +464,11 @@ test "--check is kept, with what it found"
         "--check -v 1" "0" warned drop ok hit? assert-true
         err e en assert-str=
     end
+end
+
+test "where no folder can be made for the cache, nothing is kept"
+    "w.sl" "import stdlib.sl\nword main 1 puti cr end\n" write-scratch 2drop
+    # (refused to root too)
+    "w.sl --check --temp-dir /proc/none" comp-cmd "L2_CACHE_DIR" cmd_unset_env "L2_CACHE_MAX_MB" cmd_unset_env run ok
+    err "" assert-str=
 end

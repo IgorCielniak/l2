@@ -473,8 +473,8 @@ end
 word gen_pull gen_next dup 0 == if nip end end
 
 #gen_each [*, gen:ptr | fn_ptr:Quot] -> [*]
-# Calls the quotation fn_ptr with each value the generator yields, then frees
-# the generator.
+# Calls the quotation fn_ptr [*, ... | value] -> [*, ...] with each value the
+# generator yields, then frees the generator.
 word gen_each
     with fn in
         while dup gen_pull do fn @ qcall end

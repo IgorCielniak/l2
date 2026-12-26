@@ -39,8 +39,12 @@ the keys.
   l2 mux kill-session -t NAME, kill-server
   l2 mux list-commands          all of them
 
+~/.config/l2/mux.sl has settings: commands, one in a line, run when the
+server starts; `l2 mux source-file` reads it again.
+
 options:
   -h, --help           show this help and exit
+  -f, --config FILE    settings from there, when a server is started (NONE: none)
   -L, --name NAME      another server, by a name of its own
   -S, --socket PATH    another server, by its socket
       --alone          without a server: everything ends with the terminal
@@ -53,11 +57,13 @@ struct Given
     field alone flag
     field screen str
     field keys str
+    field config str
     field help flag
 end
 
-#given [*, g:Given | words:ptr] -> [*]
-# The options before the command; the command's words into the list.
+#given [*, g:Given | words:ptr] -> [* | words:ptr]
+# The options before the command; the command's words into the list, which may
+# have moved.
 word given
     let g:Given words in
         1 let i in
@@ -80,6 +86,7 @@ word given
                         opt match
                             ["-L" | "--name"] => value g.name!
                             ["-S" | "--socket"] => value g.socket!
+                            ["-f" | "--config"] => value g.config!
                             ["--screen"] => value g.screen!
                             ["--keys"] => value g.keys!
                             [_] => "there is no option " one str_cat wrong
@@ -106,13 +113,31 @@ word screen-size
     end
 end
 
-#run-headless [*, rows:int, cols:int | keys:str] -> [*]
+#config-path [* | g:Given] -> [*, path:str | needed:flag]
+# The file of settings: -f's, or mux.conf in the user's directory l2 for
+# such, which may be missing.  "" for none.
+word config-path
+    let g:Given in
+        g.config@ let given:str in
+            given "NONE" streq if "" 0 ret end
+            given.len if given "/" starts_with? if given str_copy else getcwd given path_join end 1 ret end
+        end
+        "XDG_CONFIG_HOME" getenv let dir:str has in dir "/" starts_with? has and if dir "l2/mux.sl" path_join 0 ret end end
+        "HOME" getenv let dir:str has in dir "/" starts_with? has and if dir ".config/l2/mux.sl" path_join else "" end 0 end
+    end
+end
+
+#configured [*, m:Mux | g:Given] -> [*]
+word configured let m:Mux g:Given in g config-path let path:str needed in path.len if m path needed mux_settings end end end end
+
+#run-headless [*, rows:int, cols:int, keys:str | g:Given] -> [*]
 # Without a terminal: the keys (each part between newlines read on its own),
 # then the screen printed.  No programs are started.
 word run-headless
-    let rows cols keys:str in
+    let rows cols keys:str g:Given in
         0 mux_new let m:Mux in
             m mux_commands
+            g.config@ nip if m g configured end
             m rows cols 256 "headless" mux_client_new let c_:MuxClient in
                 m "0" "/" mux_session_new let s:MuxSession in
                     s "" "sh" "/" m MuxOpt.base_index mux_number mux_window_new drop
@@ -137,19 +162,21 @@ end
 #  In one process
 # ---------------------------------------------------------------------------
 
-#run-alone [* | command:str] -> [*]
+#run-alone [*, g:Given | command:str] -> [*]
 # The terminal and the programs in this process, until the last program ends.
 word run-alone
-    let command:str in
+    let g:Given command:str in
         ev_new let loop in
             loop mux_new let m:Mux in
-                m mux_commands
+                m mux_commands m mux_scripts_on
+                m g configured
+                monotonic_ns 2000000000 + let until in while m mux_scripts_busy? monotonic_ns until < and do loop m mux_turn dup 0 < if drop 50 end 50 min ev_run_once drop end end
                 m 24 80 "TERM" getenv drop "COLORTERM" getenv drop mux_term_colors "terminal" mux_client_new let c_:MuxClient in
                     c_ 0 mux_tty_open not if "needs a terminal" wrong end
                     getcwd let cwd:str in
                         m "" cwd mux_session_new let s:MuxSession in
                             c_ s mux_show
-                            s "" command cwd m MuxOpt.base_index mux_number mux_window_new drop
+                            s "" command cwd s MuxOpt.base_index mux_s_number mux_window_new drop
                         end
                         cwd str_free
                     end
@@ -165,7 +192,7 @@ word run-alone
                         end
                     again
                     c_ mux_tty_off
-                    m mux_end
+                    m mux_scripts_off m mux_end
                     "[" write_buf c_.left@ dup if else 2drop "ended" end write_buf "]" puts
                     c_ mux_client_free
                 end
@@ -211,7 +238,7 @@ word run-server
         g socket-path let path:str in
             # (twice: a server that was about to end takes nothing any more)
             2 for
-                path words starts? mux_connect let sock in
+                path words starts? g config-path mux_connect let sock in
                     sock 0 < if
                         sock ENOENT neg == sock ECONNREFUSED neg == or if "no server is running on " path str_cat else path ": " str_cat sock as int strerror str_cat end
                         let why:str in "l2 mux: " ewrite_buf why eputs end
@@ -243,19 +270,19 @@ word start
             text.len if
                 text screen-size let rows cols in
                     rows 0 == if "--screen takes ROWSxCOLS" wrong end
-                    rows cols g.keys@ run-headless
+                    rows cols g.keys@ g run-headless
                 end
                 0 ret
             end
         end
-        g.alone@ if 64 strbuf_new words strlist_len for i in i if ' ' strbuf_append_char end words i strlist_get strbuf_append end strbuf_detach run-alone 0 ret end
+        g.alone@ if g 64 strbuf_new words strlist_len for i in i if ' ' strbuf_append_char end words i strlist_get strbuf_append end strbuf_detach run-alone 0 ret end
         g words run-server
     end
 end
 
 word main
     Given.size halloc dup Given.size memzero as Given let g:Given in
-        "" g.name! "" g.socket! "" g.screen! "" g.keys!
+        "" g.name! "" g.socket! "" g.screen! "" g.keys! "" g.config!
         g 8 da_new given let words in
             g words start
             words da_free

@@ -32,6 +32,7 @@ import argparse.sl
 import json.sl
 import float.sl
 import time.sl
+import ../libs/l2leftovers.sl
 
 const LARGE "tools/bench/large_generated.sl"
 
@@ -464,7 +465,7 @@ word main
         ap "runs" "5" ap_get_or parse_int not if "bench_compile: --runs takes a number" fail-run end
         ap "max-file-regression" limit ap "max-geomean" limit
         let runs mf mg in
-            "l2-bench-" mkdtemp ignore bc_tmp_n! bc_tmp!
+            "l2-bench-" scratch_dir ignore bc_tmp_n! bc_tmp!
             ap "ab" ap_get if
                 let aa an in
                     "Interleaved A/B, base " aa an str_cat " vs this tree, " str_cat

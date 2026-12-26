@@ -325,6 +325,38 @@ red+green++blue
 
 `split_ws` splits at runs of white space and gives no empty parts.
 
+A list of strings that were made for it has to free them too. That is `strs.sl`'s: `strs_push_copy`
+adds a copy of a string, `strs_push_own` a new string, which is the list's from then on, and
+`strs_free` frees the strings and the list. The `strlist_` words read it:
+
+```l2
+import stdlib.sl
+import str.sl
+import strs.sl
+
+word main
+  strs_new
+  "red" strs_push_copy
+  "light " "green" str_cat strs_push_own
+  let colours in
+    colours strlist_foreach puts end
+    colours 0 strs_remove
+    colours strlist_len puti cr
+    colours strs_free
+  end
+  0
+end
+```
+
+```output
+red
+light green
+1
+```
+
+`text ',' split_char strs_own` makes copies of the parts, for a list that is needed longer than
+its text.
+
 ### Try it: what is after the sign
 
 <!-- exercise: value -->

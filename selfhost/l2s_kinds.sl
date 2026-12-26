@@ -596,12 +596,13 @@ end
 # A cell's kind: its id in bits 0-15 (0: any, or not known), its place in a
 # tuple in 16-23 (from 0; a tuple's cell only), bit 24 a literal's, bit 25
 # the literal 0's, bit 26 a word's address or quotation (the entry's number
-# from bit 32 on), bit 27 the address of a frame's cell (its frame's number
+# in bits 32-55, how many cells it captured in 56-61, bit 62 a `q( )`), bit 27 the address of a frame's cell (its frame's number
 # from bit 32 on, the cell from 48 on), bit 28 a literal's that is as large
 # as the bits of a float (0x3ff0000000000000 for 1.0), bit 29 a literal's
 # under 65536 (as a mask it takes an address's offset in its page), bit 30
 # a value's a test found to be none of its kind (that kind from bit 32 on),
-# bit 31 an integer a C function gave (C has no kinds over int: it fits them).
+# bit 31 an integer from where the program's kinds over int are not known, of
+# a C function or given to a quotation: it fits them.
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
@@ -614,6 +615,18 @@ inline word KC-CINT 0x80000000 end
 
 # (Sig.ins)
 inline word SIG-TAIL 0x200000000 end
+inline word SIG-QUOTE 0x800000000 end
+
+#kc-word [* | c] -> [* | entry:Entry]
+# The word whose address or quotation the cell is.
+word kc-word 32 shr 0xffffff band dict swap Entry.[] end
+
+#kc-captured [* | c] -> [* | n:int]
+word kc-captured 56 shr 63 band end
+
+#kc-quote? [* | c] -> [* | flag]
+# A `q( )`, not a word of the program's.
+word kc-quote? 62 shr 1 band end
 
 global kf-tabn          # how many there were
 global kf-tab           # by entry: 0 not made, 1 none, 2-99 an operator's rule, else its signature
@@ -669,13 +682,13 @@ word kf-item
                         k if kf-ino 1 ! end
                         k kd-cells for j in
                             k k kd-form 6 == if j 16 shl bor end p.kind!
-                            -1 p.like! a p.item! n p.item_len!
+                            -1 p.like! 0 p.code! a p.item! n p.item_len!
                             p SigCell.size + p!
                         end
                     end
                 end
             else
-                0 p.kind! -1 p.like! a p.item! n p.item_len!
+                0 p.kind! -1 p.like! 0 p.code! a p.item! n p.item_len!
                 p SigCell.size + p!
             end
         end
@@ -726,7 +739,7 @@ word kf-rule
         ["=="] => 8 ["!="] => 8 ["<"] => 8 [">"] => 8 ["<="] => 8 [">="] => 8
         ["and"] => 9 ["or"] => 9 ["not"] => 10 ["neg"] => 11 ["abs"] => 11 ["bnot"] => 11
         ["inc"] => 12 ["dec"] => 12 ["@"] => 13 ["!"] => 14 ["quot"] => 15 ["_quot_static"] => 15
-        ["qcall"] => 16
+        ["qcall"] => 16 ["curry"] => 17 ["_quot_room"] => 17 ["_quot_put"] => 17
         [_] => 1
     end
 end
@@ -768,7 +781,7 @@ end
 #kf-operand [*, cell:SigCell, item, kind, kind_len | entry:Entry] -> [*]
 word kf-operand
     let p:SigCell it:OperandIn ka kn e in
-        0 p.kind! -1 p.like! it.name@ p.item! it.name_len@ p.item_len!
+        0 p.kind! -1 p.like! 0 p.code! it.name@ p.item! it.name_len@ p.item_len!
         ka 0 == kn 0 == or if ret end
         ka kn kd-file @ kd-resolve
         let k in
@@ -958,7 +971,7 @@ word kf-ctype
     0 0 0 0 0
     let cell:SigCell a n param stars w wn w2 wn2 in
         a n fx-trim n! a!
-        0 cell.kind! -2 cell.like! a cell.item! n cell.item_len!
+        0 cell.kind! -2 cell.like! 0 cell.code! a cell.item! n cell.item_len!
         0
         let i in
             while i n < do
@@ -1384,7 +1397,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 # offset or a count, or a global's NAME@).
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and over 0 == or swap SW-GLOBAL == or if 1 else 176 halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and over 0 == or swap SW-GLOBAL == or if 1 else 5 sig-size halloc dup kf-field-sig end
 end
 
 #kf-field-sig [* | sig:Sig] -> [*]
@@ -1427,7 +1440,7 @@ end
 #kf-put [*, cell:SigCell, kind, name | name_n] -> [*]
 # A signature's cell of that kind and name.
 word kf-put
-    let c:SigCell k a n in k c.kind! -1 c.like! a c.item! n c.item_len! end
+    let c:SigCell k a n in k c.kind! -1 c.like! 0 c.code! a c.item! n c.item_len! end
 end
 
 # ---------------------------------------------------------------------------
@@ -1521,8 +1534,8 @@ word kc-fits?
                 [3] => c KC-ZERO KC-BITS bor band 0 !=
                 [4] => c kc-flexible? p kc-root kd-form k kd-form == and
                 [5] => k K-PTR == if c KC-WORD band 0 == p K-CODE == or else c KC-ZERO band 0 != end
-                [7] => p kd-loose? k kd-form 1 == and
-                [8] => c KC-ZERO band 0 !=
+                [7] => p kd-loose? c KC-CINT band 0 != or k kd-form 1 == and
+                [8] => c KC-ZERO KC-CINT bor band 0 !=
                 [_] => 0
             end
         end
@@ -1590,7 +1603,7 @@ struct Narrowed
     field slot FrameCell*
     field from int          # the ops it holds in
     field end int
-    field way int           # see kw-none
+    field way int           # see kw-none; 0: it is not 0 there
 end
 
 # A frame the code enters.
@@ -1644,6 +1657,7 @@ struct KindWarning
     field x 8               # three values, by what
     field y 8
     field z 8
+    field u 8               # (a word's address or quotation: the kind it gets)
 end
 
 global kw-w
@@ -1656,7 +1670,7 @@ word kw-warn
     let o what x y z in
         kw-w kw-wn kw-wc KindWarning.size sr-room
         kw-w @ kw-wn @ KindWarning.[]
-        let r:KindWarning in kw-e @ r.entry! o r.op! what r.what! x r.x! y r.y! z r.z! end
+        let r:KindWarning in kw-e @ r.entry! o r.op! what r.what! x r.x! y r.y! z r.z! 0 r.u! end
         kw-wn kw-wn @ 1 + !
     end
 end
@@ -1870,6 +1884,9 @@ word kw-op-kind
     kc-one swap kc-one swap 0
     let o:LogOp a b rule in
         o.a@ o.n@ kf-rule rule!
+        b KC-ZERO band if
+            o.n@ 1 == a kc-id K-FLOAT != and if o.a@ c@ dup '/' == swap '%' == or if o 22 0 0 0 kw-warn end end
+        end
         a kc-id b kc-id
         let i j in
             i K-FLOAT == j K-FLOAT == or if
@@ -1931,8 +1948,12 @@ end
 #kw-compare [*, op:LogOp, a | b] -> [*]
 # A comparison's operands: of one family, or one a literal.
 word kw-compare
-    kc-one swap kc-one swap
-    let o a b in
+    let o:LogOp a b in
+        # (a text's address and its length)
+        a 0xffffff band K-STR == b 0xffffff band K-STR 1 16 shl bor == and if
+            o.a@ o.n@ "==" s= o.a@ o.n@ "!=" s= or if o 24 0 0 0 kw-warn ret end
+        end
+        a kc-one a! b kc-one b!
         a kc-id dup kd-loose? if drop K-INT end b kc-id dup kd-loose? if drop K-INT end
         let i j in
             i 0 == j 0 == or if
@@ -1993,7 +2014,11 @@ word kw-known
             [14] =>
                 d 2 - kw@
                 let a in
-                    a KC-CELL band if a kw-slot kw-lims-drop o a d 1 - kw@ kw-store else o a kw-address d 1 - kw@ kw-widen end
+                    a KC-CELL band if a kw-slot kw-lims-drop o a d 1 - kw@ kw-store
+                    else
+                        o a d 1 - kw@ kw-store-at
+                        d 1 - kw@ kw-widen
+                    end
                 end
             [_] => 0 drop
         end
@@ -2007,7 +2032,157 @@ word kw-truth kc-part-id K-FLOAT == if 8 0 0 0 kw-warn else drop end end
 #kw-address [*, op:LogOp | c] -> [*]
 # What @ and ! are given: an address.
 word kw-address
-    let o c in c K-PTR kc-fits? not if o 9 c 0 0 kw-warn end end
+    let o c in
+        c KC-ZERO band if o 20 0 0 0 kw-warn elif c K-PTR kc-fits? not if o 9 c 0 0 kw-warn end
+    end
+end
+
+#gv-global? [*, addr:ptr | n:int] -> [* | flag:flag]
+# A global of gvars.sl: an :asm word NAME with a NAME+! beside it.
+word gv-global?
+    let a n in
+        n 1 < if 0 ret end
+        a n find-name let e:Entry in
+            e 0 == if 0 ret end
+            e.flags@ 16 band 0 == if 0 ret end
+        end
+        a n "+!" sf-word? 0 !=
+    end
+end
+
+#kc-address? [* | c] -> [* | flag]
+# A value that is known to be an address.
+word kc-address?
+    kc-one
+    let c in c KC-ZERO band if 0 else c kc-id kd-form dup 2 == swap 5 == or c KC-WORD band 0 != or end end
+end
+
+#kw-value-kind [*, op:LogOp | v] -> [* | v']
+# The kind of the value a store is given: a global's name puts its address.
+word kw-value-kind
+    let o:LogOp v in
+        o LogOp.size - o!
+        v 0 == if o lg-buf >= if o.kind@ 3 == else 0 end else 0 end if o.a@ o.n@ gv-global? if K-PTR ret end end
+        v
+    end
+end
+
+#kw-store-at [*, op:LogOp, c | v] -> [*]
+# What ! is given: an address, and the value, which one that is swapped
+# with the address is.
+word kw-store-at
+    let o:LogOp c v in
+        c K-PTR kc-fits? not c KC-ZERO band or if o v kw-value-kind v! end
+        c K-PTR kc-fits? not c KC-ZERO band or v kc-address? and if o 21 c v 0 kw-warn else o c kw-address end
+    end
+end
+
+#kw-memory [*, addr | n] -> [* | class]
+# A word of the stdlib that reads or writes at its first input (1), stores
+# its second there (2), or goes over as many bytes at the first two inputs
+# as the third says (3), or at the first as the second says (4).
+word kw-memory
+    match
+        ["c@" | "u8@" | "i8@" | "u16@" | "i16@" | "u32@" | "i32@"] => 1
+        ["be16@" | "be32@" | "be64@" | "cell@" | "cell!" | "strlen"] => 1
+        ["c!" | "u8!" | "u16!" | "u32!" | "be16!" | "be32!" | "be64!" | "+!"] => 2
+        ["memcpy" | "memmove" | "memcmp" | "memeq"] => 3
+        ["memset" | "memset_bytes"] => 4
+        [_] => 0
+    end
+end
+
+#kw-callee-memory [*] -> [* | class]
+# The called word's kw-memory: a word of the stdlib's only.
+word kw-callee-memory
+    kw-callee @ dup 0 == if ret end
+    let e:Entry in
+        e.name@ e.name_len@ kw-memory dup if e lw-rec Def.file@ file-stdlib? not if drop 0 end end
+    end
+end
+
+#kw-zero-given [*, op:LogOp, i:int, at:int | n:int] -> [*]
+# The literal 0 given as input i, a pointer, of a word with n of them: a
+# word that surely reads or writes there. (Others may take a 0 for none.)
+word kw-zero-given
+    let o i at n in
+        kw-callee-memory
+        match
+            [0] =>
+                # (a struct's field at 0)
+                i 0 == if
+                    kw-callee @ let e:Entry in
+                        e 0 == if ret end
+                        e.name@ e.name_len@ sw-read
+                    end
+                    dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or if o 20 0 0 0 kw-warn end
+                end
+            [1] => i 0 == if o 20 0 0 0 kw-warn end
+            [2] => i 0 == if o 0 kc-literal at 1 + kw@ kw-store-at end
+            [3] => i 2 < at 2 + kw@ KC-ZERO band 0 == and if o 20 0 0 0 kw-warn end
+            [_] => i 0 == at 1 + kw@ KC-ZERO band 0 == and if o 20 0 0 0 kw-warn end
+        end
+    end
+end
+
+# The words given a string literal's length alone, and how deep its address
+# lies: 8 at most of a definition.
+global kw-texts
+global kw-textn
+
+#kw-text-given [*, op:LogOp | d:int] -> [*]
+# A word of one input, a number, given the length of the string literal before it.
+word kw-text-given
+    let o d in
+        kw-textn @ let n in
+            n 8 >= o lg-buf <= or if ret end
+            o LogOp.size - LogOp.kind@ 2 != if ret end
+            kw-texts @ 0 == if 128 halloc kw-texts! end
+            kw-texts @ n 16 * + dup o ! 8 + d 2 - !
+            n 1 + kw-textn!
+        end
+    end
+end
+
+#kw-texts-left [* | d:int] -> [*]
+# Where the definition ends, d cells deep: such a text's address that is
+# still there and that its comment does not name, or that main leaves.
+word kw-texts-left
+    kw-textn @ 0 == if drop ret end
+    let d in
+        kw-e @ let e:Entry in
+            e fx-decl
+            fd-hi @ fd-ho @ and if fd-out @ fd-in @ - d == else e.name@ e.name_len@ "main" s= not end if ret end
+        end
+        kw-textn @ for i in
+            kw-texts @ i 16 * + dup @ swap 8 + @ let o at in
+                at d < if at kw@ else 0 end KC-LIT 0xffffff bor band K-STR KC-LIT bor == if o 23 0 0 0 kw-warn end
+            end
+        end
+        kw-textn 0 !
+    end
+end
+
+#kw-plain [*, op:LogOp, d:int | v] -> [*]
+# A word given v on top, the literal 0 or a string literal's length: one
+# that divides by it, or prints it as a number.
+word kw-plain
+    let o:LogOp d v in
+        o.a@ o.n@
+        match
+            ["u/" | "u%" | "*/"] => v KC-ZERO band if 22 else 0 end
+            ["puti" | "putu" | "putiln" | "putuln" | "putc"] =>
+                v KC-ZERO band if 0 else 23 end
+            [_] => 0
+        end
+        let what in
+            what if
+                o.a@ o.n@ fx-entry dup if lw-rec Def.file@ file-stdlib? end if
+                    what 23 == if o d kw-text-given else o what 0 0 0 kw-warn end
+                end
+            end
+        end
+    end
 end
 
 #kw-unary [*, op:LogOp | c] -> [* | c']
@@ -2102,12 +2277,21 @@ end
 
 sized_global kw-out 256
 
+#kw-holds? [*, c | id] -> [* | flag]
+# The address of a local that holds a struct of that kind, itself an
+# address: `&p` where `p` is meant.
+word kw-holds?
+    let c id in
+        c KC-CELL band if id kd-form 5 == else 0 end if c kw-slot FrameCell.kind@ dup -1 != swap kc-id id == and else 0 end
+    end
+end
+
 #kw-arg-fits? [*, c | cell:SigCell] -> [* | flag]
 # An argument of kind c fits a signature's cell.  A C function's integer
 # parameter takes a kind over int too: C has none of its own.
 word kw-arg-fits?
     let c p:SigCell in
-        c p.kind@ kc-id kc-fits? if 1 ret end
+        c p.kind@ kc-id kc-fits? if c p.kind@ kc-id kw-holds? not ret end
         p.like@ -2 == p.kind@ kc-id kd-form 1 == and if c kc-one kc-id kc-root kd-form 1 == ret end
         0
     end
@@ -2126,7 +2310,24 @@ word kw-args
                     c.kind@ kc-id dup if kd-cells else drop 1 end
                     let w in
                         w 1 == if
-                            at i + kw@ c kw-arg-fits? not if o 1 c at i + kw@ 0 kw-warn end
+                            at i + kw@
+                            let v in
+                                v c kw-arg-fits? not if
+                                    i 0 == n 2 == and if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and else 0 end if
+                                        o v at 1 + kw@ kw-store-at
+                                        # (the second is told too)
+                                        n i!
+                                    else o 1 c v 0 kw-warn end
+                                elif v KC-ZERO band if c.kind@ kc-id kd-form dup 2 == swap 5 == or if
+                                        o i at n kw-zero-given
+                                        # (a store's value is told with it)
+                                        i n 2 - == if kw-callee-memory 2 == if n i! end end
+                                    end
+                                elif v KC-WORD band if o c v kw-code
+                                elif n 1 == if
+                                    v KC-LIT 0xffffff bor band K-STR KC-LIT bor 1 16 shl bor == c.kind@ kc-id K-INT == and if o at 1 + kw-text-given end
+                                end
+                            end
                         else
                             at i + c.kind@ kc-id kw-tuple-fits? not if o 1 c at i + kw@ at i 1 + + kw@ kw-warn end
                         end
@@ -2272,8 +2473,50 @@ word kw-number
     end
 end
 
+#kw-outlives [*, op:LogOp | d] -> [*]
+# The addresses of the innermost frame's cells that are left on the stack,
+# of depth d, where the frame ends (a `ret` and a `break` end it too).
+word kw-outlives
+    let o d in
+        d kw-cells for i in
+            d 1 - i - kw@
+            let c in
+                c KC-CELL band if c 32 shr 0xffff band kw-fr @ == else 0 end if
+                    o 25 0 0 0 kw-warn
+                    d 1 - i - K-PTR kw!
+                end
+            end
+        end
+    end
+end
+
 #kw-target [* | pc] -> [* | target]
 inline word kw-target 8 * kw-tgt @ + @ end
+
+#kw-capture [*, op:LogOp, sig:Sig, pc, d | nd] -> [*]
+# A word of quot.sl's that gives a quotation cells to push first (`x q
+# curry`, `q n _quot_room`, `x q i _quot_put`): what it leaves runs the same
+# word.
+word kw-capture
+    let o:LogOp s pc d nd in
+        o.a@ c@ 'c' == if d 1 - d 2 - 1
+        elif o.n@ 9 == if d 2 - d 3 - 0
+        else
+            d 2 - dup
+            pc if o LogOp.size - let p:LogOp in p.kind@ 1 == if p.a@ else 64 end end else 64 end
+        end
+        let from to more in
+            from kw@
+            let w in
+                o s d nd kw-call
+                w kc-captured more + more!
+                w KC-WORD band 0 != more 63 <= and if
+                    to dup kw@ kc-id KC-WORD bor w kc-word entry-no 32 shl bor w 62 shr 62 shl bor more 56 shl bor kw!
+                end
+            end
+        end
+    end
+end
 
 #kw-named [*, op:LogOp, pc, d | nd] -> [* | live]
 # A word's op.
@@ -2286,7 +2529,10 @@ word kw-named
                 c '`' == if d 0 kw! 1 ret end
                 c '_' == if
                     n 5 > if a 5 "__wl_" s= else 0 end if d a n kw-cell kw! 1 ret end
-                    a n "__with_leave" s= if kw-fr @ if kw-fr dup @ kw-frame KindFrame.outer@ ! end 1 ret end
+                    a n "__with_leave" s= if
+                        kw-fr @ if o d kw-outlives kw-fr dup @ kw-frame KindFrame.outer@ ! end
+                        1 ret
+                    end
                     n 13 > if a 13 "__with_enter_" s= else 0 end if
                         a 13 + n 13 - kw-number nip nip kw-enter 1 ret
                     end
@@ -2297,6 +2543,10 @@ word kw-named
                 e 0 == if
                     kw-nin @ neg d nd kw-forget
                     a n fx-noret? not ret
+                end
+                kw-callee e !
+                d 1 - kw@ let v in
+                    v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
                 end
                 fv-nv @ if o kw-e @ fv-op dup if a n d nd fv-called 1 ret end drop end
                 e kf-of
@@ -2311,15 +2561,17 @@ word kw-named
                             let w in
                                 o sig d nd kw-call
                                 w KC-WORD band if
-                                    d k - dup kw@ kc-id KC-WORD bor w 32 shr 32 shl bor kw!
+                                    d k - dup kw@ kc-id KC-WORD bor w 32 shr 32 shl bor
+                                    k 2 == if 1 62 shl bor end kw!
                                 end
                             end
                         end
+                    elif sig @ 40 shr 17 == if o sig pc d nd kw-capture
                     elif sig @ 40 shr 16 == if
                         d 1 - kw@
                         o sig d kw-tail
                         let q in
-                            q KC-WORD band if dict q 32 shr Entry.[] kf-of else 1 end
+                            q KC-WORD band 0 != q kc-captured 0 == and if q kc-word kf-of else 1 end
                             let qs in
                                 qs 100 < if kw-nin @ neg d nd kw-forget else o qs d 1 - nd kw-call end
                             end
@@ -2363,6 +2615,7 @@ end
 word kw-returns
     let o d in
         d ko-note
+        d kw-texts-left
         kw-e @ kf-of
         let s:Sig in
             s 100 < if ret end
@@ -2395,6 +2648,315 @@ word kw-returns
     end
 end
 
+# ---- Code given to a word: what it is to take and leave
+# A word that takes a quotation or a word's address says in its comment, after
+# the input's name, how it calls it (`cmp [*, a | b] -> [* | order] says which
+# goes first`); a struct's field that holds one, in the comment on its line
+# (`field cells Quot*  # [*, sb, row:int | col:int] -> [* | sb]`).  Nothing
+# written: nothing is checked.  With `...` on both sides the code may use the
+# cells below too: only how many cells it takes or leaves is compared.
+
+struct CodeEffect
+    field sig Sig*          # its cells (0: the text is no effect)
+    field text ptr          # as it is written, on one line
+    field text_len int
+    field at ptr            # where that is
+    field open int          # it has `...` on both sides
+    field owner Entry*      # the word that takes the code
+    field name ptr          # the input's name there
+    field name_len int
+    field field FieldRec*   # the field that holds it (0: none), of
+    field struct int        # this struct
+    field next CodeEffect*  # of all there are
+end
+
+global kq-all
+global kw-callee        # the word whose arguments are looked at
+
+#kq-name-byte? [* | c] -> [* | flag]
+# A byte of a name, or the `#` before a comment's header.
+word kq-name-byte?
+    dup is_alnum? if drop 1 ret end
+    match [ '_' | '-' | '.' | ':' | '?' | '!' | '@' | '\'' | '#' | '$' | '/' | '>' | '<' ] => 1 [_] => 0 end
+end
+
+#kq-gap [*, addr:ptr, n:int | i:int] -> [* | i':int]
+# Past the blanks from i on, and those of a comment going on in the next line
+# (its line's end, its `#`).
+word kq-gap
+    let a n i in
+        while i n < if a i + c@ c-space? else 0 end do
+            a i + c@ '\n' == if
+                i 1 + i!
+                while i n < if a i + c@ dup ' ' == swap '\t' == or else 0 end do i 1 + i! end
+                i n < if a i + c@ '#' == else 0 end if i 1 + i! end
+            else i 1 + i! end
+        end
+        i
+    end
+end
+
+#kq-find [*, addr:ptr, n:int, name:ptr | name_n:int] -> [* | i:int]
+# Where the bracket after the name is in the comment (-1: nowhere).
+word kq-find
+    let a n na nn in
+        nn 0 == if -1 ret end
+        0
+        let i in
+            while i nn + n < do
+                a i + nn na nn s= if
+                    i if a i 1 - + c@ kq-name-byte? not else 1 end a i nn + + c@ c-space? and if
+                        a n i nn + kq-gap let k in k n < if a k + c@ '[' == if k ret end end end
+                    end
+                end
+                i 1 + i!
+            end
+        end
+        -1
+    end
+end
+
+#kq-dots-end? [*, addr:ptr | n:int] -> [* | flag]
+# Whether an item ends right after the `...` (`..., x`; a name there without
+# the comma would be lost).
+word kq-dots-end?
+    let a n in
+        a n "..." index_of 3 +
+        let i in
+            while i n < if a i + c@ ' ' == else 0 end do i 1 + i! end
+            i n < if a i + c@ dup ',' == swap '|' == or else 1 end
+        end
+    end
+end
+
+#kq-side [*, addr:ptr | n:int] -> [*, addr':ptr, n':int, open:flag | ok:flag]
+# A side's text (between its brackets): the items after a `...` when it has one.
+word kq-side
+    let a n in
+        n 0 > if a c@ '*' == else 0 end not if a n 0 0 ret end
+        a n cp-rest dup if
+            let from in a from + n from - 1 a n kq-dots-end? end
+        else drop a n 0 1 end
+    end
+end
+
+#kq-read [*, q:CodeEffect, addr:ptr | n:int] -> [* | known]
+# The effect at the start of the text into q: 1, 2 when it has more than one
+# (`||`: no effect that can be checked), 0 when it is none.
+word kq-read
+    let q:CodeEffect a n in
+        # (on one line: up to its second closing bracket)
+        ct-tb-n @ 0 0
+        let s i ends in
+            begin
+                i n >= i 600 > or if ct-tb-n s ! 0 ret end
+                a i + c@ c-space? if
+                    a n i kq-gap i! ' ' tb-byte
+                else
+                    a i + c@ dup tb-byte i 1 + i!
+                    ']' == if ends 1 + ends! ends 2 == if break end end
+                end
+            again
+            a n i kq-gap let k in k 1 + n < if a k + 2 "||" s= else 0 end end
+            s tb-take str-text
+            let alts t tn in
+                t q.text! tn q.text_len! a q.at!
+                t tn ']' index_of_byte
+                let k in
+                    t k 1 + + tn k - 1 - "->" index_of
+                    let ar in
+                        ar 0 < if 0 ret end
+                        k 1 + ar + 2 +
+                        let j in
+                            while j tn < if t j + c@ ' ' == else 0 end do j 1 + j! end
+                            t k 1 + + ar fx-trim nip 0 != if 0 ret end
+                            j tn < if t j + c@ '[' == else 0 end not if 0 ret end
+                            t 1 + k 1 - fx-trim kq-side
+                            t j 1 + + tn j - 2 - fx-trim kq-side
+                            let ia ik io iok oa ok oo ook in
+                                iok ook and io oo == and not if 0 ret end
+                                io q.open!
+                                alts if 2 ret end
+                                ia ik fx-count oa ok fx-count
+                                let nin nout in
+                                    nin 0 < nout 0 < or if 0 ret end
+                                    nin nout + sig-size halloc
+                                    let sig:Sig in
+                                        nin sig.ins! nout sig.outs!
+                                        sig 0 kf-cell ia ik q.owner@ 0 kf-side
+                                        sig nin kf-cell oa ok q.owner@ 1 kf-side
+                                        sig kf-carry
+                                        sig q.sig!
+                                    end
+                                end
+                                1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#kq-field-comment [* | f:FieldRec] -> [*, addr:ptr | n:int]
+# The comment on the field's line, and on the lines under it (after its `#`;
+# 0 0: there is none).
+word kq-field-comment
+    let f:FieldRec in
+        f.name@ addr-place
+        let file:File at in
+            file 0 == if 0 0 ret end
+            while at c@ dup 0 != swap dup '\n' != swap '#' != and and do at 1 + at! end
+            at c@ '#' != if 0 0 ret end
+            at 1 + dup
+            let from e in
+                begin
+                    while e c@ dup 0 != swap '\n' != and do e 1 + e! end
+                    e c@ 0 == if break end
+                    e 1 +
+                    let k in
+                        while k c@ dup ' ' == swap '\t' == or do k 1 + k! end
+                        k c@ '#' != if break end
+                        k e!
+                    end
+                again
+                from e from -
+            end
+        end
+    end
+end
+
+#kq-make [*, e:Entry | c:SigCell] -> [* | code]
+# What the comment of e says of its input c, which is code (1: nothing).
+word kq-make
+    let e:Entry c:SigCell in
+        e fx-read
+        0 0 0 0
+        let a n f st in
+            e.name@ e.name_len@ sw-read if
+                sw-f @ 0 == if 1 ret end
+                sw-f @ f! sw-s @ st!
+                f FieldRec.file@ kd-file!
+                f kq-field-comment n! a!
+                a n 0 kq-gap let k in
+                    k n < if a k + c@ '[' == else 0 end not if 1 ret end
+                    a k + a! n k - n!
+                end
+            else
+                e dc-find dup 0 == if
+                    2drop
+                    e def-keyword-place over if cm-above else 2drop 0 0 end
+                end
+                n! a!
+                a n c kf-name kq-find
+                let k in
+                    k 0 < if 1 ret end
+                    a k + a! n k - n!
+                end
+            end
+            CodeEffect.size halloc
+            let q:CodeEffect in
+                q CodeEffect.size 0 fill-bytes
+                e q.owner! f as FieldRec q.field! st q.struct! c kf-name q.name_len! q.name!
+                q a n kq-read
+                let known in
+                    known 1 == if kq-all @ q.next! q kq-all! q ret end
+                    q hfree
+                    known 0 == if
+                        kw-e @ let was in kw-e e ! 0 18 a f if 2 else 1 end c kw-warn kw-e was ! end
+                    end
+                    1
+                end
+            end
+        end
+    end
+end
+
+#kq-own [* | sig:Sig] -> [*]
+# The comments of the definition looked at, for its inputs that are code: one
+# that cannot be read is told where it is written.
+word kq-own
+    let s:Sig in
+        s.ins@ SIG-QUOTE band if ret end
+        s.ins@ 0xffffffff band for i in
+            s i kf-cell
+            let c:SigCell in
+                c.code@ 0 == if c.kind@ kc-id kd-code? if kw-e @ c kq-make c.code! end end
+            end
+        end
+    end
+end
+
+#kw-code [*, op:LogOp, cell:SigCell | v] -> [*]
+# A quotation or a word's address v given for the input: noted, to be
+# compared once all is followed (kq-settle).
+word kw-code
+    let o:LogOp c:SigCell v in
+        c.kind@ kc-id kd-code? not kw-callee @ 0 == or if ret end
+        c.code@ 0 == if kw-callee @ c kq-make c.code! end
+        c.code@ 1 == if ret end
+        v kc-word
+        let e:Entry in
+            # (told where it is made)
+            while o lg-buf > do
+                o.kind@ 12 == if o.a@ o.n@ fx-entry e == if break end end
+                o LogOp.size - o!
+            end
+            o lg-buf <= if ret end
+            o 16 c v c.code@ kw-warn
+        end
+    end
+end
+
+#kq-kinds? [* | sig:Sig] -> [* | flag]
+# Some cell of the signature has a kind.
+word kq-kinds?
+    let s:Sig in
+        s.ins@ s.outs@ + for i in s i kf-cell SigCell.kind@ if 1 ret end end
+        0
+    end
+end
+
+#kq-give [*, e:Entry, captured:int | q:CodeEffect] -> [*]
+# The word of a `q( )` has the signature the one who takes it says, the cells
+# it captured on top of the inputs: its kinds are checked once more, with these
+# (what was found without them goes; an output's cell keeps who asks for it).
+word kq-give
+    let e n q:CodeEffect in
+        kf-tab @ e entry-no 8 * +
+        let at in
+            at @ 1 > if ret end
+            q.sig@ kq-kinds? not if ret end
+            q.sig@
+            let g:Sig in
+                g.ins@ g.outs@
+                let nin nout in
+                    n nin + nout + sig-size halloc
+                    let s:Sig in
+                        n nin + SIG-QUOTE bor s.ins! nout s.outs!
+                        s 0 kf-cell g 0 kf-cell nin SigCell.size * memcpy 2drop
+                        n for i in s nin i + kf-cell 0 "" kf-put end
+                        s n nin + kf-cell g nin kf-cell nout SigCell.size * memcpy 2drop
+                        nin nout + for i in
+                            s i nin < if i else n i + end kf-cell
+                            let c:SigCell in
+                                i nin < if 0 else q as int end c.code!
+                                # (an int that a library gives may be the program's own enum: it fits
+                                # the kinds over int, as C's does)
+                                i nin < c.kind@ kc-id K-INT == and if c.kind@ KC-CINT bor c.kind! end
+                            end
+                        end
+                        at s !
+                    end
+                end
+            end
+        end
+        kw-wn @ for i in kw-w @ i KindWarning.[] let w:KindWarning in w.entry@ e == if -1 w.what! end end end
+        e fx-follow 2drop drop
+    end
+end
+
 #kw-named? [*, op:LogOp, addr | n] -> [* | flag]
 # Whether the op is that word.
 word kw-named?
@@ -2416,7 +2978,8 @@ word kw-tested
             elif o 48 - "<" kw-named? o 48 - "<=" kw-named? or if 2
             elif o 48 - ">=" kw-named? o 48 - ">" kw-named? or if -2
             else 0 end
-            3 ret
+            # (else the 0 is another's: `0 dup if`)
+            dup if 3 ret end drop
         end
         -1 1
     end
@@ -2432,6 +2995,21 @@ word kw-tested-at
         o "dup" kw-named? if d 2 - kw-at ret end
         o "over" kw-named? if d 3 - kw-at ret end
         0
+    end
+end
+
+#kw-not-zero-in [*, slot:FrameCell, from:int | end:int] -> [*]
+# The local is not 0 in the ops from..end, where it is a literal 0 or was
+# found to be 0 around them.
+word kw-not-zero-in
+    let slot:FrameCell from end_ in
+        end_ from <= kw-limn @ 14 > or if ret end
+        slot.kind@ dup -1 != swap KC-ZERO band 0 != and
+        kw-limn @ for i in kw-lims i Narrowed.[] Narrowed.slot@ slot == if drop 1 end end
+        not if ret end
+        kw-lims kw-limn @ Narrowed.[]
+        let e:Narrowed in slot e.slot! from e.from! end_ e.end! 0 e.way! end
+        kw-limn dup @ 1 + !
     end
 end
 
@@ -2453,6 +3031,11 @@ word kw-tested-local
             to 0 == if ret end
             pc 1 + to 1 -
             let from end_ in
+                # (where it is not 0: the `if`'s own part, or the `else`)
+                way -1 == if slot from end_ kw-not-zero-in
+                elif way 1 == if
+                    kw-ops @ to 2 - LogOp.[] LogOp.kind@ 5 == if slot to 1 - to 2 - kw-target 1 - kw-not-zero-in end
+                end
                 way 0 < if
                     # (the `else`: after the jump over it)
                     kw-ops @ to 2 - LogOp.[] LogOp.kind@ 5 != if ret end
@@ -2471,15 +3054,22 @@ word kw-tested-local
     end
 end
 
+#kc-not-zero [* | c] -> [* | c']
+# The kind of a value a test found not to be 0: a literal 0 is not there at all.
+word kc-not-zero dup -1 != over KC-ZERO band 0 != and if drop 0 end end
+
 #kw-local-kind [* | slot:FrameCell] -> [* | c]
 # The kind of the local's value here: its cell's, or what a test left of it.
 word kw-local-kind
     let slot:FrameCell in
         slot.kind@ dup -1 == if drop 0 end
+        # (the innermost test's)
         kw-limn @ for i in
-            kw-lims i Narrowed.[]
+            kw-lims kw-limn @ 1 - i - Narrowed.[]
             let e:Narrowed in
-                e.slot@ slot == e.from@ kw-pc @ <= and e.end@ kw-pc @ > and if e.way@ kw-none ret end
+                e.slot@ slot == e.from@ kw-pc @ <= and e.end@ kw-pc @ > and if
+                    e.way@ if e.way@ kw-none else kc-not-zero end ret
+                end
             end
         end
     end
@@ -2541,8 +3131,9 @@ word kw-op
                         dup if dup @ else 0 end
                         let at was in
                             at way 0 < and if at was way neg kw-none ! end
+                            at way 1 == and if at was kc-not-zero ! end
                             pc kw-target dup if pc swap 1 - kw-jump else drop end
-                            at way 0 < and if at was ! end
+                            at way 0 < and if at was way -1 == if kc-not-zero end ! end
                             at way 0 > and if at was way kw-none ! end
                         end
                     end
@@ -2570,7 +3161,13 @@ word kw-begin
         kf-tabn @ for i in kf-tab @ i 8 * + @ sig-free end
         kf-tab @ hfree
     end
-    kf-tab nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes ! kf-tabn nwords @ !
+    kq-all @ let q:CodeEffect in
+        while q do q.next@ q.sig@ hfree q hfree q! end
+    end
+    kq-all 0 !
+    # (room for 1024 words more or less: in the REPL each line makes a word, and
+    # a table 8 bytes longer than the last fits nowhere that one was)
+    kf-tab nwords @ 1023 + -1024 band 8 * halloc dup nwords @ 8 * 0 fill-bytes ! kf-tabn nwords @ !
     kw-wn 0 !
 end
 
@@ -2582,7 +3179,7 @@ word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
-    kw-e @ kf-of dup 100 >= if @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
+    kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
     kw-wn0 kw-wn @ !
     kw-n @
     let n in
@@ -2607,7 +3204,7 @@ word kd-walk
     kw-round 0 !
     begin
         kw-round kw-round @ 1 + !
-        kw-again 0 ! kw-wn kw-wn0 @ !
+        kw-again 0 ! kw-wn kw-wn0 @ ! kw-textn 0 !
         kw-ops-round
         kw-again @ 0 == if break end
         # (not settled: nothing is told)
@@ -2623,6 +3220,7 @@ word kw-beside
     kw-e @
     let e ops n was in
         kw-e e !
+        e if e kf-of dup 100 >= if kq-own else drop end end
         0
         let c in
             n for i in
@@ -2633,7 +3231,16 @@ word kw-beside
                     match
                         [1] => drop o.a@ kc-literal
                         [2] => drop K-STR KC-LIT bor 1 16 shl bor
-                        [3] => drop o c kw-beside-word
+                        [3] =>
+                            drop
+                            # (`q( )`: `&W W_qb _quot_static`)
+                            i 2 >= if o.a@ o.n@ "_quot_static" s= else 0 end if
+                                o 2 LogOp.size * -
+                                let w:LogOp in
+                                    w.kind@ 12 == if w.a@ w.n@ fx-entry else 0 end
+                                    dup if entry-no 32 shl 1 62 shl bor KC-WORD bor o 0 kw-beside-word bor end
+                                end
+                            else o c kw-beside-word end
                         [12] => drop o.a@ o.n@ fx-entry dup if entry-no 32 shl K-PTR bor KC-WORD bor end
                         [_] =>
                     end
@@ -2653,13 +3260,14 @@ word kw-beside-word
         o.a@ o.n@ fx-entry dup if kf-of end
         let s:Sig in
             s 100 < if 0 ret end
+            o.a@ o.n@ fx-entry kw-callee!
             s.ins@ 0xffffffff band
             let nin in
                 c nin and if
                     s nin 1 - kf-cell
                     let p:SigCell in
                         p.kind@ kc-id kd-code? if
-                            c p kw-arg-fits? not if o 1 p c 0 kw-warn end
+                            c p kw-arg-fits? not if o 1 p c 0 kw-warn elif c KC-WORD band if o p c kw-code end
                         end
                     end
                 end
@@ -2746,6 +3354,189 @@ word kw-note-from
     end
 end
 
+# ---- Code given to a word, compared
+
+#kq-settle [*] -> [*]
+# Each quotation and address noted (kw-code) against what the word that takes
+# it says: what is wrong stays to be told, the rest goes (-1).
+word kq-settle
+    0
+    let i in
+        while i kw-wn @ < do
+            kw-w @ i KindWarning.[] KindWarning.what@ 16 == if
+                kw-w @ i KindWarning.[] let w:KindWarning in w.y@ w.z@ end
+                kq-compare
+                let what cell kind in
+                    # (the list may have moved: a definition was followed)
+                    kw-w @ i KindWarning.[]
+                    let w:KindWarning in
+                        what w.what! cell w.x! kind w.u!
+                        what -1 == w.y@ kc-quote? and if w.y@ kc-word w.y@ kc-captured w.z@ as CodeEffect kq-give end
+                    end
+                end
+            end
+            i 1 + i!
+        end
+    end
+end
+
+#kq-does [* | v] -> [*, takes:int, net:int | known:flag]
+# What running the quotation or word does, its captured cells pushed.
+word kq-does
+    let v in
+        v kc-word let e:Entry in e.name@ e.name_len@ end fx-effect-of
+        drop
+        let k net needs in
+            k 1 != if 0 0 0 ret end
+            # (what its comment says it takes, else the cells it reads and drops)
+            v kc-quote? if 0 else v kc-word kf-of end
+            let s:Sig in
+                s 100 >= if s.ins@ SIG-TAIL band 0 == s.ins@ 0xffffffff band net + s.outs@ == and else 0 end if
+                    s.ins@ 0xffffffff band
+                else needs v kc-word fx-rec FxRec.drops@ max end
+            end
+            v kc-captured - 0 max net v kc-captured + 1
+        end
+    end
+end
+
+#kq-compare [*, v | q:CodeEffect] -> [*, what, cell:SigCell | kind]
+# -1: it fits, or is not known; 16: its cells do not; 17 and 19: a kind does
+# not, of an input and of an output (the cell of the word's own effect, and
+# what comes or is asked there).
+word kq-compare
+    let v q:CodeEffect in
+        v kq-does
+        q.sig@
+        let takes net known g:Sig in
+            known not if -1 0 0 ret end
+            net g.outs@ g.ins@ - != if 16 0 0 ret end
+            q.open@ not takes g.ins@ > and if 16 0 0 ret end
+            v kc-quote? if -1 0 0 ret end
+            v kc-word kf-of
+            let s:Sig in
+                s 100 < if -1 0 0 ret end
+                s.ins@ SIG-TAIL band if -1 0 0 ret end
+                s.ins@ 0xffffffff band v kc-captured - 0 max
+                let nin in
+                    nin g.ins@ min for i in
+                        s nin 1 - i - kf-cell g g.ins@ 1 - i - kf-cell
+                        let mine:SigCell its:SigCell in
+                            its.kind@ kc-one dup kc-id K-INT == if KC-CINT bor end mine.kind@ kc-one kc-id kc-fits? not if
+                                17 mine its.kind@ kc-one ret
+                            end
+                        end
+                    end
+                    s.outs@ g.outs@ min for i in
+                        s s.ins@ 0xffffffff band s.outs@ + 1 - i - kf-cell g g.ins@ g.outs@ + 1 - i - kf-cell
+                        let mine:SigCell its:SigCell in
+                            s mine kq-kind g its kq-kind
+                            let have want in
+                                have kc-id want kc-id kc-fits? not if 19 mine want ret end
+                            end
+                        end
+                    end
+                end
+            end
+            -1 0 0
+        end
+    end
+end
+
+#kq-kind [*, sig:Sig | cell:SigCell] -> [* | c]
+# The kind of a signature's cell taken alone, an output's by its name's input.
+word kq-kind
+    let s c:SigCell in
+        c.like@ 0 >= if s c.like@ kf-cell SigCell.kind@ else c.kind@ end kc-one
+    end
+end
+
+#kq-tb-who [* | w:KindWarning] -> [*]
+# "the quotation", or the word given.
+word kq-tb-who
+    KindWarning.y@
+    let v in
+        v kc-quote? if "the quotation" tb-append else '\'' tb-byte v kc-tb-word tb-append '\'' tb-byte end
+    end
+end
+
+#file-base [*, addr:ptr | n:int] -> [*, addr':ptr | n':int]
+# A path's last part.
+word file-base
+    let a n in
+        n
+        while dup 0 > if a over + 1 - c@ '/' != else 0 end do 1 - end
+        let k in a k + n k - end
+    end
+end
+
+#kq-tb-asked [* | q:CodeEffect] -> [*]
+# "'sort_by' calls its `cmp` as [*, a | b] -> [* | order] (arr.sl:955)".
+word kq-tb-asked
+    let q:CodeEffect in
+        q.owner@
+        let e:Entry in
+            q.field@ if
+                "the field `" tb-append q.name@ q.name_len@ tb-append "` of " tb-append
+                q.struct@ sr-kind kd-name tb-append " is called as " tb-append
+            else
+                '\'' tb-byte e.name@ e.name_len@ fx-source-name tb-append
+                "' calls its `" tb-append q.name@ q.name_len@ tb-append "` as " tb-append
+            end
+            q.text@ q.text_len@ tb-append
+            q.at@ addr-place
+            let f at in
+                f if " (" tb-append f file-abs-path str-text file-base tb-append ':' tb-byte f at file-line-of tb-dec ')' tb-byte end
+            end
+        end
+    end
+end
+
+#kq-tb-count [* | n:int] -> [*]
+word kq-tb-count dup tb-dec 1 == if " cell" else " cells" end tb-append end
+
+#kq-tb-cells [* | w:KindWarning] -> [*]
+# "'f' takes 1 cell and leaves 2, but ...".  A quotation has no comment to
+# compare with: what it leaves counts the given cells it does not touch.
+word kq-tb-cells
+    let w:KindWarning in
+        w kq-tb-who
+        w.y@ kq-does drop
+        w.z@ as CodeEffect CodeEffect.sig@ Sig.ins@
+        let takes net given in
+            w.y@ kc-quote? if given takes max net neg max else takes net neg max end takes!
+            " takes " tb-append takes kq-tb-count
+            " and leaves " tb-append takes net + tb-dec
+            # (one that nobody asks for: where it is from)
+            w.y@ kc-quote? takes net + 1 == and w.z@ as CodeEffect CodeEffect.sig@ Sig.outs@ 0 == and if
+                w.y@ kc-word fx-rec let r:FxRec in
+                    r.note@ 0 == r.line@ 0 > and if " (from line " tb-append r.line@ tb-dec ')' tb-byte end
+                end
+            end
+        end
+        ", but " tb-append w.z@ as CodeEffect kq-tb-asked
+    end
+end
+
+#kq-tb-kind [* | w:KindWarning] -> [*]
+word kq-tb-kind
+    let w:KindWarning in
+        w.x@
+        let c:SigCell in
+            w kq-tb-who
+            w.what@ 17 == if
+                " takes " tb-append c kw-tb-item ", but gets " tb-append w.u@ kw-tb-kind
+            else
+                " leaves " tb-append c kw-tb-item
+                # (an output that is an input by its name: its kind is written there)
+                c.kind@ kc-id 0 == if " (" tb-append w.y@ kc-word kf-of c kq-kind kw-tb-kind ')' tb-byte end
+                ", but " tb-append w.u@ kw-tb-kind " is asked" tb-append
+            end
+            ": " tb-append w.z@ as CodeEffect kq-tb-asked
+        end
+    end
+end
+
 # ---- The warnings told
 
 #kw-tb-kind [* | c] -> [*]
@@ -2798,7 +3589,7 @@ end
 
 #kc-tb-word [* | c] -> [*, addr | n]
 # The name of the word whose address the cell is.
-word kc-tb-word dict swap 32 shr Entry.[] dup Entry.name@ swap Entry.name_len@ fx-source-name end
+word kc-tb-word kc-word dup Entry.name@ swap Entry.name_len@ fx-source-name end
 
 #kw-tb-value [*, id | c] -> [*]
 # The cell's kind where the kind id is asked: a word's address is said to
@@ -2807,6 +3598,9 @@ word kw-tb-value
     let k c in
         k kd-form 5 == c kc-word? and if
             "the address of the word '" tb-append c kc-tb-word tb-append '\'' tb-byte
+        elif k kd-form 5 == c KC-CELL band 0 != and if
+            # (see kw-holds?: another address fits)
+            "the address of a local that holds one (write its name without the '&')" tb-append
         else c kw-tb-kind end
     end
 end
@@ -2857,6 +3651,90 @@ word kw-tb-got
     end
 end
 
+#kw-word-before [*, line:ptr, end:int | op:LogOp] -> [*, start:int, len:int | op:LogOp]
+# The word of a line that ends before `end`, when op (or the two that read a
+# local) is what it was read as and it only puts one cell on the stack: a
+# number, a local, a global. Then the op before it (0: it is not).
+word kw-word-before
+    let line end_ o:LogOp in
+        while end_ 0 > if line end_ + 1 - c@ c-space? else 0 end do end_ 1 - end_! end
+        end_
+        let from in
+            while from 0 > if line from + 1 - c@ c-space? not else 0 end do from 1 - from! end
+            o lg-buf <= from end_ == or if 0 0 0 ret end
+            o.kind@ 3 == if o.a@ o.n@ "@" s= else 0 end if o LogOp.size - o! end
+            o.col@ from 1 + != if 0 0 0 ret end
+            o.kind@ 3 == if
+                o.n@ 5 > if o.a@ 5 "__wl_" s= else 0 end
+                line from + end_ from - gv-global? or
+            else o.kind@ 1 == end not if 0 0 0 ret end
+            from end_ from - o LogOp.size -
+        end
+    end
+end
+
+#kw-swapped [* | op:LogOp] -> [*, line:ptr, value:int, vlen:int, addr:int, alen:int | ok:flag]
+# The value and the address given to a store the wrong way round, where they
+# are single words on the store's line.
+word kw-swapped
+    let o:LogOp in
+        o.file@ file-abs-path str-text o.line@ source-line not if 2drop 0 0 0 0 0 0 ret end
+        let line n in
+            o.col@ 1 - n >= if 0 0 0 0 0 0 ret end
+            line o.col@ 1 - o LogOp.size - kw-word-before
+            let v vn p:LogOp in
+                p 0 == if 0 0 0 0 0 0 ret end
+                line v p kw-word-before
+                let a an q in line v vn a an q 0 != end
+            end
+        end
+    end
+end
+
+#kw-tb-swapped [* | op:LogOp] -> [*]
+# ": write `gh 0 !` or `0 gh!`", when both are single words on the store's line.
+word kw-tb-swapped
+    let o:LogOp in
+        o kw-swapped let line v vn a an ok in
+            ok not if ret end
+            ": write `" tb-append line v + vn tb-append ' ' tb-byte line a + an tb-append ' ' tb-byte o.a@ o.n@ tb-append '`' tb-byte
+            o.n@ 1 == if line v + vn gv-global? else 0 end if
+                " or `" tb-append line a + an tb-append ' ' tb-byte line v + vn tb-append "!`" tb-append
+            end
+        end
+    end
+end
+
+#kw-fix [* | w:KindWarning] -> [*]
+# What is to be written instead, where that is known.
+word kw-fix
+    let w:KindWarning in
+        w.op@ let o:LogOp in
+            w.what@
+            match
+                [21] =>
+                    o kw-swapped let line v vn a an ok in
+                        ok not if ret end
+                        ct-tb-n @ let s in
+                            line v + vn tb-append ' ' tb-byte line a + an tb-append ' ' tb-byte o.a@ o.n@ tb-append
+                            o.line@ line a cp-count 1 + line a + o.col@ 1 - o.n@ + a - cp-count s tb-take str-text fix+
+                        end
+                    end
+                [23] =>
+                    o.a@ o.n@
+                    match
+                        ["puti" | "putu" | "putc"] => "puts"
+                        ["putiln" | "putuln"] => "putsln"
+                        [_] => ret
+                    end
+                    let a n in o.line@ o.col@ o.n@ a n fix+ fix-guess! end
+                [24] => o.line@ o.col@ o.n@ o.a@ c@ '!' == if "streq not" else "streq" end fix+
+                [_] =>
+            end
+        end
+    end
+end
+
 #kw-tb-message [* | warning:KindWarning] -> [*]
 word kw-tb-message
     let w:KindWarning in
@@ -2893,14 +3771,48 @@ word kw-tb-message
                 [8] => "a float is tested: compare it with f== or the like" tb-append
                 [9] => o kw-tb-op " takes an address, but gets " tb-append x kw-tb-kind
                 [10] => o kw-tb-op " takes a number, but gets " tb-append x kw-tb-kind
+                [16] => w kq-tb-cells
+                [17 | 19] => w kq-tb-kind
+                [18] =>
+                    y 2 == if
+                        "the comment of the field starts with a bracket and is no effect: the cells of what it holds are written `[*, a | b] -> [* | c]`" tb-append
+                        ret
+                    end
+                    "the comment names '" tb-append z as SigCell kf-name tb-append
+                    "' and then no effect: after the name of what is called stand its cells, `" tb-append
+                    z as SigCell kf-name tb-append " [*, a | b] -> [* | c]`" tb-append
+                [20] =>
+                    o kw-tb-op " at address 0, where nothing is: the program stops there (`0 as ptr` is not checked)" tb-append
+                [21] =>
+                    "address and value look swapped: " tb-append o kw-tb-op " takes [addr value], but gets " tb-append
+                    x kw-tb-kind " and " tb-append y kw-tb-kind
+                    o kw-tb-swapped
+                [22] => o kw-tb-op " divides by 0: the program stops there (`0 as int` is not checked)" tb-append
+                [23] =>
+                    o kw-tb-op " takes a number, and this is a text: its length is taken, its address stays on the stack" tb-append
+                    o.a@ o.n@
+                    match
+                        ["puti" | "putu" | "putc"] => ": use `puts`" tb-append
+                        ["putiln" | "putuln"] => ": use `putsln`" tb-append
+                        [_] =>
+                    end
+                [24] =>
+                    o kw-tb-op " has the address and the length of one text: to compare texts use `" tb-append
+                    o.a@ c@ '!' == if "streq not" else "streq" end tb-append '`' tb-byte
                 [12] => w cp-tb-message
                 [13] => w cp-tb-message
                 [14] => w cp-tb-message
                 [15] => w cp-tb-message
+                [25] =>
+                    "the address of a local is left on the stack where its block ends: the local's cell is used for something else after that" tb-append
                 [_] =>
-                    '\'' tb-byte w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append "' leaves " tb-append
+                    w.entry@ kf-of dup 100 >= if @ SIG-QUOTE band else drop 0 end if "the quotation"
+                    else '\'' tb-byte w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append "'" end tb-append
+                    " leaves " tb-append
                     x @ kc-id kd-form 6 == if y z kw-tb-pair else x @ kc-id y kw-tb-value end
                     " for its output " tb-append x kw-tb-item
+                    # (a `q( )`'s: who says so)
+                    x as SigCell SigCell.code@ dup 1 > if ": " tb-append as CodeEffect kq-tb-asked else drop end
             end
         end
     end
@@ -2930,10 +3842,13 @@ word kw-place
         w.op@
         let o:LogOp in
             o if
-                o.file@ o.line@ o.col@ o.kind@ 3 == if o kw-op-length else 1 end ret
+                # (a quotation's op is its `q`, a word's address its `&`)
+                o.file@ o.line@ o.col@
+                o.kind@ 3 == w.what@ 25 != and if o kw-op-length elif o.kind@ 12 == if w.y@ kc-quote? if 2 else o.n@ 1 + end else 1 end
+                ret
             end
             w kw-checkpoint? w.what@ 13 != and if w cp-msg-place ret end
-            w.what@ dup 0 == over 13 == or if
+            w.what@ dup 0 == over 13 == or over 18 == or if
                 drop w.x@ w.y@
             elif 2 == if
                 w.x@ w.y@
@@ -2976,6 +3891,7 @@ word kw-checkpoint? 16 + @ dup 12 >= swap 15 <= and end
 # The warnings, in the order of the definitions.
 word kw-report
     cp-unseen
+    kq-settle
     kw-wn @ 0 == if ret end
     opt-werror @
     let was in
@@ -2994,16 +3910,17 @@ word kw-report
                     kw-wn @ for i in
                         kw-w @ i KindWarning.[]
                         let w:KindWarning in
-                            w.entry@ next == w kw-checkpoint? kd-off @ 0 == or and if
+                            w.entry@ next == w.what@ 0 >= and w kw-checkpoint? kd-off @ 0 == or and if
                                 ct-tb-n @
                                 let s in
                                     w kw-tb-message
                                     w.what@ 6 == if
                                         w s tb-take str-text kw-float-error
                                     else
+                                        w kw-fix
                                         w.entry@ xi-def-notes
                                         w.what@ 0 == if w.x@ w.y@ std-type-hint end
-                                        w kw-checkpoint? if "stack-checkpoint" else "kinds" end s tb-take str-text w kw-place lint-report
+                                        w kw-checkpoint? if "stack-checkpoint" else w.what@ match [16] => "stack-effect" [20] => "address-zero" [22] => "divide-by-zero" [25] => "local-address" [_] => "kinds" end end s tb-take str-text w kw-place lint-report
                                     end
                                 end
                             end
@@ -3649,7 +4566,7 @@ word ft-note
     end
 end
 
-sized_global ft-field 144
+sized_global ft-field 216     # (5 sig-size: an element of two cells set)
 
 #ft-struct [*] -> [*]
 # The struct's word sw-read read is called in the definition read.

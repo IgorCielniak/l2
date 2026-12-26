@@ -78,6 +78,8 @@ import rand.sl
 import regex.sl
 import regex_words.sl
 import relptr.sl
+import ring.sl
+import scan.sl
 import scopes_builtin.sl
 import secret.sl
 import set.sl
@@ -92,6 +94,7 @@ import stack.sl
 import str.sl
 import str_laws.sl
 import strbuf.sl
+import strs.sl
 import taskgroup.sl
 import term.sl
 import termios.sl
@@ -104,5 +107,6 @@ import tz.sl
 import unicode.sl
 import unicode_tables.sl
 import url.sl
+import users.sl
 import uuid.sl
 import values.sl

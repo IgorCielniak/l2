@@ -35,7 +35,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `-O0` to `-O3`, `--fast-build` | how much to [optimize](#optimization-levels); the last one counts |
 | `--run` | runs the program when it is built; its arguments come after `--` |
 | `--script` | runs it without leaving an executable |
-| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror` |
+| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror`. A file without `main` is checked as a library, all its words, and a line says so |
 | `-W NAME`, `--lint` | more warnings: one lint, or all |
 | `-l LIB`, `-L DIR` | links a library. `-l "libssl.so.3\|libssl.so.4"` takes the first that is installed |
 | `-I DIR` | another directory for `import` |
@@ -113,7 +113,7 @@ output. No word goes through the form
 
 `-O3` is `-O2`, and then each word goes
 through an SSA form (static single assignment) instead of the stack cache. Its
-stack values, return-stack values (`for` counters) and `with` locals become values
+stack values, return-stack values (`for` counters) and locals become values
 in registers, given out by linear scan over the whole word, across its branches
 and loops. Words of up to 64 operations are inlined into it (a word into itself
 once), at most 2048 operations of inlined code a word. On the form: value numbering, if-conversion to `cmov`, loop rotation,
@@ -144,7 +144,7 @@ round). `jmp` writes the stacks back and jumps (a word ending in one is not inli
 word may leave cells there. A shift by a count not known shifts by `cl`. A `match`
 on a string compares the length, then the bytes eight at a time (`repe cmpsb` for a
 pattern longer than 256 bytes); a guard may call words and hold any code but a return.
-A `with` local whose address is taken as a value (passed to a word, a byte of it
+A local whose address is taken as a value (`&x`; passed to a word, a byte of it
 stored) lives in the word's frame, read and written through its address. A word whose effect is known and whose code keeps within its own cells
 also gets a register body: `-O3` callers pass its arguments in
 `rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
@@ -613,6 +613,13 @@ standard error which image is used or written, or why there is none. `-v 1` tell
 too, but uses and writes none itself.
 
 `--clean [SOURCE]` removes the compiler's files from its directory for temporary files.
+The caches in the home folder have a limit of their own, by the same variable: see
+[What L2 keeps in your home folder](tools.md#what-l2-keeps-in-your-home-folder).
+
+Warnings are told for every file of a program, the ones it imports too, each once. Those
+in l2's own `stdlib/` and `libs/`, the directories beside the compiler (`L2_ROOT`), are left
+out: they are nothing a program can mend. A program that is itself below that
+directory, as those of l2's repository, is told them all.
 
 The warnings of a compile are kept with its result and shown again each time, in colours
 when the terminal takes them (with `--diagnostics-format json`: the same records). A result

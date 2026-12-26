@@ -38,7 +38,8 @@ end
 #both-in [*, src, src_len, flags, flags_len | active] -> [*, addr | len]
 # The program compiled with the flags on a side (after imports of the
 # stdlib, arena.sl, except.sl, quot.sl and the module) and run: the compiler's
-# output, without the notes of the compile-time code that raised an error,
+# output, without the notes of the compile-time code that raised an error and
+# of the definition emitted (told of code that compile-time code gives back),
 # then the program's.
 word both-in
     let s sn f fn act in
@@ -47,7 +48,7 @@ word both-in
         write-scratch 2drop
         "" "sh" _sup_command "-c" cmd_arg
         "cd " act side str_cat " && rm -f p && { \"$CC\" p.sl --no-cache -o p " str_cat f fn str_cat
-        " 2>&1 | grep -v 'raised by compile-time code\\|compile-time stack'; [ ! -x p ] || ./p; echo \"exit $?\"; } | sed \"s,$PWD,,\"" str_cat cmd_arg
+        " 2>&1 | grep -v 'raised by compile-time code\\|compile-time stack\\|note: while emitting'; [ ! -x p ] || ./p; echo \"exit $?\"; } | sed \"s,$PWD,,\"" str_cat cmd_arg
         scratch cmd_cwd "CC" "selfhost/l2s" root-path cmd_env 120000 cmd_timeout run
         out "" str_cat
     end
@@ -99,6 +100,8 @@ word main
     7 let a in a a + a! a puti cr end
     a b + b! b puti cr
     9 with c in c @ puti cr end
+    # (an if in a let in an elif's condition is not the elif's)
+    a 0 == if 1 elif b let c in c if \"if\" else \"\" end puts c end if 2 else 3 end puti cr
     q( defer \"quot\" puts end 6 let n in n puti cr end ) qcall
     arena-scope defer \"last\" puts end 0 ret end
   end

@@ -39,7 +39,7 @@ const CRASH "import stdlib.sl
 
 word bad
     5 >r
-    0 @
+    0 as ptr @
     rdrop
 end
 noinline
@@ -178,7 +178,7 @@ test "a signal, stepi, regs and x"
     out "rip  0x" assert-contains
     out "r12  0x" assert-contains
     out "0x0: cannot be read\n" assert-contains
-    out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 @\n" assert-contains
+    out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 as ptr @\n" assert-contains
     out "#0  bad at p.sl:5\n#1  main at p.sl:12\n" assert-contains
     # (the crash handler's report, then the signal again)
     out "[ended by SIGSEGV]" assert-contains
@@ -315,6 +315,27 @@ p = Thing(name: \"hello\", name_len: 5, q: \"zero\", c: Color.blue, pos: Vec(x: 
 (l2db) Color.blue
 (l2db) 7
 " assert-contains
+end
+
+test "a local's address in an expression"
+    "import stdlib.sl
+word bump let p n in p p @ n + ! end end
+noinline
+word look
+    5 let t in
+        &t 3 bump
+        t puti cr
+        &t 4 bump
+        t puti cr
+    end
+end
+noinline
+word main look 0 end
+" "--debug" build
+    "p" "b look\nr\nn\nw t\np &t @\nn\np &t @ 2 *\np &u\nd\nc\nq\n" l2db
+    ok
+    # (a watch sees what is written through it)
+    out "t = 5\n(l2db) 5\n(l2db) look at p.sl:7\n7\t        t puti cr\nt = 8\n(l2db) 16\n(l2db) unknown word '&u'" assert-contains
 end
 
 test "until, watched expressions and a condition that cannot be computed"

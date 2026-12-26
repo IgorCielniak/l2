@@ -3,6 +3,7 @@
 Decisions, loops and `match`. (Part of the [language reference](README.md).)
 
 - [`if`, `elif` and `else`](#if-elif-and-else)
+- [`and-if` and `or-if`](#and-if-and-or-if)
 - [`for`](#for)
 - [`upto` and `range`](#upto-and-range)
 - [`while ... do ... end`](#while--do--end)
@@ -60,6 +61,48 @@ Older code chained by layout (an `if` on the same line as an `else` continued th
 else's chain, and the parser counted the `end`s that followed); `build/l2migrate`
 (tools/migrate.sl) rewrites such code into `elif` chains, given an l2s from before
 that rule went.
+
+## `and-if` and `or-if`
+
+`and` and `or` are words like any other: both conditions are computed before they run. With
+`short_circuit.sl` the second one is computed only when it matters:
+
+| Code | Leaves | B runs |
+|---|---|---|
+| `A and-if B end` | B's cell when A is not 0, else 0 | only when A is not 0 |
+| `A or-if B end` | 1 when A is not 0, else B's cell | only when A is 0 |
+
+```l2
+import stdlib.sl
+import short_circuit.sl
+
+#comment? [*, a:ptr | n:int] -> [* | yes:int]
+# The first byte is read only when there is one.
+word comment?
+  let a n in n 0 > and-if a c@ '#' == end end
+end
+
+word main
+  "# a" comment? puti "x" comment? puti "" comment? puti cr
+  12 let n in
+    n 0 < or-if n 9 > end if "out of range" puts end
+  end
+  0
+end
+```
+
+```output
+100
+out of range
+```
+
+They are blocks: `end` closes B, before the `if` or `do` that tests the condition. Several in
+a row are read from left to right (`a and-if b end or-if c end`), and one can be inside
+another. B is any code that leaves one cell; locals, `ret`, `break` and `continue` work in it. The code
+made is that of `A if B else 0 end` and `A if 1 else B end`. They work in compile-time code
+and in the REPL too. When the `end` is forgotten, the definition has one too few, which is
+an error at the next `word`; where it can tell, the compiler notes the `and-if` it
+may belong to.
 
 ## `for`
 
@@ -273,8 +316,9 @@ hello!
 
 ## `match` in compile-time code
 
-In a macro body and in code run at compile time (immediate, compile-only and
-`compile-time` words), `match` tests the *input tokens that follow* instead: the
+In a macro body and in compile-time code (immediate and compile-only words),
+`match` tests the *input tokens that follow* instead. A word of the program tests
+its value also when compile-time code or `compile-time` runs it. The
 first clause whose pattern fits the upcoming values is consumed, and its `$name`
 bindings can be used in its body and spliced into quotations. A value is one token
 or a whole backtick quotation. Pattern elements, separated by commas:

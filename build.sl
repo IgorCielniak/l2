@@ -33,9 +33,11 @@ targets (--list names them all):
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
                l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade
-               l2top l2dbview l2mux l2find l2 l2migrate asm_same l2matrix l2package gen_man
+               l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package
+               gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
-  bench        build/bench_compile, build/bench_runtime and build/bench_history
+  bench        build/bench_compile, build/bench_runtime, build/bench_sqlite and
+               build/bench_history
   man          build/man/man1/l2s.1 and l2.1
   test         the corpus (tools/l2test.sl; ARGUMENTS are its options)
   matrix       every suite (build/l2matrix; ARGUMENTS are its options)
@@ -388,7 +390,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find l2doctor"
 
 #git-line [*, args | args_len] -> [*, addr | len]
 # git's answer, "" when it has none.
@@ -684,7 +686,7 @@ end
 #library-target [*, t, name, name_len | fn] -> [* | t]
 # A target made from l2s's sources by l2s, with the options here.
 word library-target
-    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "build.sl" target-input
+    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input "build.sl" target-input
 end
 
 #l2s-target [* | t] -> [* | t]
@@ -693,7 +695,7 @@ end
 word l2s-target
     "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
     "KEEP" "0" option "0" streq if
-        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs
+        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input
         "SEED" "selfhost/seed/l2s" option target-input
     end
 end
@@ -724,7 +726,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find l2 l2migrate asm_same l2matrix l2package gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find l2doctor l2 l2migrate asm_same l2matrix l2package gen_man" deps
     "l2fmt" fast-tool
     "l2cov" fast-tool
     "l2prof" fast-tool
@@ -741,6 +743,7 @@ word targets
     "l2dbview" fast-tool
     "l2mux" fast-tool
     "l2find" fast-tool
+    "l2doctor" fast-tool
     "l2package" fast-tool
     "l2extract" fast-tool
     "l2rewrite" fast-tool
@@ -757,9 +760,10 @@ word targets
     "bin/l2db" q( "build/l2db" "bin/l2db" 0o755 put 0 ) target-add "l2db" target-dep "bin/l2db" target-output
     "bin/test" "tools/testsuite.sl" "bin/test" program
 
-    "bench" 0 target-add "bench_compile bench_runtime bench_history" deps
+    "bench" 0 target-add "bench_compile bench_runtime bench_sqlite bench_history" deps
     "bench_compile" tool
     "bench_runtime" tool
+    "bench_sqlite" tool
     "bench_history" tool
 
     # (from what l2s and l2 print with --help and --version, the commit: always)

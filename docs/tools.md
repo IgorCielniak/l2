@@ -62,11 +62,18 @@ and how one usually writes it, when you wrote it in another way. A program that 
 never ends is stopped after 2 seconds of work (a slow or busy computer does not count), and
 the page says in plain words what happened.
 
+After the tutorials come the [projects](README.md#learning-l2): `l2 learn wordfreq` builds one of
+the [examples](../examples/README.md), step by step. Each step goes on with the program you wrote
+in the one before. If you skipped that one, or want the page's program instead, `:learn take`
+(`--take PROJECT/STEP`) puts that into the file. A hint or a solution shows only what is new. After
+the last step you have the whole program.
+
 | Key | Command | Does |
 |---|---|---|
 | `gh` | `:learn hint` | a hint, one more each time; after the last one a solution |
 | `]e`, `[e` | `:learn next`, `:learn prev` | the next exercise (this one is left out for now), the one before |
 | | `:learn reset` | the program as it was at the start (`u` takes that back) |
+| | `:learn take` | in a project: the page's program of the step before, not yours |
 | | `:learn solution` | the hints and a solution at once |
 | | `:learn page` | the whole tutorial, at the exercise |
 | | `:learn try` | an empty program to try things in, with its results |
@@ -78,7 +85,7 @@ exercise, and so does what is done, in the file `progress`. Nothing is sent anyw
 `l2 learn --plain` does without lev. It prints the task and names the file. Edit it in any
 editor; each time you save it, the tests run and you see which are green. Enter goes on, `h`
 gives a hint, `s` a solution, `n` and `b` go to the next exercise and the one before, `r`
-resets, `t` shows the task again, `l` the list, and `q` ends it. `l2 learn --list` prints the
+resets, `p` takes the page's program in a project, `t` shows the task again, `l` the list, and `q` ends it. `l2 learn --list` prints the
 lessons, `l2 learn --check` checks what you wrote so far, `l2 learn --reset LESSON/EXERCISE`
 puts an exercise back.
 
@@ -86,7 +93,10 @@ A tutorial and its lesson are the same file. An exercise is a `### Try it:` sect
 page; the head of `libs/l2learn.sl` shows how one is written. `l2 learn --verify` checks that
 each has its hints, that its start fails and that its solution passes. With `--docs DIR` (or
 `$L2_LEARN_DOCS`) the lessons are your own: `DIR/README.md` links to `(tutorials/NAME.md)`
-in their order.
+in their order, and to `(projects/NAME.md)`.
+
+A project's page is the example's source too: `--verify` puts its steps together and compares the
+last program, definition by definition, with `examples/NAME.sl`.
 
 ## How deep the stacks go
 

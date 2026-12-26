@@ -57,6 +57,13 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
 - [Modifiers and plugins](tutorials/modifiers_and_plugins.md): `must-use`, `pure` and your own;
   a lint and a plugin for a project
 
+**Projects**
+
+A project builds one program in small steps, each with its tests. `l2 learn wordfreq` begins one,
+and every step goes on with what you wrote in the step before.
+
+- [Which words come most often?](projects/wordfreq.md): strings and containers
+
 The [examples](../examples/README.md) are larger programs to read and change.
 
 ## Looking something up

@@ -1,128 +1,166 @@
 # wordfreq - count the words of a text and print the most frequent ones
 #
-#   l2s examples/wordfreq.sl -o wordfreq
-#   ./wordfreq < some.txt          # the 10 most frequent words
-#   ./wordfreq 25 < some.txt       # the 25 most frequent
+#   l2 run examples/wordfreq.sl < some.txt          # the 10 most frequent words
+#   l2 run examples/wordfreq.sl 25 < some.txt       # the 25 most frequent
 #
-# A word is a run of letters (an apostrophe inside one, as in "don't", is
-# kept); case is ignored.  Each distinct word is interned (intern.sl gives
-# it a small integer id, counting up from 0), so the counts live in a
-# growable array indexed by id.  The ranking is a sorted map (a skip list,
-# sortedmap.sl) whose keys are the ids, ordered by a comparison word of our
-# own: the higher count first, and words with equal counts alphabetically.
+# A word is a run of letters (an apostrophe after the first one, as in "don't",
+# is kept); case is ignored.  Each distinct word gets a small number, counting
+# up from 0 (intern.sl), so the counts are an array with a place for each
+# number.  The ranking sorts the numbers with a comparison of our own: the
+# higher count first, and words with equal counts alphabetically.
+#
+# docs/projects/wordfreq.md builds this program step by step.
 
 import stdlib.sl
 import bufio.sl
-import str.sl
-import intern.sl
 import dyn_arr.sl
-import sortedmap.sl
 import fmt.sl
-import gvars.sl
+import intern.sl
+import str.sl
 
 const DEFAULT_TOP 10
-const MAX_WORD 64          # longer words are cut to this many bytes
 
-global words               # the intern table: word <-> id
-global counts              # dyn_arr.sl array: counts[id]
-global total               # every word seen, repeats included
-sized_global word_buf 64   # the word being read (MAX_WORD bytes)
-global word_len
+# The words seen so far and how often each came.
+struct Freq
+    field words ptr         # an intern table: each word has a number, from 0
+    field counts ptr        # a dyn_arr: how often the word of that number came
+    field total int         # all words, repeats included
+end
 
-#count_word [*] -> [*]
-# Counts the word in word_buf (if there is one) and empties the buffer.
+#freq_new [*] -> [* | f:Freq]
+word freq_new
+    Freq.size halloc
+    let f:Freq in
+        intern_new f.words!
+        8 da_new f.counts!
+        0 f.total!
+        f
+    end
+end
+
+#freq_free [* | f:Freq] -> [*]
+word freq_free
+    let f:Freq in
+        f.words@ intern_free
+        f.counts@ da_free
+        f hfree
+    end
+end
+
+#word_byte? [* | c:int] -> [* | flag:flag]
+# A word goes on with a letter or an apostrophe.
+word word_byte? dup is_alpha? swap '\'' == or end
+
+#word_end [*, line:ptr, len:int | at:int] -> [* | stop:int]
+# Where the word ends that begins at AT: AT itself when no letter is there.
+word word_end
+    let line:str at in
+        at line.len < if line.ptr at + c@ is_alpha? else 0 end not if at ret end
+        while at line.len < if line.ptr at + c@ word_byte? else 0 end do at 1 + at! end
+        at
+    end
+end
+
+#count_word [*, f:Freq, name:ptr | len:int] -> [*]
+# The word came once more, in whatever case.
 word count_word
-    word_len @ 0 == if ret end
-    words @ word_buf word_len @ intern nip       # id
-    dup counts @ da_len == if
-        drop counts @ 1 da_push counts!   # a new word: its count is 1
-    else
-        counts @ over da_get 1 +            # id count+1
-        counts @ swap rot da_set
+    to_lower
+    let f:Freq name:str in
+        f.words@ name intern nip
+        let id in
+            id f.counts@ da_len == if f.counts@ 0 da_push f.counts! end
+            f.counts@ dup id da_get 1 + id da_set
+        end
+        f.total@ 1 + f.total!
+        name str_free
     end
-    total 1 +!
-    0 word_len!
 end
 
-#word_byte? [* | byte] -> [* | flag]
-# Whether the byte continues a word: a letter, or an apostrophe after one.
-word word_byte?
-    dup is_alpha? if drop 1 ret end
-    '\'' == word_len @ 0 > and
+#count_line [*, f:Freq, line:ptr | len:int] -> [*]
+# Counts each word of the line.
+word count_line
+    0
+    let f:Freq line:str at in
+        while at line.len < do
+            line at word_end
+            let stop in
+                stop at > if
+                    f line.ptr at + stop at - count_word
+                    stop at!
+                else
+                    at 1 + at!
+                end
+            end
+        end
+    end
 end
 
-#add_byte [* | byte] -> [*]
-# Appends the byte, lowercased, to the word (dropping it when it is full).
-word add_byte
-    word_len @ MAX_WORD < if
-        char_lower word_buf word_len @ + swap c!
-        word_len 1 +!
-    else
+#count_all [*, f:Freq | fd:Fd] -> [*]
+# Counts the words of all lines there are to read.
+word count_all
+    65536 br_new
+    let f:Freq reader in
+        while reader br_line do f -rot count_line end
+        2drop
+        reader br_free
+    end
+end
+
+#before? [*, a:int, b:int | f:Freq] -> [* | order:int]
+# The ranking of two words by their numbers: below 0 when A comes first.  The
+# more frequent one does, and of two alike the one first in the alphabet.
+word before?
+    let a b f:Freq in
+        f.counts@ b da_get f.counts@ a da_get -
+        dup 0 != if ret end
         drop
+        f.words@ a intern_str f.words@ b intern_str strcmp
     end
 end
 
-#read_words [*] -> [*]
-# Reads standard input to its end, counting each word.
-word read_words
-    0 65536 br_new
-    begin
-        dup br_getc
-        dup -1 == if drop break end
-        dup word_byte? if add_byte else drop count_word end
-    again
-    count_word
-    br_free
-end
-
-#by_rank [*, id_a | id_b] -> [* | order]
-# The ranking: negative when word a comes first.  More frequent words come
-# first; equal counts go by the words' bytes.
-word by_rank
-    dup counts @ swap da_get            # a b count_b
-    counts @ 3 pick da_get -            # a b count_b-count_a
-    dup 0 != if nip nip ret end
-    drop
-    let a b in
-        words @ a intern_str words @ b intern_str strcmp
+#ranked [* | f:Freq] -> [* | ids:ptr]
+# The numbers of all words, the best first (a dyn_arr; free it with da_free).
+word ranked
+    let f:Freq in
+        f.counts@ da_len
+        dup da_new
+        let n ids in
+            n for i in ids i da_push ids! end
+            q( f | f @ before? )
+            let order in ids order da_sort_by order qfree end
+        end
     end
 end
 
-#print_top [* | n] -> [*]
-# Prints the n best ranked words with their counts.
+#print_top [*, f:Freq | n:int] -> [*]
+# The N best words with their counts, a line each.
 word print_top
-    q( by_rank ) sm_new_cmp                      # n map
-    0 while dup counts @ da_len < do        # every id, ranked as it goes in
-        swap over 0 sm_set swap 1 +
-    end drop
-    dup sm_first                             # n map node
-    rot for
-        dup 0 == if break end
-        dup sm_node_key                      # node id
-        words @ over intern_str              # node id word
-        rot counts @ swap da_get        # node word count
-        "%-12s %4d\n" printf
-        sm_node_next
+    let f:Freq n in
+        f ranked
+        let ids in
+            n ids da_len min for i in
+                ids i da_get
+                let id in f.words@ id intern_str f.counts@ id da_get "%-12s %4d\n" printf end
+            end
+            ids da_free
+        end
     end
-    drop sm_free
 end
 
-#top_n [*] -> [* | n]
+#top_n [*] -> [* | n:int]
 # How many words to print: the first argument, else DEFAULT_TOP.
 word top_n
-    active_argc 2 < if DEFAULT_TOP ret end
-    1 active_arg parse_int if else drop DEFAULT_TOP end
+    argc 2 < if DEFAULT_TOP ret end
+    1 arg parse_int not if drop DEFAULT_TOP end
 end
 
 word main
-    intern_new words!
-    8 da_new counts!
-
-    read_words
-    total @ counts @ da_len "%d words, %d distinct\n\n" printf
-    top_n print_top
-
-    counts @ da_free
-    words @ intern_free
+    freq_new
+    let f:Freq in
+        f 0 count_all
+        f.total@ f.counts@ da_len "%d words, %d distinct\n\n" printf
+        f top_n print_top
+        f freq_free
+    end
     0
 end

@@ -28,6 +28,7 @@ l2c's said `(l2c)`).
 - Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
 - Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
 - Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
+- `l2 learn` builds programs too: a project is one of the examples in small steps, each with tests, hints and a solution, and each goes on with what one wrote in the step before (`:learn take`, `--take`: with the page's program). `l2 learn wordfreq`.
 - `l2 learn`: the 24 tutorials as lessons with 135 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.

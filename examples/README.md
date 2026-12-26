@@ -5,9 +5,12 @@ but for `serve/`.
 Most read from standard input or take arguments; the `.stdin` file next to an
 example is the input the test suite gives it, so it is a good first run.
 
+Some of them are projects of `l2 learn`: `l2 learn wordfreq` builds that program with you in small
+steps ([all projects](../docs/README.md#learning-l2)).
+
 | Example | What it shows |
 |---|---|
-| [wordfreq.sl](wordfreq.sl) | the most frequent words of a text: `intern.sl` word ids, counts in a `dyn_arr.sl` array, a `sortedmap.sl` ranking with a comparison word of its own |
+| [wordfreq.sl](wordfreq.sl) | the most frequent words of a text: `intern.sl` word ids, counts in a `dyn_arr.sl` array, sorted with a comparison word of its own |
 | [json_query.sl](json_query.sl) | `json.sl`: pretty-prints a JSON document by walking its tree through a `bufio.sl` writer, then looks up paths such as `servers.1.host` |
 | [typed_config.sl](typed_config.sl) | `import_data.sl`: a JSON configuration file whose structs the compiler makes from a sample; a file that does not fit is refused with the field and the line, a changed one written back |
 | [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret |

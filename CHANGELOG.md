@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
 - Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.
 - Fixed: `pad_left` and `pad_right` with the smallest width ended the program for lack of memory.

@@ -49983,10 +49983,38 @@ end
 #wa-open [* | depth:int] -> [*]
 word wa-open wa-block -1 ! end
 
+# The locals of the word ct-word-ahead-scan reads that are named as a word of
+# ct-parser-register-block-opener is (`let range in`): they open no block.
+global wa-nlets
+global wa-lets          # the first 8: address and length of each (0: none yet)
+
+#wa-let? [*] -> [* | flag:flag]
+# The token is one of them.
+word wa-let?
+    wa-nlets @ for i in
+        tok @ tok-len @ wa-lets @ i 16 * + dup @ swap 8 + @ s= if 1 ret end
+    end
+    0
+end
+
+#wa-let [*] -> [*]
+# A name of a let, with its kind or without.
+word wa-let
+    tok-len @ let n in
+        n for i in tok @ i + c@ ':' == if i n! break end end
+        n 0 == wa-nlets @ 8 >= or if ret end
+        tok @ n bo-find 0 >= if
+            wa-lets @ 0 == if 128 halloc wa-lets! end
+            wa-lets @ wa-nlets @ 16 * + dup tok @ ! 8 + n !
+            wa-nlets @ 1 + wa-nlets!
+        end
+    end
+end
+
 word ct-word-ahead-scan
-    lex-keep 0 0 0 0 0 0 0
-    let st seen ac ae al ad inq depth in
-        0 wa-open
+    lex-keep 0 0 0 0 0 0 0 0
+    let st seen ac ae al ad inq depth lets in
+        0 wa-open 0 wa-nlets!
         begin
             token
             tok-len @ 0 == if
@@ -49999,7 +50027,13 @@ word ct-word-ahead-scan
             inq if
                 continue
             end
+            # (the names of a let: its locals)
+            lets if
+                "in" tok= "end" tok= or if 0 lets! else wa-let end
+                "end" tok= not if continue end
+            end
             scan-word? not if 0 seen! continue end
+            "let" tok= if 1 lets! end
             "word" tok= ":asm" tok= or "macro" tok= or "const" tok= or "extern" tok= or
             "import" tok= or "inline" tok= or "struct" tok= or "cstruct" tok= or "cunion" tok= or
             "callback" tok= or "cimport" tok= or "priority" tok= or if
@@ -50034,7 +50068,7 @@ word ct-word-ahead-scan
                 end
             end
             "elif" tok= if depth wa-block -2 ! end
-            "match" tok= "with" tok= or "for" tok= or "while" tok= or block-opener? or if
+            "match" tok= "with" tok= or "for" tok= or "while" tok= or block-opener? or wa-let? not and if
                 depth 1 + depth!
                 depth wa-open
             end

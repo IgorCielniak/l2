@@ -2,6 +2,7 @@ import stdlib.sl
 import net.sl
 import dns.sl
 import process.sl
+import errno.sl
 
 # The DNS resolver (stdlib/dns.sl) without a network: queries built byte
 # for byte, fixed responses parsed (compressed names, a CNAME before two A
@@ -300,29 +301,43 @@ word truncating_server
     end
 end
 
+#same_port [* | sa:ptr] -> [*, udp_fd:Fd | tcp_fd:Fd]
+# Two server sockets on one port of 127.0.0.1, whose address sa becomes.  The
+# kernel picks the port for UDP; another program may have it for TCP, then
+# it is another one's turn.
+word same_port
+    let sa in
+        begin
+            sa "127.0.0.1" 0 sockaddr_ip! drop
+            sa udp_bind_sa
+            let ufd in
+                sa ufd sock_local_port sockaddr_set_port
+                sa 4 tcp_listen_sa
+                dup EADDRINUSE neg != if ufd swap ret end
+                drop ufd sock_close
+            end
+        again
+    end
+end
+
 #fallback [*] -> [*]
 # dns_resolve_with against a server in a child process whose UDP answer is
 # truncated: the query is asked again over TCP, which it answers.
 word fallback
     SOCKADDR_SIZE alloc
     let sa in
-        sa "127.0.0.1" 0 sockaddr_ip! drop
-        sa udp_bind_sa
-        let ufd in
-            sa ufd sock_local_port sockaddr_set_port
-            sa 4 tcp_listen_sa
-            let lfd in
-                fork
-                dup 0 == if drop ufd lfd truncating_server 0 exit end
-                let pid in
-                    ufd sock_close lfd sock_close
-                    64 alloc
-                    let out in
-                        "host.test" DNS_A sa out 4 3000 dns_resolve_with out swap show_v4s
-                        out 64 free
-                    end
-                    pid 0 waitpid nip exit_code puti cr
+        sa same_port
+        let ufd lfd in
+            fork
+            dup 0 == if drop ufd lfd truncating_server 0 exit end
+            let pid in
+                ufd sock_close lfd sock_close
+                64 alloc
+                let out in
+                    "host.test" DNS_A sa out 4 3000 dns_resolve_with out swap show_v4s
+                    out 64 free
                 end
+                pid 0 waitpid nip exit_code puti cr
             end
         end
         sa SOCKADDR_SIZE free

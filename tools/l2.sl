@@ -18,6 +18,7 @@ import errno.sl
 import live_client.sl
 import plugins/registry.sl
 import ../libs/l2editor.sl
+import find.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -73,6 +74,8 @@ word usage
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
+    l2 find EXAMPLE [FILE]             the words that do what an example says: '3 4 -> 7',
+                                       '\"hello\" -> \"HELLO\"', '[3 1 2] -> [1 2 3]' (--help)
     l2 find PATTERN [FILE|DIR...]      the places a pattern of tokens matches: 'dup 0 ==',
                                        'if $$body end', '$x:int +' (l2 rewrite --help)
     l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
@@ -1911,12 +1914,39 @@ word cmd-asm "--emit-asm --annotate-asm -o -" words cmd-compile end command "asm
 word cmd-ir "--emit-ir" words cmd-compile end command "ir"
 word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
-word cmd-docs "l2docs" cmd-tool end command "docs"
+
+#cmd-example [* | args] -> [* | code]
+# Words found by an example (tools/l2find.sl), with the compiler this driver would take.
+word cmd-example
+    let args in
+        args compiler-cmd
+        args "--compiler" strlist_push g_compiler @ 0 strlist_get path_abs strlist_push "l2find" cmd-tool
+    end
+end
+
+#cmd-find [* | args] -> [* | code]
+# l2 find EXAMPLE: words; l2 find PATTERN: places in files (as l2 rewrite).
+word cmd-find
+    let args in
+        args strlist_len for i in args i strlist_get 2dup find_example? -rot "--words" streq or if args cmd-example ret end end
+        args strlist_len 1 == if args 0 strlist_get help? else 0 end if args "l2find" cmd-tool ret end
+        args strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool
+    end
+end command "find"
+
+#cmd-docs [* | args] -> [* | code]
+# The explorer; an example (l2 docs '3 4 -> 7') is l2 find's.
+word cmd-docs
+    let args in
+        args strlist_len for i in args i strlist_get find_example? if args cmd-example ret end end
+        args "l2docs" cmd-tool
+    end
+end command "docs"
+
 word cmd-top "l2top" cmd-tool end command "top"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
-word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
 
 #cmd-rewrite [* | args] -> [* | code]
 # l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the

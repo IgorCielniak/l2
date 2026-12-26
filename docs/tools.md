@@ -34,6 +34,7 @@ compiler):
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
+| `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md); create a project |
@@ -393,7 +394,8 @@ language itself made necessary, each a rule written in L2, for what a pattern ca
 runtime: `--repl FILE` loads FILE first. Definitions (`word`, `:asm`, `extern`,
 `macro`, `struct`, ...) and imports extend the session; any other line runs at once,
 and its values stay on the stack. A definition or block goes on over several lines
-until it is closed (or end a line with `\`). The commands:
+until it is closed (or end a line with `\`). A line of comment belongs to the definition typed
+after it, as its documentation (`:doc`). The commands:
 
 | Command | Does |
 |---|---|
@@ -402,6 +404,7 @@ until it is closed (or end a line with `\`). The commands:
 | `:words [filter]` | the defined words, those containing the filter |
 | `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
 | `:call WORD` | run a word |
+| `:find EXAMPLE` | the words, of the library and the session, that do what the example says: `:find 3 4 -> 7` ([more](reference/find.md)) |
 | `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
 | `:mark [NAME]`, `:forget [NAME]`, `:marks` | remember the session as it is; go back to that; list the marks (see below) |
 | `:save FILE`, `:open FILE` | the session to a file; go on with one (see below) |
@@ -917,7 +920,8 @@ tab as you type (`/`; every term must match, `"a phrase"` is one term, `-TERM`
 leaves out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a
 word, `section:` and `scope:` in the compile-time reference; when nothing
 matches, names match loosely, so `strcat` finds `str_cat`; Up and Down in the
-search line go through the searches before), Enter opens an entry (the word's
+search line go through the searches before; an example, `3 4 -> 7` and Enter, finds the words
+that do that, see [Finding a word by an example](reference/find.md)), Enter opens an entry (the word's
 effect, also as columns of what it takes and leaves, file and line, comment
 and source in colour, and links to the words it calls, its callers and its
 file's other words: Tab selects one, Enter follows it, Backspace goes back;

@@ -42,6 +42,7 @@ rules. Each chapter can be read alone.
 - [Standard library modules](stdlib.md): what each module of `stdlib/` is for.
 - [Build scripts](build.md): `l2 build` and the words of `build.sl`.
 - [Fuzzing](fuzz.md): `l2 fuzz` finds inputs that make a word fail.
+- [Finding a word](find.md): `l2 find '3 4 -> 7'` lists the words that do that.
 - [Laws](laws.md): rewrite rules that test themselves (`law dup drop =>`).
 
 ## Finding a word
@@ -53,7 +54,10 @@ compiler and by the documentation explorer, which also searches this reference:
 l2 docs                     # the explorer (a listing when piped)
 l2 docs str_cut             # one word
 l2s --docs --docs-query puts   # the words whose name or comment holds "puts"
+l2 find '"hello" -> "HELLO"'   # the words that do what the example says
 ```
+
+`l2 find` runs the words to see what they do: [Finding a word by an example](find.md).
 
 ## How stack effects are written
 

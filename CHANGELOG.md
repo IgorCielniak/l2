@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 find '3 4 -> 7'`: the words that do what an example says, of the library and of your program: `'"hello" -> "HELLO"'`, `'[3 1 2] -> [1 2 3]'`; short programs when no word does it (`3 4 -> 14` is `+ 2 *`); several examples with `;` between them. Words that touch files, processes or anything else outside are not tried, and the tries run where the kernel lets them do nothing. Also `:find` in the REPL, and in `l2 docs`. See `docs/reference/find.md`.
+- The REPL: a line of comment belongs to the definition typed after it, so `:doc` and `:effect` show it.
 - Fixed: compile-time code that gives a string to a library word written in L2 (`"q.txt" exists?`, `"a" "b" path_join`): the word gets the address and the length its comment names. Before, only words that began with an `:asm` word worked, others stopped with `ct-stack-underflow`. The stack check no longer warns about such calls in a compile-only word.
 - `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
 - `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.

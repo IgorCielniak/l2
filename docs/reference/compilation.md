@@ -243,7 +243,9 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
 | `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition |
 
-`must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
+`must-use`, `kinds`, `implicit-compile-only` and `local-hides-word` are on by default and part of
+the compiler. `local-hides-word` tells a `NAME!` that sets a `let` local while a word `NAME!`
+exists too, which it hides ([locals](locals.md)).
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:

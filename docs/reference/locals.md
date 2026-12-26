@@ -18,7 +18,9 @@ let NAME:KIND ... in BODY end
 
 takes its values off the stack as `with` does (the last name gets the top), into
 the same kind of frame, but a name pushes its value: `x`, one load, where `with`
-needs `x @`. `NAME!` sets it (`x 1 + x!`); `NAME!` exists only inside its block.
+needs `x @`. `NAME!` sets it (`x 1 + x!`); `NAME!` exists only inside its block, and hides a word
+of that name there: with a local `cell`, `cell!` sets the local. The compiler warns of it
+(`warning-local-hides-word`); another name for the local ends the doubt.
 `let` and `with` blocks nest in each other, and `ret`, `break` and `continue`
 leave them as they leave `with` blocks.
 

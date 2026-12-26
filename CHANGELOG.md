@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A new warning, on by default: `NAME!` in a `let` block sets the local NAME while a word `NAME!` exists too, of a library, the program or a global: "`cell!` sets the local `cell` here; name it otherwise if the word is meant". `-W no-local-hides-word` turns it off, `l2s --explain warning-local-hides-word` tells more.
 - `u8@` and `u8!` read and write a byte: the names of `c@` and `c!` from now on, as `u16@` and `u32@` have them. With a local `c` in scope `c!` sets the local and writes no byte, which hid mistakes. The old names still work.
 - `l2 migrate`: writes source anew for a change of the language. `l2 migrate --rule bytes .` shows what `c@` and `c!` become, `--write` writes it, in `.sl` and Markdown files; a `c!` that sets a local stays, and one that sets a local where a byte was meant is listed. See "Search and replace by structure" in `docs/tools.md`.
 - Fixed: `build/l2migrate` took the text of an `:asm` word with its operands in brackets for L2 code.

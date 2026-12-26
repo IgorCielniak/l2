@@ -3991,7 +3991,7 @@ end
 #ir_jump_word [* | b:IrBuilder] -> [*]
 word ir_jump_word
     0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder addr n base m i v cell:IrValue i_2 call_ cur:IrBlock in
+    let b:IrBuilder addr n base m i v cell_:IrValue i_2 call_ cur:IrBlock in
         g_ir_regmode @ if 1 else b.lists.len@ 0 != end if 1 else b.st.nlocals@ 0 >= end if
             b g_ir_regmode @ if "calls jmp (its effect is not known)" drop elif b.lists.len@ if "jumps in a list literal" drop else "jumps inside a `with` block" drop end str_dup ir_fail
             ret
@@ -4011,8 +4011,8 @@ word ir_jump_word
                 b v "a local's address passed to a call" drop str_dup ir_local_escapes
                 ret
             end
-            b.values.data@ v IrValue.[] cell!
-            b.st.mem@ not if cell.kind@ 1 == else 0 end if cell.k@ base 1 - i - == else 0 end if
+            b.values.data@ v IrValue.[] cell_!
+            b.st.mem@ not if cell_.kind@ 1 == else 0 end if cell_.k@ base 1 - i - == else 0 end if
                 i 1 + i! continue
             end
             b 28 v -1 base 1 - i - ir_insn drop
@@ -4041,7 +4041,7 @@ end
 word ir_call
     0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder word_:Word rw:IrRegWord ra:IrAsmRegs va count dynamic n base m inl called keep i v cell:IrValue call_ j i_2 v_2 cell_2:IrValue i_3 call__2 cv:IrValue i_4 in 0 0 0 with in_ out_ extra in
+    let b:IrBuilder word_:Word rw:IrRegWord ra:IrAsmRegs va count dynamic n base m inl called keep i v cell_:IrValue call_ j i_2 v_2 cell_2:IrValue i_3 call__2 cv:IrValue i_4 in 0 0 0 with in_ out_ extra in
         word_.name@ "jmp" drop c-strcmp 0 == if word_.asm_def@ 0 != else 0 end if word_.definition@ not else 0 end if
             b ir_jump_word
             ret
@@ -4133,8 +4133,8 @@ word ir_call
                     b v "a local's address passed to a call" drop str_dup ir_local_escapes
                     ret
                 end
-                b.values.data@ v IrValue.[] cell!
-                b.st.mem@ not if cell.kind@ 1 == else 0 end if cell.k@ base 1 - i - == else 0 end if
+                b.values.data@ v IrValue.[] cell_!
+                b.st.mem@ not if cell_.kind@ 1 == else 0 end if cell_.k@ base 1 - i - == else 0 end if
                     i 1 + i! continue
                 end
                 b 28 v -1 base 1 - i - ir_insn drop
@@ -11743,9 +11743,9 @@ end
 #ir_put_read [*, b:IrBuilder, blk:int, i:int, seen:ptr, seen_pos:ptr, epoch:int | work:IntVec] -> [* | r:flag]
 word ir_put_read
     0 0 0 0 0 0 0 0 0 0 0 0 0
-    let b:IrBuilder blk i seen seen_pos epoch work:IntVec cell pos from bi t:IrBlock written j v:IrValue sw n e x fr:IrPutReadFrame in
+    let b:IrBuilder blk i seen seen_pos epoch work:IntVec cell_ pos from bi t:IrBlock written j v:IrValue sw n e x fr:IrPutReadFrame in
         cstk @ fr! cstk fr IrPutReadFrame.size + !
-        b.values.data@ b.blocks@ blk IrBlock.[] IrBlock.insns.data@ i 3 shl + @ IrValue.[] IrValue.k@ sx32 cell!
+        b.values.data@ b.blocks@ blk IrBlock.[] IrBlock.insns.data@ i 3 shl + @ IrValue.[] IrValue.k@ sx32 cell_!
         0 work.len!
         work blk vec-push
         work i sx32 1 + vec-push
@@ -11770,13 +11770,13 @@ word ir_put_read
                 end end end end end
                 sw!
                 sw 0 == if
-                    pos v.k@ + cell == if
+                    pos v.k@ + cell_ == if
                         1 cstk fr ! ret
                     end
                     -1 sw!
                 end
                 sw 1 == if
-                    pos v.k@ + cell == if
+                    pos v.k@ + cell_ == if
                         1 written!
                     end
                     -1 sw!
@@ -11790,7 +11790,7 @@ word ir_put_read
                         1 cstk fr ! ret
                     end
                     pos v.k@ sx32 + pos!
-                    cell pos >= if cell pos v.reads@ + 1 - < else 0 end if
+                    cell_ pos >= if cell_ pos v.reads@ + 1 - < else 0 end if
                         1 cstk fr ! ret
                     end
                     pos v.moves@ + pos!
@@ -17729,7 +17729,7 @@ end
 #ir_emit_ret_vals [*, L:IrLower, blk:IrBlock | vals:ptr] -> [*]
 word ir_emit_ret_vals
     0 0 0 0 0 0 0 0 0
-    let L:IrLower blk:IrBlock vals base n i i_2 v cell val:IrValue x fr:IrEmitRetValsFrame in 0 with k in
+    let L:IrLower blk:IrBlock vals base n i i_2 v cell_ val:IrValue x fr:IrEmitRetValsFrame in 0 with k in
         cstk @ fr! cstk fr IrEmitRetValsFrame.size + !
         blk.ret_base@ base!
         blk.ret_vals.len@ sx32 n!
@@ -17749,22 +17749,22 @@ word ir_emit_ret_vals
         0 i_2!
         while i_2 n < do
             vals i_2 3 shl + @ v!
-            base 1 - i_2 - cell!
+            base 1 - i_2 - cell_!
             L.b@ IrBuilder.values.data@ v IrValue.[] val!
-            blk.ret_mem@ not if val.kind@ 1 == else 0 end if val.k@ cell == else 0 end if
+            blk.ret_mem@ not if val.kind@ 1 == else 0 end if val.k@ cell_ == else 0 end if
                 i_2 1 + i_2! continue
             end
             k 0 !
             L.b@ v k ir_is_const if k @ ir_imm32 0 != else 0 end if
-                L.out@ tx-begin "    mov qword [r12 + " tx-append 8 cell * tx-int "], " tx-append k @ tx-int tx-string c-emit_line
+                L.out@ tx-begin "    mov qword [r12 + " tx-append 8 cell_ * tx-int "], " tx-append k @ tx-int tx-string c-emit_line
                 i_2 1 + i_2! continue
             end
             v ir_float? if
-                L.out@ tx-begin "    movsd [r12 + " tx-append 8 cell * tx-int "], " tx-append L v "xmm14" drop ir_fp_get tx-cstr tx-string c-emit_line
+                L.out@ tx-begin "    movsd [r12 + " tx-append 8 cell_ * tx-int "], " tx-append L v "xmm14" drop ir_fp_get tx-cstr tx-string c-emit_line
                 i_2 1 + i_2! continue
             end
             L v "r11" drop ir_get x!
-            L.out@ tx-begin "    mov [r12 + " tx-append 8 cell * tx-int "], " tx-append x tx-cstr tx-string c-emit_line
+            L.out@ tx-begin "    mov [r12 + " tx-append 8 cell_ * tx-int "], " tx-append x tx-cstr tx-string c-emit_line
             i_2 1 + i_2!
         end
         base n - 0 > if

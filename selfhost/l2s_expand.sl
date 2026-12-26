@@ -34,7 +34,13 @@ word form-of
         # (the compiler's own that is one)
         a n "kind" s= if "kind NAME" ret end
         df-names @ 0 == if 0 0 ret end
-        df-names @ a n smap_get rot drop if dup @ swap 8 + @ else drop 0 0 end
+        df-names @ a n smap_get rot drop if dup @ swap 8 + @ ret end drop
+        # (ALIAS.stack, of a library imported as ALIAS)
+        n while dup 0 > if dup 1 - a + c@ '.' != else 0 end do 1 - end
+        let k in
+            k 0 > k n < and if df-names @ a k + n k - smap_get rot drop if dup @ swap 8 + @ ret end drop end
+        end
+        0 0
     end
 end
 
@@ -235,7 +241,8 @@ word form-names
     let lo e s t open in
         t e alias-next
         let s2 t2 nm in
-            nm not if ret end
+            # (a string: `import-json "x.json" as NAME`)
+            nm s2 c@ '"' == or not if ret end
             t s2 e ns-same-line? not if ret end
             s2 t2 over - "end" s= if ret end
             s t over - form-of

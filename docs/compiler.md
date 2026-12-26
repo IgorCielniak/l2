@@ -552,7 +552,9 @@ Use `--no-cache` to skip the build cache (but keep the incremental steps). Use `
 to rebuild from scratch.
 
 `--clean [SOURCE]` removes the compiler's files from its directory for temporary files. A
-compile that runs `compile-time` code or reports warnings is not kept.
+compile that reports warnings is not kept, nor one whose compile-time code reads or changes
+something the cache does not follow (files, the clock, processes: see
+[Compile-time API](reference/compile_time_api.md)).
 
 ## The assembler
 

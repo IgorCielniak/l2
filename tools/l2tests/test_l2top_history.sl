@@ -545,6 +545,24 @@ test "recording this machine until SIGTERM"
     end
 end
 
+test "who stops `l2 top --record` stops the one that writes"
+    "l2" root-path cmd_new "top" cmd_arg "--record" cmd_arg "--history" cmd_arg file-here cmd_arg cmd_tied let cmd in
+        "/dev/null" O_WRONLY O_CLOEXEC bor 0 open_file let nowhere:Fd in
+            cmd 0 as Fd nowhere nowhere cmd_spawn_fds let child in
+                # (the file is made when the signals are waited for already)
+                1000 for file-here file_size 0 > if break end 20 sleep_ms end
+                child SIGTERM kill 0 assert=
+                # l2 itself would have died of it: 143
+                child wait_code 0 assert=
+            end
+            nowhere close ignore
+        end
+        cmd cmd_free
+    end
+    # nobody holds the file any more
+    file-here 1 hist_open hist_close
+end
+
 test "other programs read it, while it is written too"
     two-minutes
     a-machine let t:Top in

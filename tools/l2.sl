@@ -1621,6 +1621,13 @@ word cmd-tool
     strlist_new -rot strlist_push swap append run-list
 end
 
+#cmd-tool-exec [*, args, name | name_len] -> [* | code]
+# The same in the place of this program: a signal to it is one to the tool.
+word cmd-tool-exec
+    tool not if 2drop drop 1 ret end
+    strlist_new -rot strlist_push swap append exec-list 1
+end
+
 #cmd-flag [*, args, flag | flag_len] -> [* | code]
 # The compiler with the flag (repl, explain, clean, version).
 word cmd-flag
@@ -1993,7 +2000,8 @@ word cmd-docs
     end
 end command "docs"
 
-word cmd-top "l2top" cmd-tool end command "top"
+# (in l2's place: who stops `l2 top --record`, stops the one that writes)
+word cmd-top "l2top" cmd-tool-exec end command "top"
 word cmd-doctor "l2doctor" cmd-tool end command "doctor"
 word cmd-dbview "l2dbview" cmd-tool end command "dbview"
 word cmd-mux "l2mux" cmd-tool end command "mux"

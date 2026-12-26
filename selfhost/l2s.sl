@@ -58169,7 +58169,9 @@ end
 word compile-asm
     "an :asm definition" sandbox-check
     ds-kw tok @ !
-    token add-word dup last-def swap !
+    # (immediate and noinline after it are its, not those of the word before)
+    last-on on @ ! last-nrefs nrefs @ !
+    token add-word last-entry over ! last-def over !
     dup
     pres @ if dup Entry.flags.addr dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause: at its name)

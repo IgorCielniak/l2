@@ -236,3 +236,15 @@ test "the comment of a definition is not the next one's, on a modifier's line to
     code 0 assert=
     err "stack effect" assert-not-contains
 end
+
+test "a modifier after an :asm is the :asm's"
+    # (it was the word's before it: b was called while the program ran, a not)
+    "c" "import stdlib.sl\nword a 5 end\n:asm b [*] -> [* | x:int:rax] { mov eax, 7 }\n;\nimmediate\nword main a puti 0 end\n" "-o c" build
+    code 0 assert=
+    "c" exe out "5" assert-str=
+    "c" "import stdlib.sl\nword a 5 end\n:asm b [*] -> [* | x:int:rax] { mov eax, 7 } ;\ncompile-only\nword main a b + 0 end\n" "-o c" build
+    err "word 'b' is compile-time only" assert-contains
+    # (with no word before it, as in a file read after a plugin)
+    "c" ":asm b [*] -> [* | x:int:rax] { mov eax, 7 }\n;\nnoinline\nword main b 7 - end\n" "-p typeinfo -o c" build
+    err "" assert-str= code 0 assert=
+end

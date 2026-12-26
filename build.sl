@@ -150,13 +150,15 @@ end
 #  l2s and its library
 # ---------------------------------------------------------------------------
 
-#l2s-stage [*, by, by_len, dir, dir_len, out | out_len] -> [* | code]
-# One stage: l2s.sl built by the l2s BY, at -O3.
+#l2s-stage [*, by, by_len, dir, dir_len, out, out_len | seed?] -> [* | code]
+# One stage: l2s.sl built by the l2s BY, at -O3 (the seed may know less of
+# kinds than the stdlib does).
 word l2s-stage
-    let b bn d dn o on in
+    let b bn d dn o on first in
         compilation-new b bn compilation-compiler
         "selfhost/l2s.sl" compilation-add-file o on compilation-output 3 compilation-opt
         "--no-cache" compilation-argument
+        first if "-W" compilation-argument "no-kinds" compilation-argument end
         "--temp-dir" compilation-argument d dn "/tmp" str_cat compilation-argument
         let c in
             c compilation-run
@@ -186,7 +188,7 @@ word build-l2s
                 let s sn in
                     "[build] l2s: stage " i 1 + int>str str_cat " with " str_cat
                     i if "stage " str_cat i int>str else "the seed" end str_cat puts
-                    by byn d dn s sn l2s-stage dup if ret end drop
+                    by byn d dn s sn i 0 == l2s-stage dup if ret end drop
                     by byn s sn same-files? if
                         s sn o on 0o755 put
                         keep not if d dn rm_tree ignore end

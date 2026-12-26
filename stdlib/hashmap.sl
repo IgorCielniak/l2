@@ -409,7 +409,7 @@ word hm_clear
     over hm_flags __hm_bzero
 end
 
-#hm_each [*, hm:ptr | fn:ptr] -> [*]
+#hm_each [*, hm:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each live entry, in slot order: the key and
 # the value on top of the caller's stack, which fn takes (so it can
 # accumulate below them).  fn may delete entries but must not add any

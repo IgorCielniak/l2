@@ -235,6 +235,9 @@ echo $?                              # 1 when something leaked
 | `--crash-handler` | it crashes: the word and its callers are printed |
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
 
+A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
+and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does.
+
 A program without these options has no such code in it. A stack that runs over its end
 stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));
 `--stack-guard`, the option for it, is on always.

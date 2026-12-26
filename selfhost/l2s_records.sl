@@ -160,7 +160,10 @@ end
 # A word's signature, its cells' SigCells after it (the inputs', then the
 # outputs').
 struct Sig
-    field ins int           # how many; bit 32: an extern of C's with `...`
+    field ins int           # how many; bit 32: an extern of C's with `...`, bit
+                            # 33: a word's whose effect varies (these are the
+                            # ones after its `...`), from bit 40 on a rule of
+                            # kf-rule's it has besides
     field outs int
 end
 
@@ -391,6 +394,8 @@ struct AliasName
     field prefix ptr        # what is put before it (length 0: nothing)
     field prefix_len int
     field next AliasName*   # the next with a prefix in its chain (ns-chains)
+    field derived int       # a name made from the one before it (NAME!, >NAME):
+                            # 1 and the bytes of it before the prefix; else 0
 end
 
 # A definition's body for compile-time code (its entry's ct).

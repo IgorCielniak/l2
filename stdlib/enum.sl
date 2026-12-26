@@ -1145,11 +1145,12 @@ immediate
 compile-only
 
 #__en-forms [*] -> [*]
-# ct-parser-collect-definitions takes them as they are.
+# They define the name after them, and ct-parser-collect-definitions takes them
+# as they are.
 word __en-forms
-    "enum" ct-parser-register-definition-form
-    "bits" ct-parser-register-definition-form
-    "variant" ct-parser-register-definition-form
+    "enum NAME end" ct-parser-register-definition-form
+    "bits NAME end" ct-parser-register-definition-form
+    "variant NAME end" ct-parser-register-definition-form
 end
 compile-only
 compile-time __en-forms

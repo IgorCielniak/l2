@@ -36,6 +36,12 @@
 #                                     quot made (a static one: nothing);
 #                                     not the quotations inside it
 #
+# A quotation's kind is Quot, a struct's (a `ptr` and a value of no known
+# kind fit it): a word that takes one says so, `q:Quot`, and a word's
+# address or a number given there is a kind warning.  A word that calls a
+# word by its address (call, thread_spawn, ...) takes a WordAddr, which
+# a Quot does not fit.
+#
 # curry, compose and quot allocate with hma.sl's halloc (which locks once
 # threads run): free what is made for a while with qfree, keep what lives
 # as long as the program.
@@ -44,7 +50,13 @@ import stdlib.sl
 import hma.sl
 import gvars.sl
 
-#qcall [*, ... | q:ptr] -> [*, ...]
+struct Quot
+    field code ptr          # what qcall runs, a word's address
+    field count int         # how many cells it holds
+    field heap int          # 1: qfree frees it (0: a q( ... )'s block)
+end                         # (then the cells)
+
+#qcall [*, ... | q:Quot] -> [*, ...]
 # Pushes q's cells, the first deepest, and runs its code (the code's ret
 # returns to qcall's caller).
 :asm qcall {
@@ -66,11 +78,11 @@ import gvars.sl
 }
 ;
 
-#_quot_static [*, code:ptr | block:ptr] -> [* | q]
+#_quot_static [*, code:WordAddr | block:ptr] -> [* | q:Quot]
 # The static block of a q( ... ): its code set (its count and kind are 0).
 word _quot_static tuck swap ! end
 
-#__quot_new [*, code:ptr | n:int] -> [* | q:ptr]
+#__quot_new [*, code:WordAddr | n:int] -> [* | q:Quot]
 # A heap quotation of the code and n cells (not set).
 word __quot_new
     dup 8 * 24 + halloc
@@ -79,11 +91,11 @@ word __quot_new
     dup 16 + 1 !
 end
 
-#quot [* | word_ptr:ptr] -> [* | q]
+#quot [* | word_ptr:WordAddr] -> [* | q:Quot]
 # A quotation running the word.
 word quot 0 __quot_new end
 
-#curry [*, x | q:ptr] -> [* | q':ptr]
+#curry [*, x | q:Quot] -> [* | q':Quot]
 # A quotation pushing x, then running q (q's code, with x before q's cells).
 word curry
     dup @ over 8 + @ 1 + __quot_new
@@ -96,11 +108,11 @@ word curry
     end
 end
 
-#__compose_run [*, ..., q1:ptr | q2:ptr] -> [*, ...]
+#__compose_run [*, ..., q1:Quot | q2:Quot] -> [*, ...]
 # A composed quotation's code: q1, then q2.
 word __compose_run >r qcall r> qcall end
 
-#compose [*, q1:ptr | q2:ptr] -> [* | q':ptr]
+#compose [*, q1:Quot | q2:Quot] -> [* | q':Quot]
 # A quotation running q1, then q2.
 word compose
     &__compose_run 2 __quot_new
@@ -111,13 +123,13 @@ word compose
     end
 end
 
-#qfree [* | q:ptr] -> [*]
+#qfree [* | q:Quot] -> [*]
 # Frees a quotation made by curry, compose or quot (a static one is kept).
 word qfree
     dup 16 + @ 1 == if hfree else drop end
 end
 
-#qlen [* | q:ptr] -> [* | n:int]
+#qlen [* | q:Quot] -> [* | n:int]
 # How many cells the quotation holds.
 word qlen 8 + @ end
 

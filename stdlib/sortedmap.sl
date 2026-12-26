@@ -57,7 +57,7 @@ word sm_node_value! swap 8 + swap ! end
 # The entry after node in key order, or 0.
 word sm_node_next 24 + @ end
 
-#sm_new_cmp [* | cmp:ptr] -> [* | sm:ptr]
+#sm_new_cmp [* | cmp:Quot] -> [* | sm:ptr]
 # An empty map ordered by the comparison quotation cmp (0: signed integers).
 word sm_new_cmp
     let cmp in
@@ -281,7 +281,7 @@ word sm_floor
     end
 end
 
-#sm_each [*, sm:ptr | fn:ptr] -> [*]
+#sm_each [*, sm:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each entry in key order: the key and the value
 # on top of the caller's stack, which fn takes.  fn may delete the entry it
 # was given, but no other, and must not add entries.

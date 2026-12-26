@@ -162,16 +162,16 @@ template Vec(T)
     # A new Vec of the elements from..to (to left out), to free too.
     inline word Vec.slice da_slice as Vec end
 
-    #Vec.sort_by [*, v:Vec | cmp:ptr] -> [* | v:Vec]
+    #Vec.sort_by [*, v:Vec | cmp:Quot] -> [* | v:Vec]
     # Sorts by the quotation cmp: two T, and a number below 0 when the first
     # comes first.
     inline word Vec.sort_by da_sort_by as Vec end
 
-    #Vec.filter [*, v:Vec | f:ptr] -> [* | part:Vec]
+    #Vec.filter [*, v:Vec | f:Quot] -> [* | part:Vec]
     # A new Vec of the elements the quotation f leaves a flag for.
     inline word Vec.filter da_filter as Vec end
 
-    #Vec.each [*, v:Vec | f:ptr] -> [*]
+    #Vec.each [*, v:Vec | f:Quot] -> [*]
     # Calls the quotation f with each T, first to last.
     inline word Vec.each da_each end
 
@@ -237,7 +237,7 @@ template Queue(T)
     #Queue.clear [* | q:Queue] -> [* | q:Queue]
     inline word Queue.clear dq_clear as Queue end
 
-    #Queue.each [*, q:Queue | f:ptr] -> [*]
+    #Queue.each [*, q:Queue | f:Quot] -> [*]
     # Calls the quotation f with each T, front to back.
     inline word Queue.each dq_each end
 end
@@ -285,7 +285,7 @@ template Map(K V) needs K.hash K.eq
     #Map.clear [* | m:Map] -> [* | m:Map]
     inline word Map.clear hm_clear as Map end
 
-    #Map.each [*, m:Map | f:ptr] -> [*]
+    #Map.each [*, m:Map | f:Quot] -> [*]
     # Calls the quotation f with each key and its value, in no order. f may
     # remove keys, and may not add any.
     inline word Map.each hm_each end
@@ -399,7 +399,7 @@ template StrMap(V)
     #StrMap.clear [* | m:StrMap] -> [* | m:StrMap]
     inline word StrMap.clear smap_clear as StrMap end
 
-    #StrMap.each [*, m:StrMap | f:ptr] -> [*]
+    #StrMap.each [*, m:StrMap | f:Quot] -> [*]
     # Calls the quotation f with each key and its value, in no order. f may
     # not add keys.
     inline word StrMap.each smap_each end
@@ -441,7 +441,7 @@ template Set(T) needs T.hash T.eq
     #Set.clear [* | s:Set] -> [* | s:Set]
     inline word Set.clear iset_clear as Set end
 
-    #Set.each [*, s:Set | f:ptr] -> [*]
+    #Set.each [*, s:Set | f:Quot] -> [*]
     # Calls the quotation f with each member, in no order. f may remove
     # members, and may not add any.
     inline word Set.each iset_each end
@@ -500,7 +500,7 @@ template PriorityQueue(T) needs T.less
     #PriorityQueue.clear [* | pq:PriorityQueue] -> [* | pq:PriorityQueue]
     inline word PriorityQueue.clear pq_clear as PriorityQueue end
 
-    #PriorityQueue.each [*, pq:PriorityQueue | f:ptr] -> [*]
+    #PriorityQueue.each [*, pq:PriorityQueue | f:Quot] -> [*]
     # Calls the quotation f with each T, in no order.
     word PriorityQueue.each
         let pq f in pq pq_len for i in pq @ i 24 * + 16 + @ f qcall end end

@@ -189,6 +189,14 @@ test "a word, a variable, a constant made as elsewhere"
     "`compile-time` runs one word: put the code in a word, `word NAME ... end`, and write `compile-time NAME`" says
 end
 
+test "an effect after the word's name"
+    "import stdlib.sl\nword get [*, a | b] -> [* | c] + end\nword main 1 2 get end\n"
+    "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" says
+    "import stdlib.sl\nword get [* | p] -> [* | n] @ end\nword main 1 get end\n"
+    "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" says
+    "6 3 | puti" in-main "write `bor`" says
+end
+
 test "NAME@, NAME! and NAME+! of what has none"
     "8 alloc let p in p@ puti end" in-main "write `p @`" "8 alloc let p in p @ puti end" in-main becomes
     "3 let p in 4 p+! p puti end" in-main "write `p + p!`" "3 let p in 4 p + p! p puti end" in-main becomes

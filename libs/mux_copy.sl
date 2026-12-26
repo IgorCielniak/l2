@@ -577,9 +577,9 @@ word __search
     end
 end
 
-#__find_hits [* | p:MuxPane] -> [*]
-# Which cells of the view belong to a place that was found.
-word __find_hits
+#mux_copy_hits [* | p:MuxPane] -> [*]
+# Which cells of the view belong to a place that was found, for mux_copy_marks.
+word mux_copy_hits
     let p:MuxPane in
         p mux_copy let y:MuxCopy in
             y.hits@ if y.hits@ hfree 0 y.hits! end
@@ -708,11 +708,11 @@ end
 inline word __paint 32 shl over @ 0xffffffff band bor ! end
 
 #mux_copy_marks [*, p:MuxPane, row:int, cells_:ptr, selected:int | found:int] -> [*]
-# What of the row is selected, or was found, in these attributes.
+# What of the row is selected, or was found, in these attributes (after
+# mux_copy_hits: a view's first rows may be none of those that are drawn).
 word mux_copy_marks
     let p:MuxPane row to selected found in
         p mux_copy let y:MuxCopy in
-            row 0 == if p __find_hits end
             y.hits@ if p.cols@ for i in y.hits@ row p.cols@ * + i + c@ if to i cells + found __paint end end end
             y.sel@ MuxSelection.none != if
                 y y.top@ row + p.cols@ p __bounds __bounds_at let from end_ in

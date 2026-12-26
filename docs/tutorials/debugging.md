@@ -196,8 +196,8 @@ word main
 end
 ```
 
-A normal build says only `Segmentation fault`. With `--debug` you get the word, and the
-words that called it:
+A normal build says only `Segmentation fault`. With `--debug` you get what happened, the word
+and its line, and the words that called it:
 
 ```bash
 l2s crash.sl --debug -o crash
@@ -209,17 +209,19 @@ l2s crash.sl --debug -o crash
 ```text
 [info] built crash
 small: 6
-none: error: segmentation fault in word sum-list
-  called from report
-  called from main
-  called from _start
-data stack: 1 cells
+none: error: segmentation fault in word sum-list at crash.sl:7: reading address 0 (a null pointer?)
+  called from report at crash.sl:17
+  called from main at crash.sl:23
+data stack: 1 cell
 Segmentation fault
 exit 139
 ```
 
-Read it from the top: `sum-list` read a bad address, and `report` gave it to it, called from
-`main`. `arithmetic error` instead of `segmentation fault` is a division by zero.
+Read it from the top: line 7 in `sum-list` read address 0, where nothing is. `report` called it
+in line 17, and `main` called `report` in line 23: there is the 0 that is not a list. A small
+address such as 8 or 24 is a null pointer too: a field of a struct, or a cell of a list, that is
+at 0. A division by zero and a stack that ran over are called that. See
+[what a crash says](../compiler.md#what-a-crash-says) for the rest.
 
 A `--debug` build also stops when a word takes more cells than there are, and when a stack
 runs over:
@@ -282,9 +284,8 @@ l2s deep.sl --debug -o deep 2> /dev/null
 
 ```text
 [info] built deep
-error: segmentation fault (data stack overflow) in word count-down
-  called from main
-  called from _start
+error: data stack overflow in word count-down at deep.sl:5 (a recursion without an end? --stack-size makes the stack larger)
+  called from main at deep.sl:9
 data stack: 8297 cells
 Segmentation fault
 exit 139
@@ -298,14 +299,14 @@ the bug shows only in the optimized program, add single checks to a normal build
 
 | Option | What it finds |
 |---|---|
-| `--crash-handler` | the word where a crash happened, and its callers |
+| `--crash-handler` | the cause of a crash, its word and line, and the callers |
 | `--check-dstack` | a word called with too few cells |
 | `--check-rstack` | a word that leaves something on the return stack, or takes it (`>r`, `r>`) |
 | `--check-overflow` | `+`, `-` and `*` whose result does not fit into 64 bits |
 | `--check-memory` | writing past a block, or using it after its end ([memory.md](memory.md#overruns-and-use-after-free)) |
 
 All but `--check-rstack`, `--check-overflow` and `--check-memory` are part of `--debug`. In an
-optimized build a small word may be part of its caller. Then the report names the caller.
+optimized build a small word may be part of its caller. The report names it all the same.
 
 ### Try it: an answer, not a crash
 

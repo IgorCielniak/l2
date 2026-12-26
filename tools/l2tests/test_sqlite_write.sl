@@ -254,6 +254,7 @@ test-each "an index of rows that are there is the one that the rows make one by 
             size db.page_size!  encoding db.encoding!  room db.sort_room!
             db "CREATE TABLE t(id INTEGER PRIMARY KEY, a, b)" sq_define drop
             db "CREATE TABLE w(a, b, c INT, PRIMARY KEY(c)) WITHOUT ROWID" sq_define drop
+            db "CREATE TABLE p(id INTEGER PRIMARY KEY, a)" sq_define drop
             2 for late in
                 late if
                     db sq-transaction
@@ -264,17 +265,26 @@ test-each "an index of rows that are there is the one that the rows make one by 
                                 vs sq_values_clear  vs 10 below any-value  vs 10 below any-value  vs i 7919 * 10007 % sq_add_int
                                 db "w" vs sq_insert drop
                             end
+                            vs sq_values_clear  vs sq_add_null
+                            # texts only, that begin alike
+                            32 strbuf_new let sb in
+                                sb "https://l2/" strbuf_append drop
+                                14 below for sb "a\0b" drop 3 below + 1 strbuf_append drop end
+                                vs sb strbuf_str sq_add_text  sb strbuf_free
+                            end
+                            db "p" vs sq_insert drop
                         end
                     end
                 end
-                6 for i in
+                9 for i in
                     late if "late" else "early" end i i match
                         [0] => "t(a)" [1] => "t(a desc, b)" [2] => "t(b collate nocase, a)"
-                        [3] => "t(b collate rtrim desc)" [4] => "w(a collate nocase desc, b collate rtrim)" [_] => "w(b, a)"
+                        [3] => "t(b collate rtrim desc)" [4] => "w(a collate nocase desc, b collate rtrim)" [5] => "w(b, a)"
+                        [6] => "p(a)" [7] => "p(a desc, id)" [_] => "t(id desc, b)"
                     end "CREATE INDEX %s%d ON %s" sprintf let sql:str in db sql sq_define drop sql str_free end
                 end
             end
-            6 for i in
+            9 for i in
                 db i "early%d" sprintf index-text db i "late%d" sprintf index-text let early:str late:str in
                     late early assert-str=
                 end
@@ -282,6 +292,22 @@ test-each "an index of rows that are there is the one that the rows make one by 
             db sq_close  vs sq_values_free
         end
         "a.db" scratch-path holds-together
+    end
+end
+
+test "an index of a column that is newer than the rows"
+    require-sqlite3
+    "a.db" scratch-path let path:str in
+        path "create table t(a, id integer primary key); insert into t values('x', 5), ('y', 6);
+            alter table t add column b default 'none'; alter table t add column c; insert into t values('z', 7, 'some', 3);" sqlite3 "" assert-str=
+        path sq_open_write let db:Sqlite in
+            db "CREATE INDEX tb ON t(b, a)" sq_define drop
+            db "CREATE INDEX tc ON t(c, id DESC)" sq_define drop
+            db "tb" index-text "3\n5|x|5|none|NULL\n6|y|6|none|NULL\n7|z|7|some|3\n" assert-str=
+            db "tc" index-text "3\n6|y|6|none|NULL\n5|x|5|none|NULL\n7|z|7|some|3\n" assert-str=
+            db sq_close
+        end
+        path holds-together
     end
 end
 

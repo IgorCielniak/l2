@@ -1140,7 +1140,10 @@ word __sq_tree_new
             ix if ix.keys@ da_len else t.width@ end tree.count!
             tree.count@ 1 max 8 * halloc tree.from!
             ix if
-                tree.count@ for i in tree.from@ i 8 * + ix i sq_key_at SqKey.column@ ! end
+                tree.count@ for i in
+                    # (the INTEGER PRIMARY KEY is the rowid, which may be chosen later than the row is made)
+                    tree.from@ i 8 * + ix i sq_key_at SqKey.column@ dup 0 >= over t.rowid@ == and if drop _SQ_FROM_ROWID end !
+                end
                 ix.unique@ if ix.count@ tree.unique! end
             else
                 t sq_column_count for i in
@@ -1208,7 +1211,7 @@ word __sq_key_make
             tree.index@ let ix:SqIndex in
                 ix.keys@ da_len for i in
                     ix i sq_key_at let k:SqKey in
-                        k.column@ 0 >= if row k.column@ v _sq_value_at else SqKind.int v.kind! rowid v.v! end
+                        tree.from@ i 8 * + @ 0 >= if row k.column@ v _sq_value_at else SqKind.int v.kind! rowid v.v! end
                         v.kind@ SqKind.null == i tree.unique@ < and if 1 null! end
                         w.db@ tree.key@ k v 1 _sq_key_add
                     end
@@ -2337,6 +2340,17 @@ word __sq_records_order
             x hx + x!  y hy + y!
             n for i in
                 tx _sq_varint tx! ty _sq_varint ty! ix i sq_key_at let t u k:SqKey in
+                    # (texts that are compared byte by byte need no more than that)
+                    t 13 >= t 1 band and u 13 >= and u 1 band and k.collation@ SqCollation.binary == and if
+                        t 13 - 1 shr u 13 - 1 shr let a b in
+                            x y a b min memcmp let r in
+                                r 0 == if a b - r! end
+                                r if r 0 > k.desc@ if not end if 1 else -1 end ret end
+                            end
+                            x a + x!  y b + y!
+                        end
+                        continue
+                    end
                     s.a.addr as SqValue s.b.addr as SqValue let v:SqValue o:SqValue in
                         v x t _sq_value_read  o y u _sq_value_read
                         s v k s.text_a@ __sq_sort_value  s o k s.text_b@ __sq_sort_value
@@ -2375,11 +2389,61 @@ word __sq_sort_merge
     end
 end
 
+#__sq_first_text [* | item:ptr] -> [*, addr:ptr | len:int]
+# The first value of an item's record when it is a text, else 0 and -1.
+word __sq_first_text
+    8 + @ 16 + let rec in
+        rec _sq_varint _sq_varint drop let head type in
+            type 13 >= type 1 band and if rec head + type 13 - 1 shr else 0 -1 end
+        end
+    end
+end
+
+#__sq_sort_texts [* | s:_SqSort] -> [*]
+# When all entries begin with a text (compared byte by byte), what those have
+# in common at their start says nothing: the numbers are made of the 8 bytes
+# after it.
+word __sq_sort_texts
+    let s:_SqSort in
+        s.tree@ _SqTree.index@ 0 sq_key_at s.items@ da_data s.items@ da_len 8 * let k:SqKey items size in
+            k.collation@ SqCollation.binary != if ret end
+            items __sq_first_text let first:str in
+                first.len let same in
+                    16 let at in
+                        while at size < do
+                            items at + __sq_first_text let t:str in
+                                t.len 0 < first.len 0 < or if ret end
+                                same t.len min same!
+                                0 let i in
+                                    while i same < if first.ptr i + c@ t.ptr i + c@ == else 0 end do i 1 + i! end
+                                    i same!
+                                end
+                            end
+                            at 16 + at!
+                        end
+                    end
+                    0 let at in
+                        while at size < do
+                            items at + __sq_first_text same - swap same + swap let p n in
+                                n 8 >= if p be64@ else 0 8 for i in 8 shl i n < if p i + c@ bor end end end
+                                1 shr k.desc@ if 0x7fffffffffffffff swap - end
+                                items at + swap !
+                            end
+                            at 16 + at!
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #__sq_sort_items [* | s:_SqSort] -> [*]
 word __sq_sort_items
     let s:_SqSort in
         s.items@ da_len 8 * let size in
             size 32 < if ret end
+            s __sq_sort_texts
             s.items@ da_data size blk_alloc let src tmp in
                 tmp src 16 let a b w in
                     while w size < do
@@ -2592,6 +2656,69 @@ word __sq_sort_free
     end
 end
 
+#__sq_entry_copy [*, s:_SqSort | on:SqRows] -> [* | e:ptr]
+# The entry to sort of the row that `on` is on, its values copied as they are in
+# the row: an index has them in the same form.  0: one of them is not there
+# (the column is newer than the row), or there are very many.
+word __sq_entry_copy
+    let s:_SqSort on:SqRows in
+        s.tree@ on.table@ let tree:_SqTree t:SqTable in
+            tree.count@ tree.from@ let count from in
+                count 100 > if 0 ret end
+                # how long it gets
+                1 0 0 let head body end_ in
+                    count for i in
+                        from i 8 * + @ let col in
+                            col 0 >= if
+                                t col sq_column_at SqColumn.slot@ let slot in
+                                    slot 0 < if 0 ret end
+                                    slot on.parsed@ >= if on slot _sq_field not if 0 ret end end
+                                    on.types@ slot 8 * + @ dup _sq_size_of let type size in
+                                        head type __sq_varint_size + head!  body size + body!
+                                        on.places@ slot 8 * + @ size + end_ max end_!
+                                    end
+                                end
+                            elif col _SQ_FROM_ROWID == if
+                                head 1 + head!  body on.rowid@ s.w@ _SqWriter.db@ Sqlite.format@ 4 >= __sq_int_type _sq_size_of + body!
+                            else 0 ret end
+                        end
+                    end
+                    head 127 > if 0 ret end
+                    on end_ _sq_load
+                    # (8 bytes more: a rowid is written as so many)
+                    s.arena@ head body + 24 + arena_alloc let e in
+                        e 8 + head body + !
+                        e 16 + head c!
+                        e 17 + e 16 + head + let p q in
+                            count for i in
+                                from i 8 * + @ let col in
+                                    col 0 >= if
+                                        t col sq_column_at SqColumn.slot@ 8 * let at in
+                                            on.types@ at + @ on.places@ at + @ let type place in
+                                                p type __sq_varint! p!
+                                                type _sq_size_of let size in q on.rec@ place + size memcpy 2drop  q size + q! end
+                                            end
+                                        end
+                                    else
+                                        on.rowid@ s.w@ _SqWriter.db@ Sqlite.format@ 4 >= __sq_int_type let type in
+                                            p type c!  p 1 + p!
+                                            type _sq_size_of let size in
+                                                size if q on.rowid@ 8 size - 8 * shl be64! end
+                                                q size + q!
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        e
+                    end
+                end
+            end
+        end
+    end
+end
+
 #__sq_fill [*, w:_SqWriter, t:SqTable | ix:SqIndex] -> [*]
 # Puts the table's rows in a new index.
 word __sq_fill
@@ -2606,24 +2733,27 @@ word __sq_fill
                 mark s.mark!
                 defer c _sq_rows_end end
                 while c sq_next do
-                    # (only the columns that it has)
-                    w.old@ sq_values_clear
-                    t sq_column_count for i in
-                        0 tree.count@ for j in tree.from@ j 8 * + @ i == if drop 1 end end if
-                            w c i __sq_column_old
-                        else w.old@ sq_add_null end
-                    end
-                    w tree w.old@ t.keyed@ if 0 else c.rowid@ end __sq_record let rec n in
-                        s.arena@ n 16 + arena_alloc let e in
-                            e 16 + rec n memcpy 2drop  e 8 + n !
-                            s rec __sq_first_order let x in
-                                e x !
-                                s.items@ x da_push e da_push s.items!
+                    s c __sq_entry_copy let e in
+                        e 0 == if
+                            # (only the columns that it has)
+                            w.old@ sq_values_clear
+                            t sq_column_count for i in
+                                0 tree.count@ for j in tree.from@ j 8 * + @ i == if drop 1 end end if
+                                    w c i __sq_column_old
+                                else w.old@ sq_add_null end
                             end
+                            w tree w.old@ t.keyed@ if 0 else c.rowid@ end __sq_record let rec n in
+                                s.arena@ n 16 + arena_alloc e!
+                                e 16 + rec n memcpy 2drop  e 8 + n !
+                            end
+                            w.arena@ mark arena_release
                         end
-                        s.used@ n 48 + + s.used!
+                        s e 16 + __sq_first_order let x in
+                            e x !
+                            s.items@ x da_push e da_push s.items!
+                        end
+                        s.used@ e 8 + @ 48 + + s.used!
                     end
-                    w.arena@ mark arena_release
                     s.used@ db.sort_room@ > if s __sq_part_out end
                 end
             end

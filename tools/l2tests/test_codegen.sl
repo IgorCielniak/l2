@@ -9,6 +9,7 @@
 #   build/l2tests/test_codegen
 
 import ./support.sl
+import regex.sl
 
 #ok [*, what | what_len] -> [*]
 # Fails the test (with WHAT and the run's output) unless the last run
@@ -442,6 +443,25 @@ end
 
 # (a body with a label is not copied: called at wr_NAME, or at w_NAME when
 # it looks at the native stack above its own room)
+test "int>float clears the register it writes at every level"
+    "ci.sl" "import stdlib.sl
+import float.sl
+#half [* | n:int] -> [* | x:float]
+word half int>float 2.0 f/ end noinline
+word main 7 half fputln 0 end
+" write-scratch
+    let src srcn in
+        "-O0" "-O1" "-O2" "-O3" 4 for let o:str in
+            src srcn "ci.asm" scratch-path o " --emit-asm" str_cat compile
+            # (cvtsi2sd alone waits for the register's old value: with those
+            # taken out that a cleared one has, none is left)
+            "xorps (xmm\\d+), \\1[^\n]*\n +cvtsi2sd \\1, " 0 regex_compile "ci.asm" read-scratch "CLEARED " regex_replace
+            2dup "CLEARED r" assert-contains
+            "cvtsi2sd xmm" assert-not-contains
+        end end
+    end
+end
+
 test "-O3: an :asm word with room of its own on the native stack has a register entry"
     "room.sl" "import stdlib.sl
 :asm own [*, a:rdi | b:rsi] -> [* | c:rax] {

@@ -6,7 +6,9 @@
 # #S #I #W #F #P #D #T #H #h, or by name #{session_name}; #{=20:pane_title}
 # cuts it to 20 columns (=-20: its end), #{?name,yes,no} is the one or the
 # other, ## a `#`.  %H and its kind are the time (time.sl's
-# strbuf_append_time).  #[fg=red,bold] is left as it is: the word that draws
+# strbuf_append_time).  #(command) is the last line of what a command of the
+# shell writes, only in a text that is drawn: it runs now and then (mux_job).
+# #[fg=red,bold] is left as it is: the word that draws
 # the text reads it (mux_draw.sl), and with the flag a `#` in a value is
 # doubled, so that a program's title cannot be one.
 
@@ -248,6 +250,19 @@ word __in_braces
     end
 end
 
+#__paren_end [* | s:str] -> [* | at:int]
+# Where the `)` is that ends a #(, -1 for none.
+word __paren_end
+    let s:str in
+        1 let deep in
+            s.len for i in
+                s.ptr i + c@ let ch in ch '(' == if deep 1 + deep! elif ch ')' == if deep 1 - deep! deep 0 == if i ret end end end
+            end
+        end
+        -1
+    end
+end
+
 #__expand [*, who:MuxWho, s:str | double:flag] -> [* | s:str]
 word __expand
     let who:MuxWho s:str double in
@@ -266,6 +281,15 @@ word __expand
                             end
                         elif k '#' == if
                             sb double if "##" else "#" end strbuf_append sb! i 2 + i!
+                        elif k '(' == double and if
+                            s.ptr i + 2 + s.len i - 2 - let rest:str in
+                                rest __paren_end let n in
+                                    n 0 < if s.len i! else
+                                        sb who.m@ rest.ptr n mux_job strbuf_append sb!
+                                        i n + 3 + i!
+                                    end
+                                end
+                            end
                         elif k '[' == if
                             sb "#[" strbuf_append sb! i 2 + i!
                         else

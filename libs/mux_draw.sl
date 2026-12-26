@@ -361,7 +361,9 @@ word __draw_pane
                 # the columns of it that are on the screen
                 col0 neg 0 max p.cols@ c_.cols@ col0 - min let from to in
                     to from <= if ret end
-                    p.copy@ if p.cols@ cells halloc else 0 end let line in
+                    c_.m@ let m:Mux in
+                        p.copy@ if p.cols@ cells halloc m m MuxOpt.mode_style mux_text 0 mux_attr m m MuxOpt.copy_mode_match_style mux_text 0 mux_attr else 0 0 0 end
+                    end let line marked found in
                         p.rows@ for r in
                             row0 r + let row in
                                 row c_ mux_view_row >= row c_ mux_view_row c_ mux_view_rows + < and if
@@ -369,7 +371,7 @@ word __draw_pane
                                         p r line p.cols@ mux_copy_cells let n in
                                             p.cols@ n - for i in line n i + cells + __BLANK ! end
                                         end
-                                        p r line p.cols@ mux_copy_marks
+                                        p r line marked found mux_copy_marks
                                         line
                                     else v r vt_row_cells end let src in
                                         c_ row col0 from + __back let dst in
@@ -389,7 +391,16 @@ word __draw_pane
                                 end
                             end
                         end
-                        line if line hfree end
+                        line if
+                            line hfree
+                            # where in the history that is, in the corner
+                            p mux_copy_place let t:str in
+                                t.len 0 > t.len p.cols@ <= and row0 c_ mux_view_row >= and row0 c_ mux_view_row c_ mux_view_rows + < and if
+                                    col0 p.cols@ + t.len - let at in at 0 >= if c_ row0 at at t.len + c_.cols@ min marked t mux_put drop end end
+                                end
+                                t str_free
+                            end
+                        end
                     end
                 end
             end
@@ -909,7 +920,7 @@ word mux_compose
     let c_:MuxClient in
         c_ mux_window_of let w:MuxWindow in
             w 0 == if c_.back@ c_.rows@ c_.cols@ * __blank_cells -1 -1 0 ret end
-            w.active@ as MuxPane c_ mux_view_row c_ mux_view_rows let p:MuxPane first rows in
+            w.active@ as MuxPane c_ mux_view_row c_ mux_view_rows c_.top@ c_.side@ let p:MuxPane first rows top side in
                 # of a window that is larger the part with the cursor
                 p.copy@ if p mux_copy_cursor else p.vt@ vt_cursor end p.vt@ vt_cursor_shape let r k shape in
                     w.rows@ rows <= if 0 c_.top! else
@@ -933,7 +944,10 @@ word mux_compose
                         w i mux_pane_at let q:MuxPane in
                             q.shown@ if
                                 # (one that is held back stays as it was, for a while)
-                                q.held_since@ if c_.m@ Mux.now@ q.held_since@ - MUX_HELD_NS < c_.all@ not and c_.seen@ c_.m@ Mux.changes@ == and else 0 end
+                                q.held_since@ if
+                                    c_.m@ Mux.now@ q.held_since@ - MUX_HELD_NS < c_.all@ not and c_.seen@ c_.m@ Mux.changes@ == and
+                                    c_.top@ top == and c_.side@ side == and q.copy@ 0 == and
+                                else 0 end
                                 if else c_ q __draw_pane end
                             end
                         end

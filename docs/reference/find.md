@@ -1,6 +1,7 @@
 # Finding a word by an example (`l2 find`)
 
 - [Examples](#examples)
+- [Right by accident](#right-by-accident)
 - [What an example is](#what-an-example-is)
 - [Which words are tried](#which-words-are-tried)
 - [Your own words](#your-own-words)
@@ -44,18 +45,43 @@ When no single word does it, short programs of two or three words are looked for
 | `7 -> 49` | `dup *` |
 | `"a b c" -> "a-b-c"` | `" " "-" replace` |
 
-One example often fits several words: `3 4 -> 7` is `+`, and also `bor` and `bxor`. Give
-more examples, with a `;` between them. Only what fits all of them stays:
+## Right by accident
+
+One example often fits several words: `3 4 -> 7` is `+`, and also `bor` and `bxor`. So what was
+found is run again with other values: other numbers, a longer or a shorter list, a text with
+other letters. Words that do the same are shown together, and over each group is an example of
+what only these do:
 
 ```console
-$ l2 find '3 4 -> 7 ; 5 5 -> 10'
+$ l2 find '3 4 -> 7'
+(these do -3 4 -> 1)
 +  [*, x1 | x2] -> [* | x3]  import stdlib.sl
     x1 + x2, wrapping at 64 bits.
 sat+  [*, a:int | b:int] -> [* | c:int]  import math.sl
     a + b clamped to INT_MIN .. INT_MAX.
+
+(these do -3 4 -> -3)
+bor  [*, x1 | x2] -> [* | x3]  import stdlib.sl
+    Bitwise or.
+
+(these do -3 4 -> -7)
+bxor  [*, x1 | x2] -> [* | x3]  import stdlib.sl
+    Bitwise exclusive or.
+
+(these do -3 4 -> -1)
 usat+  [*, a:int | b:int] -> [* | c:int]  import math.sl
     Unsigned a + b, at most 2^64-1 (-1).
+(one more example chooses: l2 find '3 4 -> 7 ; -3 4 -> 1')
 ```
+
+You can write several examples, with a `;` between them. Only what fits all of them stays. The
+last line has the first group's example to add; when you want another group, take that one's.
+
+- A group that is probably an accident comes last and says why: its words "leave the same whatever
+  they are given", or "have no result for most other values".
+- A word is left out when what it leaves depends on the memory it runs in: on addresses, or on the
+  room a list has. `[1 2 3] -> 6` is not `da_cap`. A line at the end names what was left out.
+- When all do the same with all the other values, there is just the list.
 
 ## What an example is
 
@@ -151,7 +177,11 @@ The search goes from the values of the examples, one word at a time. The values 
 leaves are kept once, with the simplest program that leaves them. In the last place every word
 is tried, before it only the words of `core.sl`, `math.sl`, `str.sl`, `float.sl`, `arr.sl` and
 `unicode.sl`, your own, some numbers (0, 1, 2, 10 ...) and texts, and `dup`, `swap`, `drop`,
-`over`, `nip`, `rot` and `-rot`. What is shown was run again in a new process.
+`over`, `nip`, `rot` and `-rot`.
+
+What is found runs again in a new process: twice with your examples, the second time in other
+memory, and then with up to 14 changed copies of the first example. This takes less than half a
+second.
 
 ## Options
 

@@ -1197,6 +1197,90 @@ list-commands` shows all. `;` between them (`\;` in a shell) gives several at on
 The mouse chooses panes and windows, moves borders, and its wheel looks back. A program that
 wants the mouse gets it.
 
+### Looking back and copying
+
+`Ctrl-b [` (or PgUp after Ctrl-b, or the wheel) stops at what the pane shows and lets the cursor
+go through its history. The corner says how many lines up that is, and of how many. The program
+goes on meanwhile. The keys are vi's when `$VISUAL` or `$EDITOR` has `vi` or `lev` in it, else
+Emacs's (`set mode-keys vi`).
+
+| vi | Emacs | |
+|---|---|---|
+| `h` `j` `k` `l`, arrows | arrows, Ctrl-b, n, p, f | one place |
+| `w` `b` `e`, `W` `B` `E` | Alt-f, Alt-b | words; words of anything but blanks |
+| `0` `^` `$` | Ctrl-a, Alt-m, Ctrl-e | the line's start, its first character, its end |
+| `{` `}`, `%` | Alt-{, Alt-} | paragraphs; the bracket that belongs to this one |
+| `f` `F` `t` `T`, then `;` `,` | the same | to a character in the line, or just before it; again, the other way |
+| `H` `M` `L`, `z` | Alt-R, Alt-r | the top, middle, bottom of the pane; this line in the middle |
+| `g` `G`, `:` | Alt-<, Alt->, `g` | the oldest line, the last one; so many lines up |
+| Ctrl-u, d, b, f, e, y | PgUp, PgDn, Alt-v, Ctrl-v | half a page, a page, a line |
+| `/` `?`, `n` `N` | Ctrl-s, Ctrl-r, `n` `N` | search down, up; again, the other way. Capitals count when the text has one |
+| `*` `#` | | the word under the cursor, down, up |
+| Space, `V`, `v` | Ctrl-Space, `R` (as `v`) | select from here, whole lines, a rectangle or not |
+| `o`, Escape | Ctrl-g (as Escape) | the selection's other end; no selection |
+| Enter, `y` | Alt-w, Ctrl-w | copy it and leave |
+| `D`, `A` | Ctrl-k (as `D`) | copy to the end of the line; put it at the end of what was copied last |
+| `X`, Alt-x | the same | mark this place, go to it |
+| `q` | `q`, Escape | leave |
+
+With vi's keys a number before a command repeats it. `send-keys -X NAME` does the same from a
+key of one's own or the shell; the names are tmux's (`l2 mux list-keys -T copy-mode-vi`).
+
+With the mouse: drag to select, above or below the pane the view moves on; two clicks take a
+word, three a line. It is copied when the button is let go. Hold Shift for the terminal's own
+selection.
+
+`Ctrl-b ]` pastes. What is copied also goes to the clipboard of the terminal, with OSC 52, which
+most terminals know (some only when their settings allow it). `set set-clipboard off` ends that.
+A program in a pane can set the clipboard only after `set set-clipboard on`: any file shown with
+`cat` could do it. `set copy-command 'xclip -sel c'` gives the text to a command as well.
+`list-buffers`, `load-buffer FILE` and `save-buffer FILE` are for what was copied before.
+
+### Settings
+
+`~/.config/l2/mux.conf` (or `$XDG_CONFIG_HOME/l2/mux.conf`) is read when the server starts, `-f
+FILE` names another one, `-f NONE` none. It has the same commands as `:` and the shell, one in a
+line, `#` begins a comment, a `\` at the end goes on in the next line:
+
+```
+set prefix C-a
+unbind C-b
+bind C-a send-prefix
+bind | split-window -h
+bind r source-file \; display-message "settings read"
+bind -n M-Left select-pane -L
+
+set mode-keys vi
+set history-limit 20000
+set base-index 1
+
+set status-style "bg=colour235,fg=white"
+set window-status-current-style "bg=blue,bold"
+set pane-active-border-style "fg=#5fafff"
+set status-right "#(cut -d' ' -f1 /proc/loadavg) #[fg=yellow]%H:%M"
+```
+
+Much of a `tmux.conf` works as it is (`-g`, `-s` and `-w` are taken and mean nothing: an option
+has one value for all). A line that is wrong is told to the first terminal, with its number, and
+the others count.
+
+`l2 mux source-file` reads the file again. It runs its commands once more and does not undo what
+is no longer in it: `set -u NAME` gives an option its first value back, `unbind` ends a key.
+`show-options` and `list-keys` show how things are.
+
+- Keys: `C-` `M-` `S-` before a letter or a name (`Up`, `F5`, `Enter`, `Space`). `bind -n` needs
+  no prefix, `bind -r` may be repeated without it, `bind -T copy-mode-vi` is for looking back.
+- Colours: `black` to `white`, `brightred`, `colour0` to `colour255`, `#rrggbb`, `default`; with
+  `bold`, `dim`, `italics`, `underscore`, `reverse`.
+- The status line: `status-left`, `status-right`, `window-status-format`,
+  `window-status-current-format`, `status-position top`, `status off`. `#S` the session, `#I`
+  `#W` `#F` the window's number, name and flags, `#P` `#T` the pane's number and title,
+  `#{pane_current_path}`, `#{=20:pane_title}` cut to 20, `#{?window_zoomed_flag,zoomed,}`,
+  `%H:%M` the time. `#(COMMAND)` is the last line of what a command writes; it runs again every
+  `status-interval` seconds (15) and never holds up the picture.
+
+### What it does
+
 A new pane starts in the directory of the one it was made from. A pane keeps the last 2000
 lines that went off its top (`set history-limit 10000`). Closing it ends its programs, as
 closing a terminal does: they get SIGHUP, and SIGKILL when they are still there two seconds

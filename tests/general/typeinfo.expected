@@ -1,0 +1,32 @@
+Thing(id: -3, tags: [0, 200, 0], c: Color.blue, pos: Vec(x: 1.5, y: -0.5), path: [Vec(x: 0.0, y: 0.0), Vec(x: 0.0, y: 0.0)], pm: Perm.r|Perm.x, sh: Shape.rect(w: 2, h: 2.25, c: Color.red), pay: <5 bytes>, next: 0x0, big: 18446744073709551615)
+1
+Thing(nil)
+Shape.rect(w: 2, h: 2.25, c: Color.red)
+Color(9)
+Perm(0x8)
+-3
+Thing Color Vec Perm Shape 
+Vec 12
+  x f64 0 8
+  y f32 8 4
+Thing 86
+  id i16 0 2
+  tags u8 2 1 x3
+  c Color 5 8 of Color
+  pos Vec 13 12 of Vec
+  path Vec 25 12 x2 of Vec
+  pm Perm 49 8 of Perm
+  sh Shape 57 8 of Shape
+  pay  65 5
+  next Thing* 70 8 of Thing
+  big u64 78 8
+Shape 32
+  dot  0 of dot
+  circle  1 of circle
+  rect  2 of rect
+rect 32
+  w int 8 8
+  h float 16 8
+  c Color 24 8 of Color
+green
+0

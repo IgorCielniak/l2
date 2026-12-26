@@ -933,10 +933,6 @@ word reg \"word made 77 end\" ct-definition-register-source list-length puti cr 
 immediate compile-only
 " "reg made puti cr" snip
     "ct-definition-predeclare-all" "" "ct-definition-predeclare-all 1 puti cr" snip
-    "i" "
-word loop-i 3 for i puti cr end end
-compile-only
-" "loop-i" snip
     "ct-expansion-set-depth-limit" "" "40 ct-expansion-set-depth-limit ct-expansion-get-depth-limit puti cr" snip
     "ct-expansion-get-depth-limit" "" "0 ct-expansion-set-depth-limit" snip
     "ct-parser-unregister-block-opener" "" "\"blk\" ct-parser-register-block-opener \"blk\" ct-parser-unregister-block-opener 1 "
@@ -1443,7 +1439,7 @@ test "a running program cannot call compile-time words"
 extern l2_eval_last_failed 0 1
 import stdlib.sl
 word main
-  \"word f 3 for i drop end end f\" eval l2_eval_last_failed puti cr
+  \"word f gensym drop end f\" eval l2_eval_last_failed puti cr
   \"list-new drop\" eval l2_eval_last_failed puti cr
   \"1 2 + drop\" eval l2_eval_last_failed puti cr
   0
@@ -1452,7 +1448,7 @@ end
     end
     "host" scratch-path cmd_new root cmd_cwd 300000 cmd_timeout run
     out "1\n1\n0\n" assert-str=
-    err "word 'i' is compile-time only and cannot be used at runtime" assert-contains
+    err "word 'gensym' is compile-time only and cannot be used at runtime" assert-contains
     err "word 'list-new' is compile-time only and cannot be used at runtime" assert-contains
 end
 

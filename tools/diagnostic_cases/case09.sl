@@ -1,2 +1,2 @@
 import stdlib.sl
-word main i end
+word main gensym end

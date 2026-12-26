@@ -1614,7 +1614,9 @@ word ev-reach
                             s.by@ as Entry entry-no dup base >= if reached + c@ else drop 0 end if
                                 s.name@ s.name_len@ find-name
                                 let t in
-                                    t 0 != if t entry-no base >= else 0 end if
+                                    # (an immediate word ran as the text was read: no
+                                    # call, but its address, as in reach-call)
+                                    t 0 != if t entry-no base >= t Entry.flags@ 0x1000001 band 1 != and else 0 end if
                                         reached t entry-no + c@ not if
                                             reached t entry-no + 1 c! 1 more!
                                         end

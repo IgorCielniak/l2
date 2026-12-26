@@ -172,6 +172,7 @@ word main 0 end
 end
 
 test "a compiler that is not there is said"
+    bugs
     scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
     "bugs.sl" cmd_arg "port --compiler /nowhere/l2s" args run
     code 2 assert= err "l2 fuzz: cannot run the compiler /nowhere/l2s: --compiler names it\n" assert-str=

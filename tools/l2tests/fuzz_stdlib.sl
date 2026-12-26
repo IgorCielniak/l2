@@ -290,6 +290,19 @@ word fuzz_utf8_at let a n i in a n i utf8_offset drop a n i utf8_truncate 2drop 
 #fuzz_inflate [* | s:str] -> [*]
 word fuzz_inflate let a n in a n inflate if str_free else 2drop end end end
 
+#fuzz_deflate [* | s:str] -> [*]
+# What is compressed reads back as it was.
+word fuzz_deflate
+    let a n in
+        a n deflate
+        let c cn in
+            c cn inflate not if "deflate: does not read back" die end
+            2dup a n streq not if "deflate: other bytes" die end
+            str_free c cn str_free
+        end
+    end
+end
+
 #fuzz_zlib [* | s:str] -> [*]
 word fuzz_zlib let a n in a n zlib_decompress if str_free else 2drop end end end
 

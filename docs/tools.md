@@ -654,6 +654,10 @@ the macros and the words called, and through the lines of words inlined from oth
 the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
 optimizes nothing).
 
+At the end of its input l2db ends as with `quit`, once the program that a `continue` runs has
+stopped. SIGTERM and SIGHUP end it at any time, with the program it started; one it was
+attached to runs on. SIGINT stops the program that runs, as Ctrl-C does.
+
 ```
 $ l2 db prog.sl
 (l2db) break sq

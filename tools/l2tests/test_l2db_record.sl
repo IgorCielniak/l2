@@ -594,6 +594,112 @@ test "nothing outlives the debugger, also when it is killed"
     end
 end
 
+#told [*, script | script_len] -> [*]
+# The debugger runs with ./cmds as its input and a signal from outside for the
+# program each time SCRIPT, sh, says so ($KID is the program); `out` is what it says.
+word told
+    let s sn in
+        __db_tool "l2db" _sup_tool let tool in
+            "sh" cmd_new "-c" cmd_arg
+            "\"$L2DB\" p <cmds >said 2>&1 &
+            db=$!
+            while kill -0 $db 2>/dev/null; do
+                KID=$(cat /proc/$db/task/$db/children 2>/dev/null); KID=${KID%% *}
+                if [ -n \"$KID\" ]; then " s sn str_cat "; else sleep 0.01; fi
+            done
+            wait $db; echo \"ended $?\" >>said
+            cat said" str_cat cmd_arg
+            "L2DB" tool dup strlen cmd_env scratch cmd_cwd 300000 cmd_timeout run
+        end
+    end
+end
+
+test "a timer that is faster than the debugger: the program gets on"
+    ALARMS "1000" "150" replace "600" "60" replace "--debug -O0" build
+    "break main\nrun\nrecord\ndelete\ncontinue\nlast-write ticks\nprint ticks\n" l2db
+    4 answer "is about to end with exit code 0" assert-contains
+    6 answer trim parse_int 1 assert= 59 >= 1 assert=
+end
+
+test "SIGCONT from outside, which takes a stop away that is on its way, and others"
+    ALARMS "1000" "150" replace "600" "60" replace "--debug -O0" build
+    256 strbuf_new "break main\nrun\nrecord\ndelete\n" strbuf_append 25 for "continue\n" strbuf_append end
+    "last-write ticks\nprint ticks\n" strbuf_append strbuf_detach "cmds" 2swap write-scratch 2drop
+    "kill -CONT $KID 2>/dev/null" told out "ended 0\n" ends_with? 1 assert=
+    "kill -CONT $KID 2>/dev/null; sleep 0.002" told out "ended 0\n" ends_with? 1 assert=
+    "kill -CONT $KID; kill -WINCH $KID; kill -ALRM $KID; sleep 0.003" told out "ended 0\n" ends_with? 1 assert=
+end
+
+#signalled [*, commands, commands_len | sig] -> [* | status]
+# The debugger, its program running for ever after the commands, gets the signal, and
+# the input goes on: how it ended (its output in `g_said`).
+word signalled
+    let c cn sig in
+        __db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
+        let cmd in
+            cmd cmd_spawn_pipes
+            let pid to from in
+                to c cn write_all ignore
+                # (until it runs: what the last command before says has come)
+                from "goes\n" read-until
+                pid sig kill ignore
+                sig SIGINT == if to "print n 0 >\nquit\n" write_all ignore end
+                from "" read-until
+                to close ignore from close ignore
+                cmd pid cmd_wait_status
+            end
+        end
+    end
+end
+
+global g_said
+
+#read-until [*, fd, text | text_len] -> [*]
+# Reads into g_said until it ends with the text ("": to the end).
+word read-until
+    256 strbuf_new g_said!
+    64 alloc
+    let fd t tn b in
+        begin
+            fd b 1 read 0 <= if break end
+            g_said @ b c@ strbuf_append_char g_said!
+            tn if g_said @ strbuf_str t tn ends_with? if break end end
+        again
+        b 64 free
+    end
+end
+
+const FOREVER "import stdlib.sl
+import gvars.sl
+global n
+word main
+    \"goes\\n\" write_buf
+    begin 1 n+! again
+end
+"
+
+test "SIGTERM and SIGHUP end the debugger while the program runs, its copies too; SIGINT stops it"
+    FOREVER "--debug" build
+    "break main\nrun\nrecord\ndelete\ncontinue\n" "break main\nrun\ndelete\ncontinue\n"
+    let ra rn pa pn in
+        2 for i in
+            i if ra rn else pa pn end let a n in
+                a n SIGTERM signalled SIGTERM assert= copies 0 assert=
+                a n SIGHUP signalled SIGHUP assert= copies 0 assert=
+                a n SIGINT signalled 0 assert= g_said @ strbuf_str "Interrupted\n" assert-contains
+                g_said @ strbuf_str "(l2db) 1\n" assert-contains copies 0 assert=
+            end
+        end
+    end
+end
+
+test "the end of the input ends it: recorded, in the past, before the program runs"
+    TOUCHES "--debug" build
+    "break touch\nrun\nrecord\ncontinue\n" l2db copies 0 assert=
+    "break touch\nrun\nrecord\ncontinue\nrstep\nrstep\n" l2db copies 0 assert=
+    "break touch\n" l2db copies 0 assert=
+end
+
 test "back from the program's end by lines: main's last one"
     "import stdlib.sl\nword one 1 end\nword main\n    one drop\n    7\nend\n" "--debug" build
     "break main\nrun\nrecord\ndelete\ncontinue\nrnext\nrnext\n" l2db

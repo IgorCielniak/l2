@@ -114,8 +114,11 @@ const __AU_NOBODY 1             # cancelling, an entry taken back
 const __AU_LOOP 0               # the poll of ev_sched_run's loop
 
 global __au_off                 # async_uring_off
-global __au_error               # why the last ring could not be had
 global __au_spare               # a ring of the main thread's, kept for its next scheduler
+
+#__au_error [*] -> [* | cell:ptr]
+# Why the thread's last ring could not be had.
+word __au_error tls 49464 + end
 
 #__au_main_thread? [*] -> [* | flag:flag]
 word __au_main_thread? syscall.getpid syscall.gettid == end
@@ -134,18 +137,19 @@ end
 #__au_ring_new [*] -> [* | r:__Ring] || [* | none:int]
 # A ring for a scheduler, or 0.
 word __au_ring_new
-    __au_spare @ dup if
-        __au_main_thread? if
-            0 __au_spare!
-            let r:__Ring in
+    # (the main thread's alone: no other looks at it)
+    __au_main_thread? if
+        __au_spare @ 0 __au_spare!
+        let r:__Ring in
+            r if
                 r.ring@ uring_live? if r ret end
                 r __au_ring_free
             end
-        else drop end
-    else drop end
+        end
+    end
     __AU_ENTRIES uring_new
-    dup 0 < if __au_error! 0 ret end
-    0 __au_error!
+    dup 0 < if __au_error swap ! 0 ret end
+    __au_error 0 !
     __Ring.size map_alloc
     let ring r:__Ring in
         ring r.ring!
@@ -162,8 +166,8 @@ end
 word __au_ring_over
     let r:__Ring in
         # (making one takes longer than a small task-group)
-        r.out@ 0 == __au_spare @ 0 == and if
-            __au_main_thread? r.ring@ uring_live? and if
+        r.out@ 0 == __au_main_thread? and if
+            __au_spare @ 0 == r.ring@ uring_live? and if
                 0 r.ready_n!
                 # (MADV_DONTNEED: all zeros again)
                 r.fds@ __AU_FDS 4 * 4 syscall.madvise drop
@@ -976,7 +980,8 @@ must-use
 word async_uring? __au_here 0 != end
 
 #async_uring_error [*] -> [* | neg_errno:int]
-# Why the kernel gave the last scheduler no ring: a negative errno, or 0.
+# Why the kernel gave this thread's last scheduler no ring: a negative errno,
+# or 0.
 # -EPERM: it is forbidden; -ENOSYS: the kernel does not have it, or an old one.
 word async_uring_error __au_error @ end
 

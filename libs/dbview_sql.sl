@@ -70,7 +70,7 @@ enum DbqFn
     counted sum total avg min max concat
     # of one row
     least greatest abs lower upper length substr trim ltrim rtrim replace instr round
-    coalesce nullif typeof iif hex sign
+    coalesce nullif typeof iif hex sign chars unicode
 end
 
 # Rows by the values of their first cells.
@@ -816,6 +816,8 @@ word __dbq_function
                         ["iif"] => DbqFn.iif 3 3
                         ["hex"] => DbqFn.hex 1 1
                         ["sign"] => DbqFn.sign 1 1
+                        ["char"] => DbqFn.chars 1 100
+                        ["unicode"] => DbqFn.unicode 1 1
                         [_] => name "there is no function %s here" sprintf __dbq_fail 0 0 0
                     end
                     let fn least most in
@@ -1433,7 +1435,7 @@ word __dbq_substr
             a.next@ let b:DbqNode in
                 b.next@ let c:DbqNode in
                     b.value.kind@ SqKind.null == c if c.value.kind@ SqKind.null == else 0 end or a.value.kind@ SqKind.null == or if n __dbq_null! ret end
-                    a.value.kind@ SqKind.blob == b.value.addr as SqValue __dbq_small c if c.value.addr as SqValue __dbq_small else 0x7fffffff end
+                    a.value.kind@ SqKind.blob == b.value.addr as SqValue __dbq_small c if c.value.addr as SqValue __dbq_small else 1000000000 end
                     let raw from many in
                         raw if a.value.v@ as ptr a.value.n@ else q a.value.addr as SqValue q n __dbq_sb __dbq_str __dbq_c end let s:str in
                             raw s.len 0 == and if n __dbq_null! ret end
@@ -1549,6 +1551,14 @@ word __dbq_call
                             sb strbuf_str n __dbq_text!
                         end
                         ret
+                    [DbqFn.chars] =>
+                        q n __dbq_sb let sb in
+                            while a do
+                                a.value.addr as SqValue __dbq_whole let c in sb c 0x10ffff u> if 0xfffd else c end strbuf_append_utf8 drop end
+                                a.next@ a!
+                            end
+                            sb strbuf_str n __dbq_text! ret
+                        end
                     [DbqFn.coalesce] =>
                         while a do a.value.kind@ SqKind.null != if a.value.addr as SqValue n __dbq_value! ret end a.next@ a! end
                         n __dbq_null! ret
@@ -1557,6 +1567,11 @@ word __dbq_call
                     [DbqFn.nullif] =>
                         q v b.value.addr as SqValue n.by@ __dbq_order if v n __dbq_value! else n __dbq_null! end ret
                     [DbqFn.substr] => q n __dbq_substr ret
+                    [DbqFn.replace] =>
+                        # (looking for '' leaves it as it is, whatever it would be replaced by)
+                        v.kind@ SqKind.null != b.value.kind@ SqKind.text >= and if b.value.n@ 0 == else 0 end if
+                            q v q n __dbq_sb __dbq_str n __dbq_text! ret
+                        end
                     [_] =>
                 end
                 a let arg:DbqNode in while arg do arg.value.kind@ SqKind.null == if n __dbq_null! ret end arg.next@ arg! end end
@@ -1627,6 +1642,10 @@ word __dbq_call
                                     0 n __dbq_int!
                                 end
                             end
+                        end
+                    [DbqFn.unicode] =>
+                        q v q.t1@ __dbq_str let s:str in
+                            s.len if s utf8_decode drop n __dbq_int! else n __dbq_null! end
                         end
                     [DbqFn.round] => v __dbq_real b if b.value.addr as SqValue __dbq_small 0 max 30 min else 0 end __dbq_round n __dbq_real!
                     [_] =>
@@ -2456,19 +2475,6 @@ word __dbq_try
     end
 end
 
-#__dbq_turned? [*, q:DbQuery | conds:ptr] -> [* | flag:flag]
-# Whether the second of two tables is better the first.
-word __dbq_turned?
-    let q:DbQuery conds in
-        q 0 conds 0 __dbq_try 2 >= q 1 conds 0 __dbq_try 2 >= q 1 conds 1 __dbq_try q 0 conds 2 __dbq_try let a b ab ba in
-            a ab 2 >= and if 0
-            elif b ba 2 >= and if 1
-            elif ab 3 == if 0
-            else ba 3 == end
-        end
-    end
-end
-
 #__dbq_limits [*, q:DbQuery | l:DbqLoop] -> [*]
 # The conditions on the first table's rowid say where its walk begins and ends.
 word __dbq_limits
@@ -2490,6 +2496,67 @@ word __dbq_limits
                         end
                     end
                 end
+            end
+        end
+    end
+end
+
+#__dbq_bound [*, c:SqRows | l:DbqLoop] -> [*]
+# The walk is only over the rowids between the loop's limits.
+word __dbq_bound
+    sq_values_new let c:SqRows l:DbqLoop vs:SqValues in
+        defer vs sq_values_free end
+        l.low@ 0x8000000000000000 != if vs l.low@ sq_add_int c vs sq_from drop end
+        l.high@ 0x7fffffffffffffff != if vs sq_values_clear vs l.high@ sq_add_int c vs sq_to drop end
+    end
+end
+
+#__dbq_few? [*, q:DbQuery, l:DbqLoop | inner:int] -> [* | flag:flag]
+# Whether the loop, which goes over a table between its limits, has so few
+# rows, and the other table so many, that it is faster to look for the
+# other's rows by an index than to read all of them.
+word __dbq_few?
+    let q:DbQuery l:DbqLoop inner in
+        q.file@ DbvFile.db@ let db:Sqlite in
+            db q l.source@ __dbq_table DbqSource.table@ SqTable.name@ sq_rows let c:SqRows in
+                defer c sq_rows_free end
+                c l __dbq_bound
+                c 10001 sq_skip let n in
+                    n 10000 > if 0 ret end
+                    db q inner __dbq_table DbqSource.table@ SqTable.name@ sq_rows let o:SqRows in
+                        defer o sq_rows_free end
+                        n 1 + 10 * let most in o most sq_skip most == end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__dbq_part [*, q:DbQuery, source:int | conds:ptr] -> [* | l:DbqLoop]
+# A loop, not one of the query's, over the rows that these conditions leave.
+word __dbq_part
+    let q:DbQuery source conds in
+        q.arena@ DbqLoop.size arena_zalloc as DbqLoop let l:DbqLoop in
+            source l.source!  0x8000000000000000 l.low!  0x7fffffffffffffff l.high!  conds l.after!
+            q l __dbq_limits
+            l
+        end
+    end
+end
+
+#__dbq_turned? [*, q:DbQuery | conds:ptr] -> [* | flag:flag]
+# Whether the second of two tables is better the first.
+word __dbq_turned?
+    let q:DbQuery conds in
+        q 0 conds 0 __dbq_try 2 >= q 1 conds 0 __dbq_try 2 >= q 1 conds 1 __dbq_try q 0 conds 2 __dbq_try let a b ab ba in
+            a ab 2 >= and if 0
+            elif b ba 2 >= and if 1
+            else
+                # (one with few rows is the first)
+                ab 2 >= if q q 0 conds __dbq_part 1 __dbq_few? if 0 ret end end
+                ba 2 >= if q q 1 conds __dbq_part 0 __dbq_few? if 1 ret end end
+                ab 3 == if 0 else ba 3 == end
             end
         end
     end
@@ -2550,6 +2617,10 @@ word __dbq_plan
                                     worth 2 >= first!
                                     worth 3 == if DbqWay.rowid l.way! elif worth 2 == if DbqWay.index l.way! else q l __dbq_limits end
                                 else
+                                    # (the first table has few rows, perhaps)
+                                    worth 2 == i 1 == and first not and if
+                                        q.loops@ 0 da_get as DbqLoop let o:DbqLoop in o.way@ DbqWay.scan == if q o l.source@ __dbq_few? first! end end
+                                    end
                                     worth 3 == if DbqWay.rowid
                                     elif worth 2 == first and if DbqWay.index
                                     elif worth 1 >= if DbqWay.hash
@@ -2930,12 +3001,7 @@ word __dbq_open
                     l.back@ if c sq_reverse drop end
                     l.way@ match
                         [DbqWay.index] => c l.keys@ sq_only drop
-                        [DbqWay.scan] =>
-                            sq_values_new let vs:SqValues in
-                                defer vs sq_values_free end
-                                l.low@ 0x8000000000000000 != if vs l.low@ sq_add_int c vs sq_from drop end
-                                l.high@ 0x7fffffffffffffff != if vs sq_values_clear vs l.high@ sq_add_int c vs sq_to drop end
-                            end
+                        [DbqWay.scan] => c l __dbq_bound
                         [_] =>
                     end
                     l.place@ if

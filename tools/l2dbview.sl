@@ -7,7 +7,8 @@
 #
 # stdlib/sqlite.sl reads the file, libs/dbview.sl has the rows a window at a
 # time, dbview_sql.sl answers queries (dbview_out.sl writes the answer as a
-# text, dbview_complete.sl is Tab), this file draws them (libs/tui.sl,
+# text, dbview_complete.sl is Tab), dbview_edit.sl collects the changes and
+# writes them, this file draws them (libs/tui.sl,
 # tui_table.sl) and takes the keys.
 # What takes long is done a slice at a time between two keys (`work`), so
 # that the screen goes on and Esc ends it.
@@ -24,12 +25,13 @@ import ../libs/tui.sl
 import ../libs/tui_table.sl
 import ../libs/dbview.sl
 import ../libs/dbview_complete.sl
+import ../libs/dbview_edit.sl
 import ../libs/dbview_out.sl
 import ../libs/dbview_sql.sl
 
-enum View tables rows query end
-enum Mode normal ask sql card about help end
-enum Ask search text value go end
+enum View tables rows query changes end
+enum Mode normal ask sql card about help form sure end
+enum Ask search text value go cell field end
 enum Job none search sort end
 
 const SLICE 20000000            # nanoseconds of work between two looks at the keys
@@ -116,6 +118,23 @@ struct App
     field offer i64
     field offer_from i64        # where in the line it goes, and how long it is
     field offer_len i64
+    # the changes that are not written yet
+    field edits DbEdits*
+    field lines ptr             # a da: what each line of their list is (line-of)
+    field lines_of i64          # the version of the edits it was made of
+    field changes TuiTable*
+    field place SqValues*       # the row whose cell is asked for,
+    field edit i64              # or the change
+    field edit_col i64          # and the column
+    field back Mode             # what a question goes back to
+    field form TuiTable*        # a new row: its columns
+    field notes ptr             # of the try to write them, or why it failed; 0: none
+    field failed flag
+    field clearing flag         # the question is whether to throw them away
+    field leaving flag          # q was pressed: once more leaves them
+    field look_row DbvRow*      # the last row whose change was looked up, while drawing
+    field look DbeRow*
+    field drawing flag
     # a window with a text
     field text ptr              # a tui view
     # a line said at the bottom, and until when
@@ -422,6 +441,17 @@ word page-row
     end
 end
 
+#row-change [*, app:App, p:Page | r:DbvRow] -> [* | e:DbeRow]
+# What is to be done to the row, 0: nothing.
+word row-change
+    let app:App p:Page r:DbvRow in
+        app.edits@ dbe_count 0 == r 0 == or if 0 as DbeRow ret end
+        # (asked for each of a row's cells)
+        app.drawing@ app.look_row@ r == and if app.look@ ret end
+        r app.look_row!  app.edits@ p.t@ r dbe_of dup app.look!
+    end
+end
+
 #cut-cell [*, sb:ptr, from:int | app:App] -> [* | sb:ptr]
 # A cell takes no more than so many columns.
 word cut-cell
@@ -444,18 +474,28 @@ word page-cell
             c 0 < if sb r.id@ strbuf_append_int ret end
             c r.count@ >= if sb ret end
             sb strbuf_len let from in
-                sb r c dbv_cell dbv_cell_text sb!
+                app p r row-change let e:DbeRow in
+                    e if e c dbe_given else 0 as SqValues end let new_:SqValues in
+                        sb new_ if new_ 0 dbe_text else r c dbv_cell dbv_cell_text end sb!
+                    end
+                end
                 sb from app cut-cell
             end
         end
     end
 end
 
-#page-look [*, row:int, col:int, attr:int | p:Page] -> [* | attr:int]
+#page-look [*, row:int, col:int, attr:int, p:Page | app:App] -> [* | attr:int]
 word page-look
-    let row col attr p:Page in
+    let row col attr p:Page app:App in
         attr 0 != col p.col@ == and if TUI_REVERSE ret end
         p.set@ row dbv_row p col page-table-col let r:DbvRow c in
+            app p r row-change let e:DbeRow in
+                e if
+                    e.what@ DbeWhat.deleted == if attr TUI_RED tui_color bor ret end
+                    c 0 >= if e c dbe_given if attr TUI_BOLD bor TUI_YELLOW tui_color bor ret end end
+                end
+            end
             c 0 < if attr TUI_DIM bor ret end
             c r.count@ >= if attr ret end
             attr r c dbv_cell DbvCell.kind@ match
@@ -611,7 +651,7 @@ word page-new
                 end
                 TUI_BOLD table.sel_attr!  TUI_BOLD TUI_UNDERLINE bor table.title_attr!  2 table.gap!
                 t sq_column_count p.extra@ + 2 > table.fixed!
-                q( p | p @ page-look ) table.style!
+                q( p app | p @ app @ page-look ) table.style!
                 q( app | let col dir in app @ col app @ App.page@ Page.extra@ - dir 0 < page-sort end ) table.sorter!
             end
             p page-names
@@ -861,6 +901,7 @@ word file-changed
             app items-read
             app tables-changed? if
                 app pages-free View.tables app.view!
+                app.mode@ match [Mode.card | Mode.about | Mode.ask] => Mode.normal app.mode! [_] => end
                 app "another program changed the tables" say ret
             end
         end
@@ -1002,6 +1043,16 @@ word card-value
     end
 end
 
+#card-new [*, app:App | text:str] -> [*]
+# A line about what is not written yet.
+word card-new
+    let app:App text:str in
+        app.text@ let view in
+            view tui_view_line_count let line in view text 0 tui_view_add  view line 0 text.len TUI_YELLOW tui_color tui_view_span end
+        end
+    end
+end
+
 #card-fill [* | app:App] -> [*]
 # The window's text: the row the cursor is on, whole.
 word card-fill
@@ -1023,7 +1074,19 @@ word card-fill
                                         sb strbuf_free
                                     end
                                 end
-                                p.t@ sq_column_count for i in app.text@ c i width card-value end
+                                app p r row-change let e:DbeRow in
+                                    e if e.what@ DbeWhat.deleted == if app "The row is to be deleted, when the changes are written." card-new end end
+                                    p.t@ sq_column_count for i in
+                                        app.text@ c i width card-value
+                                        e if e i dbe_given else 0 as SqValues end let new_:SqValues in
+                                            new_ if
+                                                64 strbuf_new "" strbuf_append width ' ' strbuf_pad_to "  will be " strbuf_append new_ 0 dbe_text let sb in
+                                                    app sb strbuf_str card-new sb strbuf_free
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
                             end
                         end
                     end
@@ -1161,7 +1224,8 @@ word copy
 end
 
 #order-column [* | p:Page] -> [* | col:int]
-# The column that `g` takes a value of: -1 the rowid, -2: a row's number.
+# The column that `g` takes a value of: -1 the rowid, -2: a row's number, -3:
+# there is none.
 word order-column
     let p:Page in
         p.set@ p.t@ let s:DbvSet t:SqTable in
@@ -1171,7 +1235,8 @@ word order-column
                     # (of the rows with one value: they are in the order of the rowid)
                     ix 0 == if -3 elif ix.count@ 1 == t.keyed@ not and s.key@ sq_values_count 1 == and if -1 else -3 end ret
                 end
-                ix if ix 0 sq_key_at SqKey.column@ else -1 end
+                # (an index can be on an expression)
+                ix if ix 0 sq_key_at SqKey.column@ dup -1 < if drop -3 end else -1 end
             end
         end
     end
@@ -1546,6 +1611,387 @@ word begin-sql
 end
 
 # ---------------------------------------------------------------------------
+#  Changes
+# ---------------------------------------------------------------------------
+
+#add-changes [*, sb:ptr | n:int] -> [* | sb:ptr]
+word add-changes let sb n in sb n add-count n 1 == if " change" else " changes" end strbuf_append end end
+
+#notes-free [* | app:App] -> [*]
+word notes-free let app:App in app.notes@ if app.notes@ dbe_notes_free 0 app.notes! end 0 app.failed! end end
+
+#line-of [*, app:App | line:int] -> [*, i:int | col:int]
+# The change that the line of the list is about, and its column, -1: the row.
+word line-of let app:App line in app.lines@ line da_get let n in n 65536 / n 65535 band 1 - end end end
+
+#changes-read [* | app:App] -> [*]
+# Makes the list of the changes, when they are others now: a line for each
+# value, or for a row that is deleted.
+word changes-read
+    let app:App in
+        app.edits@ let e:DbEdits in
+            e.version@ app.lines_of@ == if ret end
+            e.version@ app.lines_of!  app notes-free
+            app.lines@ da_clear let lines in
+                e dbe_count for i in
+                    e i dbe_row let r:DbeRow in
+                        r.what@ DbeWhat.deleted == r dbe_changes 0 == or if lines i 65536 * da_push lines!
+                        else r.cols@ for k in r k dbe_given if lines i 65536 * k 1 + + da_push lines! end end end
+                    end
+                end
+                lines app.lines!
+                app.changes@ lines da_len tui_table_set_count
+                app.changes@ tui_table_refresh
+            end
+        end
+    end
+end
+
+#change-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+word change-cell
+    let sb row col app:App in
+        app row line-of let i k in
+            app.edits@ i dbe_row let r:DbeRow in
+                sb strbuf_len let from in
+                    sb col match
+                        [0] => r.what@ match [DbeWhat.changed] => "change" [DbeWhat.added] => "add" [_] => "delete" end strbuf_append
+                        [1] => r.table@ strbuf_append
+                        [2] => r dbe_named
+                        [3] => k 0 >= if app.f@ DbvFile.db@ r k column-name strbuf_append end
+                        [4] =>
+                            r.old@ if
+                                k 0 >= if r.old@ k dbe_text
+                                else r.cols@ 12 min for j in j if ", " strbuf_append end r.old@ j dbe_text end r.cols@ 12 > if ", …" strbuf_append end end
+                            end
+                        [_] =>
+                            k 0 >= if r k dbe_given 0 dbe_text
+                            elif r.what@ DbeWhat.added == if "(all defaults)" strbuf_append end
+                    end
+                    from app cut-cell
+                end
+            end
+        end
+    end
+end
+
+#column-name [*, db:Sqlite, r:DbeRow | col:int] -> [*, addr | len]
+# Its name, or its number when the table is another one now.
+word column-name
+    let db:Sqlite r:DbeRow col in
+        db r.table@ sq_has_table? if db r.table@ sq_table let t:SqTable in col t sq_column_count < if t col sq_column_at SqColumn.name@ ret end end end
+        col 1 + int>str
+    end
+end
+
+#change-look [*, app:App | row:int] -> [* | attr:int]
+word change-look
+    let app:App row in
+        app.edits@ app row line-of drop dbe_row DbeRow.what@ DbeWhat.deleted == if TUI_RED tui_color else 0 end
+    end
+end
+
+#can-write? [*, app:App | t:SqTable] -> [* | flag:flag]
+# Whether the table is written to; says why not.
+word can-write?
+    let app:App t:SqTable in
+        app.f@ DbvFile.db@ t.name@ sq_refusal let why:str in
+            why.len 0 == if 1 ret end
+            app t.name@ why "%s %s: it is not written to here" sprintf say-new
+            0
+        end
+    end
+end
+
+#ask-new [*, app:App, ask:Ask, col:SqColumn | vs:SqValues] -> [*]
+# Asks for a value, beginning with the one there is (0: none).
+word ask-new
+    64 strbuf_new let app:App ask col:SqColumn vs:SqValues sb in
+        defer sb strbuf_free end
+        vs if sb col vs 0 dbe_plain sb! end
+        app ask sb strbuf_str begin-ask
+    end
+end
+
+#edit-cell [*, app:App | p:Page] -> [*]
+# Asks for another value of the cursor's cell.
+word edit-cell
+    let app:App p:Page in
+        app p.t@ can-write? not if ret end
+        p p.col@ page-table-col let col in
+            col 0 < if app "the rowid is no column of this table: it stays as it is" say ret end
+            app row-walk let c:SqRows in
+                c not if ret end
+                defer c sq_rows_free end
+                app.edits@ c dbe_find let i in
+                    i 0 >= if app.edits@ i dbe_row else 0 as DbeRow end let r:DbeRow in
+                        r if r.what@ DbeWhat.deleted == if app "the row is to be deleted: u undoes that" say ret end end
+                        app.place@ if app.place@ sq_values_free end
+                        p page-row DbvRow.place@ dbv_places_copy app.place!
+                        col app.edit_col!
+                        r if r col dbe_given if app Ask.cell p.t@ col sq_column_at r col dbe_given ask-new ret end end
+                        sq_values_new let vs:SqValues in
+                            defer vs sq_values_free end
+                            vs c col dbv_add
+                            app Ask.cell p.t@ col sq_column_at vs ask-new
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#edit-change [*, app:App, i:int | col:int] -> [*]
+# Asks for the value that the change gives the column.
+word edit-change
+    let app:App i col in
+        i app.edit! col app.edit_col!
+        app.edits@ i dbe_row let r:DbeRow in
+            app.f@ DbvFile.db@ r.table@ sq_table let t:SqTable in
+                app Ask.field t col sq_column_at r col dbe_given ask-new
+            end
+        end
+    end
+end
+
+#give [*, app:App | text:str] -> [*]
+# Enter in the question for a value.  One that is wrong is asked for again.
+word give
+    let app:App text:str in
+        app.back@ let back in
+        try
+            app.ask@ Ask.cell == if
+                app.page@ let p:Page in
+                    p.set@ app.place@ dbv_walk_at let c:SqRows in
+                        c not if app "the row is not there any more" say ret end
+                        defer c sq_rows_free end
+                        app.f@ p.t@ app.edit_col@ sq_column_at text dbe_typed let vs:SqValues in app.edits@ c app.edit_col@ vs dbe_set end
+                    end
+                end
+            else
+                app.f@ DbvFile.db@ app.edits@ app.edit@ dbe_row DbeRow.table@ sq_table let t:SqTable in
+                    app.f@ t app.edit_col@ sq_column_at text dbe_typed let vs:SqValues in app.edits@ app.edit@ app.edit_col@ vs dbe_give end
+                end
+            end
+        catch let err in
+            err busy-error? if app "another program writes to the file: try it again" say else app app err error-text say end
+            err err_free
+            app app.ask@ text begin-ask  back app.back!
+        end end
+        end
+    end
+end
+
+#delete-row [*, app:App | p:Page] -> [*]
+# The cursor's row is to be deleted, or not any more; the cursor goes on.
+word delete-row
+    let app:App p:Page in
+        app p.t@ can-write? not if ret end
+        app row-walk let c:SqRows in
+            c not if ret end
+            defer c sq_rows_free end
+            app.edits@ c dbe_delete drop
+        end
+        p.table@ TUI_KEY_DOWN tui_table_key drop
+    end
+end
+
+#undo-row [*, app:App | p:Page] -> [*]
+word undo-row
+    let app:App p:Page in
+        app p p page-row row-change let r:DbeRow in
+            r not if app "nothing is changed in this row" say ret end
+            app.edits@ app.edits@ DbEdits.rows@ r da_find dbe_undo
+        end
+    end
+end
+
+#add-row [*, app:App | p:Page] -> [*]
+# A new row: a window with its columns.
+word add-row
+    let app:App p:Page in
+        app p.t@ can-write? not if ret end
+        app.edits@ p.t@ dbe_add drop
+        app app.edits@ dbe_count 1 - form-open
+    end
+end
+
+#form-open [*, app:App | i:int] -> [*]
+# The window with the columns of the new row that change i is.
+word form-open
+    let app:App i in
+        i app.edit!
+        app.form@ app.edits@ i dbe_row DbeRow.cols@ tui_table_set_count
+        app.form@ 0 0 cursor-to  app.form@ tui_table_refresh
+        Mode.form app.mode!
+    end
+end
+
+#form-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+word form-cell
+    let sb row col app:App in
+        app.edits@ app.edit@ dbe_row let r:DbeRow in
+            app.f@ DbvFile.db@ r.table@ sq_table let t:SqTable in
+                row t sq_column_count >= if sb ret end
+                t row sq_column_at let c:SqColumn in
+                    sb col match
+                        [0] => c.name@ strbuf_append
+                        [1] => c.type@ strbuf_append
+                        [_] =>
+                            r row dbe_given if r row dbe_given 0 dbe_text
+                            elif t.rowid@ row == if "(the next number)" strbuf_append
+                            elif c.has_default@ if
+                                c.default_known@ if "(" strbuf_append c.default_sql@ strbuf_append ", the default)" strbuf_append
+                                else "(is wanted: the default is an expression)" strbuf_append end
+                            elif c.not_null@ if "(is wanted: NOT NULL)" strbuf_append
+                            else "(NULL)" strbuf_append end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#key-form [*, app:App | key:int] -> [*]
+# A key in the window of a new row.
+word key-form
+    let app:App key in
+        app.form@ key vi-key tui_table_key let did in
+            app.form@ TuiTable.sel@ let col in
+                did 2 == key 'e' == or if app app.edit@ col edit-change  Mode.form app.back! ret end
+                did if ret end
+                key match
+                    ['x' | 'u' | TUI_KEY_DELETE] => app.edits@ app.edit@ col 0 as SqValues dbe_give
+                    [TUI_KEY_ESC | 'q' | TUI_KEY_BACKSPACE] =>
+                        Mode.normal app.mode!
+                        app.edits@ app.edit@ dbe_row dbe_changes 0 == if
+                            app.edits@ app.edit@ dbe_undo  app "no value was given: no row is added" say
+                        else app "the row is in the list of changes (4)" say end
+                    [_] =>
+                end
+            end
+        end
+    end
+end
+
+#leave [* | app:App] -> [*]
+# Ends; when changes are not written, only the second time.
+word leave
+    let app:App in
+        app.edits@ dbe_count let n in
+            n 0 == app.leaving@ or if 1 app.quit! ret end
+            1 app.leaving!
+            64 strbuf_new n add-changes " not written: W writes, q once more throws away" strbuf_append let sb in app sb strbuf_str say sb strbuf_free end
+        end
+    end
+end
+
+#try-changes [* | app:App] -> [*]
+# Shows the changes and tries them; then it is asked whether to write them.
+word try-changes
+    let app:App in
+        app.edits@ let e:DbEdits in
+            e dbe_count 0 == if app "there are no changes to write" say ret end
+            app stop-job  View.changes app.view!
+            app changes-read app notes-free
+            try
+                e app.f@ dbe_try app.notes!
+                app.notes@ strlist_len 0 == if app notes-free end
+                0 app.clearing!  Mode.sure app.mode!
+            catch let err in app err write-failed err err_free end end
+        end
+    end
+end
+
+#write-failed [*, app:App | err:ptr] -> [*]
+# Says why nothing was written, below the list; the cursor goes to the change
+# it is about.
+word write-failed
+    let app:App err in
+        app notes-free
+        strlist_new
+        err busy-error? if "another program writes to the file: try it again" else app err error-text end str_copy strlist_push app.notes!
+        1 app.failed!
+        app.edits@ DbEdits.at@ let at in
+            at 0 >= if
+                app.lines@ da_len for i in app i line-of drop at == if app.changes@ i tui_table_select_at break end end
+            end
+        end
+    end
+end
+
+#write-changes [* | app:App] -> [*]
+word write-changes
+    let app:App in
+        app.edits@ dbe_count let n in
+            app.notes@ if app.notes@ else strlist_new end let notes in
+                0 app.notes!
+                defer notes dbe_notes_free end
+                try app.edits@ app.f@ notes dbe_write
+                catch let err in app err write-failed err err_free ret end end
+            end
+            app.edits@ dbe_clear
+            app.page@ if View.rows else View.tables end app.view!
+            app poll
+            64 strbuf_new n add-changes " written" strbuf_append let sb in app sb strbuf_str say sb strbuf_free end
+        end
+    end
+end
+
+#key-sure [*, app:App | key:int] -> [*]
+# The answer to whether they are to be written, or thrown away.
+word key-sure
+    let app:App key in
+        Mode.normal app.mode!
+        key 'y' != if app app.clearing@ if "the changes are kept" else "nothing is written" end say app notes-free ret end
+        app.clearing@ if app.edits@ dbe_clear app "the changes are thrown away" say
+        else app write-changes end
+    end
+end
+
+#key-changes [*, app:App | key:int] -> [*]
+# A key in the list of the changes.
+word key-changes
+    let app:App key in
+        app.edits@ dbe_count 0 == if ret end
+        app changes-read
+        app.changes@ key vi-key tui_table_key let did in
+            app.changes@ tui_table_row let row in
+                row 0 < if ret end
+                app row line-of let i col in
+                    app.edits@ i dbe_row DbeRow.what@ let what:DbeWhat in
+                        did 2 == key 'e' == or if
+                            what match
+                                [DbeWhat.added] => app i form-open
+                                [DbeWhat.changed] => app i col edit-change
+                                [_] => app "the row is to be deleted: x keeps it" say
+                            end
+                            ret
+                        end
+                        did if ret end
+                        key match
+                            ['x' | 'u' | TUI_KEY_DELETE] =>
+                                col 0 < if app.edits@ i dbe_undo
+                                else
+                                    app.edits@ i col 0 as SqValues dbe_give
+                                    # (of a new row nothing is left)
+                                    what DbeWhat.added == if app.edits@ i dbe_row dbe_changes 0 == if app.edits@ i dbe_undo end end
+                                end
+                            ['X'] => 1 app.clearing! Mode.sure app.mode!
+                            ['W'] => app try-changes
+                            ['w'] =>
+                                app.wide@ not app.wide!
+                                app.changes@ TuiTable.cols@ let cols in cols da_len for k in cols k da_get 0 TuiCol.widest! end end
+                            [_] =>
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Drawing
 # ---------------------------------------------------------------------------
 
@@ -1590,6 +2036,7 @@ word draw-title
             end
             db.wal@ if ", WAL" strbuf_append end
             app.gone@ if "  (the file was replaced: r opens the new one)" strbuf_append end
+            app.edits@ dbe_count let n in n if "  " strbuf_append n add-changes " not written" strbuf_append end end
             let sb in
                 app.scr@ 0 sb strbuf_str TUI_REVERSE tui_bar
                 sb strbuf_free
@@ -1677,8 +2124,16 @@ word draw-cell
                         scr row x sb strbuf_str TUI_DIM w tui_put_clip 2 + x!
                         sb strbuf_reset r i dbv_cell let cell:DbvCell in
                             cell dbv_cell_text sb!
-                            scr row x sb strbuf_str cell.kind@ as SqKind SqKind.null == if TUI_DIM else 0 end w tui_put_clip drop
+                            scr row x sb strbuf_str cell.kind@ as SqKind SqKind.null == if TUI_DIM else 0 end w tui_put_clip x!
                         end
+                        sb strbuf_reset app p r row-change let e:DbeRow in
+                            e if
+                                e.what@ DbeWhat.deleted == if "  (the row is to be deleted)" strbuf_append
+                                elif e i dbe_given if "  will be " strbuf_append e i dbe_given 0 dbe_text end
+                            end
+                            sb!
+                        end
+                        scr row x sb strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
                         sb strbuf_free
                     end
                 end
@@ -1758,8 +2213,51 @@ word draw-query
     end
 end
 
+#draw-changes [*, app:App, row, height | width] -> [*]
+# The list of what is to be written, and below it what is to be known.
+word draw-changes
+    let app:App row h w in
+        app.scr@ let scr in
+            app changes-read
+            app.edits@ dbe_count 0 == if
+                scr row 1 + 2 "Nothing is to be written. In the rows: e changes a value, a adds a row, d deletes one." TUI_DIM tui_put drop ret
+            end
+            app.notes@ if app.notes@ strlist_len else 0 end let n in
+                n h 2 / min 0 max let shown in
+                    app.changes@ scr row 0 h shown - 0 max w tui_table_draw
+                    shown for i in
+                        scr row h + shown - i + 1
+                        i shown 1 - == n shown > and if n shown - 1 + "and %d more" sprintf else app.notes@ i strlist_get str_copy end let text:str in
+                            text app.failed@ if TUI_RED else TUI_YELLOW end tui_color w tui_put_clip drop
+                            text str_free
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#draw-form [* | app:App] -> [*]
+# The window with the columns of a new row.
+word draw-form
+    let app:App in
+        app.scr@ app.edits@ app.edit@ dbe_row let scr r:DbeRow in
+            r.table@ "a new row of %s" sprintf let title:str in
+                app r.cols@ 4 + scr tui_rows 2 - min scr tui_cols 4 - 100 min title window let row col h w in
+                    title str_free
+                    app.form@ scr row col h 1 - 0 max w tui_table_draw
+                    scr row h + 1 - col "Enter give a value  x take it back  Esc done" TUI_BOLD TUI_DIM col w + tui_hints drop
+                end
+            end
+        end
+    end
+end
+
 const TABLE_HINTS "? help  Enter its rows  i about it  / find  2 rows  3 query  q quit"
-const ROW_HINTS "? help  Enter card  / search  = filter  s sort  o follow  g go to  y copy  3 query  Backspace back  q quit"
+const ROW_HINTS "? help  Enter card  / search  = filter  s sort  o follow  g go to  y copy  e edit  3 query  Backspace back  q quit"
+const EDIT_HINTS "? help  e edit  a add  d delete  u undo  4 the list  W write  q quit"
+const CHANGE_HINTS "? help  W write them  Enter edit  x throw one away  X all  2 rows  q quit"
 const SQL_HINTS "Enter run  Tab complete  Up Down queries before  Esc leave the line"
 const ANSWER_HINTS "? help  e edit the query  Enter card  y copy  r run again  1 tables  2 rows  q quit"
 
@@ -1808,6 +2306,9 @@ word ask-label
             app.ask@ match
                 [Ask.search] => app.view@ View.tables == if "tables with " else "search: " end str_copy
                 [Ask.text] => "only rows that have the text: " str_copy
+                [Ask.cell] => p.t@ app.edit_col@ sq_column_at SqColumn.name@ "%s (a text, or =NULL, =x'00', =1+2): " sprintf
+                [Ask.field] =>
+                    app.f@ DbvFile.db@ app.edits@ app.edit@ dbe_row DbeRow.table@ sq_table app.edit_col@ sq_column_at SqColumn.name@ "%s (a text, or =NULL, =x'00', =1+2): " sprintf
                 [Ask.value] => p.t@ p p.col@ page-table-col sq_column_at SqColumn.name@ "only rows where %s = " sprintf
                 [_] =>
                     p order-column let col in
@@ -1831,25 +2332,39 @@ word draw-bottom
                     end
                     label str_free
                 end
+                # (what was wrong with it)
+                app.said@ strbuf_len monotonic_ns app.said_until@ < and row 2 > and if
+                    scr row 1 - 0 1 w ' ' 0 tui_fill
+                    scr row 1 - 1 app.said@ strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
+                end
+                ret
+            end
+            app.mode@ Mode.sure == if
+                64 strbuf_new app.clearing@ if "y throws away " else "y writes " end strbuf_append app.edits@ dbe_count add-changes
+                app.clearing@ if ", any other key keeps them" else " to " strbuf_append app.f@ DbvFile.path@ path_base strbuf_append ", any other key does not" end strbuf_append
+                app.notes@ if "  (read the lines above)" strbuf_append end let sb in
+                    scr row 1 sb strbuf_str TUI_YELLOW tui_color TUI_BOLD bor w tui_put_clip drop
+                    sb strbuf_free
+                end
                 ret
             end
             app 64 strbuf_new draw-progress let sb in
                 sb strbuf_len if scr row 1 sb strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
                 elif app.said@ strbuf_len monotonic_ns app.said_until@ < and if scr row 1 app.said@ strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
-                else scr row 1 app.mode@ Mode.sql == if SQL_HINTS else app.view@ match [View.tables] => TABLE_HINTS [View.rows] => ROW_HINTS [_] => ANSWER_HINTS end end TUI_BOLD TUI_DIM w tui_hints drop end
+                else scr row 1 app.mode@ Mode.sql == if SQL_HINTS else app.view@ match [View.tables] => TABLE_HINTS [View.rows] => app.edits@ dbe_count if EDIT_HINTS else ROW_HINTS end [View.changes] => CHANGE_HINTS [_] => ANSWER_HINTS end end TUI_BOLD TUI_DIM w tui_hints drop end
                 sb strbuf_free
             end
         end
     end
 end
 
-const VIEW_NAMES "1 tables|2 rows|3 query"
+const VIEW_NAMES "1 tables|2 rows|3 query|4 changed"
 
 const HELP "Keys
 
 arrows, h j k l, PgUp PgDn    move the cursor (the wheel and a click too)
 Home End                      the first, the last row
-Tab  1 2 3                    the tables, the rows, a query
+Tab  1 2 3 4                  the tables, the rows, a query, what is changed
 ?  q                          this help, quit
 
 The tables
@@ -1878,6 +2393,25 @@ w                             wide columns, or not
 i                             about the table
 r                             read again, sort again
 Esc                           stop what is being done
+
+Changes
+
+e                             change the value: a text, of which the column makes a
+                              number when it is one of numbers; after a = an
+                              expression, as =NULL, ='7', =x'00ff', =upper('a')
+a                             add a row; what is not given gets its default
+d                             delete the row, or not
+u                             the row as it was
+4                             the list: each value as it was and as it will be
+  Enter                       change it again
+  x  X                        throw one away, all of them
+W                             write them: they are tried first, then it is asked
+
+Nothing is written before the y after W; then all of it is, or nothing: also when
+another program changed one of the rows. The file is open for reading only until W.
+Of foreign keys the list says what will refer to nothing; as in SQLite, unless a
+program turns them on, that is no error. Tables with triggers, CHECK and some
+other things are not written to: e says why.
 
 The query
 
@@ -1910,6 +2444,8 @@ were sorted stay as they were until r."
 word draw
     let app:App in
         app.scr@ app.page@ let scr p:Page in
+            1 app.drawing!  0 app.look_row!
+            defer 0 app.drawing! end
             scr tui_rows scr tui_cols let h w in
                 scr tui_clear
                 scr tui_cursor_hide
@@ -1940,16 +2476,19 @@ word draw
                     end
                     app.items@ da_len 0 == if scr 3 2 "the file has no tables" TUI_DIM tui_put drop end
                 elif app.view@ View.query == if app 2 h 3 - 0 max w draw-query
+                elif app.view@ View.changes == if app 2 h 3 - 0 max w draw-changes
                 elif p if
                     app p 2 w draw-where
                     app p 3 h 5 - 0 max w draw-rows
                     h 6 > if app p h 2 - w draw-cell end
                 else scr 3 2 "Enter on a table shows its rows" TUI_DIM tui_put drop end
+                app.mode@ Mode.ask == app.back@ Mode.form == and if app draw-form end
                 h 2 > if app h 1 - w draw-bottom end
                 app.mode@ match
                     [Mode.card] => app app.view@ View.query == if "a row of the answer" else p.set@ DbvSet.table@ end "] next  [ before  Up Down scroll  Esc back" draw-window
                     [Mode.about] => app "about" "Up Down scroll  Esc back" draw-window
                     [Mode.help] => app "l2 dbview" "Up Down scroll  Esc back" draw-window
+                    [Mode.form] => app draw-form
                     [_] =>
                 end
             end
@@ -2008,7 +2547,7 @@ end
 # Asks for a text at the bottom.
 word begin-ask
     let app:App ask text:str in
-        ask app.ask!  app.input@ text tui_input_set  Mode.ask app.mode!
+        ask app.ask!  Mode.normal app.back!  app.input@ text tui_input_set  Mode.ask app.mode!
     end
 end
 
@@ -2032,6 +2571,7 @@ word answer
                 app.page@ dup Page.col@ page-table-col let col in
                     app col app.page@ Page.set@ col text dbv_typed open-narrow
                 end
+            [Ask.cell | Ask.field] => app text give
             [_] => app text go-to
         end
     end
@@ -2043,9 +2583,9 @@ word key-ask
         app.view@ View.tables == let names in
             app.input@ key tui_input_key match
                 [TUI_INPUT_SUBMIT] =>
-                    Mode.normal app.mode!
+                    app.back@ app.mode!
                     app.input@ tui_input_text str_copy let text:str in defer text str_free end app text answer end
-                [TUI_INPUT_CANCEL] => Mode.normal app.mode! names if app.list@ "" tui_table_filter end
+                [TUI_INPUT_CANCEL] => app.back@ app.mode! names if app.list@ "" tui_table_filter end
                 [TUI_INPUT_CHANGED] => names if app.list@ app.input@ tui_input_text tui_table_filter end
                 [TUI_INPUT_IGNORED] => names if app.list@ key tui_table_key drop end
                 [_] =>
@@ -2168,8 +2708,13 @@ word key-rows
             ['o'] => app follow
             [TUI_KEY_BACKSPACE | 'b'] => app page-back
             ['g' | ':'] =>
-                p order-column -3 == if app "these rows have one value of an index of more columns: g cannot go to one" say
+                p order-column -3 == if app "g cannot go to a value in this order" say
                 else app Ask.go "" begin-ask end
+            ['e'] => app p edit-cell
+            ['a'] => app p add-row
+            ['d'] => app p delete-row
+            ['u'] => app p undo-row
+            ['W'] => app try-changes
             ['y'] => app 0 copy
             ['Y'] => app 1 copy
             ['w'] =>
@@ -2250,17 +2795,18 @@ end
 word key-normal
     let app:App key in
         key match
-            ['q' | TUI_KEY_F10] => 1 app.quit! ret
+            ['q' | TUI_KEY_F10] => app leave ret
             ['?' | TUI_KEY_F1] =>
                 app.text@ tui_view_clear app.text@ HELP 0 tui_view_add app.text@ 0 tui_view_set_top Mode.help app.mode! ret
-            [TUI_KEY_TAB] => app.view@ match [View.tables] => View.rows [View.rows] => View.query [_] => View.tables end app.view! ret
-            [TUI_KEY_BACKTAB] => app.view@ match [View.tables] => View.query [View.rows] => View.tables [_] => View.rows end app.view! ret
+            [TUI_KEY_TAB] => app.view@ match [View.tables] => View.rows [View.rows] => View.query [View.query] => View.changes [_] => View.tables end app.view! ret
+            [TUI_KEY_BACKTAB] => app.view@ match [View.tables] => View.changes [View.rows] => View.tables [View.query] => View.rows [_] => View.query end app.view! ret
             ['1'] => View.tables app.view! ret
             ['2'] => View.rows app.view! ret
             ['3'] =>
                 View.query app.view!
                 app.asked@ strbuf_len 0 == if app begin-sql end
                 ret
+            ['4'] => View.changes app.view! ret
             [_] =>
         end
         key 'r' == app.gone@ and if
@@ -2268,6 +2814,7 @@ word key-normal
         end
         app.view@ View.tables == if app key key-tables
         elif app.view@ View.query == if app key key-answer
+        elif app.view@ View.changes == if app key key-changes
         elif app.page@ if app app.page@ key key-rows end
     end
 end
@@ -2297,6 +2844,8 @@ word handle-key
             [Mode.normal] => app key key-normal
             [Mode.ask] => app key key-ask
             [Mode.sql] => app key key-sql
+            [Mode.form] => app key key-form
+            [Mode.sure] => app key key-sure
             [_] =>
                 key match
                     [TUI_KEY_ESC | TUI_KEY_ENTER | 'q' | TUI_KEY_BACKSPACE] => Mode.normal app.mode! ret
@@ -2314,8 +2863,10 @@ end
 # A key.  What it could not do is said.
 word handle
     let app:App key in
+        key 'q' != key 3 != and key TUI_KEY_F10 != and key TUI_KEY_NONE != and if 0 app.leaving! end
         key match
-            [3 | TUI_KEY_EOF] => 1 app.quit! ret
+            [TUI_KEY_EOF] => 1 app.quit! ret
+            [3] => app leave ret
             [12] => app.scr@ tui_invalidate ret
             [26] => tui_suspend app.scr@ tui_invalidate ret
             [TUI_KEY_RESIZE] => app.scr@ tui_term_size tui_screen_resize ret
@@ -2359,6 +2910,30 @@ word app-new
                 else 0 end
             end ) table.style!
         end
+        dbe_new app.edits!  32 da_new app.lines!
+        q( app | app @ change-cell ) tui_table_new let table:TuiTable in
+            table app.changes!
+            table "WHAT" 6 TUI_COL_FIT tui_table_column
+            table "TABLE" 5 TUI_COL_FIT tui_table_column
+            table "ROW" 3 TUI_COL_FIT tui_table_column
+            table "COLUMN" 6 TUI_COL_FIT tui_table_column
+            table "WAS" 10 TUI_COL_FIT tui_table_column
+            table "WILL BE" 10 TUI_COL_REST tui_table_column
+            2 table.gap!  0 table.fixed!
+            q( app | let row col attr in
+                attr if attr elif col 5 == if TUI_YELLOW tui_color else app @ row change-look end
+            end ) table.style!
+        end
+        q( app | app @ form-cell ) tui_table_new let table:TuiTable in
+            table app.form!
+            table "COLUMN" 8 TUI_COL_FIT tui_table_column
+            table "TYPE" 4 TUI_COL_FIT tui_table_column
+            table "VALUE" 10 TUI_COL_REST tui_table_column
+            2 table.gap!
+            q( app | let row col attr in
+                attr if attr elif app @ App.edits@ app @ App.edit@ dbe_row row dbe_given if 0 else TUI_DIM end
+            end ) table.style!
+        end
         app
     end
 end
@@ -2367,6 +2942,8 @@ end
 word app-free
     let app:App in
         app pages-free app items-free app query-free app offers-free
+        app notes-free app.edits@ dbe_free app.lines@ da_free app.changes@ table-free app.form@ table-free
+        app.place@ if app.place@ sq_values_free end
         app.line@ tui_input_free app.asked@ strbuf_free app.wrong@ strbuf_free app.draft@ strbuf_free
         app.past@ dbq_offers_free
         app.items@ da_free app.list@ table-free
@@ -2445,12 +3022,13 @@ end
 
 #options [*] -> [* | ap:ptr]
 word options
-    "l2 dbview" "Shows what is in a SQLite database file: its tables, their rows, and the\nanswers to queries. The keys are listed under ?." ap_new
+    "l2 dbview" "Shows what is in a SQLite database file: its tables, their rows, and the\nanswers to queries. Changes to rows are written when W and then y are pressed.\nThe keys are listed under ?." ap_new
     "FILE" "the database; after it, a table to begin with" ap_positional
     "query" 'q' "SQL: print the answer to a SELECT (- reads it from the input)" ap_option
     "table" 't' "print it, or the table, or the list of tables, in columns" ap_flag
     "csv" 'c' "the same as CSV, with the names first" ap_flag
     "json" 'j' "the same as a JSON array of objects" ap_flag
+    "no-history" 0 "do not read or keep the queries that are typed" ap_flag
     "screen" 0 "ROWSxCOLS: draw once on such a screen, without a terminal" ap_option
     "keys" 0 "the keys typed before that" ap_option
 end
@@ -2540,7 +3118,7 @@ word start
                             app rows cols ap "keys" "" ap_get_or run-headless
                         end
                     else
-                        app past-read
+                        ap "no-history" ap_flag? not if app past-read end
                         app run-tui not if "this is no terminal (--table prints, --screen 24x80 draws without one)" wrong end
                     end
                 end

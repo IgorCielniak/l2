@@ -627,7 +627,7 @@ end
 test "l2s built after a neutral rewrite of its source is the same file"
     "selfhost/l2s" root-path "the compiler that is built" require
     # (a tree of its own: the compiler finds the library above it)
-    "mkdir tree && cp -rL " root str_cat "/selfhost " str_cat root str_cat "/stdlib tree/" str_cat sh-ok
+    "mkdir tree && cp -rL " root str_cat "/selfhost " str_cat root str_cat "/stdlib " str_cat root str_cat "/libs tree/" str_cat sh-ok
     build-l2s
     "cp tree/l2s-new before" sh-ok
     "$x 0 ==" "$x 0x0 ==" "--write tree/selfhost tree/stdlib" rw code 0 assert=

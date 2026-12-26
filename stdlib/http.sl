@@ -45,7 +45,7 @@ import hma.sl
 #   [req + 40]  path address          [req + 48]  path length
 #   [req + 56]  query address         [req + 64]  query length
 
-#http_request_new [* | capacity:int] -> [* | req:ptr]
+#http_request_new [* | capacity:int] -> [* | own req:ptr]
 # A request whose buffer holds `capacity` bytes: the most of a request
 # (request line and headers) http_read keeps.
 word http_request_new
@@ -206,7 +206,7 @@ word http_response_head
     end
 end
 
-#http_send [*, fd:Fd | sb:ptr] -> [* | written:int]
+#http_send [*, fd:Fd | own sb:ptr] -> [* | written:int]
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
 word http_send
@@ -217,7 +217,7 @@ word http_send
     end
 end
 
-#http_build_response [*, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | sb:ptr]
+#http_build_response [*, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | own sb:ptr]
 # A whole response in a new string buffer.  Content-Length is always the
 # body's length; the body itself is left out when with_body is 0 (for a
 # HEAD request).
@@ -303,7 +303,7 @@ word http_content_length
     "Content-Length" http_header __http_length
 end
 
-#http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:flag]
+#http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The request's body, as long as its Content-Length says (none: empty),
 # from the bytes http_read took past the headers and then from fd: a new
 # string (free it with str_free).  On failure (a body longer than max, the

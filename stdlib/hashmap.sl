@@ -68,7 +68,7 @@ word __hm_set_arrays
     end
 end
 
-#hm_new_in [*, cap_hint:int | A:ptr] -> [* | hm:ptr]
+#hm_new_in [*, cap_hint:int | A:ptr] -> [* | own hm:ptr]
 # As hm_new, its memory from the allocator A (blk.sl; 0 is hm_new's own): the map
 # keeps it for its growth and hm_free.
 word hm_new_in
@@ -85,7 +85,7 @@ word hm_new_in
 end
 must-use
 
-#hm_new [* | cap_hint:int] -> [* | hm:ptr]
+#hm_new [* | cap_hint:int] -> [* | own hm:ptr]
 # Create a new hash map. Capacity is rounded up to next power of 2 (min 8).
 word hm_new
     dup 8 < if drop 8 end

@@ -14,7 +14,8 @@
 # `q( a b | ... )` capturing values can be passed and forgotten.  What a
 # quotation is called with:
 #
-#   ev_on_fd   [* | events] -> [*]     EPOLLIN, EPOLLOUT, ... (linux.sl)
+#   ev_on_fd   [* | events] -> [*]     EPOLLIN, EPOLLOUT, ... (linux.sl);
+#                                      ev_events changes what is waited for
 #   ev_timer   [* | count] -> [*]      the expirations since the last call
 #   ev_signal  [* | sig] -> [*]        once for each signal received
 #   ev_watch   [*, mask, name_addr | name_len] -> [*]   once per event
@@ -168,6 +169,15 @@ end
 # not close fd.
 word ev_on_fd
     let loop fd ev q in loop EV_FD fd ev q 0 __ev_add end
+end
+
+#ev_events [*, w:ptr | events:int] -> [*]
+# Other events for ev_on_fd's watcher (EPOLLOUT too while there is something
+# to write).
+word ev_events
+    let w ev in
+        w 32 + @ not if w 24 + @ @ w 8 + @ ev w poller_mod drop end
+    end
 end
 
 #ev_timer [*, loop:ptr, ms:int, every_ms:int | q:Quot] -> [* | w]

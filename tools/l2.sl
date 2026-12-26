@@ -95,7 +95,8 @@ word usage
                                        language and compile-time references (a listing
                                        when not on a terminal; --help lists its options)
     l2 top [OPTIONS]                   what the machine does: processor, memory, disks, network,
-                                       processes; --once prints it, --json too (--help)
+                                       processes; --once prints it, --json too; --record writes it
+                                       to a file, --at "3:00" shows it later (--help)
     l2 dbview FILE [TABLE]             a SQLite database file: its tables and their rows, searched,
                                        sorted, filtered, and queries; without SQLite (? lists
                                        the keys)

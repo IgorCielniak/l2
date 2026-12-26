@@ -29,7 +29,7 @@ word lev-start
     let a n rows cols in
         g_lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
         "-u" cmd_arg "NONE" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg a n args
-        "L2_ROOT" root cmd_env "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
+        "L2_ROOT" root cmd_env "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env "XDG_CACHE_HOME" "cache" scratch-path cmd_env
         "NO_COLOR" cmd_unset_env scratch cmd_cwd
         rows cols screen-start
     end

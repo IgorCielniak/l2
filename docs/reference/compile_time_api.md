@@ -881,6 +881,16 @@ rewrites); they are never turned back into source text.
   The same at the end of the input: the tokens are compiled after the
   program's text, those of an earlier call first (`q( )` puts the words it
   makes there).
+- `ct-parser-top-code` `[*] -> [* | names]`\
+  From the first call on, code outside of definitions is no error in what is
+  read of the program: each piece, up to the next definition, is a word
+  `[* | ...] -> [* | ...]`. names are those of the pieces so far, in the order of
+  the text. A library makes a program of them: it calls the word when it is
+  imported, puts an immediate word of its own at the end
+  (`ct-parser-inject-end`), and that one writes `word main` with the names in
+  it. A `[ ... ]` right before a definition is not code. In an eval and in the
+  REPL, which run such code themselves, it changes nothing and names is empty.
+  `ct-definition-source-by-name` has the text of a piece.
 - `ct-parser-inject-as` `[*, tokens, kind, name | site] -> [*]`\
   The same, the tokens being an expansion: they get an ExpansionFrame of
   that kind and name, its call site the token site (`ct-parser-current` at

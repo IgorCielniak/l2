@@ -1000,7 +1000,9 @@ transaction is still open, to try again or to roll back.
 `CHECK`, `ON CONFLICT` or computed columns, with an index on an expression or with a `WHERE`, or
 with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`. In a
 table with `AUTOINCREMENT` rows are changed and deleted, but none are added. `REFERENCES` are not
-checked: SQLite does that only for a program that asks for it (`PRAGMA foreign_keys`). There is no `ALTER TABLE` and no view. Other tables of the same file can be
+checked: SQLite does that only for a program that asks for it (`PRAGMA foreign_keys`).
+`db "users" sq_refusal` gives the reason as a text (`has triggers`), or `""` for a table that can be
+written to, also for a file that is open for reading only. There is no `ALTER TABLE` and no view. Other tables of the same file can be
 written. A file never gets smaller: free pages are used again.
 
 Before the first table `512 db.page_size!` sets the size of the pages (4096), and

@@ -256,8 +256,8 @@ int main(int argc, char **argv) {
         for (i = 0; i < 20; i++) { sqlite3_step(s); check += sqlite3_column_int64(s, 0); sqlite3_reset(s); }
         sqlite3_finalize(s); end();
     }
-    CASE("insert-each") {
-        fresh("sqlite_w.db"); sql("CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)"); begin();
+    else if (!strcmp(c, "insert-each") || !strcmp(c, "insert-each-extra")) {
+        fresh("sqlite_w.db"); if (c[11]) sql("PRAGMA synchronous=EXTRA"); sql("CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)"); begin();
         s = prep("INSERT INTO w VALUES(NULL,?,?,?)"); for (i = 0; i < 100; i++) bind_row(s, i, i);
         sqlite3_finalize(s); end();
     }

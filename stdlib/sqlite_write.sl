@@ -145,8 +145,9 @@ word _sq_put
 end
 
 #_sq_sync [* | fd:Fd] -> [* | err:int]
-# Waits until the disk has it.
-word _sq_sync syscall.fsync end
+# Waits until the disk has it: its bytes, and how long it is (not its times,
+# which nobody needs to read it; SQLite waits for no more either).
+word _sq_sync syscall.fdatasync end
 
 #_sq_cut [*, fd:Fd | size:int] -> [* | err:int]
 word _sq_cut syscall.ftruncate end
@@ -1101,33 +1102,39 @@ word __sq_not_counted
     let db:Sqlite t:SqTable in t.auto@ if db t.name@ "has AUTOINCREMENT" __sq_refuse end end
 end
 
+#__sq_why_not [* | t:SqTable] -> [*, why:str]
+# What the table has that a writer would have to do and this one does not;
+# "" for nothing.
+word __sq_why_not
+    let t:SqTable in
+        t.root@ 0 == t.root@ 1 == or if "is one of SQLite's own" ret end
+        t.triggers@ if "has triggers" ret end
+        t.checks@ if "has CHECK conditions" ret end
+        t.conflicts@ if "has ON CONFLICT rules" ret end
+        t sq_column_count for i in
+            t i sq_column_at SqColumn.computed@ SqComputed.no != if "has computed columns" ret end
+        end
+        t sq_index_count for i in
+            t i sq_index_at let ix:SqIndex in
+                ix.problem@ nip if "has an index that is not understood" ret end
+                ix.partial@ if "has an index with a WHERE" ret end
+                ix.computed@ if "has an index on an expression" ret end
+            end
+        end
+        t.keyed@ if t.key@ __sq_collations_known not if "has a key with a collation that is not known here" ret end end
+        t sq_index_count for i in
+            t i sq_index_at __sq_collations_known not if "has an index with a collation that is not known here" ret end
+        end
+        ""
+    end
+end
+
 #__sq_writable [*, db:Sqlite | t:SqTable] -> [*]
-# An error when the table has something that a writer would have to do and
-# this one does not.
+# An error when the table cannot be written to.
 word __sq_writable
     let db:Sqlite t:SqTable in
         db t 0 as SqIndex _sq_readable
-        db t.name@ let name:str in
-            t.root@ 0 == t.root@ 1 == or if name "is one of SQLite's own" __sq_refuse end
-            t.triggers@ if name "has triggers" __sq_refuse end
-            t.checks@ if name "has CHECK conditions" __sq_refuse end
-            t.conflicts@ if name "has ON CONFLICT rules" __sq_refuse end
-            t sq_column_count for i in
-                t i sq_column_at SqColumn.computed@ SqComputed.no != if name "has computed columns" __sq_refuse end
-            end
-            t sq_index_count for i in
-                t i sq_index_at let ix:SqIndex in
-                    ix.problem@ nip if name "has an index that is not understood" __sq_refuse end
-                    ix.partial@ if name "has an index with a WHERE" __sq_refuse end
-                    ix.computed@ if name "has an index on an expression" __sq_refuse end
-                end
-            end
-            t.keyed@ if t.key@ __sq_collations_known not if name "has a key with a collation that is not known here" __sq_refuse end end
-            t sq_index_count for i in
-                t i sq_index_at __sq_collations_known not if name "has an index with a collation that is not known here" __sq_refuse end
-            end
-            drop
-        end
+        t __sq_why_not let why:str in why.len if db t.name@ why __sq_refuse end end
     end
 end
 
@@ -3024,6 +3031,25 @@ must-use
 # of two; it is 4096.)
 word sq_create 1 __sq_open end
 must-use
+
+#sq_refusal [*, db:Sqlite | table:str] -> [*, why:str]
+# Why the table is not written to: "has triggers", "is a view", "is in a file
+# in WAL mode"; "" when it is.  The file may be open for reading only.  (New
+# rows of a table with AUTOINCREMENT are refused all the same.)
+word sq_refusal
+    let db:Sqlite name:str in
+        db sq_hold
+        defer db sq_release end
+        db name _sq_find_table let t:SqTable in
+            t.form@ SqForm.view == if "is a view" ret end
+            t.form@ SqForm.virtual == if "is a virtual table" ret end
+            t.problem@ nip if "is made by a statement that is not understood" ret end
+            db.wal@ if "is in a file in WAL mode" ret end
+            db.head.addr 52 + be32@ if "is in a file with auto_vacuum" ret end
+            t __sq_why_not
+        end
+    end
+end
 
 #sq_no_sync [* | db:Sqlite] -> [*]
 # Do not wait for the disk from here on: many times faster for small

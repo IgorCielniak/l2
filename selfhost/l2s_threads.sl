@@ -369,10 +369,8 @@ end
 # The program's words changed.
 word tc-apply
     opt-tc @ not rc-off @ or if ret end
-    "_tc_run" find-name 0 == if
-        ct-run-given? not if "--check-threads: the program does not import threads.sl, nothing to check" 0 0 info-line end
-        ret
-    end
+    # (a program without threads.sl)
+    "_tc_run" find-name 0 == if ret end
     tc-wcap nwords @ 4096 + !
     tc-words tc-wcap @ TcWords.size * zero-pages !
     mark-reached

@@ -342,8 +342,9 @@ Good to know:
   many others between, can be missed.
 - Work on shared memory runs about 15 times slower, locks and the heap about 6 times, and
   arithmetic on the stack as before. Each 8 bytes that threads touch take 64 bytes more.
-- It works at each `-O` level and with `--check-memory`. For a library it does nothing, and
-  a program built without it has the same code as ever.
+- It works at each `-O` level and with `--check-memory`. For a library, or a program that does
+  not import `threads.sl`, it does nothing. A program built without it has the same code as
+  ever.
 
 ## Looking into a compile
 

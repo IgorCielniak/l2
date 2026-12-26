@@ -4,5 +4,7 @@ error[ct-word-unavailable]: unknown word 'pick' during compile-time execution
   4 | compile-time check
     | ^^^^^^^^^^^^
     | = note: compile-time stack: check
+    |
+    = help: 'pick' comes with stdlib.sl: add `import stdlib.sl`
 
 1 error(s) emitted

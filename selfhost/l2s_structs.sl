@@ -206,6 +206,7 @@ word sf-type-error
         "' of the field '" tb-append fa fn tb-append "' in struct '" tb-append struct-name @ struct-name-len @ tb-append
         "': a number of bytes, a type (i8 u8 i16 u16 i32 u32 i64 u64 ptr f32 f64), a struct, NAME* or a kind" tb-append
         tok @ tok-len @ kd-tb-near
+        tok @ tok-len @ std-type-hint
         s "" sf-error
     end
 end

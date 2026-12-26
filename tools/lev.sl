@@ -10919,22 +10919,23 @@ end
 
 #ex-fix [*] -> [*]
 # :fix: the compiler's fix for the diagnostic on the cursor's line (the
-# name it suggests for an unknown one), while the text is as it checked
-# it.
+# name it suggests for an unknown one, or the import that has it), while the
+# text is as it checked it.
 word ex-fix
     cline diag-at-line
     dup 0 == if drop "fix: no diagnostic on this line" say-err ret end
     dup Diag.frep@ 0 == if drop "fix: the compiler has none for it" say-err ret end
     cbuf Buf.diag_chg@ cbuf buf-seq != if drop "fix: the text changed since the check (:check)" say-err ret end
     let d:Diag in
-        d.fline@ lstart d.fcol@ +
-        let p in
+        d.fline@ lstart d.fcol@ + cpos
+        let p c in
             p d.flen@ del
             p d.frep@ d.frepn@ ins
-            p cpos! set-want
+            # (an import goes in above: the cursor stays where it is)
+            d.flen@ 0 == p c <= and if c d.frepn@ + else p end cpos! set-want
         end
         d.frepn@ 0 == if "fix: deleted" say ret end
-        "fix: " d.frep@ d.frepn@ str_cat say-str
+        "fix: " d.frep@ d.frepn@ trim str_cat say-str
     end
 end command "fix"
 

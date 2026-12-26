@@ -1,0 +1,157 @@
+# The help under an unknown word that a file of the standard library defines
+# (selfhost/l2s_hints.sl): which import to add.  No list is kept, so the names
+# are taken from the files here too.
+import stdlib.sl
+import ./support.sl
+import fs.sl
+
+#compile [* | text:str] -> [*]
+# A program compiled (its first import given): it does not.
+word compile
+    let t n in
+        "p.sl" "import stdlib.sl\n" t n str_cat write-scratch 2drop
+        scratch l2s-in "p.sl --no-cache -o p" args run
+    end
+end
+
+#says [*, text:str | help:str] -> [*]
+# The program's error has the help.
+word says let t n h m in t n compile out+err h m assert-contains end end
+
+#silent [* | text:str] -> [*]
+# The program's error names no import.
+word silent compile code 0 assert!= out+err "add `import" assert-not-contains end
+
+#in-main [* | code:str] -> [* | text:str]
+word in-main "word main " 2swap str_cat " 0 end\n" str_cat end
+
+test "a word, a name with a parenthesis, a pointer"
+    "5 halloc drop" in-main "help: 'halloc' is defined in hma.sl: add `import hma.sl`" says
+    "5 q( 1 + ) qcall drop" in-main "'q' is defined in quot.sl: add `import quot.sl`" says
+    "&halloc drop" in-main "'halloc' is defined in hma.sl: add `import hma.sl`" says
+end
+
+test "what libraries make definitions with"
+    "global x\nword main 0 end\n" "'global' is defined in gvars.sl: add `import gvars.sl`" says
+    "make Ps Soa(P)\nword main 0 end\n" "'make' is defined in template.sl: add `import template.sl`" says
+    "hook h [* | n:int] -> [*]\nword main 0 end\n" "'hook' is defined in hook.sl: add `import hook.sl`" says
+    "law $x 0 + => $x\nword main 0 end\n" "'law' is defined in law.sl: add `import law.sl`" says
+    "type-info\nword main 0 end\n" "'type-info' is defined in typeinfo.sl: add `import typeinfo.sl`" says
+end
+
+test "modifiers"
+    "never alloc word main 0 end\n" "'never' is defined in never.sl: add `import never.sl`" says
+    "word f 1 drop end max-stack 100\nword main 0 end\n" "'max-stack' is defined in max_stack.sl: add `import max_stack.sl`" says
+end
+
+test "a block nothing opened: the error is its end's"
+    "format R big\n    field n u8\nend\nword main 0 end\n" "'format' is defined in format.sl: add `import format.sl`" says
+    "enum Color red green end\nword main 0 end\n" "'enum' is defined in enum.sl: add `import enum.sl`" says
+    "try 1 catch drop end" in-main "'try' is defined in except.sl: add `import except.sl`" says
+    "task-group end" in-main "'task-group' is defined in taskgroup.sl: add `import taskgroup.sl`" says
+    "word main 0 end end\n" silent
+    # (a definition not ended, with the next import and block in it)
+    "word f 1 drop\n\nimport enum.sl\nenum A x end\nenum B x end\nword main 0 end\n" "'f' has no `end`: the `import` at line 4 is in it" says
+end
+
+test "kinds and types"
+    "let d:Dec in d drop end" in-main "'Dec' is defined in decimal.sl: add `import decimal.sl`" says
+    "struct A field d Dec end\nword main 0 end\n" "'Dec' is defined in decimal.sl: add `import decimal.sl`" says
+    "#f [* | d:Dec] -> [*]\nword f drop end\nword main 0 end\n" compile
+    out+err "warning[warning-kinds]" assert-contains
+    out+err "'Dec' is defined in decimal.sl: add `import decimal.sl`" assert-contains
+end
+
+test "code run by the compiler"
+    "word f 5 halloc drop end\ncompile-only immediate\nword main f 0 end\n" "'halloc' is defined in hma.sl: add `import hma.sl`" says
+end
+
+test "a file that is imported, under another name or without the word"
+    "import hma.sl as h\nword main 5 halloc drop 0 end\n" "'halloc' is 'h.halloc' here: hma.sl is imported as h" says
+end
+
+test "without stdlib.sl"
+    "p.sl" "word main 5 puti 0 end\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache -o p" args run
+    out+err "'puti' comes with stdlib.sl: add `import stdlib.sl`" assert-contains
+end
+
+test "a name nearly right: of an import only when nothing here is as near"
+    "hallok" in-main "did you mean 'halloc'? It is defined in hma.sl: add `import hma.sl`" says
+    "putti" in-main compile out+err "did you mean 'puti'?" assert-contains out+err "add `import" assert-not-contains
+    "foobarbaz" in-main silent
+    # (what is a file's own is not told)
+    "_type_table" in-main silent
+end
+
+test "the fix of the diagnostic: the import after the others"
+    "p.sl" "# a program\nimport stdlib.sl\n\nword main 5 halloc drop 0 end\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache -o p --diagnostics-format json" args run
+    out+err "\"fixes\":[{\"line\":3,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\"}]" assert-contains
+    scratch l2s-in "p.sl --no-cache -o p --diagnostics-format sarif" args run
+    out+err "insert 'import hma.sl'" assert-contains
+    # (no import yet: before the first line of the program)
+    "p.sl" "# a program\n\nword main 5 halloc drop 0 end\n" write-scratch 2drop
+    scratch l2s-in "p.sl --no-cache -o p --diagnostics-format json" args run
+    out+err "\"fixes\":[{\"line\":3,\"column\":1,\"length\":0,\"replacement\":\"import hma.sl\\n\"}]" assert-contains
+end
+
+test "the REPL"
+    scratch l2s-in "--repl" args "5 halloc\nword f task-group end end\n" cmd_stdin run
+    out+err "'halloc' is defined in hma.sl: add `import hma.sl`" assert-contains
+    out+err "'task-group' is defined in taskgroup.sl: add `import taskgroup.sl`" assert-contains
+end
+
+test "eval"
+    "e.sl" "import stdlib.sl\nimport eval.sl\nword main \"5 halloc\" eval drop \"let d:Dec in end\" eval drop 0 end\n" write-scratch 2drop
+    scratch l2s-in "e.sl --no-cache -o e" args run code 0 assert=
+    "./e" scratch-path cmd_new run
+    out+err "'halloc' is defined in hma.sl: add `import hma.sl`" assert-contains
+    out+err "'Dec' is defined in decimal.sl: add `import decimal.sl`" assert-contains
+end
+
+#first-word [* | text:str] -> [* | name:str]
+# The first public word a file defines at the start of a line ("" for none).
+word first-word
+    let t n in
+        n 0 while 2dup > do
+            t over + n 2 pick - "\nword " index_of let k in
+                k 0 < if 2drop "" ret end
+                k 6 + +
+            end
+            dup t + dup while dup c@ 32 > do 1 + end over - let a m in
+                a c@ '_' != a c@ '$' != and a m "main" streq not and if 2drop a m ret end
+            end
+        end
+        2drop ""
+    end
+end
+
+test "each file of stdlib/: its first word names it"
+    0
+    "stdlib" root-path listdir let count names in
+        names dl_len upto
+            names swap dl_name let f fn in
+                f fn ".sl" ends_with? if
+                    "stdlib/" f fn str_cat root-path file_read drop first-word let w wn in
+                        wn 0 > if
+                            "p.sl" "word main " w wn str_cat " 0 end\n" str_cat write-scratch 2drop
+                            scratch l2s-in "p.sl --no-cache -o p" args run
+                            out+err "unknown word" contains? if
+                                "'" w wn str_cat "' " str_cat let q qn in
+                                    out+err q qn "is defined in " str_cat f fn str_cat ": add `import " str_cat contains?
+                                    out+err q qn "comes with stdlib.sl: add" str_cat contains? or not if
+                                        f fn ewrite_buf " " ewrite_buf w wn ewrite_buf "\n" ewrite_buf
+                                        out+err "the import" assert-contains
+                                    end
+                                end
+                                count 1 + count!
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        count 100 > 1 assert=
+    end
+end

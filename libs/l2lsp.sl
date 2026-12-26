@@ -2040,7 +2040,7 @@ word __ls_repeated_action
 end
 
 #__ls_fix_actions [* | params] -> [* | result]
-# A quick fix for each diagnostic in the range that has the compiler's fix.
+# The quick fixes for each diagnostic in the range that has the compiler's.
 word __ls_fix_actions
     let p in
         json_new_array
@@ -2057,17 +2057,7 @@ word __ls_fix_actions
                     let k in
                         k "range" json_get "start" __ls_lc rg "end" __ls_lc __ls_before?
                         rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and k "fixes" json_get 0 != and if
-                            json_new_object ua @ un @ k "fixes" json_get __ls_fixes_copy json_set
-                            let changes in
-                                "fix: " k "message" json_get json_str str_cat
-                                let ma mn in
-                                    json_new_object "title" ma mn json_new_str json_set
-                                    ma mn str_free
-                                end
-                                arr @ swap
-                                "kind" "quickfix" json_new_str json_set
-                                "edit" json_new_object "changes" changes json_set json_set json_push arr swap !
-                            end
+                            arr @ ua @ un @ k __ls_fixes_of arr swap !
                         end
                     end
                     1 +
@@ -2079,22 +2069,54 @@ word __ls_fix_actions
     end
 end
 
-#__ls_fixes_copy [* | edits] -> [* | edits]
-# A copy of text edits.
-word __ls_fixes_copy
-    json_new_array
-    with e arr in
-        0
-        while dup e @ json_len < do
-            e @ over json_at
-            let x in
-                arr @ json_new_object "range" x "range" json_get __ls_range_copy json_set
-                "newText" x "newText" json_get json_str json_new_str json_set json_push arr swap !
+#__ls_fixes_of [*, actions, uri, uri_len | diagnostic] -> [* | actions]
+# The quick fixes of one diagnostic: each import that would define an unknown
+# word one of its own, the other edits together.
+word __ls_fixes_of
+    let arr ua un d in
+        d "fixes" json_get json_new_array
+        let fixes rest in
+            0 while dup fixes json_len < do
+                fixes over json_at let x in
+                    x "newText" json_get json_str let ta tn in
+                        ta tn "import " starts_with? if
+                            "add " ta tn trim str_cat let ma mn in
+                                arr ua un json_new_array x __ls_edit_copy json_push ma mn __ls_fix_action arr!
+                                ma mn str_free
+                            end
+                        else rest x __ls_edit_copy json_push rest! end
+                    end
+                end
+                1 +
+            end drop
+            rest json_len 0 == if rest json_free arr ret end
+            "fix: " d "message" json_get json_str str_cat let ma mn in
+                arr ua un rest ma mn __ls_fix_action
+                ma mn str_free
             end
-            1 +
         end
-        drop
-        arr @
+    end
+end
+
+#__ls_fix_action [*, actions, uri, uri_len, edits, title | title_len] -> [* | actions]
+# A quick fix of a document's edits added.
+word __ls_fix_action
+    let arr ua un edits ma mn in
+        json_new_object ua un edits json_set
+        let changes in
+            arr json_new_object "title" ma mn json_new_str json_set
+            "kind" "quickfix" json_new_str json_set
+            "edit" json_new_object "changes" changes json_set json_set json_push
+        end
+    end
+end
+
+#__ls_edit_copy [* | edit] -> [* | edit]
+# A copy of a text edit.
+word __ls_edit_copy
+    let x in
+        json_new_object "range" x "range" json_get __ls_range_copy json_set
+        "newText" x "newText" json_get json_str json_new_str json_set
     end
 end
 

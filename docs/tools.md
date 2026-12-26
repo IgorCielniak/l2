@@ -804,7 +804,8 @@ analysis of the file and its imports):
 - `:expand` shows what the macros on the cursor's line expand to (the
   compiler's `--macro-preview`);
 - `:fix` applies the compiler's fix for the diagnostic on the cursor's line (the
-  name a did-you-mean suggests);
+  name a did-you-mean suggests, or the import of the library an unknown word is
+  in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
   `&NAME`, its definition and its effect comment; one change in each), when the
   file that defines it is one of them;
@@ -1057,7 +1058,8 @@ screen: tools/l2tests/test_lev.sl tests it so.
 ## Other editors
 
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
-editor, with the language server; nothing is downloaded. The server takes `-W NAME` to turn
+editor, with the language server; nothing is downloaded. For an unknown word that a library
+defines a quick fix adds the import. The server takes `-W NAME` to turn
 a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
 other places, and a quick fix makes it a word. The files are in
 [editors/](../editors/), and all of them indent as `l2 fmt`.

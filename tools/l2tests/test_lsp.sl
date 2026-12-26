@@ -511,6 +511,30 @@ test "diagnostics and their quick fixes"
     "{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}},\"newText\":\"puti\"}" assert-contains
 end
 
+test "an unknown word of a library: the import as a quick fix"
+    begin-session
+    "ws/imp.sl" "# a program\nimport stdlib.sl\n\nword main\n    8 hallok drop\n    0\nend\n" write-scratch 2drop
+    "imp.sl" open-doc
+    2 "textDocument/codeAction" "{\"textDocument\":" "imp.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":4,\"character\":7},\"end\":{\"line\":4,\"character\":7}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    "ws/imp2.sl" "import stdlib.sl\n\nword main\n    8 halloc drop\n    0\nend\n" write-scratch 2drop
+    "imp2.sl" open-doc
+    3 "textDocument/codeAction" "{\"textDocument\":" "imp2.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":3,\"character\":7},\"end\":{\"line\":3,\"character\":7}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    end-session
+    # (the name meant is another: the name and the import)
+    2 result
+    2dup "\"title\":\"fix: unknown word 'hallok'\"" assert-contains
+    2dup "\"newText\":\"halloc\"" assert-contains
+    "\"title\":\"add import hma.sl\"" assert-contains
+    3 result
+    2dup "\"title\":\"add import hma.sl\",\"kind\":\"quickfix\"" assert-contains
+    2dup "fix: unknown" assert-not-contains
+    "{\"range\":{\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":0}},\"newText\":\"import hma.sl\\n\"}" assert-contains
+end
+
 #selected [*, name, name_len, line1, char1, line2, char2, context | context_len] -> [*, addr | len]
 # A code action's params: the range, and what its context has besides the
 # diagnostics.

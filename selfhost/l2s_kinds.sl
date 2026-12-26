@@ -303,6 +303,7 @@ word kd-unknown
     let a n s in
         "[parser-kind-invalid] unknown kind '" tb-append a n tb-append "'" tb-append
         a n kd-tb-near
+        a n std-type-hint
         s tb-take str-text tok-fail
     end
 end
@@ -3001,6 +3002,7 @@ word kw-report
                                         w s tb-take str-text kw-float-error
                                     else
                                         w.entry@ xi-def-notes
+                                        w.what@ 0 == if w.x@ w.y@ std-type-hint end
                                         w kw-checkpoint? if "stack-checkpoint" else "kinds" end s tb-take str-text w kw-place lint-report
                                     end
                                 end

@@ -1332,6 +1332,9 @@ test "an L2 file: :fix"
     "f.sl" read-scratch "import stdlib.sl\nword main\n    3 puti cr\n    0\nend\n" assert-str=
     "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3G:fix\r" "10x60" lev
     last-row "fix: puti" assert-str=
+    # (the import that defines it)
+    "f.sl" "import stdlib.sl\nword main\n    3 halloc free\n    0\nend\n" ":check\r3G:fix\rAx^[:w\r" "10x60" lev
+    "f.sl" read-scratch "import stdlib.sl\nimport hma.sl\nword main\n    3 halloc freex\n    0\nend\n" assert-str=
     "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r2G:fix\r" "10x60" lev
     last-row "fix: no diagnostic on this line" assert-str=
     "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3GAx^[:fix\r" "10x60" lev

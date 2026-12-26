@@ -7210,7 +7210,8 @@ end
 #dg-fixes [*, path-addr:ptr, path-n, line:int | column:int] -> [*]
 # The fixes of the helps a did-you-mean
 # gives: the name suggested in place of the text at the place (up to white
-# space); and of an idiom lint's `A B` that does nothing, the two words
+# space); of a library to import, the import, a new line of the file (see
+# import-fix); and of an idiom lint's `A B` that does nothing, the two words
 # deleted.
 word dg-fixes
     fx-n 0 !
@@ -7232,15 +7233,17 @@ word dg-fixes
                     0
                     let j in
                         while b j + c@ '\n' != do j 1 + j! end
-                        j 17 >= if
-                            b 14 "did you mean '" s= b j + 2 - 2 "'?" s= and
-                        else 0 end
-                        if
-                            fx-buf fx-n @ +
-                            let f:Fix in
-                                line f.line! col f.col! sa i + k cp-count f.len! b 14 + f.text! j 16 - f.text_len!
+                        # (the name goes to the `'?`)
+                        b j "'?" text-find let q in
+                            j 17 >= if b 14 "did you mean '" s= q 14 > and else 0 end
+                            if
+                                fx-buf fx-n @ +
+                                let f:Fix in
+                                    line f.line! col f.col! sa i + k cp-count f.len! b 14 + f.text! q 14 - f.text_len!
+                                end
+                                fx-n fx-n @ Fix.size + !
                             end
-                            fx-n fx-n @ Fix.size + !
+                            pa pn b j import-fix
                         end
                         b j + 1 + b! n j - 1 - n!
                     end
@@ -7254,6 +7257,41 @@ inline :asm fx-ca [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xaf0] } ;  
 inline :asm fx-cn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xaf8] } ;        # of: its code and message
 inline :asm fx-ma [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xb00] } ;
 inline :asm fx-mn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0xb08] } ;
+
+#import-place [*, pa:ptr | pn:int] -> [* | line:int]
+# Where a new import goes in the file: after the last of those it begins
+# with, else before the first line that is no comment.
+word import-place
+    1 0
+    let pa pn line last in
+        begin
+            pa pn line source-line not if 2drop break end
+            c-trim let a n in
+                a n "import " starts? a n "cimport " starts? or if line last!
+                elif n 0 > if a c@ '#' != else 0 end if break end
+            end
+            line 1 + line!
+        again
+        last if last 1 + else line end
+    end
+end
+
+#import-fix [*, pa:ptr, pn:int, help:ptr | n:int] -> [*]
+# The fix of a help that ends with "add `import FILE`".
+word import-fix
+    let pa pn b n in
+        b n "add `import " text-find let k in
+            k 0 < b n + 1 - c@ '`' != or if ret end
+            ct-tb-n @ let s in
+                b k + 5 + n k - 6 - tb-append '\n' tb-byte
+                s tb-take str-text
+            end
+            fx-buf fx-n @ +
+            let f:Fix in f.text_len! f.text! pa pn import-place f.line! 1 f.col! 0 f.len! end
+            fx-n fx-n @ Fix.size + !
+        end
+    end
+end
 
 #idiom-fix [*, rest-addr, rest-n, line:int | column:int] -> [*]
 # The fix of an idiom lint's "`A B` does
@@ -7376,7 +7414,8 @@ word dg-record
                                 ct-tb-n @
                                 let s in
                                     f.text_len@ if
-                                        "replace with '" tb-append f.text@ f.text_len@ tb-append "'" tb-append
+                                        f.len@ if "replace with '" else "insert '" end tb-append
+                                        f.text@ f.text_len@ c-trim tb-append "'" tb-append
                                     else
                                         "delete" tb-append
                                     end
@@ -10518,8 +10557,10 @@ end
 #did-you-mean [*, addr:ptr | n:int] -> [*]
 # "did you mean 'NAME'?", of the runtime word closest to the
 # name (up to a third of its length away, 1 to 3 edits and fewer than its
-# length, the first in byte order of the closest).
+# length, the first in byte order of the closest); before it, the file of the
+# standard library that defines the name, or one nearer to it.
 word did-you-mean
+    2dup std-hint if 2drop ret end
     let a n in
         n 3 / 1 max 3 min 0 0
         let lim best bn in
@@ -10554,6 +10595,7 @@ word did-you-mean
                         i 1 + i!
                     end
                 end
+                a n bd lim 1 + min 1 - std-near if ret end
                 bd lim <= if
                     ct-tb-n @
                     let s in
@@ -28919,6 +28961,7 @@ word ct-word-ptr
             let s in
                 "[ct-word-unavailable] unknown word '" tb-append a n tb-append
                 "' referenced by pointer during compile-time execution" tb-append
+                a n std-hint drop
                 s tb-take str-text fail
             end
         end
@@ -41515,7 +41558,7 @@ word ct-unknown
         ct-tb-n @
         let s in
             "[ct-word-unavailable] unknown word '" tb-append nm str-text tb-append "' during compile-time execution" tb-append
-            nm str-text sw-help
+            nm str-text sw-help nm str-text std-hint drop
             s tb-take str-text fail
         end
     end
@@ -53700,6 +53743,7 @@ word compile-time-now
         ct-tb-n @
         let s in
             "[ct-word-unavailable] unknown word '" tb-append tok @ tok-len @ tb-append "' for compile-time" tb-append
+            tok @ tok-len @ std-hint drop
             qerr 1 ! s tb-take str-text fail-at-dsp
         end
     end
@@ -60704,7 +60748,7 @@ word compile-forms
             drop
             ct-tb-n @
             let s in
-                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at
+                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at top-end-hint
                 s tb-take str-text fail-tok
             end
         end
@@ -60740,7 +60784,7 @@ word top-check
         dup 0 == if
             ct-tb-n @
             let s in
-                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at
+                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at top-end-hint
                 s tb-take str-text fail-tok
             end
         end
@@ -60787,7 +60831,7 @@ word top-run
         dup 0 == if
             ct-tb-n @
             let s in
-                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at
+                "[parser-unexpected-end] unexpected 'end' at " tb-append tb-tok-at top-end-hint
                 s tb-take str-text fail-tok
             end
         end
@@ -60861,12 +60905,7 @@ word top-form-check
                 find-word 0 != if "word '" else "unknown word '" end tb-append tl-tok @ tl-len @ tb-append
                 find-word 0 != if "' used outside a definition" else "' outside a definition" end tb-append
             end
-            "global" tok= "sized_global" tok= or find-word 0 == and if
-                ct-tb-n @
-                let t in
-                    "'" tb-append tok @ tok-len @ tb-append "' is defined in gvars.sl: add `import gvars.sl`" tb-append
-                    t tb-take str-text note+
-                end
+            tl-op @ find-word 0 != or if 0 else tok @ tok-len @ std-hint end if
             else
                 "only definitions (word, :asm, ...) may appear at the top level" note+
             end
@@ -86839,6 +86878,9 @@ import l2s_expand.sl
 
 # Stepping through compile-time code
 import l2s_ctdebug.sl
+
+# The library an unknown word is in
+import l2s_hints.sl
 
 # (the last: see l2s-vars-decl)
 global l2s-globals-end

@@ -1088,6 +1088,7 @@ cd word a 1 if 2 end end inline word b { 1 } drop end struct s field word 8 end 
 word copied ct-parser-current let at in list-new ct-parser-consume list-append \"copy\" \"it\" at ct-parser-inject-as end end\nimmediate compile-only" "chain copied chain copied copied chain 1 puti cr" snip
     "ct-parser-inject-end" "word later list-new ct-parser-consume list-append ct-parser-consume list-append ct-parser-consume list-append ct-parser-consume list-append ct-parser-inject-end end\nimmediate compile-only"
         "later word l1 7 end later word l2 l1 end &l2 call puti cr" snip
+    "ct-parser-top-code" "word tc ct-parser-top-code list-length puti cr end\nimmediate compile-only" "tc" snip
     "ct-kind-define" "word kinds \"Vm\" \"distinct\" list-new \"int\" list-append ct-kind-define end\ncompile-only\ncompile-time kinds"
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"

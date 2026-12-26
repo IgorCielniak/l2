@@ -44,7 +44,7 @@ word doctor-cmd
         pre "share/l2/tools/l2doctor" path_join scratch-path cmd_new args split_ws let l in l strlist_len for i in l i strlist_get cmd_arg end end
         "work" scratch-path cmd_cwd
         "HOME" "home" scratch-path cmd_env "TMPDIR" "tmp" scratch-path cmd_env "XDG_RUNTIME_DIR" "run" scratch-path cmd_env
-        "XDG_CACHE_HOME" cmd_unset_env "L2_CACHE_DIR" cmd_unset_env "L2_ROOT" cmd_unset_env "L2_COMPILER" cmd_unset_env "L2S" cmd_unset_env "NO_COLOR" cmd_unset_env
+        "XDG_CACHE_HOME" cmd_unset_env "L2_CACHE_DIR" cmd_unset_env "L2_CACHE_MAX_MB" cmd_unset_env "L2_ROOT" cmd_unset_env "L2_COMPILER" cmd_unset_env "L2S" cmd_unset_env "NO_COLOR" cmd_unset_env
         "PATH" pre "bin" path_join scratch-path ":/usr/bin:/bin" str_cat cmd_env
         60000 cmd_timeout
     end
@@ -222,9 +222,10 @@ test "caches: damaged, foreign and old files"
     "wrong" "L2_CACHE_DIR: 2 files are damaged -> rm -r " says
     "wrong" "/2x2.asm" says "wrong" "/3x3.manifest" says "wrong" "1x1" says-not
     "note" "L2_CACHE_DIR: 1 file is not of the cache -> rm -r '" says
-    "note" "l2: 1 file that this version does not know, " says
+    "note" "l2: 1 file that L2 did not make, " says
     "note" "-> rm -r ~/.cache/l2/old.pack" says
     "ok" "l2/run: ~/.cache/l2/run, " says
+    "ok" "limit: 0 bytes in 0 entries of at most 512 MB (L2_CACHE_MAX_MB)" says
     # (it only looked)
     "test -e shared/l2s/2x2.asm && test -e home/.cache/l2/old.pack && test -z \"$(ls tmp)\"" sh-ok
 end
@@ -233,23 +234,23 @@ test "what tools left behind"
     "pre" "abc123" make-tree
     # (a process that has ended, one that goes on: this one)
     "sh -c 'echo $$ > pid'" sh-ok
-    getpid int>str "cd tmp && P=$(cat ../pid) && mkdir l2fuzz0123456789ab l2findabcdefghijkl lev-run-$P l2fuzz-mine lev-run-" 2swap str_cat " && echo 12345 > lev-run-$P/x && touch -d '3 hours ago' l2fuzz0123456789ab l2fuzz-mine && touch ../run/l2-live-$P ../run/l2-live-" str_cat getpid int>str str_cat sh-ok
-    doctor
-    code 0 assert=
-    # (/tmp is looked through too, and may have others)
-    "note" "l2fuzz*: left by l2 fuzz, " says
-    "note" " old -> rm -r " says
-    "note" "/tmp/l2fuzz0123456789ab" says
-    "note" "l2fuzz-mine" says-not
-    # (made just now: it may be in use)
-    "note" "l2findabcdefghijkl" says-not
-    "pid" scratch-path file_read assert-true trim let pid:str in
-        "note" "/tmp/lev-run-" pid str_cat says
-        "note" "/run/l2-live-" pid str_cat says
+    getpid "cd tmp && P=$(cat ../pid) && mkdir l2fuzz0123456789ab lev-run-$P l2fuzz-mine lev-run-%d && echo 12345 > lev-run-$P/x && touch -d '3 hours ago' l2fuzz0123456789ab l2fuzz-mine" sprintf sh-ok
+    # (relative: a socket's path has at most 107 bytes)
+    "run" scratch-path chdir 0 assert=
+    "../pid" file_read assert-true trim "l2-live-" 2swap str_cat 1 unix_listen as Fd close ignore
+    getpid "l2-live-%d" sprintf 1 unix_listen let mine in
+        scratch chdir 0 assert=
+        doctor
+        code 0 assert=
+        # (/tmp is looked through too, and may have others)
+        "note" " left by l2 fuzz, " says
+        "note" " old -> l2 clean --leftovers" says
+        "note" " left by lev, " says
+        # (not this process's)
+        "note" "l2-live-#: 1 socket of --live programs that were killed -> l2 clean --leftovers" says
+        "test -d tmp/l2fuzz0123456789ab" sh-ok
+        mine as Fd close ignore
     end
-    "note" "lev-run-" getpid int>str str_cat says-not
-    "note" "l2-live-" getpid int>str str_cat says-not
-    "test -d tmp/l2fuzz0123456789ab" sh-ok
 end
 
 test "a server of l2 mux that was killed: its socket"
@@ -262,7 +263,7 @@ test "a server of l2 mux that was killed: its socket"
         d "there" path_join 1 unix_listen let fd in
             "pre" "--json" doctor-cmd "L2MUX_TMPDIR" "../mux" cmd_env seen
             "ok" "l2 mux: 1 server runs" says
-            "note" "l2 mux: 1 socket of a server that was killed -> rm -r " says
+            "note" "l2 mux: 1 socket of a server that was killed -> l2 clean --leftovers" says
             "note" "/there" says-not
             fd as Fd close ignore
         end

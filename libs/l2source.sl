@@ -2420,8 +2420,9 @@ word __ll_walk_block
                 # (its body takes nothing and leaves nothing)
                 w BK_DEFER w __ll_walk_leave __ll_walk_open drop strlist_new w __ll_walk_st! ret
             end
-            a n "task-group-ms" streq if w 1 __ll_walk_pop end
-            "arena-scope task-group task-group-ms" a n _ll_word_in? if w BK_LET -1 __ll_walk_open drop ret end
+            "task-group-ms and-if or-if" a n _ll_word_in? if w 1 __ll_walk_pop end
+            # (and-if's body leaves the cell it takes)
+            "arena-scope task-group task-group-ms and-if or-if" a n _ll_word_in? if w BK_LET -1 __ll_walk_open drop ret end
             a n "try" streq if w BK_TRY w.st@ __ll_st_copy __ll_walk_open drop ret end
             a n "catch" streq w BK_TRY __ll_walk_kind? and if
                 w b __ll_walk_way
@@ -2488,7 +2489,7 @@ word __ll_ends_even?
                             else open 0 da_push open! end
                         elif a n "elif" streq if
                             open da_len if open 1 open da_len 1 - da_set end
-                        elif "let with while begin match defer arena-scope task-group task-group-ms try" a n _ll_word_in? a n __ll_loop? or if
+                        elif "let with while begin match defer arena-scope task-group task-group-ms and-if or-if try" a n _ll_word_in? a n __ll_loop? or if
                             open 0 da_push open!
                         elif a n "end" streq a n "again" streq or if
                             open da_len 0 == if open da_free 0 ret end

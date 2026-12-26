@@ -108,6 +108,25 @@ test "any code of the file: its lines, or places"
 end
 
 @timeout 300000
+test "code before and in an and-if"
+    "a.sl" "import stdlib.sl
+import short_circuit.sl
+
+#near [*, a:int | b:int] -> [* | r:int]
+word near
+    let a b in
+        a b - 0 < or-if a b - a b * + 9 < end if 1 else 2 end
+    end
+end
+
+word main 3 4 near puti 0 end
+" write-scratch 2drop
+    "a.sl 7:25-7:41 far" extract ok
+    out "a b - 0 < or-if a b far end if 1" assert-contains
+    out "\nsame code: near compiles to what it was, with far inlined\n" assert-contains
+end
+
+@timeout 300000
 test "--check: each word is the same, alike, different, or not checked and why"
     "o.sl" "import stdlib.sl
 import str.sl

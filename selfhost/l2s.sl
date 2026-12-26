@@ -68084,14 +68084,14 @@ end
 
 #sc-flush [* | lits:int] -> [*]
 # The cached values written back, the stack in memory as the code
-# not modeled here expects it (with lits, the constants on top pushed as
-# literals: what code that takes a literal it was given looks for).
+# not modeled here expects it (with lits, the constants on top, two at most,
+# pushed as literals: what code that takes a literal it was given looks for).
 word sc-flush
     sc-n @ sc-n @
     let lits top old in
         sc-base @ 0 == old 0 == and if ret end
         lits if
-            while top 0 > if top 1 - sc-val CacheValue.tag@ 0 == else 0 end do top 1 - top! end
+            while top 0 > old top - 2 < and if top 1 - sc-val CacheValue.tag@ 0 == else 0 end do top 1 - top! end
         end
         sc-n top !
         top 0 != sc-base @ 0 != or if
@@ -68188,10 +68188,23 @@ word sc-pop-into
     end
 end
 
+#sc-full? [* | more:int] -> [* | flag:flag]
+# More than 5 values are cached, with that many more, but for constants,
+# which take no register (a system call's two on its arguments stay known);
+# or many of all.
+word sc-full?
+    let n in
+        n sc-n @ + 6 < if 0 ret end
+        sc-n @ 12 > if 1 ret end
+        sc-n @ for i in i sc-val CacheValue.tag@ if n 1 + n! end end
+        n 5 >
+    end
+end
+
 #sc-room [*] -> [*]
 # Flushed when few registers are left.
 word sc-room
-    sc-n @ 5 > if 0 sc-flush ret end
+    0 sc-full? if 0 sc-flush ret end
     # (of the 10 registers each is in one, a value in two at most)
     sc-n @ 2 * sc-nh @ + 6 > if sc-free-count 4 < if 0 sc-flush end end
 end
@@ -69420,7 +69433,11 @@ word sc-emit-op
     let o:CodeOp k in
         k 3 == if o.z@ 2 != if o.x@ sc-room 0 swap sc-push ret end end
         k 17 == if
-            o la-cell-of dup sc-local-add if drop else sc-room sc-push-cell end ret
+            o la-cell-of dup sc-local-add if drop else
+                # (its value read next: room for that now, or its address is stored)
+                rc-ei @ 1 + la-code 34 == if 1 sc-full? if 0 sc-flush end end
+                sc-room sc-push-cell
+            end ret
         end
         k 7 == if o rc-call ret end
         k 8 == if o.z@ 0 == if o.x@ sc-branch ret end end

@@ -8,6 +8,7 @@
 #   build/l2tests/test_limits
 
 import ./tools_support.sl
+import fmt.sl
 
 #repeat [*, sb, addr, len | n] -> [* | sb]
 # Appends the string n times to the buffer.
@@ -103,4 +104,15 @@ test "without /proc"
         "np" scratch-path cmd_new run
         out "7" assert-str=
     end
+end
+
+# (the memory it shares is a file of 32 GB to the kernel, which ends a process
+# that goes over the limit, unless that signal is ignored)
+test "with a limit for files (ulimit -f)"
+    25 signal_default ignore
+    "f.sl" "import stdlib.sl\nword main 7 puti 0 end\n" write-scratch 2drop
+    compiler-path "ulimit -f 4096; '%s' f.sl --no-cache -o f && ./f" sprintf sh-ok out "7" assert-contains
+    "c.sl" "import stdlib.sl\nextern long labs(long n)\nword five -5 labs ct-int end\nimmediate\nword main five 0 end\n" write-scratch 2drop
+    compiler-path "ulimit -f 4096; '%s' c.sl --no-cache -o c" sprintf sh code 1 assert=
+    report "l2s's memory cannot be shared" assert-contains
 end

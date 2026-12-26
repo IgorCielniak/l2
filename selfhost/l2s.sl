@@ -1048,6 +1048,20 @@ end
 }
 ;
 
+#mem-sized? [* | fd:int] -> [* | ok:flag]
+# The memfd made as large as the region.  Not tried over the limit for files
+# (ulimit -f): the kernel would end the process (SIGXFSZ).
+word mem-sized?
+    0 4096 3 0x22 -1 0 syscall.mmap
+    dup 0 < if 2drop 0 ret end
+    let fd lim in
+        1 lim syscall.getrlimit drop                    # RLIMIT_FSIZE
+        lim @ dup 0 < swap 0x79f800000 >= or            # (-1: none)
+        lim 4096 syscall.munmap drop
+        if fd 0x79f800000 syscall.ftruncate 0 == else 0 end
+    end
+end
+
 #mem-share [*] -> [*]
 # The region, private so far (mem-fd -2: pages of its own cost less than a
 # memfd's, and large tables have large ones), shared through a memfd: for
@@ -1061,7 +1075,7 @@ word mem-share
     "l2s\0" drop 1 syscall.memfd_create
     mem-pagemap
     let m:MemMove fd pm in
-        fd 0 >= pm 0 >= and if fd 0x79f800000 syscall.ftruncate 0 == else 0 end if
+        fd 0 >= pm 0 >= and if fd mem-sized? else 0 end if
             l2s-base @ m.base! fd m.fd! pm m.pagemap!
             96 m.size! l2s-base @ m.start! l2s-base @ 0x79f800000 + m.end!
             m MemMove.runs.offset + m.vec! 4096 m.vec_len!
@@ -1109,7 +1123,7 @@ word heap-init
     let repl later fd in
         fd 0 >= repl and if fd syscall.close drop -1 fd! end
         fd 0 >= if
-            fd 0x79f800000 syscall.ftruncate 0 != if fd syscall.close drop -1 fd! end
+            fd mem-sized? not if fd syscall.close drop -1 fd! end
         end
         # (reserved, nothing usable in it yet)
         0x20000000 0x79f800000 0 0x4022 -1 0 syscall.mmap
@@ -28859,7 +28873,7 @@ word cth-private
         dup 0 < if drop ret end
         mem-fd @
         let new old in
-            new 0x79f800000 syscall.ftruncate 0 != if new syscall.close drop ret end
+            new mem-sized? not if new syscall.close drop ret end
             0
             let off in
                 begin

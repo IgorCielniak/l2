@@ -137,6 +137,18 @@ word _law-hole
 end
 compile-only
 
+#_law-no-block [* | token] -> [*]
+# An error for a token that opens or closes a block, or jumps: a side is read
+# as the body of a word, which it would end or change.
+word _law-no-block
+    let t in
+        "if else elif end while do begin again for upto range in let with match defer try catch finally ret break continue word macro struct law trusted-law `" " " string-split t token-lexeme list-contains? if
+            "`" t token-lexeme string-append "`: a law is code without branches and blocks: words, constants, literals and holes" string-append t _law-bad
+        end
+    end
+end
+compile-only
+
 #_law-side [*, tokens, holes | right] -> [* | tokens]
 # The tokens of a side with its holes as the names of locals.
 word _law-side
@@ -144,6 +156,7 @@ word _law-side
         list-new let out in
             ts list-length for i in
                 ts i list-get let t in
+                    t _law-no-block
                     holes list-length t holes _law-hole let had name in
                         right holes list-length had > and if
                             "`" t token-lexeme string-append "` is not in the left side" string-append t _law-bad
@@ -183,6 +196,9 @@ compile-only
 
 #_law-read [* | trusted] -> [*]
 word _law-read
+    ct-parser-definition dup nil? if drop else
+        "a law stands at the top level, not in the definition of '" swap string-append "'" string-append ct-parser-current _law-bad
+    end
     ct-parser-current dup _law-line let trusted at ts in
         ts list-length 0 == if "expected: law LEFT => RIGHT" at _law-bad end
         ts _law-lexemes let text in

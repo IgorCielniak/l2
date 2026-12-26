@@ -11,6 +11,7 @@ l2c's said `(l2c)`).
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
 - Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.
+- `l2 fuzz --same` and the laws compare what is left in the globals too, with the memory they lead to; each run starts from the same state. A global that changes by itself (the time) is left out, and named. `l2 extract` says so too.
 - `l2db` goes back: `record` (or `record at WORD|FILE:LINE`), and then `rstep`, `rnext`, `rfinish`, `rcontinue` and `goto N` to where the program was, with the memory, the stacks and the locals of then; `last-write EXPR` goes to the line that last wrote a local, a global, a field or an address. After a crash as well. One thread, 512 MB at most (`record limit MB`). See docs/tools.md.
 - lev: the same with Shift-F7 (record), F7, Ctrl-F10 to Ctrl-F12 and Shift-F8 (who wrote the name under the cursor); the line is marked `◀` in the past.
 - Fixed: format.sl: `T.fields` of a fixed format that ends in a short array read up to 15 bytes past the input; a length like `( n 4 * )` whose product is over 64 bits was taken for the small number it wraps to; one divided by a 0 of the input ended the program. All are errors of the input now, also with `--check-overflow`.
@@ -30,8 +31,15 @@ l2c's said `(l2c)`).
 - `l2 lsp -W NAME` turns a lint on; a diagnostic's other places are its `relatedInformation`, and repeated code has a quick fix that makes it a word.
 - Fixed: a private `callback` (`callback void __on_exit(int sig)`) in a file whose name begins with a dot or a digit (an editor's or a tool's copy, `.part.sl`) was refused with "callback expects a C signature".
 - Fixed: `str>float`, `dec_to_float` and float literals read 20 digits that are a multiple of 2^64 (`18446744073709551616`) as 0.
-- Fixed: `immediate`, `compile-only`, `runtime-only` and `noinline` on a line after an `:asm` changed the word before it, not the `:asm`; with a plugin (`-p`, `l2 fuzz`) `noinline` there was an error.
 - Fixed: chart.sl wrote numbers above 10^15 with all their digits (300 for a double), which made rows wider than the chart; they have an exponent now. A line chart of numbers far outside its axis took seconds.
+- Fixed: with modifiers_builtin.sl a new body given at the input's end (`ct-def-set-body`, a law) was the error "'priority' must be followed by a definition".
+- Fixed: `S.open` of relptr.sl says "Is a directory" for one, and `print_any` of a value of no type (`"Nope" type_find`) prints that instead of a memory fault.
+- format.sl: a number that does not fit in its field (`field k u8 = 256`) and a value a `match` has twice are errors.
+- taskgroup.sl: a task that takes values it was not given (`5 q( puti ) task_start`) ends the program with a message; it read a 0.
+- Fixed: an unknown word outside a definition, in a file with a law or a plugin that asks for `ct-def-callers`, was told as a memory fault of compile-time code.
+- Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group). `l2 COMMAND --help` tells what the usage has of the commands without a help of their own.
+- Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
+- `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
@@ -39,6 +47,9 @@ l2c's said `(l2c)`).
 - `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.
 - lev: `:rewrite 'PATTERN' 'REPLACEMENT'` does the same over the project's files, with the list of all places first; one undo for each file.
 - diff.sl: `diff_unified` writes the hunks of a unified diff (`diff -u`), `diff_keep_lines` cuts a text into lines with their newlines.
+- Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
+- Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
+- Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
 - Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
 - Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.

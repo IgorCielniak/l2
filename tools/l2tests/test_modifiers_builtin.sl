@@ -8,7 +8,7 @@
 # comments, so the one difference is --preview's trace of those lines
 # (tests/general/flags_preview.sl).  One comparison for the two modules, as
 # it builds every program twice; what a use of scopes_builtin.sl does by
-# itself is test_scopes_builtin.sl's.  With L2_CHANGED=1 (the matrix's
+# itself is test_scopes_builtin.sl's, one of modifiers_builtin.sl the test below.  With L2_CHANGED=1 (the matrix's
 # --changed) the test suites (tools/l2tests) and most tools, half of the
 # work, are left out.  Skipped when selfhost/l2s is not built.
 #
@@ -78,4 +78,38 @@ test "the corpus builds as with the native modifiers, let, defer and arena-scope
     # (the programs of compile errors, about 200: not a tree that builds
     # nothing)
     failing-alike 300 assert<
+end
+
+# (a body's text begins with the word's priority, a modifier here)
+test-each "several bodies given one after the other are read, each with its word's priority"
+    ( "program.parsed" ) ( "program.checked" )
+    let event en in
+        "b.sl" "import modifiers_builtin.sl
+import stdlib.sl
+word a 1 end
+word b 2 end noinline
+priority 3 word c 3 end
+word given
+    event-payload \"round\" map-get drop let round in
+        \"a b c\" \" \" string-split let names in
+            names list-length for i in
+                names i list-get ct-definition-get-by-name drop \"handle\" map-get drop let h in
+                    round 1 == if h \"10 20 +\" ct-def-set-body
+                    elif round 2 == if \"priority \" h ct-def-priority int>string string-append ct-diagnostic-note end
+                end
+            end
+        end
+    end
+end
+compile-only
+word sub \"EVENT\" \"given\" nil ct-event-subscribe drop end
+compile-only
+compile-time sub
+word main a puti b puti c puti 0 end
+" "EVENT" event en replace write-scratch 2drop
+        "b.sl --no-cache -o b" comp ok
+        err "priority 0" split strlist_len 3 assert=
+        err "priority 3" split strlist_len 2 assert=
+        "b" exe-out "303030" assert-str=
+    end
 end

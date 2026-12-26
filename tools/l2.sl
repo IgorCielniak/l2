@@ -1936,9 +1936,42 @@ word cmd-lsp
     end
 end command "lsp"
 
+# The commands without a --help of their own.
+const SHORT_HELP "build run debug db cov prof check lint asm ir tokens test new add deps update remove effects stack stack-depth"
+
+#usage-of? [*, line, line_len, cmd | cmd_len] -> [* | flag]
+# Whether the usage's line is one of the command's first.
+word usage-of?
+    let a n ca cn in
+        a n "    l2 " starts_with? not if 0 ret end
+        a 7 + n 7 - ca cn starts_with? not if 0 ret end
+        n cn 7 + == if 1 else a cn 7 + + c@ 32 == end
+    end
+end
+
+#command-usage [*, cmd | cmd_len] -> [*]
+# What the usage says of the command.
+word command-usage
+    usage lines 0 let ca cn all on in
+        all strlist_len for i in
+            all i strlist_get let a n in
+                a n "    l2 " starts_with? if a n ca cn usage-of? on! elif n 0 == if 0 on! end
+                on if a 4 + n 4 - puts end
+            end
+        end
+        all strlist_free
+        "\nOPTIONS are the compiler's (l2s --help) and the tool's; `l2 help` has all the commands." puts
+    end
+end
+
 #dispatch [*, args, cmd | cmd_len] -> [* | code]
 word dispatch
     let args ca cn in
+        args strlist_len if args 0 strlist_get "--help" streq else 0 end if
+            SHORT_HELP " " split let own in
+                own ca cn strlist_index_of 0 >= own strlist_free if ca cn command-usage 0 ret end
+            end
+        end
         ca cn command-find if args swap call ret end
         drop
         "l2: unknown command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2

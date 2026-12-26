@@ -51,6 +51,7 @@ effect comment.
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
+| `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
@@ -356,3 +357,108 @@ end
 - `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
+
+## Relative pointers (`relptr.sl`)
+
+A relative pointer is kept as the distance from its own place. A block of memory with a tree,
+a list or a table in it then means the same at any address: it can be written to a file as it
+is, and mapped and used without reading or building anything.
+
+```l2
+import stdlib.sl
+import fs.sl
+import relptr.sl
+
+relative struct Node
+  field key i64
+  field name rel str
+  field left rel Node
+  field right rel Node
+end
+
+#find [*, n:Node | key:int] -> [* | n:Node]
+word find
+  let n:Node key in
+    while n do
+      n.key@ key == if break end
+      key n.key@ < if n.left@ else n.right@ end n!
+    end
+    n
+  end
+end
+
+word main
+  1 20 shl rel_new let b in                      # a block of at most 1 MiB
+    b Node.new_in b Node.new_in let root:Node n:Node in
+      5 root.key!  b "five" rel_str root.name!
+      3 n.key!  b "three" rel_str n.name!
+      n root.left!
+      b root 1 "/tmp/nodes.rel" Node.save puti cr    # 1: the version of the program's data
+    end
+    b rel_free
+  end
+  "/tmp/nodes.rel" 1 Node.open let m in
+    m 0 < if m rel_error eputs 1 ret end
+    m Node.root 3 find Node.name@ puts
+    m rel_close
+  end
+  "/tmp/nodes.rel" 2 Node.open rel_error puts
+  "/tmp/nodes.rel" unlink drop
+  0
+end
+```
+
+```output
+0
+three
+a file of another version
+```
+
+In a `relative struct` a field may have a type of `struct`, or
+
+| Type | Bytes | `S.f@` leaves |
+|---|---|---|
+| `rel T` | 4 | a T's address, or 0; the two are less than 2 GiB apart |
+| `rel64 T` | 8 | the same, at any distance |
+| `rels T` | 16 | the address of T one after the other, and how many |
+| `rel str` | 16 | a string, address and length |
+
+T is a relative struct (the same one, or one defined later), a struct defined before that has
+no addresses in it, or a type of numbers (`i8` ... `f64`). `field kids rel Node 4` is an array of
+four: `S.kids@[]`, `S.kids![]`. `S.f@` and `S.f!` take and leave addresses and kinds, as those
+of a field `Node*` do, also through a `let` name (`n.left@`); 0 is nil, and so is memory of
+zeros. A field that is an address itself (`ptr`, `Node*`) is an error. `rel@`, `rel!`, `rel64@`
+and `rel64!` read and write one relative pointer at an address.
+
+| Word | Effect | |
+|---|---|---|
+| `rel_new`, `rel_free` | `[* \| max] -> [* \| b]`, `[* \| b] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
+| `rel_alloc`, `rel_str` | `[*, b \| n] -> [* \| p]`, `[*, b, addr \| len] -> [*, addr \| len]` | zeroed bytes in it, a copy of a string in it |
+| `S.new_in`, `S.array_in` | `[* \| b] -> [* \| s]`, `[*, b \| n] -> [* \| s]` | a zeroed S in the block, n of them |
+| `S.save` | `[*, b, root, version, path \| len] -> [* \| err]` | writes the file, whole or not at all: 0, or a negative errno |
+| `S.seal` | `[*, b, root \| version] -> [*, addr \| len]` | the same bytes, in place |
+| `S.open` | `[*, path, len \| version] -> [* \| m]` | the file mapped to read, or an error below 0 |
+| `S.open_checked` | the same | with the checksum and every pointer checked |
+| `S.at` | `[*, addr, len \| version] -> [* \| m]` | the same for bytes in memory (an `embed`), not to be closed |
+| `S.root`, `S.verify` | `[* \| m] -> [* \| s]`, `[* \| m] -> [* \| flag]` | the root; whether every pointer stays inside |
+| `rel_sum_ok?`, `rel_error`, `rel_close` | | the checksum is right; an error in words; the file given back |
+| `S.layout` | `[*] -> [* \| hash]` | what the file's structs are compared by |
+
+- The file starts with 64 bytes: a magic number, the version given, a hash of the layout, the
+  size, the root and a checksum. The hash is of the names, types and places of all fields of S
+  and of the structs its pointers lead to. When one of these changes, `S.open` refuses the older
+  files (`REL_LAYOUT`). It does not see what a number means: give another version when that
+  changes.
+- `S.open` reads these 64 bytes and no more. It is for the program's own files. For a file that
+  may be damaged, or made to do harm, use `S.open_checked`: no pointer, array or string that
+  can be reached from the root leads out of the file then. The time grows with the file,
+  whatever is in it. The check says nothing about circles in a list or about other fields,
+  and nothing about changes made to the file while it is mapped.
+- A relative pointer is good only where it was written. Do not copy a struct that has one with
+  `memcpy`; the block as a whole may be anywhere.
+- Reading one takes four more instructions than an address: a search in a tree takes 10 to
+  20 % longer.
+
+[`examples/mapped_dict.sl`](../../examples/mapped_dict.sl) saves a tree of 100000 words. Opening the
+file and finding a word takes 0.05 ms; reading the same words from text and building the tree
+takes 24 ms, checking every pointer of the file 9 ms.

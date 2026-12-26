@@ -149,6 +149,9 @@ end
 A `[]` right after a word, with nothing in it, is a part of the word anywhere in a program
 (`foo[]` is one token; `foo [ ]` and `foo[1]` are not).
 
+[`relptr.sl`](stdlib.md#relative-pointers-relptrsl) adds fields that are relative pointers
+(`field next rel Node`), for structs that are saved to a file as they are.
+
 These words are made when the program uses them: a word of your own with such a name,
 wherever it is defined, is the one called. They take and leave the kinds of the fields, so
 the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds floats.

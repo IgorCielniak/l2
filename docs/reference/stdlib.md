@@ -235,11 +235,15 @@ server's processor time for each, in microseconds.
 | 1 | 17.3 | 15.0 | 42.1 | 15.7 | 15.0 |
 | 100 | 10.8 | 6.9 | 28.6 | 7.0 | 9.2 |
 | 5000 | 12.3 | 9.6 | | 9.7 | 11.6 |
-| 5000, 50 of them busy | 49.3 | 6.2 | 34.5 | 6.1 | 8.9 |
+| 5000, 50 of them busy | 14.0 | 6.2 | 34.5 | 6.1 | 8.9 |
 
 Files gain only where they come from a disk: 32 tasks read 2000 small files that were not in memory
 in about half the time of one `file_read` after the other. A small file that is in memory takes about a
 quarter more processor time than with `file_read`, so read those with `file_read`.
+
+Without a ring `sched_run` asks `poll` about all descriptors in each round. When many wait and few are
+ready, it goes over to `epoll` by itself, and back when many are. A descriptor that is closed with
+`syscall.close` while a task waits for it is then noticed some milliseconds later than with `poll`.
 
 **What to know**
 

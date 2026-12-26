@@ -6724,7 +6724,7 @@ end
 #ct-effects [*] -> [*, addr:ptr | n:int]
 # The compile-time built-ins' effects, a line "NAME IN OUT" each.
 word ct-effects
-    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-metadata 2 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-code 0 2\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
+    "CT 0 1\nct-control-add-close-op 3 1\nct-control-depth 0 1\nct-control-frame-new 1 1\nct-control-get 2 2\nct-control-get? 2 1\nct-control-peek 0 1\nct-control-pop 0 1\nct-control-push 1 0\nct-control-register-override 1 0\nct-control-set 3 1\nct-control-unregister-override 1 0\nct-def-effect 1 2\nct-def-flag? 2 1\nct-def-kind 1 1\nct-def-name 1 1\nct-def-place 1 1\nct-def-priority 1 1\nct-def-rename 2 0\nct-def-replace 2 0\nct-def-set-body 2 0\nct-def-set-effect 3 0\nct-def-set-flag 3 0\nct-def-set-priority 2 0\nct-def-tag 3 0\nct-def-tokens 1 1\nct-def-tree 1 1\nct-def-find-ops 2 1\nct-file-words 1 1\nct-lint-define 2 0\nct-lint-warn 3 0\nct-source-token 1 1\nct-def-made-by 1 1\nct-type-last 0 1\nct-program-events? 0 1\nct-parser-definition 0 1\nct-parser-register-definition-form 1 0\nct-parser-collect-definitions 0 2\ntoken-comment 1 1\nct-definition-set-doc 2 0\nct-definition-doc 1 1\nct-parser-inject-as 4 0\nstring-slice 3 1\ncells>string 2 1\nct-def-wrap 3 0\nct-definition-asm 1 2\nct-definition-asm-by-name 1 2\nct-definition-body 1 2\nct-definition-body-by-name 1 2\nct-definition-candidates 1 1\nct-definition-clone 2 2\nct-definition-clone-by-name 2 2\nct-definition-effect 1 3\nct-definition-exists? 1 1\nct-definition-get 1 2\nct-definition-get-by-name 1 2\nct-definition-list-names 0 1\nct-definition-list-names-prefix 1 1\nct-definition-predeclare-all 0 0\nct-definition-prefer-l2 1 1\nct-definition-prefer-l2-by-name 1 1\nct-definition-register-source 1 1\nct-definition-rename 2 1\nct-definition-rename-by-name 2 1\nct-definition-set-asm 2 1\nct-definition-set-asm-by-name 2 1\nct-definition-set-body 2 1\nct-definition-set-body-by-name 2 1\nct-definition-set-effect 3 1\nct-definition-set-kinds 2 1\nct-definition-kinds 1 1\nct-definition-set-flags 2 1\nct-definition-set-flags-by-name 2 1\nct-definition-set-priority 2 1\nct-definition-set-priority-by-name 2 1\nct-definition-set-rstack-effect 3 1\nct-definition-source 1 2\nct-definition-source-by-name 1 2\nct-definition-unregister 1 1\nct-definition-unregister-by-name 1 1\nct-defs-tagged 1 1\nct-diagnostic-list 0 1\nct-diagnostic-note 1 0\nct-diagnostic-warning 1 0\nct-event-emit 2 1\nct-event-emit-object 1 1\nct-event-enabled? 0 1\nct-event-set-enabled 1 1\nct-event-stream-enabled? 0 1\nct-event-stream-set-enabled 1 1\nct-event-subscribe 3 1\nct-event-unsubscribe 1 1\nct-expansion-get-depth-limit 0 1\nct-expansion-set-depth-limit 1 0\nct-label-new 1 1\nct-lang-activate 1 1\nct-lang-active? 1 1\nct-lang-add-grammar-rewrite-named 4 1\nct-lang-add-reader-rewrite-named 4 1\nct-lang-add-token-hook 2 1\nct-lang-create 1 1\nct-lang-deactivate 1 1\nct-lang-exists? 1 1\nct-lang-get-meta 1 2\nct-lang-get-resource-priority 2 2\nct-lang-list 0 1\nct-lang-list-active 0 1\nct-lang-register-macro 2 1\nct-lang-register-word 2 1\nct-lang-remove 1 1\nct-lang-remove-token-hook 1 1\nct-lang-set-meta 2 1\nct-lang-set-resource-priority 3 1\nct-lang-set-token-hook-enabled 2 1\nct-lang-set-token-hook-priority 2 1\nct-lang-status 1 2\nct-lang-unregister-resource 2 1\nct-macro-context 0 1\nct-macro-get 1 2\nct-macro-get-by-name 1 2\nct-macro-metadata 2 2\nct-macro-set 2 1\nct-macro-set-by-name 2 1\nct-modifier-define 4 0\nct-modifier-error 1 0\nct-modifier-later 2 0\nct-modifier-name 0 1\nct-modifier-place 0 1\nct-modifier-warning 1 0\nct-op-emit 2 0\nct-output-append-bss 1 0\nct-output-append-data 1 0\nct-output-append-text-preamble 1 0\nct-output-clear-bss 0 0\nct-output-clear-data 0 0\nct-output-clear-text-preamble 0 0\nct-output-set-bss 1 0\nct-output-set-data 1 0\nct-output-set-text-preamble 1 0\nct-parser-checkpoint 0 1\nct-parser-clear-token-hook 0 0\nct-parser-collect-balanced 2 2\nct-parser-collect-block 0 2\nct-parser-collect-until 1 2\nct-parser-consume 0 1\nct-parser-current 0 1\nct-parser-eof? 0 1\nct-parser-expected 1 2\nct-parser-get-pos 0 1\nct-parser-inject 1 0\nct-parser-last-line 0 1\nct-parser-local-kind 1 1\nct-kind-define 3 0\nct-kind-fields 2 0\nct-kind-info 1 1\nct-parser-peek 1 1\nct-parser-register-block-opener 1 0\nct-parser-remaining 0 1\nct-parser-restore 1 1\nct-parser-session-begin 0 1\nct-parser-session-commit 1 1\nct-parser-session-rollback 1 1\nct-parser-set-pos 1 1\nct-parser-set-token-hook 1 0\nct-parser-slice 2 1\nct-parser-tail 0 1\nct-parser-unregister-block-opener 1 0\nct-parser-warning 1 0\nct-program-add-source 1 0\nct-program-at-start 1 0\nct-program-call-lines 0 0\nct-program-code 0 2\nct-program-frame-table 0 0\nct-program-point-blocks 0 0\nct-program-point-code 2 0\nct-program-points 0 1\nct-file-write 2 1\nct-event-current 0 1\nct-plugin-arg 0 1\nct-program-defs 0 1\nct-program-files 0 1\nct-program-imports 0 1\nct-program-types 0 1\nct-def-callees 1 1\nct-def-callers 1 1\nct-def-ops 1 1\nct-def-own? 1 1\nct-def-reached? 1 1\nct-def-repeats 2 1\nct-def-tokens-effect 3 2\nct-recovery-get-restore-point 1 1\nct-recovery-get-retry-limit 0 1\nct-recovery-jump 1 0\nct-recovery-list-restore-points 0 1\nct-recovery-resume 0 1\nct-recovery-set-retry-limit 1 1\nct-rewrite-add-grammar 2 1\nct-rewrite-add-grammar-named 3 1\nct-rewrite-add-reader 2 1\nct-rewrite-add-reader-named 3 1\nct-rewrite-clear-grammar 0 1\nct-rewrite-clear-loop-reports 0 1\nct-rewrite-clear-reader 0 1\nct-rewrite-dry-run 3 2\nct-rewrite-get-loop-reports 0 1\nct-rewrite-get-max-steps 0 1\nct-rewrite-list-active-pipelines 1 1\nct-rewrite-list-grammar 0 1\nct-rewrite-list-reader 0 1\nct-rewrite-loop-detection? 0 1\nct-rewrite-remove 1 1\nct-rewrite-rule-get-enabled 1 2\nct-rewrite-rule-get-guard 1 2\nct-rewrite-rule-get-pipeline 1 2\nct-rewrite-rule-get-priority 1 2\nct-rewrite-rule-set-enabled 2 1\nct-rewrite-rule-set-guard 2 1\nct-rewrite-rule-set-pipeline 2 1\nct-rewrite-rule-set-priority 2 1\nct-rewrite-run-on-list 2 2\nct-rewrite-scope-pop 0 1\nct-rewrite-scope-push 0 1\nct-rewrite-set-loop-detection 1 0\nct-rewrite-set-max-steps 1 0\nct-rewrite-set-pipeline-active 3 0\nct-rng-int 1 1\nct-rng-range 2 1\nct-rng-seed 1 0\nct-scope-on-exit 1 0\nct-struct-record 3 0\nct-tags-of 1 1\nct-tokenizer-get-config 0 1\nct-tokenizer-run 2 1\nct-tokenizer-set-config 1 0\ndiagnostic-category 1 1\ndiagnostic-code 1 1\ndiagnostic-message 1 1\ndiagnostic-new 7 1\ndiagnostic-phase 1 1\ndiagnostic-primary 1 1\ndiagnostic-related 1 1\ndiagnostic-severity 1 1\nemit 1 0\neval_program 2 1\nevent-name 1 1\nevent-new 1 1\nevent-payload 1 1\nevent-payload-get 2 2\nevent-payload-set 3 1\nevent-timestamp 1 2\nexpansion-frame-call-site 1 1\nexpansion-frame-definition-origin 1 1\nexpansion-frame-kind 1 1\nexpansion-frame-name 1 1\ngensym 1 1\ni 0 1\nidentifier? 1 1\nint>string 1 1\nlexeme 1 1\nlist-append 2 1\nlist-clear 1 1\nlist-clone 1 1\nlist-contains? 2 1\nlist-deep-clone 1 1\nlist-empty? 1 1\nlist-extend 2 1\nlist-find 2 2\nlist-get 2 1\nlist-insert 3 1\nlist-last 1 1\nlist-length 1 1\nlist-new 0 1\nlist-peek-front 1 1\nlist-pop 1 3\nlist-pop-front 1 3\nlist-push-front 2 1\nlist-remove 2 2\nlist-reverse 1 1\nlist-set 3 1\nlist-slice 3 1\nlist>syntax 1 1\nmap-clear 1 1\nmap-clone 1 1\nmap-delete 2 2\nmap-empty? 1 1\nmap-get 2 2\nmap-has? 2 1\nmap-keys 1 1\nmap-length 1 1\nmap-merge 2 1\nmap-new 0 1\nmap-set 3 1\nmap-values 1 1\nnil 0 1\nnil? 1 1\nrepr 1 1\nsource-cursor-eof? 1 1\nsource-cursor-new 2 1\nsource-cursor-peek 1 1\nsource-cursor-pos 1 1\nsource-cursor-read 1 2\nsource-cursor-set-pos 2 1\nsource-cursor-slice 3 1\nsource-cursor-span 3 1\nsource-origin-end 1 1\nsource-origin-end-column 1 1\nsource-origin-end-line 1 1\nsource-origin-path 1 1\nsource-origin-start 1 1\nsource-origin-start-column 1 1\nsource-origin-start-line 1 1\nstatic-assert 1 0\nstring-append 2 1\nstring-contains? 2 1\nstring-ends-with? 2 1\nstring-equal? 2 1\nstring-join 2 1\nstring-length 1 1\nstring-lower 1 1\nstring-replace 3 1\nstring-split 2 1\nstring-starts-with? 2 1\nstring-strip 1 1\nstring-upper 1 1\nstring-utf8-length 1 1\nsyntax-concat 2 1\nsyntax-get 2 1\nsyntax-length 1 1\nsyntax-slice 3 1\nsyntax>list 1 1\ntoken-column 1 1\ntoken-expansion-chain 1 1\ntoken-from-origin 2 1\ntoken-lexeme 1 1\ntoken-line 1 1\ntoken-origin 1 1\ntoken-slice 3 1\ntoken-with-lexeme 2 1\ntoken? 1 1\ntry-string>int 1 2\n"
 end
 # END CT EFFECTS
 
@@ -29901,6 +29901,7 @@ word ct-code-of
     dup Entry.ct@ ct-plain @
     let e:Entry r:CtBody pl in
         ct-plain e rm-plain? !
+        r.code@ 0 == if e "getenv" std-word? if ct-getenv-code r.code! end end
         r.code@ 0 == e.label@ -1 != and mute-fd @ 0 == and if
             1 syscall.dup
             dup 0 >= if
@@ -37824,6 +37825,7 @@ word ct-run-ops
                     [42] => ct-rtstr @ if arg rm-drop else m-default end
                     # (--ct-control: a token's place, see cd-at)
                     [43] => fp arg cd-at ip!
+                    [44] => ct-getenv
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end
@@ -38745,6 +38747,102 @@ word own-code
     end
 end
 
+# The start stack in compile-time code.  A program's sys_argv is the arguments
+# the kernel gave it, with the environment and the auxiliary vector after them.
+# l2s's own are not the program's: compile-time code has l2s's environment and
+# no arguments (the REPL's and an eval's code has the session's or the
+# program's, see ct-args-cells and libl2s.sl's ev-args).
+
+global ct-env-block     # sys_argv's memory where there are no arguments (0: not made)
+global ct-env-room      # how many variables it has room for
+
+#std-word? [*, entry:Entry, name:ptr | n:int] -> [* | flag:flag]
+# The entry is the standard library's word of that name (or P.NAME, imported
+# as P).
+word std-word?
+    let e:Entry w wn in
+        e.name@ e.name_len@
+        let a n in
+            n wn < if 0 ret end
+            a n + wn - wn w wn s= not if 0 ret end
+            n wn > if a n + wn - 1 - c@ '.' != if 0 ret end end
+        end
+        e lw-rec Def.file@ dup if file-stdlib? end
+    end
+end
+
+#ct-env-init [*] -> [*]
+# sys_argc 0, and sys_argv no argument, then l2s's environment and an
+# auxiliary vector with nothing in it that is looked for.
+word ct-env-init
+    "sys_argc" sym-find "sys_argv" sym-find envp 0
+    let ca va env n in
+        env if while env n 8 * + @ do n 1 + n! end end
+        # (the same memory while there is room: what envp gave stays good)
+        ct-env-block @ 0 == n ct-env-room @ > or if
+            ct-env-block @ dup if hfree else drop end
+            n 32 + ct-env-room!
+            n 38 + 8 * halloc ct-env-block!
+        end
+        ct-env-block @
+        let b in
+            b n 6 + 8 * 0 fill-bytes
+            env if env b 8 + n 8 * copy-bytes end
+            # (AT_EXECFN; then AT_NULL)
+            b n 2 + 8 * + 31 ! b n 3 + 8 * + "\0" drop !
+            ca 0 ! va b !
+        end
+    end
+end
+
+#ct-start-args [* | entry:Entry] -> [*]
+# The :asm word, about to be assembled, reads the start stack: what it finds is
+# made, and the compile is not cached (it may read all of the environment).
+# argc is 0 where there are no arguments, argv and argv@ are errors.
+word ct-start-args
+    "sys_argv" sym-find @
+    let e:Entry av in
+        av 0 == av ct-env-block @ == or if
+            top-eval @ 0 == if e "argv" std-word? e "argv@" std-word? or else 0 end if
+                ct-tb-n @
+                let s in
+                    "[ct-runtime-only-target] '" tb-append e.name@ e.name_len@ tb-append
+                    "' at compile time: the program does not run yet and has no arguments (--ct-run-main runs its main, with --ct-argv's)" tb-append
+                    s tb-take str-text fail
+                end
+            end
+            av 0 == if ct-env-init end
+        end
+    end
+    bc-fx 1 !
+end
+
+#ct-getenv-code [*] -> [* | code:CgCode]
+# io.sl's getenv as compile-time code runs it: one operation and a return.
+word ct-getenv-code
+    CgCode.ops.offset 2 CgOp.size * + dup ct-alloc
+    let n c:CgCode in
+        c n 0 fill-bytes
+        2 c.count! 0 c.ops[] 44 CgOp.op! 1 c.ops[] 7 CgOp.op!
+        c
+    end
+end
+
+#ct-getenv [*] -> [*]
+# getenv [*, addr, len] -> [*, addr, len, found], or of a string; the variable
+# is what the compile depends on.
+word ct-getenv
+    cpop over 0 == if nip cpop-int swap else cpush cpop-text end
+    "sys_argv" asm-ready @ if sym-find dup if @ end else 2drop 0 end
+    let a n av in
+        a n bc-note-env
+        # (l2s's as it is now, the block may be older)
+        av if av ct-env-block @ != else 0 end if av "sys_argc" sym-find @ 1 + 8 * + else envp end
+        dup if a n env_lookup else 0 0 end
+        let va vn found in va cpush-int vn cpush-int found cpush-int end
+    end
+end
+
 #asm-code [* | entry:Entry] -> [* | code]
 # The :asm word's code (made once; 0: it cannot run here), assembled by
 # the own assembler (an instruction it rejects is an error, own-check).
@@ -38757,6 +38855,7 @@ word asm-code
             end
             drop
         end
+        e.asmtext@ str-text "sys_arg" has-text? if e ct-start-args end
         e own-code dup if ret end drop
         e.asmtext@ str-text e own-check
         0
@@ -50533,7 +50632,7 @@ word ct-builtin-id
         ["ct-program-code"] => 431
         ["ct-parser-definition"] => 440 ["ct-parser-register-definition-form"] => 441
         ["ct-parser-collect-definitions"] => 442 ["token-comment"] => 443
-        ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447
+        ["ct-definition-set-doc"] => 444 ["ct-definition-doc"] => 445 ["ct-parser-inject-as"] => 446 ["string-slice"] => 447 ["cells>string"] => 448
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374
         ["ct-definition-set-kinds"] => 375 ["ct-definition-kinds"] => 376 ["ct-struct-record"] => 377
         ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379
@@ -50732,6 +50831,14 @@ end
 # strings
 
 word cpop-text 1 cpop-kind str-text end
+
+#b-cells-string [*] -> [*]
+# cells>string [*, addr | len] -> [* | str]: a program's string as a value.
+word b-cells-string
+    cpop-int cpop-int swap
+    dup 0 < if "[ct-argument-invalid] cells>string: a negative length" fail end
+    let a n in 1 a n ct-str cpush end
+end
 
 word b-string-append
     cpop-text cpop-text
@@ -51656,7 +51763,7 @@ word add-builtins
         "ct-program-at-start ct-program-frame-table ct-program-point-code ct-program-point-blocks ct-program-points ct-file-write ct-program-call-lines ct-def-repeats ct-def-tokens-effect ct-program-code " pa pn l add-builtin-names
         "ct-parser-slice ct-parser-tail ct-parser-unregister-block-opener " pa pn l add-builtin-names
         "ct-parser-definition ct-parser-register-definition-form ct-parser-collect-definitions " pa pn l add-builtin-names
-        "token-comment ct-definition-set-doc ct-definition-doc ct-parser-inject-as string-slice " pa pn l add-builtin-names
+        "token-comment ct-definition-set-doc ct-definition-doc ct-parser-inject-as string-slice cells>string " pa pn l add-builtin-names
         "ct-recovery-get-restore-point ct-recovery-get-retry-limit ct-recovery-jump " pa pn l add-builtin-names
         "ct-recovery-list-restore-points ct-recovery-resume " pa pn l add-builtin-names
         "ct-recovery-set-retry-limit ct-rewrite-add-grammar " pa pn l add-builtin-names
@@ -53761,7 +53868,7 @@ word ct-builtin
         [425] => b-program-point-code [436] => b-program-point-blocks [426] => b-program-points [427] => b-file-write
         [428] => b-program-call-lines [429] => 8 b-lint [430] => 9 b-lint [431] => 10 b-lint
         [440] => 0 b-expand [441] => 1 b-expand [442] => 2 b-expand [443] => 3 b-expand
-        [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand
+        [444] => 4 b-expand [445] => 5 b-expand [446] => 6 b-expand [447] => 7 b-expand [448] => b-cells-string
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit
         [373] => b-kind-define [374] => b-kind-info
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
@@ -83524,8 +83631,9 @@ end
 # ($L2_CACHE_DIR/l2s when that is set), found by the source and the
 # options: it is used again while the options (and l2s itself) are the
 # same, every file the compile read is unchanged (its identity, else its
-# content) and every import candidate it did not find still does not
-# exist.  Not for a compile whose compile-time code had effects or that
+# content), every import candidate it did not find still does not
+# exist and every variable of the environment its compile-time code asked
+# getenv for is as it was.  Not for a compile whose compile-time code had effects or that
 # told anything, nor for the modes whose by-products a cached assembly
 # cannot give.  The .asm in the temp directory is rewritten only when its
 # text changes, nasm runs only when it did (or the object is older), and
@@ -83672,21 +83780,46 @@ word bc-note
             a n tb-append
             ct-tb s + ct-tb-n @ s -
             let t tn in
-                t tn "\n" has-text? if ct-tb-n s ! ret end
-                bc-deps @ 0 == if bc-deps list-make ! end
-                0
-                let i in
-                    while i bc-deps @ List.count@ < do
-                        bc-deps @ i list-text t tn s= if ct-tb-n s ! ret end
-                        i 1 + i!
-                    end
-                end
-                bc-deps @ 1 t tn ct-str list-push
+                t tn "\n" has-text? not if t tn bc-dep end
             end
             ct-tb-n s !
         end
     end
 end
+
+#bc-dep [*, addr:ptr | n:int] -> [*]
+# What the compile depends on, its kind first, recorded once.
+word bc-dep
+    bc-deps @ 0 == if bc-deps list-make ! end
+    0
+    let t tn i in
+        while i bc-deps @ List.count@ < do
+            bc-deps @ i list-text t tn s= if ret end
+            i 1 + i!
+        end
+        bc-deps @ 1 t tn ct-str list-push
+    end
+end
+
+#bc-note-env [*, addr:ptr | n:int] -> [*]
+# A variable of the environment compile-time code asked for ('e'), recorded.
+word bc-note-env
+    let a n in
+        bc-on @ 0 == if ret end
+        # (a name that is no line's: not cached)
+        a n "\n" has-text? if bc-fx 1 ! ret end
+        ct-tb-n @
+        let s in
+            'e' tb-byte a n tb-append
+            ct-tb s + ct-tb-n @ s - bc-dep
+            ct-tb-n s !
+        end
+    end
+end
+
+#tb-env [*, addr:ptr | n:int] -> [*]
+# The variable's value as the cache keeps it: its hash, - when it is not set.
+word tb-env oa-getenv dup if dup strlen tb-hash else drop '-' tb-byte end end
 
 #bc-note-c [*, kind | path:ptr] -> [*]
 # bc-note of a C string.
@@ -84081,6 +84214,21 @@ word bc-line-ok?
             end
             file-there? not ret
         end
+        # (env HASH NAME)
+        n 4 > if a 4 "env " s= else 0 end if
+            a 4 + n 4 - 0
+            let p m k in
+                while k m < if p k + c@ 32 != else 0 end do k 1 + k! end
+                k m >= if 0 ret end
+                ct-tb-n @
+                let s in
+                    p k + 1 + m k - 1 - tb-env
+                    ct-tb s + ct-tb-n @ s - p k s=
+                    ct-tb-n s !
+                end
+            end
+            ret
+        end
         n 5 > if a 5 "file " s= else 0 end if
             # (file IDENTITY HASH PATH)
             a 5 + n 5 -
@@ -84168,6 +84316,8 @@ word bc-save
                     let a n in
                         a c@ 'a' == if
                             "absent " tb-append a 1 + n 1 - tb-append '\n' tb-byte
+                        elif a c@ 'e' == if
+                            "env " tb-append a 1 + n 1 - tb-env ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
                         else
                             pool-free @ a 1 + n 1 - pool-append 0 pool-byte
                             let path in

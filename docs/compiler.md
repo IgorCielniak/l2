@@ -543,7 +543,8 @@ library then brings.
 
 - **Build cache**: the whole assembly of a compile is kept in `<temp>/.l2cache/l2s`
   (`$L2_CACHE_DIR/l2s` when that is set), valid while the options, the compiler and
-  every file the compile read are the same (`-v 1` reports a hit)
+  every file the compile read are the same, and the environment variables its compile-time
+  code asked `getenv` for (`-v 1` reports a hit)
 - **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
   assembler and the linker run only when their inputs changed
 

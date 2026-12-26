@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `getenv`, `envp` and starting a command in compile-time code read address 0; they have l2s's environment, and the build cache compiles again when a variable `getenv` was asked for changed. There are no arguments: `argv` and `argv@` are errors (`ct-runtime-only-target`).
+- `cells>string`: compile-time code makes a string of an address and a length.
 - Compiling is faster at every level with the same code made: lev in 29 % less time, l2s in 18 %, a small program in 2 to 6 %. `ct-macro-metadata` reads one value of a macro's metadata without copying the rest (ct_store.sl uses it).
 - The REPL: `:save FILE` writes the session to a file, `:open FILE` or `l2 repl FILE` goes on with it exactly: definitions, imports, kinds, the stack and all memory. Only the same build of l2s opens it.
 - The REPL: `:build FILE [WORD]` makes a program that starts at the word with the session's values as they are.

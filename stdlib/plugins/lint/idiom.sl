@@ -12,6 +12,8 @@ word run
     let defs in
         defs list-length for i in
             defs i list-get let h in
+                # (a law's side, law.sl: it is there to be replaced)
+                h ct-def-name "_law_" string-contains? if continue end
                 h "%int %branch_zero" ct-def-find-ops constant
                 h "dup drop" ct-def-find-ops useless
                 h "swap swap" ct-def-find-ops useless

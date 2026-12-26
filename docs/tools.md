@@ -29,8 +29,9 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
-| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
+| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md); create a project |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect comment; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
+| `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
@@ -714,6 +715,29 @@ is in the window, written or not. Only what is marked runs (a word that writes f
 writes them at every pause), each run in a process of its own with 2 seconds and 1 GB at
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
+
+**Binary files.** `:hex FILE` shows a file's bytes in hex and as text, whatever its size: only
+what is shown is read, and nothing is changed. `h j k l`, `Ctrl-F`, `gg` and `G` move as in a
+text, `:hex +0x1f0` goes to a byte, and the line below the text says what numbers the bytes
+there are. `:hex FILE FORMAT` reads the file as a format described with
+[format.sl](reference/stdlib.md#binary-formats-formatsl): each field has a colour, and a line
+in a listing beside the bytes with its value. The cursor in one takes the other along; `w` and
+`b` go to the next field and the one before, `q` closes it.
+
+```
+00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  |.PNG........IHDR| │magic: <89504e470d0a1a0a>
+00000010  00 00 00 02 00 00 00 01  08 02 00 00 00 7b 40 e8  |.............{@.| │chunks [3]
+00000020  dd 00 00 00 02 74 45 58  74 61 62 33 79 84 1e 00  |.....tEXtab3y...| │  [0] PngChunk
+00000030  00 00 00 49 45 4e 44 ae  42 60 82                 |...IEND.B`.|      │    size: 13
+ [hex] a.png                                                         2:11  All │ [PngFile]
+0x10  width: 2  (4 bytes at 0x10)
+```
+
+lev has `ElfFile`, `PngFile`, `GzipHead`, `ZipFile`, `DnsMessage` and their parts (`:hex FILE`
+says when a file begins like one). Any other format comes from an L2 file that is open, or
+from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
+file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
+20000 fields are listed.
 
 **Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
 in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the

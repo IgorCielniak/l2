@@ -41,6 +41,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import float.sl
+import effect_items.sl
 
 const VAL_INT 1
 const VAL_FLOAT 2
@@ -990,6 +991,17 @@ word __vl_shrink_part
     end
 end
 
+#vals_memory? [* | vs:Vals] -> [* | flag:flag]
+# Whether a value is memory, which the word may change.
+word vals_memory?
+    let vs:Vals in
+        vs vals_len for i in
+            vs i vals_part ValPart.kind@ dup VAL_TEXT == over VAL_BYTES == or swap VAL_STRUCT == or if 1 ret end
+        end
+        0
+    end
+end
+
 #vals_shrink [*, vs:Vals, c:ptr | fails:ptr] -> [* | tries:int]
 # Makes the case smaller while `fails` ([* | c:ptr] -> [* | flag:flag]) says
 # 1 for a smaller one; how often it was asked.
@@ -1307,10 +1319,6 @@ end
 # leaves: a cell nobody knows is no error), "error" the first error (nil:
 # none).
 
-#_vals-get [*, map | key] -> [* | value]
-word _vals-get map-get drop end
-compile-only
-
 #__vl-emit [*, ctx | text] -> [*]
 word __vl-emit let c t in c "text" c "text" _vals-get t string-append " " string-append map-set drop end end
 compile-only
@@ -1335,63 +1343,6 @@ word __vl-put
         c "count" c "count" _vals-get 1 + map-set drop
         c "count" _vals-get 1000 > if c "the values of " c "for" _vals-get string-append " have too many parts" string-append __vl-fail ret end
         c name _vals-quote " " string-append args string-append w string-append " " string-append place string-append __vl-emit
-    end
-end
-compile-only
-
-#__vl-address? [* | name] -> [* | flag]
-# A name that says address, for one without a kind.
-word __vl-address?
-    let n in
-        "addr ptr buf p" " " string-split n list-contains?
-        n "_addr" string-ends-with? or n "_ptr" string-ends-with? or n "_buf" string-ends-with? or
-    end
-end
-compile-only
-
-#__vl-form [* | kind] -> [* | form]
-# "int", "ptr", "float", "text", "fd", "tuple", "enum", "bits", "pointer",
-# "any" or "" (there is no such kind), through the kinds a kind is over.
-word __vl-form
-    let k in
-        begin
-            k nil? if "any" ret end
-            k "str" string-equal? if "text" ret end
-            k "Fd" string-equal? if "fd" ret end
-            k ct-kind-info let i in
-                i nil? if "" ret end
-                i "form" _vals-get "distinct" string-equal? not if i "form" _vals-get ret end
-                i "base" _vals-get k!
-            end
-        again
-    end
-end
-compile-only
-
-#_vals-pair? [*, first | second] -> [* | flag]
-# Whether two items or fields ([name, kind] each) are an address and the
-# length of a text there: `addr len`, `addr2 len2`, `s_addr s_len`, `s s_len`,
-# `a alen`, `text len`.
-word _vals-pair?
-    let a b in
-        a 1 list-get __vl-form let f in
-            f "ptr" string-equal? f "any" string-equal? or not if 0 ret end
-        end
-        b 1 list-get __vl-form let f in
-            f "int" string-equal? f "any" string-equal? or not if 0 ret end
-        end
-        b 1 list-get dup nil? if drop 0 else dup "flag" string-equal? swap "byte" string-equal? or end if 0 ret end
-        a 0 list-get b 0 list-get let n m in
-            n "addr" string-starts-with? if
-                m "len" n 4 n string-length string-slice string-append string-equal? if 1 ret end
-            end
-            n "_addr" string-ends-with? if n 0 n string-length 5 - string-slice else n end
-            let stem in
-                m stem "_len" string-append string-equal? if 1 ret end
-                m stem "len" string-append string-equal? if 1 ret end
-            end
-            m "len" string-equal? "buf src dst data s str text bytes ptr p" " " string-split n list-contains? and
-        end
     end
 end
 compile-only
@@ -1426,7 +1377,7 @@ compile-only
 # it is in.
 word __vl-kind
     let c name kind place chain in
-        kind __vl-form let form in
+        kind _vals-form let form in
             form "text" string-equal? if c name "" "vals_text" place __vl-put ret end
             form "fd" string-equal? if c name "" c "lenient" _vals-get if "vals_any" else "vals_fd" end place __vl-put ret end
             form "int" string-equal? if
@@ -1437,7 +1388,7 @@ word __vl-kind
             form "float" string-equal? if c name "" "vals_float" place __vl-put ret end
             form "any" string-equal? if
                 c "lenient" _vals-get if c name "" "vals_any" place __vl-put ret end
-                name "." string-split list-last __vl-address? if c name "a cell without a kind that is named as an address" __vl-refuse ret end
+                name "." string-split list-last _vals-address? if c name "a cell without a kind that is named as an address" __vl-refuse ret end
                 c name "-9223372036854775808 9223372036854775807 " "vals_int" place __vl-put
                 c name __vl-untyped
                 ret
@@ -1582,10 +1533,10 @@ word __vl-field
             end
             f __vl-item 1 list-get let kind in
                 kind nil? c "lenient" _vals-get not and if
-                    name "." string-split list-last __vl-address? if c name "a cell without a type that is named as an address" __vl-refuse ret end
+                    name "." string-split list-last _vals-address? if c name "a cell without a type that is named as an address" __vl-refuse ret end
                     c name __vl-untyped "int" kind!
                 end
-                kind __vl-form "int" string-equal? kind nil? if 0 else kind "flag" string-equal? end not and if
+                kind _vals-form "int" string-equal? kind nil? if 0 else kind "flag" string-equal? end not and if
                     c name f __vl-range "vals_int" place __vl-put ret
                 end
                 c name kind place chain __vl-kind
@@ -1620,7 +1571,7 @@ word __vl-fields
                                 i 2 + i! continue
                             end
                         end
-                        count 0 >= f __vl-item 1 list-get __vl-form "int" string-equal? f __vl-item 1 list-get __vl-form "float" string-equal? or and count 4 > and
+                        count 0 >= f __vl-item 1 list-get _vals-form "int" string-equal? f __vl-item 1 list-get _vals-form "float" string-equal? or and count 4 > and
                         holds "bytes" string-equal? or if
                             size 0 > if
                                 c n size int>string " " string-append "vals_bytes" off int>string " 1 " string-append fw _vals-quote string-append " vals_in" string-append __vl-put
@@ -1649,30 +1600,6 @@ word __vl-fields
                 end
                 i 1 + i!
             end
-        end
-    end
-end
-compile-only
-
-#_vals-side [* | text] -> [* | items]
-# The items of one side of an effect, `[*, a:int | b]`: [name, kind] each
-# (kind nil: none); nil when their number varies (`args ...`).
-word _vals-side
-    string-strip let s in
-        s "[" string-starts-with? s "]" string-ends-with? and not if nil ret end
-        s "..." string-contains? if nil ret end
-        s 1 -1 string-slice "|" "," string-replace "," string-split list-new let parts out in
-            parts list-length for i in
-                parts i list-get string-strip let item in
-                    item "" string-equal? item "*" string-equal? or if continue end
-                    item ":" string-split let p in
-                        out list-new p 0 list-get string-strip list-append
-                        p list-length 1 > if p 1 p list-length list-slice ":" string-join string-strip else nil end list-append
-                        list-append drop
-                    end
-                end
-            end
-            out
         end
     end
 end

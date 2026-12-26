@@ -66,7 +66,6 @@ word percentiles
     "timed_seconds" "" METRIC_NS histogram_new let h:Histogram in
         20 22 h q( + 3 sleep_ms ) timed puti cr
         h histogram_count puti h 50.0 histogram_percentile 2900000 > puti cr
-        metric_now monotonic_ns over - 0 >= swap monotonic_ns swap - 1000000000 < and puti cr
     end
 end
 

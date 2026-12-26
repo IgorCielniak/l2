@@ -103,7 +103,8 @@ those taken in it or in a word it called (each sample once, recursion or
 not).  A chain the walk could not finish starts at \"[unknown]\" in --tree and
 --collapsed (code whose frame is not known: a C function's, a coroutine's
 switch), \"[deeper]\" (past the depth limit) or \"[other stack]\" (a thread's
-or coroutine's own stack).  A profile without a header holds the
+or coroutine's own stack).  \"[outside]\" is code that is not the
+program's: a C library's, or the kernel's that reads the clock.  A profile without a header holds the
 addresses alone (no callers).  `l2 prof FILE [ARGS]` builds, runs and
 reports in one go."
 end
@@ -249,7 +250,8 @@ word __lp_symbols
                                             f 2 strlist_get str_copy
                                             let sa sn in
                                                 __lp_ssym @ sa sn strlist_push __lp_ssym!
-                                                sa sn elf_word_name 2dup __lp_intern -rot str_free
+                                                # (past the program's code: a C library, the kernel's clock)
+                                                sa sn "__l2_text_end" streq if "[outside]" str_copy else sa sn elf_word_name end 2dup __lp_intern -rot str_free
                                                 __lp_sid @ swap da_push __lp_sid!
                                             end
                                         end
@@ -1127,7 +1129,7 @@ word __lp_hot
                 order i @ da_get
                 let w in
                     __lp_self @ w da_get int>float 100 int>float f* total int>float f/ minimum f< not
-                    w __lp_name "_" starts_with? not and if
+                    w __lp_name "_" starts_with? w __lp_name "[" starts_with? or not and if
                         sb @ w __lp_name strbuf_append 10 strbuf_append_char sb swap !
                         n n @ 1 + !
                     end

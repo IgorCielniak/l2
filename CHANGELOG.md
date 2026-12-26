@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An option that writes a file does not write over a source: `l2s --events-stream app.sl` and `l2s x.sl -o app.sl` replaced `app.sl`, and `l2s app -o app` its own source; each is an error now that says the right order. `--events-stream` and `--emit-model` also leave a file alone that has something else than JSON in it.
 - What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.
 - `l2 clean --cache` empties these caches, and `l2 clean --leftovers` removes what killed programs of L2 left behind; `-n` only lists it. `l2 doctor` names these commands instead of a long `rm`.
 - `l2 live` also removes the socket of a killed program whose process id another process has now. The benchmarks and `tools/asm_same.sl` remove the temporary folders of their earlier runs that were killed.

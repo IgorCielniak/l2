@@ -203,7 +203,9 @@ whose new body is not read yet). Those of a macro of another file are at its cal
 
 `--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
-writes nothing else). A definition there is `{name kind file line own? in out
+writes nothing else). An option that writes a file (`-o`, `--events-stream`, `--emit-model`,
+`--time-report=`, `--dump-cfg=`, `--emit-header=`) takes no source: `l2s -o app.sl` is an
+error and leaves `app.sl` as it is. A definition there is `{name kind file line own? in out
 effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
 not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
 code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a

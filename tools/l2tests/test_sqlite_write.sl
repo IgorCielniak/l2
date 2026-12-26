@@ -332,6 +332,22 @@ test "an index sorted in parts knows what is there twice"
     "a.db" scratch-path holds-together
 end
 
+test-each "what a column REFERENCES, in all its forms"
+    ( "a INT REFERENCES p" ) ( "a INT REFERENCES p(id) ON DELETE NO ACTION ON UPDATE NO ACTION NOT NULL" )
+    ( "a INT REFERENCES p ON UPDATE SET DEFAULT ON DELETE SET NULL DEFAULT 5" ) ( "a INT REFERENCES p MATCH FULL ON DELETE CASCADE UNIQUE" )
+    ( "a INT REFERENCES p NOT DEFERRABLE INITIALLY IMMEDIATE NOT NULL" ) ( "a INT, FOREIGN KEY(a) REFERENCES p(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED" )
+    let columns:str in
+        "a.db" made let db:Sqlite in
+            db "CREATE TABLE p(id INTEGER PRIMARY KEY)" sq_define drop
+            columns "CREATE TABLE t(%s)" sprintf let sql:str in db sql sq_define 1 assert= sql str_free end
+            db "t" sq_table sq_column_count 1 assert=
+            db "t" sq-insert a:int in 5 end 1 assert=
+            db sq_close
+        end
+        "a.db" scratch-path holds-together
+    end
+end
+
 test-each "a statement that is not taken makes nothing"
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY DESC AUTOINCREMENT)" SQ_MISUSE "t: AUTOINCREMENT is for an INTEGER PRIMARY KEY" )
     ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )

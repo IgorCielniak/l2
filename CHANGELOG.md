@@ -51,6 +51,7 @@ l2c's said `(l2c)`).
 - `l2 dbview`: queries over a million rows are up to 14 times faster (`count(*)`, `DISTINCT`, `ORDER BY`, `LIKE`, joins, sums). An index is used that has the order or all the columns asked for.
 - `sqlite_write.sl`: tables with `AUTOINCREMENT` can be made and take new rows; `sqlite_sequence` is kept as SQLite does. `sq_refusal` says why a table is not written to (`has triggers`), or gives `""`.
 - Fixed: `sqlite_write.sl` gave an index that names the `INTEGER PRIMARY KEY` a NULL for a rowid that the library had chosen. `REINDEX` in sqlite3 repairs such an index.
+- Fixed: `sqlite.sl` could not read or write a table with `REFERENCES ... ON DELETE NO ACTION` or `ON UPDATE NO ACTION` ("the statement is not understood").
 - Fixed: `sqlite.sl` printed some reals with another last digit than sqlite3 (137.25 / 62).
 - `sqlite.sl`: `sq_start` gives the first bytes of a value without reading the rest of it, `sq_skip` goes many rows on at once; a row's long values are read only as far as they are asked for.
 - `ct-lang-set-token-hook-words`: a language pack's token hook can name the tokens it waits for, and is not run for the others. `enum.sl` does: every program with an enum, a variant or a library that has one compiles faster, `l2db` by 13 %, an import of `sqlite.sl` by 12 %.

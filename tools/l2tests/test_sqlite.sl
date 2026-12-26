@@ -282,6 +282,22 @@ test "finding by an index"
     end
 end
 
+# A column added later whose DEFAULT is a blob: its bytes, not a buffer never
+# written.
+test "a blob for a default"
+    require-sqlite3
+    "blob.db" scratch-path let path:str in
+        path "create table t(a); insert into t values(1); alter table t add column b default x'00ff7A10'; alter table t add column c default -7;" sqlite3 "" assert-str=
+        path sq_open let db:Sqlite in
+            db "t" 1 sq_row sq-each c in
+                c 1 sq_blob let b n in n 4 assert=  b be32@ 0x00ff7a10 assert= end
+                c 2 sq_int -7 assert=
+            end
+            db sq_close
+        end
+    end
+end
+
 test "what sq_text, sq_int and sq_real make of each kind of value"
     "kinds.db" recorded sq_open let db:Sqlite in
         db "people" 1000000000000 sq_row sq-each c w:str in

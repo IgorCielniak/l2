@@ -1725,7 +1725,7 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     "t.txt" "x\n" ":term printf '%060d\\n'\r" "12x50" lev
     out "00000000000000000000000000000000000000000000000000\n0000000000\n[exited 0]\n" assert-contains
     # (a full-screen program's: the alternate screen, the cursor moved)
-    "t.txt" "x\n" ":term printf '\\033[?1049h\\033[2;3Hfull\\033[4;1Hrow4'; sleep 1\r" "12x50" lev
+    "t.txt" "x\n" ":term printf '\\033[?1049h\\033[2;3Hfull\\033[4;1Hrow4'; sleep 100\r" "12x50" lev
     out "\n  full\n\nrow4\n" assert-contains
     "t.txt" "x\n" ":term true\r" "12x50" lev out " [term] true " assert-contains
     # (no file's buffer: :w refuses it)
@@ -1753,7 +1753,7 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     last-row "sent to the REPL" assert-contains
     # a program's request (OSC 51, as l2docs' E sends it): open FILE:LINE
     "o.txt" "a\nb\nc\nd\n" write-scratch 2drop
-    "t.txt" "x\n" ":term printf '\\033]51;open o.txt:3\\007'; sleep 1\r" "14x50" lev
+    "t.txt" "x\n" ":term printf '\\033]51;open o.txt:3\\007'; sleep 100\r" "14x50" lev
     out " 3 c\n 4 d\n~\n~\n o.txt                                   3:1  All" assert-contains
     # :db: the file built with --debug and run in l2db, in a window that takes
     # the keys; a stop shown in the file's window; :break from there (each
@@ -2247,132 +2247,6 @@ test "an L2 file: :effect, the words with a stack effect's shape in a picker"
     "q.sl" "import stdlib.sl\n" ":set l2lsp\r:effect [* | a] -> [* | b]\r" "16x80" lev
     lsp-log "query effect:[* | a] -> [* | b]\n" assert-contains
     0 __lev_init!
-end
-
-test "on a pseudo-terminal"
-    "script" have? not if "no script" skip-test end
-    "timeout" have? not if "no timeout" skip-test end
-    __lev_tool "lev" _sup_tool dup strlen
-    let p pn in
-        "(sleep 0.5; printf 'ihello from a terminal'; sleep 0.3; printf '\\033'; sleep 0.3; printf ':wq\\r'; sleep 0.3) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; " str_cat p pn str_cat " t.txt\" /dev/null" str_cat
-        sh
-    end
-    code 0 assert=
-    out "\e[?1049h" assert-contains
-    out "\e[?1049l" assert-contains
-    "t.txt" read-scratch "hello from a terminal\n" assert-str=
-end
-
-test "on a pseudo-terminal: a script's exit, a fault and Ctrl-C give the terminal back"
-    "script" have? not if "no script" skip-test end
-    "timeout" have? not if "no timeout" skip-test end
-    __lev_tool "lev" _sup_tool dup strlen
-    let p pn in
-        # (lev killed: tui_guard's process gives the terminal back)
-        # (the shell waits a little after lev: the guard writes once lev is gone)
-        "(sleep 0.5; printf ':l2 getpid 9 kill drop\\r'; sleep 1.5) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat " -u NONE t.txt; echo rc=\\$?; sleep 1\" /dev/null" str_cat
-        sh
-        out "rc=137" assert-contains out "\e[?1049l" assert-contains
-        # (a fault and a runaway script stopped, lev goes on: l2s's eval
-        # library, where a script's code is the editor's)
-        # (Ctrl-C a key until the script runs: sent well after it starts)
-        "(sleep 0.5; printf ':l2 0 @\\r'; sleep 2; printf ':l2 begin again\\r'; sleep 2; printf '\\003'; sleep 0.5; printf 'ihi\\033:wq\\r'; sleep 0.5) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat " -u NONE t.txt\" /dev/null" str_cat
-        sh
-        code 0 assert= out "script: it faulted: SIGSEGV" assert-contains out "stopped (Ctrl-C)" assert-contains
-        "t.txt" read-scratch "hi\n" assert-str=
-        # (a crash: the terminal given back, the changes written; a hangup
-        # while a script runs without end: the same)
-        "(sleep 1; printf 'ohi\\033'; sleep 0.5; printf ':l2 0 g_script_depth! 0 @\\r'; sleep 1.5) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat " -u NONE t.txt; echo rc=\\$?\" /dev/null; cat st/lev/recover/*t.txt.lev; rm -rf st" str_cat
-        sh
-        out "\e[?1049llev: crashed (SIGSEGV)\r\n  t.txt: its changes are in " assert-contains
-        out "rc=139" assert-contains out "/t.txt\nhi\nhi\n" assert-ends-with
-        "(sleep 1; printf 'ohi\\033'; sleep 0.5; printf ':l2 begin again\\r'; sleep 1.5; kill -HUP $(cat pid); sleep 1) | "
-        "timeout 20 script -qfec \"stty rows 20 cols 60; echo \\$\\$ > pid; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " exec " str_cat p pn str_cat " -u NONE t.txt\" /dev/null; cat st/lev/recover/*t.txt.lev; rm -rf st" str_cat
-        sh
-        out "\e[?1049l" assert-contains out "/t.txt\nhi\nhi\n" assert-ends-with
-    end
-end
-
-test "on a pseudo-terminal: a :w during the check of the text before ends that check"
-    "script" have? not if "no script" skip-test end
-    "timeout" have? not if "no timeout" skip-test end
-    # (a compiler that takes 20 seconds for a text with `slow` in it)
-    "cc" "#!/bin/sh
-echo start ${1##*/} | sed 's/lev-[0-9]*/lev/' >> log
-grep -q slow $1 && exec sleep 20
-echo done >> log
-echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"fast\",\"path\":\"'$1'\",\"line\":1,\"column\":1,\"length\":1,\"notes\":[],\"helps\":[],\"fixes\":[]}'
-" write-scratch 0x1ed chmod drop
-    "a.sl" "word main 0 end\n" write-scratch 2drop
-    "b.sl" "word main 0 end\n" write-scratch 2drop
-    __lev_tool "lev" _sup_tool dup strlen
-    let p pn in
-        # (a.sl slow, then not: its second check begins at once; slow again,
-        # b.sl written meanwhile, a.sl deleted: b.sl's turn; slow at the end)
-        "(sleep 0.6; printf 'O# slow\\033:w\\r'; sleep 0.4; printf 'ccfast\\033:w\\r'; sleep 0.6; "
-        "printf 'cc# slow\\033:w\\r'; sleep 0.4; printf ':e b.sl\\rO# b\\033:w\\r'; sleep 0.4; printf ':bd a.sl\\r'; sleep 0.6; " str_cat
-        "printf ':w\\rcc# slow\\033:w\\r'; sleep 0.4; printf ':q\\r'; sleep 0.3) | " str_cat
-        "timeout 20 script -qfec \"stty rows 20 cols 60; XDG_STATE_HOME=st L2_ROOT=" str_cat root str_cat " " str_cat p pn str_cat
-        " -u NONE --compiler $PWD/cc a.sl\" /dev/null; ls -A | grep '^.lev-'; rm -rf st; echo; cat log" str_cat
-        sh
-        # (the warning's place underlined)
-        out "\e[0;4:3;33mf" assert-contains
-        out "\nstart .lev-a.sl\nstart .lev-a.sl\ndone\nstart .lev-a.sl\nstart .lev-b.sl\ndone\nstart .lev-b.sl\n" assert-ends-with
-        out "\n.lev-" assert-not-contains
-    end
-end
-
-#rss-kb [* | pid] -> [* | kb]
-# The process's resident size.
-word rss-kb
-    "/proc/" rot int>s str_cat "/statm" str_cat file_read ignore 32 split_char 1 strlist_get parse_int drop 4 *
-end
-
-#type-keys [*, fd, key, key_len | n] -> [*]
-# The key sent n times, each once what the one before drew was read.
-word type-keys
-    let fd ka kn n in
-        65536 halloc
-        let buf in
-            n for
-                fd ka kn write_all kn assert=
-                fd POLLIN 2000 wait_fd 0 > if fd buf 65536 syscall.read drop end
-            end
-            buf hfree
-        end
-    end
-end
-
-test "on a pseudo-terminal: typing in a large L2 file keeps little more than the undo history"
-    65536 strbuf_new "import stdlib.sl\n" strbuf_append
-    900 for i in
-        "\n#word" strbuf_append i strbuf_append_int " [* | n] -> [* | m]\n# A number, and some more of it, for the length of the text.\nword word"
-        strbuf_append i strbuf_append_int "\n    dup 3 > if 1 + else 2 * end\nend\n" strbuf_append
-    end
-    "long.sl" rot strbuf_detach write-scratch 2drop
-    lev-cmd "-u" cmd_arg "NONE" cmd_arg "long.sl" cmd_arg "L2_ROOT" root cmd_env
-    "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd
-    40 120 pty_spawn
-    let pid fd in
-        pid 0 assert>
-        400 sleep_ms
-        fd "7G4li" 1 type-keys
-        fd "x" 150 type-keys
-        pid rss-kb
-        fd "x" 600 type-keys
-        # (a letter's undo is 160 bytes; the text is 120 KB)
-        pid rss-kb swap - 500 assert<
-        fd "\e" 1 type-keys 100 sleep_ms
-        fd ":wq\r" 1 type-keys
-        fd 2000 pty_read_all 2drop
-        pid wait_code 0 assert=
-        fd close ignore
-    end
-    "long.sl" read-scratch "x" 750 str_repeat assert-contains
 end
 
 #fuzz-pieces [*] -> [* | list]

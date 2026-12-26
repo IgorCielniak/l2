@@ -13,6 +13,15 @@ global g_lev_pid
 global g_lev_fd
 global g_lev_vt
 
+#screen-start [*, cmd, rows | cols] -> [*]
+# A program on a terminal of the size, for the words below.
+word screen-start
+    let cmd rows cols in
+        cmd rows cols pty_spawn g_lev_fd! g_lev_pid!
+        rows cols vt_new g_lev_vt!
+    end
+end
+
 #lev-start [*, args, args_len, rows | cols] -> [*]
 # The editor started in the scratch directory with the arguments (split at
 # spaces) on a terminal of the size.
@@ -22,8 +31,7 @@ word lev-start
         "-u" cmd_arg "NONE" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg a n args
         "L2_ROOT" root cmd_env "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
         "NO_COLOR" cmd_unset_env scratch cmd_cwd
-        rows cols pty_spawn g_lev_fd! g_lev_pid!
-        rows cols vt_new g_lev_vt!
+        rows cols screen-start
     end
 end
 
@@ -88,9 +96,51 @@ word wait-gone
     end
 end
 
+#lev-at-work? [*] -> [* | flag]
+# Whether the editor runs or waits for the processor (on a busy machine it
+# may write nothing for long and still have keys to do).
+word lev-at-work?
+    "/proc/" g_lev_pid @ int>s str_cat "/stat" str_cat file_read not if str_free 0 ret end
+    let a n in
+        # PID (NAME) STATE ...
+        a n 41 last_index_of_byte 2 + a + c@ dup 82 == swap 68 == or
+        a n str_free
+    end
+end
+
 #settle [*] -> [*]
-# Until it has written nothing for a while.
-word settle begin 150 lev-take 0 == if break end again end
+# Until it has written nothing for a while and has nothing to do.
+word settle begin 150 lev-take 0 == lev-at-work? not and if break end again end
+
+#wait-until [*, q, what | what_len] -> [*]
+# Until q [*] -> [* | flag] says 1 (a failure after 40 seconds); what the
+# editor writes meanwhile is drawn.
+word wait-until
+    let q wa wn in
+        monotonic_ns 40000000000 + let dl in
+            begin
+                q qcall if ret end
+                monotonic_ns dl > if break end
+                20 lev-take 0 == if 5 sleep_ms end
+            again
+        end
+        wa wn " did not come; the screen:\n" str_cat screen str_cat fail-test
+    end
+end
+
+#wait-file [*, name | name_len] -> [*]
+# Until the scratch directory has the file.
+word wait-file
+    let a n in q( a n | a @ n @ scratch-path exists? ) a n wait-until end
+end
+
+#lev-end [*] -> [*, written, written_len | code]
+# What the editor still writes until it has ended, and its exit code (128
+# and the signal that ended it).
+word lev-end
+    g_lev_fd @ 40000 pty_read_all g_lev_pid @ wait_code
+    g_lev_fd @ close ignore
+end
 
 #lev-quit [*] -> [*]
 # :qa!, and its exit code 0.

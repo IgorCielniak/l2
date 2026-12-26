@@ -190,6 +190,7 @@ struct SqRows
     # the value read last
     field value SqValue
     field raw i64               # 1: its text is in the file's encoding
+    field want i64              # so many bytes of a text or blob are enough; 0: all
     field other SqValue         # (what it is compared with)
     field first SqValue         # (the first of a key it looks for)
     field bytes ptr             # (a strbuf, for texts made of others)
@@ -1232,35 +1233,35 @@ word __sq_not_changed
     end
 end
 
-#_sq_load [* | c:SqRows] -> [*]
-# Gets the rest of a record that goes on on other pages.
+#_sq_load [*, c:SqRows | n:int] -> [*]
+# Gets at least the first n bytes of a record that goes on on other pages.
 word _sq_load
-    let c:SqRows in
-        c.have@ c.total@ == if ret end
+    let c:SqRows need in
+        c.have@ need >= if ret end
         c __sq_not_changed
         c.db@ let db:Sqlite in
-            c.total@ db.pages@ db.usable@ * > if db c _sq_top SqPage.number@ "a row is longer than the file" _sq_page_damaged end
-            c.total@ 16 + let room in
-                room c.big_room@ > if
-                    c.big@ if c.big@ c.big_room@ blk_free end
-                    0 c.big!  room c.big_room!  room blk_alloc c.big!
-                end
-            end
-            c.big@ c.rec@ c.have@ memcpy 2drop
-            c.big@ c.total@ + 16 memzero
-            c.have@ c.more@ let at n in
-                while at c.total@ < do
-                    db n _sq_page let p:SqPage in
-                        c.total@ at - db.usable@ 4 - min let k in
-                            c.big@ at + p.data@ 4 + k memcpy 2drop
-                            at k + at!
-                        end
-                        p.data@ be32@ n!
-                        db p _sq_page_drop
+            c.rec@ c.big@ != if
+                c.total@ db.pages@ db.usable@ * > if db c _sq_top SqPage.number@ "a row is longer than the file" _sq_page_damaged end
+                c.total@ 16 + let room in
+                    room c.big_room@ > if
+                        c.big@ if c.big@ c.big_room@ blk_free end
+                        0 c.big!  room c.big_room!  room blk_alloc c.big!
                     end
                 end
+                c.big@ c.rec@ c.have@ memcpy 2drop
+                c.big@ c.total@ + 16 memzero
+                c.big@ c.rec!
             end
-            c.big@ c.rec!  c.total@ c.have!
+            while c.have@ need < do
+                db c.more@ _sq_page let p:SqPage in
+                    c.total@ c.have@ - db.usable@ 4 - min let k in
+                        c.big@ c.have@ + p.data@ 4 + k memcpy 2drop
+                        c.have@ k + c.have!
+                    end
+                    p.data@ be32@ c.more!
+                    db p _sq_page_drop
+                end
+            end
         end
     end
 end
@@ -1316,7 +1317,7 @@ word _sq_field
             c.rec@ _sq_varint c.rec@ - c.head_at! let n in
                 n c.total@ u> n c.head_at@ < or if c "a row's header is longer than the row" _sq_row_damaged end
                 n c.head_end!  n c.body_at!
-                n c.have@ > if c _sq_load end
+                c n _sq_load
             end
         end
         c.parsed@ slot <= if
@@ -1338,7 +1339,7 @@ word _sq_field
         end
         c.types@ slot 8 * + @ c.places@ slot 8 * + @ let t at in
             t _sq_size_of let n in
-                at n + c.have@ > if c _sq_load end
+                c t 12 >= c.want@ and if n c.want@ min else n end at + _sq_load
                 c.value.addr as SqValue c.rec@ at + t _sq_value_read
             end
         end
@@ -1817,6 +1818,31 @@ word sq_next
     end
 end
 
+#sq_skip [*, c:SqRows | n:int] -> [* | gone:int]
+# Goes n rows on, as sq_next n times does, but without a look at those it
+# goes over: how many it went, fewer when the walk ended.
+word sq_skip
+    let c:SqRows n in
+        c.backwards@ c.none@ or if 0 elif c.keyed@ if c.to@ 0 == else c.high@ 0x7fffffffffffffff == end 0 let plain gone in
+            while gone n < do
+                # (after a change sq_next looks for its place again)
+                plain c.writes@ c.db@ Sqlite.writes@ == and if c.state@ 1 == else 0 end if
+                    c _sq_top c.depth@ let p:SqPage d in
+                        p.kind@ 8 >= if
+                            p.cells@ 1 - d c.at@[] - n gone - 1 - min let k in
+                                d d c.at@[] k + c.at![]  gone k + gone!
+                            end
+                        end
+                    end
+                end
+                c sq_next not if break end
+                gone 1 + gone!
+            end
+            gone
+        end
+    end
+end
+
 #sq_rewind [* | c:SqRows] -> [* | c:SqRows]
 # Before the first row again.
 word sq_rewind
@@ -1936,7 +1962,7 @@ word _sq_own
         c.own_on@ if c.own@ ret end
         c __sq_not_changed
         c.own@ c.table@ let own:SqRows t:SqTable in
-            own __sq_texts_drop
+            own __sq_texts_drop  0 own.want!
             t.keyed@ if
                 c.own_key@ 0 == if sq_values_new c.own_key! end
                 c.own_key@ sq_values_clear
@@ -2011,8 +2037,12 @@ word _sq_get
                     end
                 end
                 slot 0 < if
-                    c.index@ if c _sq_own else c end let from:SqRows in
-                        from cd.slot@ _sq_field if
+                    # (the values that the row is found by are read whole)
+                    c.index@ if c.want@ 0 c.want! c _sq_own swap c.want! else c end let from:SqRows in
+                        c.want@ from.want!
+                        from cd.slot@ _sq_field
+                        from c != if 0 from.want! end
+                        if
                             from c != if c from __sq_took else 1 c.raw! end
                         else
                             # the row is older than the column
@@ -2035,7 +2065,13 @@ end
 
 #sq_kind [*, c:SqRows | col:int] -> [* | kind:SqKind]
 # What the value in the column is: SqKind.null, int, real, text or blob.
-word sq_kind over swap _sq_get SqRows.value.addr as SqValue SqValue.kind@ end
+word sq_kind
+    let c:SqRows col in
+        defer 0 c.want! end
+        1 c.want!  c col _sq_get
+        c.value.kind@
+    end
+end
 
 #sq_null? [*, c:SqRows | col:int] -> [* | flag:flag]
 word sq_null? sq_kind SqKind.null == end
@@ -2116,6 +2152,36 @@ end
 # The value's bytes.  (sq_text gives the same for a blob; of a text both give
 # UTF-8.)
 word sq_blob sq_text end
+
+#sq_start [*, c:SqRows, col:int | most:int] -> [*, addr:ptr, len:int | total:int]
+# The value's first bytes as sq_text gives them, at most `most` (1 or more;
+# a character is not cut in two), and how long a text or blob is in the
+# file.  Of one that goes over many pages only the first are read.
+word sq_start
+    let c:SqRows col most in
+        defer 0 c.want! end
+        most 1 max most!
+        most 8 + c.want!  c col _sq_get
+        c.value.addr as SqValue let v:SqValue in
+            v.kind@ SqKind.text == v.kind@ SqKind.blob == or not if
+                c col sq_text let s:str in s s.len end ret
+            end
+            v.n@ let total in
+                # (at most `most` bytes, but whole numbers of 16 bits)
+                v.n@ most 7 + -2 band min v.n!
+                c _sq_utf8 let s:str in
+                    s.len most > if
+                        most s.len!
+                        v.kind@ SqKind.text == if
+                            while s.len 0 > if s.ptr s.len + c@ 0xc0 band 0x80 == else 0 end do s.len 1 - s.len! end
+                        end
+                    end
+                    s total
+                end
+            end
+        end
+    end
+end
 
 #sq_append [*, sb:ptr, c:SqRows | col:int] -> [* | sb:ptr]
 # Appends the value as sq_text gives it.

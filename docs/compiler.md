@@ -232,7 +232,7 @@ echo $?                              # 1 when something leaked
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
 | `--check-threads` | two threads touch the same memory with nothing that orders them, or take locks in different orders ([below](#data-races-and-the-order-of-locks)) |
-| `--crash-handler` | it crashes: the word and its callers are printed |
+| `--crash-handler` | it crashes: what happened, in which word and line, and its callers ([below](#what-a-crash-says)) |
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
 
 A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
@@ -350,6 +350,41 @@ Good to know:
   not import `threads.sl`, it does nothing. A program built without it has the same code as
   ever.
 
+### What a crash says
+
+A program built with `--crash-handler` or `--debug` tells where it crashed, and why:
+
+```text
+error: segmentation fault in word next at list.sl:4: reading address 8 (a null pointer?)
+  called from length at list.sl:9
+  called from main at list.sl:14
+data stack: 1 cell
+```
+
+It says whether an address was read, written or executed. For an address near 0, for one that no
+program has (a number taken for an address), for a string literal that was written to and for
+the end of a mapped file it says what it may be. A division by zero is called that, as is one
+whose quotient does not fit (the smallest number divided by -1), an illegal instruction, and a stack
+that ran over. A path under the directory the program runs in is shortened.
+
+- A word that the compiler copied into its caller is named as if it was called. With `--debug` a
+  macro is named too; a word marked `inline` is then not, and its code has the line of its call.
+- A word whose last act is to call another word is left with a jump, at every level. It has no
+  frame then, and is not in the list.
+- A word that calls itself is one line, with how many times. Of a longer list the first twelve
+  lines and the last four are shown.
+- An `:asm` word has the line where it is defined.
+- The report does not need the program's stack, and goes on when the stack or the program's data is
+  destroyed: it leaves out what it cannot read, and says so.
+- Then the program ends by the signal, as it would without the report.
+
+A path in the compiler's own library is told from the compiler's directory (`stdlib/mem.sl`).
+
+What it costs: the program's code is the same and as fast. A program is about 6 KB larger, and has
+12 bytes for each piece of code from another line, in read-only data: a program of 380 KB has
+555 KB with `--crash-handler`. With `-O3`, which mixes the lines more, it has 865 KB. The build takes
+a few percent longer. A build without the two options has nothing of it.
+
 ## Looking into a compile
 
 ```bash
@@ -394,7 +429,7 @@ l2s source.sl --debug -o prog
 l2 debug source.sl                    # the same, under gdb
 l2 db source.sl                       # the same, under l2db (no gdb needed)
 
-# A crash reported with the word it happened in and the words that called it
+# A crash reported with the word and the line, and the words that called it
 l2s source.sl --crash-handler -o prog
 
 # perf's call graphs follow the words
@@ -409,7 +444,7 @@ information in `.debug_frame` (which valgrind reads too), so gdb's `bt`, `up` an
 optimization level: through `with` locals, the registers -O3 pushes (their values in
 the callers' frames) and C calls. Where the frame is not known the return address is
 undefined and the unwinder stops rather than guessing. The crash handler walks the
-same table. A default build has neither.
+same table, and has one more for the lines (`__l2_lines`). A default build has none of them.
 
 A `--debug` program has a build id (the note `NT_GNU_BUILD_ID`, as `readelf -n` shows it), computed
 from its contents: the same source gives the same id, any change another one. By it gdb, `coredumpctl`

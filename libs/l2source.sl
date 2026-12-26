@@ -541,7 +541,7 @@ end
 #__ll_field_type [*, prefix, prefix_len, file | at] -> [*, struct, scalar | array]
 # The type after a field's name at token `at`: the definition of the struct
 # it is (-1: none), whether @ and ! read and set it, and whether it is an
-# array.
+# array (2: one of open length, `...`).
 word __ll_field_type
     let pa pn f at in
         f at _ll_next
@@ -563,6 +563,7 @@ word __ll_field_type
                         let xa xn in
                             xa xn "field" streq xa xn "cfield" streq or xa xn "end" streq or if 0 ret end
                             xa xn _ll_number? if 1 ret end
+                            xa xn "..." streq if 2 ret end
                         end
                         t f t @ _ll_next !
                     end
@@ -584,10 +585,10 @@ word __ll_field_words
             pa pn f fl __ll_field_type
             let inner scalar array in
                 pa pn ba bn f at kw ".offset" "[*] -> [* | bytes]" __ll_field_word
-                pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word
+                array 2 != if pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word end
                 pa pn ba bn f at kw ".addr" "[* | ptr] -> [* | addr]" __ll_field_word
                 array if
-                    pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word
+                    array 2 != if pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word end
                     pa pn ba bn f at kw "[]" "[*, ptr | i] -> [* | addr]" __ll_field_word
                 end
                 inner 0 >= if
@@ -647,6 +648,21 @@ word __ll_template_def?
     end
 end
 
+#__ll_open? [*, file | i] -> [* | flag]
+# Whether the struct with its name at token i ends in an array of open length.
+word __ll_open?
+    0 let f i was in
+        while i f _ll_ftoks ll_ntoks < do
+            f i _ll_tok_text let a n in
+                a n "end" streq if was ret end
+                a n "..." streq was!
+            end
+            f i _ll_next i!
+        end
+        0
+    end
+end
+
 #__ll_struct [*, prefix, prefix_len, file, i | keyword] -> [* | j]
 # A struct's definitions, from its keyword at token i: the struct, its
 # size (and align), and its fields' words; the token after its end.
@@ -668,8 +684,12 @@ word __ll_struct
                     pa pn na nn ".align" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                     f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" _ll_add_def
                 end
-                pa pn na nn ".[]" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
-                f _ll_ftoks i 0 ll_tok "[*, base | i] -> [* | ptr]" _ll_add_def
+                # (one that ends in an array of open length: no array of them has
+                # a step, but its size with room for n)
+                f s __ll_open? let open in
+                    pa pn na nn open if ".size_for" else ".[]" end __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
+                    f _ll_ftoks i 0 ll_tok open if "[* | n] -> [* | bytes]" else "[*, base | i] -> [* | ptr]" end _ll_add_def
+                end
             end
             f s _ll_next
             with j in

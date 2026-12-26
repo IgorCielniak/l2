@@ -30,8 +30,9 @@ TYPE`, or `field NAME TYPE COUNT` for an array, TYPE a number of bytes, a type (
 i16 u16 i32 u32 i64 u64 ptr f32 f64`) or one of those of [Fields of other
 types](#fields-of-other-types). `cstruct` lays them out as C does (each field aligned to its type, the size
 rounded up to the largest alignment); `cfield NAME TYPE`, or `cfield NAME TYPE COUNT`
-for an array (a COUNT of 0, as C's flexible array member, takes no room but aligns
-the field and the struct). `cunion` is a `cstruct` with every field at offset 0. They define:
+for an array (a COUNT of 0 takes no room but aligns the field and the struct; for C's
+flexible array member see [An array of open length at the
+end](#an-array-of-open-length-at-the-end)). `cunion` is a `cstruct` with every field at offset 0. They define:
 
 | Word | Effect |
 |---|---|
@@ -163,7 +164,61 @@ the stack check tells a `Point` from a `Shape`, and `+` of two `f32` fields adds
 
 `l2s --emit-structs FILE` lists a program's structs, a line each, `struct NAME SIZE ALIGN
 FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZE of the
-whole field, COUNT `-` when it is no array).
+whole field, COUNT `-` when it is no array, `...` when its length is open, SIZE one
+element's then).
+
+### An array of open length at the end
+
+A record is often a few fields and then as many elements as there are: a message and its
+bytes, a table and its rows. The last field of a `struct` or `cstruct` is such an array with
+`...` where its COUNT would be:
+
+```l2
+import stdlib.sl
+
+struct Row field id i32 field size i64 end
+struct Table
+    field count i64
+    field rows Row ...              # as many as there is room for
+end
+
+word main
+    Table.size puti cr              # 8: without the rows
+    3 Table.size_for puti cr        # 44: with 3 of them
+    3 Table.size_for alloc as Table let t:Table in
+        3 t.count!
+        t.count@ for i in i t.rows[] let r:Row in i r.id! i 100 * r.size! end end
+        2 t.rows[] Row.size@ puti cr
+        t t.count@ Table.size_for free
+    end
+    0
+end
+```
+
+```output
+8
+44
+200
+```
+
+| Word | Effect |
+|---|---|
+| `S.size` | the size without the array |
+| `S.size_for` | `[* \| n] -> [* \| bytes]`: the size with n elements, for `alloc`, `arena_alloc` and the like |
+| `S.rows[]`, `S.rows@[]`, `S.rows![]`, `S.rows.addr`, `S.rows.offset` | as of any array |
+
+The struct does not know how many there are: keep the number in a field, and copy or free
+`n S.size_for` bytes, not `S.size`. For the same reason there is no `S.rows.count`,
+`S.rows.size` or `S.[]`, and such a struct cannot be a field of another one, only its
+address can (`S*`); each is an error that says so. `derive show` and `print_any` write the
+array as `[...]`, the other `derive` words, `soa.sl` and `relptr.sl` refuse the struct.
+
+In a `cstruct` it is C's flexible array member (`T rows[];`), at the same offset, with the
+same `.size` and `.align`. `S.size_for` is C's `sizeof(struct S) + n * sizeof(T)`.
+A COUNT of 0 gives the same layout and `S.size_for` too, without the errors: it may stand
+anywhere and the struct may lie in another one, which C compilers allow as an extension.
+`cimport` makes it of a header's `T rows[]`, because headers do that. In a `cstruct` you
+write yourself take `...`.
 
 ## Globals
 

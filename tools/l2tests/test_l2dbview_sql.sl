@@ -58,7 +58,7 @@ end
 
 #answer [*, f:DbvFile, sql:str | slice:int] -> [*, addr | len]
 # The answer's rows, a line each; the steps take so many nanoseconds (0:
-# there is only one).  An error is its text after `error: `.
+# there is only one; below 0: each is late from its start).  An error is its text after `error: `.
 word answer
     256 strbuf_new let f:DbvFile sql:str slice sb in
         try
@@ -86,7 +86,7 @@ end
 word answers
     let f:DbvFile sql:str want:str in
         f sql 0 answer want assert-str=
-        f sql 1 answer want assert-str=
+        f sql -1 answer want assert-str=
     end
 end
 
@@ -447,20 +447,22 @@ test "a join from few rows of a table looks for the others by the index"
         path sq_create let db:Sqlite in
             db sq_no_sync
             db sq-transaction
-                db "CREATE TABLE s(id INTEGER PRIMARY KEY, label TEXT)" sq_define drop
+                db "CREATE TABLE s(id INTEGER PRIMARY KEY, label TEXT, grade INT)" sq_define drop
+                db "CREATE INDEX s_grade ON s(grade DESC)" sq_define drop
                 db "CREATE TABLE b(id INTEGER PRIMARY KEY, a INT, n INT)" sq_define drop
                 db "CREATE INDEX b_a ON b(a)" sq_define drop
-                500 for i in i int>str let l:str in db "s" sq-insert label:str in l end drop end end
+                500 for i in i int>str let l:str in db "s" sq-insert label:str grade:int in l i 3 * end drop end end
                 20000 for i in i 7919 * 700 % i let a n in db "b" sq-insert a:int n:int in a n end drop end end
             end
             db sq_close
         end
         path dbv_open let f:DbvFile in
-            "WHERE s.id < 5|WHERE s.id BETWEEN 490 AND 600 AND b.n > 100|WHERE s.id > 497 AND s.id > 499|WHERE s.id < -3|WHERE s.id <= 3 OR s.id = 5" '|' split_char let ways in
+            "WHERE s.id < 5|WHERE s.id BETWEEN 490 AND 600 AND b.n > 100|WHERE s.id > 497 AND s.id > 499|WHERE s.id < -3|WHERE s.id <= 3 OR s.id = 5|WHERE s.grade < 12|WHERE s.grade BETWEEN 30 AND 60 AND s.id > 12|WHERE s.grade >= 1490 AND b.n < 9000|WHERE s.grade < 900|WHERE s.grade > 9 AND s.grade < NULL" '|' split_char let ways in
                 ways strlist_len for i in
                     # (+ keeps it from the index)
                     ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM s JOIN b ON +b.a = s.id %s" sprintf let plain:str in
                         f plain 0 answer let want:str in
+                            f plain -1 answer want assert-str=
                             f ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM s JOIN b ON b.a = s.id %s" sprintf want answers
                             f ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM b JOIN s ON b.a = s.id %s" sprintf want answers
                             f ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM s LEFT JOIN b ON b.a = s.id %s" sprintf 0 answer nip 0 > assert-true
@@ -468,10 +470,14 @@ test "a join from few rows of a table looks for the others by the index"
                     end
                 end
             end
-            f "SELECT count(*) FROM s JOIN b ON b.a = s.id WHERE s.id < 5" dbq_new let q:DbQuery in
-                q DBV_ALL dbq_step assert-true
-                q.seen@ 500 < assert-true
-                q dbq_free
+            "s.id < 5|s.grade < 15|s.grade > 1485" '|' split_char let few in
+                few strlist_len for i in
+                    f few i strlist_get "SELECT count(*) FROM s JOIN b ON b.a = s.id WHERE %s" sprintf dbq_new let q:DbQuery in
+                        q DBV_ALL dbq_step assert-true
+                        q.seen@ 500 < assert-true
+                        q dbq_free
+                    end
+                end
             end
             f dbv_close
         end

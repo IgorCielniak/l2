@@ -2040,6 +2040,8 @@ end
 # The place given to the definition's ops from the cell from's count on,
 # the count set to all of them.
 word ssa-loc-stamp
+    # (--crash-handler's notes: see l2s_crash.sl)
+    crl-on? if 0 crl-pack end
     let def:Definition fr pl in
         def.body.data@ def.body.len@
         let b n in
@@ -2319,6 +2321,7 @@ end
 # path from the working directory when under it, the line, its text), a C
 # string; 0 for none (a place the parser hid).
 word ssa-annot-text
+    crl-on? if crl-key-text ret end
     dup 7 band dup 1 == swap 4 == or if drop 0 ret end
     dup dup 47 shr swap 1 47 shl 1 - band -8 band
     let pl ln f in
@@ -2355,6 +2358,7 @@ end
 # (one that writes code) after the comment of its place, when its line is
 # not the last one's.
 word ssa-annot-rc
+    crl-on? if crl-note-rc ret end
     let k pl in
         k 4 == k 5 == or k 15 == or k 20 == or k 21 == or k 23 == or if ret end
         pl 0 == if ret end

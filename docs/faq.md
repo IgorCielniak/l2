@@ -8,6 +8,8 @@ Short answers, with a link to the long one.
 - [How do I call C functions?](#how-do-i-call-c-functions)
 - [How do macros work?](#how-do-macros-work)
 - [What do arrays and strings look like in memory?](#what-do-arrays-and-strings-look-like-in-memory)
+- [Why does `and` read a null pointer?](#why-does-and-read-a-null-pointer)
+- [Why does my quotation not see the new array?](#why-does-my-quotation-not-see-the-new-array)
 - [How do I run code at compile time?](#how-do-i-run-code-at-compile-time)
 - [How do I run a program without keeping a binary?](#how-do-i-run-a-program-without-keeping-a-binary)
 - [How do I use the build cache?](#how-do-i-use-the-build-cache)
@@ -99,6 +101,76 @@ See [Macros](tutorials/macros.md).
 - `dyn_arr.sl` has arrays that grow.
 
 See [Memory](tutorials/memory.md) and [Containers](tutorials/containers.md).
+
+## Why does `and` read a null pointer?
+
+`and` and `or` are words: what stands before them has run already, both sides. So
+`n 0 != n.value@ 2 == and` reads `value` also when `n` is 0, and the program crashes.
+`and-if` runs its second side only when the first is not 0:
+
+```l2
+import stdlib.sl
+import short_circuit.sl
+
+struct Node
+    field value int
+    field next Node*
+end
+
+#two? [* | n:Node] -> [* | flag:flag]
+word two?
+    let n:Node in n 0 != and-if n.value@ 2 == end end
+end
+
+word main
+    0 two? puti cr
+    0
+end
+```
+
+```output
+0
+```
+
+`or-if` is the same for `or`: its second side runs only when the first is 0. The compiler
+warns about a pointer that is tested and read beside one `and` or `or`
+(`warning-null-read`). See
+[`and-if` and `or-if`](reference/control.md#and-if-and-or-if).
+
+## Why does my quotation not see the new array?
+
+`q( xs | ... )` keeps the value `xs` has when the quotation is made. `da_push` gives back
+the array's address, another one when the array had to grow, and storing that in the
+quotation's copy does not change your `xs`. Let the quotation keep the address of `xs`:
+
+```l2
+import stdlib.sl
+import dyn_arr.sl
+import quot.sl
+
+word main
+    1 da_new let xs in
+        &xs let p in
+            q( p | p @ @ swap da_push p @ swap ! ) let add in
+                4 for i in i add qcall end
+                add qfree
+            end
+        end
+        xs da_len puti cr
+        xs da_free
+    end
+    0
+end
+```
+
+```output
+4
+```
+
+In the quotation `p @` is the kept value, here the address of `xs`, and `p @ @` is the array.
+The address is good as long as the block of `xs` runs. For a quotation that lives longer,
+use a box (`box_new` in `quot.sl`). See
+[Quotations](tutorials/data.md#code-as-a-value-quotations).
 
 ## How do I run code at compile time?
 

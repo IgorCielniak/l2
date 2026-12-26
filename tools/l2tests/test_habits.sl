@@ -9,15 +9,18 @@ import json.sl
 global g_text               # the program
 global g_text_n
 
-#check [* | text:str] -> [*]
+#check-with [*, text:str | options:str] -> [*]
 # The program checked: `out` its messages, a line each.
-word check
-    let t n in
+word check-with
+    let t n o on in
         t g_text! n g_text_n!
         "p.sl" t n write-scratch 2drop
-        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args run
+        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args o on args run
     end
 end
+
+#check [* | text:str] -> [*]
+word check "" check-with end
 
 #first-error [*] -> [* | record:ptr]
 # The first error of the messages.
@@ -189,6 +192,14 @@ test "a word, a variable, a constant made as elsewhere"
     "`compile-time` runs one word: put the code in a word, `word NAME ... end`, and write `compile-time NAME`" says
 end
 
+test "an effect after the word's name"
+    "import stdlib.sl\nword get [*, a | b] -> [* | c] + end\nword main 1 2 get end\n"
+    "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" says
+    "import stdlib.sl\nword get [* | p] -> [* | n] @ end\nword main 1 get end\n"
+    "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" says
+    "6 3 | puti" in-main "write `bor`" says
+end
+
 test "NAME@, NAME! and NAME+! of what has none"
     "8 alloc let p in p@ puti end" in-main "write `p @`" "8 alloc let p in p @ puti end" in-main becomes
     "3 let p in 4 p+! p puti end" in-main "write `p + p!`" "3 let p in 4 p + p! p puti end" in-main becomes
@@ -197,6 +208,10 @@ test "NAME@, NAME! and NAME+! of what has none"
     # (what a word gives may be no address)
     "import stdlib.sl\nword spot 8 alloc end\nword main spot@ puti 0 end\n" "write `spot @`"
     "import stdlib.sl\nword spot 8 alloc end\nword main spot @ puti 0 end\n" guesses
+    # (by its effect it leaves a number: there is nothing to read)
+    "argc@ puti" in-main "'argc' leaves an int, not an address: write `argc`" "argc puti" in-main guesses
+    "import stdlib.sl\nstruct P field x int end\n#at [*] -> [* | p:P]\nword at 8 alloc as P end\nword main at@ puti 0 end\n" "write `at @`"
+    "import stdlib.sl\nstruct P field x int end\n#at [*] -> [* | p:P]\nword at 8 alloc as P end\nword main at @ puti 0 end\n" guesses
     "import stdlib.sl\nconst size 4\nword main size@ puti 0 end\n" "'size' is a const: write `size`"
     "import stdlib.sl\nconst size 4\nword main size puti 0 end\n" becomes
 end
@@ -248,4 +263,63 @@ test "mistyped options"
     # (two as near)
     "--dbug" "unknown option: --dbug (l2s --help lists them)" refused
     "--no-such-thing" "unknown option: --no-such-thing (l2s --help lists them)" refused
+end
+
+# ---- A pointer read beside its own test (warning-null-read)
+
+#reads [* | code:str] -> [* | text:str]
+# The code as a word's, in a program that needs no import more.
+word reads
+    "import stdlib.sl\nimport gvars.sl\nimport short_circuit.sl\nstruct Node field v int field next Node* end\nglobal head\nword f " 2swap str_cat
+    " end\nword main 0 f drop 0 end\n" str_cat
+end
+
+# The code, its column, what is told, and the code its fix makes (certain: the
+# fix is; no code: there is none).
+test-each "a pointer tested and read by the two sides of an `and` or `or`"
+    ( "let p:Node in p 0 != p.v@ 5 == and end" 29 "`p` is read here also when it is 0: `and`" "let p:Node in p 0 != and-if p.v@ 5 == end end" 1 )
+    ( "let p:Node in p p Node.next@ 0 != and end" 24 "`p` is" "let p:Node in p and-if p Node.next@ 0 != end end" 1 )
+    ( "let p in p 0 == p @ 5 == or end" 24 "`A or-if B end`" "let p in p 0 == or-if p @ 5 == end end" 1 )
+    ( "let p in p not p 8 + @ 5 == or end" 23 "`p` is" "let p in p not or-if p 8 + @ 5 == end end" 1 )
+    ( "let p:Node in p 0 != head @ 3 == and p.v@ 5 == and end" 45 "`p` is" "let p:Node in p 0 != head @ 3 == and and-if p.v@ 5 == end end" 1 )
+    ( "drop head @ 0 != head @ Node.v@ 5 == and" 25 "`head` is" "drop head @ 0 != and-if head @ Node.v@ 5 == end" 1 )
+    ( "drop head@ 0 != head@ Node.v@ and if 1 else 2 end" 24 "`head` is" "drop head@ 0 != and-if head@ Node.v@ end if 1 else 2 end" 1 )
+    # (`and` makes a 1 of what is read)
+    ( "let p in p 0 != p @ and end" 24 "`p` is" "let p in p 0 != and-if p @ end end" 0 )
+    # (read first, tested then; the pointer below both sides)
+    ( "let p in p @ 5 == p 0 != and end" 17 "Test it first" "" 0 )
+    ( "dup 0 != over @ 5 == and nip" 17 "the pointer is read here" "" 0 )
+    let b bn at m mn r rn sure in
+        b bn reads "--Werror" check-with
+        code 1 assert=
+        first-error let e in
+            e "code" json_get json_str "warning-null-read" assert-str=
+            e "line" json_get json_int 6 assert=
+            e "column" json_get json_int at assert=
+            e "message" json_get json_str m mn assert-contains
+        end
+        rn if
+            1 fixed sure if r rn reads else b bn reads end assert-str=
+            0 fixed r rn reads assert-str=
+            r rn reads "--Werror" check-with code 0 assert=
+        else 0 fixed b bn reads assert-str= end
+        b bn reads "--Werror -W no-null-read" check-with code 0 assert=
+    end
+end
+
+test-each "no pointer read beside its own test"
+    ( "let p in p 0 != head @ 5 == and end" )
+    ( "let p in p 0 == p @ 5 == and end" )
+    ( "let p in p 0 != p @ 5 == or end" )
+    ( "let p in p 0 != p if p @ else 0 end and end" )
+    ( "let p in p 0 != and-if p @ 5 == end end" )
+    ( "let p in p 0 != p 5 > and end" )
+    ( "let p in p @ 0 != p 8 + @ and end" )
+    let b bn in b bn reads "--Werror" check-with code 0 assert= end
+end
+
+test "the fix of a pointer read beside its test imports short_circuit.sl"
+    "8 alloc let p in p 0 != p @ 5 == and if 1 else 2 end end drop" in-main "--Werror" check-with
+    1 fixed
+    "import stdlib.sl\nimport short_circuit.sl\nword main 8 alloc let p in p 0 != and-if p @ 5 == end if 1 else 2 end end drop 0 end\n" assert-str=
 end

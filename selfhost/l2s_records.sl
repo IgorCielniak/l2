@@ -132,6 +132,7 @@ struct FieldRec
     field type ptr          # its type as it is written
     field type_len int
     field file File*        # the file its type is read in
+    field open int          # its length is open (field NAME TYPE ...): count is 0
     field lazy int          # none of its words are made with the struct (all are
                             # when they are used)
 end

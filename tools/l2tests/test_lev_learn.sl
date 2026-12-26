@@ -300,7 +300,7 @@ test "a program that crashes or never ends: said in plain words, and one goes on
     "one" ":live limit 300\rSbegin again\e\n" lev-on out "What happened" assert-contains out "It ran and ran, so it was stopped." assert-contains
     out "one 1 of 2: 0 of 2 green" assert-contains
     "one" "Sdouble 1 +\e\n" lev-on out "A word calls itself again and again." assert-contains
-    out "!! segmentation fault (native stack" assert-contains
+    out "!! native stack overflow" assert-contains
     "one" "S0 @\e\n" lev-on out "It crashed: it read or wrote at a place that" assert-contains
     # (also when the signal that stops it was ignored where lev was started)
     25 signal_ignore ignore

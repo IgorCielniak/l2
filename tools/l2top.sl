@@ -3,10 +3,15 @@
 #   l2 top                        the screen (q quits, ? helps)
 #   l2 top --once                 printed once: the machine and its busiest processes
 #   l2 top --once --json          the same as JSON, all processes
+#   l2 top --record               no screen: what it does goes to a file
+#   l2 top --at "3:00"            the screen (or --once) of a time in that file
 #
 # libs/proc.sl reads and parses /proc and /sys, libs/l2top.sl makes the
-# numbers of it, this file draws them (libs/tui.sl, tui_table.sl and
-# tui_chart.sl) and takes the keys.
+# numbers of it, libs/l2top_history.sl keeps them in a file, this file draws
+# them (libs/tui.sl, tui_table.sl and tui_chart.sl) and takes the keys.
+#
+# Going back in time gives the tables and charts another Top (app.t is
+# app.old then, filled from the file); app.live is read on meanwhile.
 
 flags "--no-ct-run-main"
 import stdlib.sl
@@ -15,20 +20,39 @@ import errno.sl
 import except.sl
 import float.sl
 import fmt.sl
+import poll.sl
 import process.sl
+import ring.sl
+import signalfd.sl
 import time.sl
+import tz.sl
 import ../libs/tui.sl
 import ../libs/tui_table.sl
 import ../libs/tui_chart.sl
 import ../libs/l2top.sl
+import ../libs/l2top_history.sl
 
 enum View processes charts disks network end
-enum Mode normal filter signals ask details help end
+enum Mode normal filter signals ask details help time end
 
 const SIGNALS "TERM INT HUP KILL STOP CONT QUIT USR1 USR2"
 
+# How long the charts of the past are.
+const WINDOWS "600 3600 21600 86400 604800 2592000"
+
 struct App
-    field t Top*
+    field t Top*                # what is shown: live or old
+    field live Top*
+    # the past
+    field old Top*
+    field history Hist*         # 0: not opened yet
+    field file str              # where it is
+    field past flag             # old is shown
+    field time i64              # the sample: when it began,
+    field span i64              # and how long it is
+    field window i64            # which one of WINDOWS
+    field all flag              # the programs of all that time, not of the sample
+    field when ptr              # a tui input: the time to go to
     field scr ptr
     field c Chart*
     field view View
@@ -116,6 +140,10 @@ end
 #proc-at [*, app:App | row:int] -> [* | p:TopProc]
 word proc-at let app:App row in app.t@ Top.procs@ row ProcList.get end end
 
+#append-rate [*, sb:ptr | n:int] -> [* | sb:ptr]
+# Bytes a second, `?` for what is not known.
+word append-rate dup 0 < if drop "?" strbuf_append else strbuf_append_short end end
+
 #proc-cell [*, sb:ptr, row:int, col:TopBy | app:App] -> [* | sb:ptr]
 word proc-cell
     let sb row col app:App in
@@ -130,6 +158,8 @@ word proc-cell
                 [TopBy.cpu] => p.cpu@ strbuf_append_share
                 [TopBy.share] => p.memory@ app.t@ Top.memory@ top_share strbuf_append_share
                 [TopBy.memory] => p.memory@ strbuf_append_short
+                [TopBy.read] => p.read_rate@ append-rate
+                [TopBy.write] => p.write_rate@ append-rate
                 [TopBy.time] => p.ticks@ PROC_HZ / strbuf_append_clock
                 [TopBy.command] => app.tree@ if p strbuf_append_branch end p.command@ p.command_len@ strbuf_append
             end
@@ -145,6 +175,8 @@ word proc-look
             attr if attr ret end
             col match
                 [TopBy.cpu] => p.cpu@ 5 >= if p.cpu@ level-attr else TUI_DIM end
+                [TopBy.read] => p.read_rate@ 1024 < if TUI_DIM else 0 end
+                [TopBy.write] => p.write_rate@ 1024 < if TUI_DIM else 0 end
                 [TopBy.state] =>
                     p.state@ match
                         ['R'] => TUI_GREEN tui_color
@@ -176,7 +208,8 @@ end
 word arrange
     let app:App in
         app.t@ app.by@ app.dir@ top_sort
-        app.tree@ if app.t@ top_tree end
+        # (who started whom is not in a history)
+        app.tree@ app.past@ not and if app.t@ top_tree end
     end
 end
 
@@ -205,6 +238,11 @@ end
 # The process the details or a signal are for, 0 when it is gone.
 word chosen
     let app:App in
+        # (a time in the past can have two with one number)
+        app.past@ if
+            app.t@ Top.procs@ ProcList.foreach let p:TopProc in p.pid@ app.pid@ == p.start@ app.start@ == and if p ret end end end
+            0 as TopProc ret
+        end
         app.t@ app.pid@ top_find let p:TopProc in
             p if p.start@ app.start@ == else 0 end if p else 0 as TopProc end
         end
@@ -285,9 +323,32 @@ end
 #  Drawing
 # ---------------------------------------------------------------------------
 
+#seconds-shown [* | app:App] -> [* | seconds:int]
+# How long the charts of the past are.
+word seconds-shown
+    let app:App in
+        WINDOWS split_ws let names in names app.window@ strlist_get parse_int drop names strlist_free end
+    end
+end
+
+#chart-times [*, app:App | c:Chart] -> [*]
+# From when to when, at the ends of a chart of the past.
+word chart-times
+    let app:App c:Chart in
+        app.time@ app.span@ + app seconds-shown let hi length in
+            length 86400 > if "%d %b %R" else "%R" end let form:str in
+                form hi length - dup local_offset time_format form hi dup local_offset time_format let from:str to:str in
+                    c from to chart_ends
+                    from str_free to str_free
+                end
+            end
+        end
+    end
+end
+
 #draw-chart [*, app:App, row, col, height, width, title:str, a:Ring, an:str, b:Ring, bn:str | unit:int] -> [*]
 # One or two (b 0: one) lines over the last minutes, as far back as two
-# reads a column reach.
+# reads a column reach; of the past over the time chosen, all of it.
 word draw-chart
     let app:App row col h w title:str a:Ring an:str b:Ring bn:str unit in
         h 4 < w 24 < or if ret end
@@ -296,7 +357,7 @@ word draw-chart
             c title chart_title
             unit c.unit!
             unit CHART_PERCENT == if 0.0 c.low! 100.0 c.high! else 0.0 c.low! F_NAN c.high! end
-            w 8 - 2 * TOP_HISTORY min 2 max let n in
+            app.past@ if a ring_len else w 8 - 2 * TOP_HISTORY min end 2 max let n in
                 n cells halloc let vals in
                     2 for i in
                         i if b bn else a an end let r:Ring name:str in
@@ -305,7 +366,9 @@ word draw-chart
                                 r n ring_last let from:ptr had in
                                     n had - for k in vals k F_NAN cell! end
                                     had for k in
-                                        from k cell@ int>float unit CHART_PERCENT == if 10.0 f/ end
+                                        from k cell@ let x in
+                                            x TOP_UNKNOWN == if F_NAN else x int>float unit CHART_PERCENT == if 10.0 f/ end end
+                                        end
                                         vals n had - k + rot cell!
                                     end
                                 end
@@ -316,10 +379,11 @@ word draw-chart
                     vals hfree
                 end
                 # (how long that is)
-                32 strbuf_new "-" strbuf_append n 1 - app.interval@ 1000000 / * 1000 / strbuf_append_clock let sb in
+                app.past@ if app c chart-times
+                else 32 strbuf_new "-" strbuf_append n 1 - app.interval@ 1000000 / * 1000 / strbuf_append_clock let sb in
                     c sb strbuf_str "now" chart_ends
                     sb strbuf_free
-                end
+                end end
             end
             app.scr@ row col h w c q( chart_lines ) tui_chart
         end
@@ -329,7 +393,8 @@ end
 #cpu-chart [*, app:App, row, col, height | width] -> [*]
 word cpu-chart
     let app:App row col h w in
-        app row col h w "processor" app.t@ Top.past_cpu@ "" 0 as Ring "" CHART_PERCENT draw-chart
+        app row col h w "processor" app.t@ Top.past_cpu@
+        app.past@ if "average" app.t@ Top.past_most@ "most" else "" 0 as Ring "" end CHART_PERCENT draw-chart
     end
 end
 
@@ -363,12 +428,13 @@ word draw-title
         app.t@ app.scr@ let t:Top scr in
             128 strbuf_new " " strbuf_append t top_title
             "  up " strbuf_append t.uptime@ strbuf_append_clock
-            "  load" strbuf_append 3 for i in " " strbuf_append t i Top.loads@[] 2 strbuf_append_fixed end
+            "  load" strbuf_append t strbuf_append_loads
             let sb in
                 scr row sb strbuf_str TUI_REVERSE tui_bar
                 sb strbuf_free
             end
-            app.paused@ if scr row w 9 - " paused " TUI_BOLD TUI_REVERSE bor tui_put drop end
+            app.past@ if scr row w 10 - " the past " TUI_BOLD TUI_YELLOW tui_color bor TUI_REVERSE bor tui_put drop
+            elif app.paused@ if scr row w 9 - " paused " TUI_BOLD TUI_REVERSE bor tui_put drop end
         end
     end
 end
@@ -404,6 +470,13 @@ word draw-cores
     let app:App row col h w in
         app.t@ Top.cores@ app.scr@ let cores scr in
             cores TopCores.len 1 - let n in
+                # (a history has them together only)
+                app.past@ if
+                    scr row col "cpu" TUI_CYAN tui_color tui_put drop
+                    scr row col 4 + w 10 - 0 max app.t@ Top.cpu@ app.t@ Top.cpu@ level-attr meter
+                    scr row col w + 5 - app.t@ Top.cpu@ 0 put-share
+                    1 ret
+                end
                 n 1 < if 0 ret end
                 # (as few next to each other as there are rows for)
                 n h + 1 - h / w 1 + 16 / 1 max min let across in
@@ -473,8 +546,7 @@ end
 word draw-counts
     let app:App row col in
         app.t@ let t:Top in
-            64 strbuf_new t.procs@ ProcList.len strbuf_append_int " processes, " strbuf_append t.threads@ strbuf_append_int
-            " threads, " strbuf_append t.running@ strbuf_append_int " running" strbuf_append let sb in
+            64 strbuf_new t strbuf_append_counts let sb in
                 app.scr@ row col sb strbuf_str 0 tui_put drop
                 sb strbuf_free
             end
@@ -516,6 +588,7 @@ word draw-summary
 end
 
 const PROC_HINTS "Enter details  k signal  / filter  t tree  < > sort  r reverse  u mine  p pause  ? help  q quit"
+const PAST_HINTS "[ ] a sample  { } the charts' length  @ a time  l live  + - longer, shorter  w all that time  ? help  q quit"
 const OTHER_HINTS "Tab next view  < > sort  r reverse  p pause  ? help  q quit"
 
 #draw-bottom [*, app:App, row | width] -> [*]
@@ -527,8 +600,12 @@ word draw-bottom
                 scr row 1 app.said@ strbuf_str TUI_YELLOW tui_color tui_put drop
             elif app.mode@ Mode.filter == if
                 scr row 1 "Enter keep it  Esc none" TUI_BOLD TUI_DIM w tui_hints drop
+            elif app.mode@ Mode.time == if
+                scr row 1 "go to (3:00, yesterday 3:00, 2026-12-26 3:00, -2h): " TUI_DIM tui_put let col in
+                    app.when@ scr row col w col - 1 max TUI_UNDERLINE tui_input_draw
+                end
             else
-                scr row 1 app.view@ View.processes == if PROC_HINTS else OTHER_HINTS end TUI_BOLD TUI_DIM w tui_hints drop
+                scr row 1 app.past@ if PAST_HINTS elif app.view@ View.processes == if PROC_HINTS else OTHER_HINTS end TUI_BOLD TUI_DIM w tui_hints drop
             end
         end
     end
@@ -539,12 +616,22 @@ end
 word columns
     let app:App w in
         app.table@ let table:TuiTable in
-            table TopBy.nice w 100 >= tui_table_show
-            table TopBy.threads w 90 >= tui_table_show
-            table TopBy.share w 70 >= tui_table_show
-            table TopBy.time w 60 >= tui_table_show
-            table TopBy.user w 46 >= tui_table_show
+            app.past@ not let now in
+                table TopBy.state now tui_table_show
+                table TopBy.nice w 100 >= now and tui_table_show
+                table TopBy.threads w 90 >= now and tui_table_show
+                table TopBy.share w 70 >= tui_table_show
+                table TopBy.time w 60 >= now and tui_table_show
+                table TopBy.user w 46 >= tui_table_show
+                # (they cost a file more to read for each process)
+                w now if 110 else 60 end >= let wide in
+                    table TopBy.read wide tui_table_show table TopBy.write wide tui_table_show
+                    app.live@ wide app.by@ TopBy.read == or app.by@ TopBy.write == or Top.io!
+                end
+            end
         end
+        4 for i in app.disks@ "\x01\x02\x07\x08" drop i + c@ app.past@ not tui_table_show end
+        3 for i in app.nets@ i 3 + app.past@ not tui_table_show end
     end
 end
 
@@ -552,6 +639,7 @@ end
 word draw-view
     let app:App row h w in
         h 1 < if ret end
+        app w columns
         app.view@ match
             [View.processes] =>
                 # (charts only where the table keeps most of the room)
@@ -565,7 +653,6 @@ word draw-view
                     end
                     row 8 + row! h 8 - h!
                 end
-                app w columns
                 app.table@ app.scr@ row 0 h w tui_table_draw
             [View.charts] =>
                 w 90 >= if
@@ -629,16 +716,41 @@ p                            pause
 Ctrl-L  Ctrl-Z               draw anew, suspend
 q                            quit
 
+The past, when `l2 top --record` runs or did
+
+[ ]                          the sample before, the next ([ leaves the present)
+{ }                          as far as the charts are long
+@                            a time: 3:00, yesterday 3:00, 2026-12-26 3:00, -2h
++ -                          longer, shorter charts: 10 minutes to 30 days
+w                            the programs of all that time, or of the sample
+l                            back to what is now
+
 Columns
 
 S      R runs, S sleeps, D waits for a disk, Z has ended, T is stopped, I is idle
 CPU%   of one core: 200 are two cores busy
 MEM    what is in memory; what it shares with others counts in each
 TIME   the processor time it used since it started
+READ/s WRITE/s  from and to disks; ? is not known: Linux tells it of your own
+       processes only, or to root
 
 The memory in use does not count what the kernel keeps of files and can give
 back. In a container some numbers are those of the machine around it: the title
 says which. The read and write rates are always those of the whole disk."
+
+#past-details [*, sb:ptr | p:TopProc] -> [* | sb:ptr]
+# What a history knows of a process.
+word past-details
+    let sb p:TopProc in
+        sb "command    " strbuf_append p.command@ p.command_len@ strbuf_append
+        "\nuser       " strbuf_append p.user@ TopUser.name@ p.user@ TopUser.name_len@ strbuf_append
+        "\nstarted    " strbuf_append p.start@ strbuf_append_when
+        "\nprocessor  " strbuf_append p.cpu@ strbuf_append_share
+        "% of a core\nmemory     " strbuf_append p.memory@ strbuf_append_short
+        "\nread       " strbuf_append p.read_rate@ append-rate
+        "/s\nwritten    " strbuf_append p.write_rate@ append-rate "/s" strbuf_append
+    end
+end
 
 #draw-details [* | app:App] -> [*]
 word draw-details
@@ -653,7 +765,7 @@ word draw-details
                 end
                 let row col h w in
                     # its processor use, a column a read
-                    p if
+                    p app.past@ not and if
                         p.reads@ TOP_PROC_HISTORY min w 14 - min 0 max let n in
                             scr row col "cpu" TUI_DIM tui_put drop
                             n for i in
@@ -663,9 +775,11 @@ word draw-details
                             end
                             scr row col n + 5 + p.cpu@ 0 put-share
                         end
+                    end
+                    p if
                         app.details@ tui_view_top let top in
                             app.details@ tui_view_clear
-                            1024 strbuf_new app.t@ p top_details let sb in
+                            1024 strbuf_new app.past@ if p past-details else app.t@ p top_details end let sb in
                                 app.details@ sb strbuf_str 0 tui_view_add
                                 sb strbuf_free
                             end
@@ -673,7 +787,7 @@ word draw-details
                         end
                     end
                     app.details@ scr row 2 + col h 4 - 0 max w tui_view_draw
-                    scr row h + 1 - col "k signal  Up Down scroll  Esc back" TUI_BOLD TUI_DIM col w + tui_hints drop
+                    scr row h + 1 - col app.past@ if "Up Down scroll  Esc back" else "k signal  Up Down scroll  Esc back" end TUI_BOLD TUI_DIM col w + tui_hints drop
                 end
             end
         end
@@ -864,6 +978,138 @@ word key-question
     end
 end
 
+# ---- The past ----------------------------------------------------------------
+
+#history-close [* | app:App] -> [*]
+word history-close let app:App in app.history@ if app.history@ hist_close 0 app.history! end end end
+
+#try-history [*, app:App | job:Quot] -> [* | ok:flag]
+# Runs job [* | app:App] -> [* | ok:flag] with the history open.  What goes
+# wrong is said at the bottom.
+word try-history
+    let app:App job:Quot in
+        2 for left in
+            0 0 let ok err in
+                try
+                    app.history@ not if app.file@ 0 hist_open app.history! end
+                    app job qcall ok!
+                catch err! end
+                err 0 == if ok ret end
+                app history-close
+                # (its writer was killed: opening it again undoes the half)
+                err err_code SQ_HOT_JOURNAL == left 0 == and not if
+                    err err_code ENOENT neg == if app "nothing is recorded: start `l2 top --record`" say
+                    else app err err_msg say end
+                    0 ret
+                end
+            end
+        end
+        0
+    end
+end
+
+#show-past [* | app:App] -> [* | ok:flag]
+# Shows the sample app.time.
+word show-past
+    let app:App in
+        q( let app:App in
+            app.old@ not if "" top_new app.old! end
+            app seconds-shown app.time@ app.span@ + let window hi in
+                app.history@ app.old@ app.all@ if hi window - else app.time@ end hi window hist_show
+            end
+            1
+        end )
+        let q in app q try-history q qfree end
+        dup if app.old@ app.t! 1 app.past! app renew end
+    end
+end
+
+#go-to [*, app:App, time:int | dir:int] -> [* | ok:flag]
+# Shows the last sample from that time or before it (dir -1), or the first
+# from then on (1); when there is none, the first or the last there is.
+word go-to
+    let app:App time dir in
+        q( time dir | let app:App in
+            app.history@ time @ dir @ hist_find let its span found in
+                found not if
+                    app.history@ hist_ends let first last any in
+                        any not if app "nothing is recorded yet" say 0 ret end
+                        app dir @ 0 < if "the record begins here" else "the record ends here" end say
+                        app.history@ dir @ 0 < if first else last end -1 hist_find drop span! its!
+                    end
+                end
+                its app.time! span app.span! 1
+            end
+        end )
+        let q in app q try-history q qfree end
+        if app show-past else 0 end
+    end
+end
+
+#leave-past [* | app:App] -> [*]
+word leave-past let app:App in app.past@ if app.live@ app.t! 0 app.past! app renew end end end
+
+#go-by [*, app:App | dir:int] -> [*]
+# One sample back or forth; from the present to the last one.
+word go-by
+    let app:App dir in
+        app.past@ not if
+            dir 0 < if app now-seconds -1 go-to drop else app "this is now" say end ret
+        end
+        app dir 0 < if app.time@ 1 - else app.time@ 1 + end dir go-to drop
+    end
+end
+
+#now-seconds [*] -> [* | seconds:int]
+word now-seconds realtime drop end
+
+#key-time [*, app:App | key:int] -> [*]
+# Typing the time to go to.
+word key-time
+    let app:App key in
+        app.when@ key tui_input_key match
+            [TUI_INPUT_CANCEL] => Mode.normal app.mode! app.scr@ tui_cursor_hide
+            [TUI_INPUT_SUBMIT] =>
+                Mode.normal app.mode! app.scr@ tui_cursor_hide
+                app.when@ tui_input_text now-seconds hist_time let time ok in
+                    ok if app time -1 go-to drop else app "a time is 3:00, yesterday 3:00, 2026-12-26 3:00 or -2h" say end
+                end
+            [_] =>
+        end
+    end
+end
+
+#key-past [*, app:App | key:int] -> [* | used:flag]
+# The keys that go through time, and those that mean something else there.
+word key-past
+    let app:App key in
+        key match
+            ['['] => app -1 go-by 1 ret
+            [']'] => app 1 go-by 1 ret
+            ['{'] => app app.past@ if app.time@ else now-seconds end app seconds-shown - -1 go-to drop 1 ret
+            ['}'] =>
+                app.past@ if app app.time@ app seconds-shown + 1 go-to drop else app 1 go-by end 1 ret
+            ['@'] => app.when@ "" tui_input_set Mode.time app.mode! 1 ret
+            [_] =>
+        end
+        app.past@ not if 0 ret end
+        key match
+            ['l'] => app leave-past
+            ['+' | '=' | '-'] =>
+                app.window@ key '-' == if 1 - else 1 + end 0 max 5 min app.window!
+                app show-past drop
+            ['w'] =>
+                app.all@ not app.all!
+                app show-past if app app.all@ if "the programs of all the charts' time" else "the programs of the sample" end say end
+            ['k' | TUI_KEY_F9] => app "that is the past: no signal goes there (l: back to now)" say
+            ['t' | ' '] => app "who started whom is not recorded" say
+            ['p'] =>
+            [_] => 0 ret
+        end
+        1
+    end
+end
+
 #key-processes [*, app:App | key:int] -> [* | used:flag]
 # The keys of the view with the processes.
 word key-processes
@@ -892,6 +1138,7 @@ end
 #key-normal [*, app:App | key:int] -> [*]
 word key-normal
     let app:App key in
+        app key key-past if ret end
         app.view@ View.processes == if app key key-processes if ret end end
         app view-table let table:TuiTable in
             table if
@@ -936,9 +1183,10 @@ word handle
             [Mode.details] =>
                 key match
                     [TUI_KEY_ESC | TUI_KEY_ENTER | 'q'] => Mode.normal app.mode!
-                    ['k' | TUI_KEY_F9] => Mode.signals app.mode! app.signals@ 0 tui_list_select
+                    ['k' | TUI_KEY_F9] => app.past@ not if Mode.signals app.mode! app.signals@ 0 tui_list_select end
                     [_] => app.details@ key tui_view_key drop
                 end
+            [Mode.time] => app key key-time
             [Mode.help] => app.details@ key tui_view_key not key TUI_KEY_RELEASE != and if Mode.normal app.mode! end
         end
     end
@@ -952,7 +1200,7 @@ end
 word app-new
     App.size halloc as App let t:Top app:App in
         app App.size memzero
-        t app.t! chart_new app.c! 1000000000 app.interval!
+        t app.t! t app.live! 1 app.window! tui_input_new app.when! chart_new app.c! 1000000000 app.interval!
         app.c@ Chart.color.addr 0 ! app.c@ Chart.ascii.addr 0 !
         TopBy.cpu app.by! -1 app.dir! 1 app.kernel!
         tui_input_new app.filter! tui_view_new app.details! tui_list_new app.signals!
@@ -969,6 +1217,8 @@ word app-new
             table "CPU%" 5 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "MEM%" 5 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "MEM" 5 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+            table "READ/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+            table "WRITE/s" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "TIME" 9 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "COMMAND" 20 TUI_COL_REST tui_table_column
             q( app | app @ swap proc-at let p:TopProc in p.pid@ 48 shl p.start@ bxor end ) table.keys!
@@ -1026,7 +1276,8 @@ word app-free
     let app:App in
         app.table@ table-free app.disks@ table-free app.nets@ table-free
         app.filter@ tui_input_free app.details@ tui_view_free app.signals@ tui_list_free
-        app.said@ strbuf_free app.c@ chart_free app.t@ top_free
+        app.said@ strbuf_free app.c@ chart_free app.live@ top_free
+        app history-close app.when@ tui_input_free app.old@ if app.old@ top_free end
         app.scr@ if app.scr@ tui_screen_free end
         app hfree
     end
@@ -1075,7 +1326,8 @@ word run-tui
                 app.quit@ if break end
                 monotonic_ns let now in
                     now due >= app.paused@ not and if
-                        app.t@ now top_read app renew
+                        # (the present goes on while the past is shown)
+                        app.live@ now top_read app.past@ not if app renew end
                         now app.interval@ + due!
                     # (a shorter interval counts at once)
                     elif due now - app.interval@ > if now app.interval@ + due! end
@@ -1093,12 +1345,17 @@ word options
     "once" '1' "print it once and exit" ap_flag
     "json" 'j' "as JSON (with --once)" ap_flag
     "count" 'n' "how many processes --once prints (20; all with --json)" ap_option
-    "interval" 'd' "the seconds between two reads (1)" ap_option
-    "sort" 's' "by pid, user, state, nice, threads, cpu, memory, time or command (cpu)" ap_option
+    "interval" 'd' "the seconds between two reads (1; with --record 5)" ap_option
+    "sort" 's' "by pid, user, state, nice, threads, cpu, memory, read, write, time or command (cpu)" ap_option
     "reverse" 'r' "the other way round" ap_flag
     "filter" 'f' "only processes with these words" ap_option
     "tree" 't' "processes as a tree" ap_flag
     "mine" 'u' "only your own processes" ap_flag
+    "record" 0 "no screen: write what the machine does to a file, until it is told to stop" ap_flag
+    "history" 0 "that file (~/.local/state/l2/top.db)" ap_option
+    "limit" 0 "how many MB it may have (32)" ap_option
+    "arguments" 0 "record the programs' arguments too (they can hold secrets)" ap_flag
+    "at" 'a' "show a time that was recorded: 3:00, yesterday 3:00, 2026-12-26 3:00, -2h" ap_option
     "screen" 0 "ROWSxCOLS: draw once on such a screen, without a terminal" ap_option
     "keys" 0 "the keys typed before that" ap_option
     "root" 0 "read DIR/proc and DIR/sys (recorded ones)" ap_option
@@ -1132,7 +1389,7 @@ end
 # Recorded files do not change by waiting.
 word second-read
     let app:App ap in
-        app.t@ let t:Top in
+        app.live@ let t:Top in
             ap "interval" ap_get nip nip if app.interval@ else 500000000 end let wait in
                 t t.real@ if wait 1000000 / sleep_ms monotonic_ns else t.now@ wait + end top_read
             end
@@ -1162,13 +1419,97 @@ word print-once
     end
 end
 
+#wrong-new [* | text:str] -> [*]
+# The same with a new string.
+word wrong-new wrong end
+
+#record-loop [*, h:Hist, t:Top, every:int | stop:Fd] -> [*]
+# Takes a sample every so many seconds and writes them once a minute, until
+# one of the signals comes.
+word record-loop
+    let h:Hist t:Top every stop:Fd in
+        now-seconds every / every * monotonic_ns 32 halloc 0 let before written events err in
+            begin
+                realtime let s ns in every s every % - 1000 * ns 1000000 / - end
+                let wait in stop events 1 wait poller_wait 0 > if break end end
+                now-seconds every / every * let now in
+                    # (woken a moment too early)
+                    now before == if continue end
+                    t monotonic_ns top_read
+                    # what was read is what happened since the time before;
+                    # not when the clock was set or the machine slept
+                    now before > now before - every 4 * <= and if h before now before - hist_sample
+                    else h now every - every hist_sample end
+                    now before!
+                    monotonic_ns written - every 1000000000 * 60000000000 max >= if
+                        h now hist_write let code in
+                            code err != code and if code err_msg "l2 top: not written yet: %s\n" sprintf let text:str in text ewrite_buf text str_free end end
+                            code err!
+                        end
+                        monotonic_ns written!
+                        h.path@ file_mode 0 < if h.path@ "%s is gone" sprintf wrong-new end
+                    end
+                end
+            again
+            events hfree
+            h now-seconds hist_write if "l2 top: the last minute is not written: the file is in use\n" ewrite_buf end
+        end
+    end
+end
+
+#stop-on [*, stop:Fd | sig:int] -> [*]
+# stop is ready when the signal comes; it does nothing else any more.
+word stop-on let stop:Fd sig in stop sig signalfd_new EPOLLIN 0 poller_add ignore end end
+
+#record [* | ap:ptr] -> [* | code:int]
+# `l2 top --record`.
+word record
+    let ap in
+        ap "interval" 5 ap_get_int let every ok in
+            ok every 1 >= and every 600 <= and not if "--record takes an --interval of 1 to 600 whole seconds" wrong end
+            ap "limit" 32 ap_get_int let limit ok in
+                ok limit 1 >= and limit 1048576 <= and not if "--limit takes megabytes, 1 or more" wrong end
+                poller_new let stop:Fd in
+                    stop SIGHUP stop-on stop SIGINT stop-on stop SIGTERM stop-on
+                    ap "root" "" ap_get_or monotonic_ns top_open let t:Top in
+                        t 0 < if "cannot read /proc: " t strerror str_cat wrong end
+                        # (now, so that the first sample knows what they had the disks do)
+                        1 t.io! t monotonic_ns top_read
+                        ap "history" "" ap_get_or let name:str in
+                            0 let err in
+                                try
+                                    name.len if name str_copy else hist_path end let path:str in
+                                        path 1 hist_open let h:Hist in
+                                            defer h hist_close path str_free end
+                                            limit 1048576 * h.limit! ap "arguments" ap_flag? h.commands!
+                                            h t now-seconds hist_begin
+                                            path every "l2 top: records to %s every %d seconds, until Ctrl-C or SIGTERM\n" sprintf let text:str in text ewrite_buf text str_free end
+                                            h t every stop record-loop
+                                        end
+                                    end
+                                catch err! end
+                                t top_free stop close ignore
+                                err if err err_msg "l2 top: %s\n" sprintf let text:str in text ewrite_buf text str_free end 1 else 0 end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #start [* | ap:ptr] -> [* | code:int]
 word start
     let ap in
+        ap "record" ap_flag? if ap record ret end
+        ap "limit" ap_get nip nip ap "arguments" ap_flag? or if "--limit and --arguments go with --record" wrong end
         ap "root" "" ap_get_or monotonic_ns top_open let t:Top in
             t 0 < if "cannot read /proc: " t strerror str_cat wrong end
             t app-new let app:App in
-                defer app app-free end
+                hist_path let usual:str in
+                defer app app-free usual str_free end
+                ap "history" usual ap_get_or app.file!
                 ap "interval" ap_get let text:str given in
                     given if
                         text str>float not if drop -1.0 end 1000000000.0 f* float>int let ns in
@@ -1178,14 +1519,27 @@ word start
                     end
                 end
                 ap "sort" "cpu" ap_get_or sort-named let by in
-                    by 0 < if "--sort takes pid, user, state, nice, threads, cpu, memory, time or command" wrong end
+                    by 0 < if "--sort takes pid, user, state, nice, threads, cpu, memory, read, write, time or command" wrong end
                     by app.by!
                     by TopBy.threads >= by TopBy.time <= and if -1 else 1 end ap "reverse" ap_flag? if neg end app.dir!
                 end
                 ap "tree" ap_flag? app.tree! ap "mine" ap_flag? app.mine!
-                ap "once" ap_flag? ap "json" ap_flag? or if
-                    app ap second-read app ap print-once
-                    0 ret
+                ap "once" ap_flag? ap "json" ap_flag? or let once in
+                    ap "at" ap_get let text:str given in
+                        given if
+                            text now-seconds hist_time let time ok in
+                                ok not if "--at takes a time: 3:00, yesterday 3:00, 2026-12-26 3:00, -2h" wrong end
+                                # (with what was said when there is nothing to show)
+                                app time -1 go-to not if app.said@ strbuf_str wrong end
+                                once app.said@ strbuf_len and if app.said@ strbuf_str eputs end
+                            end
+                        elif once if
+                            # (a read more: what each process has the disks do is asked for now)
+                            ap "json" ap_flag? if 1 t.io! t t.real@ if monotonic_ns else t.now@ 1000000000 + end top_read end
+                            app ap second-read
+                        end
+                    end
+                    once if app ap print-once 0 ret end
                 end
                 app.table@ app.by@ app.dir@ tui_table_sort
                 ap "filter" "" ap_get_or let text:str in
@@ -1203,6 +1557,7 @@ word start
                 end
                 app run-tui not if "needs a terminal (or --once)" wrong end
                 0
+                end
             end
         end
     end

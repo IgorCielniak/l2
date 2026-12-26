@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `short_circuit.sl`: `A and-if B end` and `A or-if B end`, conditions whose second half runs only when it matters. The compiler's code is that of `A if B else 0 end` and `A if 1 else B end`.
+- `ct-parser-restore` works in an immediate word that runs in a body read for compile time (an immediate or compile-only word's).
 - Fixed: with `--debug`, `--check-rstack`, `--check-dstack` or `--annotate-asm`, code before a later definition of an inline or
   `:asm` word that replaces it (`priority 1`) kept the earlier one. Every mode now uses the one that a normal build uses.
 - `l2 doctor [--json]` checks an installation and says what is wrong and how to mend it: missing or mixed parts, an older `l2` that comes first in `PATH`, `L2_...` variables and what they change, programs of the system, whether small programs compile and run, what the kernel allows, caches, and what the tools left behind. It only looks.

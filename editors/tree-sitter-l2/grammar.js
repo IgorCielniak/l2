@@ -301,6 +301,7 @@ module.exports = grammar({
       $.defer_block,
       $.arena_scope_block,
       $.task_group_block,
+      $.short_circuit_block,
       $.match_block,
       $.loop_block,
       $.try_block,
@@ -392,6 +393,9 @@ module.exports = grammar({
 
     // task-group ... end: tasks that all have ended at its end (taskgroup.sl)
     task_group_block: $ => seq(choice('task-group', 'task-group-ms'), repeat($._item), $._end),
+
+    // and-if ... end, or-if ... end: the second half of a condition (short_circuit.sl)
+    short_circuit_block: $ => seq(choice('and-if', 'or-if'), repeat($._item), $._end),
 
     // match [pattern] [when guard] => body ... end
     match_block: $ => seq(

@@ -16814,13 +16814,13 @@ end
 #hides-word-check [*] -> [*]
 # -W local-hides-word, on by default: the token NAME! sets a local. A word of
 # the name NAME! is reported, one its file defines later by hides-word-late.
-# (`c!`, u8!'s older name, is a word everywhere.)
+# (That of a local c is also the byte store's older name, a word everywhere.)
 word hides-word-check
     ct-reread @ if ret end
     # (what a macro makes, and a body read again as a text of its own, are none
     # of the file's)
     file @ dup if let f:File in tok @ f.start@ >= tok @ f.end@ < and end end not if ret end
-    "c!" tok= if ret end
+    tok-len @ 2 == tok @ c@ 'c' == and if ret end
     tok @ tok-len @ find-name dup if file @ swap hides-word? end if
         tok @ tok-len @ file @ tok-line @ tok-column hides-word-warn ret
     end

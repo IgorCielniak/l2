@@ -17413,6 +17413,8 @@ word effect-ahead?
     end
 end
 
+inline :asm top-line [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b88] } ;      # the line a run word began on
+
 #top-stop? [*] -> [* | flag:flag]
 # The token ends a run word's body: a form (macros and immediate
 # words run in the run word).
@@ -17426,7 +17428,14 @@ word top-stop?
     "wrapping" tok= or "takes-format" tok= or "priority" tok= or
     "embed" tok= if find-word 0 == else 0 end or
     "kind" tok= if find-word 0 == else 0 end or
-    top-eval @ 3 == if "private" tok= tok @ first-on-line? and or cur-def @ top-entry @ != if effect-ahead? or end end
+    top-eval @ 3 == if
+        "private" tok= tok @ first-on-line? and or
+        cur-def @ top-entry @ != if
+            effect-ahead? or
+            # (each line is a word of its own, with the blocks that it opens)
+            tok-line @ top-line @ != lst-n @ 0 == and mdepth @ mfloor @ > not and if tok @ first-on-line? or end
+        end
+    end
     # (in --repl's code `cond static-assert` is the built-in's call)
     top-eval @ 2 != "static-assert" tok= and or
     md-n @ if md-here 0 != or end
@@ -23814,6 +23823,65 @@ word ns-in-struct
     end
 end
 
+#ns-asm-op? [*, start:ptr, a:ptr | n:int] -> [* | flag:flag]
+# The name at a (start: the text's) is an instruction of an :asm body, not a
+# word (math.sl has a word cmp): it is the first on its line there, or after
+# the {, a label, a lock or a rep, and no label itself.
+word ns-asm-op?
+    let from a n in
+        a n + c@ ':' == if 0 ret end
+        a
+        let p in
+            while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
+            # (a lock or rep before it is a part of the instruction)
+            p
+            let q in
+                while q from > if q 1 - c@ is_alnum? else 0 end do q 1 - q! end
+                q p over - let b k in
+                    b k "lock" s= b k "rep" s= or b k "repe" s= or b k "repne" s= or b k "repz" s= or b k "repnz" s= or if
+                        q p!
+                        while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
+                    end
+                end
+            end
+            p from > if p 1 - c@ dup '\n' == over '{' == or swap ':' == or else 0 end not if 0 ret end
+            # (back to the body's {; a word's end or a } before it: in none)
+            while p from > do
+                p 1 - p!
+                p c@
+                let c in
+                    c '}' == if 0 ret end
+                    c '\n' == if p 4 "\nend" s= p 6 "\nword " s= or if 0 ret end end
+                    c '{' == if
+                        # (the line it ends is an :asm's; `[` and `{` of its
+                        # effect may be on more than one)
+                        p
+                        let q in
+                            while q from > if q 1 - c@ dup '}' != swap '{' != and q 4 "\nend" s= not and else 0 end do
+                                q 1 - q!
+                                q 5 ":asm " s= if
+                                    # (only `inline` and such before it on its line)
+                                    begin
+                                        q from <= if 1 ret end
+                                        q 1 - c@
+                                        let b in
+                                            b '\n' == if 1 ret end
+                                            b is_alpha? b '-' == or b ' ' == or not if 0 ret end
+                                        end
+                                        q 1 - q!
+                                    again
+                                end
+                            end
+                        end
+                        0 ret
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
 #ns-rename-text [*, start:ptr | end:ptr] -> [*, start' | end']
 # The text with each name that has a prefix (anames') and its references
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
@@ -23822,8 +23890,8 @@ word ns-rename-text
     src-free @ ns-firsts 0
     2 pick 2 pick alias-stops-set
     let p e out lo hi rec stops in
-        p
-        let last in
+        p p
+        let last from in
             begin
                 rec 0 == if stops char-classes p e 0 alias-dull-end p! end
                 p e alias-next
@@ -23843,6 +23911,7 @@ word ns-rename-text
                             n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
                             n 0 > if a n lo hi ns-hit else 0 end
                             dup if a n effect-star? if drop 0 end end
+                            dup if from a n ns-asm-op? if drop 0 end end
                             dup if
                                 let h:AliasName in
                                     # (>NAME's is after the >)
@@ -34236,8 +34305,8 @@ word rw-changed
 end
 
 #rw-hook-changed [*] -> [*]
-# The token hooks are about to change: the bodies read with them, which
-# would read otherwise, compiled now (a body is read once).
+# The token hooks are about to change: the bodies read with them are read again
+# with them as they are (see rw-classify).
 word rw-hook-changed
     hk-chg 1 ! rw-changed hk-chg 0 !
 end
@@ -36374,10 +36443,11 @@ word rw-classify
                                     # (compiled with the rules of its definition,
                                     # its epoch still the one now)
                                     # (not when token hooks run: they would run
-                                    # on it again)
+                                    # on it again, and it may be no code for
+                                    # compile time)
                                     # (not the word being read: its body is not
                                     # all there yet)
-                                    k 0 == r.code@ 0 == and hooks-live? not hk-chg @ or and
+                                    k 0 == r.code@ 0 == and hooks-live? not and
                                     e cur-def @ != and if
                                         dup -2 == pk or if
                                             e rw-freeze
@@ -36386,8 +36456,10 @@ word rw-classify
                                     # (read again with them as they are: an
                                     # inline word's with a pack active, whose
                                     # words it may use; the word being read,
-                                    # whose rest they change for too)
-                                    dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or if
+                                    # whose rest they change for too; a word's
+                                    # when the token hooks change)
+                                    dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or
+                                    k 0 == r.code@ 0 == and hk-chg @ and or if
                                         drop
                                         snap 0 == if
                                             rw-keep dup rw-copies @ RulesCopy.prev! dup rw-copies! snap!
@@ -38132,6 +38204,28 @@ word quote-rest
     end
 end
 
+#own-enter [*] -> [*, shift:int, top:int, floor:int | own:int]
+# Before a hook or an immediate word runs in a text read on its own (pl-off): it
+# can go back to where it was, to nothing of the text read before.  Its
+# positions are after all of those the text around has in the log, which stay as
+# they are.
+word own-enter
+    pl-off @ not if 0 0 0 0 ret end
+    pl-top @ tok-count @ max 1 + tok-count @ - pl-top @ pl-floor @ pl-own @
+    tok-count tok-count @ 5 pick + !
+    0 pl-top! 1 pl-own! pl-off 0 ! ptop-n @ pl-floor! pl-base
+end
+
+#own-leave [*, shift:int, top:int, floor:int | own:int] -> [*]
+# After it, with what own-enter gave.
+word own-leave
+    let shift top fl own in
+        shift not if ret end
+        pl-top @ if pos-settle end
+        tok-count tok-count @ shift - ! top pl-top! fl pl-floor! own pl-own! pl-off 1 !
+    end
+end
+
 #hook-call [* | name-rec] -> [* | flag:flag]
 # The hook (a word's name) run on the parser's token
 # (a quotation's: its backtick); true: it took the token.
@@ -38156,11 +38250,7 @@ word hook-call
             ct-args 0 !
             ct-eb-base ct-eb-n @ !
             hook-enter
-            # (in a text read on its own the hook can go back to where it
-            # was too, to nothing of the text read before)
-            pl-off @ pl-floor @
-            pl-off @ if pl-off 0 ! ptop-n @ pl-floor! pl-base end
-            >r >r
+            own-enter >r >r >r >r
             3 tok-value cpush
             # (the expansion frame of the tokens it gives)
             hk-frame @
@@ -38182,7 +38272,7 @@ word hook-call
             hk-name @ hk-ta @ hk-tn @
             hk-name h ! hk-ta tok @ ! hk-tn otl !
             e ct-call
-            r> pl-off swap ! r> pl-floor!
+            r> r> r> r> own-leave
             hk-tn swap ! hk-ta swap ! hk-name swap !
             hk-frame @ swap hk-frame swap !
             let hf in
@@ -44571,6 +44661,10 @@ end
 #def-origin [* | entry:Entry] -> [*, kind | payload]
 # The origin of the definition's name (nil: none).
 word def-origin
+    # (code outside of definitions: where it begins)
+    dup dup Entry.name@ swap Entry.name_len@ "__l2s_top_" starts? if
+        dup def-places drop src-place dup if nip src-word-origin ret end drop
+    end
     dup Entry.flags@ 0x200000 band if
         so-get dup addr-file 1 rot rot
     else
@@ -45540,6 +45634,8 @@ word made-next
     1
 end
 
+global pl-own       # a hook or an immediate word runs in a text read on its own (own-enter)
+
 #pos-state [* | pos:int] -> [* | flag:flag]
 # The reader put back in its state at the position (0: none is known).
 word pos-state
@@ -45575,8 +45671,8 @@ word pos-state
         end
         q pos-last
         # (in a finished import's text: its importer's read after it, the
-        # state kept at the position)
-        mdepth @ mfloor @ == file @ 0 != and if
+        # state kept at the position; not in a body of its read on its own)
+        mdepth @ mfloor @ == file @ 0 != and pl-own @ not and if
             file @ imp-cont-at @ if import-resume end
         end
         at-end 0 !
@@ -62223,7 +62319,7 @@ end
 word compile-forms
     # (the parser's input, after an error in a text read on its own too;
     # no expansion running, no immediate word)
-    pl-off 0 ! pl-floor 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
+    pl-off 0 ! pl-floor 0 ! 0 pl-own! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
     pi-on @ if pi-continue end
     begin
         pi-at @ if cur @ pi-at @ - pi-end @ pi-at @ - u<= if pi-here end end
@@ -62626,6 +62722,7 @@ word top-run
     end
     tok-line @ mdepth @ src-end @ cur @
     let na nn tl depth send from in
+        top-line tl !
         tok na ! tok-len nn !
         kw-addr tok @ !
         wordno nwords @ !
@@ -63846,17 +63943,9 @@ end
 word imm-run
     emit-src @ over emit-rec emit-src swap !
     let o in
-        # (in a text read on its own, a body read for compile time say, it can
-        # go back to where it was too: see hook-call)
-        pl-off @ if
-            pl-floor @ let fl in
-                pl-off 0 ! ptop-n @ pl-floor! pl-base
-                imm-run-body
-                pl-off 1 ! fl pl-floor!
-            end
-        else
-            imm-run-body
-        end
+        own-enter >r >r >r >r
+        imm-run-body
+        r> r> r> r> own-leave
         emit-src o !
     end
 end

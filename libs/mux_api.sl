@@ -40,6 +40,12 @@ import time.sl
 import evloop.sl
 import mux_wire.sl
 
+# The numbers of a session, a window, a pane: they stay the same as long as it
+# is there.
+kind Session int
+kind Window int
+kind Pane int
+
 const MUX_SCRIPT_S 5            # so long a piece of it may run
 
 global __fd                     # the socket
@@ -54,6 +60,10 @@ global __window
 global __pane
 global __text                   # its text (a str's cells)
 global __text_len
+global __file                   # where the file's own code is: a str
+global __file_len
+global __line
+global __whole                  # the last line that began with an empty stack
 global __bottom                 # how deep the stack is where the file begins
 global __clocks                 # how many timers and programs there are to wait for
 global __depth                  # a handler runs
@@ -197,6 +207,9 @@ end
 #bind [*, key:str | q:Quot] -> [*]
 # The key after the prefix: `"|" q( "split-window -h" mux ) bind`.  Its name
 # is as in list-keys: a character, `C-x`, `M-x`, `S-Left`, `F5`, `Space`.
+# What the mouse does has a name too, for bind-root: MouseDown, MouseUp, each
+# with the button 1 to 3, WheelUp or WheelDown, then Pane, Status or Border:
+# `"MouseDown3Pane"`; this-pane is then the one that the mouse is on.
 word bind let key:str q in "prefix" 0 key q __bind end end
 
 #bind-repeat [*, key:str | q:Quot] -> [*]
@@ -258,13 +271,186 @@ word error MuxSaid.error __say end
 # The keys, as if the user typed them: `"C-b %" keys`.
 word keys let s:str in MuxWire.keys __begin let sb at in sb s mux_wire_str at end __ask __must end end
 
-#type [* | text:str] -> [*]
-# The text for the program in the pane: `"make\r" type`.
-word type let s:str in MuxWire.type __begin let sb at in sb 0 mux_wire_int s mux_wire_str at end __ask __must end end
+#type-text [*, p:Pane | text:str] -> [*]
+# The text for the program in the pane: `this-pane "make\r" type-text`.
+word type-text let p s:str in MuxWire.type __begin let sb at in sb p as int mux_wire_int s mux_wire_str at end __ask __must end end
 
 #run [* | command:str] -> [*]
 # A command of the shell in a new pane.
 word run let s:str in s mux-quoted let q:str in "split-window " q str_cat q str_free end mux end end
+
+#on [*, event:str | q:Quot] -> [*]
+# Runs it whenever that happens; nothing waits for it.  this-session,
+# this-window and this-pane say where (one that was closed has only its number
+# left), cmd-arg has the name or the text:
+#   session-created session-closed session-renamed
+#   window-created window-closed window-renamed window-selected
+#   pane-created (cmd-arg: its command) pane-closed pane-selected
+#   client-attached client-detached client-resized
+#   activity (a program wrote something: once a second for a pane) bell
+#   copied (cmd-arg: the text)
+word on let name:str q in MuxWire.on __begin let sb at in sb name mux_wire_str q __keep mux_wire_int at end __ask __must end end
+
+#status-part [*, name:str, ms:int | q:Quot] -> [*]
+# A part of the status line, `#{name}` in status-left, status-right and every
+# other format: what q [*] -> [* | text:str] gives, now and every so many milliseconds.
+# The text can have styles, `#[fg=red]`; a `#` of its own is `##`.
+word status-part
+    let name:str ms q in
+        name str_copy let name:str in
+            q( name q | name q @ __part ) let one in
+                one qcall
+                ms one every
+            end
+        end
+    end
+end
+
+#__part [*, name:str | q:Quot] -> [*]
+word __part
+    let name:str q in
+        q qcall let text:str in
+            MuxWire.part __begin let sb at in sb name mux_wire_str text mux_wire_str at end __ask __must
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Sessions, windows and panes
+# ---------------------------------------------------------------------------
+
+#__number [* | s:str] -> [* | n:int]
+# Of `$1`, `@2`, `%3`; -1 for none.
+word __number let s:str in s rtrim s! s.len 2 < if -1 else s.ptr 1 + s.len 1 - parse_int not if drop -1 end end end end
+
+#__ask_number [*, now:int | name:str] -> [* | n:int]
+# The number of the call's, or of what the user looks at.
+word __ask_number
+    let now name:str in
+        __call @ if now ret end
+        "display-message -p " name str_cat let q:str in
+            q mux-out let s:str in s __number s str_free end
+            q str_free
+        end
+    end
+end
+
+#this-session [*] -> [* | s:Session]
+# Where the key was pressed, the command given, or what the event is about;
+# else what the user looked at last.  -1: an event that is about none.
+word this-session __session @ "#{session_id}" __ask_number as Session end
+
+#this-window [*] -> [* | w:Window]
+word this-window __window @ "#{window_id}" __ask_number as Window end
+
+#this-pane [*] -> [* | p:Pane]
+word this-pane __pane @ "#{pane_id}" __ask_number as Pane end
+
+#__numbers [* | command:str] -> [* | l:ptr]
+# The numbers that the lines of an answer are.
+word __numbers
+    let q:str in
+        q mux-out let s:str in
+            8 da_new s lines let l one in
+                one strlist_len for i in l one i strlist_get __number da_push l! end
+                one strlist_free s str_free q str_free
+                l
+            end
+        end
+    end
+end
+
+#sessions [*] -> [* | l:ptr]
+# All of them, in a dyn_arr: `sessions let l in l da_len for i in l i da_get ... end end`.
+word sessions "list-sessions -F #{session_id}" str_copy __numbers end
+
+#windows [* | s:Session] -> [* | l:ptr]
+word windows as int "list-windows -t $%d -F #{window_id}" sprintf __numbers end
+
+#panes [* | w:Window] -> [* | l:ptr]
+word panes as int "list-panes -t @%d -F #{pane_id}" sprintf __numbers end
+
+#__told_of [*, kind:str, n:int | what:str] -> [* | s:str]
+word __told_of
+    let kind:str n what:str in
+        what mux-quoted let q:str in
+            kind n q "display-message -p -t %s%d %s" sprintf let line:str in
+                line mux-out let s:str in
+                    s rtrim str_copy s str_free
+                end
+                line str_free
+            end
+            q str_free
+        end
+    end
+end
+
+#session-format [*, s:Session | what:str] -> [* | text:str]
+# A text about it, as in the status line: `this-session "#S has #{session_windows}" session-format`
+# (a new string).
+word session-format let s what:str in "$" s as int what __told_of end end
+
+#window-format [*, w:Window | what:str] -> [* | text:str]
+# The same of a window: `"#W"`, `"#{window_index}"`.
+word window-format let w what:str in "@" w as int what __told_of end end
+
+#pane-format [*, p:Pane | what:str] -> [* | text:str]
+# The same of a pane: `"#{pane_current_path}"`, `"#{pane_current_command}"`,
+# `"#{pane_title}"`, `"#{pane_width}"`.
+word pane-format let p what:str in "%" p as int what __told_of end end
+
+#pane-text [* | p:Pane] -> [* | text:str]
+# What is on its screen, without the empty lines at the end (a new string).
+word pane-text as int "capture-pane -p -t %%%d" sprintf __trimmed end
+
+#pane-history [* | p:Pane] -> [* | text:str]
+# The same with all the lines that went off its top.
+word pane-history as int "capture-pane -p -S - -t %%%d" sprintf __trimmed end
+
+#__trimmed [* | command:str] -> [* | text:str]
+# (frees the command)
+word __trimmed
+    let q:str in q mux-out let s:str in s rtrim str_copy s str_free end q str_free end
+end
+
+#__made [* | line:str] -> [* | n:int]
+# Runs the command (freed), which answers with a number.
+word __made let q:str in q mux-out let s:str in s __number s str_free end q str_free end end
+
+#new-session [*, name:str | dir:str] -> [* | s:Session]
+# A session with one window, in that directory; nobody is shown it yet.
+word new-session
+    let name:str dir:str in
+        name mux-quoted dir mux-quoted let n:str d:str in
+            n d "new-session -d -P -F #{session_id} -s %s -c %s" sprintf __made as Session
+            n str_free d str_free
+        end
+    end
+end
+
+#new-window [*, s:Session, how:str | command:str] -> [* | w:Window]
+# Another window of it, with the shell or that command; it is not shown yet.
+# how are the options of the command new-window, `"-n logs -c /var/log"`.
+word new-window
+    let s how:str command:str in
+        command.len if command mux-quoted else "" str_copy end let c_:str in
+            s as int how c_ "new-window -d -P -F #{window_id} -t $%d: %s %s" sprintf __made as Window
+            c_ str_free
+        end
+    end
+end
+
+#new-pane [*, beside:Pane, how:str | command:str] -> [* | p:Pane]
+# The pane split: how are the options of split-window, `"-h -l 30%"` (beside
+# it, that wide), `"-d"` (the other one stays the active one), `"-c /tmp"`.
+word new-pane
+    let beside how:str command:str in
+        command.len if command mux-quoted else "" str_copy end let c_:str in
+            beside as int how c_ "split-window -P -F #{pane_id} -t %%%d %s %s" sprintf __made as Pane
+            c_ str_free
+        end
+    end
+end
 
 # ---------------------------------------------------------------------------
 #  Later
@@ -293,7 +479,7 @@ end
 
 #run-out [*, command:str | q:Quot] -> [*]
 # Runs a command of the shell and, when it has ended, the quotation with what
-# it wrote and its exit code: `"date" q( let out:str code in ... end ) run-out`.
+# it wrote to stdout and its exit code: `"date" q( let out:str code in ... end ) run-out`.
 # Nothing waits for it.
 word run-out
     let line:str q in
@@ -414,21 +600,41 @@ word mux-begin
     depth __bottom!
 end
 
-#_mux_piece [*, ... | text:str] -> [*]
-# After each piece of the file's own code, which begins like this: it takes
-# nothing that is not there, and leaves nothing.
+#_mux_at [*, file:str | line:int] -> [*]
+# Before each line of the file's own code: where it is.
+word _mux_at
+    __line! __file_len! __file!
+    depth __bottom @ == if __line @ __whole! end
+end
+
+#_mux_piece [*] -> [*]
+# After it: it has taken nothing that is not there.
 word _mux_piece
-    let text:str in
-        depth __bottom @ - let n in
-            n 0 == if ret end
-            n 0 < if "something here takes more than there is: " else "something here leaves what nobody takes: " end text str_cat throw_msg
-        end
-    end
+    depth __bottom @ < if "a word gets less than it takes" throw_msg end
 end
 
 #mux-failed [* | err] -> [*]
 # An error in the file's own code.
-word mux-failed err_msg eputs 1 exit end
+word mux-failed
+    err_msg let why:str in
+        "L2MUX_ONCE" getenv nip nip if why eputs else __file @ __file_len @ __line @ why "%s:%d: %s\n" eprintf end
+    end
+    1 exit
+end
+
+#mux-check [*] -> [*]
+# When the file's own code is over: nothing is left of it.
+word mux-check
+    depth __bottom @ - let n in
+        n 0 > "L2MUX_ONCE" getenv nip nip and if
+            # (`l2 CODE` shows what it leaves)
+            n for i in n 1 - i - pick puti i 1 + n < if " " write_buf end end "" puts
+            n for drop end 0 n!
+        end
+        # (from the last line on that began with nothing left)
+        n if __whole @ __line! "this leaves something that nobody takes" throw_msg end
+    end
+end
 
 #mux-end [*] -> [*]
 # After it: the calls and clocks, for as long as there may be any.
@@ -460,10 +666,14 @@ word __mux_tokens
 end
 compile-only
 
-#__mux_said [* | name] -> [* | text]
-# How the code begins, as a literal.
-word __mux_said
-    ct-definition-source-by-name if string-strip "\n" string-split 0 list-get string-strip else drop "" end repr
+#__mux_place [* | name] -> [* | text]
+# Where the code is: the file and the line, two literals; "" when it is in no
+# file (this word's own call).
+word __mux_place
+    ct-definition-candidates 0 list-get "source-origin" map-get drop let o in
+        o nil? if "" ret end
+        o source-origin-path "/" string-split list-last repr " " string-append o source-origin-start-line int>string string-append
+    end
 end
 compile-only
 
@@ -471,17 +681,19 @@ compile-only
 # At the end of the program: main, made of the code outside of its words.
 word _mux_main
     "main" ct-definition-get-by-name if
-        "error" "script-main" "parser_error" nil "a script of l2 mux has no main: its code outside of words is what runs"
+        "error" "script-main" "parser_error" nil "what imports mux_api.sl is a script of l2 mux and has no main: its code outside of words is what runs"
         5 pick "source-origin" map-get drop list-new diagnostic-new ct-diagnostic-raise
     end drop
     list-new ct-parser-current let l at in
         l at "word main mux-begin try" __mux_tokens
         ct-parser-top-code dup list-length for i in
             dup i list-get let name in
-                l at name " " string-append name __mux_said string-append " _mux_piece" string-append __mux_tokens drop
+                name __mux_place let place in
+                    place "" string-equal? not if l at place " _mux_at " string-append name string-append " _mux_piece" string-append __mux_tokens drop end
+                end
             end
         end drop
-        at "catch mux-failed end mux-end 0 end" __mux_tokens
+        at "mux-check catch mux-failed end mux-end 0 end" __mux_tokens
         ct-parser-inject
     end
 end

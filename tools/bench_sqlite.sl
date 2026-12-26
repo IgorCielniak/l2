@@ -7,10 +7,9 @@
 #   build/bench_sqlite --json out.json      # also write the results
 #
 # Both have the same page size, 64 MB of page cache, a DELETE journal and
-# synchronous FULL (insert-each-extra: EXTRA.  A commit of L2's syncs as many
-# times as SQLite's does with that: once more than with FULL, for the
-# directory that the journal is gone from.  Else a power cut could undo a
-# change that was committed.)  The files are in the kernel's memory.  The runs take
+# wait for the disk as often: insert-each as synchronous FULL (sq_full_sync),
+# insert-each-extra as EXTRA, which is what L2 does when nothing is said; the
+# others commit once, SQLite with FULL.  The files are in the kernel's memory.  The runs take
 # turns.  Time is the processor's, the program's own and the kernel's for it
 # together (how it is split between the two is sampled, so neither alone can
 # be compared), and the wall's, which a busy machine and the disk make
@@ -19,6 +18,10 @@
 # Each pair must come to the same number (what was read), and leave files
 # with the same rows, the same order in each index, and no fault for
 # SQLite's integrity_check; else the run fails.
+#
+# The cases q-... are SELECTs over a million rows with an index: SQLite's
+# prepared, L2's by the database viewer's libs/dbview_sql.sl, which keeps the
+# answer in memory; both read each value of it.
 #
 # Needs cc and libsqlite3.so.0 (its header is not needed).
 
@@ -35,7 +38,7 @@ import float.sl
 import fmt.sl
 
 const DIR "build/bench_sqlite.d"
-const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million"
+const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-auto insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million q-count q-sums q-where q-distinct q-join q-order q-sort q-all q-group q-group-int q-group-first q-range"
 
 struct Times
     field cpu i64

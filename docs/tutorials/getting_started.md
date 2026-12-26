@@ -589,7 +589,7 @@ Worth keeping: `swap -` turns the order of a subtraction round.
 ## Names for values: `let`
 
 `let NAMES in ... end` takes cells off the stack and gives them names, the last name
-to the top cell. In the block a name pushes its value, and `NAME!` gives it a new one:
+to the top cell. In the block a name pushes its value, `NAME!` gives it a new one, and `NAME+!` adds to it:
 
 ```l2
 import stdlib.sl
@@ -606,8 +606,8 @@ end
 word sum-to
     0 let n total in
         while n 0 > do
-            total n + total!
-            n 1 - n!
+            n total+!
+            -1 n+!
         end
         total
     end

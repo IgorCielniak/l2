@@ -27,7 +27,8 @@
 #   Points.f.size   [*] -> [* | bytes]           from one element's f to the next's
 #
 # On a `let ps:Points` they are the name's: `i ps.x@`, `v i ps.x!`,
-# `ps.x.column`, `i k ps.tags@[]`, `v i k ps.tags![]`; the code is the same.
+# `n i ps.x+!` (adds to it), `ps.x.column`, `i k ps.tags@[]`,
+# `v i k ps.tags![]`; the code is the same.
 #
 # A struct in the struct is one field: its column holds whole structs, and
 # `ps i Points.pos.x@`, `Points.pos.addr` (a pointer to one) and the like read
@@ -327,6 +328,7 @@ word __sa-field
             end
             load "" string-equal? if ret end
             pair if "soa-pair:" w "!" string-append string-append 1 ct-store-set end
+            f "kind" __sa-get dup nil? if drop else "float" string-equal? if "soa-float:" w string-append 1 ct-store-set end end
             d "@" "$2 $4" "[*, s:$1 | i:int] -> [* | $3]" "The field of element i." __sa-add
             d "!" pair if "2swap $2 -rot $5" else "-rot $2 swap $5" end "[*, s:$1, i:int | $3] -> [*]" "Sets the field of element i." __sa-add
         end
@@ -439,9 +441,23 @@ compile-only
 
 #_soa-field [*, name, soa | rest] -> [*]
 # What `ps.x@` on a `let ps:Points` is (see ct-kind-fields): name "ps", soa
-# "Points", rest ".x@".
+# "Points", rest ".x@".  `n i ps.x+!` is `i ps.x@ n + i ps.x!`.
 word _soa-field
     ct-parser-current let name soa rest at in
+        rest "+!" string-ends-with? if
+            soa rest 0 -2 string-slice string-append let f in
+                f "@" string-append ct-definition-exists? f "!" string-append ct-definition-exists? and "soa-pair:" f string-append "!" string-append ct-store-has? not and if
+                    "dup " name string-append " swap " string-append f string-append "@ rot " string-append
+                    "soa-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f+ " else "+ " end string-append
+                    name string-append " -rot " string-append f string-append "!" string-append
+                    " " string-split list-new let ts new in
+                        ts list-length for i in new at ts i list-get token-with-lexeme list-append drop end
+                        new ct-parser-inject
+                    end
+                    ret
+                end
+            end
+        end
         soa rest string-append let w in
             # (a word of a field, not the Soa's `len` or `push`)
             soa "." string-append rest "." string-split 1 list-get "@" "" string-replace "!" "" string-replace "[]" "" string-replace string-append

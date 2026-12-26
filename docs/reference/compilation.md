@@ -130,7 +130,7 @@ main calls square drop
 | `end` | the token that closes it |
 
 The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
-name of a `with`, `let` or `for`; with `set` for `a!` and `address` for `&a`), `ret`, `break`, `continue`,
+name of a `with`, `let` or `for`; with `set` for `a!`, `set` and `add` for `a+!`, and `address` for `&a`), `ret`, `break`, `continue`,
 `if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
 (a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
 word; the tokens it reads are the nodes after it), or `block` (a word that opens a

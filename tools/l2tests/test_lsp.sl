@@ -274,6 +274,40 @@ word main 1 total! 2 total+! total@ total @ + puti &total@ drop theirs@ 1 theirs
     "\"label\":\"theirs@\"" count_of 1 assert=
 end
 
+test "a local's NAME, NAME! and NAME+!: hover, references and rename in its block alone"
+    begin-session
+    "ws/loc.sl" "import stdlib.sl
+struct P field x int end
+word f 1 let n in 2 n+! n puti 3 n! &n drop q( n | n @ puti ) drop
+    4 let n in n puti end 5 for n in n puti end n puti end end
+word n 7 end
+word g 0 let p:P n in 1 p.x+! p.x@ n+! p drop n end n drop end
+word main f 0 end
+" write-scratch 2drop
+    "loc.sl" open-doc
+    2 "textDocument/references" "loc.sl" 2 21 at request
+    3 "textDocument/rename" "loc.sl" 2 21 at 1 - ",\"newName\":\"count\"}" str_cat request
+    4 "textDocument/references" "loc.sl" 3 10 at request
+    5 "textDocument/rename" "loc.sl" 5 24 at 1 - ",\"newName\":\"q\"}" str_cat request
+    6 "textDocument/references" "loc.sl" 4 5 at request
+    7 "textDocument/hover" "loc.sl" 2 21 at request
+    8 "textDocument/hover" "loc.sl" 5 25 at request
+    end-session
+    # (let n, n+!, n, n!, &n, the copy's name and its n, and the last)
+    2 result "{\"uri\":" count_of 8 assert=
+    3 result
+    let a n in
+        a n "\"newText\":\"count\"" count_of 8 assert=
+        a n "{\"start\":{\"line\":2,\"character\":20},\"end\":{\"line\":2,\"character\":21}}" assert-contains
+        a n "{\"start\":{\"line\":2,\"character\":37},\"end\":{\"line\":2,\"character\":38}}" assert-contains
+    end
+    4 result "{\"uri\":" count_of 2 assert=
+    5 result "\"newText\":\"q\"" count_of 4 assert=
+    6 result "{\"uri\":" count_of 0 > 1 assert=
+    7 result "adds to" assert-contains
+    8 result "P.x!" assert-contains
+end
+
 test "externs: a function's, a function pointer's word, their stack"
     begin-session
     "ws/ext.sl" "import stdlib.sl

@@ -19,19 +19,23 @@ let NAME:KIND ... in BODY end
 
 takes its values off the stack as `with` does (the last name gets the top), into
 the same kind of frame, but a name pushes its value: `x`, one load, where `with`
-needs `x @`. `NAME!` sets it (`x 1 + x!`); `NAME!` exists only inside its block.
+needs `x @`. `NAME!` sets it (`0 x!`) and `NAME+!` adds to it: `V x+!` is `V x + x!`. Both
+exist only inside the block, where they come before a word of that name.
 `let` and `with` blocks nest in each other, and `ret`, `break` and `continue`
 leave them as they leave `with` blocks.
 
 A name may carry a kind after a colon: `let p:Point n:int in`. The kind is
 a [kind](kinds.md) and does not change the code, except one of two cells: `s:str` takes two
 cells (address and length), `s` pushes both, `s.ptr` and `s.len` push one each and
-`s!` sets both. A malformed block (no `in`, no names, a name twice, a `:` without a
+`s!` sets both (`s.ptr` and `s.len` can be added to, `s` cannot). A name keeps its kind when it is
+added to: a pointer and an integer is a pointer. With `float.sl` imported `NAME+!` adds floats when both
+are known to be floats, as `+` does ([kinds](kinds.md)). A malformed block (no `in`, no names, a name twice, a `:` without a
 kind, a word that is not an identifier) stops the compile with
 `parser-let-invalid`.
 
 A name with a struct's kind has the words of the struct's fields, by the name: on `let
-p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `i
+p:Shape`, `p.pos.x@` is `p Shape.pos.x@`, `v p.pos.x!` is `p v Shape.pos.x!`, `n p.pos.x+!`
+adds to the field (`p.pos.x@ n + p.pos.x!`), `i
 p.tags@[]`, `i v p.tags![]` and `i p.tags[]` are an array's elements, `p.pos.addr` an
 address, and `p.tags.count` a constant. The code is the same as with the struct's words.
 A field the struct does not have is an error, `let-field-unknown`, unless a word has the
@@ -56,8 +60,8 @@ word count_down
   0 swap
   let acc n in
     while n 0 > do
-      acc n + acc!
-      n 1 - n!
+      n acc+!                    # acc n + acc!
+      -1 n+!
     end
     acc
   end

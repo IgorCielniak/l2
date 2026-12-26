@@ -1748,7 +1748,8 @@ analysis of the file and its imports):
   in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
   `&NAME`, its definition and its effect comment; one change in each), when the
-  file that defines it is one of them;
+  file that defines it is one of them; a local is renamed in its block alone (`n`, `n!`,
+  `n+!`, `&n`, `n.x@`), and `gr` finds it there;
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
 - `:asm [-ON] [WORD]` shows the word's machine code in a pane at the right (the
   compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in

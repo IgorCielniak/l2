@@ -683,7 +683,7 @@ end
 
 #__ls_frame_detail [* | i] -> [*, addr | len, found]
 # What the with or let local token i of the open document names is
-# (NAME, NAME! setting a let local, or &NAME its address), a new string;
+# (NAME, NAME! or NAME+! setting a let local, or &NAME its address), a new string;
 # found 0 when it names none.
 word __ls_frame_detail
     let i in
@@ -699,12 +699,12 @@ word __ls_frame_detail
                         names j __ls_frame_label
                         let na nn in
                             na nn a n streq
-                            n nn 1 + == addr not and if a n 1 - na nn streq a n + 1 - c@ 33 == and else 0 end
+                            n nn > addr not and if a nn na nn streq a n ll_local_set n nn - == and else 0 end if n nn - else 0 end
                             let same st in
                                 same st or if
                                     rot rot 2dup or if str_free else 2drop end drop
                                     names j __ls_frame_text
-                                    st addr or if st if "sets " else "the address of the cell of " end 2swap 2dup >r >r str_cat r> r> str_free end 1
+                                    st addr or if st 2 == if "adds to " elif st if "sets " else "the address of the cell of " end 2swap 2dup >r >r str_cat r> r> str_free end 1
                                 end
                             end
                             na nn str_free
@@ -1176,6 +1176,29 @@ word __ls_occurrences
     end
 end
 
+#__ls_local_places [* | params] -> [* | locations]
+# The places of the local at the request's position, as __ls_occurrences gives
+# them; 0 when no local is there.
+word __ls_local_places
+    let p in
+        p lsp_param_uri 2dup __ls_analyse not if 2drop 0 ret end
+        2dup p lsp_param_pos __ls_tok_at
+        let ua un i in
+            i 0 < if 0 ret end
+            0 0 _ll_ftoks i 0 ll_tok ll_local_places let places in
+                places 0 == if 0 ret end
+                json_new_array
+                places da_len 2 / for k in
+                    places k 2 * da_get places k 2 * 1 + da_get let at n in
+                        ua un 0 at __ls_pos16 0 at n + __ls_pos16 lsp_range lsp_location json_push
+                    end
+                end
+                places da_free
+            end
+        end
+    end
+end
+
 #__ls_name_at [* | params] -> [*, addr, len | ok]
 # The name of the word at the request's position (without a &).
 word __ls_name_at
@@ -1191,6 +1214,7 @@ end
 
 #ls_references [* | params] -> [* | result]
 word ls_references
+    dup __ls_local_places dup if nip ret end drop
     __ls_name_at not if 2drop json_new_array ret end
     2dup ll_global_part dup if nip else drop end
     __ls_occurrences
@@ -1212,11 +1236,16 @@ end
 word ls_rename
     with p in
         p @ __ls_name_at not if 2drop 0 ret end
-        2dup ll_global_part
-        with na nn part in
+        2dup ll_global_part p @ __ls_local_places
+        with na nn part local in
+            # (a local's is its places' length)
+            local @ if
+                local @ 0 json_at "range" json_get dup "end" json_get "character" json_get json_int
+                swap "start" json_get "character" json_get json_int - part swap !
+            end
             na @ nn @ let oa on in
             part @ if nn part @ ! end
-            na @ nn @ ll_find
+            local @ if -1 else na @ nn @ ll_find end
             with d in
                 d @ 0 >= if
                     d @ 3 ll_def if
@@ -1235,7 +1264,7 @@ word ls_rename
             end
             p @ "newName" json_get json_str oa on part @ _ls_new_name
             end
-            na @ nn @ __ls_occurrences json_new_object
+            local @ dup not if drop na @ nn @ __ls_occurrences end json_new_object
             with ra rn locs changes in
                 0
                 while dup locs @ json_len < do
@@ -2418,13 +2447,13 @@ end
 
 #__ls_local? [*, locals, addr | len] -> [* | flag]
 # Whether the word names one of the locals: as it is, as NAME.part, as
-# NAME! or as &NAME.
+# NAME!, NAME+! or as &NAME.
 word __ls_local?
     let sl a n in
         n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
         sl a n strlist_index_of 0 >= if 1 ret end
         sl a n 46 _ll_cut strlist_index_of 0 >= if 1 ret end
-        n 1 > if a n 1 - + c@ 33 == if sl a n 1 - strlist_index_of 0 >= ret end end
+        a n ll_local_set for cut in sl a n 1 - cut - strlist_index_of 0 >= if 1 ret end end
         0
     end
 end

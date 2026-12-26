@@ -2226,6 +2226,7 @@ word __fm-field-words
                 v let _mv in
                     _mv "int float" __fm-is? if
                         d w "@" string-append nil plus " " fixed if f "load" __fm-get else "@" end as __fm-join nil "[* | v:$T] -> [* | " val "]" __fm-join doc __fm-word
+                        v "float" string-equal? if "format-float:" d "name" __fm-get string-append w string-append 1 ct-store-set end
                         d w "!" string-append nil "swap " plus " swap " fixed kind nil? not and v "int" string-equal? and if "as int " else "" end fixed if f "store" __fm-get else "!" end __fm-join nil "[*, v:$T | " val "] -> [*]" __fm-join doc __fm-word
                     elif _mv "sub rec" __fm-is? if
                         d w "@" string-append nil plus fixed if "" else " @" end " as " kind __fm-join nil "[* | v:$T] -> [* | " val "]" __fm-join doc __fm-word
@@ -2520,9 +2521,22 @@ end
 compile-only
 
 #_format-field [*, name, format | rest] -> [*]
-# What `v.f@` on a `let v:T` is (see ct-kind-fields).
+# What `v.f@` on a `let v:T` is (see ct-kind-fields); `n v.f+!` is `v.f@ n + v.f!`.
 word _format-field
     ct-parser-current let name T rest at in
+        # (of a number: a pair has no sum)
+        rest "+!" string-ends-with? if
+            T rest 0 -2 string-slice string-append let f in
+                f "@" string-append ct-definition-exists? f "!" string-append ct-definition-exists? and
+                "format-pair:" f string-append "!" string-append ct-store-has? not and if
+                    list-new nil name " " f "@ " "format-float:" f string-append ct-store-has? "f+" ct-definition-exists? and if "f+" else "+" end " " name " swap " f "!" __fm-join " " string-split let new ts in
+                        ts list-length for i in new at ts i list-get token-with-lexeme list-append drop end
+                        new ct-parser-inject
+                    end
+                    ret
+                end
+            end
+        end
         T rest string-append let w in
             w ct-definition-exists? not if
                 nil "'" name "' is a " T __fm-shown ": it has no word '" w __fm-shown "'" __fm-join at __fm-fail

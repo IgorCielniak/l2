@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `V n+!` adds to a `let` name and `V p.x+!` to a field of a struct through one, as `V total+!` does to a global: `V n + n!`, the same code. Of two floats it is `f+` where `+` is (with `float.sl`). It also works for the fields of `soa.sl` and `format.sl`, in compile-time code, in eval and in the REPL. Inside the block it comes before a word of that name.
+- The language server and `lev` (`gr`, `:rename`) find and rename a local in its own block only, with its `n!`, `n+!`, `&n`, `n.x@` and its copy in a quotation. They took every token of that name in all files, and left `n!` as it was.
 - `l2 top --record` writes what the machine does to a SQLite file, and `l2 top` goes back in time through it: `[` `]` a sample, `@` a time such as `yesterday 3:00`, `+` `-` charts of 10 minutes to 30 days, `w` the programs of all that time; `l2 top --at 3:00`, also with `--once` and `--json`. Nothing is recorded unless you start it. Programs' arguments are kept only with `--arguments`. The file has a limit (`--limit`, 32 MB): what gets older is joined to minutes, then to hours. `libs/l2top_history.sl` is the library.
 - `l2 top` shows how much each process reads from and writes to disks (READ/s, WRITE/s on a wide screen, `--sort read`, `--sort write`, `read` and `written` in `--json`).
 - Fixed: a thread that compile-time code starts and that loops without an end made the compile hang now and then: such a loop gives way to a thread that waits.

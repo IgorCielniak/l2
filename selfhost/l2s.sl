@@ -14066,7 +14066,7 @@ word dfr-unknown-call?
     parse-number? nip if 0 ret end
     "in" tok= "do" tok= or "else" tok= or "=>" tok= or "when" tok= or "|" tok= or "_" tok= or
     "catch" tok= or "finally" tok= or "(" tok= or ")" tok= or "{" tok= or "}" tok= or if 0 ret end
-    dfr-base dfr-name? if 0 else tok @ tok-len @ sw-read 0 == end
+    dfr-base dfr-name? local-add? if tok-len @ 2 - dfr-name? or end if 0 else tok @ tok-len @ sw-read 0 == end
 end
 
 #dfr-scan-names [*] -> [*]
@@ -16743,7 +16743,7 @@ end
 word let-call
     let a n in
         a n find-name
-        dup 0 == if drop "[parser-let-invalid] 'let' needs the stdlib's @, ! and swap" fail-tok end
+        dup 0 == if drop "[parser-let-invalid] 'let' needs the stdlib's @, !, + and swap" fail-tok end
         3 a n lg-op
         call-entry
     end
@@ -16790,6 +16790,50 @@ word let-store-find
     tok @ tok-len @ 1 - locals nlocals @ find-in
     dup floor @ < if drop -1 ret end
     dup locals entry Local.flags@ 3 band 0 == if drop -1 end
+end
+
+#local-add? [*] -> [* | flag:flag]
+# The token ends as NAME+! does.
+word local-add?
+    tok-len @ 2 > if tok @ tok-len @ + 2 - dup c@ '+' == swap 1 + c@ '!' == and else 0 end
+end
+
+#let-add-find [*] -> [* | i:int]
+# The let local the token, NAME+!, adds to (-1: none).
+word let-add-find
+    local-add? not if -1 ret end
+    tok @ tok-len @ 2 - locals nlocals @ find-in
+    dup floor @ < if drop -1 ret end
+    dup locals entry Local.flags@ 3 band 0 == if drop -1 end
+end
+
+#let-add-access [* | i:int] -> [*]
+# V NAME+! as V NAME + NAME! is.
+word let-add-access
+    let i in
+        i locals entry Local.flags@ 2 band if let-add-refused end
+        i 0 let-access let-plus i 1 let-access
+    end
+end
+
+#let-add-refused [*] -> [*]
+# NAME+! of a local of two cells: an error.
+word let-add-refused
+    ct-tb-n @
+    let s in
+        "[parser-let-invalid] a local of two cells takes no '+!': add to its cells, '" tb-append
+        tok @ tok-len @ 2 - tb-append ".ptr+!' and '" tb-append tok @ tok-len @ 2 - tb-append ".len+!'" tb-append
+        s tb-take str-text fail-tok
+    end
+end
+
+#let-plus [*] -> [*]
+# NAME+!'s add: + (of two floats f+, as where + is written).
+word let-plus
+    lg-on @ lg-mute @ 0 == and "+" ft-pick-of
+    let e:Entry in
+        e if 3 e.name@ e.name_len@ lg-op e call-entry else "+" let-call end
+    end
 end
 
 #let-colon [*, addr:ptr | n:int] -> [* | i:int]
@@ -17033,7 +17077,9 @@ word compile-token
         dup pv-local-text dup local-wl 3 -rot lg-op push-local ret
     end
     drop
-    let-store-find dup -1 != if hs-note 1 let-access ret end
+    let-store-find dup -1 != if tok-len @ 1 - hs-note 1 let-access ret end
+    drop
+    let-add-find dup -1 != if tok-len @ 2 - hs-note let-add-access ret end
     drop
     let-nst @ if let-field if ret end end
     tok @ c@ '&' == tok-len @ 1 > and if local-address if ret end end
@@ -28574,7 +28620,7 @@ end
 # The core word of that name (@, ! or swap) called in compile-time code.
 word ct-let-call
     find-name
-    dup 0 == if drop "[parser-let-invalid] 'let' needs the stdlib's @, ! and swap" fail-tok end
+    dup 0 == if drop "[parser-let-invalid] 'let' needs the stdlib's @, !, + and swap" fail-tok end
     pv-c? if dup Entry.name@ over Entry.name_len@ pv-cop-add end
     ct-word-ref
 end
@@ -28609,8 +28655,36 @@ word ct-let-store?
         tok-len n 1 - ! ct-find-local tok-len n !
         dup -1 == if drop 0 ret end
         ct-floc @ 8 * cg-lflags + @ 3 band 0 == if drop 0 ret end
-        hs-note
+        n 1 - hs-note
         1 ct-let-access 1
+    end
+end
+
+#ct-let-add? [*] -> [* | flag:flag]
+# The token is NAME+! of a let local of the body: added to (1), else
+# nothing done (0).
+word ct-let-add?
+    local-add? not if 0 ret end
+    tok-len @
+    let n in
+        tok-len n 2 - ! ct-find-local tok-len n !
+        let sl in
+            sl -1 == if 0 ret end
+            ct-floc @ 8 * cg-lflags + @ 3 band
+            let f in f 0 == if 0 ret end f 2 band if let-add-refused end end
+            n 2 - hs-note
+            sl 0 ct-let-access ct-let-plus sl 1 ct-let-access
+        end
+        1
+    end
+end
+
+#ct-let-plus [*] -> [*]
+# As let-plus, in compile-time code.
+word ct-let-plus
+    ft-setn @ ft-ev @ 1 > or if pv-c? pv-lg @ 0 != and lg-mute @ 0 == and "+" ft-pick-of else 0 end
+    let e:Entry in
+        e if e.name@ e.name_len@ pv-cop-add e ct-word-ref else "+" ct-let-call end
     end
 end
 
@@ -28782,6 +28856,7 @@ word ct-token
     end
     drop
     ct-let-store? if ret end
+    ct-let-add? if ret end
     let-nst @ if ct-let-field if ret end end
     tok @ c@ '&' == tok-len @ 1 > and if ct-local-address if ret end end
     tok @ c@ '$' == tok-len @ 1 > and cg-mdepth @ 0 > and if

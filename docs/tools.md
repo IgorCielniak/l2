@@ -581,9 +581,10 @@ Three rules that run only when they are named, one after the other:
 name: `n upto puti end` is `n for i in i puti end`. `lo hi range ... end` is `lo hi range i in ... end`
 in the same way.
 
-Strings with L2 code and Markdown's blocks marked `l2` are read too; comments are not. Listed and left:
-a block whose end is not in the text, one whose name a backtick quotation in it uses, and an `upto` or
-`range` whose body reads the return stack.
+Strings with L2 code, the strings in those and Markdown's blocks marked `l2` are read too; comments are
+not. Listed and left: a block whose end is not in the text, one whose name a backtick quotation in it
+uses, an `upto` or `range` whose body reads the return stack, and what is left of the old forms in a
+string (a text put together from pieces, a list of words).
 
 ## The REPL
 

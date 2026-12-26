@@ -1231,7 +1231,7 @@ test-each "upto and range"
     ( "in each other over lines" "word f\n    3 upto\n        let i in\n            2 upto\n                let j in\n                    i j + puti\n                end\n            end\n        end\n    end\nend" "word f\n    3 for i in\n        2 for j in\n            i j + puti\n        end\n    end\nend" )
     ( "one on fewer lines in one over lines" "word f\n    3 upto\n        let i in\n            2 upto\n                let j in i j + puti end\n            end\n        end\n    end\nend" "word f\n    3 for i in\n        2 for j in i j + puti end\n    end\nend" )
     ( "the return stack used in it" "word f 3 upto >r r@ puti r> drop 2 for r@ puti end end end" "word f 3 for i in i >r r@ puti r> drop 2 for r@ puti end end end" )
-    ( "a string" "word f \"word g 3 upto puti end end\\nupto here\" end" "word f \"word g 3 for i in i puti end end\\nupto here\" end" )
+    ( "a string" "word f \"word g 3 upto puti end end\\nup to here\" end" "word f \"word g 3 for i in i puti end end\\nup to here\" end" )
     let what whatn t tn want wantn in
         "u.sl" "import stdlib.sl\nimport arr.sl\n" t tn str_cat "\n" str_cat with-migrated
         "import stdlib.sl\nimport arr.sl\n" want wantn str_cat "\n" str_cat assert-str=
@@ -1250,6 +1250,28 @@ test-each "what the rules leave, and say"
             code 2 assert=
             out why whyn assert-contains
         end
+    end
+end
+
+test-each "blocks in strings, and in the strings of those"
+    ( "word f \"g with a in a @ end\\n3 upto drop end\" end" "word f \"g let a in a end\\n3 for end\" end" )
+    ( "word f \"word g \\\"1 with a in a @ \\\\n end\\\" eval end\" end" "word f \"word g \\\"1 let a in a \\\\n end\\\" eval end\" end" )
+    ( "word f \"\\\"1 with a in \\\\\\\"x\\\\\\\" puts a @ end\\\" eval\" end" "word f \"\\\"1 let a in \\\\\\\"x\\\\\\\" puts a end\\\" eval\" end" )
+    ( "word f \"\\\" puts\n with a b in a @ b @ + end\n\" end" "word f \"\\\" puts\n let a b in a b + end\n\" end" )
+    ( "word f \"go with it in the @ of 3 upto-date\" end" "word f \"go with it in the @ of 3 upto-date\" end" )
+    let t tn w wn in
+        "t.sl" t tn with-migrated w wn assert-str=
+        code 0 assert=
+    end
+end
+
+test-each "a string with the old form in it that is not read as code is said"
+    ( "word f \"5 # with a b in a @ b @ + end\n\" end" ": with: undecided: a string with what looks like the old form" )
+    ( "word f \"for upto range let\" end" ": upto: undecided: a string with what looks like the old form" )
+    let t tn why whyn in
+        "t.sl" t tn with-migrated t tn assert-str=
+        code 2 assert=
+        out why whyn assert-contains
     end
 end
 

@@ -3859,6 +3859,7 @@ global wt_texts     # the strings of the text read: offset, length each
 const WT_WHY_END "no end found for this block: write it by hand"
 const WT_WHY_TEMPLATE "a backtick quotation in the block uses one of its names: write it by hand"
 const WT_WHY_COPIED "the name hides a word the block uses, and a quotation keeps a copy of it: write it by hand"
+const WT_WHY_LEFT "a string with what looks like the old form, not read as code: write it by hand"
 const WT_WHY_RSTACK "the body reads the return stack, where a for keeps other cells: write it by hand"
 
 #wt-at [* | i] -> [* | offset]
@@ -4854,18 +4855,18 @@ end
 # ---- Texts ----
 
 #wt-note-texts [*] -> [*]
-# The strings of the text read, and the comments after code (of the file's
-# own text).
+# The strings of the text read, and the comments after code (these of the
+# file's own text only).
 word wt-note-texts
     0 let was in
         wt_n @ for i in
             i tok-kind Kind.string == i tok-len 8 > and if
                 wt_texts @ i tok-off 1 + da_push i tok-len 2 - da_push wt_texts!
             end
-            i was wt-note-trail
+            wt_part @ not if i was wt-note-trail end
             i tok-off i tok-len + was!
         end
-        cur_text_n @ was wt-note-trail-to
+        wt_part @ not if cur_text_n @ was wt-note-trail-to end
     end
 end
 
@@ -4888,7 +4889,7 @@ end
 
 #wt-text [*, text, len, base | part] -> [*]
 # A text in the file (at base) read as code and rewritten, then its strings
-# (part 1: it is a string's, with none).
+# (part 1: it is a string's itself).
 word wt-text
     let t tn base part in
         cur_text @ cur_text_n @ cur_toks @ cur_lines @ wt_base @ wt_part @ wt_texts @
@@ -4896,7 +4897,7 @@ word wt-text
             t cur_text! tn cur_text_n! 0 cur_toks! 0 cur_lines! base wt_base! part wt_part! 16 da_new wt_texts!
             lex wt-scan
             0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
-            part not if wt-note-texts end
+            wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
             wt_blocks @ da_len for k in
                 wt_blocks @ k da_get as WtBlock let b:WtBlock in
@@ -4908,6 +4909,9 @@ word wt-text
             wt_rule @ if wt-dedent-all wt_deep @ tn 1 max 8 * free end
             wt-unscan cur_toks @ da_free cur_lines @ da_free
             wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-string end
+            part not if
+                wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-say-left end
+            end
             wt_texts @ da_free
             ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb wt_base! cp wt_part! cs wt_texts!
         end
@@ -4923,9 +4927,17 @@ word wt-string
             t tn wt-has-one? if
                 0 while dup 1 + tn < do
                     dup t + let p in
-                        p c@ '\\' == if
-                            p 1 + c@ dup 'n' == if drop 10 elif dup '"' == not if drop ' ' end
-                            p 1 + swap c! p ' ' c!
+                        p u8@ '\\' == if
+                            p 1 + u8@ let e in
+                                # (of a string in the string: an escaped quote, or another escape)
+                                e '\\' == if
+                                    dup 3 + tn < if p 2 + u8@ '\\' == p 3 + u8@ '"' == and else 0 end if
+                                        p 1 + ' ' u8! p 2 + '\\' u8! 2 +
+                                    end
+                                elif e 'n' == if p 1 + 10 u8!
+                                elif e '"' != if p 1 + ' ' u8! end
+                            end
+                            p ' ' u8!
                             1 +
                         end
                     end
@@ -4935,6 +4947,82 @@ word wt-string
                 t tn wt_base @ o + 1 wt-text
             end
             t tn str_free
+        end
+    end
+end
+
+#wt-name-end [*, text, len | from] -> [* | to]
+# Where the name (letters, digits, - ? and more: up to a blank, a quote or a
+# backslash) that starts there ends.
+word wt-name-end
+    let t tn from in
+        from while dup tn < if t over + u8@ let c in c ' ' > c '"' != and c '\\' != and end else 0 end do 1 + end
+    end
+end
+
+#wt-known-place? [* | offset] -> [* | flag]
+# Whether an edit or a note of the file is there.
+word wt-known-place?
+    let o in
+        nedits for i in i 0 edit-at o == if 1 ret end end
+        nnotes for i in i 0 note-at o == if 1 ret end end
+        0
+    end
+end
+
+#wt-old-with? [*, text, len | from] -> [* | flag]
+# Whether names and an "in" follow (the with ends at from), and one of the
+# names is read by @ or written by ! after that: no sentence.
+word wt-old-with?
+    let t tn from in
+        from 0 let at names in
+            while at tn < if t at + u8@ ' ' == else 0 end do
+                t tn at 1 + wt-name-end let to in
+                    t at + 1 + to at - 1 - let nm nn in
+                        nn 0 == if 0 ret end
+                        nm nn "in" streq if
+                            from let k in
+                                while k at < do
+                                    t tn k 1 + wt-name-end let e in
+                                        t k + e k - " " str_cat let q qn in
+                                            t to + tn to - q qn "@" str_cat 2dup let r rn in contains? r rn str_free end
+                                            t to + tn to - q qn "swap !" str_cat 2dup let r rn in contains? r rn str_free end or
+                                            q qn str_free
+                                        end if names 0 > ret end
+                                        e k!
+                                    end
+                                end
+                            end
+                            0 ret
+                        end
+                        names 1 + names!
+                    end
+                    to at!
+                end
+            end
+            0
+        end
+    end
+end
+
+#wt-say-left [*, offset | len] -> [*]
+# The places in a string of the text that still have the rule's old form and
+# that nothing was said of (a text in pieces, a list of words).
+word wt-say-left
+    wt_rule @ match [0] => "with" [1] => "upto" [_] => 2drop ret end
+    let o n w wn in
+        cur_text @ o + 0 let t at in
+            while at n < do
+                t n at wt-name-end let to in
+                    to at == if at 1 + at! continue end
+                    t at + to at - w wn streq if
+                        wt_rule @ if 1 else t n to wt-old-with? end if
+                            wt_base @ o + at + dup wt-known-place? if drop else WT_WHY_LEFT undecided end
+                        end
+                    end
+                    to at!
+                end
+            end
         end
     end
 end

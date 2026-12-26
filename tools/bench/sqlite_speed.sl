@@ -250,7 +250,7 @@ word main
                 begin-time db "m" sq_rows let c in 20 for c sq_count count-up end c sq_rows_free end end-time
                 db sq_close
             end
-        ["insert-each"] => insert-each
+        ["insert-each" | "insert-each-extra"] => insert-each
         ["insert"] => 0 ROWS 0 insert
         ["insert-1-index"] => 1 ROWS 0 insert
         ["insert-3-indexes"] => 3 ROWS 0 insert

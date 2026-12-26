@@ -2085,6 +2085,9 @@ word bn-leaf
             t "local" bn-new dup "name" 1 a n 1 - ct-str map-sput dup "set" 0 1 map-sput ret
         end
         a c@ '&' == n 1 > and if
+            a 1 + n 1 - bn-local? if
+                t "local" bn-new dup "name" 1 a 1 + n 1 - ct-str map-sput dup "address" 0 1 map-sput ret
+            end
             t "addr" bn-new dup a 1 + n 1 - bn-word drop ret
         end
         t "call" bn-new dup a n bn-word

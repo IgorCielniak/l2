@@ -108,6 +108,36 @@ test "any code of the file: its lines, or places"
 end
 
 @timeout 300000
+test "code with the name a match clause gives the value"
+    "m.sl" "import stdlib.sl
+import match_name.sl
+
+#worth [* | c:int] -> [* | n:int]
+word worth
+    match
+        ['0'..'9' c] => c '0' - 3 * 7 + c bxor
+        [* c] when c 200 > c 300 < and => c 9 +
+        [_] => -1
+    end
+end
+
+#first [* | s:str] -> [* | n:int]
+word first match [\"a\" s] => s.len [_ s] => s s.len + c@ drop s.len 5 * 3 + end end
+
+word main '7' worth puti \"abc\" first puti cr 0 end
+" write-scratch 2drop
+    "m.sl 7:25-7:47 code" extract ok
+    out "['0'..'9' c] => c code\n" assert-contains
+    out "\nsame code: worth compiles to what it was, with code inlined\n" assert-contains
+    "m.sl 8:20-8:38 near" extract ok
+    out "[* c] when c near => c 9 +\n" assert-contains
+    # (a str: a match on strings)
+    "m.sl 14:45-14:67 some" extract ok
+    out "+     let s:str in\n" assert-contains
+    out "\nsame code: first compiles to what it was, with some inlined\n" assert-contains
+end
+
+@timeout 300000
 test "code before and in an and-if"
     "a.sl" "import stdlib.sl
 import short_circuit.sl
@@ -191,6 +221,29 @@ test "--check: a file that needs another"
     out "not checked: other.sl does not import the file itself\n" assert-str=
 end
 
+test "a local whose address is taken"
+    "a.sl" "import stdlib.sl
+#set [* | p:ptr] -> [*]
+word set 9 ! end
+word go
+    5 6 let n m in
+        &n set
+        n m + puti cr
+        7 let k in
+            &k set
+            k puti cr
+        end
+    end
+end
+word main go 0 end
+" write-scratch 2drop
+    "a.sl 6 part" extract code 2 assert= err "the address of 'n' is taken (&n): the new word would have a copy of it" assert-contains
+    "a.sl 7 part" extract code 2 assert= err "the address of 'n' is taken" assert-contains
+    # (one of the code moved is no matter)
+    "a.sl 8-11 part" extract ok out "&k set" assert-contains
+end
+
+@timeout 300000
 test "what cannot be done is said"
     prices "--repeated p.sl 7 x" extract code 2 assert= err "there is no number 7" assert-contains
     "--repeated p.sl 1 dup" extract code 2 assert= err "there is a word 'dup' already" assert-contains

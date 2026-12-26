@@ -9689,6 +9689,25 @@ word ex-open
     ex-edit
 end command "open"
 
+#key-mapped? [* | key] -> [* | flag]
+# In normal or visual mode: whether a map has the key, or begins with it.
+word key-mapped?
+    let k in
+        g_mode @ M_INSERT == g_mode @ M_CMD == or if 0 ret end
+        2 da_new k da_push
+        let ks in
+            ks keys-enc
+            let ea en in
+                g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end
+                let km in km ea en km-get nip km ea en km-prefix? or KM_MOTION ea en km-get nip or end
+                g_mode @ M_NORMAL == if XM_N else XM_V end ks xmap-find nip 0 != or
+                ea en str_free
+            end
+            ks da_free
+        end
+    end
+end
+
 #handle-one [* | key] -> [*]
 # A key at the main cursor.
 word handle-one
@@ -9702,9 +9721,9 @@ word handle-one
         g_hf @ if k hf-key ret end
         k mouse-key? if k mouse-event ret end
         # (Alt and a key: Esc, then the key, as a terminal sends them; to
-        # a terminal's program as it is)
+        # a terminal's program as it is, and to a map)
         k TUI_MOD_ALT band k TUI_MOD_ALT bnot band 1114112 < and
-        g_mode @ M_INSERT == cbuf term? and not and if
+        g_mode @ M_INSERT == cbuf term? and not and if k key-mapped? not else 0 end if
             TUI_KEY_ESC handle k TUI_MOD_ALT bnot band handle ret
         end
         g_macro @ g_mc_play @ not and g_maprun @ not and if g_macro_keys k push end

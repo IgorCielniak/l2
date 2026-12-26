@@ -69,6 +69,9 @@ test-each "the errors of a format"
     ( "format A field a u8 if ( here c@ ) field b u8 end end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
     ( "format A field a u8 at ( left 4 - ) end" "`here` and `left` are for the length of bytes, texts and arrays, and for `at` of a single one" "8:" )
     ( "format A field k u8 match k [_] => field a u8 [1] => field b u8 end end" "[_] is the last clause of a match" "8:" )
+    ( "format A field k u8 match k [1] => field a u8 [2 1] => field b u8 end end" "the match has 1 already" "8:" )
+    ( "format A field k u8 = 256 end" "256 does not fit in the 8 bits of 'k'" "8:" )
+    ( "format A field k i16 = -32769 end" "-32769 does not fit in the 16 bits of 'k'" "8:" )
     ( "format A field k u8 match k end end" "a match needs clauses: [1] => field ..." "8:" )
     let s sn m mn p pn in
         "bad" s sn "\nword main 0 end\n" str_cat "--check" compile-src

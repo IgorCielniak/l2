@@ -1156,6 +1156,25 @@ word __fm-hex
 end
 compile-only
 
+#__fm-check-int [*, f, text | at] -> [*]
+# The number an integer always is must fit in it.
+word __fm-check-int
+    let f c at in
+        c try-string>int let x ok in
+            f "size" __fm-get 8 * let bits in
+                ok not bits 64 >= or if ret end
+                f "what" __fm-get "FF_SIGNED" string-equal? let signed in
+                    x signed if 0 1 bits 1 - shl - else 0 end <
+                    x 1 bits signed if 1 - end shl >= or if
+                        nil c " does not fit in the " bits __fm-n "bits of '" f "name" __fm-get "'" __fm-join at __fm-fail
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
 #__fm-field [*, d | branch] -> [* | item]
 # After `field`.
 word __fm-field
@@ -1171,7 +1190,8 @@ word __fm-field
                             f "value" __fm-get f "const" __fm-get let v c in
                                 v "bytes text" __fm-is? if
                                     c "\"" string-starts-with? if f c at __fm-check-text else d f __fm-hex end
-                                elif v "int" string-equal? not c "\"" string-starts-with? or if "an integer is always a number, `bytes` and `text` always a text or a number in hex" at __fm-fail end
+                                elif v "int" string-equal? not c "\"" string-starts-with? or if "an integer is always a number, `bytes` and `text` always a text or a number in hex" at __fm-fail
+                                else f c at __fm-check-int end
                             end
                         elif s "sum" string-equal? if
                             d __fm-next drop d __fm-next let w in
@@ -1672,7 +1692,7 @@ word __fm-branches
             nil d it "test" __fm-get __fm-code "if\n" d it "yes" __fm-get gen call
             it "no" map-has? if nil "else\n" d it "no" __fm-get gen call __fm-join else "" end "end\n" __fm-join ret
         end
-        it "clauses" __fm-get 0 "" let cs some t in
+        it "clauses" __fm-get 0 "" list-new let cs some t seen in
             cs list-length for i in
                 cs i list-get let c in
                     c "values" __fm-get let vs in
@@ -1683,6 +1703,8 @@ word __fm-branches
                             nil t some if "elif " else "" end __fm-join t!
                             vs list-length for k in
                                 vs k list-get let v in
+                                    seen v list-contains? if nil "the match has " v " already" __fm-join it "tok" __fm-get __fm-fail end
+                                    seen v list-append drop
                                     nil t "_fm " v v "\"" string-starts-with? if " streq " else " == " end k if "or " else "" end __fm-join t!
                                 end
                             end

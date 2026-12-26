@@ -61,7 +61,8 @@
 # Widgets keep their state in a block of their own (tui_list_new,
 # tui_view_new, tui_input_new; free them with the _free word), take the
 # keys they know with their _key word, and draw into a screen's rectangle
-# with their _draw word.
+# with their _draw word.  libs/tui_table.sl has one more, a table with
+# columns that sorts and filters.
 #
 # tui_init installs handlers for SIGWINCH (the next tui_read_key gives
 # TUI_KEY_RESIZE) and for SIGTERM, SIGHUP, SIGINT and SIGQUIT, which
@@ -1403,7 +1404,7 @@ word tui_text
                             dup 0 > if sb @ swap __tui_append_low sb swap ! else drop end
                         end
                         # (the spaces at the end of the row)
-                        while sb @ strbuf_len start > sb @ strbuf_data sb @ strbuf_len + 1 - c@ 32 == and do
+                        while sb @ strbuf_len start > if sb @ strbuf_data sb @ strbuf_len + 1 - c@ 32 == else 0 end do
                             sb @ sb @ strbuf_len 1 - strbuf_truncate drop
                         end
                     end
@@ -1803,10 +1804,10 @@ word tui_menu_place
     end
 end
 
-#__tui_scrollbar [*, scr, row, col, height, top, total | shown] -> [*]
+#tui_scrollbar [*, scr, row, col, height, top, total | shown] -> [*]
 # Draws a scroll bar down the column: the track, and the thumb where the
 # rows shown (from row top of total) are.
-word __tui_scrollbar
+word tui_scrollbar
     let scr r c h top total shown in
         total shown <= h 1 < or if ret end
         h shown * total / 1 max h min
@@ -1964,7 +1965,7 @@ word tui_list_draw
                         end
                     end
                 end
-                n @ hh @ > if scr r c w + 1 - h top @ n @ hh @ __tui_scrollbar end
+                n @ hh @ > if scr r c w + 1 - h top @ n @ hh @ tui_scrollbar end
             end
         end
     end
@@ -2342,7 +2343,7 @@ word tui_view_draw
                         end
                     end
                 end
-                scr r c w + 1 - h top n h __tui_scrollbar
+                scr r c w + 1 - h top n h tui_scrollbar
             end
         end
     end

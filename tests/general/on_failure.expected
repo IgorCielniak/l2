@@ -1,0 +1,23 @@
+always word 0
+2nd always 1st word word-failed -2
+2nd always 1st word word-failed err 5
+2nd always 1st word word-failed err -7
+always word -1
+always word 0
+always word 0
+always word 0
+always word 0
+2nd in-if always 1st word word-failed err 9
+undo 1  -1
+0
+8
+c b a -3
+c b a 3
+4
+odd -22
+caught finally outer-scope inner 5
+fine 6
+last 11
+done 
+stopped 
+job 1  

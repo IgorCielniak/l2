@@ -333,6 +333,70 @@ other from it:
 This is the most common gain in L2 programs, and in most others: the fastest allocation is the one you
 do not make. `smap_get` takes the name as a view too. Only a new station's name is copied, once.
 
+You can let the compiler watch over it. With `import never.sl`, `no-alloc` after the `end` of a word
+is a promise: neither the word nor anything it calls takes memory. When somebody breaks it later, the
+program does not compile, and the message shows the way to the call
+([more of these promises](modifiers_and_plugins.md#never-a-promise-about-what-is-called)).
+
+### Try it: a part of the line
+
+<!-- exercise: temperature -->
+
+For "Oslo;12" `temperature` shall leave 12. It does, but it makes a list and two strings for
+each line. `no-alloc` promises that it takes no memory, and the compiler finds that it does. Do
+it without a list.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import never.sl
+
+#temperature [* | line:str] -> [* | n:int]
+word temperature
+  ';' split_char let parts in
+    parts 1 strlist_get parse_int drop
+    parts strlist_free
+  end
+end no-alloc
+```
+
+```l2 tests
+import test.sl
+
+test-each "temperature" ( "Oslo;12" 12 ) ( "Rome;-3" -3 ) ( ";7" 7 )
+  let line:str want in line temperature want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `str_cut` leaves both sides of a byte, and a flag. They are views into the line.
+2. `';' str_cut drop let name:str number:str in ... end`, or keep only the number on the stack.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import never.sl
+
+#temperature [* | line:str] -> [* | n:int]
+word temperature
+  ';' str_cut drop let name:str number:str in
+    number parse_int drop
+  end
+end no-alloc
+```
+
+Worth keeping: the fastest allocation is the one you do not make. A view is only an address and a
+length.
+
+</details>
+
 ## Step two: use what you know
 
 Now `str>float` is half of the time. It can read `6.02e23` and rounds correctly. Our numbers have
@@ -377,6 +441,65 @@ same
 
 A third of the time is now `index_of_byte`, which looks for the `;` and the end of the line. Each byte must be
 looked at, so here we stop. Knowing when to stop is a part of the work.
+
+### Try it: read just what is there
+
+<!-- exercise: cents -->
+
+Prices such as "12.50" always have two digits after the point. `cents` shall leave them as
+whole cents, 1250, without a float. There is only the comment yet. Write the whole word.
+
+```l2 start
+import stdlib.sl
+
+#cents [* | price:str] -> [* | n:int]
+```
+
+```l2 tests
+import test.sl
+
+test-each "cents" ( "12.50" 1250 ) ( "0.05" 5 ) ( "100.00" 10000 ) ( "7.99" 799 )
+  let price:str want in price cents want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Go over the bytes with a sum that begins with 0. For each digit, the sum becomes ten times
+   itself and the digit more. The point is left out.
+2. A digit's value is its byte less '0':
+
+   ```
+   price.ptr i + c@ let c in
+     c '.' != if 10 * c '0' - + end
+   end
+   ```
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#cents [* | price:str] -> [* | n:int]
+word cents
+  let price:str in
+    0 price.len for i in
+      price.ptr i + c@ let c in
+        c '.' != if 10 * c '0' - + end
+      end
+    end
+  end
+end
+```
+
+Worth keeping: money and measured values with a fixed number of digits are whole numbers of the
+smallest unit: faster, and nothing is rounded.
+
+</details>
 
 ## Memory: arenas
 
@@ -584,6 +707,235 @@ Three things to know:
 The other kinds are `v2f` (two doubles), `v4i` and `v2i` (integers of 32 and 64 bits) and `v16b`
 (bytes: `tools/bench/runtime/simd_find.sl` searches a text 16 bytes at a time). The head of
 `stdlib/simd.sl` lists the words.
+
+### Try it: four at a time
+
+<!-- exercise: scale --Werror -->
+
+`scale` shall multiply n floats of 32 bits, which lie one after the other at `a`, by the same
+number. n is a multiple of 4. The loop takes four at a time, and only its body is missing:
+load four, multiply, store four.
+
+```l2 start
+import stdlib.sl
+import float.sl
+import simd.sl
+
+#scale [*, a:ptr, n:int | by:float] -> [*]
+word scale
+  v4f_splat 0 let a n by:v4f i in
+    while i n < do
+      # your code goes here
+      i 4 + i!
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "eight floats, three times as much"
+  32 alloc let a in
+    8 for i in a i 4 * + i int>float f32! end
+    a 8 3.0 scale
+    a f32@ 0.0 0.001 assert-float~
+    a 4 + f32@ 3.0 0.001 assert-float~
+    a 28 + f32@ 21.0 0.001 assert-float~
+    a 32 free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Float number i is at `a i 4 * +`: 4 bytes each. `v4f@` loads four from there, and `v4f*`
+   multiplies them by the four in `by`.
+2. `v4f!` takes the address first: `a i 4 * + dup v4f@ by v4f* v4f!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import float.sl
+import simd.sl
+
+#scale [*, a:ptr, n:int | by:float] -> [*]
+word scale
+  v4f_splat 0 let a n by:v4f i in
+    while i n < do
+      a i 4 * + dup v4f@ by v4f* v4f!
+      i 4 + i!
+    end
+  end
+end
+```
+
+Worth keeping: one instruction for four numbers. The loop goes in steps of 4, and the addresses in steps
+of 16 bytes.
+
+</details>
+
+## Many structs: a column for each field
+
+The CPU does not read one cell from memory but 64 bytes at once. A loop over a million structs
+of 64 bytes that adds up one field throws away most of what it has read. `soa.sl` keeps the
+structs in another way: first all the values of the first field, then all of the second, and so
+on. `make Bodies Soa(Body)` makes such a type and its words:
+
+<!-- file: bodies.sl -->
+
+```l2
+import stdlib.sl
+import float.sl
+import simd.sl
+import soa.sl
+
+struct Body
+  field x f32
+  field y f32
+  field mass f32
+end
+
+make Bodies Soa(Body)
+
+#total-mass [* | all:Bodies] -> [* | m:float]
+word total-mass
+  let all:Bodies in
+    0.0 all Bodies.len for i in i all.mass@ + end
+  end
+end
+
+#total-mass-4 [* | all:Bodies] -> [* | m:float]
+# The same, four at a time.
+word total-mass-4
+  v4f_zero 0 let all:Bodies s:v4f i in
+    all.mass.column let a n in
+      while i n < do s a i 4 * + v4f@ v4f+ s! i 4 + i! end
+    end
+    s v4f_sum
+  end
+end
+
+word main
+  1000 Bodies.new Body.size alloc as Body let all:Bodies b:Body in
+    1000 for i in
+      i int>float b.x!  0.0 b.y!  0.5 b.mass!
+      all b Bodies.push all!
+    end
+    all total-mass fputln
+    all total-mass-4 fputln
+    all Bodies.free  b Body.size free
+  end
+  0
+end
+```
+
+```output
+500.000000
+500.000000
+```
+
+`i all.mass@` reads one value and `v i all.mass!` writes one, as with a single struct.
+`all.mass.column` leaves the address of the column and its length. That is what vectors need. After
+the last value there is room up to a multiple of 64 bytes, so the loop need not care about a rest.
+
+The sum of one field over a million structs of 128 bytes takes 5.4 ns for each as structs in a row,
+0.6 as a `Soa`, and 0.5 with vectors. With a thousand structs, which fit in the cache, there is
+little to gain. And a program that uses most fields of one struct at a time, or picks them in no
+order, is *slower* with columns. [The reference](../reference/stdlib.md#structs-of-arrays-soasl)
+has the measurements.
+
+### Try it: one column
+
+<!-- exercise: lift --Werror -->
+
+A game has many `Bird`s in a `Soa`. `lift` shall add dy to the height of each. Only the body of
+the loop is missing.
+
+```l2 start
+import stdlib.sl
+import float.sl
+import soa.sl
+
+struct Bird
+  field x f32
+  field height f32
+  field name i64
+end
+
+make Birds Soa(Bird)
+
+#lift [*, all:Birds | dy:float] -> [*]
+word lift
+  let all:Birds dy:float in
+    all Birds.len for i in
+      # your code goes here
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "three birds"
+  3 Birds.new Bird.size alloc as Bird let all:Birds b:Bird in
+    3 for i in
+      0.0 b.x! i int>float b.height! i b.name!
+      all b Birds.push all!
+    end
+    all 2.5 lift
+    all 0 Birds.height@ 2.5 0.001 assert-float~
+    all 2 Birds.height@ 4.5 0.001 assert-float~
+    all 2 Birds.name@ 2 assert=
+    all 2 Birds.x@ 0.0 0.001 assert-float~
+    all Birds.free b Bird.size free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `i all.height@` reads the height of bird number i.
+2. `v i all.height!` writes it: the new value first, then the number.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import float.sl
+import soa.sl
+
+struct Bird
+  field x f32
+  field height f32
+  field name i64
+end
+
+make Birds Soa(Bird)
+
+#lift [*, all:Birds | dy:float] -> [*]
+word lift
+  let all:Birds dy:float in
+    all Birds.len for i in
+      i all.height@ dy + i all.height!
+    end
+  end
+end
+```
+
+Worth keeping: structs in columns pay when a loop goes over all of them and uses one or two fields.
+
+</details>
 
 ## Division
 

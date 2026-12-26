@@ -471,6 +471,34 @@ test-each "C calls the words"
     end
 end
 
+test "an array of open length is C's flexible array member"
+    "open.sl" "import stdlib.sl
+struct Row field a i32 field b i32 end
+struct Msg field n i64 field rows Row ... end
+struct Pack field n u8 field v i64 ... end
+#msg_sum [* | m:Msg] -> [* | n:int]
+word msg_sum let m:Msg in 0 m.n@ for i in i m.rows[] Row.a@ + end end end
+#pack_at [*, p:Pack | i:int] -> [* | n:int]
+word pack_at let p:Pack i in i p.v@[] end end
+" write-scratch 2drop
+    "driver.c" "#include <stdio.h>
+#include <stdlib.h>
+#include \"libopen.h\"
+int main(void) {
+    Msg *m = malloc(sizeof *m + 3 * sizeof m->rows[0]);
+    Pack *p = malloc(sizeof *p + 2 * sizeof p->v[0]);
+    m->n = 3;
+    for (int i = 0; i < 3; i++) m->rows[i].a = 10 + i;
+    p->v[1] = -7;
+    printf(\"%zu %zu %ld %ld\\n\", sizeof *m, sizeof *p, (long)msg_sum(m), (long)pack_at(p, 1));
+    return 0;
+}
+" write-scratch 2drop
+    "open" "libopen.so" "--artifact shared --emit-header" built
+    "-Wall -Wextra -pedantic -std=c11 driver.c libopen.so -o driver" cc-ok
+    "driver" "" "8 1 33 -7\n" says
+end
+
 test "C++ includes the header"
     "g++" have? not if "no g++" skip-test end
     "geo.sl" GEO write-scratch 2drop

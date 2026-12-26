@@ -224,6 +224,9 @@ is not 0 gives 1 at once, and only a 0 runs the code.
 The `end` closes the condition, so it comes before the `if` that tests it:
 `a and-if b end if ... end`.
 
+A pointer that is 0 is the same trap: `n 0 != n.value@ 2 == and` reads through `n` even when
+it is 0. The compiler sees that one and warns (`warning-null-read`), with `and-if` as the fix.
+
 ### Try it: safe to divide
 
 <!-- exercise: fits -->

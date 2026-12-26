@@ -410,6 +410,10 @@ word __sa-fields
             end
             t "fields" __sa-get let fs in
                 fs list-length for i in
+                    fs i list-get "open?" __sa-get if
+                        what T string-append " ends in '" string-append fs i list-get "name" __sa-get string-append
+                        "', an array of open length, so each one's size is its own" string-append tok __sa-fail
+                    end
                     fs i list-get "size" __sa-get 1 < if
                         what "the field " string-append fs i list-get "name" __sa-get string-append " has no size" string-append tok __sa-fail
                     end

@@ -768,7 +768,7 @@ word xi-outer
                 r if
                     r.lines@ if r ret end
                     r.trig@ a!
-                elif gen-at GenAt.at@ if a gen-at GenAt.start@ >= a gen-at GenAt.end@ < and else 0 end if
+                elif gen-at GenAt.at@ 0 != a gen-at GenAt.start@ >= and a gen-at GenAt.end@ < and if
                     gen-at GenAt.at@ a!
                 else
                     a ao-template a!

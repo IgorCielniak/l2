@@ -55,6 +55,20 @@ warning: stack effect: word 'to-byte' leaves the stack +1 on one path and +0 on 
 - The comment of `square` is wrong. It names two inputs, the word takes one. Correct it: the
   compiler checks the callers against the comment.
 
+A loop is checked too: each round must leave the stack as it found it. `for` pushes
+nothing, so the `let` of this word takes a cell that is not its own, once a round:
+
+```l2
+#show [* | n:int] -> [*]
+word show for let i in i puti cr end end end
+```
+
+```text
+warning: stack effect: word 'show' has a loop at line 2 that takes 1 cell a round, so what the word leaves depends on how often it runs, but it has the comment [1 in] -> [0 out]
+```
+
+`for i in ... end` is what was meant.
+
 The program is built all the same, and even seems to work. Do not run it. A warning about
 the stack is almost always a bug. With `--Werror` a warning stops the build.
 

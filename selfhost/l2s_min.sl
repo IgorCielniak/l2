@@ -242,7 +242,7 @@ word flush
     while dup 0 > do
         over over 1 sys-write
         dup 1 < if
-            1 bye
+            1 bye drop
         end
         swap over - rot rot + swap
     end

@@ -763,3 +763,33 @@ compose qcall
     out "<4> 3 5 9 9\n" assert-contains
     out "<6> 3 5 9 9 3 4\n" assert-contains
 end
+
+test "the prompt's :asm is a definition when it has a body; a line starting with a macro"
+    ":asm twice { mov rax, [r12]
+ add rax, rax
+ mov [r12], rax } ;
+21 twice puti cr
+:asm twice
+syscall.getpid 0 > puti cr
+macro three 0 ` 1 2 + ` emit ;
+three puti cr
+import gvars.sl
+global c
+word im c @ 1 + c! end immediate compile-only
+macro m ` 3 im drop ` emit ;
+m
+c @ puti cr
+macro both ` word made 8 end 3 ` emit ;
+both puti cr
+both # (nothing after it)
+puti cr
+made puti cr
+" piped
+    out "42\n" assert-contains
+    out "add rax, rax" assert-contains
+    out "l2> 1\nl2> l2> 3\n" assert-contains
+    # (an immediate word in the macro's text runs, as it is read and as it is compiled)
+    out "l2> 2\n" assert-contains
+    out "l2> 3\nl2> 8\n" assert-contains
+    err "error[emission-top-level-form]: a macro that makes a definition and then code: its code cannot go on" assert-contains
+end

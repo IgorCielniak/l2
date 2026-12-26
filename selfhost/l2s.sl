@@ -55194,6 +55194,8 @@ global rp-defs-n            # how many definitions, imports and files the inputs
 global rp-imports-n         # loaded, and texts went to running programs
 global rp-loads-n
 global rp-sent-n
+global top-call             # the reader at a macro called in the text's top-level code (top-code?)
+global top-call-words       # and the words there were
 
 #rp-drop-prev [*] -> [*]
 # The state before the last input is no longer needed: its process, which
@@ -55795,6 +55797,13 @@ word rp-send
     end
 end
 
+#rp-asm-definition? [*, a:ptr | n:int] -> [* | flag:flag]
+# An input starting with :asm that is a definition (it has a body), not the
+# command.
+word rp-asm-definition?
+    let a n in a n ":asm " starts_with? if a n '{' index_of_byte 0 >= else 0 end end
+end
+
 #rp-command [*, a:ptr | n:int] -> [*]
 # A command (the input starting with :).
 word rp-command
@@ -55983,7 +55992,7 @@ word repl-run
                 rp @ ReplSession.line@ le_interrupted? if 0 qn! continue end
                 la ln rp-trim
                 let ta tn in
-                    qn 0 == tn 0 > and if ta c@ ':' == else 0 end if
+                    qn 0 == tn 0 > and if ta c@ ':' == ta tn rp-asm-definition? not and else 0 end if
                         ta tn rp-command
                         continue
                     end
@@ -60366,6 +60375,8 @@ word compile-forms
                 bd-read-a over str-text drop ! bd-read-e over str-text + !
             end
             str-text over + sb-pa 2 pick ! sb-pe over ! push-input
+            # (not a macro's own text)
+            top-call @ if top-call @ lex-drop 0 top-call! end
         end
         token
         disp-set
@@ -60612,6 +60623,10 @@ word compile-forms
         end
         find-word dup 0 != if
             dup Entry.kind@ 5 == if
+                top-code? if mdepth @ mfloor @ <= else 0 end if
+                    top-call @ dup if lex-drop else drop end
+                    lex-keep top-call! nwords @ top-call-words!
+                end
                 expand-macro continue
             end
             dup Entry.kind@ 6 == if
@@ -60694,10 +60709,51 @@ word top-check
     end
 end
 
+#only-comments? [*, a:ptr | n:int] -> [* | flag:flag]
+# White space and comments, nothing else (as skip).
+word only-comments?
+    let a n in
+        while n 0 > do
+            a c@ '#' == if
+                while n 0 > if a c@ '\n' != else 0 end do a 1 + a! n 1 - n! end
+            else
+                a c@ is_space? not if 0 ret end
+                a 1 + a! n 1 - n!
+            end
+        end
+    end
+    1
+end
+
+#top-past? [* | depth:int] -> [* | flag:flag]
+# Something was read after the macro texts that have ended since mdepth was
+# that.
+word top-past?
+    let d in
+        while d 47 shr mdepth @ 47 shr > do
+            d 0x7fffffffffff band as InputFrame
+            let m:InputFrame in
+                m.cur@ m.depth@ 47 shr mdepth @ 47 shr > if m.end@ else cur @ end over - only-comments? not if 1 ret end
+                m.depth@ d!
+            end
+        end
+    end
+    0
+end
+
 #top-run [*] -> [*]
 # Top-level code in the library's eval (the token its first): a run
 # word, as compile-word compiles a word, its body read up to the next form.
 word top-run
+    # (the first token of a macro's text, whose code may go on after the call:
+    # the word calls the macro)
+    mdepth @ mfloor @ > top-call @ 0 != and nwords @ top-call-words @ == and if
+        tok-count @
+        top-call @ lex-back 0 top-call!
+        cur tok @ ! lineno tok-line @ ! tok-count tok-count @ 1 - !
+        # (the expansion is not put in again with it)
+        tok-count @ swap pl-forget token
+    end
     cur tok @ ! lineno tok-line @ ! tok-count tok-pc @ !
     top-n top-n @ 1 + !
     ct-tb-n @
@@ -60705,8 +60761,8 @@ word top-run
         "__l2s_top_" tb-append top-n @ tb-dec
         s tb-take str-text
     end
-    tok-line @
-    let na nn tl in
+    tok-line @ mdepth @ src-end @
+    let na nn tl depth send in
         tok na ! tok-len nn !
         kw-addr tok @ !
         wordno nwords @ !
@@ -60737,6 +60793,13 @@ word top-run
         cur-def swap !
         last-entry @ lab-check
         last-entry @ Entry.ct@ cur @ CtBody.until!
+        # (the REPL runs its text, which is one piece)
+        top-eval @ 2 == if mdepth @ 47 shr depth 47 shr < else 0 end if
+            depth top-past? if
+                "[emission-top-level-form] a macro that makes a definition and then code: its code cannot go on after the macro (call it from a word)" fail-tok
+            end
+            last-entry @ Entry.ct@ send CtBody.until!
+        end
         in-rword 0 !
         rc-st? if 15 0 0 rc-put else
             checks-ret

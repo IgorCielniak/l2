@@ -230,7 +230,8 @@ are errors at the token (`ct-parser-error-raised`).
 
 A `match` whose first clause names a member of an enum (`[Color.red]`) is checked:
 when it has no `[_]` clause, the members no unguarded clause names are a warning at
-its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). The
+its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). A
+number, a character or a range (`[1..5]`) names the members with those values. The
 match itself is the built-in one: the members are constants.
 
 ```l2

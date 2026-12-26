@@ -65,7 +65,7 @@ back, so they chain. Strings are copied.
 | Word | Option |
 |---|---|
 | `compilation-add-file` | a source file |
-| `compilation-add-source` | source text, written to a temporary file (removed by `compilation-free`) |
+| `compilation-add-source` | source text (given to the compiler as a file in memory: no file is left, however the script ends) |
 | `compilation-output` | `-o PATH` |
 | `compilation-artifact` | `--artifact KIND`: `exe`, `shared`, `static`, `obj`, `module` |
 | `compilation-opt` | `-O0` to `-O3` (`-1`, the default, gives none) |

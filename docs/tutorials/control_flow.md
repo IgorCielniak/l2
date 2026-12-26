@@ -220,7 +220,7 @@ end
 0
 ```
 
-Numbers match too: `[0]`, `[1 | 2 | 3]`, a range `[10..20]`, or a guard,
+Numbers match too: `[0]`, `[1 | 2 | 3]`, a range `[10..20]` or `['0'..'9']`, or a guard,
 `[*] when 100 > => ...`. See [the reference](../reference/control.md#match-in-runtime-code).
 
 ### Try it: the days of a month

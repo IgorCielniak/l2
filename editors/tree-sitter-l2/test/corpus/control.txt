@@ -457,3 +457,24 @@ word next 3 end
   (word_definition
     name: (word)
     (number)))
+
+================================================================================
+And-if and or-if
+================================================================================
+
+word f
+    a and-if b end or-if c end if 1 end
+end
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (word_definition
+    name: (word)
+    (word)
+    (short_circuit_block
+      (word))
+    (short_circuit_block
+      (word))
+    (if_block
+      (number))))

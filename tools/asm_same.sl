@@ -82,6 +82,7 @@ import diff.sl
 import threads.sl
 import time.sl
 import enum.sl
+import ../libs/l2leftovers.sl
 
 # How a side builds a program.
 enum Mode
@@ -1605,7 +1606,7 @@ word main
             ap "flags" "" ap_get_or split_ws g_flags!
             ap program-set new-programs
             ap "list" ap_flag? if list-programs 0 ret end
-            "asm_same." mkdtemp if "cannot make a temporary directory" usage-error end
+            "asm_same." scratch_dir if "cannot make a temporary directory" usage-error end
             2dup realpath if 2drop else 2swap str_free end
             g_tmpn! g_tmp!
             set-builds

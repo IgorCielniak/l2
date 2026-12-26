@@ -171,7 +171,8 @@ Enter: it opens the first word, and all that were found are under its text.
 
 The first search builds a program with all the words, which takes a second or two. It stays in
 `~/.cache/l2/find` (or `$XDG_CACHE_HOME`), and the next search starts at once. When a file of
-it changes, it is built again.
+it changes, it is built again. The programs not used for the longest time are removed when L2's
+caches take [more than their limit](../tools.md#what-l2-keeps-in-your-home-folder).
 
 The search goes from the values of the examples, one word at a time. The values a program
 leaves are kept once, with the simplest program that leaves them. In the last place every word

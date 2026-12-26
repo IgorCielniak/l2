@@ -51,6 +51,7 @@ compiler):
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 doctor [--json]` | what is wrong with this installation, and how to mend it ([below](#when-something-does-not-work-l2-doctor)) |
+| `l2 clean`, `l2 clean --cache`, `l2 clean --leftovers [-n]` | removes what builds left in `build/`, L2's caches in your home folder, or what killed programs left behind ([below](#what-l2-keeps-in-your-home-folder)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
@@ -205,11 +206,37 @@ Installation
 
 `ok` is fine. A `note` is something to know: a part you may not need, or something to clean up.
 `WRONG` has to be mended, and the exit status is then 1, else 0. The line after `->` is the command that
-does it. `l2 doctor` only looks: it ends nothing and deletes nothing.
+does it. `l2 doctor` only looks: it ends nothing and deletes nothing. Where the kernel refuses
+something, the way that opens the least comes first. A setting like `kernel.yama.ptrace_scope` is
+for all programs of the machine, so it is only named, with what it gives away.
 
 You can paste the output into a bug report. Your home folder is written `~`, and of other programs only
 the name is shown. `--json` prints the same as JSON (`checks`, each with `section`, `name`, `state`, `text`
 and `fix`), and `--root DIR` looks at another installation.
+
+### What L2 keeps in your home folder
+
+`l2 run`, `l2 find`, build scripts and C functions called at compile time keep what they built in
+`~/.cache/l2` and `~/.cache/l2s` (in `$XDG_CACHE_HOME` when that is set), so that the next time is
+faster. All of it together takes at most 512 MB, or `L2_CACHE_MAX_MB` megabytes: the variable that
+also limits the build cache of a project. 0 is no limit. A program and its build cache take
+about 2 MB, so 512 MB hold some hundred of them.
+
+At most once an hour, one of these commands looks at the size. When it is over the limit, what was
+not used for the longest time goes until four fifths are left. These stay:
+
+- what a program has in use, and what was used in the last ten minutes;
+- a file or folder with a name L2 does not give, and one of another user;
+- the worktrees of `l2 bisect` and the source of `l2 upgrade`, which are not part of the limit.
+
+The same cleaning removes files that only earlier versions of L2 made (`peephole-v1-....pack`), the
+sockets of `--live` programs that were killed, and temporary files of a compiler that was.
+
+- `l2 clean --cache` removes all of the caches that is not in use.
+- `l2 clean --leftovers` removes what programs of L2 that were killed left in the folder for temporary
+  files, and their sockets. A folder without a process id in its name has to be an hour old, and no
+  process may have it as an argument or work in it.
+- `-n` with either only lists what it would remove.
 
 ### Trying the packages
 
@@ -637,7 +664,7 @@ process is refused, root's too. Whoever may send definitions runs code in the pr
 so `--live` is for development; a build without it has none of this. When
 `XDG_RUNTIME_DIR` is unset or others may write there, the program says so and runs
 without. A program ended by a signal or by `exit_process` leaves the socket's file,
-which `l2 live` removes.
+which `l2 live` removes, as `l2 run` does now and then.
 
 `--live` implies `--word-table --no-dce --no-auto-inline`, adds the compiler's library
 (4 MB) and a jump to each call. It does not go with `-O2`, `-O3`, `--strip`,
@@ -735,9 +762,10 @@ program that runs, not the file at its path, and says when that was built again 
 when a source file is newer than it. It says too why a program cannot be attached to: it
 is another user's, a debugger has it already, it is no L2 program. Many systems let a
 process be traced only by the one that started it (`kernel.yama.ptrace_scope` is 1):
-`sudo sysctl kernel.yama.ptrace_scope=0` allows it until the next boot, l2db as root needs
-nothing, and a program can allow it for itself with
+start it under l2db, run l2db as root, or let the program allow it for itself with
 `0x59616d61 -1 0 0 0 syscall.prctl drop` (PR_SET_PTRACER, any process).
+`sudo sysctl kernel.yama.ptrace_scope=0` allows it until the next boot, but for all
+programs: each may then read the memory of the others of its user.
 
 A process the program forks runs on without the debugger.
 
@@ -1402,12 +1430,17 @@ set pane-active-border-style "fg=#5fafff"
 set status-right "#(cut -d' ' -f1 /proc/loadavg) #[fg=yellow]%H:%M"
 ```
 
-Much of a `tmux.conf` works as it is (`-g`, `-s` and `-w` are taken and mean nothing: an option
-has one value for all). A line that is wrong is told to the first terminal, with its number, and
-the others count.
+Much of a `tmux.conf` works as it is. A line that is wrong is told to the first terminal, with its
+number, and the others count.
+
+An option has a value for all, and a session or a window may have one of its own that goes before
+it. In a file `set` is for all, with or without `-g`; typed at `:` or in the shell it is for the
+session you are in (`setw`, and `set` of a window's option such as `mode-keys`: for the window),
+with `-g` for all, with `-t work` or `-t work:2` for another one. `set -u NAME` takes the own value
+away again. `show-options NAME` shows what counts, `-g` that of all.
 
 `l2 mux source-file` reads the file again. It runs its commands once more and does not undo what
-is no longer in it: `set -u NAME` gives an option its first value back, `unbind` ends a key.
+is no longer in it: `set -gu NAME` gives an option its first value back, `unbind` ends a key.
 `show-options` and `list-keys` show how things are.
 
 - Keys: `C-` `M-` `S-` before a letter or a name (`Up`, `F5`, `Enter`, `Space`). `bind -n` needs

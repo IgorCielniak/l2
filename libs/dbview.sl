@@ -252,19 +252,7 @@ end
 
 #dbv_value [*, c:SqRows, col:int | to:SqValue] -> [*]
 # The column's value; a text is good until the walk goes on.
-word dbv_value
-    let c:SqRows col to:SqValue in
-        c col sq_kind let k:SqKind in
-            k to.kind!  0 to.n!  0 to.v!
-            k match
-                [SqKind.null] =>
-                [SqKind.int] => c col sq_int to.v!
-                [SqKind.real] => c col sq_real to.v!
-                [_] => c col sq_blob to.n! to.v!
-            end
-        end
-    end
-end
+word dbv_value _sq_get_to end
 
 #dbv_add [*, vs:SqValues, c:SqRows | col:int] -> [*]
 # Adds the column's value to the list.

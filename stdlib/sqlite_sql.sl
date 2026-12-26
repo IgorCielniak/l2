@@ -156,9 +156,10 @@ word _sq_real_whole?
 end
 
 #__sq_tie? [* | x:float] -> [* | flag:flag]
-# Whether the double lies in the middle between two numbers of 15 digits.
+# Whether the double lies in the middle between two numbers of 15 digits, as
+# far as 19 digits of it say (SQLite looks at no more).
 word __sq_tie?
-    17 f>str_g let s:str in
+    19 f>str_g let s:str in
         0 0 let n last in
             s.len for i in
                 s.ptr i + c@ let b in

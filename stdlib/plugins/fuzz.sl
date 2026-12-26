@@ -43,7 +43,11 @@ compile-only
 # The effect as its comment has it, `|| ` alternatives and all; without a
 # comment, what the compiler knows (nil: nothing).
 word _fuzz-effect
-    let name d in
+    over let name d full in
+        # (a private word is FILE.sl:NAME here, and #NAME in its comment)
+        name ".sl:" string-split let parts in
+            parts list-length 2 == if parts 1 list-get dup "" string-equal? if drop else name! end end
+        end
         name d ct-def-place token-from-origin token-comment dup nil? if drop "" end "\n" string-split let lines in
             lines list-length for i in
                 lines i list-get let line in
@@ -53,7 +57,7 @@ word _fuzz-effect
                 end
             end
         end
-        name ct-definition-kinds
+        full ct-definition-kinds
     end
 end
 compile-only

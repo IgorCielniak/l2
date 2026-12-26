@@ -91,6 +91,9 @@ end
 Each text and each struct is in memory of its own whose end is where the readable memory
 ends, so one byte too far is a crash, not luck.
 
+A private word (`__step`) of FILE can be fuzzed by its name; one of another file, or one in
+a `private` block, as `FILE.sl:step`.
+
 ## What is a failure
 
 - a crash (a signal), also from a stack that overflows;
@@ -101,11 +104,16 @@ ends, so one byte too far is a crash, not luck.
   (the program is built with [`--check-memory=full`](machine.md));
 - a text left that cannot be read. When the last cell left is a number of 0 or below, the
   word said no, and what is under it is not looked at;
-- the program's end: `exit`, `die`;
+- the program's end: `exit`, `die`, no memory left (a word that takes as much as a number
+  says needs `--range` for that number);
 - a run that takes longer than `--limit` (1000 ms);
 - with `--leaks`, a block that is not freed and that nothing the word left, or was given,
   leads to. A block a word keeps for its next call is no leak: it is one only when more
   runs leave more blocks.
+
+A word can check more: end the program when something that must hold does not
+(`streq not if "it reads back otherwise" die end`), and that is a failure too.
+`tools/l2tests/fuzz_stdlib.sl` has such words for the standard library.
 
 A `throw` is how a word says no, so it is no failure; with `--throws-fail` it is.
 

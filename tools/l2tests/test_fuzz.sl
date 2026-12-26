@@ -23,7 +23,7 @@ end
 # The run finds a failure, said so, and prints that call.
 word finds
     let o on w wn c cn in
-        o on fuzz
+        o on " --time 60" str_cat fuzz
         code 1 == if else o on " finds nothing:\n" str_cat out+err str_cat fail-test end
         out w wn assert-contains
         out "\n    " c cn str_cat "\n" str_cat assert-contains
@@ -80,6 +80,9 @@ word rstack dup 7 == if dup >r end end
 #hang [* | s:str] -> [* | n:int]
 word hang let a n in 0 let i in while i n < do a i + c@ '%' != if i 1 + i! end end i end end end
 
+#slow [* | n:int] -> [* | n:int]
+word slow dup 0 max for i in i 1000000 * for end end end
+
 #quits [* | c:Color] -> [* | n:int]
 word quits Color.blue == if \"bad colour\" eputs 3 exit end 1 end
 
@@ -133,6 +136,12 @@ word varies drop end
 
 word bare drop end
 
+#__hidden [* | n:int] -> [* | n:int]
+word __hidden dup 7 == if 0 @ drop end end
+
+#room [* | n:int] -> [*]
+word room halloc hfree end
+
 #spaces [* | s:str] -> [* | n:int]
 word spaces let a n in 0 n for i in a i + c@ ' ' == if 1 + end end end end
 
@@ -181,7 +190,7 @@ test-each "finds a planted bug"
 end
 
 test "a struct is made smaller field by field"
-    bugs "deep" fuzz
+    bugs "deep --time 60" fuzz
     code 1 assert=
     out "    Point.size alloc as Point let p in
         p 101 Point.x!
@@ -190,6 +199,13 @@ test "a struct is made smaller field by field"
         p deep
     end
 " assert-contains
+end
+
+test "a run that takes too long, but ends"
+    # (the input told is one that takes longer than the limit)
+    bugs "slow --limit 300" fuzz
+    code 1 assert=
+    out "slow: still runs after 300 ms\n" assert-contains
 end
 
 test "a descriptor is a pipe"
@@ -238,6 +254,25 @@ test-each "what cannot be fuzzed"
         code 2 assert=
         err m mn assert-contains
     end
+end
+
+test "a private word"
+    bugs "__hidden" fuzz
+    code 1 assert=
+    out "bugs.sl:__hidden: segmentation fault" assert-contains
+    out "\n    7 " assert-contains
+    "__hidden --save" fuzz
+    code 2 assert=
+    err "__hidden is private to its file, so a test cannot call it" assert-contains
+end
+
+test "more memory than there may be"
+    bugs "room --memory 30" fuzz
+    code 1 assert=
+    out "room: ends the program (exit 1)\n  out of memory: " assert-contains
+    out "--range NAME=0..1000 keeps a number small" assert-contains
+    "room --range n=0..1000 --runs 2000 --time 20" fuzz
+    code 0 assert=
 end
 
 test "--same"

@@ -114,6 +114,28 @@ word take-args
     g_word @ 0 == if "no WORD given: l2 fuzz FILE WORD (--help tells more)" fail end
 end
 
+#own-names [* | words:str] -> [* | words:str]
+# WORD, or OLD,NEW: the names of private words with their file's before them,
+# which is how the compiler knows them.
+word own-names
+    let words:str in
+        64 strbuf_new words "," split let sb parts in
+            parts strlist_len for i in
+                parts i strlist_get let w:str in
+                    i if sb "," strbuf_append drop end
+                    w "__" starts_with? if
+                        g_save @ if w " is private to its file, so a test cannot call it: --save needs a word that calls it" str_cat fail end
+                        sb g_file @ g_filen @ path_base strbuf_append ":" strbuf_append drop
+                    end
+                    sb w strbuf_append drop
+                end
+            end
+            parts strlist_free
+            sb strbuf_str
+        end
+    end
+end
+
 #project-of [*, dir | dir_len] -> [*, addr, len | found]
 # The project.sl in the directory or one above it.
 word project-of
@@ -141,7 +163,7 @@ word build-program
     let oa on ca cn in
         g_compiler @ g_compilern @ cmd_new
         g_file @ g_filen @ path_abs cmd_arg
-        "-p" cmd_arg "fuzz=" g_word @ g_wordn @ str_cat cmd_arg
+        "-p" cmd_arg "fuzz=" g_word @ g_wordn @ own-names str_cat cmd_arg
         g_fast @ if "--check-memory" else "--check-memory=full" end cmd_arg "--check-dstack" cmd_arg
         g_build @ strlist_len for i in g_build @ i strlist_get cmd_arg end
         "-o" cmd_arg oa on cmd_arg

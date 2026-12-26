@@ -1068,7 +1068,10 @@ word _fz_report
                 f.tty@ if "\r\e[K" ewrite_buf end
                 wa wn puts
                 sh.kind@ FUZZ_HANG == sh.kind@ FUZZ_SYSTEM == or if f _fz_trace end
-                sh.kind@ FUZZ_EXIT == if f _fz_said end
+                sh.kind@ FUZZ_EXIT == if
+                    f _fz_said
+                    f.err_text@ f.err_len@ "out of memory" starts_with? if "  (when it may take that much: --range NAME=0..1000 keeps a number small, --memory MB gives more)" puts end
+                end
                 sh.kind@ FUZZ_CRASH == sh.kind@ FUZZ_MEMORY == or sh.kind@ FUZZ_LEAK == or if f _fz_rest end
                 sh.kind@ FUZZ_DIFFER == if
                     f 0 _fz_name write_buf ": " write_buf sh.text.addr sh.text_len@ _fz_indented
@@ -1304,10 +1307,17 @@ word _fz_take
             f.target@ sig != if f f.target@ _fz_seen_before? if ret end end
             f.sh@ FuzzShared.kind@ FUZZ_HANG == if limit 100 max 200 min limit min f.limit! end
             monotonic_ns 10000000000 + f.deadline!
-            f.vs@ f.found@ &_fz_fails? vals_shrink let tries in
-                limit f.limit!
-                # (its last run is told: the smallest once more)
-                f f.found@ _fz_try drop
+            f.vs@ vals_case f.vs@ over f.found@ vals_copy
+            f.vs@ f.found@ &_fz_fails? vals_shrink let whole tries in
+                # (its last run is told: the smallest once more; one that only
+                # took longer than the short limit is made small with the real one)
+                f.limit@ limit != limit f.limit! f f.found@ _fz_try f.target@ != and if
+                    f.vs@ f.found@ whole vals_copy
+                    monotonic_ns 20000000000 + f.deadline!
+                    f.vs@ f.found@ &_fz_fails? vals_shrink tries + tries!
+                    f f.found@ _fz_try drop
+                end
+                whole hfree
                 f.failures@ 1 + f.failures!
                 f.known@ f.target@ da_push f.known!
                 f.known@ sig da_push f.known!

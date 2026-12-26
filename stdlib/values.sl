@@ -247,6 +247,15 @@ end
 # A text to put into texts: one the program compares with.
 word vals_try_text let vs:Vals a n in vs.words@ a da_push n da_push vs.words! vs end end
 
+#__vl_known [*, list:ptr | rng:ptr] -> [*, list:ptr | i:int]
+# One of the list's numbers or texts: half the time one of the first 8, which
+# are the word's own when `l2 fuzz` gives them.
+word __vl_known
+    let list rng in
+        list rng list da_len rng 2 rng_below if 8 min end rng_below
+    end
+end
+
 #vals_try_number [*, vs:Vals | n:int] -> [* | vs:Vals]
 word vals_try_number let vs:Vals n in vs.numbers@ n da_push vs.numbers! vs end end
 
@@ -369,8 +378,9 @@ word __vl_number
                 ret
             end
             k 5 < vs.numbers@ da_len and if
-                vs.numbers@ rng over da_len rng_below da_get
-                rng 3 rng_below 1 - + ret
+                vs.numbers@ rng __vl_known da_get
+                # (now and then the one before or after it)
+                rng 3 __vl_odds if rng 2 rng_below 2 * 1 - + end ret
             end
             k 5 == if rng -16 16 rng_range ret end
             rng rng_next rng 63 rng_below shr rng 3 __vl_odds if neg end
@@ -429,7 +439,7 @@ word __vl_piece
     let vs:Vals rng to room in
         rng 10 rng_below let k in
             k 4 < vs.words@ da_len and if
-                vs.words@ da_len 2 / rng swap rng_below 2 * let j in
+                vs.words@ da_len 2 / rng 2 rng_below if 8 min end rng swap rng_below 2 * let j in
                     vs.words@ j da_get vs.words@ j 1 + da_get room min let a n in
                         to a n memcpy 2drop n ret
                     end
@@ -437,7 +447,7 @@ word __vl_piece
             end
             k 5 < vs.numbers@ da_len and if
                 # (a character the program compares with, or a number)
-                vs.numbers@ rng over da_len rng_below da_get let v in
+                vs.numbers@ rng __vl_known da_get let v in
                     v 0 >= v 256 < and if to v c! 1 ret end
                     v int>str room min let a n in to a n memcpy 2drop n ret end
                 end
@@ -471,7 +481,7 @@ word __vl_write
             rng 4 __vl_odds if want for i in to i + rng rng_next c! end want ret end
             # (of the characters and numbers the program compares with)
             vs.numbers@ da_len if rng 4 __vl_odds else 0 end if
-                want for i in to i + vs.numbers@ rng over da_len rng_below da_get c! end want ret
+                want for i in to i + vs.numbers@ rng __vl_known da_get c! end want ret
             end
             begin
                 n want >= if want ret end
@@ -880,7 +890,11 @@ word __vl_shrink_int
             begin
                 d 0 == if better ret end
                 s.cand@ i _vals_cell dup @ d - !
-                s __vl_try if 1 better! s.best@ i _vals_cell @ to - d! else d 2 / d! end
+                s __vl_try if 1 better! end
+                # (half of it, and never past `to`)
+                d 2 / s.best@ i _vals_cell @ to - let half left in
+                    d 0 < if half left max else half left min end d!
+                end
             again
         end
     end

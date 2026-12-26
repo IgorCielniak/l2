@@ -30,6 +30,8 @@ word usage
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
                                        (breakpoints, step, next, the stacks; help at its prompt)
+    l2 db --ct [OPTIONS] [FILE]        the same for its compile-time code: macros, compile-time
+                                       words, event handlers, as the compiler runs them
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
                                        (l2prof.out stays; l2prof --hot writes --hot-words input)
@@ -945,14 +947,28 @@ word cmd-debug
     end
 end command "debug"
 
+#first-ct? [* | args] -> [* | found]
+# Takes a --ct that is the first argument.
+word first-ct?
+    let args in
+        args strlist_len if args 0 strlist_get "--ct" streq else 0 end
+        dup if args 0 sl-remove drop end
+    end
+end
+
 #cmd-db [* | args] -> [* | code]
-# Builds with source line info and no optimization, and runs l2db on it.
+# Builds with source line info and no optimization, and runs l2db on it; with
+# --ct first, l2db on the compile of the file.
 word cmd-db
     "" let args ca cn in
-    # (--control IN,OUT first: l2db's, for an editor)
-    args strlist_len 1 > if args 0 strlist_get "--control" streq if
-        args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
-    end end
+    args first-ct?
+    let ct in
+        # (--control IN,OUT first: l2db's, for an editor)
+        args strlist_len 1 > if args 0 strlist_get "--control" streq if
+            args 1 strlist_get cn! ca! args 0 sl-remove 0 sl-remove args!
+        end end
+        args first-ct? ct or if args ca cn db-ct ret end
+    end
     args
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
@@ -964,6 +980,22 @@ word cmd-db
     end
     end
 end command "db"
+
+#db-ct [*, args, control | control_len] -> [* | code]
+# l2 db --ct: the compiler run under l2db, for the file's compile-time code.
+word db-ct
+    let args ca cn in
+        args compiler-cmd args source-or-project
+        "l2db" tool not if 2drop 1 ret end
+        let da dn in
+            strlist_new da dn strlist_push "--ct" strlist_push
+            cn if "--control" strlist_push ca cn strlist_push end
+            g_compiler @ append g_opts @ append g_rest @ append g_file @ g_filen @ strlist_push
+        end
+        g_cwd @ if g_cwd @ g_cwdn @ chdir ignore end
+        exec-list 1
+    end
+end
 
 #cmd-cov [* | args] -> [* | code]
 # Builds with --coverage, runs the program (it writes l2cov.out here), and

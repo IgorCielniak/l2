@@ -283,6 +283,8 @@ l2s source.sl --macro-profile build/profile.txt
 # Time the words compile-time code runs; print the stack each time it runs WORD
 l2s source.sl --ct-profile
 l2s source.sl --ct-break WORD
+# Step through it, with breakpoints, the locals and the line being read
+l2 db --ct source.sl
 
 # Where the compile's time went: phases (files and imports, checks, passes,
 # emission, backend), the slowest definitions and compile-time words
@@ -291,6 +293,11 @@ l2s source.sl --time-report report.json --time-report-format json
 # Compile-time code's collapsed stacks, for flame graph tools
 l2s source.sl --time-report-stacks ct.folded --no-artifact
 ```
+
+[`l2 db --ct`](tools.md#debugging-compile-time-code) runs the compiler with
+`--ct-control IN,OUT`: commands (`go step`, `break 1 WORD`, `eval 0 EXPR`) come on the open
+descriptor IN, and each stop is a line of JSON on OUT. The header of
+`selfhost/l2s_ctdebug.sl` lists them. Without the option nothing of it runs.
 
 ## Debug information
 

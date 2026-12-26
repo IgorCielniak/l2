@@ -1,6 +1,7 @@
 # l2db - a debugger for L2 programs (x86-64 Linux, through ptrace)
 #
 #   l2db PROGRAM [ARGS...]        (l2 db FILE.sl builds with --debug and runs it)
+#   l2db --ct COMPILER FILE.sl    its compile-time code (l2 db --ct; l2db_ct.sl)
 #
 # Commands (each one's short form in brackets; an empty line repeats step,
 # next, stepi, finish or continue):
@@ -85,6 +86,7 @@ import process.sl
 import linedit.sl
 import ../libs/elf.sl
 import enum.sl
+import l2db_ct.sl
 
 const PT_TRACEME 0
 const PT_PEEKDATA 2
@@ -2038,7 +2040,7 @@ end
 
 #ctl-gone [*] -> [*]
 # The editor is gone: the program and l2db end.
-word ctl-gone kill-it 0 exit end
+word ctl-gone c-gone kill-it 0 exit end
 
 #ctl-send [* | node] -> [*]
 # A line of JSON written.
@@ -2328,8 +2330,10 @@ end
 #usage [*] -> [*, addr | len]
 word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
+       l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
 A debugger for L2 programs (built with --debug for source lines); help at
-its prompt lists the commands."
+its prompt lists the commands.  --ct: the compile-time code the compiler
+runs for FILE.sl (l2 db --ct FILE.sl)."
 end
 
 #load [*, addr | len] -> [* | ok]
@@ -2357,6 +2361,7 @@ end
 
 word main
     argc 2 < if usage eputs 2 ret end
+    1 arg "--ct" streq if 2 c-main ret end
     16 da_new g_conds! 64 da_new g_frames! strlist_new g_watches! 256 strbuf_new g_text! 64 strbuf_new g_why_not!
     64 strbuf_new g_lits! 64 da_new g_ev!
     # (first: how many arguments are before the program)

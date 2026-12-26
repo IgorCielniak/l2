@@ -22067,13 +22067,13 @@ word preprocess
                         let kind a n in
                             tok-line line !
                             kind 0 != if
-                                kind 6 != if 1 pi-lines! end
+                                kind a n pi-directive
                                 kept-n kept-n @ 1 + !
                                 kind 1 == kind 2 == or kind 5 == or kind 6 == or n 0 == and if
                                     kind line pp-no-name
                                 end
                                 kind 5 == if
-                                    a n add-define
+                                    a n pi-define
                                 end
                                 kind 6 == if
                                     a c@ '-' == if
@@ -22102,7 +22102,7 @@ word preprocess
                                     end
                                 end
                                 kind 1 == kind 2 == or if
-                                    inactive not a n defined? kind 2 == if not end and
+                                    inactive not a n pi-defined? kind 2 == if not end and
                                     ncond 8 * conds + over !
                                     ncond 1 + ncond!
                                     not if

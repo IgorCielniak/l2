@@ -933,10 +933,6 @@ word reg \"word made 77 end\" ct-definition-register-source list-length puti cr 
 immediate compile-only
 " "reg made puti cr" snip
     "ct-definition-predeclare-all" "" "ct-definition-predeclare-all 1 puti cr" snip
-    "i" "
-word loop-i 3 for i puti cr end end
-compile-only
-" "loop-i" snip
     "ct-expansion-set-depth-limit" "" "40 ct-expansion-set-depth-limit ct-expansion-get-depth-limit puti cr" snip
     "ct-expansion-get-depth-limit" "" "0 ct-expansion-set-depth-limit" snip
     "ct-parser-unregister-block-opener" "" "\"blk\" ct-parser-register-block-opener \"blk\" ct-parser-unregister-block-opener 1 "
@@ -1083,6 +1079,8 @@ cd word a 1 if 2 end end inline word b { 1 } drop end struct s field word 8 end 
   :asm n [*] -> [*] { nop } ; const c 5\n  extern int f(int word)\n  private word d 1 end end static-assert 1 \"end\" end end cd word a" "1 puti cr" snip
     "ct-parser-inject-as" "word chain ct-parser-current token-expansion-chain dup list-length for i in dup i list-get dup expansion-frame-kind puts dup expansion-frame-name puts expansion-frame-call-site source-origin-start-column puti end drop cr end\nimmediate compile-only
 word copied ct-parser-current let at in list-new ct-parser-consume list-append \"copy\" \"it\" at ct-parser-inject-as end end\nimmediate compile-only" "chain copied chain copied copied chain 1 puti cr" snip
+    "ct-parser-inject-end" "word later list-new ct-parser-consume list-append ct-parser-consume list-append ct-parser-consume list-append ct-parser-consume list-append ct-parser-inject-end end\nimmediate compile-only"
+        "later word l1 7 end later word l2 l1 end &l2 call puti cr" snip
     "ct-kind-define" "word kinds \"Vm\" \"distinct\" list-new \"int\" list-append ct-kind-define end\ncompile-only\ncompile-time kinds"
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
@@ -1443,7 +1441,7 @@ test "a running program cannot call compile-time words"
 extern l2_eval_last_failed 0 1
 import stdlib.sl
 word main
-  \"word f 3 for i drop end end f\" eval l2_eval_last_failed puti cr
+  \"word f gensym drop end f\" eval l2_eval_last_failed puti cr
   \"list-new drop\" eval l2_eval_last_failed puti cr
   \"1 2 + drop\" eval l2_eval_last_failed puti cr
   0
@@ -1452,7 +1450,7 @@ end
     end
     "host" scratch-path cmd_new root cmd_cwd 300000 cmd_timeout run
     out "1\n1\n0\n" assert-str=
-    err "word 'i' is compile-time only and cannot be used at runtime" assert-contains
+    err "word 'gensym' is compile-time only and cannot be used at runtime" assert-contains
     err "word 'list-new' is compile-time only and cannot be used at runtime" assert-contains
 end
 

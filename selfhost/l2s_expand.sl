@@ -374,7 +374,7 @@ word form-only
         made.count@ for i in
             made.items@ i FormName.[]
             let m:FormName in
-                m.of@ m.of_len@ a n s= if
+                m.of@ m.of_len@ a n s= if m.name@ m.name_len@ 0 ns-own-at? not else 0 end if
                     s own m.name@ m.name_len@ m.at@ aa an xa xn ns-only-add
                     m.at@ ns-derived
                 end

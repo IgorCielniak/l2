@@ -184,9 +184,13 @@ word __q-define
     4 pick "&" 5 pick string-append token-with-lexeme list-append
     4 pick 3 pick token-with-lexeme list-append
     4 pick "_quot_static" token-with-lexeme list-append
-    >r nip nip nip nip r> swap
-    ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
-    >r ct-parser-inject r> ct-parser-set-pos drop
+    >r nip nip nip nip r> swap                      # code out
+    # (the seed, until it is made again, does not have the word: there by hand)
+    "ct-parser-inject-end" ct-definition-exists? if ct-parser-inject-end
+    else
+        ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
+        >r ct-parser-inject r> ct-parser-set-pos drop
+    end
     ct-parser-inject
 end
 compile-only

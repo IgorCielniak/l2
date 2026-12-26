@@ -19,7 +19,6 @@ read and change its tokens, and to add definitions to it. (Part of the
 - [Imports and custom frontends](#imports-and-custom-frontends)
 - [Quotations and syntax](#quotations-and-syntax)
 - [Assembly output control](#assembly-output-control)
-- [Loop index](#loop-index)
 - [Assertions and errors](#assertions-and-errors)
 - [Diagnostics](#diagnostics)
 - [Definitions](#definitions)
@@ -870,6 +869,10 @@ rewrites); they are never turned back into source text.
   Insert a list of tokens at the cursor, in list order, without
   moving it. Every element must be a token. Build tokens with
   `token-with-lexeme` or `token-from-origin`.
+- `ct-parser-inject-end` `[* | tokens] -> [*]`\
+  The same at the end of the input: the tokens are compiled after the
+  program's text, those of an earlier call first (`q( )` puts the words it
+  makes there).
 - `ct-parser-inject-as` `[*, tokens, kind, name | site] -> [*]`\
   The same, the tokens being an expansion: they get an ExpansionFrame of
   that kind and name, its call site the token site (`ct-parser-current` at
@@ -1144,12 +1147,6 @@ the whole list before changing the buffer.
   so a replacement must provide those runtime symbols itself.
   Compiler-generated BSS (for example bss lists) is always emitted
   after the buffer.
-
-## Loop index
-
-- `i` `[*] -> [* | index]`\
-  Push the current iteration index (0-based) of the
-  innermost compile-time for loop.
 
 ## Assertions and errors
 

@@ -1,0 +1,11 @@
+error[lexer-invalid-escape]: unsupported escape sequence '\x' in string literal at 5:5: \x takes two hexadecimal digits
+  --> ct_literal_escape_hex.sl:5:5
+    |
+  5 |     "\x4" puts
+    |     ^^^^^
+    | = note: while parsing definition 'main'
+    |
+    = help: the escapes are \n \t \r \0 \e \a \b \f \v \\ \", \xHH (a byte) and \u{H...} (a character)
+    = help: for a backslash itself (a regex) write two: `\\d`
+
+1 error(s) emitted

@@ -11,17 +11,21 @@ import ./fuzz_support.sl
 import fmt.sl
 import pty.sl
 import process.sl
+import poll.sl
 import ../../libs/vt.sl
 import ../../libs/mux_loop.sl
+import ../../libs/mux_net.sl
 
 global __mux_tool           # the program this test built (a path), or 0
+global place                # the directory of the test's servers (a socket's path has a limit)
+global place_len
 
 #ctl [* | text:str] -> [* | s:str]
 # A new string with the control characters a string cannot be written with:
 # `^B` is a 2.
 word ctl
     let text:str in
-        text str_copy "BHUV" let s:str of:str in
+        text str_copy "BHOUVZ" let s:str of:str in
             of.len for i in
                 of.ptr i + c@ "^%c" sprintf let name:str in
                     1 halloc dup of.ptr i + c@ 64 - c! let one in
@@ -376,12 +380,12 @@ test "turned round"
 f two
 k ^B\"
 f three
-k ^B^O" session "                    │two
+k ^B^O" session "two                 │three
                     │
                     │
                     │
                     ├───────────────────
-                    │three
+                    │
                     │
                     │
                     │
@@ -1135,6 +1139,73 @@ test-each "random keys, commands, output and sizes: the terminal shows what it s
     end
 end
 
+# ---- Nothing is left over ----------------------------------------------------------------
+
+#of-this-test [*] -> [* | pids:ptr]
+# The processes that have this test's place in their environment: servers,
+# clients and the programs in their panes (a dyn_arr).
+word of-this-test
+    8 da_new let l in
+        "L2MUX_TMPDIR=" place @ place_len @ str_cat let mark:str in
+            "/proc" listdir let names in
+                names dl_len for i in
+                    names i dl_name let name:str in
+                        name parse_int let pid number in
+                            number if
+                                pid "/proc/%d/environ" sprintf let path:str in
+                                    path file_read ignore let env:str in
+                                        env mark contains? if l pid da_push l! end
+                                        env str_free
+                                    end
+                                    path str_free
+                                end
+                            end
+                        end
+                    end
+                end
+                names dl_free
+            end
+            mark str_free
+        end
+        l
+    end
+end
+
+#stays-behind [* | test:int] -> [*]
+# A process beside the test: when the test ended, in whatever way, it ends
+# what the test started and removes its place.  (A server is a session of its
+# own, so nothing else would end it.)
+word stays-behind
+    let test_ in
+        test_ pidfd_open let watched in
+            fork if watched as Fd close ignore ret end
+            # (the runner waits for the test's pipes: none of them here)
+            syscall.setsid drop
+            watched 3 syscall.dup2 drop 4 0x7fffffff 0 syscall.close_range drop
+            "/dev/null" O_RDWR 0 open_file let null in 3 for i in null i syscall.dup2 drop end end
+            watched 0 >= if 3 as Fd POLLIN -1 wait_fd drop end
+            # in order first, then by force; more than once, as one may just be starting
+            50 for i in
+                of-this-test let l in
+                    l da_len for k in l k da_get i 25 < if SIGTERM else SIGKILL end kill ignore end
+                    l da_len 0 == i 3 > and if break end
+                end
+                100 sleep_ms
+            end
+            place @ place_len @ rm_tree ignore
+            0 exit
+        end
+    end
+end
+
+#a-place [*] -> [*]
+# A new directory for this test's servers, and the shell they start.
+word a-place
+    "shell" "#!/bin/sh\n[ \"$1\" = -c ] && exec /bin/sh \"$@\"\nPS1='shell> ' ENV= exec /bin/sh -i\n" write-scratch 493 chmod 0 assert=
+    "l2m" mkdtemp 0 assert= place_len! place!
+    getpid stays-behind
+end
+
 # ---- On a terminal -----------------------------------------------------------------------
 
 #hears [*, vt:VT, master:Fd | ms:int] -> [*]
@@ -1168,9 +1239,8 @@ word types let master:Fd keys:str in keys unescape let t:str in master t write_a
 # q [*, vt:VT, master:Fd | pid:int] -> [*] is to end it.
 word on-terminal
     let given:str q in
-        # (a login shell would read the machine's own files)
-        "shell" "#!/bin/sh\nPS1='shell> ' ENV= exec /bin/sh -i\n" write-scratch 493 chmod 0 assert=
-        __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd let cmd in
+        a-place
+        __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args "L2MUX_TMPDIR" place @ place_len @ cmd_env "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd let cmd in
             20 80 vt_new as VT let vt:VT in
                 cmd 20 80 pty_spawn let pid master:Fd in
                     vt master "shell>" shows? drop
@@ -1195,6 +1265,13 @@ end
 #ends? [* | pid:int] -> [* | flag:flag]
 # Waits for it to be gone.
 word ends? let pid in 1000 for pid alive? not if 1 ret end 10 sleep_ms end 0 end end
+
+#is-the-sleep? [* | pid:int] -> [* | flag:flag]
+word is-the-sleep?
+    "/proc/%d/cmdline" sprintf let path:str in
+        path file_read ignore let line:str in line "sleep" starts_with? line str_free path str_free end
+    end
+end
 
 #said-pid [*, vt:VT, master:Fd | name:str] -> [* | pid:int]
 # The number after `NAME=` on the screen.
@@ -1276,4 +1353,430 @@ test "the terminal goes away: nothing is left"
         end
         pid wait_code ignore
     end ) on-terminal
+end
+
+# ---- With a server -----------------------------------------------------------------------
+
+#mux-cmd [* | args:str] -> [* | cmd]
+# The program with the arguments (split at spaces), for this test's servers.
+word mux-cmd
+    let given:str in
+        __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args
+        "L2MUX_TMPDIR" place @ place_len @ cmd_env "L2MUX" cmd_unset_env "L2MUX_PANE" cmd_unset_env "TMUX" cmd_unset_env
+        "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd
+    end
+end
+
+#mux [* | args:str] -> [*]
+# Runs it: code, out and err give what it did.
+word mux mux-cmd 60000 cmd_timeout run end
+
+#mux-ok [* | args:str] -> [* | out:str]
+word mux-ok mux ok out end
+
+#server-pid [*] -> [* | pid:int]
+# 0 for none.
+word server-pid
+    "display-message -p #{pid}" mux code if 0 else out trim parse_int drop end
+end
+
+#with-server [* | q:Quot] -> [*]
+# Runs q in a place for servers of its own; nothing of it is left afterwards.
+word with-server
+    let q in
+        a-place
+        q qcall q qfree
+        "kill-server" mux
+        # (its programs have two seconds before they are killed)
+        500 for of-this-test let l in l da_len l da_free end 0 == if break end 20 sleep_ms end
+        of-this-test da_len 0 assert=
+    end
+end
+
+#attached [*, args:str, rows:int, cols:int | q:Quot] -> [*]
+# Runs the program on a terminal: q [*, vt:VT, master:Fd | pid:int] -> [*] is
+# to end it.
+word attached
+    let given:str rows cols q in
+        given mux-cmd let cmd in
+            rows cols vt_new as VT let vt:VT in
+                cmd rows cols pty_spawn let pid master:Fd in
+                    vt master pid q qcall
+                    master close ignore
+                end
+                vt vt_free
+            end
+            cmd cmd_free
+        end
+        q qfree
+    end
+end
+
+#settings [* | master:Fd] -> [* | flags:int]
+# Of the terminal: what raw changes.
+word settings let master:Fd in 64 halloc let b in master 0x5401 b syscall.ioctl 0 assert= b 12 + u32@ b hfree end end end
+
+#until-out [*, args:str | want:str] -> [*]
+# Asks until the answer has the text.
+word until-out
+    let given:str want:str in
+        500 for given mux out want contains? if ret end 20 sleep_ms end
+        "`" given str_cat "` never said `" str_cat want str_cat "` but:\n" str_cat out str_cat fail-test
+    end
+end
+
+test "commands from a shell"
+    q(
+        "ls" mux code 1 assert= err "no server is running" assert-contains
+        "has-session -t one" mux code 1 assert=
+        "new -d -s one -x 60 -y 10" mux-ok "" assert-str=
+        "ls" mux-ok "one: 1 windows" assert-starts-with
+        "has-session -t one" mux code 0 assert=
+        "has-session -t two" mux code 1 assert=
+        "new -d -s one" mux code 1 assert= err "already a session one" assert-contains
+        "capture-pane -p -t one" "shell>" until-out
+        "send-keys -t one echo Space h''i Enter" mux-ok "" assert-str=
+        "capture-pane -p -t one" "\nhi\n" until-out
+        "split-window -h -t one -l 20 -P -F #{pane_id}:#{pane_width}" mux-ok "%1:20\n" assert-str=
+        "list-panes -t one -F #{pane_index}=#{pane_width}x#{pane_height}" mux-ok "0=39x10\n1=20x10\n" assert-str=
+        "rename-window -t one x ; list-windows -t one -F #W" mux-ok "x\n" assert-str=
+        "kill-pane -t one:0.0 ; list-panes -t one -F #{pane_id}" mux-ok "%1\n" assert-str=
+        "no-such-thing" mux code 1 assert= err "l2 mux: there is no command no-such-thing\n" assert-str=
+        "attach" mux code 1 assert= err "needs a terminal" assert-contains
+        "new" mux code 1 assert= err "needs a terminal" assert-contains
+        "ls" mux-ok '\n' count_byte 1 assert=
+        "-L other ls" mux code 1 assert=
+        "kill-session -t one" mux-ok "" assert-str=
+        "ls" mux code 1 assert=
+    ) with-server
+end
+
+test "detached and attached again: the programs go on, the terminal is as it was"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            vt vt_alt? 1 assert=
+            master settings let raw in
+                master "sleep 0.3; echo la''ter\r" types
+                vt master "sleep" shows? drop
+                master "^Bd" types
+                vt master "[detached (from session one)]" shows? drop
+                pid wait_code 0 assert=
+                vt vt_alt? 0 assert= vt vt_mouse 0 assert=
+                master settings raw != assert-true
+            end
+        end ) attached
+        "ls" mux-ok "attached" assert-not-contains
+        "attach" 14 70 q( let vt:VT master:Fd pid in
+            vt master "later" shows? drop
+            "ls" mux-ok "(attached)" assert-contains
+            master "exit\r" types
+            vt master "[exited]" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+        # (without a session the server ends)
+        100 for "ls" mux code if break end 20 sleep_ms end
+        code 1 assert=
+    ) with-server
+end
+
+test "two clients of different sizes: the window is as large as the last used one wants"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            "attach" 20 90 q( vt master | let vt2:VT master2:Fd pid2 in
+                vt2 master2 "shell>" shows? drop
+                "display-message -p #{window_width}x#{window_height}" "90x19" until-out
+                # (what one types both see)
+                master2 "echo bo''th\r" types
+                vt2 master2 "both" shows? drop
+                vt @ as VT master @ as Fd "both" shows? drop
+                master @ as Fd "x" types
+                "display-message -p #{window_width}x#{window_height}" "60x11" until-out
+                vt2 master2 "·" shows? drop
+                vt @ as VT 8 50 vt_resize master @ as Fd 8 50 pty_resize ignore
+                "display-message -p #{window_width}x#{window_height}" "50x7" until-out
+                master @ as Fd "^Bd" types
+                "display-message -p #{window_width}x#{window_height}" "90x19" until-out
+                master2 "^Bd" types
+                vt2 master2 "[detached" shows? drop
+                pid2 wait_code 0 assert=
+            end ) attached
+            pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "the client is killed: its terminal is given back, the session stays"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master settings let raw in
+                pid SIGKILL kill 0 assert=
+                1000 for vt master 20 hears vt vt_alt? not if break end end
+                vt vt_alt? 0 assert=
+                # (the settings come right after)
+                500 for master settings raw != if break end 10 sleep_ms end
+                master settings raw != assert-true
+            end
+            pid wait_code 137 assert=
+        end ) attached
+        "ls" mux-ok "one: 1 windows" assert-starts-with
+        "ls" mux-ok "attached" assert-not-contains
+    ) with-server
+end
+
+test "a client that is asked to end gives the terminal back"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            pid SIGTERM kill 0 assert=
+            vt master "[ended by a signal]" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+        "has-session -t one" mux code 0 assert=
+    ) with-server
+end
+
+test "the terminal vanishes: the session stays"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master close ignore
+            pid ends? assert-true
+            pid wait_code ignore
+        end ) attached
+        "send-keys -t one echo Space st''ill Enter" mux-ok "" assert-str=
+        "capture-pane -p -t one" "\nstill\n" until-out
+    ) with-server
+end
+
+test "the server dies: the client gives the terminal back and says so, a new one can start"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "echo a=\"<$$>\"\r" types
+            vt master "a" said-pid let sh_ in
+                master settings let raw in
+                    server-pid SIGKILL kill 0 assert=
+                    vt master "[the server is gone, and all that ran in it]" shows? drop
+                    pid wait_code 1 assert=
+                    vt vt_alt? 0 assert=
+                    master settings raw != assert-true
+                end
+                # (the kernel hangs up on its shells)
+                sh_ ends? assert-true
+            end
+        end ) attached
+        "ls" mux code 1 assert=
+        "new -d -s two ; ls" mux-ok "two: 1 windows" assert-starts-with
+    ) with-server
+end
+
+test "a fault of the server is said in a file"
+    q(
+        "new -d" mux-ok "" assert-str=
+        server-pid let pid in pid SIGSEGV kill 0 assert= pid ends? assert-true end
+        syscall.geteuid "l2mux-%d/default.log" sprintf let name:str in
+            place @ place_len @ name path_join file_read ignore "the server ended by signal 11\n" assert-str=
+        end
+    ) with-server
+end
+
+test "many that start at once: one server has them all"
+    q(
+        8 da_new let pids in
+            10 for i in i "new -d -s s%d" sprintf mux-cmd cmd_spawn pids swap da_push pids! end
+            10 for i in pids i da_get wait_code 0 assert= end
+        end
+        "ls" mux-ok '\n' count_byte 10 assert=
+    ) with-server
+end
+
+test "the end of the server ends all programs but those that ignore a hang-up"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "capture-pane -p" "shell>" until-out
+        "send-keys" mux-cmd "trap '' HUP TERM; sleep 1000 & echo a=$!=b; while :; do sleep 1; done" cmd_arg "Enter" cmd_arg run ok
+        "capture-pane -p" "=b" until-out
+        "display-message -p #{pane_pid}" mux-ok trim parse_int drop server-pid let sh_ server in
+            "kill-server" mux-ok "" assert-str=
+            sh_ ends? assert-true
+            server ends? assert-true
+        end
+        "ls" mux code 1 assert=
+        # (what ignores a hang-up, as after nohup, goes on: here the sleep)
+        of-this-test let l in
+            l da_len 1 assert=
+            l 0 da_get dup is-the-sleep? assert-true SIGKILL kill 0 assert=
+            l da_free
+        end
+    ) with-server
+end
+
+test-each "somebody who is connected and says nothing does not keep a server that is to end" ( 0 ) ( 5 )
+    # (nothing at all, or a part of a message)
+    let bytes in
+        q( bytes |
+            "new -d -s one" mux-ok "" assert-str=
+            syscall.geteuid "l2mux-%d/default" sprintf let name:str in
+                place @ place_len @ name path_join unix_connect let sock in
+                    sock 0 >= assert-true
+                    8 halloc dup 64 ! let message in sock message bytes @ sock_send_all ignore message hfree end
+                    server-pid let server in
+                        "kill-server" mux-ok "" assert-str=
+                        server ends? assert-true
+                    end
+                    sock close ignore
+                end
+            end
+        ) with-server
+    end
+end
+
+test "SIGTERM ends the server, SIGUSR1 makes its socket again"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        server-pid let pid in
+            syscall.geteuid "l2mux-%d/default" sprintf let name:str in
+                place @ place_len @ name path_join unlink 0 assert=
+                "ls" mux code 1 assert=
+                pid SIGUSR1 kill 0 assert=
+                "ls" "one:" until-out
+                pid SIGTERM kill 0 assert=
+                pid ends? assert-true
+                place @ place_len @ name path_join exists? 0 assert=
+            end
+        end
+    ) with-server
+end
+
+test-each "a directory that others can use is refused" ( "chmod 755 l2mux-$(id -u)" "can be used by others" ) ( "mv l2mux-$(id -u) x; ln -s x l2mux-$(id -u)" "is not a directory" )
+    let what whatn why whyn in
+        q( what whatn why whyn |
+            "new -d" mux-ok "" assert-str= "kill-server" mux-ok "" assert-str=
+            "sh" cmd_new "-c" cmd_arg what @ whatn @ cmd_arg place @ place_len @ cmd_cwd run ok
+            "new -d" mux code 2 assert= err why @ whyn @ assert-contains
+        ) with-server
+    end
+end
+
+#talks [* | bytes:str] -> [* | answer:str]
+# Sends the server bytes and gives what comes until it closes.
+word talks
+    let s:str in
+        syscall.geteuid "l2mux-%d/default" sprintf let name:str in
+            place @ place_len @ name path_join unix_connect let sock in
+                sock 0 >= assert-true
+                sock s sock_send_all ignore
+                sock 1 sock_shutdown ignore
+                sock fd_read_all ignore sock close ignore
+            end
+        end
+    end
+end
+
+test "another version of the protocol is told so"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        8 halloc let b in
+            b 0 u32! b 4 + 0 u16! b 6 + 99 u16!
+            b 8 talks let s:str in
+                s.ptr 4 + u16@ MuxSays.version as int assert=
+                s.ptr 8 + s.len 8 - server-pid "1 %d" sprintf assert-str=
+            end
+        end
+    ) with-server
+end
+
+test "bytes that are no message do not hurt the server"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        RNG_SIZE alloc 4711 xs64_init let rng in
+            60 for i in
+                rng 300 rng_below let n in
+                    n 8 + halloc let b in
+                        n for j in b j + rng 256 rng_below c! end
+                        # (some with a header that is right: a RUN with noise in it, a wrong length)
+                        n 8 > i 2 % and if b n 8 - i 3 % if 0 else 7 end + u32! b 4 + rng 6 rng_below u16! b 6 + MUX_PROTOCOL u16! end
+                        b n talks str_free b hfree
+                    end
+                end
+            end
+        end
+        "ls" mux-ok "one: 1 windows" assert-starts-with
+    ) with-server
+end
+
+test "in a pane: its own server and pane are meant, and no session in a session"
+    q(
+        "new -s one" 14 76 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            __mux_tool @ dup strlen "M='" 2swap str_cat "'; clear\r" str_cat let t:str in master t write_all ignore end
+            master "\"$M\" display-message -p 'at #S #{pane_id}'\r" types
+            vt master "at one %0" shows? drop
+            master "\"$M\" new -s two\r" types
+            vt master "this is a pane already" shows? drop
+            master "\"$M\" new -d -s two; \"$M\" switch-client -t two\r" types
+            vt master "[two]" shows? drop
+            master "^Bd" types
+            vt master "[detached (from session two)]" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "suspended and awake"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "^B^Z" types
+            1000 for vt master 20 hears vt vt_alt? not if break end end
+            1000 for pid mux_stat let state group sid ok in state end 'T' == if break end 10 sleep_ms end
+            vt vt_alt? 0 assert=
+            vt 10 50 vt_resize master 10 50 pty_resize ignore
+            pid SIGCONT kill 0 assert=
+            1000 for vt master 20 hears vt vt_alt? if break end end
+            vt master "[one] 0:sh" shows? drop
+            "display-message -p #{window_width}" "50" until-out
+            master "^Bd" types
+            vt master "[detached" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "a new pane has the environment of the session's client, and what a later one brings"
+    q(
+        "new -d -s one" mux-cmd "HERE" "is one" cmd_env "DISPLAY" ":7" cmd_env run ok
+        "new -d -s two" mux-cmd "HERE" cmd_unset_env "DISPLAY" ":8" cmd_env run ok
+        "new-window -t one: -n env" mux-cmd "echo \"[$HERE][$DISPLAY]\"; sleep 100" cmd_arg run ok
+        "capture-pane -p -t one:env" "[is one][:7]" until-out
+        "new-window -t two: -n env" mux-cmd "echo \"[$HERE][$DISPLAY]\"; sleep 100" cmd_arg run ok
+        "capture-pane -p -t two:env" "[][:8]" until-out
+    ) with-server
+end
+
+test "a test that is killed leaves no server and no program"
+    # (the test of the tests: another process takes the test's part and is killed)
+    open_pipe let out_ in_ in
+            fork let child in
+                child 0 == if
+                    a-place
+                    "new -d -s one" mux
+                    "split-window -t one" mux-cmd "trap '' HUP TERM; while :; do sleep 1; done" cmd_arg run
+                    in_ place @ place_len @ write_all ignore
+                    100000 sleep_ms
+                end
+                in_ close ignore
+                64 halloc let b in
+                    out_ b 64 syscall.read let n in n 0 > assert-true b place! n place_len! end
+                    of-this-test da_len 3 >= assert-true
+                    child SIGKILL kill 0 assert= child wait_code 137 assert=
+                    1000 for of-this-test da_len place @ place_len @ exists? or not if break end 20 sleep_ms end
+                    of-this-test da_len 0 assert=
+                    place @ place_len @ exists? 0 assert=
+                end
+            end
+        end
 end

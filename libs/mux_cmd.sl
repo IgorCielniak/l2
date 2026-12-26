@@ -55,7 +55,10 @@ struct MuxCall
     field attach MuxSession*     # the session the shell is to show from now on (mux_net.sl)
     field shell flag            # from the shell or a file: no client to ask or to show things
     field cwd str               # where the shell is
-    field env str
+    field env str               # and its environment, NAME=value, each ended by a 0
+    field tty flag              # it is on a terminal, of that size
+    field rows i64
+    field cols i64
 end
 
 struct MuxCommand
@@ -457,12 +460,16 @@ end
 word mux_call_new
     let m:Mux c_:MuxClient in
         MuxCall.size halloc dup MuxCall.size memzero as MuxCall let k:MuxCall in
-            m k.m! c_ k.c! 64 strbuf_new k.out! 64 strbuf_new k.errors! "" k.cwd! "" k.env!
+            m k.m! c_ k.c! 64 strbuf_new k.out! 64 strbuf_new k.errors! "" k.cwd! "" k.env! 24 k.rows! 80 k.cols!
             k __default_aim
             k
         end
     end
 end
+
+#mux_call_from [*, k:MuxCall | p:MuxPane] -> [*]
+# The call comes from a shell in that pane.
+word mux_call_from let k:MuxCall p:MuxPane in p k.p! k __default_aim end end
 
 #mux_call_free [* | k:MuxCall] -> [*]
 word mux_call_free let k:MuxCall in k.out@ strbuf_free k.errors@ strbuf_free k hfree end end
@@ -580,6 +587,7 @@ L switch-client -l
 [ copy-mode
 ] paste-buffer -p
 c new-window
+C-z suspend-client
 d detach-client
 f command-prompt -p \"(find-window) \" \"find-window -- '%%'\"
 i display-message
@@ -1076,6 +1084,8 @@ word mux_input
         c_.m@ let m:Mux in
             m mux_use c_.used!
             c_.s@ if c_.s@ m mux_use MuxSession.used! end
+            # (the window is as large as the one that is used wants)
+            c_ mux_fit
         end
         c_.in@ s strbuf_append c_.in!
         c_ 0 __take_input
@@ -1360,6 +1370,7 @@ end
 #__do_new_session [* | k:MuxCall] -> [*]
 word __do_new_session
     let k:MuxCall in
+        k 'd' mux_opt? not if k __may_attach not if ret end end
         k.m@ let m:Mux in
             k 's' mux_opt mux_session_name let name:str in
                 name.len if m name mux_session_named else 0 as MuxSession end let old:MuxSession in
@@ -1373,7 +1384,7 @@ word __do_new_session
                     k __start_dir k 0 __command_of let dir:str command:str in
                         m name dir mux_session_new let s:MuxSession in
                             k.env@ nip if s.env.addr k.env@ mux_reset_str end
-                            s k 'n' mux_opt command dir -1 k 'x' 80 __number_opt k 'y' 24 __number_opt __first_window let w:MuxWindow in
+                            s k 'n' mux_opt command dir -1 k 'x' k.cols@ __number_opt k 'y' k.rows@ __number_opt __first_window let w:MuxWindow in
                                 k s w w.active@ as MuxPane __point_at
                             end
                         end
@@ -1402,10 +1413,28 @@ end
 word __attach
     let k:MuxCall in
         k.c@ if k.c@ k.s@ mux_show
-        elif k.shell@ if k 'd' mux_opt? k 'A' mux_opt? not and k.command@ as MuxCommand MuxCommand.name@ "attach-session" streq and if k __others_leave end k.s@ k.attach!
+        elif k.shell@ if
+            k __may_attach not if ret end
+            k 'd' mux_opt? k 'A' mux_opt? not and k.command@ as MuxCommand MuxCommand.name@ "attach-session" streq and if k __others_leave end k.s@ k.attach!
         else k "needs a terminal" mux_fail end
     end
 end
+
+#__may_attach [* | k:MuxCall] -> [* | flag:flag]
+# Whether the shell can show a session: it has a terminal, and is not in a
+# pane (which would show itself).
+word __may_attach
+    let k:MuxCall in
+        k.c@ if 1 ret end
+        k.tty@ not if k "needs a terminal" mux_fail 0 ret end
+        k "L2MUX" mux_call_env nip if k "this is a pane already; unset L2MUX to have one in the other" mux_fail 0 ret end
+        1
+    end
+end
+
+#mux_call_env [*, k:MuxCall | name:str] -> [* | value:str]
+# A variable of the shell, "" for none.
+word mux_call_env let k:MuxCall name:str in k.env@ name mux_env_get end end
 
 #__others_leave [* | k:MuxCall] -> [*]
 word __others_leave
@@ -1423,10 +1452,33 @@ word __do_attach
     end
 end
 
+#__someone [* | k:MuxCall] -> [* | c:MuxClient]
+# The client that is meant: the one whose key it was; for the shell the one
+# that was used last of those that show the call's session, or of all.
+word __someone
+    let k:MuxCall in
+        k.c@ if k.c@ ret end
+        0 as MuxClient let best:MuxClient in
+            k.m@ Mux.clients@ let l in
+                l da_len for i in
+                    l i da_get as MuxClient let c_:MuxClient in
+                        c_.s@ if
+                            best 0 == if 1
+                            elif c_.s@ k.s@ == best.s@ k.s@ == != if c_.s@ k.s@ ==
+                            else c_.used@ best.used@ > end if c_ best! end
+                        end
+                    end
+                end
+            end
+            best
+        end
+    end
+end
+
 #__do_switch [* | k:MuxCall] -> [*]
 word __do_switch
     let k:MuxCall in
-        k.m@ k.c@ let m:Mux c_:MuxClient in
+        k.m@ k __someone let m:Mux c_:MuxClient in
             c_ 0 == if k "there is no client" mux_fail ret end
             k 'l' mux_opt? if c_.before@ if c_ c_.before@ as MuxSession mux_show else k "there is no last session" mux_fail end ret end
             k 'n' mux_opt? k 'p' mux_opt? or if
@@ -1451,17 +1503,17 @@ word __do_detach
         elif k 'a' mux_opt? if k __others_leave
         elif k.c@ if k.c@ "detached" mux_leave
         else
-            # (from the shell: the client that was used last)
-            0 as MuxClient let last:MuxClient in
-                k.m@ Mux.clients@ let l in l da_len for i in l i da_get as MuxClient let c_:MuxClient in c_.s@ if last if c_.used@ last.used@ > else 1 end if c_ last! end end end end end
-                last if last "detached" mux_leave else k "there is no client" mux_fail end
-            end
+            k __someone let c_:MuxClient in c_ if c_ "detached" mux_leave else k "there is no client" mux_fail end end
         end
     end
 end
 
+#__do_suspend [* | k:MuxCall] -> [*]
+# Back to the shell that the client was started from, until it says `fg`.
+word __do_suspend let k:MuxCall in k __someone let c_:MuxClient in c_ if 1 c_.sleep! end end end end
+
 #__do_refresh [* | k:MuxCall] -> [*]
-word __do_refresh let k:MuxCall in k.c@ if k.c@ 1 MuxClient.all! end end end
+word __do_refresh let k:MuxCall in k __someone let c_:MuxClient in c_ if 1 c_.all! end end end end
 
 #__list_line [*, k:MuxCall | default:str] -> [*]
 # A line of a list: as -F wants it, or as it is.
@@ -2068,7 +2120,7 @@ end
 #__do_display_panes [* | k:MuxCall] -> [*]
 word __do_display_panes
     let k:MuxCall in
-        k.c@ let c_:MuxClient in
+        k __someone let c_:MuxClient in
             c_ if
                 MuxOver.numbers c_.over!
                 k.m@ let m:Mux in m.now@ m MuxOpt.display_panes_time mux_number 1000000 * + c_.until! m mux_changed end
@@ -2222,8 +2274,8 @@ word __do_display_message
         k MuxWhat.pane mux_aimed not if ret end
         k mux_rest let given:str in
             k given.len if given else "[#S] #I:#W, current pane #P - (%H:%M %d-%b-%y)" end mux_format_for let t:str in
-                k 'p' mux_opt? k.c@ 0 == or if k t mux_say
-                else k.c@ t k 'd' k.m@ MuxOpt.display_time mux_number __number_opt mux_message end
+                k 'p' mux_opt? k __someone 0 == or if k t mux_say
+                else k __someone t k 'd' k.m@ MuxOpt.display_time mux_number __number_opt mux_message end
                 t str_free
             end
             given str_free
@@ -2238,7 +2290,7 @@ end
 #__do_command_prompt [* | k:MuxCall] -> [*]
 word __do_command_prompt
     let k:MuxCall in
-        k.c@ let c_:MuxClient in
+        k __someone let c_:MuxClient in
             c_ 0 == if k "needs a client" mux_fail ret end
             k k 'I' mux_opt mux_format_for k k 'p' mux_opt? if k 'p' mux_opt else ":" end mux_format_for let first:str question:str in
                 c_ question first k mux_words if k 0 mux_word else "" end 0 mux_ask
@@ -2269,7 +2321,7 @@ end
 #__do_choose_tree [* | k:MuxCall] -> [*]
 word __do_choose_tree
     let k:MuxCall in
-        k.c@ let c_:MuxClient in
+        k __someone let c_:MuxClient in
             c_ 0 == if k "needs a client" mux_fail ret end
             0 c_.at! 0 c_.scroll!
             c_ k 's' mux_opt? not __tree_fill
@@ -2327,9 +2379,9 @@ word __all_fit
     end
 end
 
-#__quoted [* | s:str] -> [* | s:str]
+#mux_quoted [* | s:str] -> [* | s:str]
 # As a word of a command (a new string).
-word __quoted
+word mux_quoted
     let s:str in
         0 let odd in
             s.len 0 == if 1 odd! end
@@ -2363,7 +2415,7 @@ word __say_option
     let k:MuxCall o named in
         k.m@ o mux_option_text let value:str in
             named if
-                o mux_opt_name value __quoted let name:str q:str in
+                o mux_opt_name value mux_quoted let name:str q:str in
                     name " " str_cat let a:str in a q str_cat let line:str in k line mux_say line str_free end a str_free end
                     name str_free q str_free
                 end
@@ -2388,7 +2440,7 @@ word __do_bind_key
                     k mux_words 1 - for i in
                         i if sb ' ' strbuf_append_char sb! end
                         k i 1 + mux_word let one:str in
-                            one ";" streq if sb ";" strbuf_append sb! else one __quoted let q:str in sb q strbuf_append sb! q str_free end end
+                            one ";" streq if sb ";" strbuf_append sb! else one mux_quoted let q:str in sb q strbuf_append sb! q str_free end end
                         end
                     end
                     sb strbuf_detach
@@ -2436,7 +2488,7 @@ word __do_list_keys
                                 sb m MuxOpt.prefix mux_number mux_key_name let p:str in p strbuf_append p str_free end ' ' strbuf_append_char name strbuf_append 16 ' ' strbuf_pad_to
                             else
                                 sb "bind-key " strbuf_append b.repeat@ if "-r " else "   " end strbuf_append "-T " strbuf_append b.table@ strbuf_append 28 ' ' strbuf_pad_to ' ' strbuf_append_char
-                                name __quoted let q:str in q strbuf_append q str_free end 40 ' ' strbuf_pad_to
+                                name mux_quoted let q:str in q strbuf_append q str_free end 40 ' ' strbuf_pad_to
                             end
                             ' ' strbuf_append_char b.command@ strbuf_append sb!
                             k sb strbuf_str mux_say
@@ -2549,6 +2601,7 @@ word mux_commands
             "attach-session" "attach" "dt:" "[-d] [-t session]" 0 0 &__do_attach mux_command
             "detach-client" "detach" "as:" "[-a] [-s session]" 0 0 &__do_detach mux_command
             "switch-client" "switchc" "lnpt:" "[-lnp] [-t session]" 0 0 &__do_switch mux_command
+            "suspend-client" "suspendc" "" "" 0 0 &__do_suspend mux_command
             "refresh-client" "refresh" "" "" 0 0 &__do_refresh mux_command
             "list-sessions" "ls" "F:" "[-F format]" 0 0 &__do_list_sessions mux_command
             "list-windows" "lsw" "aF:t:" "[-a] [-F format] [-t session]" 0 0 &__do_list_windows mux_command

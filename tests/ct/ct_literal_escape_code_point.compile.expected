@@ -1,0 +1,11 @@
+error[lexer-invalid-escape]: unsupported escape sequence '\u' in string literal at 5:5: \u takes a code point, \u{1F600}: one to six hexadecimal digits, at most 10FFFF, no surrogate
+  --> ct_literal_escape_code_point.sl:5:5
+    |
+  5 |     "\u{d800}" puts
+    |     ^^^^^^^^^^
+    | = note: while parsing definition 'main'
+    |
+    = help: the escapes are \n \t \r \0 \e \a \b \f \v \\ \", \xHH (a byte) and \u{H...} (a character)
+    = help: for a backslash itself (a regex) write two: `\\d`
+
+1 error(s) emitted

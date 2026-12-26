@@ -68,8 +68,10 @@ IEEE 754 bit pattern of the double. Arithmetic on such cells needs the words of
 | `'\n'` `'\t'` `'\r'` | 10, 9, 13 |
 | `'\0'` | 0 |
 | `'\e'` | 27 (ESC) |
+| `'\a'` `'\b'` `'\f'` `'\v'` | 7, 8, 12, 11 |
 | `'\\'` `'\''` `'\"'` | the backslash, the quote, the double quote |
-| `'\xNN'` | the value of the two hex digits NN |
+| `'\xHH'` | the value of the two hex digits HH |
+| `'\u{H...}'` | the code point of one to six hex digits: `'\u{e9}'` is 233, as `'é'` |
 
 A character literal holds exactly one character or one escape.
 
@@ -89,10 +91,15 @@ span lines; the line break is part of it. Escapes:
 | `\n` `\t` `\r` | 10, 9, 13 |
 | `\0` | 0 (it counts in the length) |
 | `\e` | 27 (ESC) |
+| `\a` `\b` `\f` `\v` | 7, 8, 12, 11 |
 | `\"` `\\` | the double quote, the backslash |
+| `\xHH` | the byte of the two hex digits HH, whatever it is |
+| `\u{H...}` | the character of that code point (one to six hex digits), in UTF-8: `"\u{e9}"` is two bytes |
 
-Any other escape is an error (`lexer-invalid-escape`); string literals have no
-`\xNN`.
+`\xHH` takes exactly two digits: `"\x1b7"` is ESC and `7`. A code point is at most
+`10FFFF` and no surrogate. Any other escape is an error (`lexer-invalid-escape`), so
+the backslash of a regular expression is written twice: `"\\d+"`. In an `:asm` body
+NASM's rules hold: only a string in backticks has escapes there.
 
 ```l2
 import stdlib.sl
@@ -107,6 +114,7 @@ word main
   '\n' puti cr                   # 10
   "say \"hi\"" puts
   "abc" swap drop puti cr        # a string's length: 3
+  "\x41\u{42}\u{20ac}" dup puti cr puts   # 5: the euro sign is three bytes
   0
 end
 ```
@@ -121,4 +129,6 @@ end
 10
 say "hi"
 3
+5
+AB€
 ```

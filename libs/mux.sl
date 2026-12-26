@@ -193,6 +193,7 @@ struct MuxClient
     field sent i64              # the bytes of `out` that it has taken
     field watch ptr
     field full flag             # it takes no more just now
+    field sleep flag            # to be given back for a while (suspend-client)
     field was i64 8             # its settings before: a termios
     # what lies over it
     field over MuxOver
@@ -222,7 +223,7 @@ enum MuxOpt
     mode_keys default_command default_shell default_terminal
     renumber_windows automatic_rename allow_rename display_time display_panes_time
     set_clipboard remain_on_exit main_pane_width main_pane_height
-    set_titles set_titles_string monitor_activity visual_bell focus_events exit_empty detach_on_destroy
+    set_titles set_titles_string monitor_activity visual_bell focus_events exit_empty detach_on_destroy update_environment
     word_separators buffer_limit
 end
 
@@ -337,6 +338,7 @@ word __mux_defaults
         m MuxOpt.monitor_activity 0 __opt_flag
         m MuxOpt.visual_bell 0 __opt_flag
         m MuxOpt.detach_on_destroy 1 __opt_flag
+        m MuxOpt.update_environment "DISPLAY WAYLAND_DISPLAY SSH_AUTH_SOCK SSH_CONNECTION SSH_TTY XAUTHORITY" __opt_text
         m MuxOpt.focus_events 1 __opt_flag
         m MuxOpt.exit_empty 1 __opt_flag
         m MuxOpt.word_separators " " __opt_text
@@ -770,7 +772,8 @@ word mux_pane_start
                     m MuxOpt.default_shell mux_text p.command@ let shell:str command:str in
                         command.len 0 == if m MuxOpt.default_command mux_text command! end
                         shell cmd_new command.len if "-c" cmd_arg command cmd_arg else "-l" cmd_arg end let cmd in
-                            # the environment of the client that made the session
+                            # the environment of the client that made the session, in place of this one
+                            s.env@ nip if envp let e in while e @ do cmd e @ dup strlen '=' str_cut drop 2drop cmd_unset_env cmd! e 8 + e! end end end
                             0 let at in
                                 while at s.env@ nip < do
                                     s.env@ let env:str in
@@ -1046,6 +1049,58 @@ word mux_session_new
             m mux_changed
             s
         end
+    end
+end
+
+#mux_env_get [*, env:str | name:str] -> [* | value:str]
+# A variable of an environment (NAME=value, each ended by a 0), "" for none.
+word mux_env_get
+    let env:str name:str in
+        while env.len do
+            env.ptr dup strlen let one:str in
+                one '=' str_cut drop let n:str value:str in n name streq if value ret end end
+                env.ptr one.len + 1 + env.len one.len - 1 - 0 max env!
+            end
+        end
+        ""
+    end
+end
+
+#mux_session_env [*, s:MuxSession | env:str] -> [*]
+# A client shows the session: of its environment the variables of the option
+# update-environment are the session's from now on, for new panes.
+word mux_session_env
+    let s:MuxSession env:str in
+        s.m@ MuxOpt.update_environment mux_text let names:str in
+            s.env@ nip strbuf_new let sb in
+                s.env@ let old:str in
+                    while old.len do
+                        old.ptr dup strlen let one:str in
+                            one '=' str_cut drop 2drop let n:str in names n __in_words? not if sb one strbuf_append 0 strbuf_append_char sb! end end
+                            old.ptr one.len + 1 + old.len one.len - 1 - 0 max old!
+                        end
+                    end
+                end
+                while env.len do
+                    env.ptr dup strlen let one:str in
+                        one '=' str_cut drop 2drop let n:str in names n __in_words? if sb one strbuf_append 0 strbuf_append_char sb! end end
+                        env.ptr one.len + 1 + env.len one.len - 1 - 0 max env!
+                    end
+                end
+                s MuxSession.env.addr sb strbuf_str mux_reset_str
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+#__in_words? [*, all:str | name:str] -> [* | flag:flag]
+word __in_words?
+    let all:str name:str in
+        begin
+            all.len 0 == if 0 ret end
+            all ' ' str_cut drop all! let one:str in one name streq if 1 ret end end
+        again
     end
 end
 

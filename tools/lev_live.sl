@@ -38,6 +38,7 @@ const LV_PAUSE 300              # the pause in typing before anything runs, in m
 const LV_CELLS 32               # the cells of a stack that are kept
 const LV_TEXT 200               # and the bytes of a text
 const LV_MEM 16384              # where the memory is in a run's file (after 33 texts' places)
+const LV_OUT 1048576            # so much of an output is read
 const LV_BUILD_MS 20000         # a build's CPU time
 const LV_TEST_MS 180000         # a test's run (its limits are the test runner's)
 const LV_SLOW 1000              # after so long a mark says what is awaited, in milliseconds
@@ -409,7 +410,7 @@ word lv-read
             let n in
                 n 0 == w @ 0 != and if w @ ev_cancel w 0 ! end
                 n 0 <= if break end
-                sb strbuf_len 1048576 < if sb buf n strbuf_append drop end
+                sb strbuf_len LV_OUT < if sb buf n strbuf_append drop end
             end
         again
         buf hfree
@@ -966,7 +967,7 @@ word lv-command
     let lesson in
         "sh" cmd_new "-c" cmd_arg
         lesson if learn_can_stop g_compiler @ g_compiler_n @ learn_compiler let c:str in "L2S" c cmd_env c str_free end end
-        64 strbuf_new lesson if "ulimit -f 1024; " strbuf_append end
+        64 strbuf_new lesson if "ulimit -f " strbuf_append g_lv_nolimit @ learn_file_limit strbuf_append_int "; " strbuf_append end
         # (the CPU time is lv-look's and the test runner's to watch; this is for a
         # lev that was killed)
         "ulimit -c 0; ulimit -t 600; ulimit -v " strbuf_append
@@ -1182,6 +1183,8 @@ word lv-test-result
             end
             na nn str_free
         end
+        # (a report that is cut)
+        g_lv_out @ strbuf_len LV_OUT >= if v "it printed more than 1 MB" 3 lv-res! ret end
         v 1 lv-ran-off
     end
 end

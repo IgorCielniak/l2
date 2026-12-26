@@ -149,6 +149,63 @@ the outer one goes on. A group is not for compile-time code.
 `task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
 between tasks can be made of them. Test the condition in a loop around `task_park`.
 
+## Telling `--check-threads` what orders what
+
+[`--check-threads`](../compiler.md#data-races-and-the-order-of-locks) knows the words of
+`threads.sl`, the `atomic_` words and the system calls. `:asm` code that orders threads in
+its own way says so with these words of `threads.sl`. In a build without the option they do
+nothing.
+
+| Word | Effect | It says |
+|---|---|---|
+| `thread_note_release` | `[* \| addr] -> [*]` | what this thread did so far is before what a thread does after its `thread_note_acquire` of `addr`; written before the instruction the other waits for |
+| `thread_note_acquire` | `[* \| addr] -> [*]` | this thread is after each such release; written after the wait |
+| `thread_note_locked` | `[* \| lock] -> [*]` | this thread has the lock at that address now |
+| `thread_note_unlocked` | `[* \| lock] -> [*]` | it is about to give it back |
+| `thread_note_read` | `[*, addr \| len] -> [*]` | `:asm` code here reads these bytes |
+| `thread_note_write` | `[*, addr \| len] -> [*]` | `:asm` code here writes them |
+| `thread_note_races` | `[*, addr, len, why \| whylen] -> [*]` | threads use these bytes with no order, on purpose, and why that is right |
+
+A spin lock:
+
+```l2
+import stdlib.sl
+import threads.sl
+global gate
+global count
+global lost
+
+#spin_take [* | p] -> [*]
+:asm spin_take [* | p:rdi] -> [*] {
+.again:
+    mov eax, 1
+    xchg [rdi], eax
+    test eax, eax
+    jz .done
+    pause
+    jmp .again
+.done:
+}
+;
+#spin_give [* | p] -> [*]
+:asm spin_give [* | p:rdi] -> [*] { mov dword [rdi], 0 } ;
+
+word take gate spin_take gate thread_note_locked end
+word give gate thread_note_unlocked gate spin_give end
+
+word work
+    drop 1000 for take 1 count+! give 1 lost+! end 0
+end
+
+word main
+    lost 8 "a count that may miss some" thread_note_races
+    &work 0 thread_spawn &work 0 thread_spawn
+    thread_free thread_free
+    count @ puti cr     # 2000
+    0
+end
+```
+
 ## The larger libraries: `libs/`
 
 Import them with their directory: `import libs/tui.sl`.

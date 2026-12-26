@@ -211,6 +211,7 @@ word l2s-suites
         # of its own)
         "l2s memory check" "" "--check-memory --check-overflow" "" suite-of
         "l2s full memory check" "" "--check-memory=full" "" suite-of
+        "l2s thread check" "" "--check-threads" "" suite-of
         "l2s return-stack check" "env L2_CHECK_RSTACK=1" "--check-overflow" "" suite-of
         "l2s -O3 return-stack check" "env L2_CHECK_RSTACK=1" "-O3 --check-overflow" "" suite-of
         # (the own assembler is l2s's default too: nasm and ld when asked for)

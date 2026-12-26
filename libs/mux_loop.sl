@@ -29,9 +29,23 @@ import mux_cmd.sl
 # Of two waits the shorter, -1 being no end.
 word __sooner_of let a b in a 0 < if b elif b 0 < if a else a b min end end end
 
+#__soon? [* | c:MuxClient] -> [* | flag:flag]
+# Whether a picture need not wait for its time: what a key did, or what the
+# program that got it wrote since; or few small ones, as for a key held down.
+word __soon?
+    let c_:MuxClient in
+        c_.at_once@ if 1 ret end
+        c_.typed@ if
+            c_ mux_window_of MuxWindow.active@ as MuxPane MuxPane.fed@ c_.typed@ > if 1 ret end
+        end
+        c_.m@ Mux.now@ c_.burst@ - MUX_FRAME_NS < c_.burst_n@ MUX_FEW < and c_.burst_bytes@ MUX_FEW_BYTES < and
+    end
+end
+
 #mux_picture [* | c:MuxClient] -> [* | wait_ms:int]
 # What the client shows brought up to date, unless it still has bytes of the
-# last picture to take or had one just now; -1, or when to come back.
+# last picture to take, or had one just now and this is no answer to a key and
+# no small one; -1, or when to come back.
 word mux_picture
     let c_:MuxClient in
         c_.s@ 0 == if -1 ret end
@@ -40,9 +54,14 @@ word mux_picture
         c_ mux_stale? not if -1 ret end
         c_.full@ if -1 ret end
         c_.drawn@ MUX_FRAME_NS + c_.m@ Mux.now@ - let left in
-            left 0 > c_.all@ not and if left 999999 + 1000000 / ret end
+            left 0 > c_.all@ not and if c_ __soon? not if left 999999 + 1000000 / ret end end
         end
-        c_ mux_draw
+        c_.m@ Mux.now@ c_.burst@ - MUX_FRAME_NS >= if c_.m@ Mux.now@ c_.burst! 0 c_.burst_n! 0 c_.burst_bytes! end
+        c_.out@ strbuf_len let before in
+            c_ mux_draw
+            c_.burst_n@ 1 + c_.burst_n! c_.burst_bytes@ c_.out@ strbuf_len + before - c_.burst_bytes!
+        end
+        0 c_.typed! 0 c_.at_once!
         # (a picture that a program holds back has an end)
         c_ mux_window_of let w:MuxWindow in
             w.panes@ da_len for i in w i mux_pane_at MuxPane.held_since@ if 100 ret end end

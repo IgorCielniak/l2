@@ -151,6 +151,7 @@ struct MuxPane
     field copy ptr              # the copy mode's state (mux_copy.sl), or 0
     field bells i64             # those of the screen that were told of
     field clips i64
+    field fed i64               # when its program wrote last
     field held_since i64        # synchronized output holds the picture since then, 0
     field program str           # the name of what runs in it
     field looked i64            # when that was asked for
@@ -217,6 +218,11 @@ struct MuxClient
     field seen_window i64
     field window ptr
     field drawn i64             # when that was
+    field typed i64             # when a key came that no picture has followed yet, 0
+    field at_once flag          # the key itself changed what is to be seen
+    field burst i64             # since when pictures are counted, how many they
+    field burst_n i64           # were and of how many bytes (mux_picture)
+    field burst_bytes i64
     field all flag              # nothing is known of the terminal: draw everything
     field out ptr               # a strbuf: bytes for the terminal
     field attr i64              # as the terminal is set now (-1: unknown)
@@ -770,7 +776,7 @@ word mux_pane_fed
         p.vt@ vt_take_requests str_free
         p.w@ let w:MuxWindow in
             w mux_mux let m:Mux in
-                w.changes@ 1 + w.changes!
+                w.changes@ 1 + w.changes! m.now@ p.fed!
                 p.vt@ vt_held? if
                     p.held_since@ 0 == if m.now@ p.held_since! end
                 else 0 p.held_since! end

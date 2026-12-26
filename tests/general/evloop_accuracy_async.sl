@@ -1,9 +1,9 @@
-# evloop.sl's timers on time (with room for a loaded machine), and async.sl
-# tasks sleeping on timers at once.
+# evloop.sl's timers on time by the real clock (with room for a loaded
+# machine).  Everything else about time: tools/l2tests/test_async.sl, whose
+# clock is its own.
 
 import stdlib.sl
 import evloop.sl
-import async.sl
 import time.sl
 
 global t0
@@ -13,13 +13,6 @@ word ms-since monotonic_ns t0 @ - 1000000 / end
 
 #within [*, ms, lo | hi] -> [* | flag]
 word within let x lo hi in x lo >= x hi < and end end
-
-word sleeper
-    let ms in
-        ms async_sleep_ms
-        "task slept " write_buf ms puti cr
-    end
-end
 
 word main
     # a timer's accuracy: 50 ms, not early
@@ -41,14 +34,5 @@ word main
         end
         loop @ ev_free
     end
-    # async tasks that sleep at once: they finish in the order of their
-    # times, all within twice the longest
-    monotonic_ns t0!
-    8 sched_new
-    &sleeper 60 sched_spawn_arg
-    &sleeper 20 sched_spawn_arg
-    &sleeper 40 sched_spawn_arg
-    sched_run sched_free
-    ms-since 60 119 within "together " write_buf puti cr
     0
 end

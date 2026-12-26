@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `test-async` (`import async_test.sl`): a test of a program with tasks. Its body runs in 100 orders, on a clock that stands still while a task can run and then jumps to the next timer, so an hour of waiting takes no time. A failing test shows the shortest failing run with the steps of its tasks and a seed that repeats it; a deadlock says what each task waits for. `mem_pair`, `mem_listener` and `mem_connect` stand in for the network. See [Tests of tasks](docs/reference/stdlib.md#tests-of-tasks-async_testsl).
+- Fixed: `q( a b | ... )` with two captures or more leaked memory: `qfree` freed only the last of the blocks it was made of. It is one block now, and made faster.
+- Fixed: `http_send_async` and `http_respond_async` leaked the answer when their task was cancelled while the client was slow.
+- Fixed: `evloop.sl`: a one-shot timer or a child's watcher whose quotation threw stayed in the loop, which then never ended; `ev_run_once` called by a quotation of the loop read freed memory.
+- Fixed: a word that compile-time code renamed or cloned: with `-O3` a call of the old `:asm` word ran the new word of its name, and a clone whose original was not used stopped the build ("symbol not defined").
 - `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
 - `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.
 - `libs/tui_table.sl`: a table for `libs/tui.sl`'s programs: columns with titles, widths that are fixed, fitted or what is left, sorted by a click on a title (numbers as numbers), filtered, scrolled both ways; the selection stays on its row when the rows change. The program gives a cell's text when it is drawn, so 100,000 rows cost nothing until they are shown, and rows can be read a part at a time. See `docs/reference/stdlib.md`.

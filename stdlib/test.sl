@@ -530,6 +530,20 @@ word test
 end
 immediate compile-only
 
+#_l2t-driven [* | driver] -> [*]
+# Compile time: declares a test, as `test` does, that another file runs: its
+# word DRIVER is called in the test's process with the address of the body
+# (async_test.sl's test-async; _l2t_child_run runs the body in a child).
+word _l2t-driven
+    >r __l2t-name                                # anchor name
+    __l2t-mark
+    __l2t-body-name dup "l2t.cur-body" swap ct-store-set
+    2 r> rot __l2t-record
+    __l2t-done
+    `word $("l2t.cur-body" __l2t-get)` emit
+end
+compile-only
+
 #_l2t-tested [* | h] -> [*]
 # The modifier test, after a word's end: `word NAME BODY end test`
 # declares the test "NAME" that runs the word, when the plugin test is
@@ -2152,6 +2166,104 @@ end
 wrapping
 
 # ---------------------------------------------------------------------------
+#  Tests another file runs (_l2t-driven)
+# ---------------------------------------------------------------------------
+
+#_l2t_runs [*] -> [* | n:int]
+# How often the running test is to run its body (@runs, 100 without it).
+word _l2t_runs __l2t_cur @ L2tCase.runs@ dup 0 <= if drop 100 end end
+
+#_l2t_seed [*] -> [* | seed:int]
+# The run's seed (--seed, or a new one).
+word _l2t_seed __l2t_seed @ end
+
+#_l2t_say [*, addr:ptr | len:int] -> [*]
+# Adds text to the running test's messages.
+word _l2t_say __l2t_out end
+
+#_l2t_say_failed [*] -> [*]
+# Counts a failure of the running test and starts its message with
+# "FILE:LINE: ".
+word _l2t_say_failed __l2t_casefail end
+
+#_l2t_slot_new [*] -> [* | slot:ptr]
+# A result slot for _l2t_child_run (a shared mapping).
+word _l2t_slot_new L2T_SLOT_SIZE __l2t_shared end
+
+#_l2t_slot_free [* | slot:ptr] -> [*]
+word _l2t_slot_free L2T_SLOT_SIZE munmap drop end
+
+#_l2t_child_leave [*] -> (does not return)
+# Ends the child of _l2t_child_run at once: its test is over.
+word _l2t_child_leave
+    __l2t_slot @ dup if 1 ! else drop end
+    0 syscall.exit_group drop
+end
+
+#_l2t_child_run [*, body:WordAddr, setup:WordAddr, slot:ptr | quiet:flag] -> [* | how:int]
+# Runs the test's body in a child process, after setup ([*] -> [*]) there:
+# 0 when it passed, 1 when it failed (its messages are in the slot), 2 when
+# it was skipped.  quiet: what it writes goes nowhere.
+word _l2t_child_run
+    let body setup slot quiet in
+        slot L2T_SLOT_HDR memzero
+        __l2t_timer
+        syscall.fork
+        dup 0 == if
+            drop __l2t_profiled
+            1 9 0 0 0 syscall.prctl drop      # it does not outlive the test
+            quiet if
+                "/dev/null" drop 1 0 syscall.open
+                dup 1 syscall.dup2 drop dup 2 syscall.dup2 drop
+                syscall.close drop
+            end
+            slot __l2t_slot!
+            # (the fixtures have run in the test's process)
+            __l2t_cur @
+            dup 0 L2tCase.kind! dup 0 L2tCase.arg! dup body L2tCase.body!
+            dup 0 L2tCase.be! dup 0 L2tCase.ae!
+            setup call
+            __l2t_exec
+            0
+ifdef __L2_CHECK_MEMORY
+            _mc_at_exit
+endif
+            syscall.exit_group
+        end
+        dup 0 < if drop "test.sl: no process can be made" die end
+        __l2t_wait
+        let st in
+            __l2t_slot @ 8 + dup @ slot 8 + @ + !
+            slot @ 1 == slot 16 + @ 0 == and st 0 == CT or and if
+                slot 24 + @ 1 == if 2 else 0 end ret
+            end
+            slot @ 1 != if
+                __l2t_slot @ slot __l2t_slot!
+                let own in
+                    st 127 band 0 != if
+                        "    the test crashed: signal " __l2t_out st 127 band dup __l2t_outi
+                        " (" __l2t_out __l2t_signame __l2t_out ")\n" __l2t_out
+                    else
+                        "    the test exited with status " __l2t_out st 8 shr 255 band __l2t_outi
+                        " before it ended\n" __l2t_out
+                    end
+                    own __l2t_slot!
+                end
+            elif slot 16 + @ 0 == if
+                __l2t_slot @ slot __l2t_slot!
+                "    the test uses memory wrongly (--check-memory's report is in its stderr)\n" __l2t_out
+                __l2t_slot!
+            end
+            1
+        end
+    end
+end
+
+#_l2t_slot_text [* | slot:ptr] -> [*, addr:ptr | len:int]
+# The messages of a slot.
+word _l2t_slot_text dup L2T_SLOT_HDR + swap 32 + @ end
+
+# ---------------------------------------------------------------------------
 #  Running a test (in its own process)
 # ---------------------------------------------------------------------------
 
@@ -2159,6 +2271,7 @@ wrapping
 # The test itself: its row's values and its body, or its property.
 word __l2t_main_body
     __l2t_cur @ L2tCase.kind@ 1 == if __l2t_property ret end
+    __l2t_cur @ L2tCase.kind@ 2 == if __l2t_cur @ dup L2tCase.body@ swap L2tCase.arg@ call ret end
     __l2t_cur @ L2tCase.arg@ dup if call else drop end
     __l2t_cur @ L2tCase.body@ call
 end
@@ -2864,7 +2977,7 @@ end
 # Whether a selected test that ran is a property.
 word __l2t_has_props
     0 while dup __l2t_nsel @ < do
-        dup __l2t_casesel dup L2tCase.kind@ 1 == swap L2tCase.started@ and if drop 1 ret end
+        dup __l2t_casesel dup L2tCase.kind@ 0 != swap L2tCase.started@ and if drop 1 ret end
         1 +
     end
     drop 0
@@ -3018,7 +3131,7 @@ word __l2t_json_end
                 ", \"status\": " __l2t_p c L2tCase.status@ __l2t_word __l2t_pj
                 ", \"duration_ms\": " __l2t_p c L2tCase.ns@ __l2t_pms
                 ", \"checks\": " __l2t_p c L2tCase.checks@ __l2t_pi
-                c L2tCase.kind@ 1 == if ", \"cases\": " __l2t_p c L2tCase.cases@ __l2t_pi end
+                c L2tCase.kind@ 0 != if ", \"cases\": " __l2t_p c L2tCase.cases@ __l2t_pi end
                 ", \"message\": " __l2t_p c L2tCase.msg@ c L2tCase.msg_len@ __l2t_pj
                 ", \"stdout\": " __l2t_p c L2tCase.out@ c L2tCase.out_len@ __l2t_pj
                 ", \"stderr\": " __l2t_p c L2tCase.err@ c L2tCase.err_len@ __l2t_pj

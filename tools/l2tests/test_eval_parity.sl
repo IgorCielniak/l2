@@ -42,6 +42,8 @@ const SHARDS 4
 #     caller's stack, in a session with the stdlib loaded: `nip` is there
 #     without an import, and takes the caller's value below the one the
 #     text pushed (libl2's VM stack underflows)
+#   tests/general/max_stack_test: stack-need looks at the emitted program,
+#     which an eval has none of: its error
 word known-differences
     strlist_new
     "tests/general/start_override" strlist_push
@@ -50,6 +52,7 @@ word known-differences
     "tests/general/no_stdlib_error_order" strlist_push
     "tests/general/testlib_junit" strlist_push
     "tests/general/no_stdlib_stack_word" strlist_push
+    "tests/general/max_stack_test" strlist_push
 end
 
 #uncaught-errors [*] -> [* | sl]

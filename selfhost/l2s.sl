@@ -22670,12 +22670,12 @@ word ns-before-paren
 end
 
 #ns-global-words [*, addr:ptr, n:int | private?] -> [*]
-# A global's NAME! and NAME+! (gvars.sl's) added as names of the text,
+# A global's NAME!, NAME+! and NAME@ (gvars.sl's) added as names of the text,
 # private when the global is.
 word ns-global-words
     let a n pr in
-        "!" "+!"
-        2 for
+        "!" "+!" "@"
+        3 for
             let sa sn in
                 n sn + ct-alloc
                 dup a n memcpy 2drop
@@ -23061,12 +23061,33 @@ word ns-chain-of
 end
 wrapping
 
+#ns-own-at? [*, a:ptr, n:int | from:int] -> [* | flag:flag]
+# The name ends with @ and is one of anames' from that one on that is not made
+# from another: a word NAME@ of the text's own, which a global's gives way to.
+word ns-own-at?
+    let a n from in
+        a n + 1 - c@ '@' != if 0 ret end
+        nanames @ from - for i in
+            from i + anames entry
+            let e:AliasName in e.derived@ 0 == if e.name@ e.name_len@ a n s= if 1 ret end end end
+        end
+        0
+    end
+end
+
 #ns-firsts [*] -> [*, lo | hi]
 # The first bytes (128 to 255 as 0 to 127) of the names with a prefix, a
 # bit each; the names in their chains.
 word ns-firsts
     ns-chains @ 0 == if 2048 halloc ns-chains! end
     ns-chains @ 2048 0 fill-bytes
+    # (a private global's NAME@ where the text defines NAME@ in the open)
+    nanames @ for i in
+        i anames entry
+        let e:AliasName in
+            e.derived@ e.private@ 0 != and if e.name@ e.name_len@ 0 ns-own-at? if 0 e.prefix_len! end end
+        end
+    end
     0 0
     let lo hi in
         nanames @ for

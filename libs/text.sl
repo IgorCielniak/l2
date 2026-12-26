@@ -922,6 +922,31 @@ word tb_redo
     end
 end
 
+#tb_undo_join [* | tb] -> [* | flag]
+# Makes the last change and the one before it one change for undo, with
+# the last one's number: 1, or 0 when they cannot be (no two changes,
+# others made from the one before too, the text saved between them).
+word tb_undo_join
+    let tb in
+        tb tb_group_end
+        tb 56 + @ let n in
+            n @ let p in
+                p 0 == if 0 ret end
+                p @ 0 == p 8 + @ da_len 1 != or tb 120 + @ p == or if 0 ret end
+                n 16 + @ da_len for i in p 16 + @ n 16 + @ i da_get da_push p 16 + swap ! end
+                n 16 + @ da_clear drop
+                n 8 + @ da_len for i in n 8 + @ i da_get p ! end
+                p 8 + @ da_free p 8 + n 8 + @ !
+                p 24 + n 24 + @ ! p 32 + n 32 + @ ! p 40 + n 40 + @ !
+                tb 120 + @ n == if tb 120 + p ! end
+                tb 56 + p !
+                n 16 + @ da_free n hfree
+            end
+        end
+        1
+    end
+end
+
 #tb_redo_branch [*, tb | i] -> [* | flag]
 # Makes child i of the change the buffer is at the one tb_redo goes to:
 # 1, or 0 when there is no such child.

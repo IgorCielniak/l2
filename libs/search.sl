@@ -624,6 +624,8 @@ word __search_nearest
         q( let ix:SearchIndex a n lim sa sn ba bn best w m in
             m 3 < m n - abs lim > or if ba bn best ret end
             a n w m lim edit_distance
+            # (a short word is near with fewer: `eol` is not `epoll`)
+            dup m 2 * 5 / 1 max > if drop ba bn best ret end
             # (a wrong first letter: two letters swapped, or a long word with one mistake)
             a c@ w c@ != if
                 dup 1 > n 6 < or a c@ w 1 + c@ == a 1 + c@ w c@ == and not and if drop ba bn best ret end

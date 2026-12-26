@@ -383,6 +383,30 @@ word ll_find
     ll_names @ -rot smap_get if nip else 2drop -1 end
 end
 
+#ll_global_part [*, name | name_len] -> [* | len]
+# The length of NAME in a global's NAME@, NAME! or NAME+!, else 0 (a word
+# defined with that name is none of them).
+word ll_global_part
+    let a n in
+        n 2 < if 0 ret end
+        a n + 1 - c@
+        dup '@' != swap '!' != and if 0 ret end
+        a n ll_find 0 >= if 0 ret end
+        a n + 1 - c@ '!' == a n + 2 - c@ '+' == and n 2 > and if
+            a n 2 - ll_find dup 0 >= if 2 ll_def LD_GLOBAL == if n 2 - ret end else drop end
+        end
+        a n 1 - ll_find dup 0 >= if 2 ll_def LD_GLOBAL == if n 1 - ret end else drop end
+        0
+    end
+end
+
+#ll_named [*, name | name_len] -> [* | index]
+# The definition a word of the text comes from: ll_find's, or the global whose
+# NAME@, NAME! or NAME+! it is; -1 for none.
+word ll_named
+    let a n in a n ll_global_part dup if a swap else drop a n end ll_find end
+end
+
 #ll_drop_defs [* | from] -> [*]
 # Takes back the definitions from this index on, whose names no definition
 # before them has.
@@ -2602,17 +2626,6 @@ word __ll_str_local?
     end
 end
 
-#__ll_global_set? [*, addr | len] -> [* | flag]
-# Whether the text is NAME! or NAME+! of a global.
-word __ll_global_set?
-    let a n in
-        n 2 < if 0 ret end
-        a n + 1 - c@ '!' != if 0 ret end
-        a n 1 - ll_find dup 0 < if drop a n 2 - ll_find end
-        dup 0 < if drop 0 else 2 ll_def LD_GLOBAL == end
-    end
-end
-
 #__ll_step [*, file, i, kind, text, text_len, stack | locals] -> [* | stack]
 # The stack after token i (0: not known from here on).
 word __ll_step
@@ -2639,8 +2652,10 @@ word __ll_step
         dup 0 < if drop f @ i @ ll_field_def 1 else 0 end
         let d local in
             d 0 < if
-                # (a global's setters)
-                ta @ tn @ __ll_global_set? if st @ 1 __ll_pop if st @ else 0 end else 0 end ret
+                # (a global's words)
+                ta @ tn @ ll_global_part 0 == if 0 ret end
+                ta @ tn @ + 1 - c@ '@' == if st @ ta @ tn @ strlist_push ret end
+                st @ 1 __ll_pop if st @ else 0 end ret
             end
             d 2 ll_def dup LD_CONST == swap LD_GLOBAL == or if st @ ta @ tn @ strlist_push ret end
             d ll_effect d ll_def_name _ll_items

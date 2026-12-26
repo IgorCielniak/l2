@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: with `--debug`, `--check-rstack`, `--check-dstack` or `--annotate-asm`, code before a later definition of an inline or
+  `:asm` word that replaces it (`priority 1`) kept the earlier one. Every mode now uses the one that a normal build uses.
 - `l2 doctor [--json]` checks an installation and says what is wrong and how to mend it: missing or mixed parts, an older `l2` that comes first in `PATH`, `L2_...` variables and what they change, programs of the system, whether small programs compile and run, what the kernel allows, caches, and what the tools left behind. It only looks.
 - Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
 - Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.
@@ -101,6 +103,7 @@ l2c's said `(l2c)`).
 - Fixed: `rnext` in l2db, from the first line of a word, went into the call before it and not back to the caller's line.
 - Fixed: compile-time code that gives a string to a library word written in L2 (`"q.txt" exists?`, `"a" "b" path_join`): the word gets the address and the length its comment names. Before, only words that began with an `:asm` word worked, others stopped with `ct-stack-underflow`. The stack check no longer warns about such calls in a compile-only word.
 - `l2 dbview FILE`: a SQLite database file in the terminal: tables, views and indexes, the rows of a table with a million of them at once, a row as a card, search, only the rows with a value (by an index when there is one), sorting, foreign keys followed, values copied. It shows what other programs write to the file. See [A SQLite file](docs/tools.md#a-sqlite-file-l2-dbview).
+- `l2 dbview` answers queries: `3` has a line for a `SELECT` with Tab for names and the queries before, and `l2 dbview FILE --query SQL` prints the answer in columns, as `--csv` or `--json` (a table's name in place of the query prints the table). Expressions, joins, `GROUP BY` and the plain functions give SQLite's answers; what is not supported is refused. See [Queries](docs/tools.md#queries).
 - `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
 - `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
 - A `const` can be the count of a struct's array field: `field cells u16 ROOM`.

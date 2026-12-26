@@ -689,6 +689,34 @@ word main 1 f puti cr 0 end
     err "e.sl:4:40" assert-contains
 end
 
+# The first `if` after an elif is its own: one more on the line, after the
+# chain's end, was meant to be it.  A chain that is a value is none of those.
+test "-W elif-condition"
+    "c.sl" "import stdlib.sl
+#f [*, a:ptr | n:int] -> [*]
+word f
+    let a n in
+        n 7 == if 1
+        elif n 0 > if a c@ '#' == else 0 end if drop else drop end
+        n 7 == if 1
+        elif n 8 == if 5
+        elif n 0 > if a c@ '#' == else 0 end if drop else drop end
+        n 7 == if 1 elif n 0 > if 4 else 0 end if a puti end
+        n 7 == if 1
+        elif n 0 > if 4
+        else 0 end if a puti end
+        n 7 == if 1
+        elif n 0 > if 4 else 0 end
+        if a puti end
+    end
+end
+word main 0 end
+" "-W elif-condition --no-stack-check" check-scratch
+    err "2 warning(s) emitted" assert-contains
+    err "c.sl:6:46" assert-contains
+    err "c.sl:9:46" assert-contains
+end
+
 # What is there several times is told once, with its other places, the word it
 # could be and what that saves; the same tokens as a word's body are a call of
 # that word.

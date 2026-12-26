@@ -2272,7 +2272,7 @@ global lint-span    # what the warning being told has besides its start (a LintS
 
 #lint-names [*] -> [*, addr | n]
 # The lints of -W all that are plugins.
-word lint-names "self-recursion unreachable idiom exit-code main-effect unused unused-import syscall-names stack-juggling else-if" end
+word lint-names "self-recursion unreachable idiom exit-code main-effect unused unused-import syscall-names stack-juggling else-if elif-condition" end
 
 #lint-ask [*, addr | n] -> [*]
 # -W NAME: the lint is loaded.

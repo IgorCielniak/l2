@@ -22218,10 +22218,10 @@ end
 # its word may be a local, is further in).
 word ns-form-place?
     let s lo col in
-        s
-        let q in
-            while q lo > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
-            s q - col > if 0 ret end
+        # (no further back than that: most tokens stand in a body)
+        s s col - lo max
+        let q from in
+            while q from > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
             q lo == if 1 else q 1 - c@ '\n' == end
         end
     end
@@ -22348,7 +22348,7 @@ word ns-names-more
                         p e ns-decl-end p!
                     end
                 elif nm if
-                    s lo icol ns-form-place? if lo e s t open form-names end
+                    icol 0 == s lo > and if s 1 - c@ '\n' == else s lo icol ns-form-place? end if lo e s t open form-names end
                 end
             end
         again

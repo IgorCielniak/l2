@@ -338,7 +338,8 @@ The normal program does not contain the tests. `-p test` builds one that runs th
 of `main`.
 
 `l2 test` is another way: it runs each program in the directory `tests/` of a project and
-compares what it prints with the file `NAME.expected`.
+compares what it prints with the file `NAME.expected`. It also tests the
+[laws](../reference/laws.md) of the project: rewrite rules such as `law dup drop =>`.
 
 ## Exercises
 

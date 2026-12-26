@@ -253,3 +253,30 @@ test "the comment of a definition is not the next one's, on a modifier's line to
     code 0 assert=
     err "stack effect" assert-not-contains
 end
+
+test-each "after an :asm definition: its own, not the word's before it" ( "compile-only" ) ( "noinline" )
+    let m mn in
+        "a" "import stdlib.sl
+word before 1 end
+compile-time before
+word plain 2 end
+:asm seven [*] -> [* | x:int:rax] {
+    mov eax, 7
+}
+;
+" m mn str_cat "
+word main plain puti 0 end
+" str_cat "-o a" build
+        err "" assert-str= code 0 assert=
+        "a" exe out "2" assert-str=
+    end
+    "a" "import stdlib.sl
+:asm seven [*] -> [* | x:int:rax] {
+    mov eax, 7
+}
+;
+compile-only
+word main seven puti 0 end
+" "-o a" build
+    err "word 'seven' is compile-time only" assert-contains
+end

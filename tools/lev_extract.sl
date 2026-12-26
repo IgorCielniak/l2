@@ -57,7 +57,8 @@ word lx-block? cbuf Buf.vmode@ M_VBLOCK == g_ra @ 0 < and end
 # The plan is freed.
 word lx-apply
     jump-push
-    let p:LxPlan all in
+    ctb tb_text
+    let p:LxPlan all oa on in
         p all lx_edits p.spot@ LxSpot.from@ p.spot@ LxSpot.name_at@ +
         let edits cur in
             ctb tb_group_begin
@@ -73,7 +74,8 @@ word lx-apply
             edits da_free
             cur cpos!
         end
-        64 strbuf_new "new word " strbuf_append p.name@ p.namen@ strbuf_append
+        oa on sm-keep
+        64 strbuf_new p.def@ if "new word " strbuf_append end p.name@ p.namen@ strbuf_append
         all if ", used in " strbuf_append p.spots@ da_len 1 + strbuf_append_int " places" strbuf_append end
         strbuf_detach say-str
         p lx_free

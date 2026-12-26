@@ -3,6 +3,7 @@
 - [The `l2` command](#the-l2-command)
 - [Dependencies](#dependencies)
 - [Merging by definitions](#merging-by-definitions)
+- [Repeated code made a word](#repeated-code-made-a-word)
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
@@ -25,9 +26,12 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
+| `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
+| `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
-| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
+| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md); create a project |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect comment; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
+| `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
@@ -92,6 +96,127 @@ git's. A name defined twice after the merge is told and is a conflict.
 
 The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
 is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
+
+## Repeated code made a word
+
+`l2 extract --repeated FILE` lists the code that is in FILE several times and would make
+the program shorter as a word (the lint [`repeated`](reference/compilation.md)). With a
+number and a name it shows the change, and says whether the words it touches do what they
+did:
+
+```
+$ l2 extract --repeated shop.sl
+1. 21 tokens that are here 3 times: a word `[*, x | y] -> [* | y]` saves 25
+     shop.sl:6:18  x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
+     shop.sl:13:9
+     shop.sl:24:9
+$ l2 extract --repeated shop.sl 1 cost
+3 places in shop.sl
+
++ #cost [*, x:int | y:int] -> [* | x2:int]
++ word cost
+...
+-         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
++         x y cost 7 +
+...
+
+same code: area, price, third compile to what they were, with cost inlined
+```
+
+Nothing is written without `--write`. Code that is all of the body of a word there is
+becomes a call of that word, without a name. `l2 extract FILE LINES NAME` does the same for
+any code of FILE (`12`, `12-15`, or `12:5-14:20` with columns). Only FILE is changed: what
+is alike in the files it imports is counted, since a word can be used only where its file
+is imported.
+
+The answers, for each word that changed:
+
+- **same code**: both texts were compiled with `-O3` (then `-O1`), the new word inlined, and
+  the word's assembly is the same. So is what it does, for every input.
+- **no difference found**: the code is another, and [`l2 fuzz --same`](reference/fuzz.md)
+  gave the word and its old text the same inputs for a few seconds (`--time S`, all words
+  together).
+- **different**: they do not do the same; an input that shows it is printed, and `--write`
+  writes nothing.
+- **not checked**, and why: a plain `ptr` among the inputs, a word that writes files or
+  starts programs, one that fails with every input the fuzzer can make, or a file that
+  does not compile by itself (`--program FILE` names the program that imports it).
+
+A call takes a little time where the code was before. `--inline` makes the new word
+`inline`, and the program is as fast as it was.
+
+`l2 extract --check OLD NEW` gives the answers for any two texts of a file, however they
+came to differ (`--at FILE`: what they import is found from there). The exit status is 0
+when all is as before, 1 when a word does something else, 2 when that could not be checked
+for each word.
+
+## Search and replace by structure
+
+`l2 rewrite PATTERN REPLACEMENT` replaces code by its tokens in every `*.sl` file under the
+working directory (or in the files and directories named). It shows a diff; `--write` changes
+the files:
+
+```
+$ l2 rewrite 'if $$a else $$b end' 'not if $$b else $$a end' src/size.sl
+--- src/size.sl
++++ src/size.sl
+@@ -1,8 +1,8 @@
+ word size-text
+-    dup 1024 < if
++    dup 1024 < not if
++        1024 / puti "K" puts
++    else
+         # (small)
+         puti
+-    else
+-        1024 / puti "K" puts
+     end
+ end
+1 place in 1 file; --write changes it
+```
+
+A pattern is L2 code. Its tokens match whatever is between them: spaces, line breaks,
+comments. Its holes match what is not said:
+
+| Hole | Matches |
+|---|---|
+| `$x` | one token: a word, a number, a string; no word that opens, parts or ends a block |
+| `$x:int` | one of a kind: `int float number string char literal ident` (`any`: as `$x`) |
+| `$$body` | any number of whole nodes, as few as fit: tokens, blocks with their `end`, `( ... )` |
+| `$x!`, `p.$f@` | a part of a word |
+| `$_`, `$$_` | the same without a name |
+| `\$x` | the word `$x` itself |
+
+The same name twice is the same tokens twice: `'$x 1 + $x!'` finds `n 1 + n!`, not
+`n 1 + k!`. Nothing inside a string, a comment, a backtick's text or an `:asm` word is matched,
+nor the name a definition defines. A pattern whose blocks are whole matches only whole blocks:
+`if $$a end` is not the end of an `elif` chain.
+
+- What a hole matched is put in as it stands. The comments and line breaks between the tokens
+  stay where they were; a comment whose place is gone follows the replacement.
+- A file that was formatted (`l2 fmt`) is formatted after it; another keeps its layout.
+- A line break in the replacement is one in the result. `''` removes the place, and its line
+  when nothing else is on it.
+- Places inside the holes of another are replaced too, with it.
+
+| Option | Does |
+|---|---|
+| `--write` | writes the files |
+| `-i` | shows each place and asks: `y`, `n`, `a` (this and all that follow), `q` (no more); then writes |
+| `--in WORD` | only in the definition of WORD |
+| `--files` | prints only the names of the files |
+| `--check` | compiles the changed files, and warns where the stack effect of the pattern and the replacement, or of a definition, is another. With `--write` nothing stays written when a file does not compile any more |
+| `--opener WORD` | WORD opens a block (one your code made a block opener in another file) |
+
+`l2 find PATTERN` only searches: `FILE:LINE:COLUMN: LINE` for each place. Both exit with 0 when
+there are places, 1 when there are none, 2 for an error, as `grep` does. In lev it is
+[`:rewrite`](#lev-the-editor).
+
+Two others change code by its tokens. The [rewrite rules](reference/compile_time_api.md#rewrites)
+of compile-time code work while a program compiles, each time, and leave its source as it is;
+their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x` for several
+tokens, which need not be whole nodes). `build/l2migrate` (`tools/migrate.sl`) has the changes the
+language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
 
 ## The REPL
 
@@ -591,6 +716,36 @@ writes them at every pause), each run in a process of its own with 2 seconds and
 most (`:live limit MS MB`), ended when the text changes; no mark is kept when lev ends.
 `:live list` shows the marks, `:live off` takes them away.
 
+**Binary files.** `:hex FILE` shows a file's bytes in hex and as text, whatever its size: only
+what is shown is read, and nothing is changed. `h j k l`, `Ctrl-F`, `gg` and `G` move as in a
+text, `:hex +0x1f0` goes to a byte, and the line below the text says what numbers the bytes
+there are. `:hex FILE FORMAT` reads the file as a format described with
+[format.sl](reference/stdlib.md#binary-formats-formatsl): each field has a colour, and a line
+in a listing beside the bytes with its value. The cursor in one takes the other along; `w` and
+`b` go to the next field and the one before, `q` closes it.
+
+```
+00000000  89 50 4e 47 0d 0a 1a 0a  00 00 00 0d 49 48 44 52  |.PNG........IHDR| │magic: <89504e470d0a1a0a>
+00000010  00 00 00 02 00 00 00 01  08 02 00 00 00 7b 40 e8  |.............{@.| │chunks [3]
+00000020  dd 00 00 00 02 74 45 58  74 61 62 33 79 84 1e 00  |.....tEXtab3y...| │  [0] PngChunk
+00000030  00 00 00 49 45 4e 44 ae  42 60 82                 |...IEND.B`.|      │    size: 13
+ [hex] a.png                                                         2:11  All │ [PngFile]
+0x10  width: 2  (4 bytes at 0x10)
+```
+
+lev has `ElfFile`, `PngFile`, `GzipHead`, `ZipFile`, `DnsMessage` and their parts (`:hex FILE`
+says when a file begins like one). Any other format comes from an L2 file that is open, or
+from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
+file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
+20000 fields are listed.
+
+**Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
+in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the
+files named after it, `%` this one, or the lines of a range). The places are listed in the
+quickfix window with what would be there; `y` replaces all of them, `c` asks for each, `n`
+changes nothing. The files are changed in their buffers: `u` takes one file's change back,
+`:wa` saves them. Without a replacement `:rewrite` only lists the places.
+
 **A part of a word as a word of its own.** Select code in a word and type `gx`, then a
 name (or `:extract NAME`): the code becomes a word of that name before the one it was in,
 with its stack effect, and the name stands in its place. The program means the same as
@@ -622,6 +777,16 @@ the file, their number and lines are shown: `y` replaces them too, `n` does not,
 changes nothing. What cannot be a word of its own is not changed, and the message says why:
 a part of a block, a `break` or `ret` out of the selection's middle, `r@` of a loop outside
 it, a `defer`.
+
+**Repeated code.** `:repeated` puts the code that is in the file several times on the
+quickfix list (`:cn` `:cp` `:copen`; `:repeated!`: that of the files it imports too), and
+`gR` at one of them lists its places. `gX` makes it a word: the name is asked for
+(`:repeated NAME`; with `!` the word is `inline`), and all places in the file are
+replaced, one step for `u`. Code that is the body of a word there is becomes a call of it.
+Places in other files are counted and left alone. Then the changed words are compared with
+what they were, [as `l2 extract` does](#repeated-code-made-a-word), while you go on: the
+answer is the message, and `:same` shows it for each word. After an `:extract`, `:same`
+starts that comparison.
 
 lev is scripted in L2. It is built with l2s's eval (`build/libl2.a`) and its word
 table, so eval'd code calls the editor's own words natively. On a terminal it
@@ -663,5 +828,7 @@ screen: tools/l2tests/test_lev.sl tests it so.
 ## Other editors
 
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
-editor, with the language server; nothing is downloaded. The files are in
+editor, with the language server; nothing is downloaded. The server takes `-W NAME` to turn
+a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
+other places, and a quick fix makes it a word. The files are in
 [editors/](../editors/), and all of them indent as `l2 fmt`.

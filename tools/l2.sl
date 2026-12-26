@@ -46,9 +46,11 @@ word usage
     l2 asm [OPTIONS] [FILE]            print the assembly, with source lines (--annotate-asm)
     l2 ir [OPTIONS] [FILE]             print the program's op lists (--emit-ir)
     l2 tokens FILE                     print the file's tokens (--emit-tokens)
-    l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected)
+    l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected),
+                                       and test its laws (law.sl)
     l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the kinds in its effect
-                                       comment; --same OLD NEW compares two words (--help)
+                                       comment; --same OLD NEW compares two words, --laws tests the
+                                       program's laws (--help)
     l2 new NAME                        create a project in the directory NAME
     l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
                                        (import NAME/FILE.sl), its commit kept in l2.lock
@@ -60,6 +62,14 @@ word usage
                                        inferred effects (l2s --emit-effects); --write adds them
     l2 merge BASE OURS THEIRS          two changed copies of a file merged by their definitions;
                                        --install makes it git's merge of *.sl in this repository
+    l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
+                                       word NAME: the diff, and whether the program does the
+                                       same (--write changes FILE; l2 extract --help)
+    l2 find PATTERN [FILE|DIR...]      the places a pattern of tokens matches: 'dup 0 ==',
+                                       'if $$body end', '$x:int +' (l2 rewrite --help)
+    l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
+                                       what replacing them would change, as a diff; --write does it,
+                                       -i asks for each place, --check compiles the files
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
@@ -1182,13 +1192,72 @@ word cmd-fuzz
     end
 end command "fuzz"
 
+#cmd-extract [* | args] -> [* | code]
+# Code made a word (tools/l2extract.sl), with the compiler this driver would
+# take and this driver, whose `fuzz` it uses.
+word cmd-extract
+    let args in
+        args strlist_len 0 == if args "--help" strlist_push args! end
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            strlist_new "--compiler" strlist_push ca cn strlist_push "--l2" strlist_push "/proc/self/exe" realpath ignore strlist_push
+            args append "l2extract" cmd-tool
+        end
+    end
+end command "extract"
+
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.
 word words split_ws end
 
+#laws? [* | file:str] -> [* | flag]
+# Whether a file has a law (law.sl) of its own.
+word laws?
+    file_read let a n res in
+        res 0 < if 0 ret end
+        a n "law " starts_with? a n "trusted-law " starts_with? or a n "\nlaw " contains? or a n "\ntrusted-law " contains? or
+        a n str_free
+    end
+end
+
+global g_laws_found
+
+#laws-below [* | dir:str] -> [*]
+# g_laws_found is 1 when a source file in the directory has a law.
+word laws-below
+    let da dn in
+        da dn listdir let dl in
+            dl 0 < if ret end
+            dl dl_len for i in
+                g_laws_found @ if break end
+                dl i dl_name let a n in
+                    a n "." starts_with? a n "build" streq or if continue end
+                    da dn a n path_join let pa pn in
+                        a n ".sl" ends_with? if pa pn laws? if 1 g_laws_found! end
+                        elif pa pn is_dir? if pa pn laws-below end
+                        pa pn str_free
+                    end
+                end
+            end
+            dl dl_free
+        end
+    end
+end
+
+#test-laws [* | file:str] -> [* | failed]
+# Tests the laws of a program: `l2 fuzz --laws`, for a short time.
+word test-laws
+    let pa pn in
+        strlist_new "--laws" strlist_push pa pn strlist_push "--time" strlist_push "1" strlist_push "--runs" strlist_push "3000" strlist_push
+        "--compiler" strlist_push g_compiler @ 0 strlist_get path_abs strlist_push
+        "l2fuzz" cmd-tool 0 !=
+    end
+end
+
 #cmd-test [* | args] -> [* | code]
 # Builds and runs each test (tests/*.sl of the project, or the paths
 # given): its output must be NAME.expected's, else it must exit with 0.
+# The laws of the project, and those of a test file, are tested too.
 # In the L2 repository itself (no arguments, no project), its own suite
 # (./build.sh test's).
 word cmd-test
@@ -1202,32 +1271,33 @@ word cmd-test
         end
         strlist_new
         with files in
-            args @ strlist_len 0 == if
-                find-project if path_dir "tests" path_join else 2drop "tests" str_copy end
-                args @ -rot strlist_push args swap !
-            end
-            0
-            while dup args @ strlist_len < do
-                args @ over strlist_get
-                2dup is_dir? if
-                    files @ -rot test-files files swap !
-                else
-                    files @ -rot str_copy strlist_push files swap !
+            # (without paths: the project's tests, and its laws)
+            "" let ra rn in
+                args @ strlist_len 0 == if
+                    find-project if 2dup rn! ra! path_dir "tests" path_join else 2drop "tests" str_copy end
+                    args @ -rot strlist_push args swap !
+                    rn if ra rn path_dir laws-below end
                 end
-                1 +
-            end
-            drop
-            files @ strlist_len 0 == if "l2 test: no tests found" puts 1 ret end
-            0
-            with failed in
-                0
-                while dup files @ strlist_len < do
-                    files @ over strlist_get run-test if failed failed @ 1 + ! end
-                    1 +
+                args @ strlist_len for i in
+                    args @ i strlist_get
+                    2dup is_dir? if
+                        files @ -rot test-files files swap !
+                    else
+                        files @ -rot str_copy strlist_push files swap !
+                    end
                 end
-                drop
-                files @ strlist_len failed @ - int>str " passed, " str_cat failed @ int>str str_cat " failed" str_cat puts
-                failed @ 0 != if 1 else 0 end
+                files @ strlist_len g_laws_found @ + 0 == if "l2 test: no tests found" puts 1 ret end
+                files @ strlist_len 0 let all failed in
+                    files @ strlist_len for i in
+                        files @ i strlist_get let fa fn in
+                            failed fa fn run-test + failed!
+                            fa fn laws? if all 1 + all! failed fa fn test-laws + failed! end
+                        end
+                    end
+                    g_laws_found @ if all 1 + all! failed ra rn test-laws + failed! end
+                    all failed - int>str " passed, " str_cat failed int>str str_cat " failed" str_cat puts
+                    failed 0 != if 1 else 0 end
+                end
             end
         end
     end
@@ -1710,6 +1780,21 @@ word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-merge "l2merge" cmd-tool end command "merge"
+word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
+
+#cmd-rewrite [* | args] -> [* | code]
+# l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the
+# other commands use.
+word cmd-rewrite
+    let args in
+        args "--check" strlist_has? if
+            args compiler-cmd
+            strlist_new "--compiler" strlist_push g_compiler @ 0 strlist_get strlist_push args append args!
+        end
+        args "l2rewrite" cmd-tool
+    end
+end command "rewrite"
+
 word cmd-lev "lev" cmd-tool end command "lev"
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"

@@ -102,7 +102,11 @@
 
 "template" @keyword.type
 
+"format" @keyword.type
+
 (template_block name: (word) @type)
+
+(format_definition name: (word) @type)
 
 [
   "if"

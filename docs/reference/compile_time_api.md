@@ -1076,7 +1076,8 @@ the whole list before changing the buffer.
   appends is one piece, and a piece that nothing names is left out of
   the program, here and in the .bss: a piece stays when the program's code or a piece
   that stays has one of its labels, when it has a `global LABEL` line, and when it is
-  made at the top level of the file that is compiled. What an imported file makes at its
+  made at the top level of the file that is compiled or by a plugin once the program is
+  read (`program.checked` and later). What an imported file makes at its
   top level (its `global` lines too) stays or goes together. Two labels that are read
   from one to the other belong in one run or at one file's top level. Every piece stays in a library
   (`--artifact`), with `--no-dce`, `--word-table`, `--live` and `--check-threads`, and

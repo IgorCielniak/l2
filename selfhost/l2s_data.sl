@@ -10,7 +10,8 @@
 # cells by the first one's name.  A piece stays when kept code or a kept piece names
 # one of its labels (an extern line's names count as its labels), when it
 # has a `global` line, and when the file compiled itself makes it at the top
-# level: the program's own globals are not touched.
+# level: the program's own globals are not touched.  So does what a plugin adds
+# once the program is read (program.checked and later: a table of its types).
 #
 # drop-unused keeps the words that kept pieces name, and data-units, data-scan
 # and du-next are its part here.  Not for a library, --word-table, --no-dce,
@@ -47,6 +48,7 @@ inline :asm du-map [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b48] } ;
 inline :asm du-left [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b68] } ;        # how many units are not kept yet
 inline :asm du-old [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b70] } ;         # 1: du-map has names of units kept since
 inline :asm du-plain [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b78] } ;       # 1: the words' code names units by [rel NAME alone
+inline :asm du-len [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b80] } ;         # the text the units have, of the data and the bss
 inline :asm du-names [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b50] } ;       # the labels: their units (a smap)
 inline :asm du-work [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b58] } ;        # the units kept whose text is not read yet,
 inline :asm du-wn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b60] } ;          # how many
@@ -55,7 +57,9 @@ inline :asm du-wn [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4b60] } ; 
 
 #data-file [*] -> [* | file:File]
 # The file whose top level makes the line, by a token written there (0: none).
+# (The file compiled for what is made once the program is read.)
 word data-file
+    pg-phase @ 2 >= if main-file @ ret end
     file @ 0 == if 0 ret end
     tok @ file @ File.start@ < tok @ file @ File.end@ >= or if 0 ret end
     cur-def @
@@ -260,9 +264,10 @@ end
 # The units made, those that stay marked (du-tab 0: all stays).
 word data-units
     dce-cls-init
-    opt-lib @ opt-live @ or opt-tc @ or if ret end
+    dce-on? not opt-lib @ or opt-live @ or opt-tc @ or if ret end
     dp-n @ dp-n 8 + @ + let n in
         n 0 == if ret end
+        du-len ct-data-n @ ! du-len 8 + ct-bss-n @ !
         du-tab n DataUnit.size * halloc !
         du-work n 8 * halloc !
         du-map 8192 halloc ! du-map @ 8192 0 memset_bytes
@@ -544,5 +549,7 @@ word put-data
                 i 1 + i!
             end
         end
+        # (what was added since)
+        du-len b 8 * + @ let k in a k + n k - 0 max type end
     end
 end

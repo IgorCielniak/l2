@@ -1702,7 +1702,7 @@ word win-rotate
                 kids @ da_len upto
                     kids @ swap da_get Node.kind@ NK_WIN != if "cannot rotate: a window beside it is split" say-err ret end
                 end
-                n 1 max kids @ da_len % upto
+                n 1 max kids @ da_len % for
                     dir 0 > if
                         kids @ da_pop 0 swap da_insert kids swap !
                     else

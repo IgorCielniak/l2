@@ -91,7 +91,7 @@ word changes
             e diff_len for i in
                 e i diff_kind DIFF_SAME != if
                     k 1 + k!
-                    k 8 <= if 32 putc e i diff_kind DIFF_DEL == if 45 else 43 end putc drop e i diff_index puti end
+                    k 8 <= if 32 putc e i diff_kind DIFF_DEL == if 45 else 43 end putc e i diff_index puti end
                 end
             end
             " of " write_buf k puti cr

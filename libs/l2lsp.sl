@@ -2104,7 +2104,7 @@ word __ls_fix_actions
                     let k in
                         k "range" json_get "start" __ls_lc rg "end" __ls_lc __ls_before?
                         rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and k "fixes" json_get 0 != and if
-                            arr @ ua @ un @ k __ls_fixes_of arr swap !
+                            arr @ ua @ un @ k __ls_fixes_marked arr swap !
                         end
                     end
                     1 +
@@ -2113,6 +2113,30 @@ word __ls_fix_actions
             end
             arr @
         end
+    end
+end
+
+#__ls_fixes_marked [*, actions, uri, uri_len | diagnostic] -> [* | actions]
+# __ls_fixes_of; the only fix of a diagnostic is the preferred one.
+word __ls_fixes_marked
+    let arr ua un d in
+        arr json_len let n in
+            arr ua un d __ls_fixes_of arr!
+            arr json_len n 1 + == if arr n json_at "isPreferred" 1 json_new_bool json_set drop end
+        end
+        arr
+    end
+end
+
+#ls_fix_list [*, actions, text, text_len, uri, uri_len | record] -> [* | actions]
+# The quick fixes of one of the compiler's messages (a line of l2s
+# --diagnostics-format json) added to the array of code actions: what the
+# server answers, for an editor that runs the compiler itself.
+word ls_fix_list
+    let arr ta tn ua un r in
+        json_new_object "message" r "message" json_get json_str json_new_str json_set
+        "fixes" ta tn r "fixes" json_get __ls_fix_edits json_set
+        let d in arr ua un d __ls_fixes_marked d json_free end
     end
 end
 

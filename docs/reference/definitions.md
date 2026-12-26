@@ -236,6 +236,43 @@ only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
 `rot`, `-rot`), has the effect of the quotation's word, after the quotation is
 taken; any other `qcall` has an unknown effect, which ends the check of that path.
 
+### Who frees it: `own` and `tmp`
+
+A mark in front of an item's name says whose memory it is:
+
+| Mark | On a result | On an input |
+|---|---|---|
+| `own NAME` | new memory: the caller has to free it | the caller gives it away: the word frees or keeps it |
+| `tmp NAME` | a later call of the word (or one like it) overwrites it: copy it to keep it | - |
+| none | not the caller's to free: a part of an input, or it lives elsewhere | the word only uses it |
+
+```text
+#str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]
+#int>str [* | n] -> [*, tmp addr:ptr | len:int]
+#trim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]                (a part of the input)
+#strbuf_str [* | sb:ptr] -> [*, addr:ptr | len:int]                     (a part of the buffer)
+#strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]          (the buffer is gone then)
+#file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:flag]
+#da_push [*, own arr:ptr | x] -> [* | own arr:ptr]                      (the array may move)
+#json_push [*, array:ptr | own value:ptr] -> [* | array:ptr]
+#split_ws [*, addr:ptr | len:int] -> [* | own sl:ptr]                   (its strings are parts of the text)
+#utc_string [* | seconds:int] -> [*, tmp addr:ptr | len:int]
+```
+
+- What frees it: `str_free` for a string, `X_free` for a type `X`, else the word the
+  comment names ("free it with NAME").
+- With a flag or an error next to it, a result is `own` when the word succeeded; the
+  comment says so when it has to be freed after a failure too.
+- `X_free` needs no mark: its name says that it takes its input.
+- A word that keeps an input which stays the caller's (`strlist_push` and `err_new`
+  keep the text's address) has no mark for that. Its comment says how long the memory
+  has to live.
+- The marks change nothing in the program or in the other checks: kinds and counts are
+  read as without them. An item that is itself named `own` or `tmp` (`[* | own]`) is
+  one without a mark.
+
+### The return stack: `R:`
+
 A word that uses its caller's return stack says so with a second effect after the
 first, marked `R:`: `#>r [* | x] -> [*]  R: [*] -> [* | x]`. The inputs are the
 caller's return stack cells it reads, writes or takes (a `for` counter it reads with

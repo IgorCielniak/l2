@@ -27937,6 +27937,7 @@ ifdef L2S_FULL_EVAL
         nm str-text fe-bound dup if asm-run ret end drop
 endif
         e 0 == if nm str-text sw-late dup if ct-call ret end drop end
+        e 0 == if nm str-text tail-late if nm ct-late ret end end
         nm ct-unknown
     end
 end
@@ -28824,6 +28825,38 @@ word ctx-stub
     end
 end
 
+#tail-late [*, addr:ptr | n:int] -> [* | flag:flag]
+# A word compile-time code runs or names is in the text put at the input's
+# end (a q( ... )'s word or its block, made as the code around it was read),
+# which is compiled now, where no definition is being read.
+word tail-late
+    let a n in
+        tail-n @ 0 == cur-def @ 0 != or wdepth @ 0 != or in-rword @ or if 0 ret end
+        tail tail-n @ a n index_of 0 < if 0 ret end
+        tail-n @ ct-alloc tail-n @
+        let t tn in
+            tail t tn copy-bytes
+            tail t tn rs-moved
+            tail-n 0 !
+            lex-state tok-count @ file @ at-end @
+            let c e l d mf t0 n0 tl otc of oa in
+                ct-floor @ ct-args @ ct-eb-base @ emit-direct @ ct-rtstr @
+                let ofl oargs oeb odir ort in
+                    # (the stack below is the code's that runs)
+                    ct-floor ct-sp @ ! ct-args 0 ! ct-eb-base ct-eb-n @ ! emit-direct 0 ! ct-rtstr 0 !
+                    at-end 0 !
+                    t tn "<quotations>" compile-text
+                    ct-floor ofl ! ct-args oargs ! ct-eb-base oeb ! emit-direct odir ! ct-rtstr ort !
+                end
+                at-end oa !
+                c e l d mf t0 n0 tl lex-leave
+                tok-count otc ! file of !
+            end
+        end
+        a n find-name 0 !=
+    end
+end
+
 #ct-word-ptr [*, addr:ptr | n:int] -> [*]
 # &name in compile-time code: the word's entry, an integer that call and
 # jmp run the word of.
@@ -28831,6 +28864,7 @@ word ct-word-ptr
     2dup find-name
     let a n e in
         e 0 == if a n sw-late e! end
+        e 0 == if a n tail-late if a n find-name e! end end
         e 0 == if
             ct-tb-n @
             let s in
@@ -32053,6 +32087,16 @@ word cg-emit-op
                         end
                     end
                     tok sa ! tok-len sn !
+                end
+                ret
+            end
+            a n "word_ptr" s= k 1 == and if
+                # (found when it runs)
+                ct-tb-n @
+                let s0 in
+                    '&' tb-byte v str-text tb-append
+                    26 ct-tb s0 + ct-tb-n @ s0 - ct-str cg-op
+                    ct-tb-n s0 !
                 end
                 ret
             end
@@ -44038,7 +44082,8 @@ word pos-move
     tok-count @
     let wa wn q old in
         q old == if
-            at-end 0 ! ret
+            # (the input's end when nothing is left of it)
+            at-end remaining-count 0 == ! ret
         end
         q old < if
             q pos-state if
@@ -55881,8 +55926,12 @@ word repl-eval
         top-cnt 0 !
         top-eval 2 !
         fv-done fv-n @ !
+        # (the file of what is put at its end)
+        plg-files nfiles @ ! at-end 0 !
         a n "<repl>" compile-text
         top-eval 0 !
+        # (what compile-time code put at its end: a q( ... )'s word and block)
+        tail-n @ if compile-tail end
         fv-nv @ if fv-define dg-errs @ 0 > if dg-finish end end
         top-cnt @
         let k in

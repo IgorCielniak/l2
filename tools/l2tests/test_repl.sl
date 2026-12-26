@@ -742,3 +742,23 @@ word b 3 end 1 2
     end
     out "<empty stack>" assert-contains
 end
+
+test "quotations: in a line's code, as its last words, in a definition a line runs"
+    "import quot.sl
+q( 1 2 + )
+:stack
+qcall
+5 let x in q( x | x @ ) end
+qcall
+word f q( 9 ) qcall end
+f f
+:stack
+q( 3 )
+q( 4 )
+compose qcall
+:stack
+" piped
+    out "<1> Quot(code: " assert-contains
+    out "<4> 3 5 9 9\n" assert-contains
+    out "<6> 3 5 9 9 3 4\n" assert-contains
+end

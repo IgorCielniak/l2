@@ -1100,3 +1100,19 @@ word plugin-init ct-program-frame-table \"show\" ct-program-at-start end compile
     "walked" exe
     out "tables\n" assert-str=
 end
+
+test "a quotation in a word compile-time code runs"
+    "ctquot" "import stdlib.sl
+import quot.sl
+word helper q( 1 2 + ) qcall end
+word now helper puti cr 5 let x in q( x | x @ 1 + ) end dup qcall puti cr qfree end
+immediate compile-only
+now
+word main helper puti cr 0 end
+now
+" "-o ctquot" build
+    code 0 assert=
+    out "3\n6\n3\n6\n" assert-contains
+    "ctquot" exe
+    out "3\n" assert-str=
+end

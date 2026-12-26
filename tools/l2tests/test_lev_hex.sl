@@ -131,6 +131,11 @@ test "a format that an L2 file describes: an open one, one named, a wrong one"
     "q" keys "field number u8" wait-screen
     ":%s/u8/u9/g\r:hex r.bin Reading\r" keys "own.sl does not build: error[format-invalid]" wait-screen
     ":ls\r" keys "own.sl" wait-screen screen "r.bin" assert-not-contains "\r" keys
+    # (no more than 20000 are listed)
+    "{ printf 'RD'; head -c 40000 /dev/zero | tr '\\0' '\\1'; } > many.bin" sh
+    "many.sl" "import stdlib.sl\nimport format.sl\nformat Many\nfield magic text 2 = \"RD\"\nfield all u8 rest\nend\n" write-scratch 2drop
+    ":hex many.bin Many many.sl\r" keys "all [40000]" wait-screen
+    "^WlG" ctl keys "... the first 20000 fields" wait-screen "q" keys
     ":hex r.bin Reading none.sl\r" keys "cannot read none.sl" wait-screen
     lev-quit
     "ls -A" sh out ".lev-" assert-not-contains

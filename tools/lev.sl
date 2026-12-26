@@ -9609,7 +9609,7 @@ word handle-one
             k dbg-key if ret end
         end
         # (in a binary file's bytes: they are more than its text has)
-        g_mode @ M_NORMAL == cbuf hx-bytes? and idle? and if
+        g_mode @ M_NORMAL == cbuf hex? and idle? and if
             k hx-key if ret end
         end
         # (in the help: q closes it, Enter follows a link)

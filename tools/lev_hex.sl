@@ -436,6 +436,7 @@ word hx-list
             end
         end
         let ok in
+            h.fields@ da_len HF_CELLS / HX_FIELDS >= if g_hx_sb @ "\n... the first " strbuf_append HX_FIELDS strbuf_append_int " fields" strbuf_append drop end
             ok if
                 "[" a n str_cat "]" str_cat 2dup hx-buf h.side! str_free
                 h.side@ g_hx_sb @ strbuf_str tb_from dup tb_mark_saved buf-retext
@@ -659,10 +660,11 @@ word hx-scroll
 end
 
 #hx-key [* | key] -> [* | done]
-# A key in the bytes, nothing half typed.
+# A key in the bytes, nothing half typed; in the fields only q.
 word hx-key
     let k in
         cbuf hx-of let h:Hx in
+            cbuf h.side@ == if k 113 == dup if h hx-close end ret end
             h hx-fit h hx-take
             h.at@ HX_ROW % h.rows@ let col rows in
                 g_hx_g @ if

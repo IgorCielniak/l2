@@ -85,6 +85,81 @@ missing ), unterminated subpattern
 `regex_matches?` compiles, searches and frees in one go. Use it for a single test, not
 in a loop.
 
+### Try it: the hour
+
+<!-- exercise: hour -->
+
+A line of the log has its time in brackets: `[24/Dec/2026:10:00:01 +0000]`. `hour` shall
+leave the hour, here 10, and -1 for a line without a time. The pattern is there. It has one
+group, the two digits after the year.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import regex.sl
+
+#hour [* | line:str] -> [* | h:int]
+word hour
+  "/\\d{4}:(\\d\\d):" 0 regex_compile
+  let line:str re in
+    defer re regex_free end
+    re line regex_search not if -1 ret end
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "ten"
+  "203.0.113.7 - - [24/Dec/2026:10:00:01 +0000] \"GET / HTTP/1.1\" 200 5" hour 10 assert=
+end
+
+test "seven"
+  "x [01/Jan/2027:07:59:59 +0000] y" hour 7 assert=
+end
+
+test "no time"
+  "the disk is nearly full" hour -1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `re 1 regex_group` leaves where the group starts and where it ends in the line. From
+   them make a string: an address and a length.
+2. With `let from to in`, the string is `line.ptr from +` and `to from -`. `parse_int drop`
+   makes the number of it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import regex.sl
+
+#hour [* | line:str] -> [* | h:int]
+word hour
+  "/\\d{4}:(\\d\\d):" 0 regex_compile
+  let line:str re in
+    defer re regex_free end
+    re line regex_search not if -1 ret end
+    re 1 regex_group let from to in
+      line.ptr from + to from - parse_int drop
+    end
+  end
+end
+```
+
+Worth keeping: put what you want to have in parentheses, and as much around it as makes it certain.
+
+</details>
+
 ### All matches
 
 `regex_search_from` starts at a place you give. Go on from the end of each match to find
@@ -118,6 +193,70 @@ from 24.12.2026 to 06.01.2027
 
 `regex_find_all` gives all matches as a list of strings, and `regex_split` the text
 between them.
+
+### Try it: hide the numbers
+
+<!-- exercise: hide -->
+
+`hide` shall leave a new string in which each number is replaced by one `#`. There is only
+the comment yet. Write the whole word, and free the pattern.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import regex.sl
+
+#hide [* | text:str] -> [* | new:str]
+```
+
+```l2 tests
+import test.sl
+
+test "a card's number"
+  "card 1234 5678, pin 99" hide let s:str in
+    s "card # #, pin #" assert-str=
+    s str_free
+  end
+end
+
+test "no number"
+  "nothing here" hide let s:str in
+    s "nothing here" assert-str=
+    s str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `\d+` fits a whole number, `\d` only one digit. In an L2 string it is `"\\d+"`.
+2. `"\\d+" 0 regex_compile` leaves the pattern. With `let text:str re in` the call is
+   `re text "#" regex_replace`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import regex.sl
+
+#hide [* | text:str] -> [* | new:str]
+word hide
+  "\\d+" 0 regex_compile
+  let text:str re in
+    re text "#" regex_replace
+    re regex_free
+  end
+end
+```
+
+Worth keeping: `regex_replace` leaves a new string, and the pattern is yours too: free both.
+
+</details>
 
 ## Counting pages
 
@@ -264,6 +403,76 @@ The last `da_each` adds: the sum is on the stack below the elements.
 loop (`da_foreach ... end`) is as good. A quotation is better when the *caller* decides
 what happens.
 
+### Try it: how many are larger
+
+<!-- exercise: above -->
+
+`above` shall leave how many numbers of an array are larger than a limit. `da_filter` does
+the work. The quotation needs the limit, so it takes it along: `q( limit | ... )`.
+
+```l2 start
+import stdlib.sl
+import dyn_arr.sl
+import quot.sl
+
+#above [*, arr | limit:int] -> [* | n:int]
+word above
+  let arr limit in
+    q( limit | drop 0 ) let larger in
+      arr larger da_filter
+      dup da_len swap da_free
+      larger qfree
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "two are above 5"
+  4 da_new 3 da_push 9 da_push 5 da_push 7 da_push
+  dup 5 above 2 assert= da_free
+end
+
+test "all are above -1"
+  4 da_new 3 da_push 9 da_push
+  dup -1 above 2 assert= da_free
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The quotation gets an element and shall leave 1 to keep it. Now it drops each of them.
+2. In the quotation the name `limit` pushes an address. `limit @` is the number.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import dyn_arr.sl
+import quot.sl
+
+#above [*, arr | limit:int] -> [* | n:int]
+word above
+  let arr limit in
+    q( limit | limit @ > ) let larger in
+      arr larger da_filter
+      dup da_len swap da_free
+      larger qfree
+    end
+  end
+end
+```
+
+Worth keeping: a quotation that takes a name along reads it with `@`, and has to be freed with `qfree`.
+
+</details>
+
 ## Reading JSON
 
 The rules of `weblog` are a JSON file:
@@ -346,6 +555,78 @@ end
 When the JSON has the shape of a struct of yours, you do not need any of this: see
 `derive json` in [structs.md](structs.md#json-in-and-out).
 
+### Try it: the sum of a bill
+
+<!-- exercise: bill -->
+
+A bill is a JSON object with a list of items, and each item has a price:
+`{"items": [{"price": 3}, {"price": 4}]}`. `bill` shall leave the sum of the prices, and 0
+for a text that is no JSON or has no items.
+
+```l2 start
+import stdlib.sl
+import json.sl
+
+#bill [* | text:str] -> [* | sum:int]
+word bill
+  json_parse let node in
+    0
+    # your code goes here
+    node json_free
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 and 4"
+  "{\"items\": [{\"price\": 3}, {\"price\": 4}]}" bill 7 assert=
+end
+
+test "no items"
+  "{\"name\": \"Ada\"}" bill 0 assert=
+end
+
+test "no JSON"
+  "hello" bill 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `node "items" json_get` is the list. It has `json_len` elements, and `i json_at` leaves
+   one of them.
+2. The sum is on the stack already, as 0. In the loop, `list i json_at "price" json_get
+   json_int +` adds one price.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import json.sl
+
+#bill [* | text:str] -> [* | sum:int]
+word bill
+  json_parse let node in
+    0
+    node "items" json_get let list in
+      list json_len for i in list i json_at "price" json_get json_int + end
+    end
+    node json_free
+  end
+end
+```
+
+Worth keeping: a member that is not there is the node 0, and all JSON words take it. Test at the end,
+not on the way.
+
+</details>
+
 ## Writing JSON
 
 `json_new_object`, `json_new_array`, `json_new_str` and `json_new_int` make nodes.
@@ -369,6 +650,81 @@ end
 A node belongs to the object or array it was put into: one `json_free` of the outermost
 frees all. `json_to_str` gives the text in one line as a new string, and
 `json_emit_pretty` writes it with line breaks into a string buffer.
+
+### Try it: a point as JSON
+
+<!-- exercise: point -->
+
+`point-json` shall leave the text `{"x":3,"y":4}` for `3 4 point-json`, as a new string.
+
+```l2 start
+import stdlib.sl
+import json.sl
+
+#point-json [*, x:int | y:int] -> [* | text:str]
+word point-json
+  let x y in
+    json_new_object
+    # your code goes here
+    let node in
+      node json_to_str
+      node json_free
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 and 4"
+  3 4 point-json let s:str in
+    s "{\"x\":3,\"y\":4}" assert-str=
+    s str_free
+  end
+end
+
+test "below zero"
+  -1 0 point-json let s:str in
+    s "{\"x\":-1,\"y\":0}" assert-str=
+    s str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `json_new_int` makes a node of a number. `json_set` puts it into the object and leaves
+   the object.
+2. The first member is `"x" x json_new_int json_set`. The second one follows it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import json.sl
+
+#point-json [*, x:int | y:int] -> [* | text:str]
+word point-json
+  let x y in
+    json_new_object
+    "x" x json_new_int json_set
+    "y" y json_new_int json_set
+    let node in
+      node json_to_str
+      node json_free
+    end
+  end
+end
+```
+
+Worth keeping: a node belongs to what it was put into. One `json_free` of the outermost frees them all.
+
+</details>
 
 ## The whole program
 

@@ -176,6 +176,20 @@ The compiler writes the loads and the stores, and the declaration is the word's
 stack effect (an effect comment above it must agree with it, as `#f+` does; it
 may follow with an `R:` effect, but has no `...` and no `||` alternatives).
 
+The effect above the word can say the same; the register stands last, behind the type, and
+an output without one is the input of that type's letter, or of that name:
+
+```l2
+[int:rbx int:rax -> int:rbx]
+:asm add2 { add rbx, rax } ;
+
+[a:rbx b:rax -> b a]
+:asm swap2 { } ;
+```
+
+An `:asm` word with an empty body needs no register: its operands are the effect's cells,
+so `[any -> ]` above `:asm drop2 { } ;` drops one.
+
 An input without a register is not loaded (`[* | x] -> [*]` drops it). An output
 written by an input's name alone is that input's value unchanged: stored from
 its register (which the body must not change), and not stored at all when it
@@ -269,7 +283,8 @@ end
 
 An effect can take several lines and have `#` comments between its items. It stands above
 `word`, `inline word`, `:asm` and their modifiers, also in a `template` or a `private` block.
-Above anything else it is an error (`effect-invalid`).
+Above anything else it is an error (`effect-invalid`). Compile-time code that gives the
+parser tokens gives the effect as one token, `[int -> int]`, before the definition's.
 
 What the compiler finds wrong in a word's own effect is an error: the number of cells
 (`effect-wrong`), an output that surely is of another type, a name that is no type. What it
@@ -319,7 +334,7 @@ code, `>r`, `r>`, `r@`, `rdrop`, `rpick` and `rswap` have their usual effects.
 An `:asm` word's effect is read from its `add` and `sub` of `r12` and its `[r12 + N]`
 operands. A word the check cannot follow (it switches stacks, uses `jmp`, or has a loop that
 changes the depth) is taken at its comment's word. A `match` is followed through each of its
-clauses, and past all of them when it has no `[_]`, but for one whose first pattern is an enum's
+clauses, and past all of them when it has no `[_]` and no `[*]` without a guard, but for one whose first pattern is an enum's
 member: [enum.sl](types.md#enums-enumsl) says which members have no clause. Compile-only and immediate words are
 checked too, but they count values and not cells: a string is one value there, in their
 comments too.

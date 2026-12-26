@@ -683,7 +683,7 @@ word __build_memfd "l2-build" drop 1 syscall.memfd_create end
 word __build_fd_path
     let fd in
         32 strbuf_new "/proc/" strbuf_append syscall.getpid int>str strbuf_append
-        "/fd/" strbuf_append fd int>str strbuf_append strbuf_detach
+        "/fd/" strbuf_append fd as int int>str strbuf_append strbuf_detach
     end
 end
 

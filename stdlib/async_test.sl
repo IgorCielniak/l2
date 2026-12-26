@@ -460,7 +460,7 @@ end
 #__link_of [* | fd:Fd] -> [*, addr:ptr | len:int]
 # What /proc says a descriptor is ("pipe:[123]", "/dev/null"), for a moment.
 word __link_of
-    32 strbuf_new "/proc/self/fd/" strbuf_append swap strbuf_append_int 0 strbuf_append_char
+    32 strbuf_new "/proc/self/fd/" strbuf_append swap as int strbuf_append_int 0 strbuf_append_char
     let sb in
         sb strbuf_data __fds @ __FDS_SIZE + 256 - 200 syscall.readlink
         __fds @ __FDS_SIZE + 256 - swap 0 max
@@ -472,7 +472,7 @@ end
 # Adds "descriptor N (what it is)".
 word __fd_append
     let fd in
-        "descriptor " strbuf_append fd strbuf_append_int
+        "descriptor " strbuf_append fd as int strbuf_append_int
         fd __link_of dup 0 == if 2drop ret end
         2dup "socket:" starts_with? if 2drop "a socket"
         elif 2dup "pipe:" starts_with? if 2drop "a pipe"
@@ -864,7 +864,7 @@ end
 #__watched [* | ep:Fd] -> [* | n:int]
 # The descriptors a poller watches, as pollfds in __fds.
 word __watched
-    32 strbuf_new "/proc/self/fdinfo/" strbuf_append swap strbuf_append_int 0 strbuf_append_char
+    32 strbuf_new "/proc/self/fdinfo/" strbuf_append swap as int strbuf_append_int 0 strbuf_append_char
     let sb in
         sb strbuf_data O_RDONLY 0 syscall.open
         sb strbuf_free

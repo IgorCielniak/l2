@@ -298,6 +298,8 @@ word kx-stored
                 let s:Sig in
                     s 100 < if 0 ret end
                     s.outs@ 0 != s.ins@ 1 < or s.ins@ 2 > or if 0 ret end
+                    # (u32!, u16!: a library's word stores what anyone has)
+                    s.ins@ 2 == if w lw-rec Def.file@ file-stdlib? else 0 end if 0 ret end
                     s s.ins@ 1 - kf-cell SigCell.kind@ kc-id
                     dup 0 == if drop w kx-table s.ins@ 1 - Found.[] Found.given@ 0 max end
                 end
@@ -392,10 +394,9 @@ word kx-apply
                                         f.kind@ kx-sum? not if
                                             c.like@ 0 < if f.kind@ kx-first 1 - c.like! end
                                         end
-                                    else f.kind@ kc-id dup kd-cells 1 == if c.kind! else drop
-                                        # (one cell of a text)
-                                        f.kind@ kc-one kc-id c.kind!
-                                    end end
+                                    elif f.kind@ kc-id kd-cells 1 == if f.kind@ kc-id c.kind!
+                                    # (one cell of a text)
+                                    else f.kind@ kc-one kc-id c.kind! end
                                 elif f.zero@ if K-INT c.kind! end
                             end
                         end

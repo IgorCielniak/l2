@@ -301,7 +301,11 @@ word ef-starts?
     end
 end
 
-#compile-effect [*] -> [*]
+#ef-token? [*] -> [* | flag]
+# The token is an effect as a whole: compile-time code gave it, for a
+# definition whose tokens follow.
+word ef-token? tok-len @ 2 > if tok @ c@ '[' == tok @ tok-len @ + 1 - c@ ']' == and else 0 end end
+
 #ef-no-code? [*, from:ptr | to:ptr] -> [* | flag]
 # `{ }` is next.
 word ef-no-code?
@@ -335,7 +339,8 @@ word ef-bare-asm?
     end
 end
 
-# The effect that starts at the token `[`, for the definition after it.
+#compile-effect [*] -> [*]
+# The effect that starts at the token `[`, or is the token, for the definition after it.
 word compile-effect
     0 ef-names! effect-read
     # (operands of an :asm word have names)
@@ -479,7 +484,7 @@ end
 word effect-read
     ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
     Effect.size halloc dup Effect.size 0 fill-bytes ef-now!
-    tok @ 1 + ef-p! src-end @ ef-e! 0 ef-count! 0 ef-lettered!
+    tok @ 1 + ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e! 0 ef-count! 0 ef-lettered!
     tok @ ct-tb-n @ lineno @
     let from s line in
         ']' ef-sides
@@ -507,7 +512,7 @@ word effect-read
             from e.text! ef-p @ from - e.text_len! tok-line @ e.line! file @ e.file!
             ct-tb-n s !
             fx-clear e.form@ e.form_len@ 0 fx-line-from drop fx-in @ 0 max e.needs! fx-clear
-            e.regs@ 0 == ef-names @ or if
+            e.regs@ 0 == ef-names @ or if ef-token? not else 0 end if
                 from while dup ef-p @ < do dup c@ '\n' == if lineno lineno @ 1 + ! end 1 + end drop
                 cur ef-p @ !
             end

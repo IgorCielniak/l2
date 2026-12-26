@@ -18769,9 +18769,10 @@ word compile-match-clauses
     lg-on @ lg-mute @ 0 == and if lg-mt lg-mtn @ MatchCells.[] else 0 end
     2 pick mn-begin
     opt-cfg @ rc-st? and rc-mute @ 0 == and if rc-flush cfg-place rc-n @ else 0 -1 end
-    cfg-mark @ 0 2
-    # (members: 1 when the first pattern is NAME.MEMBER, an enum's, 0 when not, 2 before it)
-    let ml mc done cells mrec:MatchCells sr:MatchNote mpl mix mold mop members in
+    cfg-mark @ 0 2 0
+    # (members: 1 when the first pattern is NAME.MEMBER, an enum's, 0 when not, 2 before it;
+    # wild: 1 when the clause being read has the pattern *, 2 after one that has it and no guard)
+    let ml mc done cells mrec:MatchCells sr:MatchNote mpl mix mold mop members wild in
         1 cfg-mark!
         done 8 pv-name
         mrec if
@@ -18885,6 +18886,7 @@ word compile-match-clauses
                         continue
                     end
                     "*" tok= if
+                        wild 1 max wild!
                         key "W" mk-key+ key!
                         3 0 0 0 0 mn-test
                         hit jump
@@ -18941,6 +18943,7 @@ word compile-match-clauses
                 isdef not if keys key ol oc of "when" tok= mk-duplicate end
                 end
                 "when" tok= if
+                    wild 1 == if 0 wild! end
                     sr if sr sr.count@ 1 - 0 max mn-clause-at 1 ClauseNote.guarded! end
                     cells 2 == if
                         "    mov rax, [r12 + 8]" say
@@ -18985,6 +18988,7 @@ word compile-match-clauses
                     "=>" tok= not if
                         "expected => or when" fail-tok
                     end
+                    wild if 2 wild! end
                 end
                 hit 9 pv-name
                 mrec if cells mrec.cells! end
@@ -19012,7 +19016,7 @@ word compile-match-clauses
             cells mrec.cells!
             # (no default: the way past every clause; 2 when an enum's members
             # are matched, as a rule all of them)
-            dup not if mop members 1 == if 2 else 1 end LogOp.n! end
+            dup wild 2 == or not if mop members 1 == if 2 else 1 end LogOp.n! end
         end
         sr if cells sr.cells! end
         6 done lg-lab
@@ -62625,7 +62629,7 @@ word compile-forms
         "kind" tok= if find-word 0 == else 0 end if
             "kind" decl-note compile-kind continue
         end
-        "[" tok= tok @ first-on-line? and if ef-starts? else 0 end if
+        "[" tok= if tok @ first-on-line? if ef-starts? else 0 end else ef-token? end if
             compile-effect continue
         end
         "no-effects" tok= if find-word 0 == else 0 end if

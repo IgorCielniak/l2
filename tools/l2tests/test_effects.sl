@@ -331,3 +331,22 @@ kind Errno int error
 word main 5 1 2 none 6 first puti fails as int puti 0 end
 " "5-2" prints
 end
+
+test "compile-time code gives an effect as one token"
+    "word maker
+    ct-parser-consume let t in
+        list-new
+        \"[a:int:rbx b:int:rax -> int:rbx]\" t swap token-with-lexeme list-append
+        \":asm\" t swap token-with-lexeme list-append
+        t list-append
+        \"{\" t swap token-with-lexeme list-append
+        \"add rbx, rax\" t swap token-with-lexeme list-append
+        \"}\" t swap token-with-lexeme list-append
+        \";\" t swap token-with-lexeme list-append
+        ct-parser-inject
+    end
+end immediate compile-only
+maker plus3
+word main 1 2 plus3 puti cr 0 end
+" "3\n" prints
+end

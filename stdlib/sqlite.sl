@@ -1550,8 +1550,11 @@ end
 #_sq_field [*, c:SqRows | slot:int] -> [* | there:flag]
 # Reads value number slot of the record into c.value (a text in the file's
 # encoding); 0 when the record has fewer.
-word _sq_field
-    let c:SqRows slot in
+word _sq_field over SqRows.value.addr as SqValue _sq_field_to end
+
+#_sq_field_to [*, c:SqRows, slot:int | to:SqValue] -> [* | there:flag]
+word _sq_field_to
+    let c:SqRows slot to:SqValue in
         c.head_end@ 0 == if
             c.rec@ _sq_varint c.rec@ - c.head_at! let n in
                 n c.total@ u> n c.head_at@ < or if c "a row's header is longer than the row" _sq_row_damaged end
@@ -1579,7 +1582,7 @@ word _sq_field
         c.types@ slot 8 * + @ c.places@ slot 8 * + @ let t at in
             t _sq_size_of let n in
                 n at + c.have@ > if c t 12 >= c.want@ and if n c.want@ min else n end at + _sq_load end
-                c.value.addr as SqValue c.rec@ at + t _sq_value_read
+                to c.rec@ at + t _sq_value_read
             end
         end
         1
@@ -1717,7 +1720,11 @@ word _sq_seek_rowid over swap _sq_go_rowid _sq_settle end
 # the leaf's last cell.
 word _sq_go_rowid
     let c:SqRows r in
-        c _sq_start
+        # (it keeps the root when it has it)
+        c.depth@ 0 >= c.writes@ c.db@ Sqlite.writes@ == and if
+            while c.depth@ 0 > do c __sq_up end
+            1 c.visits!  0 c.ahead!  0 c.own_on!
+        else c _sq_start end
         begin
             c _sq_top let p:SqPage in
                 p.kind@ 5 == let inner in
@@ -2447,6 +2454,12 @@ end
 # The same as _sq_get_to; 0 when it is to be asked instead.
 word _sq_slot_to
     let c:SqRows slot to:SqValue in
+        c.db@ Sqlite.encoding@ 1 == if
+            c slot 1 shr to _sq_field_to not if 0 ret end
+            to.kind@ SqKind.text < if 0 to.n! to.kind@ SqKind.null == if 0 to.v! end end
+            to.kind@ SqKind.int == if slot 1 band if SqKind.real to.kind! to.v@ int>float to.v! end end
+            1 ret
+        end
         c slot 1 shr _sq_field not if 0 ret end
         c.value.kind@ let k:SqKind in
             k to.kind!

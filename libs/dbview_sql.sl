@@ -1233,12 +1233,16 @@ word __dbq_plain?
     end
 end
 
+#__dbq_percent [* | p:str] -> [* | i:int]
+# Where its first % is, -1: it has none.  (a pattern is short)
+word __dbq_percent let p:str in p.len for i in p.ptr i + c@ '%' == if i ret end end -1 end end
+
 #__dbq_like_plain? [*, s:str | p:str] -> [* | flag:flag]
 # The same as __dbq_matches? for such a pattern, byte by byte: what is between
 # two % has to be there, in this order.
 word __dbq_like_plain?
     0 0 let s:str p:str i first in
-        p '%' index_of_byte let k in
+        p __dbq_percent let k in
             k 0 < if s.len p.len == if s.ptr p.ptr p.len __dbq_same_low? else 0 end ret end
             s.len k < if 0 ret end
             s.ptr p.ptr k __dbq_same_low? not if 0 ret end
@@ -1246,7 +1250,7 @@ word __dbq_like_plain?
             p.ptr k 1 + + p.len k 1 + - p!
         end
         begin
-            p '%' index_of_byte let k in
+            p __dbq_percent let k in
                 k 0 < if
                     s.len i - p.len < if 0 ret end
                     s.ptr s.len + p.len - p.ptr p.len __dbq_same_low? ret
@@ -1488,9 +1492,6 @@ word __dbq_strip
     end
 end
 
-#__dbq_v [*, q:DbQuery | n:DbqNode] -> [* | v:SqValue]
-word __dbq_v let q:DbQuery n:DbqNode in q n __dbq_eval n.value.addr as SqValue end end
-
 #__dbq_read [*, q:DbQuery | n:DbqNode] -> [*]
 # A column's value in the row its table is on.
 word __dbq_read
@@ -1509,6 +1510,17 @@ word __dbq_read
                 s.serial@ n.at!
             end
         end
+    end
+end
+
+#__dbq_v [*, q:DbQuery | n:DbqNode] -> [* | v:SqValue]
+# (constants and columns are looked at here: the processor guesses each place's
+# kind of node better than that of all in __dbq_eval)
+word __dbq_v
+    let q:DbQuery n:DbqNode in
+        n.op@ DbqOp.column == if q.out@ not if q n __dbq_read end
+        elif n.op@ DbqOp.value != if q n __dbq_eval end
+        n.value.addr as SqValue
     end
 end
 

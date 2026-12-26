@@ -57,7 +57,7 @@ word sm_node_value! swap 8 + swap ! end
 # The entry after node in key order, or 0.
 word sm_node_next 24 + @ end
 
-#sm_new_cmp [* | cmp:Quot] -> [* | sm:ptr]
+#sm_new_cmp [* | cmp:Quot] -> [* | own sm:ptr]
 # An empty map ordered by the comparison quotation cmp (0: signed integers).
 word sm_new_cmp
     let cmp in
@@ -74,7 +74,7 @@ word sm_new_cmp
 end
 must-use
 
-#sm_new [*] -> [* | sm:ptr]
+#sm_new [*] -> [* | own sm:ptr]
 # An empty map with signed integer keys.
 word sm_new 0 sm_new_cmp end
 must-use

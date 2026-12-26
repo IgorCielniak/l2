@@ -256,7 +256,7 @@ struct TypeBuilder
     field types ptr             # a dyn_arr of where the types in the list are
 end
 
-#tt_new [*] -> [* | b:TypeBuilder]
+#tt_new [*] -> [* | own b:TypeBuilder]
 # A table to fill: tt_add each type, tt_member! their members (a member's type
 # is one added before), then tt_done.
 word tt_new
@@ -315,7 +315,7 @@ word tt_member!
     end
 end
 
-#tt_done [* | b:TypeBuilder] -> [* | table:TypeTable]
+#tt_done [* | own b:TypeBuilder] -> [* | table:TypeTable]
 # The table (on the heap: hfree it); the builder is freed.
 word tt_done
     let b:TypeBuilder in

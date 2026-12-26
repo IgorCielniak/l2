@@ -401,7 +401,7 @@ word _thread_spawn_flags
 end
 must-use
 
-#thread_spawn_sized [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#thread_spawn_sized [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | own handle:ptr] || [* | neg_errno:int]
 # thread_spawn with stacks of the given sizes (rounded up to whole pages).  max_stack.sl's
 # stack-need gives those a word takes.
 word thread_spawn_sized __THREAD_CLONE_FLAGS _thread_spawn_flags end
@@ -413,7 +413,7 @@ must-use
 word _thread_spawn_own_files __THREAD_CLONE_FLAGS 0x600 bnot band _thread_spawn_flags end
 must-use
 
-#thread_spawn [*, fn:WordAddr | arg] -> [* | handle:ptr] || [* | neg_errno:int]
+#thread_spawn [*, fn:WordAddr | arg] -> [* | own handle:ptr] || [* | neg_errno:int]
 # Runs the word at fn (a word pointer, &name) in a new thread, with arg on
 # its data stack.  A handle for thread_join and thread_free, or a negative
 # errno when the thread could not be made.
@@ -497,7 +497,7 @@ endif
 # with an error.)
 word mutex_init __sync_at 0 ! end
 
-#mutex_new [*] -> [* | mutex:ptr]
+#mutex_new [*] -> [* | own mutex:ptr]
 # An unlocked mutex.
 word mutex_new 8 map_alloc end
 must-use
@@ -588,7 +588,7 @@ word mutex_locked? atomic_load 0 != end
 # Makes the cell at addr a condition variable.
 word cond_init __sync_at 0 ! end
 
-#cond_new [*] -> [* | cond:ptr]
+#cond_new [*] -> [* | own cond:ptr]
 # A new condition variable; free it with cond_free.
 word cond_new 8 map_alloc end
 must-use
@@ -699,7 +699,7 @@ word cond_wait_ms 1000000 * -rot __sync_at swap __sync_at swap rot __cond_wait -
 # with no thread waiting.
 word sem_init 4294967295 band swap __sync_at swap ! end
 
-#sem_new [* | count:int] -> [* | sem:ptr]
+#sem_new [* | count:int] -> [* | own sem:ptr]
 # A semaphore holding count.
 word sem_new 8 map_alloc dup rot sem_init end
 must-use
@@ -811,7 +811,7 @@ word heap_lock __heap_mutex mutex_lock end
 # Releases the lock heap_lock took.
 word heap_unlock __heap_mutex mutex_unlock end
 
-#thread_halloc [* | size:int] -> [* | ptr:ptr]
+#thread_halloc [* | size:int] -> [* | own ptr:ptr]
 # halloc (safe in threads itself).
 word thread_halloc halloc end
 must-use
@@ -820,7 +820,7 @@ must-use
 # hfree (safe in threads itself).
 word thread_hfree hfree end
 
-#thread_hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+#thread_hrealloc [*, ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
 # hrealloc (safe in threads itself).
 word thread_hrealloc hrealloc end
 must-use
@@ -943,7 +943,7 @@ word __chan_unlock_wake
     end
 end
 
-#chan_new [* | cap:int] -> [* | ch:ptr]
+#chan_new [* | cap:int] -> [* | own ch:ptr]
 # A new channel holding up to cap cells (at least 1).
 word chan_new
     1 max
@@ -1046,7 +1046,7 @@ end
 #  Wait groups, once and read-write locks
 # ---------------------------------------------------------------------------
 
-#wg_new [*] -> [* | wg:ptr]
+#wg_new [*] -> [* | own wg:ptr]
 # A wait group: a count that wg_wait waits to see at 0.
 word wg_new 32 map_alloc dup 8 + mutex_init dup 16 + cond_init end
 must-use
@@ -1097,7 +1097,7 @@ word once
     end
 end
 
-#rw_new [*] -> [* | rw:ptr]
+#rw_new [*] -> [* | own rw:ptr]
 # A read-write lock: many readers, or one writer.
 word rw_new 32 map_alloc dup 16 + mutex_init dup 24 + cond_init end
 must-use

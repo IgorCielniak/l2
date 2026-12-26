@@ -85,13 +85,13 @@ word __smap_new
     end
 end
 
-#smap_new [* | cap_hint:int] -> [* | sm:ptr]
+#smap_new [* | cap_hint:int] -> [* | own sm:ptr]
 # A new empty map with room for about cap_hint entries, which keeps
 # copies of its keys.
 word smap_new 10 * 7 / 1 + 1 __smap_new end
 must-use
 
-#smap_new_borrowed [* | cap_hint:int] -> [* | sm:ptr]
+#smap_new_borrowed [* | cap_hint:int] -> [* | own sm:ptr]
 # smap_new for keys that stay valid while the map uses them: it keeps the
 # keys' addresses, not copies.
 word smap_new_borrowed 10 * 7 / 1 + 0 __smap_new end

@@ -322,6 +322,10 @@ test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"
     "w/b.txt" read-scratch "bee\n" assert-str=
     "w/a.txt" "ay\n" "ix\e\n:w! w/b.txt\r" "6x60" lev
     "w/b.txt" read-scratch "xay\n" assert-str= "w/a.txt" read-scratch "ay\n" assert-str=
+    # (a file written over keeps its permissions, a new one is as any other)
+    "printf x > w/x.sh; chmod 755 w/x.sh" sh
+    "w/a.txt" "ay\n" ":w! w/x.sh\r:w w/n1\r:1,1w w/n2\r" "6x60" lev
+    "stat -c %a w/x.sh w/n1 w/n2; cat w/x.sh" sh out "755\n644\n644\nay\n" assert-str=
     # (:w to a place that cannot be written: the buffer's file stays)
     "w/a.txt" "ay\n" "ix\e\n:w /nonexistent/x\r\n:w\r" "6x60" lev
     "w/a.txt" read-scratch "xay\n" assert-str=

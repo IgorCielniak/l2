@@ -1614,7 +1614,7 @@ word __fp_scan
             c 10 u< if
                 e point - e!
                 w 10 * c + w!
-                w if nsig 1 + nsig! end
+                w nsig bor if nsig 1 + nsig! end
                 nsig 19 > if 0 0 -1 ret end
             elif c '.' '0' - == point 0 == and if
                 1 point!

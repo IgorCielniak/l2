@@ -151,6 +151,10 @@ Write the inputs' kinds, or `trusted-law` when you know that it is right. It is 
 the place where it is used does not tell which it has. That is `warning[law-narrow]`: put
 what makes it a byte on the left (`law 255 band 255 band => 255 band`), or trust it.
 
+## In an eval
+
+Laws are for programs: an eval and the REPL do not use them.
+
 ## Laws that never end
 
 `law $a $b + => $b $a +` makes its own left side again. The compiler notices that a word gets

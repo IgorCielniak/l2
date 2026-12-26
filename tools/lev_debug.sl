@@ -56,6 +56,7 @@ const DR_FRAME 1
 const DR_WATCH 2
 const DR_BREAK 3
 const DR_THREAD 4
+const DR_LOCAL 5
 
 # What the program does (g_dbg_state).
 const DS_OFF 0                  # no debugger
@@ -476,6 +477,70 @@ word dbg-run-cmd
     g_headless @ not if dbg-slow-end g_loop @ 200 0 q( 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer g_dbg_slow! end
 end
 
+#dbg-past [*] -> [* | place]
+# The place in the past the program is looked at (l2db's recording; 0: what is
+# shown is where it is).
+word dbg-past g_dbg_st @ if g_dbg_st @ "past" json-num else 0 end end
+
+#dbg-recording? [*] -> [* | flag]
+word dbg-recording? g_dbg_st @ if g_dbg_st @ "recording" json_get 0 != else 0 end end
+
+#dbg-back [*, addr | len] -> [*]
+# A command that goes back in the recording.
+word dbg-back
+    g_dbg_state @ DS_STOP == dbg-recording? not and if 2drop "nothing is recorded (S-F7 records from here on)" say-err ret end
+    dbg-run-cmd
+end
+
+#dbg-record [*] -> [*]
+# The program recorded from here on, or no more.
+word dbg-record
+    g_dbg_state @ DS_STOP != if "the program is not stopped" say-err ret end
+    dbg-recording? if "record off" else "record" end DK_SAY 0 dbg-send
+    "state" DK_QUIET 0 dbg-send
+end
+
+#dbg-last-write [*, expr | expr_len] -> [*]
+# Back to the line that wrote it last.
+word dbg-last-write
+    let a n in
+        n 0 == if "nothing here to look for" say-err ret end
+        "last-write " a n str_cat
+        let ca cn in ca cn dbg-back ca cn str_free end
+    end
+end
+
+#trim-access [*, addr | len] -> [*, addr | len]
+# Without the !, @, +! or :Type at its end.
+word trim-access
+    let a n in
+        a n 58 index_of_byte dup 0 > if n! else drop end
+        while n 1 > if "!@" a n 1 - + c@ index_of_byte 0 >= else 0 end do n 1 - n! end
+        n 1 > if a n 1 - + c@ 43 == if n 1 - n! end end
+        a n
+    end
+end
+
+#name-end? [* | byte] -> [* | flag]
+# Whether an L2 name ends there.
+word name-end? let c in c 32 <= "()[]{},;\"#" c index_of_byte 0 >= or end end
+
+#dbg-write-here [*] -> [*]
+# Back to the line that last wrote the name under the cursor, with its field
+# (p.x of p.x@).
+word dbg-write-here
+    cline ltext cpos cline lstart -
+    let ta tn from in
+        from
+        let to in
+            while from 0 > if ta from 1 - + c@ name-end? not else 0 end do from 1 - from! end
+            while to tn < if ta to + c@ name-end? not else 0 end do to 1 + to! end
+            ta from + to from - trim-access dbg-last-write
+        end
+        ta tn str_free
+    end
+end
+
 #dbg-slow-end [*] -> [*]
 word dbg-slow-end g_dbg_slow @ if g_dbg_slow @ ev_cancel 0 g_dbg_slow! end end
 
@@ -752,7 +817,13 @@ word dbg-stopped
                         0 frame-at dup if "line" json-num 0 == f 0 != and if ", from " strbuf_append f frame-text end else drop end
                         dup strbuf_str str_copy g_dbg_faultn! g_dbg_fault!
                         strbuf_detach say-err-str
+                    elif "written record start present" ra rn word-in? if
+                        # (what l2db says of it: "m is written here", why a recording ends)
+                        ta tn first-line strbuf_append
+                        ra rn "written" streq ra rn "start" streq or if ": " strbuf_append 0 frame-at dup if frame-text else drop end end
+                        strbuf_detach ra rn "record" streq if say-err-str else say-str end
                     else
+                        dbg-past if "in the past: " strbuf_append end
                         ra rn "breakpoint" streq if "breakpoint: " strbuf_append elif ra rn "pause" streq if "paused: " strbuf_append
                         elif ra rn "attach" streq if "attached to " strbuf_append g_dbg_pid @ strbuf_append_int ": " strbuf_append end
                         ra rn "attach" streq if own-frame let k in k frame-at k if k dbg-frame-go end end else 0 frame-at end dup if frame-text else drop end
@@ -835,7 +906,7 @@ word dbg-sign
     let b l in
         b l bp-at
         let p in
-            b l dbg-line? if "▶" p if TUI_RED else TUI_YELLOW end ret end
+            b l dbg-line? if dbg-past if "◀" TUI_CYAN ret end "▶" p if TUI_RED else TUI_YELLOW end ret end
             b l cdb-line? if "▷" p if TUI_RED else TUI_YELLOW end ret end
             p 0 == if "" 0 ret end
             p Bp.nocode@ if "○" TUI_RED ret end
@@ -1019,7 +1090,14 @@ word dbg-panel-text
     g_dbg_state @ DS_END == g_dbg_pid @ 0 == and if "  (r runs it again)" strbuf_append end
     DR_NONE 0 dbg-row
     g_dbg_pid @ if "attached to " strbuf_append g_dbg_pid @ strbuf_append_int "  (S-F5 leaves it)" strbuf_append DR_NONE 0 dbg-row end
-    g_dbg_state @ DS_STOP == if "c continue  n next  s step  f finish" strbuf_append DR_NONE 0 dbg-row end
+    g_dbg_state @ DS_STOP == if
+        "c continue  n next  s step  f finish" strbuf_append DR_NONE 0 dbg-row
+        dbg-past if
+            "IN THE PAST (place " strbuf_append dbg-past strbuf_append_int "), read only" strbuf_append DR_NONE 0 dbg-row
+            "c n s f forward, to the present at most" strbuf_append DR_NONE 0 dbg-row
+        end
+        dbg-recording? if "recorded: C N S F back, W who wrote it" strbuf_append DR_NONE 0 dbg-row end
+    end
     dbg-live? g_dbg_built @ not and if
         g_dbg_srcs @ da_len for i in
             g_dbg_srcs @ i da_get
@@ -1059,7 +1137,7 @@ word dbg-panel-text
                         sb "LOCALS" dbg-head sb!
                         ls json_len for i in
                             sb "  " strbuf_append ls i json_at "name" json-text strbuf_append " = " strbuf_append
-                            ls i json_at "value" json-text strbuf_append DR_NONE 0 dbg-row sb!
+                            ls i json_at "value" json-text strbuf_append DR_LOCAL i dbg-row sb!
                         end
                     end
                 end
@@ -1194,6 +1272,12 @@ word dbg-key
     let k in
         cline 2 * dup g_dbg_rows @ da_len < if g_dbg_rows @ over da_get swap 1 + g_dbg_rows @ swap da_get else drop 0 0 end
         let kind i in
+            k 87 == if
+                kind DR_LOCAL == if g_dbg_st @ "locals" json_get i json_at "name" json-text dbg-last-write
+                elif kind DR_WATCH == if g_dbg_watch @ i strlist_get trim-access dbg-last-write
+                else "W: on a local or a watched expression" say-err end
+                1 ret
+            end
             k TUI_KEY_ENTER == if
                 kind DR_FRAME == if i dbg-frame-go end
                 kind DR_THREAD == if i dbg-thread-go end
@@ -1210,6 +1294,11 @@ word dbg-key
         k 110 == if "next" dbg-run-cmd 1 ret end
         k 115 == if "step" dbg-run-cmd 1 ret end
         k 102 == if "finish" dbg-run-cmd 1 ret end
+        k 67 == if "rcontinue" dbg-back 1 ret end
+        k 78 == if "rnext" dbg-back 1 ret end
+        k 83 == if "rstep" dbg-back 1 ret end
+        k 70 == if "rfinish" dbg-back 1 ret end
+        k 82 == if dbg-record 1 ret end
         k 112 == if dbg-pause 1 ret end
         k 114 == if dbg-restart 1 ret end
         k 119 == if c-cmdline g_cmd @ "dbg watch " tui_input_set 1 ret end
@@ -1608,8 +1697,13 @@ word ex-dbg
             "frame" wa wn word-in? if ra rn parse_int if dbg-frame-go else drop "frame: a number, from 0" say-err end ret end
             "thread t" wa wn word-in? if ra rn parse_int if dbg-thread-go else drop "thread: a number of the panel's" say-err end ret end
             "step s next n finish f stepi si until u" wa wn word-in? if a n dbg-run-cmd ret end
+            "rstep rs rnext rn rfinish rf rcontinue rc rstepi rsi goto g" wa wn word-in? if a n dbg-back ret end
+            "last-write lw" wa wn word-in? if ra rn dbg-last-write ret end
+            "record rec" wa wn word-in? rn 0 == and if dbg-recording? not if dbg-record else "it is recorded already (:dbg record off ends it)" say end ret end
             dbg-live? not if "no debugger running (:debug starts one)" say-err ret end
             a n DK_SAY 0 dbg-send
+            # (the panel says whether it is recorded)
+            "record rec" wa wn word-in? g_dbg_state @ DS_STOP == and if "state" DK_QUIET 0 dbg-send end
         end
     end
 end command "dbg"
@@ -1738,6 +1832,12 @@ word dbg-keys
     KM_NORMAL "<F11>" q( "step" dbg-run-cmd ) key-map
     KM_NORMAL "<S-F11>" q( "finish" dbg-run-cmd ) key-map
     KM_NORMAL "<F12>" q( "finish" dbg-run-cmd ) key-map
+    KM_NORMAL "<S-F7>" q( dbg-record ) key-map
+    KM_NORMAL "<F7>" q( "rcontinue" dbg-back ) key-map
+    KM_NORMAL "<C-F10>" q( "rnext" dbg-back ) key-map
+    KM_NORMAL "<C-F11>" q( "rstep" dbg-back ) key-map
+    KM_NORMAL "<C-F12>" q( "rfinish" dbg-back ) key-map
+    KM_NORMAL "<S-F8>" q( dbg-write-here ) key-map
 end
 
 #dbg-key-docs [*] -> [*]
@@ -1751,12 +1851,16 @@ word dbg-key-docs
     KM_NORMAL "<F8>" "run to the cursor's line" doc-key
     KM_NORMAL "<F10> <F11>" "to the next line: over the words called, into them" doc-key
     KM_NORMAL "<F12> <S-F11>" "until the word returns" doc-key
+    KM_NORMAL "<S-F7>" "the program recorded from here on, to go back in; no more" doc-key
+    KM_NORMAL "<F7>" "back to the last breakpoint, or the recording's start" doc-key
+    KM_NORMAL "<C-F10> <C-F11> <C-F12>" "back: to the line before (over words, into them), to the call" doc-key
+    KM_NORMAL "<S-F8>" "back to the line that last wrote the name under the cursor" doc-key
 end
 
 #dbg-cmd-docs [*] -> [*]
 word dbg-cmd-docs
     "debug" ":debug [ARGS]" "the L2 file built with --debug and run with ARGS under the debugger, in a window of its own: it stops at the breakpoints, or in main when there are none.  :debug! PROGRAM [ARGS] runs a program built already, :debug --attach PID debugs one that runs, :debug --ct the macros, compile-time words and handlers the compiler runs for the file" doc-cmd
-    "dbg" ":dbg [CMD]" "the debugger's panel opened or closed; or a command: continue, next, step, finish, until, pause, restart, stop, frame N, thread N, watch EXPR, unwatch N, print EXPR and l2db's others" doc-cmd
+    "dbg" ":dbg [CMD]" "the debugger's panel opened or closed; or a command: continue, next, step, finish, until, pause, restart, stop, frame N, thread N, watch EXPR, unwatch N, print EXPR, record, rnext, rstep, rfinish, rcontinue, last-write EXPR, goto N and l2db's others" doc-cmd
     "break" ":break [if EXPR]" "a breakpoint at the cursor's line, stopping only when EXPR is not 0 (sent to a :db window too)" doc-cmd
     "nobreak" ":nobreak[!]" "the line's breakpoint taken away; with !, all of them" doc-cmd
     "breaks" ":breaks" "the breakpoints on the quickfix list" doc-cmd
@@ -1781,16 +1885,19 @@ IN THE MARGIN
     "◆" "one with a condition (shown at the line's end)" help-row
     "○" "one at a line that has no code, or that the program built has not" help-row
     "▶" "the program's line" help-row
+    "◀" "the line looked at in the past" help-row
     "▷" "the line a compile is reading (:debug --ct)" help-row
     "
 KEYS
 " strbuf_append
-    KM_NORMAL "<F9> <S-F9> <F5> <S-F5> <F6> <F8> <F10> <F12>" help-keys-of
+    KM_NORMAL "<F9> <S-F9> <F5> <S-F5> <F6> <F8> <F10> <F12> <S-F7> <F7> <C-F10> <S-F8>" help-keys-of
     "
 IN THE PANEL
 " strbuf_append
     "<CR>" "to the call or the thread on the line (its locals are shown then), to the breakpoint" help-row
     "c n s f" "continue, next, step, finish" help-row
+    "C N S F" "the same back, in what is recorded" help-row
+    "R W" "record from here on, or no more; back to who wrote the local or the watched expression on the line" help-row
     "p r" "pause; run it from the start again" help-row
     "w d" "an expression to watch; the one, or the breakpoint, on the line away" help-row
     "q" "the panel closed (:dbg opens it)" help-row
@@ -1806,6 +1913,17 @@ written).  When the build fails, its window has the compiler's errors and
 the lines their marks.  :debug --attach PID stops a program that runs
 where it is; :dbg stop (<S-F5>) takes the breakpoints out and leaves it
 running, and so does the end of lev.  :db is l2db itself in a window, with its prompt.
+
+GOING BACK
+<S-F7> records the program from where it is stopped (it runs slower then).
+After that, at a breakpoint, at the program's end or when it crashed,
+<C-F10> and <C-F11> go back a line, <C-F12> to the call, <F7> to the
+breakpoint before, and <S-F8> to the line that last wrote the name under
+the cursor (p.x too).  In the past the margin has ◀, the panel says so and
+everything shown is what it was then; nothing can be changed there.  The
+usual keys go forward again, to the present at most: the next one there runs
+the program on.  One thread is recorded: a second one, or another program
+run in its place, ends it (docs/tools.md has all of it).
 
 COMPILE-TIME CODE
 :debug --ct steps through what the compiler runs for the file: macros,

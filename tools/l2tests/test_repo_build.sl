@@ -44,7 +44,7 @@ echo \"[info] built $out\"
     "mkdir -p t/selfhost/seed t/stdlib/meta t/libs t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
     "'/build.sh . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
     "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
-    " && for f in l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev lev_debug lev_ctdebug lev_prof lev_live lev_extract lev_repeat lev_rewrite lev_hex l2db l2db_ct l2merge l2extract l2rewrite l2 migrate asm_same matrix gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
+    " && for f in l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev lev_debug lev_ctdebug lev_prof lev_live lev_extract lev_repeat lev_rewrite lev_hex l2db l2db_ct l2db_record l2merge l2extract l2rewrite l2bisect l2upgrade l2 migrate asm_same matrix l2package gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
     " && for f in l2fmt l2cov l2prof elf l2lsp l2extract l2repeat l2rewrite lsp tui text tui_ev vt formats l2editor; do touch libs/$f.sl; done" str_cat
     " && find . -exec touch -h -d @1000 {} + && touch build.sl -d @1000" str_cat
     sh-ok
@@ -68,7 +68,7 @@ word built
     end
 end
 
-const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2 l2migrate asm_same l2matrix gen_man"
+const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2bisect l2upgrade l2 l2migrate asm_same l2matrix l2package gen_man"
 const BIN "bin/l2s bin/lev bin/l2db bin/test"
 
 #stages [*] -> [*, addr | len]

@@ -35,6 +35,8 @@ import arena.sl
 import fmt.sl
 import fs.sl
 import smap.sl
+import ./l2source.sl
+import ./l2fmt.sl
 
 const LRW_TOKEN 0       # a token as it is
 const LRW_HOLE 1        # $x
@@ -101,10 +103,6 @@ struct LrwSlot
     field end int
 end
 
-# (after the structs, which that file uses)
-import ./l2lsp.sl
-import ./l2fmt.sl
-
 # The text searched.
 global __lrw_a
 global __lrw_n
@@ -155,12 +153,12 @@ word __lrw_flag? swap __LRW_FLAGS __lrw_tk band 0 != end
 
 #__lrw_parts? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the word stands between the parts of a block.
-word __lrw_parts? "else elif in do => when catch finally" 2swap _ls_word_in? end
+word __lrw_parts? "else elif in do => when catch finally" 2swap _ll_word_in? end
 
 #__lrw_defines? [*, addr:ptr | len:int] -> [* | flag:flag]
 # Whether the word after it is a name being defined.
 word __lrw_defines?
-    "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ls_word_in?
+    "word macro struct cstruct cunion enum bits variant const global field cfield template" 2swap _ll_word_in?
 end
 
 #__lrw_opens_in [*, addr:ptr | len:int] -> [*]
@@ -265,7 +263,7 @@ word __lrw_name_len
 end
 
 #__lrw_kind? [*, addr:ptr | len:int] -> [* | flag:flag]
-word __lrw_kind? "any ident int float number string char literal" 2swap _ls_word_in? end
+word __lrw_kind? "any ident int float number string char literal" 2swap _ll_word_in? end
 
 #__lrw_hole [*, r:Lrw, p:LrwPart | rep:flag] -> [*]
 # A word of a pattern (rep: of a replacement) read again: a hole when it has
@@ -404,7 +402,7 @@ word __lrw_blocks
                         last 0 < if 0 whole! end
                         # (one that closes a block the pattern does not open)
                         last base + i __LRW_BEFORE __lrw_tk == i __LRW_KIND __lrw_tk dup LK_WORD == swap LK_PUNCT == or and
-                        if "end again ; }" i __lrw_text _ls_word_in? if closed 1 + closed! 0 whole! end end
+                        if "end again ; }" i __lrw_text _ll_word_in? if closed 1 + closed! 0 whole! end end
                         i __LRW_BEFORE __lrw_tk base == i __LRW_PARTS __lrw_flag? and if 0 whole! end
                     end
                 end

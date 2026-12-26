@@ -22,15 +22,15 @@ end
 word asked
     0 0 let p n s i in
         while i n < do
-            p i + c@ let c in
-                c 'c' == p i + 1 + c@ let f d in
+            p i + c@ let ch in
+                ch 'c' == p i + 1 + c@ let f d in
                     f if s d + s! else s 1 + s! end
                 end
-                c 100 > c 7 + let f e in f if s e + s! else s e - s! end end
+                ch 100 > ch 7 + let f e in f if s e + s! else s e - s! end end
                 p i + c@ 'e' == p i + 'z' c! p i + c@ let f z in
                     f if s z + s! else s 3 bxor s! end
                 end
-                p i + c c!
+                p i + ch c!
             end
             i 1 + i!
         end

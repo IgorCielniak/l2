@@ -378,6 +378,7 @@ test "REFERENCES are not checked, as SQLite does it without PRAGMA foreign_keys"
         db "u" sq_drop_table
         db "t" 2 sq_delete 1 assert=
         db "t" rows-of "1\n1|78|one\n" assert-str=
+        db "t" sq_refusal "" assert-str=
         db sq_close
     end
     "a.db" scratch-path holds-together
@@ -409,23 +410,29 @@ test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does 
 end
 
 test-each "a table that needs what this does not do is not written to"
-    ( "create table t(a); create trigger r after insert on t begin select 1; end;" "has triggers" )
-    ( "create table t(a check(a > 1));" "has CHECK conditions" )
-    ( "create table t(a integer primary key autoincrement);" "has AUTOINCREMENT" )
-    ( "create table t(a, b as (a + 1));" "has computed columns" )
-    ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" )
-    ( "create table t(a); create index i on t(a + 1);" "has an index on an expression" )
-    ( "create table t(a unique on conflict ignore);" "has ON CONFLICT rules" )
-    ( "create view t as select 1;" "t is a view" )
-    ( "pragma auto_vacuum=1; create table t(a);" "it has auto_vacuum" )
-    ( "pragma journal_mode=wal; create table t(a);" "it is in WAL mode" )
-    let sql:str why:str in
+    ( "create table t(a); create trigger r after insert on t begin select 1; end;" "has triggers" "has triggers" )
+    ( "create table t(a check(a > 1));" "has CHECK conditions" "has CHECK conditions" )
+    ( "create table t(a integer primary key autoincrement);" "has AUTOINCREMENT" "" )
+    ( "create table t(a, b as (a + 1));" "has computed columns" "has computed columns" )
+    ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" "has an index with a WHERE" )
+    ( "create table t(a); create index i on t(a + 1);" "has an index on an expression" "has an index on an expression" )
+    ( "create table t(a unique on conflict ignore);" "has ON CONFLICT rules" "has ON CONFLICT rules" )
+    ( "create view t as select 1;" "t is a view" "is a view" )
+    ( "pragma auto_vacuum=1; create table t(a);" "it has auto_vacuum" "is in a file with auto_vacuum" )
+    ( "pragma journal_mode=wal; create table t(a);" "it is in WAL mode" "is in a file in WAL mode" )
+    let sql:str why:str refusal:str in
         require-sqlite3
         "a.db" scratch-path let path:str in
             path sql sqlite3 2drop
             path sq_open_write let db:Sqlite in
                 0 try db "t" sq-insert a:int in 5 end drop catch caught end SQ_UNSUPPORTED assert=
                 caught-msg why assert-contains
+                db sq_close
+            end
+            # (a file open for reading only says why)
+            path sq_open let db:Sqlite in
+                db "t" sq_refusal refusal assert-str=
+                0 try db "none" sq_refusal 2drop catch caught end SQ_NOT_FOUND assert=
                 db sq_close
             end
             path "pragma integrity_check;" sqlite3 "ok\n" assert-str=

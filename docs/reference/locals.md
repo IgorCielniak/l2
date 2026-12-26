@@ -4,6 +4,7 @@ Names for values (`let`, `with`), and code that runs when a block is left (`defe
 `arena-scope`). (Part of the [language reference](README.md).)
 
 - [`let` locals](#let-locals)
+- [The address of a local: `&x`](#the-address-of-a-local-x)
 - [`with` locals](#with-locals)
 - [`defer`](#defer)
 - [`arena-scope`](#arena-scope)
@@ -81,6 +82,73 @@ end
 hello
 25
 ```
+
+## The address of a local: `&x`
+
+`&x`, where `x` is a `let` name, pushes the address of the local's cell (8 bytes). It is
+for a word that writes a result there: a system call, a C function, or a word with more
+results than one wants on the stack. A write through the address is seen by the name at once,
+and `x!` through the address, also in other words and when the block runs in a loop, in a
+`q( )`, a generator, a task or a `defer`.
+
+```l2
+import stdlib.sl
+
+#divmod [*, a, b, quotient:ptr | remainder:ptr] -> [*]
+word divmod
+  let a b q r in
+    q a b / !
+    r a b % !
+  end
+end
+
+#count_even [*, cells:ptr, n:int | count:ptr] -> [*]
+word count_even
+  let p n count in
+    n for i in p i 8 * + @ 2 % 0 == if count 1 +! end end
+  end
+end
+
+word main
+  0 0 let q r in
+    17 5 &q &r divmod
+    q puti cr r puti cr          # 3 2
+    &q @ 10 + q!
+    q puti cr                    # 13
+  end
+  [ 1 2 4 6 7 ] 0 let cells n in
+    cells 8 + 5 &n count_even
+    n puti cr                    # 3
+  end
+  0
+end
+```
+
+```output
+3
+2
+13
+3
+```
+
+- **How long it is good.** The address is good until the block's `end` (or a `ret`,
+  `break` or throw that leaves it). After that the cell is used for something else. When the address
+  is still on the stack there, the compiler warns: `warning[warning-local-address]`. It cannot see
+  an address that was stored somewhere, so do not keep one in a global or a struct.
+- **In a loop.** A `let` in a loop's body is a new block each round: its cell is at the same place and
+  gets a new value. A `let` around the loop is one cell for all rounds. In recursion each call has
+  its own cells, and so has each task and generator.
+- **What it points at.** The local's cell, not what the local holds: for `p:Point`, `p` is the
+  struct's address and `&p` the address of the cell with that address. The kind of `&x` is
+  `ptr`; `&p` where a `Point` is asked is a warning. Two locals are not in a promised order, so for a
+  buffer use `alloc`, not the cells after `&x`.
+- **What has none.** A `str` local is two cells, so `&s` is an error; `&s.ptr` and `&s.len` are the
+  addresses of its cells. A `for` loop's index has no cell to write to: `i let x in ... &x ... end`.
+- **A local hides a word.** `&x` is the word `x`'s address where no local is named `x`.
+- **Cost.** A local whose address is taken is kept in memory. All others are not changed by it.
+- `&x` of a `with` name is the same address as `x` alone gives.
+
+Compile-time code and the interpreter have `&x` too, and l2db's `print` knows it.
 
 ## `with` locals
 

@@ -2389,6 +2389,21 @@ word _sq_get
     end
 end
 
+#_sq_get_to [*, c:SqRows, col:int | to:SqValue] -> [*]
+# The column's value as it is, in one look; a text (in UTF-8) or a blob is
+# good until the walk goes on.
+word _sq_get_to
+    let c:SqRows col to:SqValue in
+        c col _sq_get
+        c.value.kind@ let k:SqKind in
+            k to.kind!
+            k SqKind.text >= if
+                k SqKind.text == if c _sq_utf8 else c.value.v@ c.value.n@ end to.n! to.v!
+            else k SqKind.null == if 0 else c.value.v@ end to.v! 0 to.n! end
+        end
+    end
+end
+
 #sq_kind [*, c:SqRows | col:int] -> [* | kind:SqKind]
 # What the value in the column is: SqKind.null, int, real, text or blob.
 word sq_kind

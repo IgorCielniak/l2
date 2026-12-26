@@ -180,7 +180,7 @@
  "soup s34": "exit 1\nerror[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'word'\n  --> <dir>/s34.sl:2:14",
  "soup s35": "exit 1\nerror[parser-asm-invalid]: expected '{' after asm name at 2:22\n  --> <dir>/s35.sl:2:11",
  "soup s36": "exit 1\nerror[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'rot'\n  --> <dir>/s36.sl:2:8\nerror[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got '<'\n  --> <dir>/s36.sl:2:40",
- "soup s37": "exit 0",
+ "soup s37": "exit 0\nwarning: stack effect: word 'main' takes 2 cells that nothing has put there (line 3): the stack is empty when the program starts",
  "soup s38": "exit 0",
  "soup s39": "exit 1\nerror[emission-unknown-word]: unknown word 'i'\n  --> <dir>/s39.sl:2:8",
  "soup s4": "exit 1\nerror[parser-control-mismatch]: 'end' inside an unclosed '[' list literal (missing ']')\n  --> <dir>/s4.sl:2:27",

@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A library that is imported and not used adds nothing to the program, its data neither: the globals and tables of an imported file none of whose data is used, the cells of `q( ... )` in dropped words, and the `{ }` lists and floats of dropped code are left out when nothing names them. A program that does not use a library's callback starts as one without. (`tls.sl` still links OpenSSL.) See `ct-output-append-data` in `docs/reference/compile_time_api.md`.
 - lev's results as you type and `l2 learn` count the CPU time of a program, not the time on the clock: a right solution on a slow or busy machine is not stopped any more. Compiling has a limit of its own, a test's `@timeout` counts, a run that waits is told from one that works, and after a second the line says `still compiling ...` or `still running ...`.
 - `test.sl`: `--cpu-time`, the time limits count the CPU time a test uses. `process.sl`: `process_cpu_ns`.
 - Fixed: `l2 learn` and lev's `:learn` said path and reason in the wrong order when a file could not be written.

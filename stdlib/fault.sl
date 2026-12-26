@@ -64,7 +64,7 @@ const FAULT_AREA 135168
 # it): the signal in edi, its siginfo in rsi, the interrupted state in rdx,
 # r12 and r13 as they were.  A fault next to one of the stacks' pointers
 # is that stack's overflow: the handler then gets the mapping's stacks.
-preserve :asm __fault_entry {
+:asm __fault_entry {
     mov rax, [rel l2_fault_area]
     mov qword [rax + 520], 0
     cmp dword [rsi + 8], 0      ; si_code: from kill, not a fault

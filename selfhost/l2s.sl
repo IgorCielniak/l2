@@ -173,7 +173,7 @@ import l2s_records.sl
 # l2s's variables: a cell each, in its bss, and the globals of its files
 # (libl2s keeps all of them for each of its contexts: from l2s_vars to
 # l2s_vars_end, and from l2s-globals to l2s-globals-end)
-word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b10" ct-output-append-bss end
+word l2s-vars-decl "alignb 16\nl2s_vars: resb 0x4b80" ct-output-append-bss end
 compile-only
 compile-time l2s-vars-decl
 # (not of a session: a finished context's mapping, for the next of any, 0:
@@ -17275,13 +17275,16 @@ end
 #put-late-matches [*] -> [*]
 # The values of match-late's names (in .data).
 word put-late-matches
-    mlate-n @ if "align 8" say end
-    0
-    let i in
-        while i mlate-n @ < do
-            "__l2s_mv" type i put-dec ": dq " type mlate @ i LateName.[] LateName.value@ put-hex nl
-            i 1 + i!
+    mlate-n @ not if ret end
+    "[rel __l2s_mv" mlate-n @ refs-used 1
+    let used first in
+        mlate-n @ for i in
+            used if used i + c@ else 1 end if
+                first if "align 8" say 0 first! end
+                "__l2s_mv" type i put-dec ": dq " type mlate @ i LateName.[] LateName.value@ put-hex nl
+            end
         end
+        used if used hfree end
     end
 end
 
@@ -46446,7 +46449,7 @@ end
 word put-ct-bss
     ct-bss ct-bss-n @
     let a n in
-        bss-set @ opt-sg @ and opt-lib @ not and not if a n type ret end
+        bss-set @ opt-sg @ and opt-lib @ not and not if a n 1 put-data ret end
         0 0 0 0
         let dg rg pass p in
             2 for
@@ -49899,6 +49902,8 @@ word ct-call-body
         # (and the place it is called at, for ct-throw-fail)
         0x2000000 + ct-op-loc @ !
         cs-n cs-n @ 1 + !
+        # (what it appends to the output's data: a piece)
+        ct-calls @ ct-tbase @ == if data-run 1 +! end
         ct-calls ct-calls @ 1 + !
         # (what runs while it is read, immediate words, is the compiler's:
         # its strings are values, in the REPL too)
@@ -53010,6 +53015,8 @@ word ct-output-line
         end
         nip str-text
         let a n in
+            # (its piece: see l2s_data.sl)
+            b ct-data == if 0 na @ data-piece elif b ct-bss == if 1 na @ data-piece end
             a b na @ + n copy-bytes
             b na @ + n + '\n' c!
             na na @ n + 1 + !
@@ -64431,7 +64438,7 @@ word epilogue
             end
         end
     end
-    ct-data ct-data-n @ type
+    ct-data ct-data-n @ 0 put-data
     # (a --debug library: the table names its words for its DWARF
     # information, frame-table's; its labels are its own)
     opt-ch @ opt-lib @ not opt-debug @ or and if
@@ -64448,10 +64455,15 @@ word epilogue
     end
     embeds @ if str-used dup put-embeds dup if hfree else drop end end
     "section .bss" say
-    nbss @ for
-        nbss @ r@ -
-        "alignb 16" say
-        "bss_list_" type dup put-dec ": resq " type bss entry @ 1 + put-dec nl
+    nbss @ if "[rel bss_list_" nbss @ refs-used else 0 end
+    let used in
+        nbss @ for i in
+            used if used i + c@ else 1 end if
+                "alignb 16" say
+                "bss_list_" type i put-dec ": resq " type i bss entry @ 1 + put-dec nl
+            end
+        end
+        used if used hfree end
     end
     ct-pre-n @ if
         "section .text" say
@@ -64657,13 +64669,16 @@ end
 #put-flts [*] -> [*]
 # The float literals' data.
 word put-flts
-    flt-n @ if "align 8" say end
-    0
-    let i in
-        while i flt-n @ < do
-            "flt_" type i put-dec ": dq " type flt-tab @ i 8 * + @ put-hex nl
-            i 1 + i!
+    flt-n @ not if ret end
+    "[rel flt_" flt-n @ refs-used 1
+    let used first in
+        flt-n @ for i in
+            used if used i + c@ else 1 end if
+                first if "align 8" say 0 first! end
+                "flt_" type i put-dec ": dq " type flt-tab @ i 8 * + @ put-hex nl
+            end
         end
+        used if used hfree end
     end
 end
 
@@ -71151,6 +71166,17 @@ end
 # mark-reached), and each one written is a block drop-unused reads.
 word rc-assemble 0 rc-assemble-at end
 
+#callbacks-used [*] -> [*]
+# A program with a callback it does not use runs as one without (see
+# put-threads-init).
+word callbacks-used
+    c-cbs @ not if ret end
+    nwords @ for i in
+        dict i Entry.[] Entry.flags@ 0x200000 band if reached i + c@ if ret end end
+    end
+    c-cbs 0 !
+end
+
 #rc-assemble-at [* | start:int] -> [*]
 # That of the output from start on (the library's eval: the
 # text's, its definitions from rc-from on).
@@ -71166,6 +71192,7 @@ word rc-assemble-at
     # dropped when nothing names it, its calls all copied; but --debug's code
     # calls one defined after it)
     mark-reached dce-unreached dce-reset hot-plan
+    dce-on? if callbacks-used end
     dce-on? if 1 elif opt-wt @ if 0 else 2 end
     crash-rpos-reset
     on @ 4095 + -4096 band on @
@@ -71214,7 +71241,7 @@ end
 # the code of a word written but no longer named (every call of it copied
 # inline) goes: a word's code is kept when it is main, _start or preserve, or
 # when its label is named outside the words' code (the start, compile-time
-# code's text and data) or in a word's code kept.  Neither without main, in a
+# code's text, and its data that stays: l2s_data.sl) or in a word's code kept.  Neither without main, in a
 # library, with --no-dce, nor (the second) with --word-table.
 
 inline :asm dce-blk [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x2910] } ;      # the blocks: entry, start, end, the bytes
@@ -72147,6 +72174,27 @@ word str-used
     end
 end
 
+#refs-used [*, text:ptr, n:int | count:int] -> [* | used:ptr]
+# A byte for each of the count cells the code names by the text and their
+# number ("[rel flt_"): nonzero when it does; 0 (all are written) when no dead
+# code was dropped.
+word refs-used
+    dce-ran @ 0 == if 2drop drop 0 ret end
+    dup halloc dup 2 pick 0 memset_bytes 0
+    let a n count used i in
+        begin
+            obuf @ i + on @ i - a n text-find let k in
+                k 0 < if used ret end
+                i k + n + i!
+            end
+            0 while i on @ < if obuf @ i + c@ dup '0' >= swap '9' <= and else 0 end do
+                10 * obuf @ i + c@ '0' - + i 1 + i!
+            end
+            dup count < if used + 1 c! else drop end
+        again
+    end
+end
+
 #dce-named? [* | entry:Entry] -> [* | flag:flag]
 # A label written after the words is: the built-in
 # syscall's (unless drop-unused found nothing naming it), a C function's
@@ -72159,6 +72207,7 @@ end
 #drop-unused [*] -> [*]
 # The code of the words nothing names any more dropped (see above).
 word drop-unused
+    data-free
     dce-ran 0 !
     dce-nb @ 0 == if ret end
     opt-wt @ if ret end
@@ -72166,7 +72215,7 @@ word drop-unused
     dce-nmd nwords @ 1 max halloc !
     dce-nmd @ nwords @ 1 max 0 memset_bytes
     dce-ran 1 !
-    dce-labels
+    dce-labels data-units
     dce-kept dce-nb @ halloc !
     dce-kept @ dce-nb @ 0 memset_bytes
     dce-work dce-nb @ 8 * halloc ! dce-wn 0 !
@@ -72191,26 +72240,28 @@ word drop-unused
         while b dce-nb @ < do
             dce-blk @ b CodeBlock.[]
             let r:CodeBlock in
-                obuf @ prev + r.start@ prev - 0 dce-scan
+                obuf @ prev + r.start@ prev - 2dup 0 dce-scan 0 data-scan
                 r.end@ prev!
             end
             b 1 + b!
         end
-        obuf @ prev + on @ prev - 0 dce-scan
+        obuf @ prev + on @ prev - 2dup 0 dce-scan 0 data-scan
     end
-    ct-data ct-data-n @ 0 dce-scan
-    ct-pre ct-pre-n @ 0 dce-scan
-    while dce-wn @ 0 > do
+    du-tab @ not if ct-data ct-data-n @ 0 dce-scan end
+    ct-pre ct-pre-n @ 2dup 0 dce-scan 0 data-scan
+    begin
+        du-next dup if 2dup 0 dce-scan 0 data-scan continue end 2drop
+        dce-wn @ 0 > not if break end
         dce-wn dce-wn @ 1 - !
         dce-work @ dce-wn @ 8 * + @
         let wb in
             dce-blk @ wb CodeBlock.[]
-            dup CodeBlock.start@ obuf @ + swap CodeBlock.end@ over obuf @ - - 1 dce-scan
+            dup CodeBlock.start@ obuf @ + swap CodeBlock.end@ over obuf @ - - 2dup 1 dce-scan data-code-scan
             wb dce-xcap @ < if
                 dce-xt @ wb Text.[] dup Text.at@ swap Text.len@ dup if 1 dce-scan else 2drop end
             end
         end
-    end
+    again
     # (the code kept moved down over the code dropped)
     0 0
     let b gone in
@@ -86836,6 +86887,9 @@ import l2s_show.sl
 
 # What libraries that make definitions from others need
 import l2s_expand.sl
+
+# The data nothing names
+import l2s_data.sl
 
 # Stepping through compile-time code
 import l2s_ctdebug.sl

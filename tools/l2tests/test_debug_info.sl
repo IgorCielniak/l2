@@ -14,6 +14,7 @@
 #   selfhost/l2s tools/l2tests/test_debug_info.sl -o build/l2tests/test_debug_info
 #   build/l2tests/test_debug_info
 
+import ./tools_support.sl
 import ./debug_support.sl
 
 # (a word a line, sq called twice from sumsq)
@@ -308,6 +309,51 @@ word obj-sections
             "\\] (\\.(?:rela\\.)?debug_\\w+)" 0 1 find-groups strlist_sort show
         end
     end
+end
+
+#build-id [*, args | args_len] -> [*, addr | len]
+# id.sl built with the arguments as id: what readelf says of its build id ("":
+# it has none, and no other notes).
+word build-id
+    "id.sl --no-cache --force -o id " 2swap str_cat comp ok
+    "readelf -nW id" sh-ok out let a n in
+        n if a n "GNU" assert-contains a n "Build ID: " index_of let i in i 0 assert>= a i + 10 + n i - 10 - trim end else "" end
+    end
+end
+
+const ID_C "import stdlib.sl
+extern int abs(int x)
+word main -5 abs puti cr 0 end
+"
+
+# A debugger tells by it whether a core file is the program's: --debug programs
+# have one, computed from their contents, by each linker.
+test-each "the build id" ( "" ) ( "--pie" ) ( "--backend nasm" ) ( "--linker ld" ) ( "--artifact shared" ) ( "--artifact shared --linker ld" ) ( "--libc" ) ( "-O3 --crash-handler" )
+    require-binutils
+    let o on in
+        "id.sl" "import stdlib.sl\nword main 7 puti cr 0 end\n" write-scratch 2drop
+        # (cc gives one by itself)
+        "--debug " o on str_cat build-id let a n in
+            n 32 assert>=
+            "--debug " o on str_cat build-id a n assert-str=
+            "id.sl" "import stdlib.sl\n\nword main 7 puti cr 0 end\n" write-scratch 2drop
+            "--debug " o on str_cat build-id a n assert-str!=
+        end
+        o on build-id "" assert-str=
+        # (with C functions the linkers link it)
+        "id.sl" ID_C write-scratch 2drop
+        "--debug " o on str_cat build-id nip 32 assert>=
+        o on "shared" contains? not if "./id" sh-ok out "5\n" assert-str= end
+        o on build-id "" assert-str=
+    end
+end
+
+# (it was given the bytes of the section after it, which a PIE cannot have)
+test "an empty .rodata before other sections"
+    require-binutils
+    "id.sl" ID_C write-scratch 2drop
+    "id.sl --no-cache --debug -o id" comp ok
+    "readelf -SW id" sh-ok out let a n in a n ".debug_frame" assert-contains a n ".rodata" assert-not-contains end
 end
 
 test "the object's sections"

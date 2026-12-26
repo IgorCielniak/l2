@@ -111,6 +111,7 @@ global lk-oldtags
 global lk-bstatic
 global lk-ehv
 global lk-nsecs
+global lk-buildid            # 1: the output gets a build id
 
 # ---- Records -------------------------------------------------------------------
 
@@ -590,31 +591,32 @@ word lk-cstring-n dup strlen end
 # to LK_NOS (PT_GNU_RELRO's up to LK_GOT, LK_GOTPLT too with -z now),
 # then the sections not loaded.
 const LK_INTERP 0
-const LK_HASH 1
-const LK_GNUHASH 2
-const LK_DYNSYM 3
-const LK_DYNSTR 4
-const LK_VERSYM 5
-const LK_VERNEED 6
-const LK_RELADYN 7
-const LK_RELAPLT 8
-const LK_RODATA 9
-const LK_EHHDR 10
-const LK_EHFRAME 11
-const LK_PLT 12
-const LK_TEXT 13
-const LK_RW 14
-const LK_TDATA 14
-const LK_TBSS 15
-const LK_INIT 16
-const LK_FINI 17
-const LK_RELROD 18
-const LK_DYNAMIC 19
-const LK_GOT 20
-const LK_GOTPLT 21
-const LK_DATA 22
-const LK_BSS 23
-const LK_NOS 24
+const LK_BUILDID 1
+const LK_HASH 2
+const LK_GNUHASH 3
+const LK_DYNSYM 4
+const LK_DYNSTR 5
+const LK_VERSYM 6
+const LK_VERNEED 7
+const LK_RELADYN 8
+const LK_RELAPLT 9
+const LK_RODATA 10
+const LK_EHHDR 11
+const LK_EHFRAME 12
+const LK_PLT 13
+const LK_TEXT 14
+const LK_RW 15
+const LK_TDATA 15
+const LK_TBSS 16
+const LK_INIT 17
+const LK_FINI 18
+const LK_RELROD 19
+const LK_DYNAMIC 20
+const LK_GOT 21
+const LK_GOTPLT 22
+const LK_DATA 23
+const LK_BSS 24
+const LK_NOS 25
 
 #vec-text [*, v:LkVec | i:int] -> [*, addr:ptr | n:int]
 # The vector's text i.
@@ -2012,6 +2014,7 @@ end
 word lk-osec-init
     LkOsec.size vec-new lk-osec!
     ".interp" 1 2 1 0 lk-osdef
+    ".note.gnu.build-id" 7 2 4 0 lk-osdef
     ".hash" 5 2 8 4 lk-osdef
     ".gnu.hash" 0x6ffffff6 2 8 0 lk-osdef
     ".dynsym" 11 2 8 24 lk-osdef
@@ -2746,6 +2749,7 @@ word lk-layout
     LK_TDATA LK_TBSS 1 + lk-seg-has? if 1 + end
     lk-relro-on? if 1 + end
     LK_EHHDR LK_EHFRAME lk-seg-has? if 1 + end
+    lk-buildid @ if 1 + LK_BUILDID lk-os BUILD_NOTE LkOsec.size! end
     1 +
     lk-nph!
     0 lk-vdelta!
@@ -3783,6 +3787,10 @@ word lk-phdrs
             LK_EHHDR lk-os
             let os:LkOsec in p 0x6474e550 4 os.offset@ os.addr@ os.size@ dup 4 lk-ph p! end
         end
+        lk-buildid @ if
+            LK_BUILDID lk-os
+            let os:LkOsec in p 4 4 os.offset@ os.addr@ os.size@ dup 4 lk-ph p! end
+        end
         p 0x6474e551 6 0 0 0 0 16 lk-ph p!
         lk-relro-on? if
             LK_RW lk-os
@@ -3930,6 +3938,7 @@ word lk-emit
                         buf shoff + ix 1 + ElfShdr.[] nstr 3 0 0 stroff lk-strtab @ vec-n 0 0 1 0 lk-shdr-out
                     end
                     buf shoff + shnum 1 - ElfShdr.[] nsh 3 0 0 shoff2 lk-shstr @ vec-n 0 0 1 0 lk-shdr-out
+                    lk-buildid @ if buf total LK_BUILDID lk-os LkOsec.data@ build-id! end
                     lk-bad? not if
                         lk-out @ buf total 0x1ed lk-write-file not if
                             msg-error "cannot write " msg lk-out @ lk-cstring-n msg msg-out
@@ -4603,6 +4612,7 @@ word lk-cc-link
             art-kind @ 0 == if opt-pie @ if " -pie" else " -no-pie" end tb-append end
             opt-strip @ if " -s" tb-append end
             opt-strip @ 2 == if " -Wl,-z,noseparate-code" tb-append end
+            opt-debug @ if " -Wl,--build-id" tb-append end
             " -o" tb-append out-path @ dup strlen tb-quoted
             op lk-tb-inputs
             " >&2" tb-append
@@ -4665,7 +4675,7 @@ word lk-link
                 0 ret
             end
             art-kind @ lk-kind! opt-pie @ lk-pie! opt-strip @ lk-strip!
-            opt-libc @ lk-libc! out-path @ lk-out!
+            opt-libc @ lk-libc! out-path @ lk-out! opt-debug @ lk-buildid!
             ct-tb-n @
             let s in
                 1 lk-tbmode! op lk-tb-inputs 0 lk-tbmode!
@@ -4733,7 +4743,7 @@ word lk-ct-link
         let ob in
             ob pa pn memcpy 2drop
             ob pn + ".o" memcpy 2drop ob pn + 2 + 0 c!
-            0 lk-kind! 0 lk-pie! 0 lk-strip! 0 lk-libc! pa lk-out!
+            0 lk-kind! 0 lk-pie! 0 lk-strip! 0 lk-libc! 0 lk-buildid! pa lk-out!
             ct-tb-n @
             let s in
                 ob dup strlen tb-quoted 1 lk-tbmode! tb-link-args 0 lk-tbmode! " -lc -lm" tb-append

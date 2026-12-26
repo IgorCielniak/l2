@@ -117,6 +117,24 @@ word elf_data Elf.data@ end
 #elf_entry [* | elf] -> [* | address]
 word elf_entry 24 __elf_u64 end
 
+#elf_build_id [* | elf] -> [*, bytes, len, address | found]
+# The id of what the file was made of (NT_GNU_BUILD_ID, which --debug gives a
+# program), and its address in the program.
+word elf_build_id
+    dup ".note.gnu.build-id" elf_section
+    let e off n at found in
+        found n 16 > and off n + e Elf.len@ <= and if
+            # (the note: its name's size, the id's, the kind, "GNU")
+            e off __elf_u32 4 == e off 8 + __elf_u32 3 == and if
+                e off 4 + __elf_u32 let len in
+                    len 16 + n <= if e Elf.data@ off + 16 + len at 16 + 1 ret end
+                end
+            end
+        end
+        0 0 0 0
+    end
+end
+
 #elf_sym_count [* | elf] -> [* | n]
 # The symbols in .symtab (0 without one).
 word elf_sym_count Elf.symnum@ end

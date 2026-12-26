@@ -75306,6 +75306,10 @@ word oa-gsect
         dup oa-gend oa-gb OaBuf.n@ != if "section given again: " rot oa-gname oa-fail2 else drop end
         ret
     end
+    # (one that starts here is empty: not given, or it would have k's bytes)
+    5 for
+        5 r@ - dup oa-gstart oa-gb OaBuf.n@ == if 8 * oa-gsec + -1 ! else drop end
+    end
     8 * oa-gsec + oa-gb OaBuf.n@ !
 end
 
@@ -80320,6 +80324,37 @@ word oa-place-rodata
     4 oa-glen + oa-rend swap !
 end
 
+# ---- The build id
+#
+# A --debug program's note of what it is made of (NT_GNU_BUILD_ID, 16
+# bytes): a debugger tells by it whether a core file is this program's.
+
+const BUILD_NOTE 32         # the note's size
+
+#build-id! [*, image:ptr, n:int | at:ptr] -> [*]
+# The note written at at, a place in the image, which is else complete: the
+# id is computed from all its bytes (the id's own as 0).
+word build-id!
+    let p n at in
+        at 4 u32! at 4 + 16 u32! at 8 + 3 u32! at 12 + 0x554e47 u32!
+        at 16 + 0 ! at 24 + 0 !
+        n 0x9e3779b97f4a7c15 p p n -8 band +
+        let h k q e in
+            while q e < do
+                h q @ bxor 0xff51afd7ed558ccd * dup 32 shr bxor h!
+                k h + 0xc4ceb9fe1a85ec53 * dup 29 shr bxor k!
+                q 8 + q!
+            end
+            while q p n + < do
+                h q c@ bxor 0xff51afd7ed558ccd * dup 32 shr bxor h!
+                k h + 0xc4ceb9fe1a85ec53 * dup 29 shr bxor k!
+                q 1 + q!
+            end
+            at 16 + h ! at 24 + k !
+        end
+    end
+end
+
 #oa-write-exe [* | strip] -> [*]
 # The static executable in oa-img; .text and .data are laid out at oa-taddr
 # and oa-daddr.
@@ -80384,6 +80419,7 @@ word oa-write-exe
                     oa-img OaBuf.n@
                     oa-img "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0" oa-put
                     4 oa-glen if oa-img ".rodata\0" oa-put end
+                    opt-debug @ if oa-img ".note.gnu.build-id\0" oa-put end
                     dbg if
                         4 for
                             4 r@ - dup oa-glen if oa-img swap oa-gname oa-put oa-img 0 1 oa-le-in else drop end
@@ -80421,7 +80457,7 @@ word oa-write-exe
                         36 3 0 0 stro oa-strtab OaBuf.n@ 0 0 1 0 oa-shdr
                     end
                     dbg if
-                        44 4 oa-glen if 8 + end
+                        44 4 oa-glen if 8 + end opt-debug @ if 19 + end
                         4 for
                             4 r@ -
                             dup oa-glen if
@@ -80434,13 +80470,17 @@ word oa-write-exe
                     4 oa-glen if
                         44 1 2 oa-raddr @ dup 0x400000 - 4 oa-glen 0 0 16 0 oa-shdr
                     end
+                    opt-debug @ if
+                        44 4 oa-glen if 8 + end 7 2 oa-taddr @ BUILD_NOTE - toff BUILD_NOTE - BUILD_NOTE 0 0 4 0 oa-shdr
+                    end
                     # (the header and program headers, over the image's start)
                     oa-img OaBuf.n@
                     let total in
                         oa-img 0 OaBuf.n!
                         oa-elf-ident
                         2 2 oa-le 0x3e 2 oa-le 1 4 oa-le start oa-addr 8 oa-le 64 8 oa-le sho 8 oa-le
-                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip if 5 else 7 end dbg if 4 oa-grank + end 4 oa-glen if 1 + end 2 oa-le
+                        0 4 oa-le 64 2 oa-le 56 2 oa-le opt-debug @ if 4 else 3 end 2 oa-le 64 2 oa-le
+                        strip if 5 else 7 end dbg if 4 oa-grank + end 4 oa-glen if 1 + end opt-debug @ if 1 + end 2 oa-le
                         4 2 oa-le
                         1 4 oa-le 5 4 oa-le 0 8 oa-le 0x400000 8 oa-le 0x400000 8 oa-le
                         oa-rend @ 0x400000 - 8 oa-le oa-rend @ 0x400000 - 8 oa-le 0x1000 8 oa-le
@@ -80448,6 +80488,11 @@ word oa-write-exe
                         dlen 8 oa-le oa-baddr @ oa-bssn @ + oa-daddr @ - 8 oa-le 0x1000 8 oa-le
                         0x6474e551 4 oa-le 6 4 oa-le 0 8 oa-le 0 8 oa-le 0 8 oa-le
                         0 8 oa-le 0 8 oa-le 16 8 oa-le
+                        opt-debug @ if
+                            4 4 oa-le 4 4 oa-le toff BUILD_NOTE - 8 oa-le oa-taddr @ BUILD_NOTE - dup 8 oa-le 8 oa-le
+                            BUILD_NOTE 8 oa-le BUILD_NOTE 8 oa-le 4 8 oa-le
+                            oa-img OaBuf.a@ total over toff + BUILD_NOTE - build-id!
+                        end
                         oa-img total OaBuf.n!
                     end
                 end
@@ -80745,7 +80790,8 @@ word oa-assemble
         oa-times oa-now OaTimes.parsed!
         # (.text after the headers, at a 64-byte boundary: the code on the
         # cache lines as ld's page-aligned .text has it)
-        ob if 0 else 0x400100 end oa-taddr swap !
+        # (--debug: the build id's note and its header are there too)
+        ob if 0 else opt-debug @ if 0x400140 else 0x400100 end end oa-taddr swap !
         # (--small: after the headers, at the code's alignment)
         ob not opt-strip @ 2 == and if
             0x4000e8 oa-tal @ 16 max 1 - + oa-tal @ 16 max neg band oa-taddr swap !
@@ -86988,7 +87034,9 @@ word write-output
                 art-kind @ 1 == if
                     # (-z noexecstack: nasm's object has no .note.GNU-stack,
                     # and ld warns of an executable stack without it)
-                    "rm -f" tb-append oa on2 tb-quoted " && ld -z noexecstack --eh-frame-hdr -shared -o" tb-append oa on2 tb-quoted
+                    "rm -f" tb-append oa on2 tb-quoted " && ld -z noexecstack --eh-frame-hdr -shared" tb-append
+                    opt-debug @ if " --build-id" tb-append end
+                    " -o" tb-append oa on2 tb-quoted
                     op dup strlen tb-quoted
                     uses-eval? if tb-eval-lib end
                     uses-c? if
@@ -87001,7 +87049,8 @@ word write-output
                 art-kind @ 0 == if "rm -f" tb-append oa on2 tb-quoted " && " tb-append end
                 art-kind @ 0 == opt-libc @ and if
                     # (--libc: the C compiler links it, with libc's start)
-                    "cc -Wl,-z,noexecstack -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
+                    "cc -Wl,-z,noexecstack" tb-append opt-debug @ if " -Wl,--build-id" tb-append end
+                    " -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
                     opt-pie @ if " -pie" else " -no-pie" end tb-append
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -Wl,-z,noseparate-code" tb-append end
@@ -87009,7 +87058,8 @@ word write-output
                     tb-link-args
                     " -lm" tb-append
                 elif art-kind @ 0 == if
-                    "ld -z noexecstack --eh-frame-hdr -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
+                    "ld -z noexecstack --eh-frame-hdr" tb-append opt-debug @ if " --build-id" tb-append end
+                    " -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -z noseparate-code" tb-append end
                     opt-pie @ if " -pie" tb-append end

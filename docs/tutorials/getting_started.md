@@ -994,8 +994,6 @@ error[emission-unknown-word]: unknown word 'sqaure'
     |
   5 |     10 sqaure puti cr
     |        ^
-    | = note: runtime emission could not resolve the referenced word
-    | = note: while emitting 'main'
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code

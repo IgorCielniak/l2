@@ -30,7 +30,8 @@ Before the arrow are the values a word is given, after it those it leaves:
 numbers, \"texts\", 'c' and [1 2 3], a list.  The library's words are tried, and
 those of FILE, or of the project (project.sl) when there is one here or above.
 When no single word does it, short programs are looked for: `3 4 -> 14` is
-`+ 2 *`.  A word that could do harm is not tried: nothing here writes a file or
+`+ 2 *`.  What was found is then tried with other values: words that do not
+agree on them are shown apart, with an example of what they do.  A word that could do harm is not tried: nothing here writes a file or
 starts a program.
 
   --most N            programs of at most N words (3; at most 4)
@@ -203,7 +204,10 @@ word main
                     g_run @ strlist_len for i in g_run @ i strlist_get cmd_arg end
                     "--" cmd_arg g_text @ strbuf_str cmd_arg
                     dup cmd_run swap cmd_free
-                else said errors-only 2 end
+                else
+                    said nip 0 == if "l2 find: the compiler did not run: " ewrite_buf g_compiler @ g_compilern @ ewrite_buf "\n" ewrite_buf else said errors-only end
+                    2
+                end
             end
             ours if d rm_tree ignore end
         end

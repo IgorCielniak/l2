@@ -166,7 +166,7 @@ end
 "
 
 test "template.sl's make, enum.sl's variant and match: their code, the text they make"
-    TYPES "step\nwhere\nb make\nc\nwhere\nfinish\ntext\nb __en-at-match\nc\nwhere\nq\n" stepped
+    TYPES "step\nwhere\nb make\nc\nwhere\nfinish\ntext\nb _en-at-match\nc\nwhere\nq\n" stepped
     out "(l2db) variant at " assert-contains
     out "stdlib/enum.sl:" assert-contains
     out "reading `variant` at p.sl:5\n5\tvariant Shape\n\t^\n" assert-contains
@@ -174,7 +174,7 @@ test "template.sl's make, enum.sl's variant and match: their code, the text they
     out "stdlib/template.sl:" assert-contains
     out "reading `make` at p.sl:15\n15\tmake TwoInts Twice(int)\n" assert-contains
     out "    | word TwoInts.of dup int.add end\n" assert-contains
-    out "Breakpoint 2, __en-at-match at " assert-contains
+    out "Breakpoint 2, _en-at-match at " assert-contains
     out "reading `match` at p.sl:18\n18\t    match\n\t    ^\n" assert-contains
 end
 

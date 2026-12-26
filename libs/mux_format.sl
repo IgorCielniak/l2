@@ -138,7 +138,7 @@ word mux_value
                     ["pane_current_path"] => p mux_pane_dir ret
                     ["pane_start_command"] => p.command@ str_copy ret
                     ["history_size"] => p.vt@ vt_history int>str str_copy ret
-                    ["history_limit"] => m MuxOpt.history_limit mux_number int>str str_copy ret
+                    ["history_limit"] => p.w@ MuxWindow.s@ MuxOpt.history_limit mux_s_number int>str str_copy ret
                     ["history_bytes"] => p.vt@ vt_history_bytes int>str str_copy ret
                     ["cursor_x"] => p.vt@ vt_cursor nip int>str str_copy ret
                     ["cursor_y"] => p.vt@ vt_cursor drop int>str str_copy ret

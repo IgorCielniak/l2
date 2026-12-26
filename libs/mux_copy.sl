@@ -234,7 +234,7 @@ word __class
             ch 32 <= ch 0xa0 == or if 0 ret end
             words not if 2 ret end
             8 strbuf_new ch strbuf_append_utf8 let sb in
-                p.w@ mux_mux MuxOpt.word_separators mux_text sb strbuf_str contains? if 1 else 2 end
+                p.w@ MuxWindow.s@ MuxOpt.word_separators mux_s_text sb strbuf_str contains? if 1 else 2 end
                 sb strbuf_free
             end
         end
@@ -317,7 +317,7 @@ end
 #__vi? [* | p:MuxPane] -> [* | flag:flag]
 # Whether the keys are vi's: the cursor is on a character then, with Emacs's
 # it is before one, so that there is a place after the last.
-word __vi? MuxPane.w@ mux_mux MuxOpt.mode_keys mux_number end
+word __vi? MuxPane.w@ MuxOpt.mode_keys mux_w_number end
 
 #__line_end [*, p:MuxPane | line:int] -> [* | col:int]
 # The last column the cursor goes to.

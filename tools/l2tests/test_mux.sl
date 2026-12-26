@@ -1711,7 +1711,7 @@ test "colours of what is selected can be chosen"
 ": set mode-style bg=red ; set copy-mode-match-style bg=green
 f one two one
 k ^B[g0*
-m" session "=== two ===                        #####
+m" session "one two one                        [0/0]
 
 
 
@@ -1753,6 +1753,35 @@ k \\e[<32;25;1M\\e[<0;25;1m" session "
 
 
 [work] 0:sh*
+" assert-screen
+end
+
+test "a status line, a style and keys of one session and one window"
+": set status-left 'mine ' ; setw window-status-current-format '<#W>' ; setw mode-keys emacs ; set prefix C-o
+k ^O[
+m" session "                                   #####
+
+
+
+
+
+
+
+
+mine <sh>" assert-screen
+end
+
+test "the status line of one session is off"
+": set status off" session "
+
+
+
+
+
+
+
+
+
 " assert-screen
 end
 #</screens>
@@ -2103,6 +2132,9 @@ word mux mux-cmd 60000 cmd_timeout run end
 
 #mux-ok [* | args:str] -> [* | out:str]
 word mux-ok mux ok out end
+
+#mux-fails [* | args:str] -> [* | err:str]
+word mux-fails mux code 0 != assert-true err end
 
 #server-pid [*] -> [* | pid:int]
 # 0 for none.
@@ -2533,8 +2565,11 @@ set -g base-index 4" config
         "show-options -v status-left" mux-ok "one \n" assert-str=
         "list-windows" mux-ok "4: " assert-contains
         "list-keys -T root" mux-ok "M-x         display-message pressed" assert-contains
-        "set -g status-left two" config
+        # (a line without -g is for all sessions too)
+        "new -d -s two" mux-ok "" assert-str=
+        "set status-left two" config
         "source-file" mux-ok "" assert-str=
+        "show-options -v -t two status-left" mux-ok "two\n" assert-str=
         "show-options -v status-left" mux-ok "two\n" assert-str=
     ) with-server
 end
@@ -2560,6 +2595,44 @@ set -g base-index 3" config
             vt vt_text drop "mux.conf" contains? 0 assert=
             master "^Bd" types pid wait_code 0 assert=
         end ) attached
+    ) with-server
+end
+
+test "an option of one session and one window, and of all"
+    "set -g status-left all" config
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "new -d -s two" mux-ok "" assert-str=
+        # a session's own value goes before that of all, whatever comes later
+        "set -t one status-left own" mux-ok "" assert-str=
+        "set -g status-left new" mux-ok "" assert-str=
+        "show-options -v -t one status-left" mux-ok "own\n" assert-str=
+        "show-options -v -t two status-left" mux-ok "new\n" assert-str=
+        "show-options -gv status-left" mux-ok "new\n" assert-str=
+        "set -a -t one status-left er" mux-ok "" assert-str=
+        "show-options -t one status-left" mux-ok "status-left owner\n" assert-str=
+        "set -u -t one status-left" mux-ok "" assert-str=
+        "show-options -v -t one status-left" mux-ok "new\n" assert-str=
+        # (without -t it is the session's one is in, or used last)
+        "set status-left typed" mux-ok "" assert-str=
+        "show-options -gv status-left" mux-ok "new\n" assert-str=
+        # a window's
+        "new-window -d -t one" mux-ok "" assert-str=
+        "setw -t one:1 pane-base-index 5" mux-ok "" assert-str=
+        "display-message -p -t one:1 #{pane_index}" mux-ok "5\n" assert-str=
+        "display-message -p -t one:0 #{pane_index}" mux-ok "0\n" assert-str=
+        "select-pane -t one:1.5" mux-ok "" assert-str=
+        # what is wrong changes nothing; the server's options are for all
+        "set -t one status-interval many" mux-fails "option status-interval cannot be many" assert-contains
+        "show-options -v -t one status-interval" mux-ok "15\n" assert-str=
+        "set -t one escape-time 7" mux-ok "" assert-str=
+        "show-options -v -t two escape-time" mux-ok "7\n" assert-str=
+        "set -t none status-left x" mux-fails "none" assert-contains
+        # they go with the session
+        "set -t one base-index 3" mux-ok "" assert-str=
+        "kill-session -t one" mux-ok "" assert-str=
+        "new -d -s one" mux-ok "" assert-str=
+        "list-windows -t one" mux-ok "0: " assert-contains
     ) with-server
 end
 

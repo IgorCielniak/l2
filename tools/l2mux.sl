@@ -174,7 +174,7 @@ word run-alone
                     getcwd let cwd:str in
                         m "" cwd mux_session_new let s:MuxSession in
                             c_ s mux_show
-                            s "" command cwd m MuxOpt.base_index mux_number mux_window_new drop
+                            s "" command cwd s MuxOpt.base_index mux_s_number mux_window_new drop
                         end
                         cwd str_free
                     end

@@ -53,6 +53,7 @@ struct MuxCall
     field command ptr
     field deep i64              # commands that run commands
     field attach MuxSession*     # the session the shell is to show from now on (mux_net.sl)
+    field file flag             # a line of a file
     field shell flag            # from the shell or a file: no client to ask or to show things
     field cwd str               # where the shell is
     field env str               # and its environment, NAME=value, each ended by a 0
@@ -181,7 +182,7 @@ word __find_pane
                 ["{right-of}"] => w.active@ as MuxPane MUX_COLUMNS 1 mux_pane_toward ret
             end
             name parse_int let i ok in
-                i w mux_mux MuxOpt.pane_base_index mux_number - i!
+                i w MuxOpt.pane_base_index mux_w_number - i!
                 ok i n u< and if w i mux_pane_at else 0 as MuxPane end
             end
         end
@@ -496,7 +497,7 @@ word mux_run
                 # (the client may have gone)
                 c_ if m.clients@ c_ da_find 0 >= else 0 end if
                     k.out@ strbuf_str rtrim let out:str in
-                        out '\n' index_of_byte 0 >= if c_ out mux_page else c_ out m MuxOpt.display_time mux_number mux_message end
+                        out '\n' index_of_byte 0 >= if c_ out mux_page else c_ out c_ MuxOpt.display_time mux_c_number mux_message end
                     end
                 end
             end
@@ -1013,8 +1014,8 @@ end
 #  What the terminal sends
 # ---------------------------------------------------------------------------
 
-#__copy_table [* | m:Mux] -> [* | table:str]
-word __copy_table MuxOpt.mode_keys mux_number if "copy-mode-vi" else "copy-mode" end end
+#__copy_table [* | w:MuxWindow] -> [* | table:str]
+word __copy_table MuxOpt.mode_keys mux_w_number if "copy-mode-vi" else "copy-mode" end end
 
 #mux_key [*, c:MuxClient, key:int | raw:str] -> [*]
 # A key: for what lies over the window, a binding, the copy mode, or the
@@ -1056,14 +1057,14 @@ word mux_key
                             end
                         end
                         table "root" streq if
-                            key m MuxOpt.prefix mux_number == if 1 c_.table! 0 c_.repeat_until! m mux_changed ret end
-                            p.copy@ if m __copy_table table! m table key mux_binding 0 == if "root" table! end end
+                            key c_ MuxOpt.prefix mux_c_number == if 1 c_.table! 0 c_.repeat_until! m mux_changed ret end
+                            p.copy@ if p.w@ __copy_table table! m table key mux_binding 0 == if "root" table! end end
                         end
-                        p.copy@ key '0' - 10 u< and m MuxOpt.mode_keys mux_number and if p key '0' - mux_copy_digit if ret end end
+                        p.copy@ key '0' - 10 u< and p.w@ MuxOpt.mode_keys mux_w_number and if p key '0' - mux_copy_digit if ret end end
                         m table key mux_binding let b:MuxBinding in
                             b if
                                 b.repeat@ table "prefix" streq and if
-                                    1 c_.table! m.now@ m MuxOpt.repeat_time mux_number 1000000 * + c_.repeat_until!
+                                    1 c_.table! m.now@ c_ MuxOpt.repeat_time mux_c_number 1000000 * + c_.repeat_until!
                                 end
                                 # (what it runs may unbind it)
                                 b.command@ str_copy let text:str in m c_ text mux_run text str_free end
@@ -1255,8 +1256,8 @@ word mux_client_tick
                     left 0 <= if 0 c_.repeat_until! 0 c_.table! m mux_changed else wait left __sooner wait! end
                 end
             end
-            m MuxOpt.status_interval mux_number c_ mux_status_rows and if
-                m MuxOpt.status_interval mux_number 1000000000 * let every in
+            c_ MuxOpt.status_interval mux_c_number c_ mux_status_rows and if
+                c_ MuxOpt.status_interval mux_c_number 1000000000 * let every in
                         c_.drawn@ every + m.now@ - let left in
                         left 0 <= if m mux_changed 0 left! end
                         wait left __sooner wait!
@@ -2029,7 +2030,7 @@ word __do_move_window
                 index -2 == if k "that number is taken" mux_fail ret end
                 index 0 < if k k 't' mux_opt MuxWhat.session mux_aim not if ret end end
                 w.s@ k.s@ let from:MuxSession to:MuxSession in
-                    index 0 < if to k.m@ MuxOpt.base_index mux_number mux_free_number index! end
+                    index 0 < if to to MuxOpt.base_index mux_s_number mux_free_number index! end
                     from to == if
                         from.windows@ dup w da_find da_remove drop from.windows! from w index mux_window_put
                     else
@@ -2352,7 +2353,7 @@ word __do_display_panes
         k __someone let c_:MuxClient in
             c_ if
                 MuxOver.numbers c_.over!
-                k.m@ let m:Mux in m.now@ m MuxOpt.display_panes_time mux_number 1000000 * + c_.until! m mux_changed end
+                k.m@ let m:Mux in m.now@ c_ MuxOpt.display_panes_time mux_c_number 1000000 * + c_.until! m mux_changed end
             end
         end
     end
@@ -2366,7 +2367,7 @@ end
 word __do_send_prefix
     let k:MuxCall in
         k MuxWhat.pane mux_aimed not if ret end
-        8 strbuf_new k.p@ MuxPane.vt@ k.m@ MuxOpt.prefix mux_number mux_append_key let sb in k.p@ sb strbuf_str mux_pane_write sb strbuf_free end
+        8 strbuf_new k.p@ MuxPane.vt@ k.p@ MuxPane.w@ MuxWindow.s@ MuxOpt.prefix mux_s_number mux_append_key let sb in k.p@ sb strbuf_str mux_pane_write sb strbuf_free end
     end
 end
 
@@ -2553,7 +2554,7 @@ word __do_display_message
         k mux_rest let given:str in
             k given.len if given else "[#S] #I:#W, current pane #P - (%H:%M %d-%b-%y)" end mux_format_for let t:str in
                 k 'p' mux_opt? k __someone 0 == or if k t mux_say
-                else k __someone t k 'd' k.m@ MuxOpt.display_time mux_number __number_opt mux_message end
+                else k __someone t k 'd' k __someone MuxOpt.display_time mux_c_number __number_opt mux_message end
                 t str_free
             end
             given str_free
@@ -2615,6 +2616,24 @@ word __do_choose_tree
     end
 end
 
+#__option_owner [*, k:MuxCall | o:MuxOpt] -> [*, own:int | option:MuxOption]
+# Whose value is meant: the address of the session's or the window's field
+# `own`, 0 for that of all (-g, a line of a file without -t, or no session yet), -1: -t names none.  And
+# the option as it is there.
+word __option_owner
+    let k:MuxCall o in
+        k.m@ o mux_option let all:MuxOption in
+            o mux_opt_scope let scope in
+                k 'g' mux_opt? scope MuxScope.all == or k.file@ k 't' mux_opt? not and or if 0 all ret end
+                k 't' mux_opt? if k scope MuxScope.window == if MuxWhat.window else MuxWhat.session end mux_aimed not if -1 all ret end end
+                k.s@ 0 == k.w@ 0 == or if 0 all ret end
+                scope MuxScope.window == if k.w@ MuxWindow.own.addr as int k.w@ o mux_w_option
+                else k.s@ MuxSession.own.addr as int k.s@ o mux_s_option end
+            end
+        end
+    end
+end
+
 #__do_set_option [* | k:MuxCall] -> [*]
 word __do_set_option
     let k:MuxCall in
@@ -2632,17 +2651,23 @@ word __do_set_option
                 o as int 0 < if
                     k 'q' mux_opt? not if "there is no option " name str_cat let t:str in k t mux_fail t str_free end end ret
                 end
-                k 'u' mux_opt? if m o mux_option_default ret end
-                k mux_words 1 > if k 1 mux_word str_copy else "" str_copy end let value:str in
-                    k 'a' mux_opt? if m o mux_option_text let old:str in old value str_cat value str_free value! old str_free end end
-                    k 'o' mux_opt? if value str_free ret end
-                    m o value mux_option_set not if
-                        64 strbuf_new "option " strbuf_append name strbuf_append " cannot be " strbuf_append value strbuf_append strbuf_detach let t:str in k t mux_fail t str_free end
+                k o __option_owner let own option:MuxOption in
+                    own 0 < if ret end
+                    k 'u' mux_opt? if own if own o mux_own_drop else m o mux_option_default end
+                    else
+                        k mux_words 1 > if k 1 mux_word str_copy else "" str_copy end let value:str in
+                            k 'a' mux_opt? if option mux_option_said let old:str in old value str_cat value str_free value! old str_free end end
+                            k 'o' mux_opt? if value str_free ret end
+                            own if own option o value mux_own_set else m o value mux_option_set end not if
+                                64 strbuf_new "option " strbuf_append name strbuf_append " cannot be " strbuf_append value strbuf_append strbuf_detach let t:str in k t mux_fail t str_free end
+                            end
+                            value str_free
+                        end
                     end
-                    value str_free
                 end
+                m mux_changed
                 o MuxOpt.history_limit == if
-                    m.panes@ da_len for i in m.panes@ i da_get MuxPane.vt@ m o mux_number vt_history_limit end
+                    m.panes@ da_len for i in m.panes@ i da_get as MuxPane let p:MuxPane in p.vt@ p.w@ MuxWindow.s@ o mux_s_number vt_history_limit end end
                 end
                 # (the status line may have come or gone)
                 k __all_fit
@@ -2692,7 +2717,7 @@ end
 #__say_option [*, k:MuxCall, o:MuxOpt | named:flag] -> [*]
 word __say_option
     let k:MuxCall o named in
-        k.m@ o mux_option_text let value:str in
+        k o __option_owner nip mux_option_said let value:str in
             named if
                 o mux_opt_name value mux_quoted let name:str q:str in
                     name " " str_cat let a:str in a q str_cat let line:str in k line mux_say line str_free end a str_free end
@@ -2812,7 +2837,8 @@ word mux_source
     let k:MuxCall path:str in
         path file_read let text:str ok in
             ok not if text str_free 0 ret end
-            text let rest:str in
+            text k.file@ let rest:str outer in
+                1 k.file!
                 1 let line in
                     begin
                         rest.len 0 == if break end
@@ -2834,6 +2860,7 @@ word mux_source
                         end
                     again
                 end
+                outer k.file!
             end
             text str_free
         end
@@ -2935,9 +2962,9 @@ word mux_commands
             "command-prompt" "" "1iI:p:" "[-1i] [-I text] [-p question] [command with %%]" 0 1 &__do_command_prompt mux_command
             "confirm-before" "confirm" "p:" "[-p question] command" 1 -1 &__do_confirm_before mux_command
             "choose-tree" "" "sw" "[-sw]" 0 0 &__do_choose_tree mux_command
-            "set-option" "set" "agopqsuwt:" "[-aou] option [value]" 1 2 &__do_set_option mux_command
-            "set-window-option" "setw" "agopqsuwt:" "[-aou] option [value]" 1 2 &__do_set_option mux_command
-            "show-options" "show" "gsvw" "[-v] [option]" 0 1 &__do_show_options mux_command
+            "set-option" "set" "agopqsuwt:" "[-agou] [-t target] option [value]" 1 2 &__do_set_option mux_command
+            "set-window-option" "setw" "agopqsuwt:" "[-agou] [-t window] option [value]" 1 2 &__do_set_option mux_command
+            "show-options" "show" "gst:vw" "[-gv] [-t target] [option]" 0 1 &__do_show_options mux_command
             "bind-key" "bind" "nrT:N:" "[-nr] [-T table] key command" 2 -1 &__do_bind_key mux_command
             "unbind-key" "unbind" "anT:" "[-an] [-T table] key" 0 1 &__do_unbind_key mux_command
             "list-keys" "lsk" "nNT:" "[-nN] [-T table]" 0 0 &__do_list_keys mux_command

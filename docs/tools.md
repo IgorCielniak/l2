@@ -1154,10 +1154,13 @@ the last minutes, `3` the disks, `4` the network (Tab goes on to the next one).
 | `P` `M` `T` `N` | sort by processor, memory, time, number |
 | `u`, `K` | only your own processes; the kernel's own too, or not |
 | `p`, `+` `-` | pause; read more often, less often |
+| `[`, `@` | go back in time, when it was recorded (below) |
 | `?`, Ctrl-Z, `q` | help, suspend, quit |
 
 A signal goes to the process that was selected and to no other: when it has ended and its number
 belongs to another process by now, nothing is sent. 100 in the column CPU% is one core at work.
+READ/s and WRITE/s, on a wide screen, are what it has the disks do; `?` means not known, for Linux
+tells that of your own processes only, or to root.
 
 `--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
 do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
@@ -1174,10 +1177,90 @@ it; the title then says so, and a memory limit of the container counts as its me
 a disk are always those of the whole device. Linux keeps no rates of its own: the first look
 shows none.
 
+### What it did last night
+
+`l2 top --record` has no screen: it writes what the machine does to a file, until Ctrl-C or SIGTERM.
+Nothing is recorded unless you start it, and it needs no root.
+
+| | |
+|---|---|
+| `--history FILE` | the file; else `$XDG_STATE_HOME/l2/top.db`, or `~/.local/state/l2/top.db` |
+| `--interval SECONDS` | how often, 1 to 600 (5) |
+| `--limit MB` | how large the file may get (32) |
+| `--arguments` | the programs' arguments too |
+
+A sample has the machine's numbers and the programs that mattered: the first 8 by processor, the
+first 5 by memory, and the first 3 each by reading from and writing to disks. Of a program its name,
+user, number and start are kept. Its arguments are not, because they can hold passwords. Only you can
+read the file.
+
+The samples are written once a minute, all or nothing. After a crash, a power cut or `kill -9` the file
+is whole, and the last minute is missing. After a day the samples are joined to minutes, after two weeks to hours:
+a row is then the average of that time. When the file reaches its limit this happens earlier, and in the
+end the oldest rows go. A program that lives for less than one interval may not be seen.
+
+With two hundred processes it used 4 seconds of one core an hour (0.12 percent), wrote 6 MB an hour
+to the disk, and had 2 MB of memory. A day of samples is about 10 MB of the file.
+
+In `l2 top` these keys show the past, with the same tables and charts. The title has the time.
+
+| Key | |
+|---|---|
+| `[`, `]` | the sample before, the next one; the first `[` leaves the present |
+| `{`, `}` | back and forth by as much as the charts show |
+| `@` | go to a time: `3:00` (the last one there was), `yesterday 3:00`, `2026-12-26 3:00`, `-2h` |
+| `+`, `-` | longer or shorter charts: 10 minutes, 1 hour, 6 hours, a day, a week, 30 days |
+| `w` | the programs of all the time in the charts together, or of the sample |
+| `l` | back to now |
+
+`l2 top --at "3:00"` begins there; with `--once` or `--json` it prints that time. A gap in a chart is a time that
+was not recorded. The past has no cores or interfaces of their own, only all of them together, and no
+signal can be sent from there.
+
+The file is a SQLite database; `l2 dbview` and `sqlite3` read it, also while it is written:
+
+```sh
+# which programs used the processor between 3 and 4 at night, and how many seconds of it
+l2 dbview ~/.local/state/l2/top.db -q "
+  select p.name, sum(u.cpu * s.span) / 1000 as cpu_seconds, max(u.memory) / 1048576 as mb
+  from used u join samples s on s.time = u.time join programs p on p.id = u.program
+  where u.time >= $(date -d 3:00 +%s) and u.time < $(date -d 4:00 +%s)
+  group by p.name order by cpu_seconds desc limit 10"
+```
+
+| Table | |
+|---|---|
+| `samples` | `time` (Unix seconds), `span` (the seconds the row stands for), `seconds` (those that were seen), `cpu`, `cpu_most` (thousandths of all cores), `load` (times 100), `memory`, `swap` (bytes used), `disk_read`, `disk_write`, `net_in`, `net_out` (bytes a second), `processes`, `running`, `threads` |
+| `used` | `time`, `program`, `cpu` (thousandths of one core), `memory`, `disk_read`, `disk_write` (`NULL`: not known) |
+| `programs` | `id`, `pid`, `started`, `user`, `name`, `command` (`NULL` without `--arguments`) |
+| `disks` | `time`, `path`, `size`, `used`, `available`, once an hour |
+| `machine` | `time`, `booted`, `host`, `cores`, `memory`, `swap`: a row when one of them changes |
+
+To have it always on, make it a service of your user. L2 does not do that by itself. Put this in
+`~/.config/systemd/user/l2top.service`, with the path that `which l2` prints:
+
+```ini
+[Unit]
+Description=what the machine does, for l2 top
+
+[Service]
+ExecStart=/usr/local/bin/l2 top --record
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
+```
+
+Then `systemctl --user enable --now l2top`. It runs while you are logged in; `loginctl enable-linger`
+makes it run without that too. `systemctl --user disable --now l2top` ends it, and the file stays until
+you delete it.
+
 `--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
-each source of numbers is one entry in a list there (`top_source`).
+each source of numbers is one entry in a list there (`top_source`). `libs/l2top_history.sl` writes
+and reads the history.
 
 ## A SQLite file, `l2 dbview`
 

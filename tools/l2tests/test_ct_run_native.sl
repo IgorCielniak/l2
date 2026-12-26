@@ -381,7 +381,7 @@ end
 # (its argument 7), then the text of then, with the thread's handle.
 word threads-source
     let b bn t tn in
-        "import stdlib/stdlib.sl\nimport stdlib/threads.sl\nimport stdlib/except.sl\nword up 1 + up 1 + end\nnoinline\nword work "
+        "import stdlib/stdlib.sl\nimport stdlib/threads.sl\nimport stdlib/except.sl\nimport stdlib/time.sl\nword up 1 + up 1 + end\nnoinline\nword work "
         b bn str_cat " end\nword go &work 7 thread_spawn " str_cat t tn str_cat
         " end\ncompile-time go\nword main 0 end\n" str_cat
         "threads.sl" 2swap write-scratch 2drop
@@ -403,7 +403,15 @@ test "a thread compile-time code starts: its result, an error in it, and one sti
     "threads.sl" "-o /dev/null --no-cache" ct-cmd 60000 cmd_timeout run
     code 1 assert=
     err "error[ct-recursion-limit]" assert-contains
-    "drop begin again" "ignore" threads-source
-    "threads.sl" "-o /dev/null --no-cache" ct-cmd 60000 cmd_timeout run
+    # (a loop without end gives way: it runs while the word that made the
+    # thread sleeps, and that one goes on)
+    "drop begin again" "ignore 20 sleep_ms" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 20000 cmd_timeout run
+    code 0 assert=
+    "drop 1000000000000 for i in i drop end" "ignore 20 sleep_ms" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 20000 cmd_timeout run
+    code 0 assert=
+    "drop 0 let n in while n 0 >= do n 1 + n! end end" "ignore 20 sleep_ms" threads-source
+    "threads.sl" "-o /dev/null --no-cache" ct-cmd 20000 cmd_timeout run
     code 0 assert=
 end

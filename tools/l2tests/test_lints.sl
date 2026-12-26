@@ -545,8 +545,8 @@ test-each "local-hides-word: NAME! sets a local where a word NAME! is"
         let places in
             err lines let ls in
                 ls strlist_len for i in
-                    ls i strlist_get 2dup "--> lw.sl:" index_of dup 0 < if drop 2drop
-                    else 10 + rot over + -rot - places -rot strlist_push drop end
+                    ls i strlist_get 2dup "/lw.sl:" index_of dup 0 < if drop 2drop
+                    else 7 + rot over + -rot - places -rot strlist_push drop end
                 end
             end
             places " " join want wantn assert-str=

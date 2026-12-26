@@ -346,6 +346,66 @@ test "options for the compiler"
     PAGE docs "--check one/hello" learn ok
 end
 
+# (the page where one writes the test)
+const CHECKS "# Tests
+
+### Try it: find it
+
+<!-- exercise: find -->
+
+Write a check.
+
+```l2 start
+import stdlib.sl
+import test.sl
+
+word checks 1 1 assert= end
+```
+
+```l2 tests
+import gvars.sl
+
+global wrong
+word three wrong @ if 4 else 3 end end
+
+test \"right\" checks end
+@xfail \"it is wrong\"
+test \"wrong is found\" 1 wrong! checks end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Three.
+2. `three 3 assert=`
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import test.sl
+
+word checks three 3 assert= end
+```
+
+Worth keeping: a check says what must come out.
+
+</details>
+"
+
+test "an exercise where one writes the tests"
+    CHECKS docs "--verify one" learn code 0 assert= out "" assert-str=
+    # (its start imports test.sl too: that is not where the tests begin)
+    "xdg/l2-learn/one/find.sl" "import stdlib.sl\nimport test.sl\nword checks 1 1 assert= end\n" write-scratch 2drop
+    "--check one/find" learn code 1 assert=
+    out "ok  right" assert-contains out "There is a mistake in this one, and nothing was said about it." assert-contains
+    "xdg/l2-learn/one/find.sl" "import stdlib.sl\nimport test.sl\nword checks three 3 assert= end\n" write-scratch 2drop
+    "--check one/find" learn ok
+end
+
 test "a program that prints and crashes"
     PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nword main \"hello\" puts \"you\" puts 0 @ end\n" write-scratch 2drop
     "--check one/hello" learn code 1 assert= out "(segmentation fault in word main)" assert-contains

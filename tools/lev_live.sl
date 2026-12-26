@@ -1116,7 +1116,7 @@ word lv-test-result
                                 let at in
                                     at 0 >= if
                                         1 +
-                                        k 3 == t "status" jstr "passed" streq not or if
+                                        k 3 == t "status" jstr 2dup "passed" streq -rot "xfailed" streq or not or if
                                             drop v t at k 4 == if nn 1 - + end lv-test-said r json_free na nn str_free ret
                                         end
                                     end
@@ -1139,6 +1139,7 @@ end
 word lv-test-said
     let v t row in
         t "status" jstr "passed" streq if v "passed" 1 lv-res! ret end
+        t "status" jstr "xfailed" streq if v "fails, as it should" 1 lv-res! ret end
         64 strbuf_new row if t "name" jstr row - swap row + swap strbuf_append " " strbuf_append end
         # (of a crash what the crash handler said, and in which word)
         t "message" jstr "the test crashed" contains? if t "stderr" jstr "error: " index_of else -1 end

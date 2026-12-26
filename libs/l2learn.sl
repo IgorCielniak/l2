@@ -616,12 +616,17 @@ word __learn_with_tests
     end
 end
 
-#__learn_own [*, text:ptr | len:int] -> [*, text:ptr | len:int]
+#__learn_own [*, exercise, text:ptr | len:int] -> [*, text:ptr | len:int]
 # The file's part that is one's own: what is before the tests (their line
-# may have been deleted).
+# may have been deleted: then up to the tests' first one).
 word __learn_own
-    let t:str in
-        t LEARN_LINE index_of dup 0 < if drop t "\nimport test.sl" index_of end
+    let e:LearnExercise t:str in
+        t LEARN_LINE index_of
+        dup 0 < e.tests@ and if
+            drop
+            "\n" e.tests@ e.testsn@ '\n' str_cut drop 2drop str_cat
+            let first:str in t first index_of first str_free end
+        end
         let k in t k 0 >= if drop k end end
     end
 end
@@ -656,7 +661,7 @@ word learn_work
             p __learn_read
             let t:str ok in
                 ok if
-                    e t __learn_own __learn_with_tests
+                    e e t __learn_own __learn_with_tests
                     let now:str in now t streq if 0 else p now file_write 0 min end now str_free end
                 else l e learn_reset end
                 t str_free
@@ -687,7 +692,7 @@ word learn_check
             path path_dir getpid "%s/.learn-%d.sl" sprintf
             tmp "program" path_join
             let copy:str exe:str in
-                e text __learn_own __learn_with_tests
+                e e text __learn_own __learn_with_tests
                 let t:str in copy t file_write ignore t str_free end
                 compiler cmd_new copy cmd_arg "-o" cmd_arg exe cmd_arg "--temp-dir" cmd_arg tmp cmd_arg "--no-cache" cmd_arg
                 "--crash-handler" cmd_arg e.flags@ e.flagsn@ __learn_args __LEARN_BUILD_MS cmd_timeout
@@ -800,6 +805,11 @@ word __learn_add
     end
 end
 
+#__learn_good? [*, status:ptr | len:int] -> [* | flag:flag]
+# A test marked @xfail is good when it fails: so a page checks that a test the
+# learner writes finds a mistake.
+word __learn_good? 2dup "passed" streq -rot "xfailed" streq or end
+
 #__learn_tests [*, result, report:ptr | len:int] -> [*]
 # The tests' results from test.sl's JSON report.
 word __learn_tests
@@ -812,7 +822,7 @@ word __learn_tests
                 ts json_len for i in
                     ts i json_at
                     let t in
-                        t "status" json_get json_str "passed" streq
+                        t "status" json_get json_str __learn_good?
                         let ok in r ok t "name" json_get json_str ok if "" str_copy
                             else
                                 t "message" json_get json_str
@@ -903,9 +913,11 @@ end
 
 #learn_plain [*, said:ptr | len:int] -> [*, text:ptr | len:int]
 # In plain words what a program did that crashed or did not end, from what the
-# crash handler, the test runner or this library said ("" for anything else).
+# crash handler, the test runner or this library said ("" for anything else),
+# and what a test marked @xfail says that passes.
 word learn_plain
     let t:str in
+        t "marked @xfail" contains? if "There is a mistake in this one, and nothing was said about it." ret end
         t "native stack overflow" contains? if "A word calls itself again and again. Where shall it stop?" ret end
         t "stack overflow" contains? if "The stack grew and grew: a loop leaves something on it each time round." ret end
         t "SIGXFSZ" contains? if "It printed and printed, so it was stopped. What shall end the loop?" ret end
@@ -931,7 +943,7 @@ end
 # and whether they are shorter.  Names of locals, comments and line breaks make
 # no difference.
 word learn_other_way
-    __learn_own
+    let e:LearnExercise text:str in e e text __learn_own end
     let e:LearnExercise own:str in
         own __learn_words e.solution@ e.solutionn@ __learn_words 256 strbuf_new 0 0
         let mine theirs sb a b in

@@ -1696,9 +1696,7 @@ word can-write?
     let app:App t:SqTable adding in
         app.f@ t adding dbe_refusal let why:str in
             why.len 0 == if 1 ret end
-            app t.name@ adding if " gets no new rows here: " else " is not written to here: " end str_cat let a:str in
-                a why str_cat say-new a str_free
-            end
+            app t.name@ why adding if "it gets no new rows here" else "it is not written to here" end "%s %s: %s" sprintf say-new
             0
         end
     end

@@ -501,16 +501,16 @@ end
 # ---------------------------------------------------------------------------
 
 test-each "a table that is refused says why, and the writer refuses it too"
-    ( "create table t(a check(a > 0));" "it has CHECK conditions" 1 )
-    ( "create table t(a); create trigger x after insert on t begin select 1; end;" "it has triggers" 1 )
-    ( "create table t(a, b as (a + 1));" "it has computed columns" 1 )
-    ( "create table t(a unique on conflict ignore);" "it has ON CONFLICT rules" 1 )
-    ( "create table t(a); create index i on t(a) where a > 1;" "it has an index with a WHERE" 1 )
-    ( "create table t(a); create index i on t(a + 1);" "it has an index on an expression" 1 )
+    ( "create table t(a check(a > 0));" "has CHECK conditions" 1 )
+    ( "create table t(a); create trigger x after insert on t begin select 1; end;" "has triggers" 1 )
+    ( "create table t(a, b as (a + 1));" "has computed columns" 1 )
+    ( "create table t(a unique on conflict ignore);" "has ON CONFLICT rules" 1 )
+    ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" 1 )
+    ( "create table t(a); create index i on t(a + 1);" "has an index on an expression" 1 )
     ( "create table t(i integer primary key autoincrement, a);" "" 1 )
     ( "create table t(a references u(b));" "" 1 )
-    ( "create table t(a); pragma journal_mode=wal;" "the file is in WAL mode" 1 )
-    ( "pragma auto_vacuum=1; create table t(a);" "the file has auto_vacuum" 1 )
+    ( "create table t(a); pragma journal_mode=wal;" "is in a file in WAL mode" 1 )
+    ( "pragma auto_vacuum=1; create table t(a);" "is in a file with auto_vacuum" 1 )
     let sql:str why:str n in
         sqlite3? not if "sqlite3 is not installed" skip-test end
         "refused.db" scratch-path let path:str in

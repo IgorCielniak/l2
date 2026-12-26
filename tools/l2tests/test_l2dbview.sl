@@ -655,11 +655,11 @@ end
 
 test "tables that are not written to say why"
     "refused.db" "create table t(a check(a > 0)); insert into t values(1); create table n(i integer primary key autoincrement, a); insert into n values(1, 2);" made
-    "refused.db t" "le" "t is not written to here: it has CHECK conditions" shows
-    "refused.db t" "a" "t gets no new rows here: it has CHECK conditions" shows
-    "refused.db t" "d" "t is not written to here: it has CHECK conditions" shows
-    "refused.db t" "e" "t is not written to here" shows
-    "refused.db n" "a" "n gets no new rows here: it has AUTOINCREMENT" shows
+    "refused.db t" "le" "t has CHECK conditions: it is not written to here" shows
+    "refused.db t" "a" "t has CHECK conditions: it gets no new rows here" shows
+    "refused.db t" "d" "t has CHECK conditions: it is not written to here" shows
+    "refused.db t" "e" "it is not written to here" shows
+    "refused.db n" "a" "n has AUTOINCREMENT: it gets no new rows here" shows
     "refused.db n" "le^U5\rWy" "1 change written" shows
 end
 

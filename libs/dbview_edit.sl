@@ -467,29 +467,11 @@ end
 # ---------------------------------------------------------------------------
 
 #dbe_refusal [*, f:DbvFile, t:SqTable | adding:flag] -> [*, why:ptr | len:int]
-# Why sqlite_write.sl does not write to the table (adding: puts no new row
-# into it); "" when it does.
+# Why the table is not written to (adding: gets no new rows), as "has
+# triggers"; "" when it is.
 word dbe_refusal
     let f:DbvFile t:SqTable adding in
-        f.db@ Sqlite.wal@ if "the file is in WAL mode" ret end
-        f.db@ Sqlite.head.addr 52 + be32@ if "the file has auto_vacuum" ret end
-        t.form@ SqForm.table != if "it is no table" ret end
-        t.root@ 2 < if "it is one of SQLite's own" ret end
-        t.problem@ nip if t.problem@ ret end
-        t.triggers@ if "it has triggers" ret end
-        t.checks@ if "it has CHECK conditions" ret end
-        adding t.auto@ and if "it has AUTOINCREMENT, a new row's number is not counted here" ret end
-        t.conflicts@ if "it has ON CONFLICT rules" ret end
-        t sq_column_count for i in t i sq_column_at SqColumn.computed@ SqComputed.no != if "it has computed columns" ret end end
-        t sq_index_count t.keyed@ + for i in
-            i t sq_index_count < if t i sq_index_at else t.key@ end let ix:SqIndex in
-                ix.problem@ nip if "it has an index that is not understood" ret end
-                ix.partial@ if "it has an index with a WHERE" ret end
-                ix.computed@ if "it has an index on an expression" ret end
-                ix.keys@ da_len for k in ix k sq_key_at SqKey.collation@ SqCollation.other == if "it has an index with a collation that is not known here" ret end end
-            end
-        end
-        ""
+        adding t.auto@ and if "has AUTOINCREMENT" else f.db@ t.name@ sq_refusal end
     end
 end
 

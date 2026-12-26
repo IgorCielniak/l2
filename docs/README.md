@@ -63,6 +63,7 @@ A project builds one program in small steps, each with its tests. `l2 learn word
 and every step goes on with what you wrote in the step before.
 
 - [Which words come most often?](projects/wordfreq.md): strings and containers
+- [A picture from one formula](projects/mandelbrot.md): numbers with a fraction, a grid as a plane
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

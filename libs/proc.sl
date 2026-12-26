@@ -28,6 +28,7 @@
 # second), as the kernel gives them.
 
 import stdlib.sl
+import short_circuit.sl
 import str.sl
 import scan.sl
 import strbuf.sl
@@ -354,7 +355,7 @@ end
 # control characters as ?.
 word proc_command
     let s:str in
-        while s.len if s.ptr s.len + 1 - c@ 0 == else 0 end do s.ptr s.len 1 - s! end
+        while s.len and-if s.ptr s.len + 1 - c@ 0 == end do s.ptr s.len 1 - s! end
         s.len for i in
             s.ptr i + c@ let byte in
                 byte 0 == if s.ptr i + ' ' c! elif byte ' ' < byte 127 == or if s.ptr i + '?' c! end

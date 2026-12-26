@@ -302,3 +302,46 @@ end
     # (async.sl's own order is 012345)
     out "012345" starts_with? 0 assert=
 end
+
+#ended? [* | pid:int] -> [* | flag:flag]
+# No such process, or one that is only still to be waited for.
+word ended?
+    int>str let n:str in
+        "/proc/" n str_cat "/stat" str_cat file_read not if 2drop 1 ret end
+        let t:str in t ") Z" contains? end
+    end
+end
+
+# (a test in a blocking read cannot be told anything, and has a process group of
+# its own: it ends with the runner all the same)
+test "a test that hangs ends when the runner is killed"
+    "import process.sl
+import fs.sl
+test-async \"reads what never comes\"
+    16 alloc let ends in
+        ends 0 syscall.pipe2 0 assert=
+        \"pids\" getppid int>str str_copy \" \" str_cat getpid int>str str_cat file_write_atomic drop
+        ends u32@ ends 8 + 1 syscall.read drop
+    end
+end
+" "" program
+    "t" scratch-path cmd_new scratch cmd_cwd
+    let c in
+        c cmd_spawn let pid in
+            pid 0 > assert-true
+            500 for "pids" scratch-path exists? if break end 20 sleep_ms end
+            "pids" scratch-path file_read assert-true split_ws let pids in
+                pid SIGKILL kill ignore
+                c pid cmd_wait_status drop
+                pids strlist_len 2 assert=
+                2 for i in
+                    pids i strlist_get parse_int assert-true let p in
+                        500 for p ended? if break end 20 sleep_ms end
+                        p ended? dup not if p SIGKILL kill ignore end
+                        assert-true
+                    end
+                end
+            end
+        end
+    end
+end

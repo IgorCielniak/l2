@@ -2463,6 +2463,8 @@ struct HeldLint
     field len int
     field error int
     field span LintSpan*    # (0: none)
+    field fixes Fix*        # those given with it (fix+), and how many
+    field nfixes int
 end
 
 #lint-hold [*, name-addr, name-n, message-addr, message-n, file, line, column | length] -> [*]
@@ -2474,6 +2476,12 @@ word lint-hold
             opt-werror @ r.error!
             na r.name! nn r.name_len! ma r.msg! mn r.msg_len! f r.file! l r.line! c r.col! n r.len!
             lint-span @ r.span!
+            fg-n @ r.nfixes!
+            fg-n @ if
+                fg-n @ Fix.size * ct-alloc r.fixes!
+                fg-buf @ r.fixes@ fg-n @ Fix.size * copy-bytes
+                0 fg-n!
+            end
             lint-held @ 0 r list-push
         end
     end
@@ -2509,6 +2517,12 @@ word lint-tell
             let r:HeldLint in
                 opt-werror r.error@ !
                 lint-span r.span@ !
+                r.nfixes@ for k in
+                    r.fixes@ k Fix.[] let x:Fix in
+                        x.line@ x.col@ x.len@ x.text@ x.text_len@ x.certain@ fix-as+
+                        x.text@ hfree
+                    end
+                end
                 r.span@ if opt-dfmt @ 0 == else 0 end if r.span@ r.file@ span-note end
                 r.name@ r.name_len@ r.msg@ r.msg_len@ r.file@ r.line@ r.col@ r.len@ lint-report
             end

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A pointer that one side of an `and` or `or` tests and the other reads (`p 0 != p Node.next@ 0 != and`) is a warning, `warning-null-read`: both sides always run, so it is read when it is 0. The fix writes `and-if` or `or-if`. On by default, `-W no-null-read` turns it off.
+- `argc@`, where the word before the `@` leaves a number, no longer gets the help "write `argc @`": it says that `argc` leaves an int and to write `argc`.
 - An `else` where `elsedef` was meant, in the text an `ifdef` or `ifndef` leaves out, is a warning with a fix (`warning-skipped-else`); neither branch was compiled, without a word.
 - `peg.sl`: a choice in a rule with a value left a cell too much or too few when one way ended in an action that leaves nothing and another in a repetition after a value with a name.
 - `field rows Row ...`, the last field of a `struct` (`cfield` of a `cstruct`): an array of open length, C's flexible array member. `S.size` is the size without it, `n S.size_for` with n elements (a `cstruct`'s COUNT of 0 and a cimported `T x[]` have it too). What would need to know how many there are (`.count`, `S.[]`, the struct as a field of another, `derive eq`) is an error that says so.

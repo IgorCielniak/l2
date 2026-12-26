@@ -243,7 +243,8 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
 | `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition. Also `elif A B if end`: the body `B` is part of the condition, and the `if` has none |
 
-`must-use`, `kinds`, `implicit-compile-only` and `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was meant) are on by default and part of the compiler.
+`must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
+always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only` and `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was meant) are on by default and part of the compiler.
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:

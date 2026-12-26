@@ -105,6 +105,12 @@ and in the REPL too. When the `end` is forgotten, the definition has one too few
 an error at the next `word`; where it can tell, the compiler notes the `and-if` it
 may belong to.
 
+An `and` or `or` with a pointer that one side tests and the other reads
+(`p 0 != p Node.next@ 0 != and`) reads it also when it is 0: that is the warning
+`warning-null-read`, whose fix writes the `and-if` (`-W no-null-read` turns it off). It is told of
+`let` names, globals and copies on the stack (`dup 0 != over @ and`), when both sides are code without
+branches.
+
 ## `for`
 
 `N for BODY end` pops N and runs the body N times; a count of 0 or less runs it

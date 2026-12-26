@@ -3154,6 +3154,7 @@ global n
 ) command
 \"soon\" q( 30 q( \"rename-session later\" mux ) after ) command
 \"beside\" q( \"echo out; echo err >&2; exit 3\" q( let out:str code in out trim code \"<%s> %d\" sprintf message end ) run-out ) command
+\"by-name\" q( this-session \"logs\" \"\" new-window drop ) command
 \"long\" q( \"seq 100000\" q( drop nip int>str message ) run-out ) command" script
     q(
         "new -d -s one -n w" mux-ok "" assert-str=
@@ -3162,6 +3163,7 @@ global n
             "display -p #{ticks}" mux-ok trim parse_int drop before > assert-true
         end
         "project" mux-ok "there\n/\n" assert-str=
+        "by-name" mux code 1 assert= err "logs: options are wanted here, -n gives a window its name" assert-contains
         "all" mux-ok let all:str in all "one:w1;" assert-starts-with all "edit it2;\n" assert-contains end
         "kill-session -t proj ; soon" mux-ok "" assert-str=
         "ls" "later:" until-out

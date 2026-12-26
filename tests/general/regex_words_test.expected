@@ -1,0 +1,36 @@
+year [2026]
+month [12]
+day [24]
+all [2026-12-24]
+2027
+0 0 1
+key [name]
+  value ["Ada"]
+  text [Ada]
+key [AGE]
+  value [36]
+key [empty]
+  no value
+1
+from 60 [me = "Ada"]
+0
+- [# two dates]
+- [# that is all]
+doubled [the]
+- [12.50]
+- [7]
+- [a]
+- [b]
+- [c]
+- []
+- [d]
+# two dates
+from 24.12.2026 to 06.01.2027   # that is all
+name = "Ada"; AGE=36, empty =
+the the price is $12.50 or $15% or $7
+
+{b}x{b/}{br/}
+4 1 1
+-a--b-
+2
+11

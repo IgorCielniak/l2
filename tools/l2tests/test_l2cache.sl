@@ -180,6 +180,20 @@ test "a build script's folder is held and cleaned too"
     kept "l2s/build-" assert-contains
 end
 
+test "what calls C functions at compile time is one of them"
+    "mkdir -p tmp home/.cache/l2/run && mkdir -p -m 700 rt" sh-ok
+    3 for
+        compiler-path cmd_new "tests/ct/ct_extern_libm.sl" root-path cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "c" cmd_arg scratch-env run ok
+        "ls home/.cache/l2s | grep -c '^helper-[0-9a-f]*$'" sh-ok out "1\n" assert-str=
+        # (long not used: the next compile makes it again)
+        "touch -d '9 days ago' home/.cache/l2s/helper-*" sh-ok
+        6 for i in i "l2/run/000000000000000%d" sprintf 5 entry end
+        "rm -f home/.cache/l2/cleaned" sh-ok
+        hello "run h.sl" l2
+        "ls home/.cache/l2s | grep -c '^helper-'; true" sh-ok out "0\n" assert-str=
+    end
+end
+
 test "the sockets of --live programs that were killed, l2 live removes"
     "mkdir -p -m 700 rt" sh-ok
     scratch chdir 0 assert=

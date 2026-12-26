@@ -56,7 +56,7 @@ word entry_path let e:CacheEntry in e.path@ e.path_n@ end end
 #  What a path is
 # ---------------------------------------------------------------------------
 
-sized_global __cache_st 144     # a struct stat
+sized_global _cache_st 144     # a struct stat
 sized_global __cache_ts 16      # a struct timespec
 
 #lstat [* | path:str] -> [* | ok:flag]
@@ -64,15 +64,14 @@ sized_global __cache_ts 16      # a struct timespec
 word lstat
     0 _fs_cpath let z in
         z 0 < if 0 ret end
-        z __cache_st syscall.lstat 0 ==
+        z _cache_st syscall.lstat 0 ==
     end
 end
 
-word st-mode __cache_st 24 + u32@ end
-word st-uid __cache_st 28 + u32@ end
-word st-size __cache_st 48 + @ end
-word st-disk __cache_st 64 + @ 512 * end
-word st-mtime __cache_st 88 + @ end
+word st-mode _cache_st 24 + u32@ end
+word st-uid _cache_st 28 + u32@ end
+word st-size _cache_st 48 + @ end
+word st-mtime _cache_st 88 + @ end
 word st-dir? st-mode S_IFMT band S_IFDIR == end
 word st-socket? st-mode S_IFMT band 0o140000 == end
 
@@ -111,7 +110,7 @@ const __LOCK_NB 4
 #__hold [*, path:str | how:int] -> [* | fd:int]
 # The file or folder locked, as long as the descriptor is open: a negative
 # errno when it is not there (-ENOENT) or another has it (-EAGAIN).  What it
-# is stands in __cache_st.
+# is stands in _cache_st.
 word __hold
     let p:str how in
         p O_RDONLY O_CLOEXEC bor O_NONBLOCK bor O_NOFOLLOW bor 0 open_file as int let fd in
@@ -119,7 +118,7 @@ word __hold
             # (a file system without locks: the time it was used has to do)
             fd how syscall.flock -11 == if fd syscall.close drop -11 ret end
             # (removed while this waited, and perhaps made anew)
-            p lstat __cache_st 8 + @ fd __cache_st syscall.fstat drop __cache_st 8 + @ == and not if
+            p lstat _cache_st 8 + @ fd _cache_st syscall.fstat drop _cache_st 8 + @ == and not if
                 fd syscall.close drop -2 ret
             end
             fd
@@ -205,7 +204,7 @@ word __measure
 end
 
 #__entries [*, list:ptr, dir:str | kind:Quot] -> [* | list:ptr]
-# The user's own entries of the folder: kind [* | name:str] -> [* | 0, 1 or 2].
+# The user's own entries of the folder: kind [*, name:ptr | len:int] -> [* | k:int] as __kind.
 word __entries
     let l d:str kind:Quot in
         d listdir let dl in

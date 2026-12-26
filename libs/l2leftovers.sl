@@ -144,6 +144,9 @@ word __uses
     end
 end
 
+# What the path takes on the disk (after l2cache.sl's lstat).
+word st-disk _cache_st 64 + @ 512 * end
+
 #disk_of [* | path:str] -> [* | bytes:int]
 # What the file, or the folder with all in it, takes.
 word disk_of

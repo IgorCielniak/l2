@@ -704,6 +704,12 @@ const __LEARN_XFSZ 25           # SIGXFSZ
 # script) ignores it, and so would all that it starts.
 word learn_can_stop __LEARN_XFSZ signal_default ignore end
 
+#learn_file_limit [* | compiles:flag] -> [* | blocks:int]
+# The limit for the files of a program, what it prints among them, in the
+# shell's blocks of 512 bytes: one that prints without an end is stopped at
+# 512 KB.  One that compiles writes larger ones.
+word learn_file_limit if 524288 else 1024 end end
+
 #learn_compiler [*, compiler:ptr | len:int] -> [*, path:ptr | len:int]
 # The compiler for a program in any folder: its path made absolute, or the
 # name that is looked up in the PATH (a new string).
@@ -787,10 +793,10 @@ word __learn_trim while dup 0 > if over c@ 10 == else 0 end do 1 - swap 1 + swap
 # others (build.sl) does it with the same compiler.
 word __learn_run
     let r:LearnResult e:LearnExercise exe:str path:str compiler:str in
-        # (what a main or a test prints goes to a file, 1 MB at most: one that
+        # (what a main or a test prints goes to a file, 512 KB at most: one that
         # never ends printing is stopped)
         learn_can_stop
-        "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\" 2> \"$0.err\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -t 600; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
+        "sh" cmd_new "-c" cmd_arg e learn_compiles? learn_file_limit e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\" 2> \"$0.err\"; " end "ulimit -c 0; ulimit -f %d; ulimit -t 600; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
         exe cmd_arg "" cmd_stdin __LEARN_TESTS_MS cmd_timeout cmd_group
         compiler learn_compiler let c:str in "L2S" c cmd_env c str_free end
@@ -995,7 +1001,7 @@ word learn_plain
         t "marked @xfail" contains? if "There is a mistake in this one, and nothing was said about it." ret end
         t "native stack overflow" contains? if "A word calls itself again and again. Where shall it stop?" ret end
         t "stack overflow" contains? if "The stack grew and grew: a loop leaves something on it each time round." ret end
-        t "SIGXFSZ" contains? if "It printed and printed, so it was stopped. What shall end the loop?" ret end
+        t "SIGXFSZ" contains? t "printed more than" contains? or if "It printed and printed, so it was stopped. What shall end the loop?" ret end
         t "spent waiting" contains? if "It did not end and did little meanwhile, so it was stopped. What does it wait for?" ret end
         t "far longer than its" contains? if "It did not end for a very long time, so it was stopped." ret end
         t "time limit" contains? t "ran longer" contains? or t "SIGXCPU" contains? or t "stopped after" contains? or if "It ran and ran, so it was stopped. What shall end the loop?" ret end

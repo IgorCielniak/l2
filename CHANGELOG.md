@@ -28,6 +28,8 @@ l2c's said `(l2c)`).
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing. See "The cache" in docs/compiler.md.
+- Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
+- Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
 - `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.
 - Files that do not hold up the other tasks, with it: `async_file_read`, `async_file_write`, `async_open`, `async_read_at`, `async_write_at`, `async_fsync`, `async_stat`.
 - `uring.sl`: io_uring's queues, for other operations. `async_connect` (`async.sl`): a socket connected without holding up the other tasks.

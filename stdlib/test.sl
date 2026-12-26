@@ -1668,6 +1668,7 @@ word __l2t_forked
         syscall.fork
         dup 0 == if
             drop __l2t_profiled
+            1 9 0 0 0 syscall.prctl drop      # it does not outlive the test
             0 __l2t_slot!
             1 __l2t_forkchild! 0 __l2t_childfail!
             ofd @ 1 syscall.dup2 drop
@@ -3375,6 +3376,9 @@ word __l2t_child
     let c j in
         2 __l2t_noset 0 8 syscall.rt_sigprocmask drop
         0 0 syscall.setpgid drop
+        # (in a group of its own a signal to the runner's does not end it: it
+        # does not outlive the runner)
+        1 9 0 0 0 syscall.prctl drop
         "/dev/null" drop 0 0 syscall.open
         dup 0 >= if dup 0 syscall.dup2 drop syscall.close drop else drop end
         j 32 + @ 1 syscall.dup2 drop

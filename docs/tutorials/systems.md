@@ -1006,6 +1006,57 @@ The others are `ev_on_fd` (a descriptor is ready), `ev_watch` (files in a direct
 and `ev_child` (a program ended; the quotation gets its exit code). `l2 docs path:evloop.sl`
 shows what each takes. `ev_sched_run` runs `async.sl`'s tasks in the same loop.
 
+## A look into the kernel
+
+Linux can run small programs of yours inside itself (eBPF), each time something happens there: a
+program starts, a packet comes, a function of the kernel is called. With `bpf.sl` such a program is
+a word. This one counts how many programs the machine starts in ten seconds:
+
+```l2
+import stdlib.sl
+import bpf.sl
+
+bpf-license "GPL"
+bpf-map started array int 1             # a table of one number
+
+#on_start [* | event:ptr] -> [* | n:int]
+word on_start
+    drop
+    0 let k in 1 &k started bpf_add_at end
+    0
+end bpf-program "tracepoint/sched/sched_process_exec"
+
+word main
+    on_start_bpf bpf_attach if bpf_error eputs 1 ret end
+    10 sleep_seconds
+    0 let k in &k started bpf_find @ "%d programs started" sprintf puts end
+    bpf_close
+    0
+end
+```
+
+`on_start` runs in the kernel, `main` in your program, and the map `started` is what both of them see.
+The number is right also when two processors start a program at the same moment: that is what
+`bpf_add_at` is for. The kernel lets only root do this, so build it, then run it with `sudo`:
+
+<!-- not run: it needs root -->
+```bash
+l2s starts.sl -o starts
+sudo ./starts
+```
+
+Without root it says so:
+
+```text
+the kernel refuses the map 'started': that needs root (CAP_BPF and CAP_PERFMON), and a container may refuse it even so
+```
+
+The kernel reads the program first and refuses one that might not end or might read memory that
+is not there; `bpf_error` then names the line and what to change. The
+[reference](../reference/stdlib.md#programs-in-the-kernel-libsbpfsl) lists the places, the maps and what such a
+program can use. A program made this way is in `l2 top`: with `sudo l2 top`, the view `4` shows what
+each program sends and receives, which Linux itself does not count.
+
 ## Exercises
 
 1. Write `count-env` (`[*] -> [* | n:int]`): how many variables the environment has.

@@ -382,12 +382,13 @@ end
 # those of a plain field of a struct, and a cstruct's 8-byte ones) is
 # defined at the input's end when a word calls it, or run by compile-time
 # code from a text of its own (sw-late).  A word the program defines of
-# that name is the one called.
+# that name is the one called.  A global's NAME@ (gvars.sl) is made so too.
 
 global sw-op            # the form of the name read last (see sw-split), the field, its
 global sw-f             # offset from the struct's address (through the structs it is in)
 global sw-off           # and that struct (an id); no field (0): S.[]
 global sw-s
+global sw-g             # the global whose NAME@ was read last (an Entry)
 
 inline word SW-GET 1 end        # S.f@
 inline word SW-SET 2 end        # S.f!
@@ -399,6 +400,7 @@ inline word SW-ELEM 7 end       # S.f[]
 inline word SW-ELEM-GET 8 end   # S.f@[]
 inline word SW-ELEM-SET 9 end   # S.f![]
 inline word SW-NTH 10 end       # S.[]
+inline word SW-GLOBAL 11 end    # a global's NAME@
 
 #sw-ends? [*, addr:ptr, n:int, end:ptr | end_n:int] -> [* | flag:flag]
 # The text is longer than the end and ends with it.
@@ -466,12 +468,30 @@ word sf-has?
     end
 end
 
+#sw-global [*, addr:ptr | n:int] -> [* | global:Entry]
+# The global of gvars.sl whose NAME@ the name is (0: of none): an :asm word
+# NAME with a NAME+! beside it (an eval's are calls of the program's).
+word sw-global
+    1 -
+    let a n in
+        n 1 < if 0 ret end
+        a n + c@ '@' != if 0 ret end
+        a n find-name
+        let e:Entry in
+            e 0 == if 0 ret end
+            e.flags@ 16 band 0 == e.asmtext@ 0 == or if 0 ret end
+            a n "+!" sf-word? if e else 0 end
+        end
+    end
+end
+
 #sw-read [*, addr:ptr | n:int] -> [* | op:int]
 # The name as a word of a struct's field: its form (0: it is none), with
 # sw-f, sw-off, sw-s and sw-op.  The longest struct's name that begins it
-# and has the field.
+# and has the field.  A global's NAME@ is one too (SW-GLOBAL, with sw-g).
 word sw-read
     sw-op 0 !
+    2dup sw-global dup if sw-g! 2drop SW-GLOBAL dup sw-op! ret end drop
     sr-n @ 0 == if 2drop 0 ret end
     2dup sw-split
     let a n m op in
@@ -509,6 +529,7 @@ end
 word sw-text
     sw-f @ sw-off @ sw-op @
     let f:FieldRec off op in
+        op SW-GLOBAL == if sw-g @ dup Entry.name@ swap Entry.name_len@ tb-append " @" tb-append ret end
         op match
             [4] => f sf-size tb-dec ret
             [5] => off tb-dec ret
@@ -574,14 +595,13 @@ word sw-define
             a n find-name 0 == if a n sw-read if a n sw-compile 1 ret end end
         end
     end
-    sr-n @ dup 0 == if ret end
-    sw-seen @ != sw-from @ nrefs @ > or if sw-from 0 ! sw-seen sr-n @ ! end
+    sr-n @ sw-seen @ != sw-from @ nrefs @ > or if sw-from 0 ! sw-seen sr-n @ ! end
     while sw-from @ nrefs @ < do
         sw-from @ refs entry
         sw-from sw-from @ 1 + !
         dup Ref.name@ swap Ref.name_len@
         let a n in
-            n 3 > if a n sw-read else 0 end if
+            n 1 > if a n sw-read else 0 end if
                 a n find-name 0 == if a n sw-compile 1 ret end
             end
         end
@@ -607,10 +627,12 @@ end
 word sw-compile
     ct-tb-n @
     let a n s in
+        # (a global's as if NAME @ were written)
+        sw-op @ SW-GLOBAL == if "inline " tb-append end
         "word " tb-append a n tb-append " " tb-append sw-text " end\n" tb-append
         s tb-take str-text
         let t tn in
-            sw-s @ sr-ent sw-place
+            sw-at
             let at f l in gen-at at GenAt.at! gen-at f GenAt.file! gen-at l GenAt.line! end
             gen-at t GenAt.start! gen-at t tn + GenAt.end!
             t tn compile-late
@@ -618,11 +640,17 @@ word sw-compile
     end
 end
 
+#sw-at [*] -> [*, at:ptr, file | line]
+# Where the word sw-read read is made: its struct's name, its global.
+word sw-at
+    sw-op @ SW-GLOBAL == if sw-g @ lw-rec dup Def.shown@ over Def.file@ rot Def.line@ else sw-s @ sr-ent sw-place end
+end
+
 #sw-own? [* | entry:Entry] -> [* | flag:flag]
 # The definition is a struct's own word of that name (made at the struct's
 # name).
 word sw-own?
-    dup Entry.name@ over Entry.name_len@ sw-read if lw-rec Def.shown@ sw-s @ sr-ent sw-place 2drop == else drop 0 end
+    dup Entry.name@ over Entry.name_len@ sw-read if lw-rec Def.shown@ sw-at 2drop == else drop 0 end
 end
 
 global sw-lates         # the words compile-time code has run: 256 cells, each a chain of

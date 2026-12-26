@@ -29,6 +29,8 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
 **Programs that talk to the world**
 
 - [Files and processes](tutorials/files.md)
+- [A database file](tutorials/database.md): tables, rows, an index and transactions in a SQLite
+  file
 - [Networking](tutorials/networking.md): an HTTP server and its client
 - [Threads](tutorials/threads.md)
 - [System calls, signals and tasks](tutorials/systems.md)

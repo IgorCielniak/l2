@@ -114,7 +114,7 @@ make the window bigger|+ -
 next error|]d
 see the machine code|:asm
 select everything|visual
-comment out lines|I A
+comment out lines|gc  comment
 undo everything since an hour|:earlier
 restore my windows next time|:mksession
 move a line down|:[range]m
@@ -212,7 +212,7 @@ reload file from disk|:e [FILE];CHANGES ON DISK;When something else
 indent selection|> <;:[range]>
 fold function|:folddefs;zf
 run current file|:run
-show whitespace|:[range]ret[!] [N]  
+show whitespace|list  
 hover docs|K
 syntax highlighting off|wordkinds;semantic
 rename|:rename NEW  
@@ -224,7 +224,7 @@ splti screen|s S <C-s>  ;v <C-v>  ;:sp [FILE]  ;:vs [FILE]  ;:new [FILE]  ;:vne 
 bookmarks|m  ;'  ;`  ;:[line]ma {a-z}  ;:[line]k{a-z}  ;:marks [CHARS]  ;:delm {marks}  
 autocomplete|<C-n> <C-p>  ;Ctrl-N Ctrl-P  ;the cursor.  ;<C-y> <C-e>  
 redo|<C-r>  ;:red  
-comment out|I A  
+comment out|gc  comment
 theme|semantic  
 close window|c q  ;:close  ;:q  ;:hid [CMD]  ;ZZ  ;ZQ  ;:wq  ;:x  
 uppercase|gU gu  ;~ U u  
@@ -258,7 +258,7 @@ go back|<C-o>  ;The jumps (G gg /;<C-^>  ;`
 yank line|y  ;Y  ;:[range]y [x] [N]  
 split vertically|:vs [FILE]  ;v <C-v>  ;:vne [FILE]  ;:vert CMD  
 goto definition|gd  ;gd gD gr  
-comment|I A  
+comment|gc  comment
 serach backwards|/ ?  ;n N  ;* #  
 terminal|:term [CMD]  ;:sh  ;terminals  ;Programs run in windows above
 rectangle select|v V <C-v>  ;v selects characters, V whole
@@ -294,6 +294,21 @@ tab width|ts=8  ;sw=4  ;:[range]ret[!] [N]
 sort lines|:[range]sort[!] [n] [i] [u]  ;:!CMD, :{range}!CMD  
 git diff|:gdiff  ;:git ARGS  ;git  
 minimap|-
+show tabs|list  
+show trailing spaces|list  
+how can I see invisible characters|list  
+hide whitespace|list  
+show line endings|lcs=
+quick fix|g.  
+fix all errors|:fixall
+auto fix|:fix
+apply the suggested fix|g.  
+how do I add a missing import|g.  
+uncomment|gc  comment
+toggle comment|gc  comment
+comment a block of code|gc  comment
+how do I comment several lines at once|gc  comment
+change the comment symbol for a language|cms=
 swtich buffer|:bn  ;:bp  ;:b N  ;:bf  ;:bl  ;:ls  ;:buffers  ;<C-^>  ;windows  
 join lines|J  ;:[range]j[!] [N]  
 snippets|Ctrl-N Ctrl-P  

@@ -234,6 +234,46 @@ test "hover, definition, references and rename"
     7 result "stack after `2`: `[n 2]`" assert-contains
 end
 
+test "a global's NAME@, NAME! and NAME+!: hover, definition, references, rename, completion"
+    begin-session
+    "ws/glob.sl" "import stdlib.sl
+import gvars.sl
+# How many.
+global total
+global theirs
+word theirs@ 5 end
+word main 1 total! 2 total+! total@ total @ + puti &total@ drop theirs@ 1 theirs! puti 0 end
+" write-scratch 2drop
+    "glob.sl" open-doc
+    2 "textDocument/hover" "glob.sl" 6 32 at request
+    3 "textDocument/definition" "glob.sl" 6 14 at request
+    4 "textDocument/references" "glob.sl" 6 32 at request
+    5 "textDocument/rename" "glob.sl" 6 32 at 1 - ",\"newName\":\"sum\"}" str_cat request
+    6 "textDocument/rename" "glob.sl" 6 32 at 1 - ",\"newName\":\"sum@\"}" str_cat request
+    7 "textDocument/rename" "glob.sl" 4 8 at 1 - ",\"newName\":\"ours\"}" str_cat request
+    8 "textDocument/completion" "glob.sl" 6 32 at request
+    end-session
+    2 result
+    2dup "How many." assert-contains
+    "stack after `total@`: `[total@]`" assert-contains
+    3 result "\"start\":{\"line\":3,\"character\":7}" assert-contains
+    4 result "{\"uri\":" count_of 6 assert=
+    5 result
+    let a n in
+        a n "\"newText\":\"sum\"" count_of 6 assert=
+        # (total! and &total@: the name alone)
+        a n "{\"start\":{\"line\":6,\"character\":12},\"end\":{\"line\":6,\"character\":17}}" assert-contains
+        a n "{\"start\":{\"line\":6,\"character\":52},\"end\":{\"line\":6,\"character\":57}}" assert-contains
+        6 result a n assert-str=
+    end
+    # (a word of its own named NAME@ is another word)
+    7 result "newText" count_of 2 assert=
+    8 result
+    2dup "\"label\":\"total@\"" assert-contains
+    2dup "\"label\":\"total+!\"" assert-contains
+    "\"label\":\"theirs@\"" count_of 1 assert=
+end
+
 test "externs: a function's, a function pointer's word, their stack"
     begin-session
     "ws/ext.sl" "import stdlib.sl

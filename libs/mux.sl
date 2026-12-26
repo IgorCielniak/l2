@@ -1,0 +1,1542 @@
+# mux - the model of the terminal multiplexer (`l2 mux`, tools/l2mux.sl):
+# sessions of windows of panes, each a program on a pseudo-terminal
+#
+#   ev_new mux_new let m:Mux in
+#       m "work" "/tmp" 23 80 mux_session_new let s:MuxSession in
+#           s "" "" -1 mux_window_new let w:MuxWindow in      # a shell
+#               w w.active@ MUX_COLUMNS -1 0 "top" "" mux_pane_split drop
+#           end
+#       end
+#       ... m mux_pump
+#       m mux_free
+#   end
+#
+# The parts: libs/mux_layout.sl has the tree of a window's panes, mux_keys.sl
+# the keys, this file the things there are and their options, mux_draw.sl a
+# client's screen (what it shows of them, written as the difference to what
+# it showed before), mux_copy.sl the copy mode, mux_cmd.sl the commands and
+# the keys bound to them, mux_net.sl the server and its clients.
+#
+# The screens of all panes (libs/vt.sl) share one pool of styles, so that
+# a cell is the same number in a pane and on a client's screen.
+#
+# A Mux without a loop (0) starts no programs: what would be written to one
+# is kept in the pane's `out`, and vt_feed gives it output.  The tests of
+# layouts, keys and commands are made that way.
+
+import stdlib.sl
+import hma.sl
+import str.sl
+import strbuf.sl
+import dyn_arr.sl
+import enum.sl
+import quot.sl
+import linux.sl
+import fs.sl
+import time.sl
+import tz.sl
+import process.sl
+import pty.sl
+import poll.sl
+import evloop.sl
+import errno.sl
+import ./vt.sl
+import ./mux_layout.sl
+import ./mux_keys.sl
+
+const MUX_READ 65536            # bytes read of a pane before others have their turn
+const MUX_OUT_MAX 16777216      # bytes waiting for a program that does not read
+const MUX_ENDING_MS 2000        # a closed pane's programs have so long to end
+
+# ---------------------------------------------------------------------------
+#  What there is
+# ---------------------------------------------------------------------------
+
+struct Mux
+    field pool VtPool*
+    field loop ptr
+    field sessions ptr          # dyn_arrs of the addresses
+    field panes ptr
+    field ending ptr            # closed panes' processes: session, foreground group, when
+    field buf ptr               # MUX_READ bytes
+    field next_session i64
+    field next_window i64
+    field next_pane i64
+    field changes i64           # goes up when all have to be drawn anew
+    field uses i64              # goes up with each pane or window that is chosen
+    field now i64               # monotonic nanoseconds, when the loop woke up
+    field options ptr           # MuxOption each
+    field tables ptr            # the key bindings (mux_cmd.sl)
+    field buffers ptr           # texts copied, the last first: address, length, ...
+    field socket str            # what panes get as L2MUX
+    field host str
+    field host_fg i64           # the terminals' own colours, for programs that ask
+    field host_bg i64
+    field clients ptr           # (mux_draw.sl)
+    field on_pane_gone ptr      # called with a pane that ends, 0: nothing
+    field stop flag
+end
+
+struct MuxSession
+    field m Mux*
+    field id i64
+    field name str
+    field windows ptr           # in the order of their numbers
+    field cur ptr               # the MuxWindow shown
+    field last ptr              # and the one before, or 0
+    field created i64           # seconds since 1970
+    field used i64
+    field cwd str
+    field env str               # NAME=value, each ended by a 0
+end
+
+struct MuxWindow
+    field s MuxSession*
+    field id i64
+    field index i64
+    field name str
+    field auto flag             # the name follows the program
+    field root MuxNode*
+    field panes ptr             # in the order of their numbers
+    field active ptr            # MuxPane
+    field last ptr
+    field zoom flag             # the active one has the window for itself
+    field rows i64
+    field cols i64
+    field layout i64            # the one next-layout chose last, -1
+    field changes i64
+    field used i64
+    field bell flag
+    field activity flag
+    field together flag         # what is typed goes to all panes
+end
+
+struct MuxPane
+    field w MuxWindow*
+    field id i64
+    field vt VT*
+    field pid i64
+    field fd Fd                 # -1: closed
+    field watch ptr             # evloop's
+    field child ptr
+    field out ptr               # a strbuf: bytes the program has not read yet
+    field sent i64              # and how many of them it has
+    field row i64
+    field col i64
+    field rows i64
+    field cols i64
+    field shown flag            # 0: another one is zoomed
+    field command str
+    field cwd str
+    field used i64
+    field over flag             # the program has ended
+    field code i64
+    field copy ptr              # the copy mode's state (mux_copy.sl), or 0
+    field bells i64             # those of the screen that were told of
+    field clips i64
+    field held_since i64        # synchronized output holds the picture since then, 0
+    field program str           # the name of what runs in it
+    field looked i64            # when that was asked for
+    field title str
+end
+
+enum MuxOver nothing message prompt confirm tree numbers help end
+
+# Somebody who looks: a terminal of some size and what it shows.
+struct MuxClient
+    field m Mux*
+    field id i64
+    field s MuxSession*         # 0: none (any more)
+    field before ptr            # the session before it
+    field name str              # its terminal
+    field rows i64
+    field cols i64
+    field colors i64            # 16777216, 256, 16 or 0
+    field used i64
+    field left str              # why it is to go, "": it stays
+    # what it shows: cells of the pool
+    field front ptr             # as the terminal has them
+    field back ptr              # as they should be
+    field seen i64              # m.changes, and the window's, when drawn last
+    field seen_window i64
+    field window ptr
+    field drawn i64             # when that was
+    field all flag              # nothing is known of the terminal: draw everything
+    field out ptr               # a strbuf: bytes for the terminal
+    field attr i64              # as the terminal is set now (-1: unknown)
+    field link i64
+    field row i64               # its cursor, -1: unknown
+    field col i64
+    field shown i64
+    field shape i64
+    field mouse i64
+    field title str
+    field top i64               # what of a window larger than the screen is seen
+    field side i64
+    # keys
+    field in ptr                # a strbuf: bytes that are no whole key yet
+    field in_since i64
+    field table i64             # 0: the panes', 1: after the prefix
+    field repeat_until i64
+    field paste flag
+    # the mouse
+    field drag i64              # 0, or what is dragged
+    field drag_node ptr
+    field drag_kid i64
+    field button i64
+    field clicks i64
+    field clicked i64
+    field click_row i64
+    field click_col i64
+    # its terminal (mux_loop.sl)
+    field tty Fd                # -1: none
+    field sent i64              # the bytes of `out` that it has taken
+    field watch ptr
+    field full flag             # it takes no more just now
+    field was i64 8             # its settings before: a termios
+    # what lies over it
+    field over MuxOver
+    field text str              # the message, the question
+    field until i64
+    field command str           # what the prompt's answer is put into
+    field input ptr             # tui.sl's
+    field list ptr              # the tree's lines
+    field tabs ptr              # where the status line has windows: id, from, to, ...
+    field at i64
+    field scroll i64
+    field data ptr              # its owner's (mux_net.sl)
+end
+
+# ---------------------------------------------------------------------------
+#  Options
+# ---------------------------------------------------------------------------
+
+enum MuxOpt
+    prefix base_index pane_base_index history_limit mouse escape_time repeat_time
+    status status_position status_interval status_style status_left status_right
+    status_left_length status_right_length status_justify
+    window_status_format window_status_current_format
+    window_status_style window_status_current_style window_status_bell_style window_status_activity_style
+    window_status_separator
+    pane_border_style pane_active_border_style message_style mode_style
+    mode_keys default_command default_shell default_terminal
+    renumber_windows automatic_rename allow_rename display_time display_panes_time
+    set_clipboard remain_on_exit main_pane_width main_pane_height
+    set_titles set_titles_string monitor_activity visual_bell focus_events exit_empty detach_on_destroy
+    word_separators buffer_limit
+end
+
+enum MuxKind number flag text key choice end
+
+struct MuxOption
+    field kind MuxKind
+    field value i64
+    field text str              # its own copy; of a choice the names it has
+    field low i64
+    field high i64
+end
+
+#mux_option [*, m:Mux | o:MuxOpt] -> [* | option:MuxOption]
+inline word mux_option MuxOption.size * swap Mux.options@ + as MuxOption end
+
+#mux_number [*, m:Mux | o:MuxOpt] -> [* | n:int]
+# A number, a flag, a key, or the number of a choice.
+inline word mux_number mux_option MuxOption.value@ end
+
+#mux_text [*, m:Mux | o:MuxOpt] -> [* | s:str]
+inline word mux_text mux_option MuxOption.text@ end
+
+#mux_opt_name [* | o:MuxOpt] -> [* | s:str]
+# As tmux writes it (a new string).
+word mux_opt_name MuxOpt.name "_" "-" replace end
+
+#mux_opt_named [* | name:str] -> [* | o:MuxOpt]
+# The option of that name, or of the only one that starts so; -1 for none.
+word mux_opt_named
+    let name:str in
+        -1 let found in
+            MuxOpt.count for i in
+                i as MuxOpt mux_opt_name let s n in
+                    s n name streq s n name starts_with? s n str_free let same starts in
+                        same if i as MuxOpt ret end
+                        starts name.len 2 > and if found -1 == if i else -2 end found! end
+                    end
+                end
+            end
+            found 0 max found 0 < if drop -1 end as MuxOpt
+        end
+    end
+end
+
+#__opt_number [*, m:Mux, o:MuxOpt, value:int, low:int | high:int] -> [*]
+word __opt_number
+    let m:Mux o value low high in
+        m o mux_option let p:MuxOption in MuxKind.number p.kind! value p.value! low p.low! high p.high! end
+    end
+end
+
+#__opt_flag [*, m:Mux, o:MuxOpt | on:flag] -> [*]
+word __opt_flag let m:Mux o on in m o mux_option let p:MuxOption in MuxKind.flag p.kind! on p.value! end end end
+
+#__opt_text [*, m:Mux, o:MuxOpt | s:str] -> [*]
+word __opt_text let m:Mux o s:str in m o mux_option let p:MuxOption in MuxKind.text p.kind! s str_copy p.text! end end end
+
+#__opt_choice [*, m:Mux, o:MuxOpt, names:str | value:int] -> [*]
+word __opt_choice
+    let m:Mux o names:str value in m o mux_option let p:MuxOption in MuxKind.choice p.kind! names str_copy p.text! value p.value! end end
+end
+
+#__mux_defaults [* | m:Mux] -> [*]
+word __mux_defaults
+    let m:Mux in
+        m MuxOpt.prefix mux_option let p:MuxOption in MuxKind.key p.kind! "C-b" mux_key_parse p.value! end
+        m MuxOpt.base_index 0 0 100000 __opt_number
+        m MuxOpt.pane_base_index 0 0 100000 __opt_number
+        m MuxOpt.history_limit 2000 0 100000000 __opt_number
+        m MuxOpt.mouse 1 __opt_flag
+        m MuxOpt.escape_time 25 0 10000 __opt_number
+        m MuxOpt.repeat_time 500 0 10000 __opt_number
+        m MuxOpt.status 1 __opt_flag
+        m MuxOpt.status_position "bottom top" 0 __opt_choice
+        m MuxOpt.status_interval 15 0 86400 __opt_number
+        m MuxOpt.status_style "fg=black,bg=green" __opt_text
+        m MuxOpt.status_left "[#S] " __opt_text
+        m MuxOpt.status_right " \"#{=21:pane_title}\" %H:%M %d-%b-%y" __opt_text
+        m MuxOpt.status_left_length 20 0 1000 __opt_number
+        m MuxOpt.status_right_length 40 0 1000 __opt_number
+        m MuxOpt.status_justify "left centre right" 0 __opt_choice
+        m MuxOpt.window_status_format "#I:#W#F" __opt_text
+        m MuxOpt.window_status_current_format "#I:#W#F" __opt_text
+        m MuxOpt.window_status_style "" __opt_text
+        m MuxOpt.window_status_current_style "" __opt_text
+        m MuxOpt.window_status_bell_style "reverse" __opt_text
+        m MuxOpt.window_status_activity_style "reverse" __opt_text
+        m MuxOpt.window_status_separator " " __opt_text
+        m MuxOpt.pane_border_style "" __opt_text
+        m MuxOpt.pane_active_border_style "fg=green" __opt_text
+        m MuxOpt.message_style "fg=black,bg=yellow" __opt_text
+        m MuxOpt.mode_style "fg=black,bg=yellow" __opt_text
+        m MuxOpt.mode_keys "emacs vi" __opt_editor __opt_choice
+        m MuxOpt.default_command "" __opt_text
+        "SHELL" getenv let s:str given in
+            given s.len 0 > and not if "/bin/sh" s! end
+            m MuxOpt.default_shell s __opt_text
+        end
+        m MuxOpt.default_terminal "xterm-256color" __opt_text
+        m MuxOpt.renumber_windows 0 __opt_flag
+        m MuxOpt.automatic_rename 1 __opt_flag
+        m MuxOpt.allow_rename 0 __opt_flag
+        m MuxOpt.display_time 750 0 1000000 __opt_number
+        m MuxOpt.display_panes_time 1000 0 1000000 __opt_number
+        m MuxOpt.set_clipboard "off on external" 2 __opt_choice
+        m MuxOpt.remain_on_exit 0 __opt_flag
+        m MuxOpt.main_pane_width 80 1 10000 __opt_number
+        m MuxOpt.main_pane_height 24 1 10000 __opt_number
+        m MuxOpt.set_titles 0 __opt_flag
+        m MuxOpt.set_titles_string "#S:#I:#W - \"#T\"" __opt_text
+        m MuxOpt.monitor_activity 0 __opt_flag
+        m MuxOpt.visual_bell 0 __opt_flag
+        m MuxOpt.detach_on_destroy 1 __opt_flag
+        m MuxOpt.focus_events 1 __opt_flag
+        m MuxOpt.exit_empty 1 __opt_flag
+        m MuxOpt.word_separators " " __opt_text
+        m MuxOpt.buffer_limit 50 1 10000 __opt_number
+    end
+end
+
+#__opt_editor [*] -> [* | vi:flag]
+# Whether the user's editor has vi's keys, by its name.
+word __opt_editor
+    "VISUAL" getenv let s:str given in given if s "vi" contains? s "lev" contains? or if 1 ret end end end
+    "EDITOR" getenv let s:str given in given if s "vi" contains? s "lev" contains? or else 0 end end
+end
+
+#mux_option_text [*, m:Mux | o:MuxOpt] -> [* | s:str]
+# Its value as `set` takes it (a new string).
+word mux_option_text
+    mux_option let p:MuxOption in
+        p.kind@ match
+            [MuxKind.number] => p.value@ int>str str_copy
+            [MuxKind.flag] => p.value@ if "on" else "off" end str_copy
+            [MuxKind.text] => p.text@ str_copy
+            [MuxKind.key] => p.value@ mux_key_name
+            [_] => p.text@ split_ws let l in l p.value@ strlist_get str_copy l strlist_free end
+        end
+    end
+end
+
+#mux_option_default [*, m:Mux | o:MuxOpt] -> [*]
+# As it was when nobody had changed it.
+word mux_option_default
+    let m:Mux o in
+        # (all of them made once more, and this one taken)
+        m.options@ MuxOpt.count MuxOption.size * halloc let old new in
+            new MuxOpt.count MuxOption.size * memzero
+            new m.options! m __mux_defaults old m.options!
+            m o mux_option let p:MuxOption in
+                new MuxOption.size o as int * + as MuxOption let q:MuxOption in
+                    q.value@ p.value!
+                    q.text@ p.text@ q.text! p.text!
+                end
+            end
+            MuxOpt.count for i in new MuxOption.size i * + as MuxOption MuxOption.text.addr __str_done end
+            new hfree
+        end
+        m mux_changed
+    end
+end
+
+#mux_option_set [*, m:Mux, o:MuxOpt | text:str] -> [* | ok:flag]
+# Another value; 0 for one the option cannot have.
+word mux_option_set
+    let m:Mux o text:str in
+        m o mux_option let p:MuxOption in
+            p.kind@ match
+                [MuxKind.number] =>
+                    text parse_int let n ok in ok n p.low@ >= and n p.high@ <= and not if 0 ret end n p.value! end
+                [MuxKind.flag] =>
+                    text match
+                        ["on" | "yes" | "1"] => 1 p.value!
+                        ["off" | "no" | "0"] => 0 p.value!
+                        [""] => p.value@ not p.value!
+                        [_] => 0 ret
+                    end
+                [MuxKind.text] => p.text.addr text mux_reset_str
+                [MuxKind.key] => text mux_key_parse let k in k 0 == if 0 ret end k p.value! end
+                [_] =>
+                    p.text@ split_ws let l in
+                        l text strlist_index_of let i in l strlist_free i 0 < if 0 ret end i p.value! end
+                    end
+            end
+        end
+        m mux_changed
+        1
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Small things
+# ---------------------------------------------------------------------------
+
+#mux_changed [* | m:Mux] -> [*]
+# Everything has to be drawn anew (names, places, the status line).
+word mux_changed let m:Mux in m.changes@ 1 + m.changes! end end
+
+#mux_use [* | m:Mux] -> [* | n:int]
+# The next number for what was used last.
+word mux_use let m:Mux in m.uses@ 1 + dup m.uses! end end
+
+#mux_mux [* | w:MuxWindow] -> [* | m:Mux]
+inline word mux_mux MuxWindow.s@ MuxSession.m@ end
+
+#mux_reset_str [*, p:ptr | s:str] -> [*]
+# Another string (a copy) in a field that owns its own.
+word mux_reset_str
+    let p s:str in
+        s str_copy let new:str in
+            p @ if p @ p 8 + @ str_free end
+            p new str!
+        end
+    end
+end
+
+#__str_done [* | p:ptr] -> [*]
+# The string of a field freed.
+word __str_done let p in p @ if p @ p 8 + @ str_free p 0 ! p 8 + 0 ! end end end
+
+#mux_clean_line [* | s:str] -> [* | s:str]
+# The string without its control characters (it is freed; a new one).
+word mux_clean_line
+    let s:str in
+        s mux_clean_name s str_free
+    end
+end
+
+#mux_clean_name [* | s:str] -> [* | s:str]
+# A name for a session or a window: without control characters, and without
+# the ones targets are written with when it is a session's (a new string).
+word mux_clean_name
+    let s:str in
+        s.len 200 min 16 max strbuf_new let sb in
+            0 let i in
+                while i s.len 200 min < do
+                    s.ptr i + s.len i - utf8_decode let cp used in
+                        cp 32 >= cp 127 < and cp 0xa0 >= or if sb cp strbuf_append_utf8 sb! end
+                        i used + i!
+                    end
+                end
+            end
+            sb strbuf_detach
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Processes
+# ---------------------------------------------------------------------------
+
+const __TIOCGPGRP 21519
+const __FIONREAD 21531
+
+#mux_stat [* | pid:int] -> [*, state:int, group:int, session:int | ok:flag]
+# What /proc says of a process: its state's letter, group and session.
+word mux_stat
+    let pid in
+        "/proc/" pid int>str str_cat 2dup "/stat" str_cat 2swap str_free let path:str in
+            512 halloc let buf in
+                defer buf hfree path str_free end
+                path buf 511 file_read_into let n in
+                    n 0 <= if 0 0 0 0 ret end
+                    # (the name may hold anything: the last `)` ends it)
+                    buf n ")" last_index_of let at in
+                        at 0 < if 0 0 0 0 ret end
+                        buf at + 1 + n at - 1 - split_ws let l in
+                            defer l strlist_free end
+                            l strlist_len 4 < if 0 0 0 0 ret end
+                            l 0 strlist_get drop c@
+                            l 2 strlist_get parse_int drop
+                            l 3 strlist_get parse_int drop
+                            1
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__hup_ignored? [* | pid:int] -> [* | flag:flag]
+# Whether the process ignores SIGHUP (it was started with nohup).
+word __hup_ignored?
+    let pid in
+        "/proc/" pid int>str str_cat 2dup "/status" str_cat 2swap str_free let path:str in
+            path file_read let text:str ok in
+                path str_free
+                text "SigIgn:" index_of let at in
+                    0 ok at 0 >= and if drop text.ptr at + 7 + text.len at - 7 - 17 min trim parse_hex drop 1 band end
+                    text str_free
+                end
+            end
+        end
+    end
+end
+
+#mux_session_pids [* | sid:int] -> [* | list:ptr]
+# The processes of a session (setsid), but for those that ended.
+word mux_session_pids
+    let sid in
+        8 da_new let list in
+            "/proc" listdir let dl in
+                dl 0 <= if list ret end
+                dl dl_len for i in
+                    dl i dl_name parse_int let pid ok in
+                        ok pid 0 > and if
+                            pid mux_stat let state group session known in
+                                known session sid == and state 'Z' != and if list pid da_push list! end
+                            end
+                        end
+                    end
+                end
+                dl dl_free
+            end
+            list
+        end
+    end
+end
+
+#mux_front_group [* | p:MuxPane] -> [* | group:int]
+# The process group in the foreground of the pane's terminal, 0 for none.
+word mux_front_group
+    let p:MuxPane in
+        p.fd@ 0 < if 0 ret end
+        0 with n in
+            p.fd@ __TIOCGPGRP n syscall.ioctl 0 < if 0 else n @ 0xffffffff band end
+        end
+    end
+end
+
+#mux_program [* | p:MuxPane] -> [* | name:str]
+# The name of what runs in the foreground (a new string, "" when unknown).
+word mux_program
+    let p:MuxPane in
+        p mux_front_group let group in
+            group 0 <= if "" str_copy ret end
+            "/proc/" group int>str str_cat 2dup "/comm" str_cat 2swap str_free let path:str in
+                path file_read let text:str ok in
+                    path str_free
+                    ok not if "" str_copy ret end
+                    text trim str_copy text str_free
+                end
+            end
+        end
+    end
+end
+
+#mux_pane_dir [* | p:MuxPane] -> [* | dir:str]
+# The directory its program is in, or the one it started in (a new string).
+word mux_pane_dir
+    let p:MuxPane in
+        p mux_front_group let group in
+            group 0 > if
+                "/proc/" group int>str str_cat 2dup "/cwd" str_cat 2swap str_free let path:str in
+                    4096 halloc let buf in
+                        path 0 _fs_cpath buf 4096 syscall.readlink let n in
+                            path str_free
+                            n 0 > if buf n str_copy buf hfree ret end
+                        end
+                        buf hfree
+                    end
+                end
+            end
+        end
+        p.cwd@ str_copy
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A pane's program
+# ---------------------------------------------------------------------------
+
+#__pane_flush [* | p:MuxPane] -> [*]
+# Gives the program what it takes of the bytes waiting for it.
+word __pane_flush
+    let p:MuxPane in
+        p.fd@ 0 < if ret end
+        begin
+            p.out@ strbuf_len p.sent@ - let left in
+                left 0 <= if break end
+                p.fd@ p.out@ strbuf_data p.sent@ + left 65536 min syscall.write let n in
+                    n EINTR neg == if continue end
+                    n 0 <= if break end
+                    p.sent@ n + p.sent!
+                end
+            end
+        again
+        p.sent@ p.out@ strbuf_len >= if p.out@ strbuf_reset drop 0 p.sent! end
+        p.watch@ if p.watch@ EPOLLIN p.out@ strbuf_len if EPOLLOUT bor end ev_events end
+    end
+end
+
+#mux_pane_write [*, p:MuxPane | s:str] -> [*]
+# Bytes for the program, as if typed.
+word mux_pane_write
+    let p:MuxPane s:str in
+        s.len 0 == p.over@ or if ret end
+        p.out@ strbuf_len p.sent@ - s.len + MUX_OUT_MAX > if ret end
+        p.out@ s strbuf_append p.out!
+        p __pane_flush
+    end
+end
+
+#__pane_rang [* | p:MuxPane] -> [*]
+# The bell: for the terminals that show the session, and a mark at the window
+# when it is not in sight.
+word __pane_rang
+    let p:MuxPane in
+        p.w@ let w:MuxWindow in
+            w.s@ let s:MuxSession in
+                s.m@ let m:Mux in
+                    s.cur@ w != w.bell@ not and if 1 w.bell! m mux_changed end
+                    m MuxOpt.visual_bell mux_number not if
+                        m.clients@ da_len for i in
+                            m.clients@ i da_get as MuxClient let c_:MuxClient in
+                                # (one for each picture is enough)
+                                c_.s@ s == c_.out@ strbuf_len 4096 < and if c_.out@ 7 strbuf_append_char c_.out! end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#mux_pane_fed [* | p:MuxPane] -> [*]
+# After vt_feed: the screen's answers go to the program, and what else came of
+# it is seen to.
+word mux_pane_fed
+    let p:MuxPane in
+        p.vt@ vt_take_reply let s:str in p s mux_pane_write s str_free end
+        # (nobody asked for these)
+        p.vt@ vt_take_requests str_free
+        p.w@ let w:MuxWindow in
+            w mux_mux let m:Mux in
+                w.changes@ 1 + w.changes!
+                p.vt@ vt_held? if
+                    p.held_since@ 0 == if m.now@ p.held_since! end
+                else 0 p.held_since! end
+                p.looked@ 0 == if m.now@ 200000000 + p.looked! end
+                p.vt@ vt_bells p.bells@ != if p.vt@ vt_bells p.bells! p __pane_rang end
+                p.vt@ vt_title p.title@ streq not if
+                    p MuxPane.title.addr p.vt@ vt_title mux_reset_str m mux_changed
+                end
+                p.vt@ vt_name let s:str in
+                    s.len m MuxOpt.allow_rename mux_number and if
+                        s mux_clean_name let name:str in
+                            name w.name@ streq not if w MuxWindow.name.addr name mux_reset_str 0 w.auto! m mux_changed end
+                            name str_free
+                        end
+                    end
+                end
+                w.s@ MuxSession.cur@ w != if
+                    w.activity@ not m MuxOpt.monitor_activity mux_number and if 1 w.activity! m mux_changed end
+                end
+            end
+        end
+    end
+end
+
+#__pane_read [* | p:MuxPane] -> [*]
+# What its program wrote, up to MUX_READ bytes of it.
+word __pane_read
+    let p:MuxPane in
+        p.w@ mux_mux let m:Mux in
+            MUX_READ let left in
+                begin
+                    left 0 <= p.fd@ 0 < or if break end
+                    p.fd@ m.buf@ left syscall.read let n in
+                        n EINTR neg == if continue end
+                        n EAGAIN neg == if break end
+                        n 0 <= if
+                            # (EIO: nobody has the terminal open any more)
+                            p.watch@ if p.watch@ ev_cancel 0 p.watch! end
+                            break
+                        end
+                        p.vt@ m.buf@ n vt_feed
+                        left n - left!
+                    end
+                again
+            end
+        end
+        p mux_pane_fed
+    end
+end
+
+#__pane_event [*, events:int | p:MuxPane] -> [*]
+word __pane_event
+    let ev p:MuxPane in
+        p.w@ mux_mux monotonic_ns Mux.now!
+        ev EPOLLOUT band if p __pane_flush end
+        ev EPOLLOUT bnot band if p __pane_read p __pane_over end
+    end
+end
+
+#__pane_over [* | p:MuxPane] -> [*]
+# Closes the pane when its program has ended and all it wrote was read.
+word __pane_over
+    let p:MuxPane in
+        p.over@ not if ret end
+        p.fd@ 0 >= if
+            0 with n in
+                p.watch@ if p.fd@ __FIONREAD n syscall.ioctl 0 == n @ 0xffffffff band 0 > and if ret end end
+            end
+        end
+        p.w@ mux_mux let m:Mux in
+            m MuxOpt.remain_on_exit mux_number if
+                p.watch@ if p.watch@ ev_cancel 0 p.watch! end
+                64 strbuf_new "\r\n\e[mThe program has ended (" strbuf_append p.code@ strbuf_append_int "); respawn-pane or kill-pane" strbuf_append let sb in
+                    p.vt@ sb strbuf_str vt_feed sb strbuf_free
+                end
+                p mux_pane_fed
+            else
+                p mux_pane_close
+            end
+        end
+    end
+end
+
+#__pane_ended [*, code:int | p:MuxPane] -> [*]
+word __pane_ended
+    let code p:MuxPane in
+        0 p.child! 1 p.over! code p.code!
+        # what it wrote last
+        begin
+            p.watch@ 0 == if break end
+            0 with n in p.fd@ __FIONREAD n syscall.ioctl 0 < n @ 0xffffffff band 0 == or end if break end
+            p __pane_read
+        again
+        p __pane_over
+    end
+end
+
+#mux_pane_start [* | p:MuxPane] -> [*]
+# Starts its program: the command by the shell, or the shell alone.
+word mux_pane_start
+    let p:MuxPane in
+        p.w@ let w:MuxWindow in
+            w.s@ let s:MuxSession in
+                s.m@ let m:Mux in
+                    m.loop@ 0 == if ret end
+                    m MuxOpt.default_shell mux_text p.command@ let shell:str command:str in
+                        command.len 0 == if m MuxOpt.default_command mux_text command! end
+                        shell cmd_new command.len if "-c" cmd_arg command cmd_arg else "-l" cmd_arg end let cmd in
+                            # the environment of the client that made the session
+                            0 let at in
+                                while at s.env@ nip < do
+                                    s.env@ let env:str in
+                                        env.ptr at + dup strlen let one:str in
+                                            cmd one '=' str_cut if cmd_env cmd! else 2drop 2drop drop end
+                                            at one.len + 1 + at!
+                                        end
+                                    end
+                                end
+                            end
+                            cmd "TERM" m MuxOpt.default_terminal mux_text cmd_env
+                            "COLORTERM" "truecolor" cmd_env
+                            "TERM_PROGRAM" "l2mux" cmd_env
+                            "L2MUX" m.socket@ cmd_env
+                            "L2MUX_PANE" "%" p.id@ int>str str_cat let id:str in id cmd_env id str_free end
+                            "TMUX" cmd_unset_env "TMUX_PANE" cmd_unset_env "TERM_PROGRAM_VERSION" cmd_unset_env
+                            "LINES" cmd_unset_env "COLUMNS" cmd_unset_env cmd!
+                            p.cwd@ let dir:str in
+                                dir is_dir? not if "HOME" getenv drop dir! dir is_dir? not if "/" dir! end end
+                                cmd dir cmd_cwd cmd!
+                            end
+                            cmd p.rows@ p.cols@ pty_spawn let pid fd in
+                                cmd cmd_free
+                                pid 0 <= if
+                                    p.vt@ "cannot start the program: " fd as int strerror str_cat let text:str in text vt_feed text str_free end
+                                    -1 p.fd! 1 p.over! 127 p.code!
+                                    ret
+                                end
+                                pid p.pid! fd p.fd!
+                                fd F_SETFL O_RDWR O_NONBLOCK bor syscall.fcntl drop
+                                m.loop@ fd EPOLLIN q( p | p @ __pane_event ) ev_on_fd p.watch!
+                                m.loop@ pid q( p | p @ __pane_ended ) ev_child p.child!
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#__pane_new [*, w:MuxWindow, command:str | cwd:str] -> [* | p:MuxPane]
+word __pane_new
+    let w:MuxWindow command:str cwd:str in
+        w mux_mux let m:Mux in
+            MuxPane.size halloc dup MuxPane.size memzero as MuxPane let p:MuxPane in
+                w p.w! m.next_pane@ dup p.id! 1 + m.next_pane!
+                24 80 m.pool@ vt_new_in p.vt!
+                p.vt@ m MuxOpt.history_limit mux_number vt_history_limit
+                p.vt@ m.host_fg@ m.host_bg@ vt_host_colors
+                -1 p.fd! 24 p.rows! 80 p.cols!
+                64 strbuf_new p.out!
+                command str_copy p.command! cwd str_copy p.cwd! "" str_copy p.program! m.host@ str_copy p.title!
+                m.panes@ p da_push m.panes!
+                p
+            end
+        end
+    end
+end
+
+#__hang_up [* | group:int] -> [*]
+# SIGHUP for a process group, which a stopped one gets too.
+word __hang_up let group in group 0 > if group neg SIGHUP kill ignore group neg SIGCONT kill ignore end end end
+
+#__pane_hang_up [* | p:MuxPane] -> [*]
+# Tells the programs of a pane to end, if its own one still runs.
+word __pane_hang_up
+    let p:MuxPane in
+        p.pid@ p.over@ not and if
+            p.w@ mux_mux let m:Mux in
+                p mux_front_group let group in
+                    group __hang_up p.pid@ __hang_up
+                    # (reaped by the loop, whenever it ends)
+                    m.loop@ p.pid@ q( drop ) ev_child drop
+                    m.ending@ p.pid@ da_push group da_push m.now@ da_push m.ending!
+                end
+            end
+        end
+    end
+end
+
+#__pane_end [* | p:MuxPane] -> [*]
+# Its programs told to end (a hangup, as a terminal that is gone gives them),
+# and the pane freed.  Those that have not ended after MUX_ENDING_MS are
+# killed (mux_tick).
+word __pane_end
+    let p:MuxPane in
+        p.w@ mux_mux let m:Mux in
+            p.watch@ if p.watch@ ev_cancel end
+            p.child@ if p.child@ ev_cancel end
+            # (when the shell ended by itself, what it left in the background goes
+            # on, as in every terminal)
+            p __pane_hang_up
+            p.fd@ 0 >= if p.fd@ close ignore end
+            m.panes@ dup p da_find da_remove drop m.panes!
+        end
+        p.copy@ if p.copy@ hfree end
+        p.vt@ vt_free p.out@ strbuf_free
+        p MuxPane.command.addr __str_done p MuxPane.cwd.addr __str_done p MuxPane.program.addr __str_done p MuxPane.title.addr __str_done
+        p hfree
+    end
+end
+
+#__spared? [*, pid:int | front:int] -> [* | flag:flag]
+# Whether a process may outlive its pane: one started with nohup in the
+# background.
+word __spared?
+    let pid front in
+        pid __hup_ignored? if
+            pid mux_stat let state group session known in known group front != and group session != and end
+        else 0 end
+    end
+end
+
+#__mux_endings [* | m:Mux] -> [* | wait_ms:int]
+# Sees to the sessions of processes whose pane was closed: what is left of
+# them after a while is killed.  When to look again, -1: nothing is left.
+word __mux_endings
+    let m:Mux in
+        0 let i in
+            while i m.ending@ da_len < do
+                m.ending@ i da_get m.ending@ i 1 + da_get m.ending@ i 2 + da_get let sid front since in
+                    sid mux_session_pids 0 let pids left in
+                        pids da_len for j in
+                            pids j da_get let pid in
+                                pid front __spared? not if
+                                    left 1 + left!
+                                    m.now@ since - MUX_ENDING_MS 1000000 * > if pid SIGKILL kill ignore end
+                                end
+                            end
+                        end
+                        pids da_free
+                        left if i 3 + i! else 3 for m.ending@ i da_remove drop m.ending! end end
+                    end
+                end
+            end
+        end
+        m.ending@ da_len if 100 else -1 end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Places
+# ---------------------------------------------------------------------------
+
+#mux_window_changed [* | w:MuxWindow] -> [*]
+word mux_window_changed let w:MuxWindow in w.changes@ 1 + w.changes! w mux_mux mux_changed end end
+
+#__pane_size [*, p:MuxPane, rows:int | cols:int] -> [*]
+word __pane_size
+    let p:MuxPane rows cols in
+        rows 1 max rows! cols 1 max cols!
+        rows p.rows@ != cols p.cols@ != or if
+            rows p.rows! cols p.cols!
+            p.vt@ rows cols vt_resize
+            p.fd@ 0 >= if p.fd@ rows cols pty_resize drop end
+        end
+        # (its first size is what it starts with)
+        p.vt@ vt_rows rows != p.vt@ vt_cols cols != or if p.vt@ rows cols vt_resize end
+    end
+end
+
+#mux_arrange [* | w:MuxWindow] -> [*]
+# Gives each pane the place its node has, or the whole window to the one
+# zoomed.
+word mux_arrange
+    let w:MuxWindow in
+        w.panes@ da_len for i in
+            w.panes@ i da_get as MuxPane let p:MuxPane in
+                w.zoom@ if
+                    p w.active@ == p.shown!
+                    p.shown@ if 0 p.row! 0 p.col! p w.rows@ w.cols@ __pane_size end
+                else
+                    w.root@ p mux_leaf_of let n:MuxNode in
+                        1 p.shown! n.row@ p.row! n.col@ p.col! p n.rows@ n.cols@ __pane_size
+                    end
+                end
+            end
+        end
+        w mux_window_changed
+    end
+end
+
+#mux_window_resize [*, w:MuxWindow, rows:int | cols:int] -> [*]
+word mux_window_resize
+    let w:MuxWindow rows cols in
+        rows 1 max VT_MAX_ROWS min rows! cols 1 max VT_MAX_COLS min cols!
+        rows w.rows@ == cols w.cols@ == and if ret end
+        rows w.rows! cols w.cols!
+        w.root@ 0 0 rows cols mux_place
+        w mux_arrange
+    end
+end
+
+#mux_zoom [*, w:MuxWindow | on:flag] -> [*]
+# The active pane alone in the window, or all of them again.
+word mux_zoom
+    let w:MuxWindow on in
+        on w.panes@ da_len 2 < and if ret end
+        on w.zoom@ != if on w.zoom! w mux_arrange end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Sessions, windows, panes: made, chosen, closed
+# ---------------------------------------------------------------------------
+
+#mux_new [* | loop:ptr] -> [* | m:Mux]
+# Nothing yet, with the options as they are when nobody changed them.
+word mux_new
+    let loop in
+        Mux.size halloc dup Mux.size memzero as Mux let m:Mux in
+            loop m.loop! vt_pool_new m.pool!
+            8 da_new m.sessions! 8 da_new m.panes! 8 da_new m.ending! 8 da_new m.tables! 8 da_new m.buffers! 8 da_new m.clients!
+            MUX_READ halloc m.buf!
+            MuxOpt.count MuxOption.size * dup halloc dup rot memzero m.options!
+            m __mux_defaults
+            "" str_copy m.socket!
+            "/proc/sys/kernel/hostname" file_read let s:str ok in ok if s trim else "?" end str_copy m.host! s str_free end
+            0xd0d0d0 m.host_fg!
+            monotonic_ns m.now!
+            m
+        end
+    end
+end
+
+#mux_session_at [*, m:Mux | i:int] -> [* | s:MuxSession]
+inline word mux_session_at swap Mux.sessions@ swap da_get as MuxSession end
+
+#mux_window_at [*, s:MuxSession | i:int] -> [* | w:MuxWindow]
+inline word mux_window_at swap MuxSession.windows@ swap da_get as MuxWindow end
+
+#mux_pane_at [*, w:MuxWindow | i:int] -> [* | p:MuxPane]
+inline word mux_pane_at swap MuxWindow.panes@ swap da_get as MuxPane end
+
+#mux_session_named [*, m:Mux | name:str] -> [* | s:MuxSession]
+# The session with that name, 0 for none.
+word mux_session_named
+    let m:Mux name:str in
+        m.sessions@ da_len for i in
+            m i mux_session_at let s:MuxSession in s.name@ name streq if s ret end end
+        end
+        0 as MuxSession
+    end
+end
+
+#mux_session_name [* | s:str] -> [* | s:str]
+# A name for a session: `:` and `.` have a meaning in targets (a new string).
+word mux_session_name
+    mux_clean_name let s:str in
+        s.len for i in s.ptr i + c@ dup ':' == swap '.' == or if s.ptr i + '_' c! end end
+        s
+    end
+end
+
+#mux_session_new [*, m:Mux, name:str | cwd:str] -> [* | s:MuxSession]
+# A session without windows; without a name it is called by its number.
+word mux_session_new
+    let m:Mux name:str cwd:str in
+        MuxSession.size halloc dup MuxSession.size memzero as MuxSession let s:MuxSession in
+            m s.m! m.next_session@ dup s.id! 1 + m.next_session!
+            4 da_new s.windows!
+            cwd str_copy s.cwd! "" str_copy s.env!
+            realtime drop s.created! m mux_use s.used!
+            name mux_session_name s.name!
+            s.name@ nip 0 == if
+                s MuxSession.name.addr __str_done
+                s.id@ begin
+                    dup int>str let text:str in m text mux_session_named not if text str_copy s.name! break end end 1 +
+                again drop
+            end
+            m.sessions@ s da_push m.sessions!
+            m mux_changed
+            s
+        end
+    end
+end
+
+#mux_window_numbered [*, s:MuxSession | index:int] -> [* | w:MuxWindow]
+# The window of that number, 0 for none.
+word mux_window_numbered
+    let s:MuxSession index in
+        s.windows@ da_len for i in s i mux_window_at let w:MuxWindow in w.index@ index == if w ret end end end
+        0 as MuxWindow
+    end
+end
+
+#mux_free_number [*, s:MuxSession | from:int] -> [* | index:int]
+# The first number from there on that no window has.
+word mux_free_number let s:MuxSession i in while s i mux_window_numbered do i 1 + i! end i end end
+
+#mux_window_put [*, s:MuxSession, w:MuxWindow | index:int] -> [*]
+# The window put among the session's by its number.
+word mux_window_put
+    let s:MuxSession w:MuxWindow index in
+        s w.s! index w.index!
+        0 let at in
+            while at s.windows@ da_len < if s at mux_window_at MuxWindow.index@ index < else 0 end do at 1 + at! end
+            s.windows@ at w da_insert s.windows!
+        end
+        s.m@ mux_changed
+    end
+end
+
+#mux_command_name [* | command:str] -> [* | name:str]
+# What a window is called that runs it: the program's name (a new string).
+word mux_command_name
+    let command:str in
+        command trim ' ' str_cut drop 2drop path_base mux_clean_name
+    end
+end
+
+#mux_window_new [*, s:MuxSession, name:str, command:str, cwd:str | index:int] -> [* | w:MuxWindow]
+# A window with one pane that runs the command (empty: a shell), with that
+# number (-1: the first free one) and as large as the one shown.  It is not
+# shown yet (mux_window_select).
+word mux_window_new
+    let s:MuxSession name:str command:str cwd:str index in
+        MuxWindow.size halloc dup MuxWindow.size memzero as MuxWindow let w:MuxWindow in
+            s.m@ let m:Mux in
+                m.next_window@ dup w.id! 1 + m.next_window!
+                index 0 < if s m MuxOpt.base_index mux_number mux_free_number index! end
+                s w index mux_window_put
+                4 da_new w.panes! -1 w.layout! m mux_use w.used!
+                name.len 0 == w.auto!
+                name.len if name mux_clean_name
+                elif command.len if command mux_command_name
+                else m MuxOpt.default_shell mux_text path_base str_copy end w.name!
+                s.cur@ as MuxWindow let now:MuxWindow in
+                    now if now.rows@ now.cols@ else 24 80 end w.cols! w.rows!
+                end
+                w command cwd __pane_new let p:MuxPane in
+                    w.panes@ p da_push w.panes! p w.active! m mux_use p.used!
+                    p mux_leaf w.root!
+                    w.root@ 0 0 w.rows@ w.cols@ mux_place
+                    w mux_arrange
+                    p mux_pane_start
+                end
+                s.cur@ 0 == if w s.cur! end
+            end
+            w
+        end
+    end
+end
+
+#mux_window_with [*, s:MuxSession, name:str | p:MuxPane] -> [* | w:MuxWindow]
+# A window with a pane that has none now.
+word mux_window_with
+    let s:MuxSession name:str p:MuxPane in
+        MuxWindow.size halloc dup MuxWindow.size memzero as MuxWindow let w:MuxWindow in
+            s.m@ let m:Mux in
+                p.w@ let from:MuxWindow in from.rows@ w.rows! from.cols@ w.cols! end
+                m.next_window@ dup w.id! 1 + m.next_window!
+                s w s m MuxOpt.base_index mux_number mux_free_number mux_window_put
+                4 da_new p da_push w.panes! -1 w.layout! m mux_use w.used!
+                name.len 0 == w.auto!
+                name.len if name elif p.program@ nip if p.program@ elif p.command@ nip if p.command@ else m MuxOpt.default_shell mux_text path_base end mux_command_name w.name!
+                w p.w! p w.active! p mux_leaf w.root!
+                w.root@ 0 0 w.rows@ w.cols@ mux_place
+                w mux_arrange
+            end
+            w
+        end
+    end
+end
+
+#mux_window_leaves [* | w:MuxWindow] -> [*]
+# Taken out of its session (which is closed when it was the last), to be put
+# into another one.
+word mux_window_leaves __window_off end
+
+#mux_window_select [* | w:MuxWindow] -> [*]
+# The window shown by its session.
+word mux_window_select
+    let w:MuxWindow in
+        w.s@ let s:MuxSession in
+            s.cur@ w != if
+                # (as large as the one before, until a client says)
+                s.cur@ as MuxWindow let before:MuxWindow in before if w before.rows@ before.cols@ mux_window_resize end end
+                s.cur@ s.last! w s.cur!
+            end
+            0 w.bell! 0 w.activity!
+            s.m@ mux_use w.used! s.m@ mux_changed
+        end
+    end
+end
+
+#mux_window_next [*, s:MuxSession | by:int] -> [* | w:MuxWindow]
+# The window that many places after the one shown, going round.
+word mux_window_next
+    let s:MuxSession by in
+        s.windows@ da_len s.windows@ s.cur@ da_find let n at in
+            s at by + n % n + n % mux_window_at
+        end
+    end
+end
+
+#mux_renumber [* | s:MuxSession] -> [*]
+# The windows numbered one after the other.
+word mux_renumber
+    let s:MuxSession in
+        s.m@ MuxOpt.base_index mux_number let from in
+            s.windows@ da_len for i in s i mux_window_at let w:MuxWindow in from i + w.index! end end
+        end
+        s.m@ mux_changed
+    end
+end
+
+#__window_off [* | w:MuxWindow] -> [*]
+# Taken out of its session, which shows another one then, or is closed.
+word __window_off
+    let w:MuxWindow in
+        w.s@ let s:MuxSession in
+            s.last@ w == if 0 s.last! end
+            s.cur@ w == if
+                s.windows@ da_len 1 > if
+                    s.last@ if s.last@ else s -1 mux_window_next end as MuxWindow mux_window_select
+                    0 s.last!
+                else 0 s.cur! end
+            end
+            s.windows@ dup w da_find da_remove drop s.windows!
+            s.m@ mux_changed
+            s.windows@ da_len 0 == if s mux_session_close
+            elif s.m@ MuxOpt.renumber_windows mux_number if s mux_renumber end
+        end
+    end
+end
+
+#mux_window_close [* | w:MuxWindow] -> [*]
+# Its panes' programs ended, and it is gone; with the last one its session.
+word mux_window_close
+    let w:MuxWindow in
+        w.panes@ da_len for i in w i mux_pane_at __pane_end end
+        w.panes@ da_free w.root@ if w.root@ mux_nodes_free end
+        w __window_off
+        w MuxWindow.name.addr __str_done w hfree
+    end
+end
+
+#_mux_client_left [*, c:MuxClient | s:MuxSession] -> [*]
+# A session that ends is not shown any more.
+word _mux_client_left
+    let c:MuxClient s:MuxSession in
+        c.before@ s == if 0 c.before! end
+        c.s@ s == if
+            0 as MuxSession c.s! 0 c.window!
+            # (detach-on-destroy off: on with the one that was used last)
+            c.m@ MuxOpt.detach_on_destroy mux_number not if
+                c.m@ Mux.sessions@ let l in
+                    l da_len for i in l i da_get as MuxSession let t:MuxSession in c.s@ if t.used@ c.s@ MuxSession.used@ > else 1 end if t c.s! end end end
+                end
+            end
+            c.s@ if 1 c.all! c.m@ mux_changed else c MuxClient.left.addr "exited" mux_reset_str end
+        end
+    end
+end
+
+#mux_session_close [* | s:MuxSession] -> [*]
+# Its windows closed, and it is gone; its clients have none then.
+word mux_session_close
+    let s:MuxSession in
+        s.m@ let m:Mux in
+            # (off the list first: the last window's end closes its session)
+            m.sessions@ s da_find let at in
+                at 0 < if ret end
+                m.sessions@ at da_remove drop m.sessions!
+            end
+            while s.windows@ da_len do
+                s 0 mux_window_at let w:MuxWindow in
+                    w.panes@ da_len for i in w i mux_pane_at __pane_end end
+                    w.panes@ da_free w.root@ if w.root@ mux_nodes_free end
+                    s.windows@ 0 da_remove drop s.windows!
+                    w MuxWindow.name.addr __str_done w hfree
+                end
+            end
+            m.clients@ da_len for i in m.clients@ i da_get as MuxClient s _mux_client_left end
+            s.windows@ da_free
+            s MuxSession.name.addr __str_done s MuxSession.cwd.addr __str_done s MuxSession.env.addr __str_done
+            s hfree
+            m mux_changed
+        end
+    end
+end
+
+#mux_colors [*, m:Mux, fg:int | bg:int] -> [*]
+# The colours a terminal has when nothing is said (0xRRGGBB, -1: as before).
+word mux_colors
+    let m:Mux fg bg in
+        fg 0 >= if fg m.host_fg! end bg 0 >= if bg m.host_bg! end
+        m.panes@ da_len for i in m.panes@ i da_get MuxPane.vt@ m.host_fg@ m.host_bg@ vt_host_colors end
+    end
+end
+
+#mux_free [* | m:Mux] -> [*]
+# All of it closed (its loop is not freed, nor are its programs waited for).
+word mux_free
+    let m:Mux in
+        while m.sessions@ da_len do m 0 mux_session_at mux_session_close end
+        m.sessions@ da_free m.panes@ da_free m.ending@ da_free m.clients@ da_free
+        while m.buffers@ da_len do m.buffers@ da_pop swap da_pop swap m.buffers! swap str_free end
+        m.buffers@ da_free m.tables@ da_free
+        MuxOpt.count for i in m i as MuxOpt mux_option MuxOption.text.addr __str_done end m.options@ hfree
+        m Mux.socket.addr __str_done m Mux.host.addr __str_done
+        m.buf@ hfree m.pool@ vt_pool_free m hfree
+    end
+end
+
+#mux_pane_select [* | p:MuxPane] -> [*]
+# The active pane of its window.
+word mux_pane_select
+    let p:MuxPane in
+        p.w@ let w:MuxWindow in
+            w.active@ p != if
+                w.active@ as MuxPane let before:MuxPane in
+                    before if before.vt@ 0 vt_focus before mux_pane_fed end
+                    before w.last!
+                end
+                p w.active!
+                # (another one is chosen: they are all to be seen)
+                w.zoom@ if 0 w.zoom! w mux_arrange end
+                p.vt@ 1 vt_focus p mux_pane_fed
+            end
+            w mux_mux mux_use p.used!
+            w mux_window_changed
+        end
+    end
+end
+
+#__pane_joins [*, w:MuxWindow, p:MuxPane, after:MuxPane | before:flag] -> [*]
+# A pane in the list of the window's, beside another one.
+word __pane_joins
+    let w:MuxWindow p:MuxPane after:MuxPane before in
+        w p.w!
+        w.panes@ dup after da_find before if else 1 + end p da_insert w.panes!
+    end
+end
+
+#mux_pane_split [*, w:MuxWindow, at:MuxPane, kind:int, size:int, before:flag, command:str | cwd:str] -> [* | p:MuxPane]
+# Another pane beside one (0: beside all of them), of that many lines or
+# columns (-1: half): it runs the command and is not the active one yet.  0
+# when there is no room.
+word mux_pane_split
+    let w:MuxWindow at:MuxPane kind size before command:str cwd:str in
+        w 0 mux_zoom
+        w command cwd __pane_new let p:MuxPane in
+            w at p kind size before mux_pane_put not if
+                p.w@ mux_mux let m:Mux in p __pane_end end
+                0 as MuxPane ret
+            end
+            p mux_pane_start
+            p
+        end
+    end
+end
+
+#mux_pane_put [*, w:MuxWindow, at:MuxPane, p:MuxPane, kind:int, size:int | before:flag] -> [* | done:flag]
+# Room for a pane that is in no window, as mux_pane_split does it.
+word mux_pane_put
+    let w:MuxWindow at:MuxPane p:MuxPane kind size before in
+        at if w.root@ at mux_leaf_of else w.root@ end kind size before p mux_split let leaf:MuxNode in
+            leaf 0 == if 0 ret end
+            leaf mux_root w.root!
+        end
+        w p at if at else w before if 0 else w.panes@ da_len 1 - end mux_pane_at end before __pane_joins
+        w mux_arrange
+        1
+    end
+end
+
+#mux_pane_off [* | p:MuxPane] -> [* | last:flag]
+# Takes the pane out of its window without ending it; whether the window has
+# none now (close it, or put another one in).
+word mux_pane_off
+    let p:MuxPane in
+        p.w@ let w:MuxWindow in
+            w.zoom@ if 0 w.zoom! end
+            w.root@ p mux_leaf_of mux_cut let root:MuxNode near:MuxNode in
+                root w.root!
+                w.panes@ dup p da_find da_remove drop w.panes!
+                w.last@ p == if 0 w.last! end
+                root 0 == if 0 w.active! 1 ret end
+                w.active@ p == if
+                    # the one before it, or what got its place
+                    0 w.active!
+                    w.last@ dup if else drop while near.kids@ do near 0 mux_kid near! end near.pane@ end as MuxPane mux_pane_select
+                    0 w.last!
+                end
+                w mux_arrange
+                0
+            end
+        end
+    end
+end
+
+#mux_pane_close [* | p:MuxPane] -> [*]
+# Its programs ended, and it is gone; with the last one its window.
+word mux_pane_close
+    let p:MuxPane in
+        p.w@ let w:MuxWindow in
+            p mux_pane_off let last in
+                p __pane_end
+                last if w mux_window_close end
+            end
+        end
+    end
+end
+
+#mux_pane_toward [*, p:MuxPane, kind:int | after:flag] -> [* | p:MuxPane]
+# The pane beside it: above, below (MUX_ROWS), left or right (MUX_COLUMNS),
+# the last used of several, going round at the window's edge; 0 for none.
+word mux_pane_toward
+    let p:MuxPane kind after in
+        0 as MuxPane let best:MuxPane in
+            p.w@ let w:MuxWindow in
+                kind MUX_ROWS == if p.row@ p.rows@ w.rows@ else p.col@ p.cols@ w.cols@ end let from size all in
+                    # the line its neighbours start or end at
+                    after if from size + 1 + else from 1 - end let edge in
+                        after if edge all >= if 0 edge! end else edge 0 <= if all edge! end end
+                        w.panes@ da_len for i in
+                            w i mux_pane_at let o:MuxPane in
+                                kind MUX_ROWS == if o.row@ o.rows@ else o.col@ o.cols@ end let ofrom osize in
+                                    o p != after if ofrom edge == else ofrom osize + edge == end and if
+                                        kind MUX_ROWS == if
+                                            o.col@ p.col@ p.cols@ + <= o.col@ o.cols@ + p.col@ >= and
+                                        else
+                                            o.row@ p.row@ p.rows@ + <= o.row@ o.rows@ + p.row@ >= and
+                                        end if
+                                            best if o.used@ best.used@ > else 1 end if o best! end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            best
+        end
+    end
+end
+
+#mux_pane_swap [*, a:MuxPane | b:MuxPane] -> [*]
+# Each where the other one was (in two windows too).
+word mux_pane_swap
+    let a:MuxPane b:MuxPane in
+        a b == if ret end
+        a.w@ b.w@ let wa:MuxWindow wb:MuxWindow in
+            wa 0 mux_zoom wb 0 mux_zoom
+            wa.root@ a mux_leaf_of wb.root@ b mux_leaf_of let na:MuxNode nb:MuxNode in b na.pane! a nb.pane! end
+            wa.panes@ a da_find wb.panes@ b da_find let ia ib in
+                wa.panes@ b ia da_set wb.panes@ a ib da_set
+            end
+            wa wb != if
+                wb a.w! wa b.w!
+                wa.active@ a == if b wa.active! end wb.active@ b == if a wb.active! end
+                wa.last@ a == if 0 wa.last! end wb.last@ b == if 0 wb.last! end
+                wb mux_arrange
+            end
+            wa mux_arrange
+        end
+    end
+end
+
+#mux_window_layout [*, w:MuxWindow | layout:MuxLayout] -> [*]
+# Its panes in one of the layouts there are.
+word mux_window_layout
+    let w:MuxWindow layout in
+        w 0 mux_zoom
+        w mux_mux let m:Mux in
+            w.panes@ layout w.rows@ w.cols@ m MuxOpt.main_pane_height mux_number m MuxOpt.main_pane_width mux_number mux_layout let root:MuxNode in
+                w.root@ mux_nodes_free root w.root!
+            end
+        end
+        layout as int w.layout!
+        w mux_arrange
+    end
+end
+
+#mux_pane_number [* | p:MuxPane] -> [* | n:int]
+# Its number in its window.
+word mux_pane_number
+    let p:MuxPane in p.w@ MuxWindow.panes@ p da_find p.w@ mux_mux MuxOpt.pane_base_index mux_number + end
+end
+
+#mux_pane_id [*, m:Mux | id:int] -> [* | p:MuxPane]
+# The pane with that `%` number, 0 for none.
+word mux_pane_id
+    let m:Mux id in
+        m.panes@ da_len for i in m.panes@ i da_get as MuxPane let p:MuxPane in p.id@ id == if p ret end end end
+        0 as MuxPane
+    end
+end
+
+#mux_respawn [*, p:MuxPane | command:str] -> [*]
+# Its program ended (if it runs) and started anew, on an empty screen; the
+# command too, unless it is empty.
+word mux_respawn
+    let p:MuxPane command:str in
+        p.w@ mux_mux let m:Mux in
+            p.watch@ if p.watch@ ev_cancel 0 p.watch! end
+            p.child@ if p.child@ ev_cancel 0 p.child! end
+            p __pane_hang_up
+            p.fd@ 0 >= if p.fd@ close ignore end
+            -1 p.fd! 0 p.pid! 0 p.over! 0 p.code! p.out@ strbuf_reset drop 0 p.sent!
+            command.len if p MuxPane.command.addr command mux_reset_str end
+            p.vt@ "\ec" vt_feed
+            p mux_pane_start
+            p.w@ mux_window_changed
+        end
+    end
+end
+
+#mux_buffer_drop [*, m:Mux | n:int] -> [*]
+# Forgets one of the texts copied.
+word mux_buffer_drop
+    let m:Mux n in
+        n m.buffers@ strlist_len u< if
+            m.buffers@ n strlist_get str_free
+            2 for m.buffers@ n 2 * da_remove drop m.buffers! end
+        end
+    end
+end
+
+#mux_buffer_add [*, m:Mux | text:str] -> [*]
+# A text copied: the first one from now on.
+word mux_buffer_add
+    let m:Mux text:str in
+        text.len 0 == if ret end
+        text str_copy let t:str in m.buffers@ 0 t.len da_insert 0 t.ptr da_insert m.buffers! end
+        while m.buffers@ strlist_len m MuxOpt.buffer_limit mux_number > do m m.buffers@ strlist_len 1 - mux_buffer_drop end
+    end
+end
+
+#mux_tick [* | m:Mux] -> [* | wait_ms:int]
+# What is due by m.now: names that follow the programs, the end of closed
+# panes.  In how many milliseconds to look again (-1: only when something
+# happens).
+word mux_tick
+    let m:Mux in
+        m __mux_endings let wait in
+            m.panes@ da_len for i in
+                m.panes@ i da_get as MuxPane let p:MuxPane in
+                    p.looked@ if
+                        p.looked@ m.now@ <= if
+                            0 p.looked!
+                            p mux_program let name:str in
+                                name.len name p.program@ streq not and if
+                                    p MuxPane.program.addr name mux_reset_str
+                                    p.w@ let w:MuxWindow in
+                                        w.active@ p == w.auto@ and m MuxOpt.automatic_rename mux_number and if
+                                            name mux_clean_name let clean:str in
+                                                clean w.name@ streq not if w MuxWindow.name.addr clean mux_reset_str m mux_changed end
+                                                clean str_free
+                                            end
+                                        end
+                                    end
+                                end
+                                name str_free
+                            end
+                        else
+                            p.looked@ m.now@ - 999999 + 1000000 / let ms in wait 0 < ms wait < or if ms wait! end end
+                        end
+                    end
+                end
+            end
+            wait
+        end
+    end
+end

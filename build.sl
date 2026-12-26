@@ -33,7 +33,7 @@ targets (--list names them all):
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
                l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade
-               l2top l2find l2 l2migrate asm_same l2matrix l2package gen_man
+               l2top l2mux l2find l2 l2migrate asm_same l2matrix l2package gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
   bench        build/bench_compile, build/bench_runtime and build/bench_history
   man          build/man/man1/l2s.1 and l2.1
@@ -375,6 +375,8 @@ word dirty? "git status --porcelain --untracked-files=no 2>/dev/null" shell_outp
 word copy-tree
     let n nn in
         strlist_new "cp" strlist_push "-r" strlist_push n nn strlist_push share dest "/" str_cat strlist_push run
+        # (what Python leaves beside libs/l2.py where it is imported)
+        share dest "/" str_cat n nn str_cat "/__pycache__" str_cat rm_tree ignore
     end
 end
 
@@ -386,7 +388,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2migrate l2top l2find"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2migrate l2top l2mux l2find"
 
 #git-line [*, args | args_len] -> [*, addr | len]
 # git's answer, "" when it has none.
@@ -483,7 +485,8 @@ word install
         INSTALLED_TOOLS split_ws
         let l in
             l strlist_len for i in
-                "build/" l i strlist_get str_cat s sn "/tools/" str_cat l i strlist_get str_cat 0o755 put
+                # (lev has its own library's root in it: the installed tree)
+                l i strlist_get "lev" streq if "build/install/" else "build/" end l i strlist_get str_cat s sn "/tools/" str_cat l i strlist_get str_cat 0o755 put
             end
         end
         "LICENSE" s sn "/LICENSE" str_cat 0o644 put
@@ -721,7 +724,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2find l2 l2migrate asm_same l2matrix l2package gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2mux l2find l2 l2migrate asm_same l2matrix l2package gen_man" deps
     "l2fmt" fast-tool
     "l2cov" fast-tool
     "l2prof" fast-tool
@@ -735,6 +738,7 @@ word targets
     "l2bisect" fast-tool
     "l2upgrade" fast-tool
     "l2top" fast-tool
+    "l2mux" fast-tool
     "l2find" fast-tool
     "l2package" fast-tool
     "l2extract" fast-tool
@@ -767,8 +771,9 @@ word targets
     "build/install/libl2s.a" target-output "build/install/libl2s.so" target-output
     "build/install/libl2s-live.a" target-output
     installed-root? not if target-force end
+    "lev-installed" "tools/lev.sl" "build/install/lev" "-O3 -D LEV_INSTALLED" program-at "libl2s-install" target-dep
     "install" q( install ) target-add
-    "l2s libl2s-install man" deps INSTALLED_TOOLS deps "l2" target-dep
+    "l2s libl2s-install lev-installed man" deps INSTALLED_TOOLS deps "l2" target-dep
     "uninstall" q( uninstall ) target-add
     "deb" q( make-deb ) target-add "l2package" target-dep
     "arch" q( make-arch ) target-add "l2package" target-dep

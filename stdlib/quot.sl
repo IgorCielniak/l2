@@ -183,6 +183,8 @@ word __q-define
     4 pick list-extend
     3 pick "end" token-with-lexeme list-append
     nip nip nip nip
+    # (the seed, until it is made again, does not have the word: there by hand)
+    "ct-parser-inject-end" ct-definition-exists? if ct-parser-inject-end ret end
     ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
     >r ct-parser-inject r> ct-parser-set-pos drop
 end

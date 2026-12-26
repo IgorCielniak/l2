@@ -1678,12 +1678,11 @@ word __lx_word
         a n ll_find
         let d in
             d 0 < if
-                # (a global's setters)
-                n 1 > if a n + 1 - c@ 33 == else 0 end if
-                    a n 1 - ll_find
-                    dup 0 < n 2 > and if drop a n 2 - ll_find end
-                    let g in
-                        g 0 >= if g 2 ll_def LD_GLOBAL == if a n 1 - 2dup "g_" starts_with? if 2 - swap 2 + swap end "" __lx_take drop ret end end
+                # (a global's words)
+                a n ll_global_part let g in
+                    g if
+                        a g 2dup "g_" starts_with? if 2 - swap 2 + swap end ""
+                        a n + 1 - c@ '@' == if __lx_cell __lx_push else __lx_take drop end ret
                     end
                 end
                 "% is not a word that is known here" __lx_lose ret

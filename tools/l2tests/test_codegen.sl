@@ -116,6 +116,25 @@ test "-O2 inlines larger words"
     "call w_kept" assert-contains
 end
 
+test-each "a global's NAME@ is NAME @" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" ) ( "--check-memory" ) ( "--small" )
+    let f fn in
+        "import stdlib.sl
+import gvars.sl
+global total
+sized_global buf 24
+word below total VAL + 1 + end
+word upto 0 begin dup total VAL < if 1 + else break end again buf VAL + end noinline
+word main 7 total! 3 buf! 2 below upto + puti cr 0 end
+"
+        let s sn in
+            "g.sl" s sn " VAL" " @" replace write-scratch "g.asm" scratch-path "--emit-asm " f fn str_cat compile
+            "g.asm" read-scratch
+            "g.sl" s sn " VAL" "@" replace write-scratch "g.asm" scratch-path "--emit-asm " f fn str_cat compile
+            "g.asm" read-scratch assert-str=
+        end
+    end
+end
+
 test-each "no inlining" ( "-O0" ) ( "--fast-build" ) ( "--no-auto-inline" )
     levels-asm "call w_sq" assert-contains
 end

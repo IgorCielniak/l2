@@ -67,8 +67,7 @@ that rule went.
 not at all. The counter lives on the return stack: `r@` reads it, and it goes from
 N down to 1. Words that move cells to the return stack inside the loop must take
 them back before `end`. A `ret` inside drops the counters of the loops it is in
-(cells moved with `>r` it leaves). In compile-time code, `i` pushes the iteration's index,
-counting up from 0 (`i` is a compile-time word only).
+(cells moved with `>r` it leaves).
 
 A loop can read its index, counting up from 0 to N - 1:
 `N for NAME in BODY end` names it, and NAME in the body pushes it (`for`, a

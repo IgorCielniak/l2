@@ -87,6 +87,7 @@ const TLS_PTY_BUF 49664
 const TLS_SIGINFO 44032
 const TLS_SIGINFO2 44160
 const TLS_SLEEP 44288
+const TLS_FORMAT 44544
 const TLS_BW_STDOUT 45056
 const TLS_DSTACK 49408
 const TLS_HDR_SELF 0
@@ -231,7 +232,7 @@ __mc_reserve
 
 #c@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
-
+# (--check-memory=full: as @)
 :asm c@ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -273,7 +274,7 @@ __mc_reserve
 
 #c! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
-
+# (--check-memory=full: as @)
 :asm c! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]

@@ -6,6 +6,7 @@
 #   ./build.sh lev l2fmt            # some targets (--list names them)
 #   ./build.sh matrix -- -j 8 --only lints
 #   ./build.sh install PREFIX=/usr DESTDIR=/tmp/pkg
+#   ./build.sh deb                  # build/pkg/l2_VERSION_amd64.deb
 #
 # A target runs only when it is older than what it is made from (-f: always),
 # so a second run does nothing.  l2s is built from the seed to its fixed
@@ -31,8 +32,8 @@ targets (--list names them all):
   libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
-               l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2 l2migrate
-               asm_same l2matrix gen_man
+               l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade
+               l2 l2migrate asm_same l2matrix l2package gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
   bench        build/bench_compile, build/bench_runtime and build/bench_history
   man          build/man/man1/l2s.1 and l2.1
@@ -40,7 +41,10 @@ targets (--list names them all):
   matrix       every suite (build/l2matrix; ARGUMENTS are its options)
   install      into PREFIX (/usr/local), under DESTDIR
   uninstall    what install put there
-  clean        removes build/install and build/man
+  deb          a Debian package, build/pkg/l2_VERSION_amd64.deb (no tool of
+               Debian's is needed)
+  arch         build/pkg/arch: a PKGBUILD for makepkg, with its source file
+  clean        removes build/install, build/man and build/pkg
 
 options:
   -f, --force  the targets again, whether or not they are up to date
@@ -48,7 +52,11 @@ options:
   -h, --help   this text
   KEEP=1       selfhost/l2s as it is, though its sources are newer
   L2S=PATH     another l2s builds the rest (selfhost/l2s is not built)
+  BY=deb, BY=pacman   for install: a package's, which l2 upgrade leaves alone
   PREFIX=DIR, DESTDIR=DIR   for install and uninstall (or in the environment)
+  SHARE=DIR    where an install has the stdlib, l2s and the tools (PREFIX/share/l2)
+  MAINTAINER='NAME <MAIL>'   for deb and arch: who a package names
+  URL=GIT_URL  for arch: the PKGBUILD takes its source from there
   SEED=PATH, OUT=PATH, STAGES=DIR   for l2s: another seed, another output, and
                where the stages are kept
   LIB_DIR=DIR, LIB_ROOT=DIR   for the libraries: where they go (build), and the
@@ -86,7 +94,7 @@ word prefix "PREFIX" "/usr/local" env-option end
 
 #share [*] -> [*, addr | len]
 # Where an install has the stdlib, l2s and the tools.
-word share prefix "/share/l2" str_cat end
+word share "SHARE" prefix "/share/l2" str_cat option end
 
 #dest [*, path | path_len] -> [*, addr | len]
 # A path of an install, under DESTDIR.
@@ -350,12 +358,17 @@ end
 word run-matrix strlist_new "build/l2matrix" strlist_push run-with-arguments end
 
 #version [*] -> [*, addr | len]
-# There are no version numbers: the commit is the version.
+# There are no version numbers: the commit is the version (a source package,
+# which has no git, has it in selfhost/COMMIT).
 word version
+    "selfhost/COMMIT" file_read if trim ret end 2drop
     "git rev-parse --short=12 HEAD 2>/dev/null || echo unknown" shell_output drop trim
-    "git status --porcelain --untracked-files=no 2>/dev/null" shell_output drop trim nip
-    if "-dirty" str_cat end
+    dirty? if "-dirty" str_cat end
 end
+
+#dirty? [*] -> [* | flag]
+# Whether a file git knows is changed.
+word dirty? "git status --porcelain --untracked-files=no 2>/dev/null" shell_output drop trim nip 0 != end
 
 #copy-tree [* | name | name_len] -> [*]
 # The directory of the repository into the install's share directory.
@@ -373,12 +386,74 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade"
+
+#git-line [*, args | args_len] -> [*, addr | len]
+# git's answer, "" when it has none.
+word git-line "git " 2swap str_cat " 2>/dev/null" str_cat shell_output if 2drop "" else trim end end
+
+#without-login [*, url | url_len] -> [*, addr | len]
+# https://NAME:PASSWORD@HOST/... without what is before the @.
+word without-login
+    let u un in
+        u un "http" starts_with? not if u un ret end
+        u un "://" index_of 3 +
+        let from in
+            from
+            let k in
+                while k un < if u k + c@ 47 != else 0 end do
+                    u k + c@ 64 == if u from u k + 1 + un k - 1 - str_cat ret end
+                    k 1 + k!
+                end
+            end
+        end
+        u un
+    end
+end
+
+#origin [*] -> [*, url, url_len, branch | branch_len]
+# Where `l2 upgrade` looks for newer commits: the remote of the branch that
+# is checked out (else origin, else this repository) and the branch there.
+word origin
+    "symbolic-ref --short HEAD" git-line
+    let b bn in
+        bn if "config branch." b bn str_cat ".remote" str_cat git-line else "" end
+        let r rn in
+            rn if "config branch." b bn str_cat ".merge" str_cat git-line 2dup "refs/heads/" starts_with? if 11 - bn! 11 + b! else 2drop end
+            else "origin" rn! r! end
+            "remote get-url " r rn str_cat git-line
+            let u un in
+                un 0 == if "." path_abs un! u! end
+                # (a path is this directory's)
+                u un "/" starts_with? u un ":" contains? or not if u un path_abs un! u! end
+                u un without-login b bn
+            end
+        end
+    end
+end
+
+# What an install puts outside of SHARE.
+const INSTALLED_FILES "bin/l2 bin/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1"
+
+#install-record [*] -> [*, addr | len]
+# What `l2 upgrade` has to know of an install: how it came here, its
+# directories, its files outside of SHARE and its commit, and where its
+# source is from.  A package's says whose it is.
+word install-record
+    "by " "BY" "build.sh" option str_cat "\nprefix " str_cat prefix str_cat "\nshare " str_cat share str_cat
+    "\ncommit " str_cat "rev-parse HEAD" git-line 2dup nip 0 == if 2drop version end str_cat dirty? if "-dirty" str_cat end
+    "\nfiles " str_cat INSTALLED_FILES str_cat "\n" str_cat
+    "BY" build-option nip nip not if
+        origin let u un b bn in "url " str_cat u un str_cat "\nbranch " str_cat b bn str_cat "\n" str_cat end
+    end
+end
 
 #install [*] -> [* | code]
 word install
     # (directories 755, texts 644, whatever the user's umask)
     0o022 syscall.umask drop
+    # (its links and l2 find PREFIX two directories up)
+    share path_dir path_dir prefix streq not if "SHARE is a directory two levels in PREFIX, as " prefix str_cat "/lib/l2" str_cat fail end
     prefix dest share dest
     let p pn s sn in
         p pn "/lib/pkgconfig" str_cat mkdir_p "making the directories" check
@@ -398,6 +473,8 @@ word install
         # (l2s finds its stdlib by looking up from its executable: beside it)
         compiler s sn "/l2s" str_cat 0o755 put
         s sn "/COMMIT" str_cat version "\n" str_cat write-text
+        s sn "/INSTALL" str_cat install-record write-text
+        "CHANGELOG.md" s sn "/CHANGELOG.md" str_cat 0o644 put
         # (what --live, eval.sl and l2build.sl link: l2s looks for them in
         # build/ beside its stdlib)
         "build/install/libl2s-live.a" s sn "/build/libl2s-live.a" str_cat 0o644 put
@@ -420,16 +497,100 @@ end
 #uninstall [*] -> [* | code]
 # (l2c and its page: of an install from before the compiler in C was removed)
 word uninstall
-    "bin/l2c bin/l2 bin/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2c.1 share/man/man1/l2s.1 share/man/man1/l2.1"
-    split_ws
+    INSTALLED_FILES " bin/l2c share/man/man1/l2c.1" str_cat split_ws
     let l in l strlist_len for i in prefix dest "/" str_cat l i strlist_get str_cat unlink ignore end end
     share dest rm_tree ignore
+    # (what l2 upgrade keeps of the version before)
+    share dest "-previous" str_cat rm_tree ignore
+    0
+end
+
+# ---------------------------------------------------------------------------
+#  Packages
+# ---------------------------------------------------------------------------
+
+#package-version [* | changes] -> [*, addr | len]
+# A version for package managers, which must see that a later commit is
+# newer: 0.rCOMMITS.HASH, and .dirty for a tree with changes (when asked).
+word package-version
+    dirty? and "rev-list --count HEAD" git-line
+    let changed n nn in
+        nn 0 == if "a package is made from a git repository" fail end
+        "0.r" n nn str_cat ".g" str_cat "rev-parse --short=12 HEAD" git-line str_cat
+        changed if ".dirty" str_cat end
+    end
+end
+
+#packager [*] -> [*, addr | len]
+word packager "MAINTAINER" "The L2 project <l2@localhost>" option end
+
+#as-package [* | sl] -> [* | sl]
+# The options of an install where a distribution wants it.
+word as-package
+    "PREFIX=/usr" strlist_push "SHARE=/usr/lib/l2" strlist_push
+    "L2S" build-option if "L2S=" 2swap str_cat strlist_push else 2drop end
+    "KEEP" build-option if "KEEP=" 2swap str_cat strlist_push else 2drop end
+end
+
+#make-deb [*] -> [* | code]
+word make-deb
+    "build/pkg/deb" rm_tree ignore
+    "build/pkg/deb" mkdir_p "making build/pkg/deb" check
+    strlist_new "./build.sh" strlist_push "install" strlist_push as-package
+    "DESTDIR=" "build/pkg/deb" path_abs str_cat strlist_push "BY=deb" strlist_push run
+    # (the manual is compressed there)
+    "l2 l2s" split_ws
+    let l in
+        l strlist_len for i in
+            "build/pkg/deb/usr/share/man/man1/" l i strlist_get str_cat ".1" str_cat
+            let p pn in
+                strlist_new "build/l2package" strlist_push "gzip" strlist_push p pn strlist_push p pn ".gz" str_cat strlist_push run
+                p pn unlink ignore
+            end
+        end
+    end
+    1 package-version
+    let v vn in
+        strlist_new "build/l2package" strlist_push "deb" strlist_push "build/pkg/deb" strlist_push v vn strlist_push
+        "rev-parse HEAD" git-line strlist_push "log -1 --format=%ct" git-line strlist_push packager strlist_push
+        "build/pkg/l2_" v vn str_cat "_amd64.deb" str_cat
+        let f fn in f fn strlist_push run "build/pkg/deb" rm_tree ignore "[build] wrote " f fn str_cat puts end
+    end
+    0
+end
+
+#make-arch [*] -> [* | code]
+word make-arch
+    "build/pkg/arch" rm_tree ignore
+    "build/pkg/arch" mkdir_p "making build/pkg/arch" check
+    0 package-version "rev-parse HEAD" git-line "URL" "" option
+    let v vn c cn u un in
+        un if
+            "git+" u un str_cat "#commit=" str_cat c cn str_cat "SKIP"
+        else
+            # (the commit, without what is changed in the tree)
+            "build/pkg/arch/l2-" v vn str_cat ".tar" str_cat
+            let t tn in
+                strlist_new "git" strlist_push "archive" strlist_push "--format=tar" strlist_push "--prefix=l2-" v vn str_cat "/" str_cat strlist_push
+                "-o" strlist_push t tn strlist_push "HEAD" strlist_push run
+                strlist_new "build/l2package" strlist_push "gzip" strlist_push t tn strlist_push t tn ".gz" str_cat strlist_push run
+                t tn unlink ignore
+                "l2-" v vn str_cat ".tar.gz" str_cat
+                "build/l2package sha256 " t tn str_cat ".gz" str_cat shell_output drop trim
+            end
+        end
+        let s sn h hn in
+            strlist_new "build/l2package" strlist_push "arch" strlist_push v vn strlist_push c cn 12 min strlist_push packager strlist_push
+            s sn strlist_push h hn strlist_push "build/pkg/arch" strlist_push run
+        end
+    end
+    "[build] wrote build/pkg/arch/PKGBUILD (makepkg -si there)" puts
     0
 end
 
 #clean [*] -> [* | code]
 word clean
-    "build/install" rm_tree ignore "build/man" rm_tree ignore
+    "build/install" rm_tree ignore "build/man" rm_tree ignore "build/pkg" rm_tree ignore
     0
 end
 
@@ -531,7 +692,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2 l2migrate asm_same l2matrix gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2 l2migrate asm_same l2matrix l2package gen_man" deps
     "l2fmt" "l2fmt" fast-tool
     "l2cov" "l2cov" fast-tool
     "l2prof" "l2prof elf" fast-tool
@@ -539,9 +700,12 @@ word targets
     "l2lsp" "l2lsp l2extract l2repeat lsp l2fmt" fast-tool
     "l2docs" "tui" fast-tool
     # (its flags pragma links build/libl2.a, for its scripts)
-    "lev" "text tui tui_ev vt l2lsp l2extract l2repeat l2rewrite l2learn lsp l2fmt l2prof l2cov elf" fast-tool "tools/lev_debug.sl" target-input "tools/lev_ctdebug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "tools/lev_extract.sl" target-input "tools/lev_repeat.sl" target-input "tools/lev_rewrite.sl" target-input "tools/lev_learn.sl" target-input "libs" target-dep
+    "lev" "text tui tui_ev vt l2lsp l2extract l2repeat l2rewrite l2learn lsp l2fmt l2prof l2cov elf formats" fast-tool "tools/lev_debug.sl" target-input "tools/lev_ctdebug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "tools/lev_extract.sl" target-input "tools/lev_repeat.sl" target-input "tools/lev_rewrite.sl" target-input "tools/lev_learn.sl" target-input "tools/lev_hex.sl" target-input "libs" target-dep
     "l2db" "elf" fast-tool "tools/l2db_ct.sl" target-input
     "l2merge" "" fast-tool
+    "l2bisect" "" fast-tool
+    "l2upgrade" "" fast-tool
+    "l2package" "" fast-tool
     "l2extract" "l2lsp l2extract l2repeat lsp l2fmt" fast-tool
     "l2rewrite" "l2rewrite l2lsp lsp l2fmt" fast-tool
     "l2learn" "l2learn" fast-tool
@@ -575,6 +739,8 @@ word targets
     "install" q( install ) target-add
     "l2s libl2s-install man" deps INSTALLED_TOOLS deps "l2" target-dep
     "uninstall" q( uninstall ) target-add
+    "deb" q( make-deb ) target-add "l2package" target-dep
+    "arch" q( make-arch ) target-add "l2package" target-dep
     "clean" q( clean ) target-add
 end
 
@@ -602,7 +768,7 @@ word main
     32 halloc let t in t 32 memzero 2 t 0 syscall.setitimer drop t hfree end
     check-options
     # (the names targets-main takes)
-    "PREFIX DESTDIR STAGES LIB_ROOT" split_ws
+    "PREFIX DESTDIR SHARE BY MAINTAINER URL STAGES LIB_ROOT" split_ws
     let l in l strlist_len for i in l i strlist_get build-option drop 2drop end end
     targets targets-main
 end

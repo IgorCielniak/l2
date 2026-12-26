@@ -11,6 +11,14 @@ l2c's said `(l2c)`).
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
 - Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.
+- lev: `:hex FILE` shows a binary file of any size, `:hex FILE FORMAT` with the fields of a format described with format.sl in colours, listed beside with their values.
+- Fixed: `compile-only`, `immediate`, `runtime-only` and `noinline` after an `:asm` definition changed the word before it instead (or were an error when a `compile-time` line stood before).
+- format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
+- `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.
+- Fixed: `-O3` programs that store an `f32` made each 0 with `mov` instead of `xor`: a flag of the compiler shared its place with a table's length.
+- law.sl: rewrite rules that test themselves. `law $x 0 + => $x`: the compiler puts the right side in place of the left one in the program's own words, and `l2 test` and `l2 fuzz --laws` run both sides with the same random inputs. A law nothing can test is told and not used (`trusted-law` is), one that never ends is told and switched off. `-p law=show`, `-p law=cost`, `-p law=off`. See docs/reference/laws.md.
+- str_laws.sl: 21 laws for the words of texts (`strcmp 0 ==` is `streq`, `split strlist_len` makes no list), opt-in: `import str_laws.sl` or `-p ./stdlib/str_laws.sl`.
+- Fixed: `c@` and `c!` had no effect comment under `--check-memory=full`.
 - Reading a clock (`monotonic_ns`, `realtime`, `time`, `elapsed_ms`, ...) takes some 45 ns, not a system call's 1600 to 2400 (measured here): the kernel's vDSO is used, where there is one. `clock_read` reads any clock. `l2 prof` calls code outside the program (a C library's, the vDSO's) `[outside]`.
 - `l2 extract --repeated FILE`: the code that is in a file several times, and number N of it made a word NAME: the diff, written with `--write`. The words it touches are compared with what they were: the same code with the new word inlined, else no difference found by `l2 fuzz --same`, else why it was not checked. `l2 extract FILE LINES NAME` does it for any code, `l2 extract --check OLD NEW` compares two texts of a file.
 - lev: `:repeated` lists that code, `gR` its places, `gX` makes it a word everywhere in the file, and the words are compared in the background (`:same` tells more, also after `:extract`).
@@ -53,6 +61,11 @@ l2c's said `(l2c)`).
 - `l2 db --attach PID`: the debugger on a program that runs: where it is, breakpoints, steps, and `detach` leaves it running unharmed; without `--debug` by its words' names. It says why when it cannot (another user's, `ptrace_scope`, not an L2 program) and when the file was built again since.
 - `l2db`: programs with threads: a stop is of the whole program, `threads` lists them, `thread N` looks at one, a step moves only one. `--pie` programs can be debugged.
 - lev: `:debug --attach PID` debugs a program that runs; the panel lists the threads, Shift-F5 leaves it running.
+- compress.sl: `deflate`, `zlib_compress` and `gzip` compress, about as small as gzip does; the same data always gives the same bytes.
+- `l2 bisect GOOD [BAD] -- COMMAND`: finds the commit that broke a command, or with `--time` and `--bench FILE.sl` the one that made it slower, in a worktree of its own; it says so when the difference is too small to tell.
+- `./build.sh deb` and `./build.sh arch`: a Debian package and a PKGBUILD, made without tools of theirs. `SHARE=DIR` for `install` puts the stdlib and tools elsewhere than `PREFIX/share/l2`.
+- `l2 version` of an installation inside some other git repository named that repository's commit; `l2` beside an install's `l2s` runs that one, not the one `PREFIX/bin` leads to.
+- `l2 upgrade`: a newer version from the git repository the installation came from, with what is new; it is built and tried beside the old one, which is kept for `l2 upgrade --rollback`.
 - `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
 - Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
 - lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.

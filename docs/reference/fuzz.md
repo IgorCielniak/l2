@@ -158,6 +158,11 @@ blanks: n = 1
 
 An address of a block the words made is compared as "an address" when its kind does not
 say what is there.
+What a word writes to a `global` is not compared.
+
+A pair that must always do the same can be written into the source as a
+[law](laws.md): `law OLD => NEW`. The compiler then uses it too, and
+`l2 fuzz --laws FILE.sl` and `l2 test` test it.
 
 ## Keeping a failure as a test
 
@@ -193,6 +198,7 @@ away.
 | `--runs N` | at most N runs |
 | `--seed N` | the inputs of the run that printed N |
 | `--save` | the failure as a test |
+| `--laws` | instead of `WORD`: test the [laws](laws.md) of the file, `--time` seconds each (2) |
 | `--all` | go on after a failure; each different one is told once |
 | `--throws-fail` | a throw is a failure |
 | `--leaks` | a leak is a failure |

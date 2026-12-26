@@ -1,0 +1,33 @@
+GzipHead
+GzipHead(magic: 35615, method: 8, flags: 8|text=0|hcrc=0|extra=0|name=1|comment=0, time: 1700000000, xfl: 2, os: 255, name: "hello.txt")
+hello.txt
+20
+written again: the same
+hello hello hello
+1
+1abc
+GzipHead(magic: 35615, method: 8, flags: 30|text=0|hcrc=1|extra=1|name=1|comment=1, time: 0, xfl: 0, os: 0, extra_size: 5, extra: <6578747261>, name: "n", comment: "a comment", hcrc: 29216)
+0 GzipHead.hcrc at 29: the check sum is 0x7220, the data's 0x819
+ZipFile
+a comment
+a.txt deflate 24 2024-5-6 1 aaaaaaaaaaaaaaaaaaaaaaaa
+dir/b stored 3 2024-5-6 1 xyz
+0 ZipFile.tail.magic: needs 4 bytes at 171, 0 are left
+0 ZipFile.tail.magic: needs 4 bytes at 10, 0 are left
+PngFile
+PngFile(magic: <89504e470d0a1a0a>, chunks: [PngChunk(size: 13, kind: "IHDR", head: PngHead(width: 2, height: 1, depth: 8, color: rgb, compression: 0, filter: 0, interlace: 0), crc: 2067851485), PngChunk(size: 15, kind: "IDAT", data: <789c63f8cfc0c0f09f010007ff01ff>, crc: 25135527), PngChunk(size: 0, kind: "IEND", data: <>, crc: 2923585666)])
+2x1 rgb
+1 7
+1
+written again: the same
+0 PngFile.chunks[1].crc at 56: the check sum is 0x17f89a7, the data's 0xc0f15667
+56
+DnsMessage(id: 7, flags: 256|qr=0|opcode=0|aa=0|tc=0|rd=1|ra=0|z=0|rcode=ok, qdcount: 1, ancount: 0, nscount: 0, arcount: 0, questions: [DnsQuestion(name: <026c32076578616d706c6500>, type: a, class: 1)], answers: [], authorities: [], additional: [])
+1
+1
+10 0 0 9 
+DnsMessage(id: 7, flags: 33152|qr=1|opcode=0|aa=0|tc=0|rd=1|ra=1|z=0|rcode=ok, qdcount: 1, ancount: 1, nscount: 0, arcount: 0, questions: [DnsQuestion(name: <026c32076578616d706c6500>, type: a, class: 1)], answers: [DnsRecord(name: <c00c>, type: a, class: 1, ttl: 60, size: 4, data: <0a000009>)], authorities: [], additional: [])
+0 DnsMessage.answers[0].data: needs 4 bytes at 40, 3 are left
+0 DnsMessage.questions[0].name: a length of -1001 at 12
+0
+1

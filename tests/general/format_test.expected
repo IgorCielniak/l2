@@ -1,0 +1,15 @@
+52 12 57599 3
+1
+01ff7f746f6f6c6f03000000e0fffffe34123fc00000000000000000d0bfabcdef05fffffff9fffffff2ffffffeb31ecfcc868e9
+Head(magic: <01ff7f>, name: "toolo", version: 3, flags: 57599|ack=1|kind=blue|count=255, small: -2, low: 4660, f: 1.5, d: -0.25, id: 11259375, perm: read|exec, list: [-7, -14, -21], sum1: 837614792, sum2: 59752)
+52
+toolo
+-21
+blue
+0 Head.sum2: needs 2 bytes at 50, 1 are left
+0 Head.f: needs 4 bytes at 18, 2 are left
+0 Head.magic at 0: is not what it always is
+0 Head.version at 8: is 4, not 3
+0 Head.sum1 at 46: the check sum is 0x31ecfcc8, the data's 0xf155965e
+1
+bytes 24934 fields 654784 cut but whole 0 damaged but whole 2717

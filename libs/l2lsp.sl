@@ -3621,6 +3621,7 @@ word ls_completion
             "enum" "enum ${1:Name} $0 end" __ls_snippet
             "bits" "bits ${1:Name} $0 end" __ls_snippet
             "variant" "variant ${1:Name}\n    case ${2:name} $0\nend" __ls_snippet
+            "format" "format ${1:Name} ${2:big}\n    field ${3:size} ${4:u32}\n    $0\nend" __ls_snippet
             "template" "template ${1:Name}(${2:T})\n    $0\nend" __ls_snippet
             "make" "make ${1:Ints} ${2:Vec}(${3:int})$0" __ls_snippet arr swap !
             p lsp_param_uri __ls_analyse if
@@ -4115,6 +4116,7 @@ word __ls_symbol_keyword
         a n "global" streq a n "sized_global" streq or if 13 ret end
         a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 23 ret end
         a n "enum" streq a n "bits" streq or a n "variant" streq or if 10 ret end
+        a n "format" streq if 23 ret end
         -1
     end
 end
@@ -5527,7 +5529,7 @@ word __ll_tree? "stdlib/core.sl" path_join 2dup is_file? -rot str_free end
 # The L2 tree: $L2_ROOT, else the one the executable is in (DIR/build or
 # DIR/tools beside DIR/stdlib; an install's PREFIX/share/l2/tools), else
 # an installed one ($XDG_DATA_HOME/l2 or ~/.local/share/l2,
-# /usr/local/share/l2, /usr/share/l2); the executable's when none is.
+# /usr/local/share/l2, /usr/share/l2, /usr/lib/l2); the executable's when none is.
 word _ll_set_root
     "L2_ROOT" getenv if str_copy ll_root_n! ll_root! ret end
     2drop
@@ -5537,7 +5539,7 @@ word _ll_set_root
     "XDG_DATA_HOME" getenv if "l2" path_join else
         2drop "HOME" getenv if ".local/share/l2" path_join else 2drop "" str_copy end
     end
-    strlist_push "/usr/local/share/l2" strlist_push "/usr/share/l2" strlist_push
+    strlist_push "/usr/local/share/l2" strlist_push "/usr/share/l2" strlist_push "/usr/lib/l2" strlist_push
     let ea en dirs in
         dirs strlist_len upto
             dirs swap strlist_get

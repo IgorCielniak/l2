@@ -34,9 +34,9 @@ end
 
 ```console
 $ l2 fuzz port.sl port_name
-port_name: segmentation fault in word c@
+port_name: segmentation fault in word c@ at stdlib/core.sl:236
   it reads 1 byte past the end of s
-  called from port_name
+  called from port_name at port.sl:10
 
     ":" edge_copy port_name
 
@@ -218,9 +218,9 @@ it:
 
 ```console
 save_all: makes a system call that is not allowed here: open, for writing
-  in open_file
-  called from fs.sl:__fs_write
-  called from save_all
+  in open_file at stdlib/fs.sl:293
+  called from fs.sl:__fs_write at stdlib/fs.sl:380
+  called from save_all at save.sl:4
 ```
 
 So any word can be tried without looking at it first. What to do with such a word is up to

@@ -98,6 +98,9 @@ word query-of
         ["q-sort"] => "SELECT id, w FROM b ORDER BY w, id"
         ["q-all"] => "SELECT * FROM b"
         ["q-group"] => "SELECT name, count(*) FROM b GROUP BY name"
+        ["q-group-int"] => "SELECT a, count(*) FROM b GROUP BY a ORDER BY 2 DESC, 1 LIMIT 3"
+        ["q-group-first"] => "SELECT a, sum(w) FROM b GROUP BY a LIMIT 50"
+        ["q-range"] => "SELECT sum(w) FROM b WHERE a BETWEEN 100 AND 200"
         [_] => ""
     end
 end
@@ -246,8 +249,11 @@ word insert
     end
 end
 
+#insert-each [* | full:flag] -> [*]
+# (full: as many waits for the disk as SQLite's FULL)
 word insert-each
-    fresh let db:Sqlite in
+    fresh let full db:Sqlite in
+        full if db sq_full_sync end
         db TABLE_W sq_define drop
         begin-time 100 for i in db i insert-row end end-time
         db sq_close
@@ -298,7 +304,8 @@ word main
                 begin-time db "m" sq_rows let c in 20 for c sq_count count-up end c sq_rows_free end end-time
                 db sq_close
             end
-        ["insert-each" | "insert-each-extra"] => insert-each
+        ["insert-each"] => 1 insert-each
+        ["insert-each-extra"] => 0 insert-each
         ["insert"] => 0 ROWS 0 insert
         ["insert-auto"] => -1 ROWS 0 insert
         ["insert-1-index"] => 1 ROWS 0 insert

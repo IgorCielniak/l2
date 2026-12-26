@@ -62,6 +62,8 @@ word usage
                                        inferred effects (l2s --emit-effects); --write adds them
     l2 merge BASE OURS THEIRS          two changed copies of a file merged by their definitions;
                                        --install makes it git's merge of *.sl in this repository
+    l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
+                                       --bench FILE.sl), looked for in a worktree of its own (--help)
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
@@ -87,6 +89,8 @@ word usage
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
     l2 version                         print the version
+    l2 upgrade [--check] [--rollback]  a newer version from the git repository this installation
+                                       came from, the one before kept (--help)
 
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o
@@ -138,9 +142,11 @@ word installed
 end
 
 #l2s-path [*] -> [*, addr | len]
-# selfhost/l2s of the tree, an installed l2s, or one in the PATH.
+# The tree's selfhost/l2s, or an install's l2s beside its stdlib (not the
+# one of another version PREFIX/bin leads to), else one in the PATH.
 word l2s-path
     "selfhost/l2s" root-path 2dup is_file? if ret end
+    2drop "l2s" root-path 2dup is_file? if ret end
     2drop "l2s" installed if ret end
     2drop "selfhost/l2s" root-path
 end
@@ -1783,6 +1789,8 @@ word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-merge "l2merge" cmd-tool end command "merge"
+word cmd-bisect "l2bisect" cmd-tool end command "bisect"
+word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
 
 #cmd-rewrite [* | args] -> [* | code]

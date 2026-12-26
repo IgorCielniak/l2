@@ -21275,7 +21275,7 @@ that does not compile, is reported, and the editor goes on; so is a
 fault in its code (a bad address, a division by 0, calls too deep), and
 Ctrl-C stops a script that runs too long (or a :expand that hangs).  The
 scripts' imports come from the L2 tree lev is in (or $L2_ROOT, or one in
-~/.local/share/l2, /usr/local/share/l2 or /usr/share/l2).  The maps,
+~/.local/share/l2, /usr/local/share/l2, /usr/share/l2 or /usr/lib/l2).  The maps,
 commands, hooks, timers and words a script makes are its own: sourced
 again, it replaces them; :unload, or an error at its top level, takes
 them away, and the ones they replaced come back.

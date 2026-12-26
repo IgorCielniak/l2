@@ -332,14 +332,16 @@ word _task_rouse
 end
 
 #_async_faked? [*] -> [* | flag:flag]
-# Whether async_test.sl's clock and order run the tasks (it has its own).
-inline word _async_faked? 0 end
+# Whether async_test.sl's clock and order run the tasks (it has its own; not
+# inline, here and below: with --debug and --check-rstack an inline word is
+# expanded as it is where it is read, whatever is defined after that).
+word _async_faked? 0 end
 
 #_task_settled? [* | task:ptr] -> [* | flag:flag]
 # Whether what a task waits for has been done for it already, so that it has to
 # go on with the result before it can be cancelled.  Never here, where a task
 # reads by itself once it can; async_uring.sl has its own.
-inline word _task_settled? drop 0 end
+word _task_settled? drop 0 end
 
 #__task_end [* | task:ptr] -> [*, err | thrower]
 # A task's stacks freed, after what it has open has ended (__task_close's

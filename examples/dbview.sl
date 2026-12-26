@@ -8,7 +8,8 @@
 #
 # sqlite_write.sl writes the file of books, which sqlite3 can read as well;
 # sqlite.sl reads any.  Rows with a value are found by an index when there is
-# one on that column, else by reading the whole table.
+# one on that column, else by reading the whole table.  (`l2 dbview FILE` shows
+# a file in the terminal.)
 
 import stdlib.sl
 import fmt.sl

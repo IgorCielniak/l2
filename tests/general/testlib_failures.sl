@@ -78,3 +78,8 @@ end
 test "a part that should not be there"
     "hello world" "lo wo" assert-not-contains
 end
+
+macro bump () `1 +` emit ;
+test "a macro on the line"
+    2 bump 5 assert=  2 bump bump 5 assert=
+end

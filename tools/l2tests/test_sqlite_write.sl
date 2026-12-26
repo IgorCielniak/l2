@@ -217,6 +217,95 @@ test "tables and indexes made and dropped"
     "a.db" scratch-path sq_open let db:Sqlite in db.user_version@ 41 assert= db sq_close end
 end
 
+#any-value [*, vs:SqValues | n:int] -> [*]
+# Adds a value of any kind, often one of a few that are nearly alike.
+word any-value
+    let vs:SqValues n in
+        n match
+            [0] => vs sq_add_null
+            [1] => vs 5 below 2 - sq_add_int
+            [2] => vs _sqt_rng xs64_next 60 below shr sq_add_int
+            [3] => vs 6 below match [0] => 0.0 fneg [1] => 0.5 [2] => -0.5 [3] => 1.0 [4] => -2.0 [_] => 0.0 end sq_add_real
+            [4] => vs _sqt_rng xs64_next int>float sq_add_real
+            [5] => vs 9007199254740992 3 below + sq_add_int
+            [6] => vs 6 below match [0] => "Same start, a" [1] => "same start, A" [2] => "Same start, a  " [3] => "same" [4] => "" [_] => "łóŁÓ" end sq_add_text
+            [7] => vs 8 below match [0] => "a" [1] => "A" [2] => "a " [3] => "zażółć gęślą" [4] => "~" [5] => "a\0c" [6] => "A\0b" [_] => "a\0" end sq_add_text
+            [8] => vs 3 below match [0] => "zażółć" [1] => "" [_] => "same start, blob" end sq_add_blob
+            [_] =>
+                # (some are longer than a page)
+                8 below 0 == if 900 else 20 end below 64 strbuf_new let len sb in
+                    len for sb 'a' 3 below + 4 below 0 == if 32 - end strbuf_append_char drop end
+                    vs sb strbuf_str sq_add_text
+                    sb strbuf_free
+                end
+        end
+    end
+end
+
+#index-text [*, db:Sqlite | name:str] -> [*, addr | len]
+# The rows of the index's table in its order.
+word index-text sq_rows_by 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_detach end end
+
+test-each "an index of rows that are there is the one that the rows make one by one"
+    ( 512 1 33554432 ) ( 512 1 4000 ) ( 512 2 9000 ) ( 1024 3 33554432 ) ( 4096 1 1 ) ( 65536 2 20000 )
+    let size encoding room in
+        _sqt_rng size encoding + room + xs64_init drop
+        "a.db" made sq_values_new let db:Sqlite vs:SqValues in
+            size db.page_size!  encoding db.encoding!  room db.sort_room!
+            db "CREATE TABLE t(id INTEGER PRIMARY KEY, a, b)" sq_define drop
+            db "CREATE TABLE w(a, b, c INT, PRIMARY KEY(c)) WITHOUT ROWID" sq_define drop
+            2 for late in
+                late if
+                    db sq-transaction
+                        700 for i in
+                            vs sq_values_clear  vs sq_add_null  vs 10 below any-value  vs 10 below any-value
+                            db "t" vs sq_insert drop
+                            i 3 % 0 == if
+                                vs sq_values_clear  vs 10 below any-value  vs 10 below any-value  vs i 7919 * 10007 % sq_add_int
+                                db "w" vs sq_insert drop
+                            end
+                        end
+                    end
+                end
+                6 for i in
+                    late if "late" else "early" end i i match
+                        [0] => "t(a)" [1] => "t(a desc, b)" [2] => "t(b collate nocase, a)"
+                        [3] => "t(b collate rtrim desc)" [4] => "w(a collate nocase desc, b collate rtrim)" [_] => "w(b, a)"
+                    end "CREATE INDEX %s%d ON %s" sprintf let sql:str in db sql sq_define drop sql str_free end
+                end
+            end
+            6 for i in
+                db i "early%d" sprintf index-text db i "late%d" sprintf index-text let early:str late:str in
+                    late early assert-str=
+                end
+            end
+            db sq_close  vs sq_values_free
+        end
+        "a.db" scratch-path holds-together
+    end
+end
+
+test "an index sorted in parts knows what is there twice"
+    "a.db" made let db:Sqlite in
+        2000 db.sort_room!
+        db "CREATE TABLE t(a, b)" sq_define drop
+        db sq-transaction
+            300 for i in db "t" sq-insert a:int b:int in i 7919 * 301 % i end drop end
+            # (NULLs are never the same)
+            db "t" sq-insert b:int in 5 end drop  db "t" sq-insert b:int in 5 end drop
+        end
+        db "CREATE UNIQUE INDEX ta ON t(a)" sq_define 1 assert=
+        db "CREATE UNIQUE INDEX tba ON t(b, a)" sq_define 1 assert=
+        "a.db" scratch-path file_read assert-true let was:str in
+            0 try db "CREATE UNIQUE INDEX tb ON t(b)" sq_define drop catch caught end SQ_CONSTRAINT assert=
+            caught-msg "another row has the same t.b (UNIQUE)" assert-contains
+            "a.db" scratch-path file_read assert-true was assert-str=
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
 test-each "a statement that is not taken makes nothing"
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT)" SQ_UNSUPPORTED "has AUTOINCREMENT" )
     ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )

@@ -24,6 +24,9 @@ A compile publishes four events a program's own compile-time code can handle
 | `program.emitted` | the program's code is made and what nothing uses dropped (not with `--check`) | `words`: the definitions with code in it, `bytes`: the size of its assembly, `artifact`: the path of what is written next (none with `--no-artifact`), `last` |
 | `program.built` | the artifact is written (not with `--check`, `--no-artifact` or an `--emit-` option) | `artifact`: its path, `kind`: `exe`, `shared`, `static`, `obj` or `module`, `last` |
 
+An eval and an input of the REPL publish `eval.checked` instead (an empty payload): the
+text is read and its code has not run. An error in its handler fails that text.
+
 `last` is 1 when no other phase of this compile follows (`program.checked` with
 `--check`, `program.emitted` when no artifact is built, `program.built`).
 

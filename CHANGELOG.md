@@ -11,6 +11,9 @@ l2c's said `(l2c)`).
 - `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
 - Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
+- never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
+- The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
+- Fixed: after `import control.sl` in an eval, a word using an immediate word whose body has an `if` failed (`is compile-time only and cannot be used at runtime`).
 - soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
 - relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
 - `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.

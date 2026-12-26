@@ -248,6 +248,17 @@ test "a program with templates: a word made from one, a template and a make sent
     stop
 end
 
+test "the promises of a text sent"
+    "prom.sl" "import never.sl\nimport hma.sl\nword early late end no-alloc\nword late 1 drop end\n" app str_cat write-scratch 2drop
+    "prom.sl --live --no-cache -o app" comp ok
+    "" start
+    "tick 101" wait-line
+    13 "word step more end no-alloc\nword more 8 halloc ignore 6 + end\n" "'step' is no-alloc, but takes memory: step -> more -> halloc (called at " refused
+    13 "word step more end no-alloc\nword more 6 + end\n" sent
+    "tick 106" wait-line
+    stop
+end
+
 test "where unshare is refused, as in a container"
     # (runs its arguments with a seccomp filter that answers unshare with EPERM)
     "refuse.sl" "import stdlib.sl

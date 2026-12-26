@@ -119,6 +119,7 @@ enum Stop
                 # --control's pause
     asked       # --control has commands that came while it ran
     quiet       # a signal that is only passed on
+    present     # going forward in the past came to the present
 end
 
 global g_prog                   # the program and its arguments (a cmd)
@@ -176,6 +177,8 @@ global g_hit                    # the breakpoint it stopped at (0: none)
 global g_new_bp                 # the breakpoint the command made (0: none)
 global g_end_code               # how the program ended: its exit code, or the signal (0: none)
 global g_end_sig
+
+import ./l2db_record.sl
 
 # ---------------------------------------------------------------------------
 #  Output
@@ -254,9 +257,12 @@ end
 
 #wait-any [*] -> [* | why]
 # wait-stop, a quiet signal a stop too.
-word wait-any
-    g_ctl @ if ctl-wait else g_pid @ 0 waitpid nip end
+word wait-any g_ctl @ if ctl-wait else g_pid @ 0 waitpid nip end stop-of end
+
+#stop-of [* | status] -> [* | why]
+word stop-of
     let s in
+        s 255 band 127 != if rc-gone end
         s wifexited if
             "[exited with code " put s wexitstatus say-int "]" say
             0 g_end_sig! s wexitstatus g_end_code!
@@ -294,6 +300,7 @@ end
 
 #kill-it [*] -> [*]
 word kill-it
+    rc-gone
     g_pid @ not if ret end
     g_pid @ 9 kill ignore
     g_pid @ 0 waitpid ignore drop
@@ -320,6 +327,7 @@ word start
     wait-stop Stop.trap != if 0 ret end
     PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
     g_base_rsp rsp !
+    g_rc_run @ if 0 g_rc_run! rc-start drop end
     1
 end
 
@@ -398,7 +406,7 @@ end
 word bp-hit
     let a in
         bp-count for i in
-            i bp-addr a == i bp-num 0 != and if i cond-holds? if i ret end end
+            i bp-addr a == i bp-num 0 > and if i cond-holds? if i ret end end
         end
         -1
     end
@@ -652,7 +660,7 @@ end
 #show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
 word show-place
-    1 g_shown!
+    1 g_shown! past-mark
     dup g_hide @ frame-name put
     g_hide @ frame-line
     let f l in
@@ -674,8 +682,9 @@ word step-insn
     0 g_hide! frames-old
     begin
         g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
-        PT_SINGLESTEP resume
-        wait-stop
+        g_rc_over @ if g_rc_past @ not if rc-off end end
+        g_rc @ if g_rc_past @ if rc-past-step else rc-live-step end
+        else PT_SINGLESTEP resume wait-stop end
         dup Stop.asked != if ret end
         drop ctl-later
     again
@@ -685,13 +694,15 @@ end
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
 word go
+    g_rc_over @ if g_rc_past @ not if rc-off end end
+    g_rc @ if rec-go end
     begin
         0 g_hide! frames-old
         # (off a breakpoint's address: its instruction run first, without the int3)
         rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
         bps-insert
-        PT_CONT resume
-        wait-stop
+        g_rc @ if g_rc_past @ if rc-past-run else rc-live-run end
+        else PT_CONT resume wait-stop end
         g_pid @ if bps-remove end
         dup Stop.asked == if drop ctl-later continue end
         dup Stop.trap != if ret end
@@ -701,6 +712,7 @@ word go
             R_RIP rip 1 - reg! b bp-hide g_hide!
         end
         rip stops-at? if frames-old ret end
+        rc-start-at? drop
         drop
     again
 end
@@ -711,6 +723,7 @@ word report-bp
     rip bp-hit
     dup 0 < if drop ret end
     dup bp-hide g_hide!
+    past-mark 1 g_rc_marked!
     bp-num dup g_hit! "breakpoint" reason
     "Breakpoint " put say-int ", " put
 end
@@ -920,6 +933,8 @@ global g_ev                     # its stack (a dyn_arr), and how many of the pro
 global g_ev_base
 global g_ev_type                # the type of the value on top (0: a number),
 global g_ev_mem                 # which is at the address on top
+global g_at                     # where the value on top was read (address, bytes; 0 bytes: nowhere)
+global g_atn
 
 #cannot [*, addr | len] -> [*]
 # The expression has no value: why (the first reason stays).
@@ -1286,7 +1301,7 @@ end
 # ---------------------------------------------------------------------------
 
 #ev-push [* | x] -> [*]
-word ev-push g_ev @ swap da_push g_ev! 0 g_ev_type! 0 g_ev_mem! end
+word ev-push g_ev @ swap da_push g_ev! 0 g_ev_type! 0 g_ev_mem! 0 g_atn! end
 
 #ev-pop [*] -> [* | x]
 word ev-pop
@@ -1302,6 +1317,7 @@ word ev-load
         let x ok in
             ok not if "cannot read 0x" a int>hex str_cat 2dup cannot str_free end
             s if x n sign else x end ev-push
+            a g_at! n g_atn!
         end
     end
 end
@@ -1443,7 +1459,7 @@ word ev-field
                             ev-pop t.size@ * at + at!
                         end
                         t.kind@ ELF_T_STRUCT == t.kind@ ELF_T_ARRAY == or if
-                            at ev-push ty g_ev_type! 1 g_ev_mem! ret
+                            at ev-push ty g_ev_type! 1 g_ev_mem! at g_at! t.size@ g_atn! ret
                         end
                         at t.size@ t.kind@ ELF_T_INT == ev-load
                         t.kind@ ELF_T_FLOAT == if
@@ -1885,7 +1901,7 @@ word cmd-info
         let i in
             i bp-num if
                 1 +
-                i bp-num say-int "  " put i bp-addr say-hex "  " put
+                i bp-num -1 == if "record" put else i bp-num say-int end "  " put i bp-addr say-hex "  " put
                 i bp-addr i bp-hide frame-name put
                 i bp-addr i bp-hide frame-line
                 let f l in
@@ -1897,6 +1913,7 @@ word cmd-info
         end
     end
     0 == if "no breakpoints" say end
+    rc-say-state
 end
 
 #show-cells [*, top | base] -> [*]
@@ -2088,6 +2105,15 @@ word command
             ca cn "print" "p" is? if running? if aa an cmd-print end 0 ret end
             ca cn "watch" "w" is? if aa an cmd-watch 0 ret end
             ca cn "unwatch" "uw" is? if aa an cmd-unwatch 0 ret end
+            ca cn "record" "rec" is? if aa an cmd-record 0 ret end
+            ca cn "history" "hist" is? if rc-any? if cmd-history look-end end 0 ret end
+            ca cn "rstep" "rs" is? if rc-any? if 0 cmd-rstep look-end end 0 ret end
+            ca cn "rnext" "rn" is? if rc-any? if 1 cmd-rstep look-end end 0 ret end
+            ca cn "rstepi" "rsi" is? if rc-any? if cmd-rstepi look-end end 0 ret end
+            ca cn "rfinish" "rf" is? if rc-any? if cmd-rfinish look-end end 0 ret end
+            ca cn "rcontinue" "rc" is? if rc-any? if cmd-rcontinue look-end end 0 ret end
+            ca cn "last-write" "lw" is? if rc-any? if aa an cmd-last-write look-end end 0 ret end
+            ca cn "goto" "g" is? if rc-any? if aa an cmd-goto look-end end 0 ret end
             ca cn "kill" "k" is? if kill-it 0 ret end
             ca cn "quit" "q" is? if 1 ret end
             ca cn "help" "h" is? if help-text say 0 ret end

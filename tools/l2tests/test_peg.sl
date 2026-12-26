@@ -36,9 +36,12 @@ test-each "the errors of a grammar"
     ( "rule a = x:b*\nrule b -> int = \"x\" { 1 }" "'x' has no value here: a repetition's values are collected by an action in it" "4:10" )
     ( "rule a = [z-a]" "a range of a class goes from the smaller byte to the larger" "4:11" )
     ( "rule a = [ \\t]" "a blank in a class: write it as ' ', and the rest without blanks between" "4:12" )
+    ( "rule a = [\\f]" "no such escape: \\n \\t \\r \\0 \\e \\xNN, or \\ before a sign" "4:11" )
     ( "rule a = (\"x\"" "this ( has no )" "4:10" )
     ( "rule a = \"x\" )" "')' does not fit here" "4:14" )
     ( "rule a = \"x\" { ret }" "an action cannot leave with `ret`" "4:16" )
+    ( "rule a = ~\"x\"" "~ stands in a token only" "4:10" )
+    ( "token a = ~b\nrule b = a" "a string expected, not 'b'" "4:12" )
     ( "rul a = \"x\"" "skip, token, rule, node or operators expected, not 'rul'" "4:1" )
     ( "rule a = \"x\"\nrule a = \"y\"" "'a' is defined already" "5:6" )
     ( "token a = \"x\"" "a grammar needs a rule" "3:9" )
@@ -73,6 +76,44 @@ test "a library's grammars, imported as something, one private"
     out "31\n" assert-str=
     "p" "import ./lib.sl\nword main \"\" Own.parse 2drop drop 0 end\n" "--check" compile-src
     code 1 assert=
+end
+
+test "~: a text in either case, in ASCII, and no longer word"
+    "p" "grammar G
+    skip [' ']*
+    rule all = (select / name)+
+    rule select = w:<select_> { \"<\" write_buf w write_buf \">\" write_buf }
+    rule name = n:<[A-Za-z0-9_'[']+> { n write_buf \" \" write_buf }
+    token select_ \"SELECT\" = ~\"sel[1\" ![a-zA-Z0-9_]
+end
+word main
+    \"sel[1 SEL[1 sEl[1 sel[1a xsel[1 SEL{1\" G.parse 2drop cr
+    \"selection SELECTION\" G.parse 2drop cr
+    \"sel;1\" G.parse 2dup puts str_free
+    \"sel{1\" G.parse 2dup puts str_free
+    0
+end
+" "-o p" compile-src
+    err "" assert-str=
+    code 0 assert=
+    "p" scratch-path cmd_new run
+    out "<sel[1><SEL[1><sEl[1>sel[1a xsel[1 SEL \nselection SELECTION \n" assert-contains
+    out "line 1:4: " assert-contains
+end
+
+test "a value with a name in a group is not on the stack too"
+    "p" "grammar G
+    rule all = (item \";\")+
+    rule item = n:name (\"/\" m:name)? { n write_buf \"-\" write_buf m puts } / (\"=\" (k:num)?) x:num { k x + puti cr }
+    rule name -> str = <[a-z]+>
+    rule num -> int = <[0-9]> { drop c@ '0' - }
+end
+word main \"ab/c;d;=34;\" G.parse puts 0 end
+" "-o p" compile-src
+    err "" assert-str=
+    code 0 assert=
+    "p" scratch-path cmd_new run
+    out "ab-c\nd-\n7\n\n" assert-str=
 end
 
 const NEST "grammar N

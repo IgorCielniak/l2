@@ -1,4 +1,4 @@
 {
   "expect_compile_error": true,
-  "description": "'i' is compile-time only and rejected in runtime code"
+  "description": "'i' is a name only where a for gives it"
 }

@@ -19,7 +19,6 @@ read and change its tokens, and to add definitions to it. (Part of the
 - [Imports and custom frontends](#imports-and-custom-frontends)
 - [Quotations and syntax](#quotations-and-syntax)
 - [Assembly output control](#assembly-output-control)
-- [Loop index](#loop-index)
 - [Assertions and errors](#assertions-and-errors)
 - [Diagnostics](#diagnostics)
 - [Definitions](#definitions)
@@ -1148,12 +1147,6 @@ the whole list before changing the buffer.
   so a replacement must provide those runtime symbols itself.
   Compiler-generated BSS (for example bss lists) is always emitted
   after the buffer.
-
-## Loop index
-
-- `i` `[*] -> [* | index]`\
-  Push the current iteration index (0-based) of the
-  innermost compile-time for loop.
 
 ## Assertions and errors
 

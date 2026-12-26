@@ -7,6 +7,17 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `libs/vt.sl`, the terminal emulation under lev's `:term`, is written anew and does what programs expect of an xterm: 24-bit colours, all kinds of underline, combining marks and joined emoji, links (OSC 8), the clipboard (OSC 52), tab stops, origin mode, `CSI b`, the mouse in all its encodings, focus events, cursor shapes, synchronized output, colour and mode queries. `vt_resize` wraps long lines again at the new width, `vt_history_limit` keeps a history with its colours, and screens can share a pool of styles (`vt_new_in`). What a program sends has limits everywhere, and no answer has text of the program's in it. It reads about 180 MB of text a second.
+- lev: `:term` shows crossed-out text, wavy and double underlines, and wraps long lines again when the window's width changes.
+- Removed: the compile-time word `i`, which gave the index of the innermost `for`. To port: write `N for i in ... end` where the loop was `N for ... i ... end`; it is the same in the program and in compile-time code, and an outer loop's name is seen in the inner one.
+- `tools/try_packages.sh` installs, uses, upgrades and removes the Debian and the Arch package with `apt-get` and `pacman`, in roots that are thrown away.
+- Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
+- Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
+- Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
+- `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
+- `err_copy` (`except.sl`): an error record with a copy of its text.
+- `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
+- Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
@@ -23,6 +34,8 @@ l2c's said `(l2c)`).
 - The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
 - Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
 - A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
+- `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.
 - `lsp_frame_find`, `lsp_frame` in `libs/lsp.sl`: the framing of messages (`Content-Length`) for other protocols that have it.
 - Fixed: `rnext` in l2db, from the first line of a word, went into the call before it and not back to the caller's line.
@@ -48,7 +61,7 @@ l2c's said `(l2c)`).
 - `build/bench_runtime` does not judge a program that runs less than 5 ms with both compilers (`--min-ms N`); it says so. The benchmarks `calls` and `loop_sum`, which had become constants, are `word_calls` and `counted_loop` now and do work the optimizer cannot remove.
 - `match`: ranges of characters, `['0'..'9'] => ...`, in the program and in compile-time code. A range with a name at an end has a message of its own, at the range. The check that a match on an enum has all members counts numbers, characters and ranges.
 - Fixed: a build script (`build.sl`) that was stopped or ended before `compilation-free` left `l2build-*` and `l2build-time-*` in the directory for temporary files. Source text, the file importing several sources and the time report are files in memory now; messages name them `/proc/PID/fd/N`.
-- `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
+- `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT fail-ret`. See `examples/on_failure.sl`.
 - `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.
 - `libs/tui_table.sl`: a table for `libs/tui.sl`'s programs: columns with titles, widths that are fixed, fitted or what is left, sorted by a click on a title (numbers as numbers), filtered, scrolled both ways; the selection stays on its row when the rows change. The program gives a cell's text when it is drawn, so 100,000 rows cost nothing until they are shown, and rows can be read a part at a time. See `docs/reference/stdlib.md`.
 - Fixed: `tui_text` read a byte before its buffer when the screen's first row was empty.

@@ -241,6 +241,7 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
 | `repeated` | the same code in several places that could be a word, or is one already (see below); only when it is named, not in `-W all` |
 | `else-if` | `else COND if ... end end`, which `elif` writes with one `end` (not where COND itself has an `if`) |
+| `elif-condition` | `elif A if B else C end if`: the first `if` is the elif's own, so the last one is after the chain. A word of its own holds such a condition |
 
 `must-use`, `kinds` and `implicit-compile-only` are on by default and part of the compiler.
 

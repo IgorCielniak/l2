@@ -272,6 +272,7 @@ comments too.
 | `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
 | `ret` | return from the current word now (dropping its `with` frames) |
 | `?ret` | `[* \| r] -> [* \| r]`: when r is negative, return it from the current word now (see below) |
+| `fail-ret` | `[* \| err] -> [*]`: return the error, an errno like `ENOENT` or a negative number, from the current word (see below) |
 | `?fail "MSG"` | `[* \| r] -> [* \| r]`: when r is negative, throw an error record with code r and the message (see below) |
 | `exit` | `[* \| code] -> [*]`: end the process with the status code |
 
@@ -314,6 +315,11 @@ where the depth differs (`emission-early-return-depth`). As `ret` does, it
 leaves the word's `with` frames and drops the counters of the `for` loops it is
 in; cells moved to the return stack with `>r` it leaves, and so is a `?ret`
 inside a `try` body: it leaves the try's handler in place.
+
+`ENOENT fail-ret` always returns, with the error -ENOENT: a `?ret` of the number negated
+(`res fail-ret` returns a negative `res` as it is). No code after it runs, and the stack
+check knows that: `n 0 < if EINVAL fail-ret end`. With `EINVAL neg ret` a `defer
+on-failure` ([locals](locals.md#only-when-the-scope-fails-defer-on-failure)) would not run.
 
 `?fail "MSG"` throws, when the value on top is negative, an error record of
 except.sl's (`err_new`) with that value as its code and the message, and goes

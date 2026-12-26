@@ -117,6 +117,12 @@ test-each "--ct-run-main refuses a runtime-only word" ( "direct" ) ( "through" )
     end
 end
 
+test "--script and --ct-run-main link the library that eval.sl's words are in"
+    "ev.sl" "import stdlib.sl\nimport eval.sl\nword main \"6 7 *\" eval drop puti cr 0 end\n" write-scratch 2drop
+    "--script ev.sl" cli-out "42\n" assert-str=
+    "--no-cache --ct-run-main --no-artifact ev.sl" cli-out "42\n" assert-starts-with
+end
+
 test "a runtime-only word main does not reach is no error"
     "unused.sl" "import stdlib.sl\nword a 1 end runtime-only\nword u a end\nword main \"ran\" puts 0 end\n"
     write-scratch 2drop

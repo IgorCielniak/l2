@@ -857,6 +857,7 @@ global __l2t_quiet
 global __l2t_forkchild
 global __l2t_fxslot
 global __l2t_childfail
+global __l2t_captures       # the captures around the code that runs: of stdout, and 1000 for each of stderr
 global __l2t_seed
 global __l2t_cur
 global __l2t_cwd
@@ -1570,7 +1571,9 @@ word __l2t_capture
     with fn fd m saved in
         m @ fd @ syscall.dup2 drop
         # (the fd is put back also when CODE ends the test, which then ends)
+        fd @ 2 == if 1000 else 1 end __l2t_captures @ + __l2t_captures!
         fn @ __l2t_call
+        __l2t_captures @ fd @ 2 == if 1000 else 1 end - __l2t_captures!
         saved @ fd @ syscall.dup2 drop
         saved @ syscall.close drop
         if m @ syscall.close drop __l2t_leave end
@@ -1693,6 +1696,17 @@ word __l2t_child_out
     dup 0 > if "stdout" 2over __l2t_vstr end str_free
 end
 
+#__l2t_child_passed [*, out:ptr, out_len:int, err:ptr | err_len:int] -> [*]
+# A child process ended as it should: what it wrote goes on to a capture
+# around it (`"text" assert-stderr ( 3 assert-exits ( CODE ) )`), then away.
+word __l2t_child_passed
+    let oa on xa xn in
+        __l2t_captures @ 1000 % if 1 oa on write_all ignore end
+        __l2t_captures @ 1000 / if 2 xa xn write_all ignore end
+        oa on str_free xa xn str_free
+    end
+end
+
 #_l2t_raises [*, fn:ptr, loc:ptr, loc_len:int, expr:ptr | expr_len:int] -> [*]
 # assert-raises.
 word _l2t_raises
@@ -1700,7 +1714,7 @@ word _l2t_raises
         fn @ __l2t_forked
         let st rv oa on xa xn in
             rv not st 0 != and if
-                oa on str_free xa xn str_free __l2t_pass
+                oa on xa xn __l2t_child_passed __l2t_pass
             else
                 la @ ll @ ea @ el @ "assert-raises" __l2t_failhead
                 "    expected the code to fail (a signal or a nonzero exit status)\n" __l2t_out
@@ -1718,7 +1732,7 @@ word _l2t_exits
         fn @ __l2t_forked
         let st rv oa on xa xn in
             rv not st 127 band 0 == and st 8 shr 255 band code @ 255 band == and if
-                oa on str_free xa xn str_free __l2t_pass
+                oa on xa xn __l2t_child_passed __l2t_pass
             else
                 la @ ll @ ea @ el @ "assert-exits" __l2t_failhead
                 "    expected the code to exit with status " __l2t_out code @ __l2t_outi "\n" __l2t_out
@@ -1736,7 +1750,7 @@ word _l2t_signal
         fn @ __l2t_forked
         let st rv oa on xa xn in
             rv not st 127 band sig @ == and st 127 band 0 != and if
-                oa on str_free xa xn str_free __l2t_pass
+                oa on xa xn __l2t_child_passed __l2t_pass
             else
                 la @ ll @ ea @ el @ "assert-signal" __l2t_failhead
                 "    expected the code to be ended by signal " __l2t_out sig @ __l2t_outi

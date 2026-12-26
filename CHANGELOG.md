@@ -26,6 +26,9 @@ l2c's said `(l2c)`).
 - Fixed: `str>float`, `dec_to_float` and float literals read 20 digits that are a multiple of 2^64 (`18446744073709551616`) as 0.
 - Fixed: `immediate`, `compile-only`, `runtime-only` and `noinline` on a line after an `:asm` changed the word before it, not the `:asm`; with a plugin (`-p`, `l2 fuzz`) `noinline` there was an error.
 - Fixed: chart.sl wrote numbers above 10^15 with all their digits (300 for a double), which made rows wider than the chart; they have an exponent now. A line chart of numbers far outside its axis took seconds.
+- Fixed: with modifiers_builtin.sl a new body given at the input's end (`ct-def-set-body`, a law) was the error "'priority' must be followed by a definition".
+- Fixed: `S.open` of relptr.sl says "Is a directory" for one, and `print_any` of a value of no type (`"Nope" type_find`) prints that instead of a memory fault.
+- format.sl: a number that does not fit in its field (`field k u8 = 256`) and a value a `match` has twice are errors.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

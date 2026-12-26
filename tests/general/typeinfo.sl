@@ -81,5 +81,7 @@ word main
     type-of Shape 2 type_member member_type walk
     type-of Color 5 type_member_of member_name puts
     "Nope" type_find puti cr
+    # (a value of no type, as what type_find gives for another name)
+    5 "Nope" type_find print_any
     0
 end

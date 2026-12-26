@@ -1464,6 +1464,12 @@ test "except.sl: 256 tries can be open in each other"
     err "error: try: more than 256 tries are open in each other" assert-contains
 end
 
+test "taskgroup.sl: a task-group in code that runs in the compiler is an error"
+    "tg" "import stdlib.sl\nimport taskgroup.sl\nword now task-group end end\nimmediate\nword main now 0 end" "-o tg" build
+    code 1 assert=
+    err "a block with locals or exits (as task-group) cannot be in code that runs in the compiler" assert-contains
+end
+
 test "taskgroup.sl: --debug names the word whose error a group hands on"
     "tg" "import stdlib.sl\nimport taskgroup.sl\nword bad yield 5 throw end\nword other try yield finally try 1 throw catch drop end end end\nword main task-group q( other ) task_start q( bad ) task_start end 0 end" "--debug -o tg" build
     code 0 assert=

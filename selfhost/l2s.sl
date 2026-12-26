@@ -59457,36 +59457,51 @@ end
 #md-bind [*] -> [*]
 # The definition the modifiers waited for is read: the changes given
 # for it, made, and the words ct-modifier-later named, run, in order.
-word md-bind
+word md-bind 0 md-bind-from end
+
+#md-bind-from [* | from:int] -> [*]
+# md-bind for the modifiers from number `from` on; those before it wait on.
+word md-bind-from
     md-eb @ 0 == if ct-eb-n @ 1 + md-eb! end
-    md-ctx-save
-    last-def @ md-pend-n @ md-q-n @
-    let e np nq in
-        md-pend-n 0 ! md-q-n 0 !
-        np for
-            np r@ -
-            let i in
-                md-pend @ i ModUse.[]
+    0 md-pend-n @ md-q-n @
+    let from q0 np nq in
+        while q0 nq < if md-q @ q0 ModChange.[] ModChange.use@ from < else 0 end do q0 1 + q0! end
+        md-ctx-save
+        md-pend-n from ! md-q-n q0 !
+        last-def @
+        let e in
+            np from - for
+                md-pend @ np r@ - ModUse.[]
                 let p:ModUse in
                     p md-ctx ModUse.size copy-bytes md-ctx 1 ModUse.place!
                     p.modifier@ e md-kind-check
                 end
             end
-        end
-        nq for
-            md-q @ nq r@ - ModChange.[]
-            let q:ModChange in
-                md-pend @ q.use@ ModUse.[] md-ctx ModUse.size copy-bytes md-ctx 1 ModUse.place!
-                q.op@ 0 == if
-                    # (ct-modifier-later's word)
-                    q.value.payload@ e md-later-run
-                else
-                    q.op@ 1000 - q.value.kind@ q.value.payload@ q.value2.kind@ q.value2.payload@ e md-apply
+            nq q0 - for
+                md-q @ nq r@ - ModChange.[]
+                let q:ModChange in
+                    md-pend @ q.use@ ModUse.[] md-ctx ModUse.size copy-bytes md-ctx 1 ModUse.place!
+                    q.op@ 0 == if
+                        # (ct-modifier-later's word)
+                        q.value.payload@ e md-later-run
+                    else
+                        q.op@ 1000 - q.value.kind@ q.value.payload@ q.value2.kind@ q.value2.payload@ e md-apply
+                    end
                 end
             end
         end
+        md-ctx-restore
     end
-    md-ctx-restore
+end
+
+#md-bind-made [*] -> [*]
+# md-bind for the modifiers in the text of a new body (the priority it is
+# given with); one before that waits for its own definition.
+word md-bind-made
+    md-pend-n @ for i in
+        md-pend @ i ModUse.[] ModUse.tok@
+        let t in t sb-pa @ >= t sb-pe @ < and if i md-bind-from ret end end
+    end
 end
 
 #md-queue [*, op:int, k1:int, v1, k2:int | v2] -> [*]
@@ -59506,7 +59521,7 @@ end
 # A definition read at the top level: where it ends, and the modifiers
 # that waited for it.
 word md-after-def
-    md-redef-n @ if md-redef-done if ret end end
+    md-redef-n @ if md-redef-done if md-bind-made ret end end
     md-end-line tok-line @ ! md-end-file file @ !
     md-pend-n @ if md-bind end
 end

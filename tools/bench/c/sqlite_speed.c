@@ -155,7 +155,8 @@ static void scan(const char *q, int which) {
 /* CREATE TABLE w and the indexes, then n rows, in order or with random keys. */
 static void insert(int indexes, int n, int random) {
     stmt *s; i64 i;
-    fresh("sqlite_w.db"); begin(); sql("BEGIN"); sql("CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)");
+    fresh("sqlite_w.db"); begin(); sql("BEGIN");
+    sql(indexes < 0 ? "CREATE TABLE w(id INTEGER PRIMARY KEY AUTOINCREMENT, a INT, b TEXT, c REAL)" : "CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)");
     if (indexes > 0) sql("CREATE INDEX wa ON w(a)");
     if (indexes > 1) { sql("CREATE INDEX wb ON w(b)"); sql("CREATE INDEX wc ON w(c)"); }
     if (random) {
@@ -299,6 +300,7 @@ int main(int argc, char **argv) {
         sqlite3_finalize(s); end();
     }
     CASE("insert") insert(0, ROWS, 0);
+    CASE("insert-auto") insert(-1, ROWS, 0); /* AUTOINCREMENT */
     CASE("insert-1-index") insert(1, ROWS, 0);
     CASE("insert-3-indexes") insert(3, ROWS, 0);
     CASE("insert-random") insert(0, ROWS, 1);

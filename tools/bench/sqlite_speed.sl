@@ -227,7 +227,7 @@ word insert
         fresh let db:Sqlite in
             begin-time
             db sq-transaction
-                db TABLE_W sq_define drop
+                db indexes 0 < if TABLE_W "PRIMARY KEY" "PRIMARY KEY AUTOINCREMENT" replace else TABLE_W end sq_define drop
                 indexes 0 > if db "CREATE INDEX wa ON w(a)" sq_define drop end
                 indexes 1 > if db "CREATE INDEX wb ON w(b)" sq_define drop db "CREATE INDEX wc ON w(c)" sq_define drop end
                 random if
@@ -300,6 +300,7 @@ word main
             end
         ["insert-each" | "insert-each-extra"] => insert-each
         ["insert"] => 0 ROWS 0 insert
+        ["insert-auto"] => -1 ROWS 0 insert
         ["insert-1-index"] => 1 ROWS 0 insert
         ["insert-3-indexes"] => 3 ROWS 0 insert
         ["insert-random"] => 0 ROWS 1 insert

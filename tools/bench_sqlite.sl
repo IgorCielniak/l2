@@ -39,7 +39,7 @@ import float.sl
 import fmt.sl
 
 const DIR "build/bench_sqlite.d"
-const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million q-count q-sums q-where q-distinct q-join q-order q-sort q-all q-group"
+const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-auto insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million q-count q-sums q-where q-distinct q-join q-order q-sort q-all q-group"
 
 struct Times
     field cpu i64

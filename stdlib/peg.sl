@@ -187,7 +187,10 @@ word __pg-bytes
                                     hi 16 * lo +
                                 end
                                 i 2 + i!
-                            else e end
+                            else
+                                e 32 bor dup 'a' >= swap 'z' <= and if "no such escape: \\n \\t \\r \\0 \\e \\xNN, or \\ before a sign" tok __pg-fail end
+                                e
+                            end
                         end
                     elif ch '-' == raw and if -1
                     else
@@ -1124,6 +1127,30 @@ word __pg-hidden
 end
 compile-only
 
+#__pg-named? [*, m | e] -> [* | flag]
+# Whether the value of a group has a name in it: an action after the group
+# has it by that name, not on the stack as well.
+word __pg-named?
+    let m e in
+        e "rep" __pg-is if m e "kid" __pg-get __pg-named? ret end
+        e "alt" __pg-is not if 0 ret end
+        e "kids" __pg-get let ks in
+            ks list-length for i in
+                ks i list-get "kids" __pg-get 0 let ps named in
+                    ps list-length for j in
+                        ps j list-get let p in
+                            m p __pg-kind nil? not if p "named" map-has? if 1 else m p __pg-named? end named! end
+                        end
+                    end
+                    named not if 0 ret end
+                end
+            end
+        end
+        1
+    end
+end
+compile-only
+
 #__pg-plan-seq [*, m, seq | want] -> [*]
 # Where the values of a way go.  want: "" nowhere, "=" the stack, else a
 # local.
@@ -1150,6 +1177,7 @@ word __pg-plan-seq
                                 k nil? if 0 else k "?" string-equal? not end if
                                     # (used by an action after it, or the way's own)
                                     0 ks list-length i - 1 - for j in ks i j + 1 + list-get dup "act" __pg-is swap "pred" __pg-is or if drop 1 end end
+                                    m e __pg-named? if drop 0 end
                                     let used in
                                         used want "" string-equal? not or if
                                             m k e "tok" __pg-get __pg-hidden let n in

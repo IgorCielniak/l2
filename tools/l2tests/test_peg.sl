@@ -36,6 +36,7 @@ test-each "the errors of a grammar"
     ( "rule a = x:b*\nrule b -> int = \"x\" { 1 }" "'x' has no value here: a repetition's values are collected by an action in it" "4:10" )
     ( "rule a = [z-a]" "a range of a class goes from the smaller byte to the larger" "4:11" )
     ( "rule a = [ \\t]" "a blank in a class: write it as ' ', and the rest without blanks between" "4:12" )
+    ( "rule a = [\\f]" "no such escape: \\n \\t \\r \\0 \\e \\xNN, or \\ before a sign" "4:11" )
     ( "rule a = (\"x\"" "this ( has no )" "4:10" )
     ( "rule a = \"x\" )" "')' does not fit here" "4:14" )
     ( "rule a = \"x\" { ret }" "an action cannot leave with `ret`" "4:16" )
@@ -98,6 +99,21 @@ end
     "p" scratch-path cmd_new run
     out "<sel[1><SEL[1><sEl[1>sel[1a xsel[1 SEL \nselection SELECTION \n" assert-contains
     out "line 1:4: " assert-contains
+end
+
+test "a value with a name in a group is not on the stack too"
+    "p" "grammar G
+    rule all = (item \";\")+
+    rule item = n:name (\"/\" m:name)? { n write_buf \"-\" write_buf m puts } / (\"=\" (k:num)?) x:num { k x + puti cr }
+    rule name -> str = <[a-z]+>
+    rule num -> int = <[0-9]> { drop c@ '0' - }
+end
+word main \"ab/c;d;=34;\" G.parse puts 0 end
+" "-o p" compile-src
+    err "" assert-str=
+    code 0 assert=
+    "p" scratch-path cmd_new run
+    out "ab-c\nd-\n7\n\n" assert-str=
 end
 
 const NEST "grammar N

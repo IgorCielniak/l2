@@ -1,0 +1,41 @@
+1
+HTTP/1.1 200 OK
+Content-Type: text/plain; version=0.0.4; charset=utf-8
+Content-Length: 79
+Server: l2
+Connection: close
+
+# HELP requests_total Requests.
+# TYPE requests_total counter
+requests_total 1
+--
+1
+HTTP/1.1 200 OK
+Content-Type: text/plain; version=0.0.4; charset=utf-8
+Content-Length: 79
+Server: l2
+Connection: close
+
+--
+1
+HTTP/1.1 405 Method Not Allowed
+Content-Type: text/plain
+Content-Length: 0
+Server: l2
+Connection: close
+Allow: GET, HEAD
+
+--
+0
+--
+1
+HTTP/1.1 200 OK
+Content-Type: text/plain; version=0.0.4; charset=utf-8
+Content-Length: 79
+Server: l2
+Connection: close
+
+# HELP requests_total Requests.
+# TYPE requests_total counter
+requests_total 1
+--

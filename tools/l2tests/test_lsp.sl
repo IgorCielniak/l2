@@ -118,10 +118,17 @@ end
 
 #end-session [*] -> [*]
 # shutdown and exit, the server run on the session; its messages kept.
-word end-session
+word end-session l2lsp-cmd ended-by end
+
+#end-session-repeated [*] -> [*]
+# end-session with the server asked for the lint `repeated`.
+word end-session-repeated l2lsp-cmd "-W" cmd_arg "repeated" cmd_arg ended-by end
+
+#ended-by [* | cmd] -> [*]
+word ended-by
     999 "shutdown" "null" request
     "exit" "null" notify
-    l2lsp-cmd __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
+    __lt_in @ strbuf_data __lt_in @ strbuf_len cmd_stdin 120000 cmd_timeout run
     code 0 assert=
     code 0 != if err fail-test end
     out messages __lt_msgs!
@@ -548,6 +555,56 @@ word g if 1 end end
     5 result "extracted" assert-contains
     # (a client that does not say it shows them gets none that cannot be done)
     6 result "[]" assert-str=
+end
+
+test "repeated code (-W repeated): the other places related, and made a word or a call"
+    begin-session
+    "ws/rep.sl" "import stdlib.sl
+
+word area let x y in x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end end end
+word limit 0 max 50 min dup 25 == if drop 0 end dup 13 == if drop 1 end end
+word price
+    let x y in
+        x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
+        0 max 50 min dup 25 == if drop 0 end dup 13 == if drop 1 end
+    end
+end
+word third let x y in x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 0 * end end
+" write-scratch 2drop
+    "rep.sl" open-doc
+    2 "textDocument/codeAction" "rep.sl" 6 10 6 10 "" selected request
+    3 "textDocument/codeAction" "rep.sl" 7 12 7 12 "" selected request
+    4 "textDocument/codeAction" "rep.sl" 0 0 0 1 "" selected request
+    end-session-repeated
+    "rep.sl" uri-of published
+    2dup "\"code\":\"warning-repeated\",\"source\":\"l2\",\"message\":\"21 tokens that are here 3 times" assert-contains
+    2dup "\"relatedInformation\":[{\"location\":{\"uri\":" assert-contains
+    "\"range\":{\"start\":{\"line\":6,\"character\":8},\"end\":{\"line\":6,\"character\":69}}},\"message\":\"the same code\"}" assert-contains
+    2 result
+    2dup "[{\"title\":\"extract to a new word 'extracted', in 3 places\",\"kind\":\"quickfix\",\"edit\"" assert-contains
+    "\"newText\":\"x y extracted\"" assert-contains
+    3 result
+    2dup "[{\"title\":\"call 'limit'\",\"kind\":\"quickfix\",\"edit\"" assert-contains
+    "\"range\":{\"start\":{\"line\":7,\"character\":8},\"end\":{\"line\":7,\"character\":68}},\"newText\":\"limit\"}]" assert-contains
+    4 result "[]" assert-str=
+    # (an action leaves nothing in the heap)
+    "heapr.sl" "import \"" "libs/l2lsp.sl" root-path str_cat "\"
+word heap drop halloc_count json_new_int end
+word main strlist_new \"repeated\" strlist_push ls_lints! \"" str_cat compiler-path str_cat "\" ls_compiler_n! ls_compiler! \"test/heap\" &heap lsp_on_request ls_serve 0 end
+" str_cat write-scratch
+    l2s -rot cmd_arg "-o" cmd_arg "heapr" scratch-path cmd_arg "--temp-dir" cmd_arg "heapr-build" scratch-path cmd_arg 60000 cmd_timeout run
+    code 0 assert=
+    begin-session
+    "rep.sl" open-doc
+    12 for round in
+        10 "textDocument/codeAction" "rep.sl" 6 10 6 10 "" selected request
+        11 "textDocument/codeAction" "rep.sl" 7 12 7 12 "" selected request
+        round 4 == if 2 "test/heap" "null" request end
+    end
+    3 "test/heap" "null" request
+    root "heapr" scratch-path _sup_command "L2_ROOT" root cmd_env ended-by
+    10 result "extracted" assert-contains
+    2 result 3 result assert-str=
 end
 
 test "the analysis: a local named kind, a field named struct, a str's two cells"

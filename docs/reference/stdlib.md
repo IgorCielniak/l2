@@ -23,7 +23,7 @@ effect comment.
 | `enum.sl` | `enum` (see [Enums](types.md#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-enumsl)) and `variant` (see [Variants](types.md#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](modifiers.md#modifierssl)); the built-in modifiers written with the API (opt-in) |
 | `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
-| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
+| `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -34,6 +34,8 @@ effect comment.
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`; `diff_unified` as `diff -u`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
 | `term.sl`, `termios.sl` | ANSI terminal sequences, colours and styles (`term_sgr`, `SGR_RED`, ...), the terminal's size and whether to use colour (`term_size`, `term_color?`); raw terminal input and `isatty` |
+| `chart.sl` | charts made of text: bars, columns, lines, histograms, heat maps, a small line of bars inside a text (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
+| `metrics.sl`, `metrics_http.sl` | what a program does in numbers: counters, gauges, histograms with percentiles, timers, labels; for Prometheus, for a terminal, and a server's `/metrics` (see [Metrics](#metrics-metricssl)) |
 | `linedit.sl` | reading a line from a terminal, edited in place (`le_new`, `le_read`): the usual Emacs keys, a history kept in a file (`le_history_file`, `le_history_save`) and Tab completion from a word the program gives (`le_set_completer`); a plain read when not on a terminal |
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
@@ -419,6 +421,141 @@ end
 - `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
+
+## Charts in the terminal (`chart.sl`)
+
+A `Chart` holds numbers and how they are to look. The words that draw it append to a string
+buffer, so a chart can go into a page or an editor's window too; `chart_print` writes one to
+stdout.
+
+```l2
+import stdlib.sl
+import chart.sl
+
+word main
+  chart_new let c:Chart in
+    defer c chart_free end
+    60 c.width!  0 c.ascii!          # (left out: as wide as the terminal, as its locale says)
+    c "requests by status" chart_title
+    c "200" 9120 chart_bar
+    c "304" 2210 chart_bar
+    c "404" 310 chart_bar
+    c q( chart_bars ) chart_print
+  end
+  0
+end
+```
+
+```output
+requests by status
+200 │██████████████████████████████████████████████████ 9120
+304 │████████████▏ 2210
+404 │█▊ 310
+```
+
+The numbers:
+
+| Word | Effect | |
+|---|---|---|
+| `chart_bar`, `chart_bar_f` | `[*, c, label, len \| value] -> [*]` | one more bar, of a whole number or a float |
+| `chart_series`, `chart_series_f` | `[*, c, name, len, vals \| n] -> [*]` | one more series: a copy of n cells, whole numbers or floats |
+| `chart_clear` | `[* \| c] -> [*]` | takes them all off |
+
+The pictures, each `[*, sb | c] -> [* | sb]`:
+
+| Word | |
+|---|---|
+| `chart_bars` | the bars, one a row; numbers below 0 go to the left of a line |
+| `chart_columns` | the bars side by side, with an axis |
+| `chart_lines` | the series as lines over an x axis, each with its name at its end |
+| `chart_histogram` | how many numbers of the first series are in each range |
+| `chart_heat` | a row a series, darker for more, and a key |
+| `chart_spark` | `[*, sb, c, vals \| n] -> [* \| sb]`: n numbers as a line like `▁▂▄▇█▆▃` (`chart_spark_f`: floats) |
+| `chart_gauge` | `[*, sb, c, part, whole \| width] -> [* \| sb]`: one bar, filled up with spaces: a column of a table |
+
+`chart_new` looks at standard output: the terminal's width (80 when it is none), colours only
+on a terminal (`term_color?`), and plain ASCII when `LC_ALL`, `LC_CTYPE` or `LANG` do not name
+a UTF-8 locale. `chart_fit` does it for another descriptor. Each is a field to set:
+
+| Field | |
+|---|---|
+| `width`, `height` | columns of the chart, and rows of columns and lines (10), at most |
+| `ascii`, `color` | only ASCII characters; 0 (none), 8 or 256 colours |
+| `cells` | what lines are made of: `CHART_BRAILLE` or `CHART_BLOCKS` |
+| `unit`, `x_unit` | what the numbers are: `CHART_PLAIN`, `CHART_NS` (`1.2 ms`), `CHART_BYTES` (`20 MiB`), `CHART_PERCENT` |
+| `low`, `high` | floats the axis reaches at least |
+| `x_low`, `x_high` | floats: where a series' first and last number stand on the x axis |
+
+`c "09:00" "now" chart_ends` puts two texts below the x axis instead of numbers. Axes have
+round ends and steps. Long labels are cut, control characters in them are written `?`, and no
+row is wider than the chart (from about 20 columns on). A float that is no number is a gap.
+`strbuf_append_amount` (`[*, sb, x | unit]`) writes one float the same way: `1.18 MiB`.
+
+## Metrics (`metrics.sl`)
+
+A counter only goes up, a gauge goes up and down, a histogram counts how often each size came.
+They are made once, at the program's start, and counted from any thread.
+
+```l2
+import stdlib.sl
+import metrics.sl
+
+global jobs
+global took
+
+#work [* | n:int] -> [* | n:int]
+word work 0 swap for i in i + end end
+
+word main
+  "jobs_total" "Jobs done." counter_new jobs!
+  "job_seconds" "Time for a job." METRIC_NS histogram_new took!
+  50 for i in
+    i 1000 * took @ q( work drop ) timed
+    jobs @ "kind" i 2 % if "odd" else "even" end counter_with counter_inc
+  end
+  jobs @ "kind" "odd" counter_with counter_value puti cr
+  took @ 99.0 histogram_percentile 1000000 < puti cr       # 99 % took under 1 ms
+  chart_new q( metrics_report ) chart_print                # all of them, for a person
+  metrics_free
+  0
+end
+```
+
+| Word | Effect | |
+|---|---|---|
+| `counter_new` | `[*, name, len, help \| len] -> [* \| c]` | a counter, or the one of that name |
+| `counter_inc`, `counter_add` | `[* \| c]`, `[*, c \| n] -> [*]` | one more, n more |
+| `gauge_new` | `[*, name, len, help, len \| unit] -> [* \| g]` | |
+| `gauge_set`, `gauge_add` | `[*, g \| x] -> [*]` | |
+| `gauge_call` | `[*, name, len, help, len, unit \| q] -> [*]` | a gauge whose number the quotation gives when it is read |
+| `histogram_new` | `[*, name, len, help, len \| unit] -> [* \| h]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
+| `histogram_observe` | `[*, h \| x] -> [*]` | one more number |
+| `timed` | `[*, h \| q] -> [*]` | calls the quotation and counts how long it took |
+| `histogram_since` | `[*, h \| start] -> [*]` | the time since `start` (a `monotonic_ns`) |
+| `counter_with`, `gauge_with`, `histogram_with` | `[*, m, label, len, value \| len] -> [* \| m]` | the metric with that label |
+| `counter_value`, `gauge_value` | `[* \| m] -> [* \| n]` | |
+| `histogram_count`, `histogram_sum` | `[* \| h] -> [* \| n]` | |
+| `histogram_percentile` | `[*, h \| p] -> [* \| x]` | the number p percent are not above (a float; 100.0: the greatest) |
+| `histogram_range` | `[*, h, low \| high] -> [*]` | the sizes Prometheus is told about |
+| `metrics_text` | `[* \| sb] -> [* \| sb]` | all, in Prometheus' text format |
+| `metrics_report` | `[*, sb \| chart] -> [* \| sb]` | all, for a terminal |
+| `metrics_free` | `[*] -> [*]` | forgets all, at the end of the program |
+
+- Each thread counts in memory of its own, with one add: no lock, no locked instruction, about
+  2 ns, however many threads count at once (a histogram about 5 ns, `timed` about 60 ns with
+  its two looks at the clock). A read adds the threads up. What a thread counted stays when it
+  ends. A gauge is one cell all threads share.
+- A percentile is within 3.2 % of the exact number, and exact below 32. A histogram takes
+  7.7 KB for each thread that counts in it.
+- `_with` is a search under a lock. Where it counts often, keep what it gives. Each label value
+  is a metric of its own that stays, so never take one from a client's text. When there are
+  too many (4 MiB of cells a thread, about 500 histograms) a new one counts without its label.
+- Times are counted in nanoseconds and told to Prometheus in seconds.
+
+A server answers `/metrics` with `metrics_http.sl`: after reading a request,
+`req fd metrics_answer` (`[*, req | fd] -> [* | flag]`) answers it and gives 1, or gives 0 when
+it is for another path; `metrics_answer_async` does it in a task of `http_async.sl`. Whoever
+can ask sees every metric. `examples/serve` shows its own at `/_metrics` to its own machine only.
 
 ## Structs of arrays (`soa.sl`)
 

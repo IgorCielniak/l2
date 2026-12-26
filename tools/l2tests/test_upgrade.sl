@@ -74,7 +74,7 @@ test "check, upgrade, and back"
     "up --to v9 --check" go code 1 assert= err "the repository has no v9" assert-contains
     # (a subject that is a text is cut)
     "cd repo; git commit -q --allow-empty -m \"third $(seq -s ' ' 200)\"; cd ..; up --check" go ok
-    out " 29 ..." assert-contains out "The commits:\n  third 1 2" assert-contains out " 40" assert-not-contains
+    out " 26 2...\n" assert-contains out "The commits:\n  third 1 2" assert-contains out " 40" assert-not-contains
 end
 
 @timeout 900000

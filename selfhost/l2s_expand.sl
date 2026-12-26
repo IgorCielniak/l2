@@ -105,7 +105,7 @@ end
 # are, and the forms these declare are looked for in their texts when a name
 # depends on it, each text once.
 
-global form-all     # the names not private count too (an `only` is in the text)
+global form-all     # the names not private count too (the text has an import ... only)
 global form-looks   # looking for declarations in the texts to be imported
 global form-seen    # those looked at (a smap, by device and inode)
 global form-text    # the last text whose imports were looked at

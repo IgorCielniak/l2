@@ -1148,11 +1148,15 @@ word heap-init
     end
 end
 
+inline :asm heap-start [*] -> [* | p:ptr:rax] { lea rax, [rel hma_static_region] } ;
+
 #tables-warm [*] -> [*]
 # The pages of the tables every program that imports the standard library
 # fills, given at once (half the cost of a fault for each).
 word tables-warm
     mem-fd @ -2 != if ret end
+    # (the static heap, and the cells after it)
+    heap-start -4096 band 0x100000 23 syscall.madvise drop
     srcbuf 184320 23 syscall.madvise drop
     ct-heap 184320 23 syscall.madvise drop
     dict -4096 band 180224 23 syscall.madvise drop
@@ -22046,6 +22050,86 @@ word alias-next
     end
 end
 
+#alias-dull-end [*, stops:ptr, classes:ptr, p:ptr, e:ptr | line?:flag] -> [* | p':ptr]
+# Past the tokens from p on that are plain words whose first byte is not
+# marked in stops (256 bytes) or single characters, and the blanks and comments
+# between them; line?: up to a token right at a line's start.
+:asm alias-dull-end [*, stops:ptr:r8, classes:ptr:rdx, p:ptr:rsi, e:ptr:rdi | line:flag:rcx] -> [* | p2:ptr:rsi] {
+.top:
+    cmp rsi, rdi
+    jae .done
+    movzx eax, byte [rsi]
+    cmp eax, 33
+    jb .blank
+    cmp eax, 35
+    je .comment
+    test rcx, rcx
+    jz .kind
+    cmp byte [rsi - 1], 10
+    je .done
+.kind:
+    cmp byte [rdx + rax], 51
+    je .blank               ; (a token of its own)
+    cmp byte [rdx + rax], 48
+    jne .done
+    cmp byte [r8 + rax], 0
+    jne .done
+.next:                      ; (class-word-end)
+    inc rsi
+    cmp rsi, rdi
+    jae .done
+    movzx eax, byte [rsi]
+    movzx eax, byte [rdx + rax]
+    cmp eax, 48
+    je .next
+    cmp eax, 53
+    jae .next
+    lea rax, [rsi + 1]
+    cmp rax, rdi
+    jae .top
+    cmp word [rsi], 0x5d5b
+    jne .top
+    add rsi, 2
+    jmp .top
+.blank:
+    inc rsi
+    jmp .top
+.comment:
+    inc rsi
+    cmp rsi, rdi
+    jae .done
+    cmp byte [rsi], 10
+    jne .comment
+    jmp .top
+.done:
+}
+;
+
+global alias-stops      # alias-dull-end's marks for ns-names; ns-rename-text's after them
+
+#alias-stops-init [*] -> [*]
+# (ns-keyword?'s first letters)
+word alias-stops-init
+    512 halloc alias-stops!
+    alias-stops @ 256 0 fill-bytes
+    "w:cegsmp" for dup c@ alias-stops @ + 1 c! 1 + end drop
+end
+
+#alias-stops-set [*, lo | hi] -> [* | stops:ptr]
+# Those for ns-rename-text: the first bytes of the names (ns-firsts'), those
+# of the words that start a struct, and &.
+word alias-stops-set
+    alias-stops @ 256 +
+    let lo hi t in
+        128 for i in
+            i 64 band if hi else lo end i 63 band shr 1 band
+            dup t i + swap c! t i 128 + + swap c!
+        end
+        t 's' + 1 c! t 'c' + 1 c! t '&' + 1 c!
+        t
+    end
+end
+
 #alias-definer? [*, addr:ptr | n:int] -> [* | flag:flag]
 # A word that defines the name after it (each is in ns-keyword? too).
 word alias-definer?
@@ -22386,8 +22470,11 @@ word ns-names nanames 0 ! ns-names-more end
 word ns-names-more
     0 form-text!
     over 0 0 0
+    alias-stops @ 0 == if alias-stops-init end
     let p e lo open ocol icol in
         begin
+            # (the tokens that change nothing, at once)
+            icol 0 == p lo > and if alias-stops @ char-classes p e 1 alias-dull-end p! end
             p e alias-next
             let s t nm in
                 s e >= if
@@ -22750,26 +22837,52 @@ word ns-hit
     end
 end
 
+#ns-line-from [*, at:ptr | start:ptr] -> [* | p:ptr]
+# The first byte that is no blank of the line at is in (start: the text's).
+word ns-line-from
+    let at start in
+        at
+        let p in
+            while p start > if p 1 - c@ '\n' != else 0 end do p 1 - p! end
+            while p at < if p c@ 33 < else 0 end do p 1 + p! end
+            p
+        end
+    end
+end
+
+#ns-on-line? [*, start:ptr, end:ptr, a:ptr, n:int, first:ptr | fn:int] -> [* | flag:flag]
+# The text has the other (2 bytes or more) on a line that starts with first.
+word ns-on-line?
+    5 pick
+    let start e a n f fn p in
+        begin
+            p e over - a n text-find dup 0 < if drop 0 ret end
+            p +
+            let at in
+                at start ns-line-from
+                let l in l fn + e <= if l fn f fn s= if 1 ret end end end
+                # (each line once)
+                at e over - '\n' index_of_byte dup 0 < if drop 0 ret end
+                at + p!
+            end
+        again
+    end
+end
+
+#ns-only? [*, start:ptr | end:ptr] -> [* | flag:flag]
+# The text may have an import ... only (the word is in many comments, and in
+# compile-only).
+word ns-only? "only" "import" ns-on-line? end
+
 #ns-names-nothing? [*, start:ptr | end:ptr] -> [* | flag:flag]
-# ns-rename-file leaves the text as it is: no alias, and none of __,
-# private and only in it.
+# ns-rename-file leaves the text as it is: no alias, no __ in it, no line
+# that starts with private and no import ... only.
 word ns-names-nothing?
     alias-len @ if 2drop 0 ret end
     let p e in
-        while p e < do
-            p c@
-            let c in
-                c '_' == if
-                    p 1 + e < if p 1 + c@ '_' == if 0 ret end end
-                elif c 'p' == if
-                    p 7 + e <= if p 7 "private" s= if 0 ret end end
-                elif c 'o' == if
-                    p 4 + e <= if p 4 "only" s= if 0 ret end end
-                end
-            end
-            p 1 + p!
-        end
-        1
+        p e over - "__" has-text? if 0 ret end
+        p e "private" "private" ns-on-line? if 0 ret end
+        p e ns-only? not
     end
 end
 
@@ -22780,7 +22893,7 @@ word ns-rename-file
     let s e in
         ns-nskip 0 !
         s e ns-names-nothing? if nanames 0 ! s e ret end
-        s e over - "only" has-text? form-all!
+        s e ns-only? form-all!
         s e ns-names
         file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
         form-all @ if s e ns-only-scan else 0 end or
@@ -22922,10 +23035,12 @@ end
 # after it.  The name of a struct's field is none of them.
 word ns-rename-text
     src-free @ ns-firsts 0
-    let p e out lo hi rec in
+    2 pick 2 pick alias-stops-set
+    let p e out lo hi rec stops in
         p
         let last in
             begin
+                rec 0 == if stops char-classes p e 0 alias-dull-end p! end
                 p e alias-next
                 let s t nm in
                     s e >= if
@@ -44764,6 +44879,8 @@ end
 # Tokens of their own wherever they are (by default ( ) { } ; , [ ]), tried
 # longest first.  nseps -1: the default ones.
 
+global sep-firsts   # which bytes a separator set starts with (256 bytes)
+
 #sep-len [*] -> [* | n:int]
 # The length of the separator at the input (0: none).
 word sep-len
@@ -44772,6 +44889,7 @@ word sep-len
     end
     # (the with outside the loop: its frame, dropped at a ret, takes the
     # loop's counter with it)
+    peek sep-firsts @ + c@ 0 == if 0 ret end
     0 0
     let a n in
         nseps @ for
@@ -44908,6 +45026,9 @@ word b-tokenizer-set-config
                 nseps cnt ! rem-forget
                 # (tried longest first: a stable sort)
                 seps sep-order cnt 8 * copy-bytes
+                sep-firsts @ 0 == if 256 halloc sep-firsts! end
+                sep-firsts @ 256 0 fill-bytes
+                cnt for i in seps i 8 * + @ str-text if c@ sep-firsts @ + 1 c! else drop end end
                 1
                 let i in
                     while i cnt < do
@@ -50491,7 +50612,10 @@ word ct-word-ahead-scan
             inq if
                 continue
             end
-            # (the names of a let: its locals)
+            # (the names of a let: its locals; a DSL's `let x = ...` ends there)
+            lets if
+                "=" tok= ";" tok= or if 0 lets! end
+            end
             lets if
                 "in" tok= "end" tok= or if 0 lets! else wa-let end
                 "end" tok= not if continue end

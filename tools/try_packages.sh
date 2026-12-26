@@ -286,7 +286,9 @@ try_arch() {
             signed=$(sqv --keyring "$DIR/arch/key.pgp" "$DIR/arch/$IMAGE.sig" "$DIR/arch/$IMAGE.part") || fail "the image's signature is wrong"
         else
             need gpg "or sqv, to check the image's signature"
-            gpg --batch --yes --no-default-keyring --dearmor -o "$DIR/arch/key.gpg" "$DIR/arch/key.pgp" 2>/dev/null || cp "$DIR/arch/key.pgp" "$DIR/arch/key.gpg"
+            export GNUPGHOME="$DIR/arch/gnupg"
+            mkdir -p -m 700 "$GNUPGHOME"
+            gpg --batch --yes --dearmor -o "$DIR/arch/key.gpg" "$DIR/arch/key.pgp" 2>/dev/null || cp "$DIR/arch/key.pgp" "$DIR/arch/key.gpg"
             signed=$(gpg --batch --no-default-keyring --keyring "$DIR/arch/key.gpg" --status-fd 1 --verify "$DIR/arch/$IMAGE.sig" "$DIR/arch/$IMAGE.part" 2>/dev/null) || fail "the image's signature is wrong"
         fi
         case $signed in *$SIGNER*) ;; *) fail "the image is signed by another: $signed" ;; esac
@@ -312,7 +314,7 @@ clean() {
     [ "$KEEP" ] && return
     # (the mounts were in a namespace that has ended; nothing is deleted while one is there)
     if grep -q " $DIR/" /proc/self/mountinfo; then echo "something is still mounted below $DIR: not deleted" >&2; return; fi
-    sudo rm -rf --one-file-system "$DIR/deb" "$DIR/arch/root.x86_64" "$DIR/arch/src"
+    sudo rm -rf --one-file-system "$DIR/deb" "$DIR/arch/root.x86_64" "$DIR/arch/src" "$DIR/arch/gnupg"
 }
 trap clean EXIT
 for w in $WHAT; do "try_$w"; done

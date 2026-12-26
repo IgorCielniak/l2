@@ -2933,6 +2933,7 @@ word it-stop
             end
             list da_free
         end
+        g_it_ck @ Ck.cut@ 2 == if 1 g_it_gap! end
         it-origin not if 0 ret end
     again
 end
@@ -3106,6 +3107,8 @@ word rc-any?
     "nothing is recorded: record starts it here, record at WORD where the program comes to WORD" say 0
 end
 
+global g_goto_hide              # the place of goto's g_hide (-1: the outermost)
+
 #back-to [* | found] -> [*]
 # The place looked for is where the user is now (not found: where the
 # recording starts).
@@ -3116,6 +3119,7 @@ word back-to
         1 g_ran! "back" reason
         it-go not if ret end
         found not if "The start of the recording" say "start" reason end
+        g_goto_hide @ 0 >= if g_goto_hide @ g_hide! end
         rip show-place
     end
 end
@@ -3166,8 +3170,10 @@ end
 
 #cmd-rcontinue [*] -> [*]
 word cmd-rcontinue
+    0 g_it_gap!
     it-now it-stop
     let found in
+        g_it_gap @ g_rc_away @ not and if "(over a calculation that cannot be gone back into: its breakpoints are not looked at)" say end
         g_rc_away @ found not or if found back-to ret end
         1 g_ran! it-go not if ret end
         report-bp rip show-place
@@ -3223,7 +3229,7 @@ word place-note
             n for i in
                 g_rc_places @ i da_get
                 let p:Place in
-                    p.ck@ c == p.back@ b == and if p.ways@ w ways-same? if i 1 + g_rc_place! ret end end
+                    p.ck@ c == p.back@ b == and p.hide@ g_hide @ == and if p.ways@ w ways-same? if i 1 + g_rc_place! ret end end
                 end
             end
             Place.size alloc
@@ -3280,7 +3286,8 @@ word cmd-goto
                 "no place " put k say-int " (history lists them)" say ret
             end
             g_rc_places @ k 1 - da_get
-            let p:Place in p.ck@ p.ways@ p.back@ it-set 1 back-to end
+            # (in the macro or the inlined word it was shown in)
+            let p:Place in p.ck@ p.ways@ p.back@ it-set p.hide@ g_goto_hide! 1 back-to -1 g_goto_hide! end
         end
     end
 end
@@ -3536,6 +3543,7 @@ word rc-init
     Cursor.size alloc dup g_rp_l! let c:Cursor in 0 c.ways! 0 c.i! 0 c.rem! end
     Cursor.size alloc dup g_rp_w! let c:Cursor in 0 c.ways! 0 c.i! 0 c.rem! end
     g_rc_limit @ 0 == if 512 1048576 * g_rc_limit! end
+    -1 g_goto_hide!
     GAP_START g_rc_gap!
     rc-class-init
     # (exact sleeps)

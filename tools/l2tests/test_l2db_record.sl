@@ -1,0 +1,586 @@
+# test_l2db_record - going back in the debugger (tools/l2db_record.sl): random
+# programs run forward with every state noted and gone through backwards, each
+# state the same; last-write against histories that are known, of values
+# written a few times and very often; a crash; signals, memory mapped and
+# given back, child processes, random bytes, clocks (libc's without a system
+# call too); where a recording ends; the memory it may take; what is
+# refused; and that nothing is left of it.
+#
+#   L2_TEST_SEED=N, L2_TEST_PROGRAMS=N    other random programs, more of them
+
+import ./tools_support.sl
+import rand.sl
+import time.sl
+import poll.sl
+
+global __db_tool                # the debugger this test built (a path), or 0
+global g_parts                  # the answers of the last run: g_parts 0 is before the first command
+
+#build [*, source, source_len, flags | flags_len] -> [*]
+# Builds the source as the scratch directory's p, with the flags.
+word build
+    let s sn f fn in
+        "p.sl" s sn write-scratch 2drop
+        "p.sl --no-cache -o p " f fn str_cat comp ok
+    end
+end
+
+#l2db [*, commands | commands_len] -> [*]
+# Runs the debugger on p with the commands as its input, its answers kept.
+word l2db
+    let c cn in
+        __db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg
+        scratch cmd_cwd c cn cmd_stdin 300000 cmd_timeout run ok
+        out "(l2db) " split g_parts!
+    end
+end
+
+#answer [* | i] -> [*, addr | len]
+# What the i-th command said (from 0).
+word answer 1 + g_parts @ swap strlist_get end
+
+#same-answers [*, i, j, n | what] -> [*]
+# The n answers from the i-th and those from the j-th are the same.
+word same-answers
+    let i j n what in
+        n for k in
+            i k + answer j k + answer streq not if
+                "number " write_buf what puti ", answer " write_buf k puti cr
+                j k + answer i k + answer assert-str= ret
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Random programs
+# ---------------------------------------------------------------------------
+
+global g_rng
+
+word rnd g_rng @ swap rng_below end
+
+#ind-to [*, sb | n] -> [* | sb]
+word ind-to for "    " strbuf_append end end
+
+#global-name [* | i] -> [*, addr | len]
+word global-name match [0] => "ga" [1] => "gb" [_] => "gc" end end
+
+#statement [*, sb, depth, words | ind] -> [* | sb]
+# A statement of the locals a and b, the globals, a block of memory, the
+# words before, the clock, the counter of the processor and random bytes.
+word statement
+    let sb d k ind in
+        12 rnd
+        let c in
+            c 3 == d 2 < and if
+                sb ind ind-to 5 rnd 1 + strbuf_append_int " for i in\n" strbuf_append
+                2 for d 1 + k ind 1 + statement end
+                ind ind-to "end\n" strbuf_append ret
+            end
+            c 4 == d 2 < and if
+                sb ind ind-to "a 1 band if\n" strbuf_append d 1 + k ind 1 + statement
+                ind ind-to "else\n" strbuf_append d 1 + k ind 1 + statement
+                ind ind-to "end\n" strbuf_append ret
+            end
+            sb ind ind-to
+            c 5 == k 0 > and if "a w" strbuf_append k rnd strbuf_append_int " b!\n" strbuf_append ret end
+            c
+            match
+                [6] => 3 rnd let g in g global-name strbuf_append " @ b + b!\n" strbuf_append end
+                [7] => "monotonic_ns " strbuf_append 3 rnd global-name strbuf_append "!\n" strbuf_append
+                [8] => "ticks 255 band b + b!\n" strbuf_append
+                [9] => "gbuf @ 64 + gbuf @ " strbuf_append 60 rnd 1 + strbuf_append_int " memcpy 2drop  a gbuf @ " strbuf_append 60 rnd strbuf_append_int " + swap c!\n" strbuf_append
+                [10] => "gbuf @ 24 0 syscall.getrandom drop  gbuf @ @ b!\n" strbuf_append
+                [11] => "a " strbuf_append 3 rnd global-name strbuf_append "!\n" strbuf_append
+                [_] => "a " strbuf_append 9 rnd 1 + strbuf_append_int 32 strbuf_append_char "+*-" drop 3 rnd + c@ strbuf_append_char " a!\n" strbuf_append
+            end
+        end
+    end
+end
+
+#program [*, words] -> [*, addr | len]
+# A random program: words w0..., main, which writes gh forty times: i 7 * 3 +.
+word program
+    let words in
+        1024 strbuf_new
+        "import stdlib.sl\nimport mem.sl\nimport gvars.sl\nimport time.sl\nglobal ga\nglobal gb\nglobal gc\nglobal gh\nglobal gbuf\n" strbuf_append
+        ":asm ticks [*] -> [* | x:rax] {\n rdtsc\n shl rdx, 32\n or rax, rdx\n}\n;\n" strbuf_append
+        words for k in
+            "word w" strbuf_append k strbuf_append_int "\n    let a in\n        0\n        let b in\n" strbuf_append
+            4 rnd 2 + for 0 k 3 statement end
+            "            a b +\n        end\n    end\nend\nnoinline\n" strbuf_append
+        end
+        "word main\n    4096 alloc gbuf!\n" strbuf_append
+        words 1 - for "    " strbuf_append 99 rnd strbuf_append_int " w" strbuf_append words rnd strbuf_append_int " drop\n" strbuf_append end
+        "    40 for i in i 7 * 3 + gh! i w0 drop end\n    \"done\" puts\n    0\nend\n" strbuf_append
+        strbuf_detach
+    end
+end
+
+const LOOK "regs\nstack\nrstack\nlocals\nwhere\nprint ga\nprint gb\nprint gbuf @ @\nprint gbuf @ 64 + @\n"
+const LOOKS 9
+
+#breaks [*, sb | words] -> [* | sb]
+word breaks
+    let words in
+        "break main\n" strbuf_append
+        words for k in "break w" strbuf_append k strbuf_append_int 10 strbuf_append_char end
+        "run\nrecord\n" strbuf_append
+    end
+end
+
+#there-and-back [* | words] -> [*]
+# Forward by random steps, then to the places in any order.
+word there-and-back
+    40 12
+    let words moves back in
+        # (as many moves as there are before the end)
+        begin
+            256 strbuf_new words breaks
+            words 3 +
+            let sb base in
+                sb moves for
+                    7 rnd match [0] => "step\n" [1] => "next\n" [2] => "continue\n" [3] => "finish\n" [_] => "stepi\n" end strbuf_append
+                    LOOK strbuf_append
+                end
+                "delete\ncontinue\n" strbuf_append sb!
+                8 da_new
+                let order in
+                    back for
+                        moves rnd dup order swap da_push order!
+                        2 + sb "goto " strbuf_append swap strbuf_append_int 10 strbuf_append_char LOOK strbuf_append sb!
+                    end
+                    sb strbuf_str l2db
+                    0
+                    let ended in
+                        moves for i in base i LOOKS 1 + * + answer "about to end" contains? if i 1 max ended! break end end
+                        ended 0 == if
+                            back for i in
+                                base order i da_get LOOKS 1 + * + 1 +
+                                base moves LOOKS 1 + * + 2 + i LOOKS 1 + * + 1 +
+                                LOOKS order i da_get same-answers
+                            end
+                            order da_free sb strbuf_free ret
+                        end
+                        ended moves!
+                    end
+                    order da_free
+                end
+                sb strbuf_free
+            end
+        again
+    end
+end
+
+#by-instructions [* | words] -> [*]
+# Sixty instructions on, back and on again.
+word by-instructions
+    let words in
+        256 strbuf_new words breaks
+        words 3 + 60
+        let sb base n in
+            4 rnd for sb "continue\n" strbuf_append sb! base 1 + base! end
+            sb n for "regs\nstack\nrstack\nstepi\n" strbuf_append end
+            n for "rstepi\nregs\nstack\nrstack\n" strbuf_append end
+            n for "stepi\nregs\nstack\nrstack\n" strbuf_append end
+            strbuf_str l2db
+            n for i in
+                base i 4 * + base n 4 * + n 1 - i - 4 * + 1 + 3 i same-answers
+                i if base i 4 * + base n 8 * + i 1 - 4 * + 1 + 3 i same-answers end
+            end
+            sb strbuf_free
+        end
+    end
+end
+
+#by-breakpoints [* | words] -> [*]
+# From breakpoint to breakpoint, back and on again.
+word by-breakpoints
+    let words in
+        256 strbuf_new words breaks
+        words 3 + 8 rnd 3 +
+        let sb base n in
+            sb LOOK strbuf_append
+            n for "continue\n" strbuf_append LOOK strbuf_append end
+            n for "rcontinue\n" strbuf_append LOOK strbuf_append end
+            n for "continue\n" strbuf_append LOOK strbuf_append end
+            strbuf_str l2db
+            LOOKS 1 +
+            let one in
+                n for i in
+                    base i one * + base n one * + one + n 1 - i - one * + LOOKS i same-answers
+                    base i 1 + one * + base n 2 * one * + one + i one * + LOOKS i same-answers
+                end
+            end
+            sb strbuf_free
+        end
+    end
+end
+
+#history [*] -> [*]
+# Who wrote gh, again and again: forty times, and before that nothing.
+word history
+    256 strbuf_new "break main\nrun\nrecord\ndelete\ncontinue\n" strbuf_append
+    let sb in
+        sb 40 for "last-write gh\nprint gh\n" strbuf_append end
+        "last-write gh\n" strbuf_append strbuf_str l2db
+        40 for i in
+            5 i 2 * + answer "gh is written here\n" starts_with? 1 assert=
+            # (it is there before the word that writes)
+            6 i 2 * + answer trim parse_int 1 assert= i 39 == if 0 else 38 i - 7 * 3 + end assert=
+        end
+        85 answer "not written since the recording started\n" assert-str=
+        sb strbuf_free
+    end
+end
+
+test "random programs: every state again, backwards"
+    "L2_TEST_SEED" getenv if parse_int drop else 2drop 1 end
+    "L2_TEST_PROGRAMS" getenv if parse_int drop else 2drop 3 end
+    let seed programs in
+        programs for i in
+            32 alloc seed i + 54 pcg32_init g_rng!
+            3 rnd 2 +
+            let words in
+                "seed " write_buf seed i + puti cr
+                words program "--debug -O0" build
+                words there-and-back
+                words by-instructions
+                words by-breakpoints
+                history
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Values and breakpoints met very often
+# ---------------------------------------------------------------------------
+
+const OFTEN "import stdlib.sl
+import gvars.sl
+global h
+global o
+word put_it
+    h!
+end
+noinline
+word main
+    200000 for i in
+        i 7 * 3 + put_it
+        3 for j in j o+! end
+    end
+    2000 for i in i o+! end
+    \"done\" puts
+    0
+end
+"
+
+test "a value written, a breakpoint met 200000 times: the last ones first"
+    OFTEN "--debug -O0" build
+    "break main\nrun\nrecord\ndelete\ncontinue\nlast-write h\nprint h\nlast-write h\nprint h\nlast-write h\nprint h\ngoto end\nbreak put_it\nrcontinue\nprint h\nrcontinue\nprint h\n" l2db
+    3 for i in
+        5 i 2 * + answer "h is written here\n(past " starts_with? 1 assert=
+        6 i 2 * + answer trim parse_int 1 assert= 199998 i - 7 * 3 + assert=
+    end
+    2 for i in 14 i 2 * + answer trim parse_int 1 assert= 199998 i - 7 * 3 + assert= end
+end
+
+# ---------------------------------------------------------------------------
+#  A crash
+# ---------------------------------------------------------------------------
+
+const CRASH "import stdlib.sl
+import gvars.sl
+struct Node field next 8 field val 8 end
+global g_head
+word push-node
+    let v in
+        Node.size alloc
+        let n:Node in
+            v n.val! g_head @ n.next! n g_head!
+        end
+    end
+end
+noinline
+word spoil
+    g_head @ Node.next@
+    let n:Node in 0 n.next! end
+end
+noinline
+word third
+    g_head @ Node.next@
+    let m:Node in
+        m.next@
+        let n:Node in
+            n.val@
+        end
+    end
+end
+noinline
+word main
+    1 push-node 2 push-node 3 push-node
+    third puti cr
+    spoil
+    third puti cr
+    0
+end
+"
+
+test "a crash: back from it to who wrote the pointer"
+    CRASH "--debug -O0" build
+    "record\nrun\nup\nrstep\nprint n\nlast-write m.next\nprint m.next@ Node.val@\nrcontinue\ncontinue\ngoto end\nwhere\nkill\nq\n" l2db
+    1 answer "SIGSEGV" assert-contains
+    3 answer "(past " assert-contains 3 answer "third at p.sl:" assert-contains
+    5 answer "m.next is written here\n" assert-contains 5 answer "spoil at p.sl:16\n" assert-contains
+    7 answer "The start of the recording\n" assert-contains
+    # (forward again: to the crash, not over it)
+    8 answer "SIGSEGV" assert-contains
+end
+
+# ---------------------------------------------------------------------------
+#  Signals, memory, children, clocks
+# ---------------------------------------------------------------------------
+
+const ALARMS "import stdlib.sl
+import gvars.sl
+import process.sl
+global ticks
+global work
+global mix
+callback void on_alarm(int sig)
+word on_alarm drop 1 ticks+! work @ mix @ 31 * + mix! end
+word main
+    SIGALRM on_alarm.cb signal_handle ignore
+    64 alloc
+    let t in
+        t 0 ! t 8 + 1000 ! t 16 + 0 ! t 24 + 1000 !
+        0 t 0 syscall.setitimer drop
+    end
+    while ticks @ 600 < do 5000 for j in work @ j bxor 31 * j + work! end end
+    0
+end
+"
+
+#at-stops [*, break, break_len, n, looks | looks_len] -> [*]
+# n times to the breakpoint, noting what LOOK and the commands say, to the end,
+# and back to each.
+word at-stops
+    let b bn n l ln in
+        LOOKS l ln 10 count_byte + 1 +
+        let one in
+            256 strbuf_new "break main\nrun\nrecord\ndelete\nbreak " strbuf_append b bn strbuf_append 10 strbuf_append_char
+            n for "continue\n" strbuf_append LOOK strbuf_append l ln strbuf_append end
+            "delete\ncontinue\n" strbuf_append
+            n for i in "goto " strbuf_append n 1 + i - strbuf_append_int 10 strbuf_append_char LOOK strbuf_append l ln strbuf_append end
+            "goto end\n" strbuf_append
+            let sb in
+                sb strbuf_str l2db
+                n for i in 5 i one * + 1 + 5 n one * + 2 + n 1 - i - one * + 1 + one 1 - i same-answers end
+                5 n one * + 1 + answer "The program is about to end with exit code 0" assert-contains
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+test "a program interrupted by signals"
+    ALARMS "600" "60" replace "--debug -O0" build
+    "on_alarm" 12 "print work\nprint mix\nprint ticks\n" at-stops
+end
+
+test "memory mapped, moved and given back; the block's text is that of then"
+    "import stdlib.sl
+import mem.sl
+import hma.sl
+import gvars.sl
+global last
+word fill
+    let p n k in n 8 / for i in p i 8 * + i k * ! end end
+end
+word seen last! end
+noinline
+word main
+    6 for i in
+        i 1 + 65536 * alloc
+        let p in
+            p i 1 + 65536 * i 3 + fill
+            p 800 + @ seen
+            i 1 band if p i 1 + 65536 * free end
+        end
+    end
+    100000 halloc let h in h 100000 7 fill h 200000 hrealloc let g in g 80 + @ seen g hfree end end
+    0
+end
+" "--debug -O0" build
+    "seen" 7 "print last\n" at-stops
+    "break seen\nrun\nrecord\ncontinue\ncontinue\ncontinue\ncontinue\ncontinue\nlast-write last\nprint last\nlast-write last\nprint last\n" l2db
+    9 answer "600\n" assert-str= 11 answer "500\n" assert-str=
+end
+
+test "child processes, pipes and random bytes"
+    "import stdlib.sl
+import gvars.sl
+import process.sl
+import str.sl
+import mem.sl
+global n
+global buf
+word step-on n+! end
+noinline
+word main
+    64 alloc buf!
+    3 for i in
+        \"echo hello; exit 3\" shell_output
+        let a l r in a c@ r + step-on end
+        buf @ 16 0 syscall.getrandom drop
+        buf @ c@ step-on
+    end
+    0
+end
+" "--debug -O0" build
+    "step-on" 6 "print n\nprint buf @ @\nprint buf @ 8 + @\n" at-stops
+end
+
+test "libc's clocks, which make no system call"
+    "import stdlib.sl
+import gvars.sl
+import mem.sl
+extern int clock_gettime(int c, ptr t)
+extern i64 time(ptr t)
+extern int gettimeofday(ptr t, ptr z)
+global a
+word seen drop end
+noinline
+word main
+    32 alloc
+    let t in
+        8 for i in
+            1 t clock_gettime drop t 8 + @ a!
+            0 t clock_gettime drop t 8 + @ a+!
+            0 time a+!
+            t 0 gettimeofday drop t 8 + @ a+!
+            a @ seen
+        end
+    end
+    0
+end
+" "--debug -O0" build
+    "seen" 8 "print a\n" at-stops
+end
+
+# ---------------------------------------------------------------------------
+#  Where a recording ends, and what it may take
+# ---------------------------------------------------------------------------
+
+test "a second thread, another program run in its place: the recording ends, the program goes on"
+    "import stdlib.sl
+import gvars.sl
+import threads.sl
+global n
+word job 1 + n! 5 end
+word main
+    1 n! 2 n!
+    &job 41 thread_spawn let t in t thread_join puti cr end
+    n @ puti cr
+    7
+end
+" "--debug" build
+    "break main\nrun\nrecord\ndelete\ncontinue\nlast-write n\nprint n\ngoto end\ncontinue\nrstep\n" l2db
+    4 answer "about to start a second thread: the recording ends here\n" assert-contains
+    5 answer "main at p.sl:7\n" assert-contains 6 answer "1\n" assert-str=
+    8 answer "5\n42\n" assert-contains 8 answer "[exited with code 7]" assert-contains
+    "import stdlib.sl
+import process.sl
+import gvars.sl
+global n
+word main
+    7 n!
+    \"/bin/echo\" cmd_new \"replaced\" cmd_arg cmd_exec drop
+    0
+end
+" "--debug" build
+    "break main\nrun\nrecord\ndelete\ncontinue\nlast-write n\ngoto end\ncontinue\ncontinue\n" l2db
+    4 answer "about to run another one: the recording ends here\n" assert-contains
+    5 answer "main at p.sl:6\n" assert-contains
+    8 answer "replaced\n" assert-contains
+end
+
+const TOUCHES "import stdlib.sl
+import mem.sl
+import gvars.sl
+import time.sl
+import process.sl
+global n
+word touch
+    let p k in 2048 for i in p i 4096 * + k ! end end
+end
+noinline
+word main
+    8388608 alloc
+    let p in
+        150 for i in p i touch getpid drop i n! 3000000 sleep_ns end
+    end
+    0
+end
+"
+
+test "the memory it may take: the oldest part goes, what is left can be gone through"
+    TOUCHES "--debug" build
+    "break main\nrun\nrecord limit 40\nrecord limit\nrecord\ndelete\ncontinue\nlast-write n\nprint n\nrcontinue\ninfo\n" l2db
+    3 answer "record limit MB (now 40)\n" assert-contains
+    7 answer "n is written here\n" assert-contains 8 answer "148\n" assert-str=
+    9 answer "The start of the recording\n" assert-contains
+    10 answer " of 40 MB" assert-contains
+end
+
+test "very many signals: the oldest part goes"
+    ALARMS "--debug -O0" build
+    "break main\nrun\nrecord\ndelete\ncontinue\nlast-write ticks\nprint ticks\nrcontinue\n" l2db
+    4 answer "(the oldest part of the recording is dropped" assert-contains
+    6 answer trim parse_int 1 assert= 599 >= 1 assert=
+    7 answer "The start of the recording\n" assert-contains
+end
+
+#copies [*] -> [* | n]
+# How many processes run the scratch directory's p.
+word copies
+    "sh" cmd_new "-c" cmd_arg
+    "n=0; for e in /proc/[0-9]*/exe; do if [ \"$(readlink $e 2>/dev/null)\" = \"$P\" ]; then n=$((n+1)); fi; done; echo $n" cmd_arg
+    "P" "p" scratch-path cmd_env run
+    out trim parse_int drop
+end
+
+test "nothing outlives the debugger, also when it is killed"
+    TOUCHES "--debug" build
+    __db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
+    let c in
+        c cmd_spawn_pipes
+        let pid to from in
+            to "break touch\nrun\nrecord\ndelete\ncontinue\n" write_all ignore
+            # (it records: the program and its copies)
+            200 for copies 3 >= if break end 20 sleep_ms end
+            copies 3 >= 1 assert=
+            pid SIGKILL kill ignore
+            c pid cmd_wait_status drop
+            200 for copies 0 == if break end 20 sleep_ms end
+            copies 0 assert=
+            to close ignore from close ignore
+        end
+    end
+end
+
+test "what is refused, and what the past does not let one do"
+    CRASH "--debug" build
+    "rstep\nlast-write g_head\nbreak main\nrun\nrstep\nrecord\nrecord\nnext\nlast-write zz\nlast-write 5 7 +\nrstep\nrstep\nrecord off\nrstep\nrecord nonsense\ngoto 77\nhistory\n" l2db
+    0 answer "record" assert-contains
+    4 answer "nothing is recorded" assert-contains
+    5 answer "Recording from here\n" assert-contains
+    6 answer "it is recorded already\n" assert-str=
+    8 answer "unknown word 'zz'" assert-contains
+    9 answer "has no place in the memory" assert-contains
+    10 answer "(past " assert-contains
+    12 answer "the recording is given up\n" assert-contains
+    13 answer "nothing is recorded" assert-contains
+end

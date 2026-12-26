@@ -572,6 +572,64 @@ nothing, and a program can allow it for itself with
 
 A process the program forks runs on without the debugger.
 
+### Going back
+
+`record` keeps what the program does from here on, so that one can go back in it; before
+`run` it is each run from its start, and `record at PLACE` begins when the program comes to
+a word or a line, so what is before runs at full speed. The program goes on as usual, to a
+breakpoint, its end or a crash, and from there:
+
+| Command | |
+|---|---|
+| `rstep`, `rnext` | the line before, into the words called or over them; `rstepi` an instruction |
+| `rfinish` | where the word was called |
+| `rcontinue` | the last breakpoint (its condition holds then), or the recording's start |
+| `last-write EXPR` | where it was written last: a local, a global, `p.x`, an address |
+| `goto N`, `goto start`, `goto end` | a place shown before (`history` lists them), the start, the present |
+
+```
+$ l2 db crash.sl
+(l2db) record
+Recording starts when the program does
+(l2db) run
+Program received SIGSEGV
+Node.val@
+(l2db) last-write g_head
+g_head is written here
+(past 2) drop-last at crash.sl:18
+18              0 g_head!
+(l2db) locals
+n = Node(next: 0, val: 0)
+```
+
+`(past N)` marks each stop in the past. Everything shown there, locals, stacks, memory,
+`where`, is what it was then, and nothing can be changed. `step`, `next`, `continue` and the
+others go forward in the recording, to the present at most; the next `continue` there runs
+the program on. A value written, or a breakpoint met, millions of times is looked for from
+the end, in some seconds; Ctrl-C ends a search.
+
+It works by copies of the program (a forked process each, made now and then) and a log of
+what each system call gave: a place is come to by running a copy up to it. So system calls
+are not made again: files, the network, the clock, random numbers and memory maps are in the
+past what they were, and nothing is written or printed a second time. That has its limits:
+
+- One thread. The program is held where it starts a second one, takes another program's
+  place (`exec`) or shares memory it can write with others (`MAP_SHARED`): the recording ends
+  there. One can go back from that place; `continue` then runs the program on without it.
+  Children it starts are not recorded, what they write into its pipes is.
+- Each system call takes some 30 to 80 µs more; calculations run at full speed.
+- The copies and the log take up to 512 MB (`record limit MB`). Over that copies are
+  given up, which makes going back slower, and at last the oldest part of the recording,
+  which is said. With little memory left in the machine no more copies are made.
+- A program stopped by a signal or by Ctrl-C in a long calculation without system calls: the
+  part between the last system call and there may have to be left out, which is said too.
+- Code that reads the processor itself (`cpuid`, `rdrand`) must get the same answer again;
+  `rdtsc` and the C library's clocks, which make no system call, are taken care of.
+- Not a program attached to: start it with l2db.
+- When a replay does not come out as it was, l2db says so instead of showing something else.
+
+### For editors
+
 `l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
 commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
 OUT by a line of JSON with what it says, the breakpoint it made, or where the program
@@ -830,6 +888,13 @@ stops at the breakpoints, or in `main` when there are none. At a stop:
   the cursor's line, F5 on; F6 pauses a running program, Ctrl-F5 starts it again (built
   again when the text changed), Shift-F5 ends it. `:dbg CMD` does the same and more:
   `:dbg print p.x@ 2 *`, `:dbg watch EXPR`, `:dbg frame 1`, and `l2db`'s other commands.
+
+To [go back](#going-back), Shift-F7 records the program from where it is stopped. Then
+Ctrl-F10, Ctrl-F11 and Ctrl-F12 go to the line before, into the words called and to where
+the word was called, F7 to the breakpoint before, and Shift-F8 to the line that last wrote
+the name under the cursor (`p.x` too). In the panel `N S F C` do the same, `W` on a local
+or a watched expression goes to who wrote it, and `R` records. The line is marked `◀` in
+the past and the panel says `IN THE PAST`; the usual keys go forward again.
 
 A fault is said with its place (`SIGSEGV in bad  prog.sl:5`), and so is the program's
 end. The marks move with the text, also while the program runs with the text it was built

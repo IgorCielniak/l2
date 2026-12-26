@@ -169,6 +169,7 @@ end
 word mux_client_free
     let c_:MuxClient in
         c_.m@ let m:Mux in
+            m MuxEvent.client_detached c_.s@ 0 as MuxWindow 0 as MuxPane c_.name@ mux_event
             m.pool@ c_.front@ vt_pool_forget m.pool@ c_.back@ vt_pool_forget
             m.clients@ dup c_ da_find da_remove drop m.clients!
             m mux_changed
@@ -187,6 +188,7 @@ word mux_client_resize
     let c_:MuxClient rows cols in
         c_ rows cols __client_grids
         c_.m@ mux_changed
+        c_.m@ MuxEvent.client_resized c_.s@ 0 as MuxWindow 0 as MuxPane c_.name@ mux_event
     end
 end
 
@@ -210,19 +212,19 @@ end
 
 #mux_status_rows [* | c:MuxClient] -> [* | n:int]
 # How many rows the status line takes: 1 or 0.
-word mux_status_rows let c_:MuxClient in c_.m@ MuxOpt.status mux_number c_.rows@ 1 > and end end
+word mux_status_rows let c_:MuxClient in c_ MuxOpt.status mux_c_number c_.rows@ 1 > and end end
 
 #mux_status_row [* | c:MuxClient] -> [* | row:int]
 # The row messages are in: the status line's, or the last one.
 word mux_status_row
     let c_:MuxClient in
-        c_.m@ MuxOpt.status_position mux_number c_ mux_status_rows and if 0 else c_.rows@ 1 - end
+        c_ MuxOpt.status_position mux_c_number c_ mux_status_rows and if 0 else c_.rows@ 1 - end
     end
 end
 
 #mux_view_row [* | c:MuxClient] -> [* | row:int]
 # The first row of the window.
-word mux_view_row let c_:MuxClient in c_.m@ MuxOpt.status_position mux_number c_ mux_status_rows and end end
+word mux_view_row let c_:MuxClient in c_ MuxOpt.status_position mux_c_number c_ mux_status_rows and end end
 
 #mux_view_rows [* | c:MuxClient] -> [* | rows:int]
 word mux_view_rows let c_:MuxClient in c_.rows@ c_ mux_status_rows - end end
@@ -365,7 +367,7 @@ word __draw_pane
                 col0 neg 0 max p.cols@ c_.cols@ col0 - min let from to in
                     to from <= if ret end
                     c_.m@ let m:Mux in
-                        p.copy@ if p.cols@ cells halloc m m MuxOpt.mode_style mux_text 0 mux_attr m m MuxOpt.copy_mode_match_style mux_text 0 mux_attr else 0 0 0 end
+                        p.copy@ if p.cols@ cells halloc m p.w@ MuxOpt.mode_style mux_w_text 0 mux_attr m p.w@ MuxOpt.copy_mode_match_style mux_w_text 0 mux_attr else 0 0 0 end
                     end let line marked found in
                         p.rows@ for r in
                             row0 r + let row in
@@ -447,7 +449,7 @@ word __draw_borders
     let c_:MuxClient w:MuxWindow n:MuxNode in
         n.kids@ 0 == if ret end
         w mux_mux let m:Mux in
-            m m MuxOpt.pane_border_style mux_text 0 mux_attr m m MuxOpt.pane_active_border_style mux_text 0 mux_attr
+            m w MuxOpt.pane_border_style mux_w_text 0 mux_attr m w MuxOpt.pane_active_border_style mux_w_text 0 mux_attr
             w.active@ as MuxPane w.panes@ da_len 2 == let plain bright active:MuxPane two in
                 n mux_kids for i in
                     n i mux_kid let k:MuxNode in
@@ -494,15 +496,15 @@ word __window_list
             s.windows@ da_len for i in
                 s i mux_window_at let w:MuxWindow in
                     i if
-                        m MuxOpt.window_status_separator mux_text let gap:str in sb gap strbuf_append sb! at gap mux_styled_width + at! end
+                        w MuxOpt.window_status_separator mux_w_text let gap:str in sb gap strbuf_append sb! at gap mux_styled_width + at! end
                     end
                     w who.w! w.active@ as MuxPane who.p!
-                    m w now == if MuxOpt.window_status_current_style
+                    w w now == if MuxOpt.window_status_current_style
                     elif w.bell@ if MuxOpt.window_status_bell_style
                     elif w.activity@ if MuxOpt.window_status_activity_style
-                    else MuxOpt.window_status_style end mux_text let style:str in
+                    else MuxOpt.window_status_style end mux_w_text let style:str in
                         style.len if sb "#[" strbuf_append style strbuf_append ']' strbuf_append_char sb! end
-                        who m w now == if MuxOpt.window_status_current_format else MuxOpt.window_status_format end mux_text 1 mux_format let t:str in
+                        who w w now == if MuxOpt.window_status_current_format else MuxOpt.window_status_format end mux_w_text 1 mux_format let t:str in
                             t mux_styled_width let width in
                                 c_.tabs@ w.id@ da_push at da_push at width + da_push c_.tabs!
                                 at width + at!
@@ -523,19 +525,19 @@ word __draw_status
     let c_:MuxClient in
         c_ mux_status_rows not if ret end
         c_.m@ c_.s@ c_ mux_window_of let m:Mux s:MuxSession now:MuxWindow in
-            c_ mux_status_row m m MuxOpt.status_style mux_text 0 mux_attr let row attr in
+            c_ mux_status_row m s MuxOpt.status_style mux_s_text 0 mux_attr let row attr in
                 c_ row 0 c_.cols@ attr mux_fill
                 MuxWho.size halloc as MuxWho let who:MuxWho in
                     m who.m! c_ who.c! s who.s!
                     c_ who s __window_list
                     now who.w! now.active@ as MuxPane who.p!
-                    who m MuxOpt.status_left mux_text 1 mux_format who m MuxOpt.status_right mux_text 1 mux_format let list:str left:str right:str in
-                        left mux_styled_width m MuxOpt.status_left_length mux_number min c_.cols@ min
-                        right mux_styled_width m MuxOpt.status_right_length mux_number min list mux_styled_width let lw rw width in
+                    who s MuxOpt.status_left mux_s_text 1 mux_format who s MuxOpt.status_right mux_s_text 1 mux_format let list:str left:str right:str in
+                        left mux_styled_width s MuxOpt.status_left_length mux_s_number min c_.cols@ min
+                        right mux_styled_width s MuxOpt.status_right_length mux_s_number min list mux_styled_width let lw rw width in
                             c_.cols@ lw - rw < if 0 rw! end
                             c_.cols@ lw - rw - lw let room start in
                                 width room <= if
-                                    m MuxOpt.status_justify mux_number match
+                                    s MuxOpt.status_justify mux_s_number match
                                         [1] => start room width - 2 / + start!
                                         [2] => start room width - + start!
                                     end
@@ -624,7 +626,7 @@ end
 word __draw_input
     let c_:MuxClient row in
         c_.m@ let m:Mux in
-            m m MuxOpt.message_style mux_text 0 mux_attr let attr in
+            m c_ MuxOpt.message_style mux_c_text 0 mux_attr let attr in
                 c_ row 0 c_.cols@ attr mux_fill
                 c_ row 0 c_.cols@ attr c_.text@ mux_put
                 c_.input@ tui_input_text c_.input@ tui_input_cursor let from text:str at in
@@ -649,7 +651,7 @@ word __draw_lines
     let c_:MuxClient rows in
         c_.m@ c_ mux_view_row let m:Mux first in
             c_.text@ '\n' split_char let l in
-                m m MuxOpt.mode_style mux_text 0 mux_attr let marked in
+                m c_ mux_window_of MuxOpt.mode_style mux_w_text 0 mux_attr let marked in
                     c_.at@ c_.scroll@ rows + >= if c_.at@ rows - 1 + c_.scroll! end
                     c_.at@ c_.scroll@ < if c_.at@ c_.scroll! end
                     rows for i in
@@ -881,7 +883,7 @@ end
 # a program that wants them.
 word __mouse_wanted
     let c_:MuxClient w:MuxWindow in
-        c_.m@ MuxOpt.mouse mux_number not if 0 ret end
+        c_ MuxOpt.mouse mux_c_number not if 0 ret end
         w.active@ MuxPane.vt@ vt_mouse 1003 == if 1003 else 1002 end
     end
 end
@@ -896,10 +898,10 @@ word __write_modes
                 mode c_.mouse!
             end
         end
-        c_.m@ MuxOpt.set_titles mux_number if
+        c_ MuxOpt.set_titles mux_c_number if
             MuxWho.size halloc as MuxWho let who:MuxWho in
                 c_.m@ who.m! c_ who.c! c_.s@ who.s! w who.w! w.active@ as MuxPane who.p!
-                who c_.m@ MuxOpt.set_titles_string mux_text 0 mux_format mux_clean_line let t:str in
+                who c_ MuxOpt.set_titles_string mux_c_text 0 mux_format mux_clean_line let t:str in
                     t c_.title@ streq not if
                         c_ "\e]2;" __say c_ t __say c_ "\e\\" __say
                         c_ MuxClient.title.addr t mux_reset_str
@@ -961,7 +963,7 @@ word mux_compose
                     c_ __draw_status
                     c_.over@ match
                         [MuxOver.message] =>
-                            c_ mux_status_row c_.m@ c_.m@ MuxOpt.message_style mux_text 0 mux_attr let row attr in
+                            c_ mux_status_row c_.m@ c_ MuxOpt.message_style mux_c_text 0 mux_attr let row attr in
                                 c_ row 0 c_.cols@ attr mux_fill
                                 c_ row 0 c_.cols@ attr c_.text@ mux_put drop
                             end

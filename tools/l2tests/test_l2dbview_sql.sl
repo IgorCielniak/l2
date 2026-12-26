@@ -1,0 +1,605 @@
+# The queries of the database viewer (libs/dbview_sql.sl): random ones on
+# random tables answered as sqlite3 answers them, in one go and paused at
+# every step; what is refused and with which words; a file that changes while
+# a query runs; damaged files; and the answer as columns, CSV and JSON
+# (libs/dbview_out.sl).  What sqlite3 is needed for is skipped where it is not
+# installed.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_l2dbview_sql.sl
+
+import ./support.sl
+import ./sqlite_support.sl
+import ../../libs/dbview_complete.sl
+import ../../libs/dbview_out.sl
+import ../../libs/dbview_sql.sl
+import sqlite_write.sl
+
+#shelf [*] -> [* | f:DbvFile]
+# A small database, made without sqlite3.
+word shelf
+    "shelf.db" scratch-path let path:str in
+        path exists? if path dbv_open ret end
+        path sq_create let db:Sqlite in
+            db sq_no_sync
+            db sq-transaction
+                db "CREATE TABLE author(id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, born INT)" sq_define drop
+                db "CREATE TABLE book(id INTEGER PRIMARY KEY, title TEXT, author INT, price REAL, cover BLOB)" sq_define drop
+                db "CREATE INDEX book_author ON book(author)" sq_define drop
+                db "CREATE TABLE tag(book INT, tag TEXT, PRIMARY KEY(tag, book)) WITHOUT ROWID" sq_define drop
+                db "CREATE TABLE \"order\"(\"from\" INT, \"a b\" TEXT)" sq_define drop
+                db "author" sq-insert name:str born:int in "Lem" 1921 end drop
+                db "author" sq-insert name:str born:int in "Tokarczuk" 1962 end drop
+                db "author" sq-insert name:str in "Nobody" end drop
+                db "book" sq-insert title:str author:int price:float in "Solaris" 1 12.5 end drop
+                db "book" sq-insert title:str author:int price:float in "Flights" 2 20.0 end drop
+                db "book" sq-insert title:str author:int in "Fiasko, \"the\" last" 1 end drop
+                db "tag" sq-insert book:int tag:str in 1 "sf" end drop
+                db "tag" sq-insert book:int tag:str in 3 "sf" end drop
+                db "tag" sq-insert book:int tag:str in 2 "travel" end drop
+            end
+            db sq_close
+        end
+        path dbv_open
+    end
+end
+
+#add-shown [*, sb:ptr | v:SqValue] -> [* | sb:ptr]
+# The value as sqlite3's list mode has it.
+word add-shown
+    let sb v:SqValue in
+        v.kind@ match
+            [SqKind.null] => sb "NULL" strbuf_append
+            [SqKind.int] => sb v.v@ strbuf_append_int
+            [SqKind.real] => sb v.v@ as float _sq_real_text
+            [_] => sb v.v@ as ptr v.n@ strbuf_append
+        end
+    end
+end
+
+#answer [*, f:DbvFile, sql:str | slice:int] -> [*, addr | len]
+# The answer's rows, a line each; the steps take so many nanoseconds (0:
+# there is only one).  An error is its text after `error: `.
+word answer
+    256 strbuf_new let f:DbvFile sql:str slice sb in
+        try
+            f sql dbq_new let q:DbQuery in
+                defer q dbq_free end
+                while q slice if monotonic_ns slice + else DBV_ALL end dbq_step not do end
+                q dbq_rows for row in
+                    q.width@ for col in
+                        col if sb '|' strbuf_append_char sb! end
+                        sb q row col dbq_value add-shown sb!
+                    end
+                    sb '\n' strbuf_append_char sb!
+                end
+            end
+        catch let err in
+            sb strbuf_reset "error: " strbuf_append err err_msg strbuf_append '\n' strbuf_append_char sb!
+            err err_free
+        end end
+        sb strbuf_detach
+    end
+end
+
+#answers [*, f:DbvFile, sql:str | want:str] -> [*]
+# Whether the query has this answer, however it is run.
+word answers
+    let f:DbvFile sql:str want:str in
+        f sql 0 answer want assert-str=
+        f sql 1 answer want assert-str=
+    end
+end
+
+test-each "queries, without sqlite3"
+    ( "SELECT 1" "1\n" )
+    ( "select title from book where author = 1 order by title" "Fiasko, \"the\" last\nSolaris\n" )
+    ( "SELECT name, count(b.id), sum(price) FROM author a LEFT JOIN book b ON b.author = a.id GROUP BY a.id ORDER BY 2 DESC, 1" "Lem|2|12.5\nTokarczuk|1|20.0\nNobody|0|NULL\n" )
+    ( "SELECT a.name, t.tag FROM author a JOIN book b ON a.id = b.author JOIN tag t ON t.book = b.id WHERE t.tag <> 'sf'" "Tokarczuk|travel\n" )
+    ( "SELECT name FROM author WHERE name = 'lem' OR born IS NULL" "Lem\nNobody\n" )
+    ( "SELECT count(*), count(born), min(born), max(name), avg(born) FROM author" "3|2|1921|Tokarczuk|1941.5\n" )
+    ( "SELECT count(*), sum(born) FROM author WHERE id > 100" "0|NULL\n" )
+    ( "SELECT DISTINCT tag FROM tag" "sf\ntravel\n" )
+    ( "SELECT id FROM book ORDER BY id DESC LIMIT 1 OFFSET 1" "2\n" )
+    ( "SELECT tag, count(*) n FROM tag GROUP BY tag HAVING n > 1" "sf|2\n" )
+    ( "SELECT CASE WHEN price > 15 THEN 'dear' WHEN price IS NULL THEN '?' ELSE 'cheap' END FROM book" "cheap\ndear\n?\n" )
+    ( "SELECT upper(substr(title, 1, 3)) || '.', length(title), round(price / 3, 2) FROM book WHERE id BETWEEN 1 AND 2" "SOL.|7|4.17\nFLI.|7|6.67\n" )
+    ( "SELECT 7 / 2, 7 / 2.0, 7 % 4, 1 / 0, '3' + 4, 5 & 3, 1 << 4, -7 / 2, NOT 3, NULL OR 1" "3|3.5|3|NULL|7|1|16|-3|0|1\n" )
+    ( "SELECT 9223372036854775807 + 1, 0.1 + 0.2, 1e100, CAST('12abc' AS INTEGER)" "9.22337203685478e+18|0.3|1.0e+100|12\n" )
+    ( "SELECT 'a' LIKE 'A', 'a' GLOB 'A', 'x%y' LIKE 'x\\%y' ESCAPE '\\', 'abc' GLOB '[a-c]*'" "1|0|1|1\n" )
+    ( "SELECT \"a b\" FROM \"order\"" "" )
+    ( "SELECT name FROM sqlite_schema WHERE type = 'index'" "book_author\n" )
+    ( "-- what for\nSELECT /* one */ 1;" "1\n" )
+    ( "SELECT group_concat(tag, '+') FROM tag" "sf+sf+travel\n" )
+    ( "SELECT x.id, y.id FROM author x, author y WHERE x.id < y.id" "1|2\n1|3\n2|3\n" )
+    let sql:str want:str in
+        shelf let f:DbvFile in
+            f sql want answers
+            f dbv_close
+        end
+    end
+end
+
+test-each "what is refused, and how it is said"
+    ( "" "the statement is empty" )
+    ( "DELETE FROM book" "only SELECT is supported" )
+    ( "SELECT (SELECT 1)" "SELECT" )
+    ( "SELECT 1 UNION SELECT 2" "UNION" )
+    ( "WITH x AS (SELECT 1) SELECT 1" "WITH" )
+    ( "SELECT nope FROM book" "nope" )
+    ( "SELECT id FROM book, author" "id" )
+    ( "SELECT * FROM nope" "nope" )
+    ( "SELECT date('now')" "date" )
+    ( "SELECT row_number() OVER () FROM book" "" )
+    ( "SELECT count(count(*)) FROM book" "count" )
+    ( "SELECT id FROM book WHERE count(*) > 1" "count" )
+    ( "SELECT id FROM book WHERE id = ?" "" )
+    ( "SELECT id FROM book RIGHT JOIN tag ON 1" "RIGHT" )
+    ( "SELECT substr('a')" "substr" )
+    ( "SELECT sum(9223372036854775807) FROM book" "overflow" )
+    ( "SELECT 1 LIMIT 'x'" "LIMIT is not an integer" )
+    ( "SELECT 1 1" "1:10" )
+    ( "SELECT id FROM book ORDER BY 7" "one of the 1 results" )
+    let sql:str want:str in
+        shelf let f:DbvFile in
+            f sql 0 answer let said:str in
+                said "error: " starts_with? not if "it was answered: " said str_cat fail-test end
+                said want assert-contains
+                # (the file can be used on)
+                f "SELECT count(*) FROM book" "3\n" answers
+                said str_free
+            end
+            f dbv_close
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Random queries
+# ---------------------------------------------------------------------------
+
+const TABLES "create table p(id integer primary key, n int, r real, s text, x);
+create table q(n int, s text collate nocase, r numeric);
+create table k(s text collate rtrim, n int, v, primary key(s, n)) without rowid;
+create index pn on p(n); create index ps on p(s desc, n); create index qs on q(s); create index qn on q(n, r desc);
+"
+
+#one-of [*, sb:ptr | words:str] -> [* | sb:ptr]
+# Appends one of the words between bars.
+word one-of
+    let sb words:str in
+        words '|' split_char let l in
+            sb l l strlist_len below strlist_get strbuf_append
+            l strlist_free
+        end
+    end
+end
+
+#add-value [* | sb:ptr] -> [* | sb:ptr]
+# (numbers whose sums are exact)
+word add-value
+    let sb in
+        5 below match
+            [0] => sb "NULL|0|1|2|3|'5'|'1.5'|' 7'|'2x'|''" one-of
+            [1] => sb 40 below 20 - strbuf_append_int
+            [2] => sb 40 below 20 - strbuf_append_int "|.5|.25|.75|.0" one-of
+            [_] => sb "'a'|'A'|'b'|'B '|'b '|'abc'|'ABC'|'żó'|'a%c'|'b_'|'cab'" one-of
+        end
+    end
+end
+
+#random-tables [*] -> [*, addr | len]
+word random-tables
+    8192 strbuf_new "begin;\n" strbuf_append TABLES strbuf_append let sb in
+        60 below 5 + for i in
+            sb "insert into p(n,r,s,x) values(" strbuf_append add-value "," strbuf_append add-value "," strbuf_append add-value "," strbuf_append add-value ");\n" strbuf_append
+            "insert into q values(" strbuf_append add-value "," strbuf_append add-value "," strbuf_append add-value ");\n" strbuf_append
+            "insert or ignore into k values(ifnull(" strbuf_append add-value ",'-')," strbuf_append i strbuf_append_int "," strbuf_append add-value ");\n" strbuf_append sb!
+        end
+        sb "commit;\n" strbuf_append strbuf_detach
+    end
+end
+
+#add-expr [*, sb:ptr, cols:str | deep:int] -> [* | sb:ptr]
+# An expression over the columns (between bars).
+word add-expr
+    let sb cols:str deep in
+        deep 3 > 3 below 0 == or if sb cols one-of ret end
+        deep 1 + deep!
+        15 below match
+            [0] => sb add-value
+            [1 | 2] => sb "(" strbuf_append cols deep add-expr 6 below if " + | - | * | / | % " one-of else " || " strbuf_append end cols deep add-expr ")" strbuf_append
+            [3 | 4] => sb "(" strbuf_append cols deep add-expr " = | < | <= | > | >= | <> | IS | IS NOT " one-of cols deep add-expr ")" strbuf_append
+            [5] => sb "(" strbuf_append cols deep add-expr " AND | OR " one-of cols deep add-expr ")" strbuf_append
+            [6] => sb "(NOT |(- |(+ " one-of cols deep add-expr ")" strbuf_append
+            [7] => sb "(" strbuf_append cols deep add-expr " BETWEEN | NOT BETWEEN " one-of cols deep add-expr " AND " strbuf_append cols deep add-expr ")" strbuf_append
+            [8] => sb "(" strbuf_append cols deep add-expr " IN (| NOT IN (" one-of add-value "," strbuf_append cols deep add-expr "))" strbuf_append
+            [9] => sb "CASE WHEN " strbuf_append cols deep add-expr " THEN " strbuf_append cols deep add-expr " ELSE " strbuf_append cols deep add-expr " END" strbuf_append
+            [10] => sb "CASE " strbuf_append cols deep add-expr " WHEN " strbuf_append cols deep add-expr " THEN " strbuf_append cols deep add-expr " END" strbuf_append
+            [11] => sb "CAST(" strbuf_append cols deep add-expr " AS INTEGER)| AS TEXT)| AS REAL)| AS NUMERIC)" one-of
+            [12] => sb "(" strbuf_append cols deep add-expr " COLLATE NOCASE)| COLLATE BINARY)| COLLATE RTRIM)| IS NULL)| NOTNULL)| IS TRUE)" one-of
+            [13] => sb "(ifnull(" strbuf_append cols deep add-expr ",'') " strbuf_append "LIKE 'a%'|NOT LIKE '%b'|LIKE '_'|GLOB 'A*'|GLOB '[a-c]*'" one-of ")" strbuf_append
+            [_] =>
+                6 below match
+                    [0] => sb "abs(|lower(|upper(|length(|trim(|typeof(|round(" one-of cols deep add-expr ")" strbuf_append
+                    [1] => sb "substr(" strbuf_append cols deep add-expr "," strbuf_append 9 below 4 - strbuf_append_int ",2)|,-1)|)" one-of
+                    [2] => sb "replace(" strbuf_append cols deep add-expr ",'b'," strbuf_append cols deep add-expr ")" strbuf_append
+                    [3] => sb "iif(" strbuf_append cols deep add-expr "," strbuf_append cols deep add-expr "," strbuf_append cols deep add-expr ")" strbuf_append
+                    [_] => sb "coalesce(|ifnull(|nullif(|min(|max(|instr(" one-of cols deep add-expr "," strbuf_append cols deep add-expr ")" strbuf_append
+                end
+        end
+    end
+end
+
+#add-orders [*, sb:ptr | n:int] -> [* | sb:ptr]
+# By all columns, so that only one order is right.
+word add-orders
+    let sb n in
+        sb " ORDER BY " strbuf_append sb!
+        n for i in sb i if ", " strbuf_append end i 1 + strbuf_append_int " COLLATE BINARY" strbuf_append "| DESC| DESC NULLS FIRST| NULLS LAST" one-of sb! end
+        sb
+    end
+end
+
+#add-plain-query [* | sb:ptr] -> [* | sb:ptr]
+# Columns as they are of one table, in the order of columns: what an index
+# may have.
+word add-plain-query
+    3 below let sb table in
+        table match [0] => "id|n|r|s|x" [1] => "n|s|r|rowid" [_] => "s|n|v" end
+        table match [0] => " FROM p" [1] => " FROM q" [_] => " FROM k" end let cols:str from:str in
+            sb "SELECT " strbuf_append sb!
+            4 below match
+                [0] => sb "count(*)|count(*), count(*) + 1" one-of from strbuf_append "| WHERE | LIMIT 1" one-of sb! sb strbuf_str " WHERE " ends_with? if sb cols 2 add-expr sb! end
+                [1] => sb "min(|max(" one-of cols one-of ")" strbuf_append from strbuf_append "| WHERE n > 1" one-of sb!
+                [2] => sb "DISTINCT " strbuf_append cols one-of from strbuf_append 1 add-orders sb!
+                [_] =>
+                    # (the last ones tell the rows apart)
+                    sb cols one-of ", " strbuf_append cols one-of ", n" strbuf_append from strbuf_append "| WHERE n > 1| WHERE s >= 'a'" one-of
+                    " ORDER BY " strbuf_append cols one-of "| DESC| DESC NULLS FIRST| NULLS LAST" one-of ", " strbuf_append
+                    2 below if cols one-of "| DESC" one-of ", " strbuf_append end
+                    table match [0] => "id" [1] => "rowid" [_] => "s, n" end strbuf_append "| DESC" one-of
+                    3 below 0 == if " LIMIT " strbuf_append 12 below strbuf_append_int "| OFFSET 2" one-of end sb!
+            end
+            sb
+        end
+    end
+end
+
+#random-query [*] -> [*, addr | len]
+word random-query
+    512 strbuf_new 0 let sb kind in
+        4 below 0 == if sb add-plain-query strbuf_detach ret end
+        5 below kind!
+        kind match
+            [0 | 1] => "a.id|a.n|a.r|a.s|a.x"
+            [2] => "a.id|a.n|a.r|a.s|a.x|b.n|b.s|b.r"
+            [3] => "b.s|b.n|b.v|a.n|a.s|a.r"
+            [_] => "a.id|a.n|a.s|b.id|b.n|b.r|c.s|c.n"
+        end
+        let cols:str in
+            # what it says after the columns
+            256 strbuf_new kind match
+                [0 | 1] => " FROM p a" strbuf_append
+                [2] => " FROM p a JOIN q b ON | FROM p a LEFT JOIN q b ON " one-of "a.n = b.n|a.s = b.s|b.s = a.x|a.id = b.r|a.n = b.n AND b.r > 2" one-of
+                [3] => " FROM q a JOIN k b ON | FROM q a LEFT JOIN k b ON " one-of "b.s = a.s|b.n = a.r AND b.s > 'a'|a.n + 1 = b.n" one-of
+                [_] => " FROM p a, p b, k c WHERE a.n = b.id AND c.n = b.n AND " strbuf_append cols 1 add-expr
+            end
+            kind 4 < if
+                4 below match
+                    [0] => " WHERE " strbuf_append cols 1 add-expr
+                    [1] => " WHERE " strbuf_append cols one-of " = | < | >= " one-of add-value
+                    [2] => " WHERE " strbuf_append cols one-of " BETWEEN " strbuf_append add-value " AND " strbuf_append add-value " AND " strbuf_append cols 1 add-expr
+                    [_] =>
+                end
+            end
+            let from in
+                sb "SELECT " strbuf_append sb!
+                3 below 0 == if
+                    sb "count(*), " strbuf_append 2 for " count(| sum(| total(| avg(| min(| max(| count(DISTINCT | sum(DISTINCT " one-of cols 2 add-expr ")," strbuf_append end
+                    " 1" strbuf_append from strbuf_str strbuf_append
+                    3 below if " GROUP BY " strbuf_append cols one-of 2 below if ", coalesce(" strbuf_append cols 2 add-expr ",NULL)" strbuf_append end end
+                    3 below 0 == if " HAVING count(*) > 1" strbuf_append end
+                    3 add-orders sb!
+                else
+                    1 3 below + let n in
+                        sb n for i in i if ", " strbuf_append end cols 1 add-expr end
+                        from strbuf_str strbuf_append n add-orders
+                        3 below 0 == if " LIMIT " strbuf_append 12 below strbuf_append_int "| OFFSET 2" one-of end
+                        sb!
+                    end
+                end
+                from strbuf_free
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
+test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 2 "UTF-8" ) ( 3 "UTF-16le" ) ( 4 "UTF-8" ) ( 5 "UTF-16be" ) ( 6 "UTF-8" )
+    let seed enc:str in
+        sqlite3? not if "sqlite3 is not installed" skip-test end
+        _sqt_rng seed xs64_init drop
+        "rq.db" scratch-path let path:str in
+            path enc "PRAGMA encoding='%s';" sprintf sqlite3 "" assert-str=
+            path random-tables sqlite3 "" assert-str=
+            path dbv_open strlist_new 16384 strbuf_new 0 let f:DbvFile asked sql same in
+                90 for
+                    random-query let one:str in
+                        asked one strlist_push asked!
+                        sql one strbuf_append ";\nselect '=====';\n" strbuf_append sql!
+                    end
+                end
+                path sql strbuf_str sqlite3 let all:str in
+                    asked strlist_len for i in
+                        all "=====\n" index_of let k in
+                            all.ptr k asked i strlist_get let want:str one:str in
+                                f one 0 answer let got:str in
+                                    f one 1 answer got assert-str=
+                                    # (a sum that is too large ends both)
+                                    want "rror" contains? got "error: " starts_with? and not if
+                                        got want streq not if one "\n" str_cat got str_cat "\nsqlite3:\n" str_cat want str_cat fail-test end
+                                        same 1 + same!
+                                    end
+                                end
+                            end
+                            all.ptr k + 6 + all.len k - 6 - all!
+                        end
+                    end
+                end
+                same 80 > 1 assert=
+                asked strlist_free sql strbuf_free f dbv_close
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  While others write, and damaged files
+# ---------------------------------------------------------------------------
+
+#numbers [*, name:str | n:int] -> [*]
+# A table of so many numbers.
+word numbers
+    let name:str n in
+        name scratch-path sq_create let db:Sqlite in
+            db sq_no_sync
+            db sq-transaction
+                db "CREATE TABLE t(a INTEGER PRIMARY KEY, b INT)" sq_define drop
+                n for i in db "t" sq-insert b:int in i 1 + end drop end
+            end
+            db sq_close
+        end
+    end
+end
+
+test "a query begins again when the file changed, and lets others write"
+    "n.db" 2000 numbers
+    "n.db" scratch-path let path:str in
+        path dbv_open let f:DbvFile in
+            f "SELECT count(*), sum(b), min(a) FROM t" dbq_new let q:DbQuery in
+                q 1 dbq_step 0 assert=
+                q.seen@ 2000 < 1 assert=
+                # (nothing is locked between two steps)
+                path sq_open_write let db:Sqlite in
+                    db sq_no_sync
+                    db sq-transaction db "t" sq-insert b:int in 1000000 end drop end
+                    db sq_close
+                end
+                while q 1 dbq_step not do end
+                q.restarts@ 1 assert=
+                q 0 0 dbq_value SqValue.v@ 2001 assert=
+                q 0 1 dbq_value SqValue.v@ 3001000 assert=
+                q dbq_free
+            end
+            f dbv_close
+        end
+    end
+end
+
+test "a query that others disturb again and again holds the file at last"
+    "n.db" 2000 numbers
+    "n.db" scratch-path let path:str in
+        path dbv_open let f:DbvFile in
+            f "SELECT count(b) FROM t" dbq_new 0 let q:DbQuery wrote in
+                while q 1 dbq_step not do
+                    try
+                        path sq_open_write let db:Sqlite in
+                            defer db sq_close end
+                            db sq_no_sync
+                            db sq-transaction db "t" sq-insert b:int in 1 end drop end
+                            wrote 1 + wrote!
+                        end
+                    catch let err in err err_code SQ_LOCKED assert= err err_free break end end
+                end
+                while q DBV_ALL dbq_step not do end
+                wrote 3 assert=
+                q 0 0 dbq_value SqValue.v@ 2003 assert=
+                q dbq_free
+            end
+            f dbv_close
+        end
+    end
+end
+
+# (the rows that are read, and whether the answer's come at once)
+test-each "an index saves the sorting, and the reading of the table"
+    ( "SELECT max(b) FROM t" 1 1 ) ( "SELECT min(a) FROM t" 1 1 )
+    ( "SELECT * FROM t ORDER BY b DESC LIMIT 5" 5 1 ) ( "SELECT a FROM t ORDER BY b, a LIMIT 7" 7 1 )
+    ( "SELECT b FROM t ORDER BY a DESC LIMIT 3" 3 1 ) ( "SELECT b FROM t WHERE b > 10 ORDER BY b LIMIT 2" 12 1 )
+    ( "SELECT count(*) FROM t" 3000 1 ) ( "SELECT a FROM t ORDER BY b + 1 LIMIT 2" 3000 0 )
+    let sql:str seen come in
+        "in.db" scratch-path let path:str in
+            path exists? not if
+                "in.db" 3000 numbers
+                path sq_open_write let db:Sqlite in db sq_no_sync db "CREATE INDEX tb ON t(b)" sq_define drop db sq_close end
+            end
+            path dbv_open let f:DbvFile in
+                f sql dbq_new let q:DbQuery in
+                    q dbq_rows_come? come assert=
+                    q DBV_ALL dbq_step drop
+                    q.seen@ seen assert=
+                    q dbq_free
+                end
+                f dbv_close
+            end
+        end
+    end
+end
+
+test "no more rows than wanted are kept, and what was taken is forgotten"
+    "n.db" 3000 numbers
+    "n.db" scratch-path dbv_open let f:DbvFile in
+        f "SELECT a FROM t ORDER BY b DESC" dbq_new let q:DbQuery in
+            100 q.most!
+            while q 1 dbq_step not do end
+            q dbq_rows 100 assert= q.cut_off@ 1 assert=
+            q 0 0 dbq_value SqValue.v@ 3000 assert=  q 99 0 dbq_value SqValue.v@ 2901 assert=
+            q dbq_free
+        end
+        f "SELECT a FROM t LIMIT 100" dbq_new let q:DbQuery in
+            100 q.most!
+            while q 1 dbq_step not do end
+            q dbq_rows 100 assert= q.cut_off@ 0 assert=
+            q dbq_free
+        end
+        f "SELECT a FROM t WHERE a % 2" dbq_new 0 let q:DbQuery sum in
+            begin
+                q 1 dbq_step let done in
+                    q dbq_rows for i in sum q i 0 dbq_value SqValue.v@ + sum! end
+                    q dbq_taken  q dbq_rows 0 assert=
+                    done if break end
+                end
+            again
+            sum 2250000 assert=
+            q dbq_free
+        end
+        f dbv_close
+    end
+end
+
+test-each "damaged files: an error, no crash" ( 1 ) ( 2 ) ( 3 )
+    let seed in
+        shelf dbv_close
+        _sqt_rng seed xs64_init drop
+        "shelf.db" scratch-path file_read assert-true let file:str in
+            60 for
+                file str_copy let hurt:str in
+                    1 5 below shl for
+                        2 below if hurt.len below else hurt.len 4096 / below 4096 * 100 below + end hurt.ptr +
+                        4 below match [0] => 0 [1] => 255 [2] => 128 [_] => 256 below end c!
+                    end
+                    "hurt.db" scratch-path hurt file_write 0 >= assert-true
+                    hurt str_free
+                end
+                try
+                    "hurt.db" scratch-path dbv_open let f:DbvFile in
+                        "SELECT * FROM book ORDER BY title|SELECT a.name, count(*) FROM author a JOIN book b ON b.author = a.id GROUP BY 1|SELECT * FROM tag WHERE tag = 'sf'|SELECT name, sql FROM sqlite_schema|SELECT * FROM book WHERE id > 1|SELECT a.*, b.* FROM author a, book b, tag t WHERE t.book = b.id" '|' split_char let l in
+                            l strlist_len for i in f l i strlist_get 2 below answer str_free end
+                            l strlist_free
+                        end
+                        f dbv_close
+                    end
+                catch err_free end
+            end
+            file str_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The answer as a text, and Tab
+# ---------------------------------------------------------------------------
+
+#written [*, sql:str | form:DbqForm] -> [*, addr | len]
+# What dbq_write makes of the answer.
+word written
+    let sql:str form:DbqForm in
+        shelf let f:DbvFile in
+            f sql dbq_new let q:DbQuery in
+                "out.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in
+                    q fd form dbq_write 0 assert=
+                    fd syscall.close drop
+                end
+                q dbq_free
+            end
+            f dbv_close
+        end
+        "out.txt" scratch-path file_read assert-true
+    end
+end
+
+test "columns, CSV and JSON"
+    "SELECT id, title, price, x'01ff' AS b FROM book" let sql:str in
+        sql DbqForm.table written "id  title               price  b
+--  ------------------  -----  ---------------
+ 1  Solaris              12.5  x'01ff' 2 bytes
+ 2  Flights              20.0  x'01ff' 2 bytes
+ 3  Fiasko, \"the\" last   NULL  x'01ff' 2 bytes
+" assert-str=
+        sql DbqForm.csv written "id,title,price,b
+1,Solaris,12.5,x'01ff'
+2,Flights,20.0,x'01ff'
+3,\"Fiasko, \"\"the\"\" last\",,x'01ff'
+" assert-str=
+        sql DbqForm.json written "[{\"id\":1,\"title\":\"Solaris\",\"price\":12.5,\"b\":\"x'01ff'\"},
+{\"id\":2,\"title\":\"Flights\",\"price\":20.0,\"b\":\"x'01ff'\"},
+{\"id\":3,\"title\":\"Fiasko, \\\"the\\\" last\",\"price\":null,\"b\":\"x'01ff'\"}]
+" assert-str=
+    end
+    # (numbers are read again as the same; '' is not NULL)
+    "SELECT 0.1 + 0.2 a, 3.0 b, '' c, NULL d, 'ż' e" DbqForm.csv written "a,b,c,d,e\n0.30000000000000004,3.0,\"\",,ż\n" assert-str=
+    "SELECT 1 a WHERE 0" DbqForm.table written "a\n-\n" assert-str=
+    "SELECT 1 a WHERE 0" DbqForm.csv written "a\n" assert-str=
+    "SELECT 1 a WHERE 0" DbqForm.json written "[]\n" assert-str=
+    # nothing of the file reaches the terminal as a control character
+    "SELECT 'a' || replace('_', '_', '\e') || 'b' AS \"x\ey\"" DbqForm.table written "x·y\n---\na·b\n" assert-str=
+end
+
+test "an answer longer than the first rows"
+    "n.db" 5000 numbers
+    "n.db" scratch-path dbv_open let f:DbvFile in
+        f "SELECT a, b * 2 AS twice FROM t" dbq_new let q:DbQuery in
+            1 q.hold!
+            "long.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in q fd DbqForm.csv dbq_write 0 assert= fd syscall.close drop end
+            q dbq_free
+        end
+        f dbv_close
+    end
+    "long.txt" scratch-path file_read assert-true let s:str in
+        s '\n' split_char let l in
+            l strlist_len 5002 assert=
+            l 1234 strlist_get "1234,2468" assert-str=
+            l 5000 strlist_get "5000,10000" assert-str=
+        end
+    end
+end
+
+test-each "what Tab offers"
+    ( "SELECT na^" "7: name" )
+    ( "SELECT ti^ FROM book" "7: title" )
+    ( "SELECT nu^" "7: NULL NULLS nullif(" )
+    ( "SELECT b.^ FROM author a JOIN book AS b" "9: id title author price cover" )
+    ( "SELECT * FROM ^" "14: author book tag \"order\"" )
+    ( "SELECT * FROM ta^" "14: tag" )
+    ( "SELECT \"a^" "7: author \"a b\"" )
+    ( "SELECT 'a^" "8:" )
+    ( "SELECT 'x' || pri^ FROM book" "14: price" )
+    ( "SELECT o.^ FROM \"order\" o" "9: \"from\" \"a b\"" )
+    ( "sel^" "0: SELECT" )
+    ( "SELECT * FROM book WH^ERE" "19: WHERE WHEN" )
+    ( "^" "0: id name born title author price cover book tag \"from\" \"a b\" \"order\"" )
+    let text:str want:str in
+        shelf let f:DbvFile in
+            text '^' str_cut drop let head:str tail:str in
+                f head tail str_cat head.len dbq_complete let list from in
+                    from int>s ":" str_cat let got:str in
+                        list strlist_len for i in got " " str_cat list i strlist_get str_cat got! end
+                        got want assert-str=
+                    end
+                    list dbq_offers_free
+                end
+            end
+            f dbv_close
+        end
+    end
+end

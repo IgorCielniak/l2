@@ -156,9 +156,10 @@ word _sq_real_whole?
 end
 
 #__sq_tie? [* | x:float] -> [* | flag:flag]
-# Whether the double lies in the middle between two numbers of 15 digits.
+# Whether the double lies in the middle between two numbers of 15 digits, as
+# far as 19 digits of it say (SQLite looks at no more).
 word __sq_tie?
-    17 f>str_g let s:str in
+    19 f>str_g let s:str in
         0 0 let n last in
             s.len for i in
                 s.ptr i + c@ let b in
@@ -260,6 +261,7 @@ struct SqTable
     field keyed i64             # 1: WITHOUT ROWID, the rows lie in the primary key's order
     field strict i64
     field auto i64              # AUTOINCREMENT
+    field counted i64           # (where its row in sqlite_sequence was last, 0: not known)
     field checks i64            # CHECK conditions it has
     field foreign i64           # REFERENCES and FOREIGN KEYs it has
     field conflicts i64         # ON CONFLICT clauses it has

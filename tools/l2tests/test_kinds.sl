@@ -308,15 +308,19 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     end
 end
 
-#kinds-told [*] -> [* | n]
-# The kind warnings in the last compile's stderr.
-word kinds-told
+#told [*, what | what_len] -> [* | n]
+# How many lines of the last compile's stderr have the text.
+word told
     err lines
-    let sl in
+    let a n sl in
         0
-        sl strlist_len for i in sl i strlist_get "warning[warning-kinds]" contains? if 1 + end end
+        sl strlist_len for i in sl i strlist_get a n contains? if 1 + end end
     end
 end
+
+#kinds-told [*] -> [* | n]
+# The kind warnings there.
+word kinds-told "warning[warning-kinds]" told end
 
 const CHILDREN "import stdlib.sl
 kind Fd int
@@ -532,6 +536,9 @@ test-each "what does not fit"
     ( "3 as Fd \"ab\" nip +" "'+' has a Fd and an int" ) ( "\"ab\" nip @" "'@' takes an address, but gets an int" )
     ( "5 6 !" "'!' takes an address, but gets an int" ) ( "mk neg" "'neg' takes a number, but gets a Point" )
     ( "mk Point.b@ @" "'@' takes an address, but gets a byte" )
+    ( "mk let p:Point in &p Point.b@ drop end" "'Point.b@' takes p:Point, but gets the address of a local that holds one (write its name without the '&')" )
+    ( "mk let p in &p @ num end" "'num' takes n:int, but gets a Point" ) ( "mk let p:Point in &p @ point &p addr end" "" )
+    ( "5 let n in &n num end" "'num' takes n:int, but gets a ptr" ) ( "5 let n in &n addr &n @ num end" "" )
     ( "mk Other.o@ drop" "'Other.o@' takes p:Other, but gets a Point" )
     ( "mk \"x\" drop Point.x! mk 5.0 Point.x!" "" ) ( "mk 5 Point.r!" "'Point.r!' takes r:float, but gets an int" )
     let b bn m mn in
@@ -541,6 +548,26 @@ test-each "what does not fit"
             err m mn assert-contains
             kinds-told 1 assert=
         else err "" assert-str= end
+    end
+end
+
+test-each "the address of a local left behind"
+    ( "5 let n in &n end addr" 1 ) ( "5 let n in &n end drop" 1 ) ( "5 with n in n end addr" 1 )
+    ( "5 let n in &n let p in p end end addr" 1 ) ( "5 let n in &n ret end 0" 1 )
+    ( "5 let n in &n &n end 2drop" 2 ) ( "5 let n in 1 2 < if &n else 0 end end drop" 0 )
+    ( "0 let q in 5 let n in &n q! end q addr end" 0 ) ( "3 for i in i let n in &n end drop end" 1 )
+    ( "begin 5 let n in &n break end again drop" 1 )
+    # (used in the block, or only its value is left)
+    ( "5 let n in &n addr &n @ end num" 0 ) ( "5 let n in 6 let m in &n end addr end" 0 )
+    ( "5 let n in &n 0 != end drop" 0 ) ( "5 6 let a b in &a &b - end drop" 0 )
+    let b bn times in
+        b bn "-O0" checked
+        code 0 assert=
+        err "warning[warning-local-address]: the address of a local is left on the stack where its block ends" times
+        if assert-contains else assert-not-contains end
+        "warning[warning-local-address]" told times assert=
+        b bn "-O0 -W no-kinds" checked
+        err "" assert-str=
     end
 end
 

@@ -138,7 +138,7 @@ word mux_value
                     ["pane_current_path"] => p mux_pane_dir ret
                     ["pane_start_command"] => p.command@ str_copy ret
                     ["history_size"] => p.vt@ vt_history int>str str_copy ret
-                    ["history_limit"] => m MuxOpt.history_limit mux_number int>str str_copy ret
+                    ["history_limit"] => p.w@ MuxWindow.s@ MuxOpt.history_limit mux_s_number int>str str_copy ret
                     ["history_bytes"] => p.vt@ vt_history_bytes int>str str_copy ret
                     ["cursor_x"] => p.vt@ vt_cursor nip int>str str_copy ret
                     ["cursor_y"] => p.vt@ vt_cursor drop int>str str_copy ret
@@ -239,6 +239,8 @@ word __in_braces
                     n parse_int if most! else drop end rest s!
                 end
             end
+            # (what a script gives has its styles)
+            who.m@ s mux_part let q:MuxPart in q if sb q.text@ strbuf_append ret end end
             who s mux_value let v:str in
                 v most mux_cut_width let t:str in
                     double if t "#" "##" replace let u:str in sb u strbuf_append u str_free end

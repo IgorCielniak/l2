@@ -1721,7 +1721,7 @@ test "colours of what is selected can be chosen"
 ": set mode-style bg=red ; set copy-mode-match-style bg=green
 f one two one
 k ^B[g0*
-m" session "=== two ===                        #####
+m" session "one two one                        [0/0]
 
 
 
@@ -1763,6 +1763,35 @@ k \\e[<32;25;1M\\e[<0;25;1m" session "
 
 
 [work] 0:sh*
+" assert-screen
+end
+
+test "a status line, a style and keys of one session and one window"
+": set status-left 'mine ' ; setw window-status-current-format '<#W>' ; setw mode-keys emacs ; set prefix C-o
+k ^O[
+m" session "                                   #####
+
+
+
+
+
+
+
+
+mine <sh>" assert-screen
+end
+
+test "the status line of one session is off"
+": set status off" session "
+
+
+
+
+
+
+
+
+
 " assert-screen
 end
 #</screens>
@@ -2113,6 +2142,9 @@ word mux mux-cmd 60000 cmd_timeout run end
 
 #mux-ok [* | args:str] -> [* | out:str]
 word mux-ok mux ok out end
+
+#mux-fails [* | args:str] -> [* | err:str]
+word mux-fails mux code 0 != assert-true err end
 
 #server-pid [*] -> [* | pid:int]
 # 0 for none.
@@ -2529,6 +2561,16 @@ word config
     let text:str in
         ".config/l2" scratch-path mkdir_p ignore
         ".config/l2/mux.conf" text write-scratch 2drop
+        "\"~/.config/l2/mux.conf\" source-tmux" script
+    end
+end
+
+#script [* | code:str] -> [*]
+# The settings in L2, for the servers that are started from then on.
+word script
+    let code:str in
+        ".config/l2" scratch-path mkdir_p ignore
+        ".config/l2/mux.sl" "import libs/mux_api.sl\n" code str_cat write-scratch 2drop
     end
 end
 
@@ -2543,8 +2585,11 @@ set -g base-index 4" config
         "show-options -v status-left" mux-ok "one \n" assert-str=
         "list-windows" mux-ok "4: " assert-contains
         "list-keys -T root" mux-ok "M-x         display-message pressed" assert-contains
-        "set -g status-left two" config
+        # (a line without -g is for all sessions too)
+        "new -d -s two" mux-ok "" assert-str=
+        "set status-left two" config
         "source-file" mux-ok "" assert-str=
+        "show-options -v -t two status-left" mux-ok "two\n" assert-str=
         "show-options -v status-left" mux-ok "two\n" assert-str=
     ) with-server
 end
@@ -2570,6 +2615,44 @@ set -g base-index 3" config
             vt vt_text drop "mux.conf" contains? 0 assert=
             master "^Bd" types pid wait_code 0 assert=
         end ) attached
+    ) with-server
+end
+
+test "an option of one session and one window, and of all"
+    "set -g status-left all" config
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "new -d -s two" mux-ok "" assert-str=
+        # a session's own value goes before that of all, whatever comes later
+        "set -t one status-left own" mux-ok "" assert-str=
+        "set -g status-left new" mux-ok "" assert-str=
+        "show-options -v -t one status-left" mux-ok "own\n" assert-str=
+        "show-options -v -t two status-left" mux-ok "new\n" assert-str=
+        "show-options -gv status-left" mux-ok "new\n" assert-str=
+        "set -a -t one status-left er" mux-ok "" assert-str=
+        "show-options -t one status-left" mux-ok "status-left owner\n" assert-str=
+        "set -u -t one status-left" mux-ok "" assert-str=
+        "show-options -v -t one status-left" mux-ok "new\n" assert-str=
+        # (without -t it is the session's one is in, or used last)
+        "set status-left typed" mux-ok "" assert-str=
+        "show-options -gv status-left" mux-ok "new\n" assert-str=
+        # a window's
+        "new-window -d -t one" mux-ok "" assert-str=
+        "setw -t one:1 pane-base-index 5" mux-ok "" assert-str=
+        "display-message -p -t one:1 #{pane_index}" mux-ok "5\n" assert-str=
+        "display-message -p -t one:0 #{pane_index}" mux-ok "0\n" assert-str=
+        "select-pane -t one:1.5" mux-ok "" assert-str=
+        # what is wrong changes nothing; the server's options are for all
+        "set -t one status-interval many" mux-fails "option status-interval cannot be many" assert-contains
+        "show-options -v -t one status-interval" mux-ok "15\n" assert-str=
+        "set -t one escape-time 7" mux-ok "" assert-str=
+        "show-options -v -t two escape-time" mux-ok "7\n" assert-str=
+        "set -t none status-left x" mux-fails "none" assert-contains
+        # they go with the session
+        "set -t one base-index 3" mux-ok "" assert-str=
+        "kill-session -t one" mux-ok "" assert-str=
+        "new -d -s one" mux-ok "" assert-str=
+        "list-windows -t one" mux-ok "0: " assert-contains
     ) with-server
 end
 
@@ -2622,5 +2705,290 @@ test "what is copied is a command's input, buffers are read from files and writt
         "out" scratch-path file_read ignore "from a filefrom a file" assert-str=
         "load-buffer missing" mux code 1 assert= err "cannot read" assert-contains
         "save-buffer -b 9 out" mux code 1 assert= err "nothing was copied" assert-contains
+    ) with-server
+end
+
+# ---- Scripts in L2 -----------------------------------------------------------------------
+
+test "a script sets options, binds keys and defines commands"
+    "\"base-index\" \"3\" set
+\"status-left\" \"it's mine \" set
+\"b\" q( \"rename-window scripted\" mux this-pane \"b\" type-text ) bind
+\"M-b\" q( \"root key\" message ) bind-root
+\"hello\" q( \"hello \" cmd-arg str_cat puts ) command
+\"ask\" q( \"display-message -p #{window_name}\" mux-out write_buf ) command
+\"wrong\" q( \"no-such-thing\" mux ) command
+\"press\" q( \"C-b c\" keys \"pressed\" puts ) command
+\"itself\" q( \"C-b @\" keys ) command
+\"@\" q( \"C-b @\" keys ) bind
+\"beside\" q( \"echo out; sleep 100\" run ) command
+\"b\" \"names the window\" key-doc
+\"hello\" \"greets\" command-doc
+\"I am read\" puts" script
+    q(
+        "new -s one" 8 60 q( let vt:VT master:Fd pid in
+            vt master "I am read" shows? drop
+            vt master "it's mine" shows? drop
+            # (what is typed after the key comes after what the key does)
+            master "echo ^Bbc\r" types
+            vt master "\nbc" shows? drop
+            vt master "3:scripted" shows? drop
+            master "\eb" types
+            vt master "root key" shows? drop
+            master "^B:hello you there\r" types
+            vt master "hello you there" shows? drop
+            master "^B:wrong\r" types
+            vt master "mux.sl: there is no command no-such-thing" shows? drop
+            master "^B:press\r" types
+            vt master "4:sh" shows? drop
+            # (a key that presses itself comes to an end)
+            master "^B:itself\r" types
+            "display-message -p x" mux-ok "x\n" assert-str=
+            master "^B:beside\r" types
+            vt master "out" shows? drop
+            master "^Bd" types pid wait_code 0 assert=
+        end ) attached
+        "hello -x you" mux-ok "hello -x you\n" assert-str=
+        "rename-window scripted ; ask" mux-ok "scripted\n" assert-str=
+        "wrong" mux code 1 assert= err "l2 mux: mux.sl: there is no command no-such-thing\n" assert-str=
+        "hel" mux code 1 assert=
+        "list-keys -T prefix" mux-ok let l:str in
+            l "b           # mux.sl: names the window" assert-contains
+        end
+        "list-commands" mux-ok "# mux.sl: greets" assert-contains
+        "list-scripts" mux-ok "mux.sl: runs (process" assert-contains
+        "unload mux.sl" mux-ok "" assert-str=
+        "hello" mux code 1 assert=
+        "list-keys -T prefix" mux-ok "mux.sl" contains? 0 assert=
+        "show -g base-index" mux-ok "base-index 0\n" assert-str=
+        "list-scripts" mux-ok "" assert-str=
+    ) with-server
+end
+
+test "a script that crashes, ends or does not come back takes nothing along but what it made"
+    "\"base-index\" \"3\" set
+\"n\" q( \"mine\" message ) bind
+\"fault\" q( 0 as ptr @ drop ) command
+\"deep\" q( begin 1 again ) command
+\"quit\" q( 7 exit ) command
+\"forever\" q( begin again ) command
+\"flood\" q( begin \"flood\" message again ) command
+\"leak\" q( begin 1000000 halloc 1000000 memzero again ) command
+\"here\" q( \"yes\" puts ) command" script
+    q(
+        "new -s one" 8 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            # (faults are the end of that piece only)
+            "fault" mux code 1 assert= err "it faulted: SIGSEGV" assert-contains
+            "deep" mux code 1 assert= err "it faulted: data stack overflow" assert-contains
+            "here" mux-ok "yes\n" assert-str=
+            "quit" mux code 1 assert= err "it ended itself with the status 7" assert-contains
+            vt master "source-file reads it again" shows? drop
+            master "q" types
+            "here" mux code 1 assert=
+            "show -g base-index" mux-ok "base-index 3\n" assert-str=
+            "list-keys -T prefix" mux-ok "next-window" assert-contains
+            "source-file" mux-ok "" assert-str=
+            "leak" mux code 1 assert= err "more than 512 MB" assert-contains
+            master "q" types
+            "source-file" mux-ok "" assert-str=
+            # while one does not come back the shells go on, and the keys after it
+            master "^B:forever\recho on''e\r" types
+            vt master "\none" shows? drop
+            "display-message -p x" mux-ok "x\n" assert-str=
+            "list-scripts" mux-ok "mux.sl: runs" assert-contains
+            vt master "more than 5 seconds" shows? drop
+            master "q" types
+            "source-file" mux-ok "" assert-str=
+            master "^B:flood\recho tw''o\r" types
+            vt master "\ntwo" shows? drop
+            "display-message -p x" mux-ok "x\n" assert-str=
+            master "exit\r" types pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "a script is read again: what it had made is taken back first"
+    "\"base-index\" \"3\" set \"x\" q( \"a\" puts ) bind \"one\" q( \"1\" puts ) command" script
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "set -g history-limit 77" mux-ok "" assert-str=
+        20 for "source-file" mux-ok "" assert-str= end
+        "one" mux-ok "1\n" assert-str=
+        "list-scripts" mux-ok '\n' count_byte 1 assert=
+        "\"history-limit\" \"5\" set \"two\" q( \"2\" puts ) command" script
+        "source-file" mux-ok "" assert-str=
+        "one" mux code 1 assert=
+        "two" mux-ok "2\n" assert-str=
+        "show -g base-index" mux-ok "base-index 0\n" assert-str=
+        "list-keys -T prefix" mux-ok "confirm-before -p \"kill-pane" assert-contains
+        # one that is no program leaves the one before as it is
+        "nonsense" script
+        "source-file" mux code 1 assert= err "unknown word 'nonsense'" assert-contains err "(what was read before stays as it is)" assert-contains
+        "two" mux-ok "2\n" assert-str=
+        # one that fails on its way is taken back as a whole
+        "\"base-index\" \"9\" set \"no-such-option\" \"1\" set" script
+        "source-file" mux code 1 assert= err "mux.sl: there is no option no-such-option" assert-contains
+        "show -g base-index" mux-ok "base-index 0\n" assert-str=
+        "show -g history-limit" mux-ok "history-limit 77\n" assert-str=
+        "two" mux code 1 assert=
+        # a file that reads itself
+        "\"source-file ~/.config/l2/mux.sl\" mux" script
+        "source-file" mux code 1 assert= err "is being read" assert-contains
+        "\"new-window\" q( ) command" script
+        "source-file" mux code 1 assert= err "there is a command already: new-window" assert-contains
+        "word main 0 end" script
+        "source-file" mux code 1 assert= err "a script of l2 mux has no main" assert-contains
+    ) with-server
+end
+
+test "a script that is no program when the server starts: the last that was one"
+    "\"one\" q( \"1\" puts ) command" script
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "one" mux-ok "1\n" assert-str=
+        "kill-server" mux-ok "" assert-str=
+        "nonsense" script
+        "new -d -s one" mux-ok "" assert-str=
+        "one" mux-ok "1\n" assert-str=
+        "show-messages" mux-ok let said:str in
+            said "unknown word 'nonsense'" assert-contains
+            said "(the last one that worked is used)" assert-contains
+        end
+    ) with-server
+end
+
+test "scripts in plugins/, and a mux.conf that nobody reads"
+    q(
+        ".config/l2/plugins" scratch-path mkdir_p ignore
+        ".config/l2/mux.conf" "set -g base-index 7" write-scratch 2drop
+        ".config/l2/plugins/b.sl" "import libs/mux_api.sl\n\"status-left\" \"b\" set \"who\" q( \"b\" puts ) command" write-scratch 2drop
+        ".config/l2/plugins/a.sl" "import libs/mux_api.sl\n\"status-left\" \"a\" set" write-scratch 2drop
+        "new -d -s one" mux-ok "" assert-str=
+        "show -g status-left" mux-ok "status-left b\n" assert-str=
+        "who" mux-ok "b\n" assert-str=
+        "show -g base-index" mux-ok "base-index 0\n" assert-str=
+        "show-messages" mux-ok let said:str in
+            said "mux.conf is not read by itself any more" assert-contains
+            said "/.config/l2/mux.conf\" source-tmux" assert-contains
+        end
+    ) with-server
+end
+
+test "a script is told what happens"
+    "64 strbuf_new seen!
+\"seen\" q( seen @ strbuf_str write_buf ) command
+word note let what:str in seen @ what this-session as int this-window as int this-pane as int cmd-arg \"%s $%d @%d %%%d %s\\n\" strbuf_printf seen! end end
+global seen
+\"session-created\" q( \"session-created\" note ) on
+\"session-closed\" q( \"session-closed\" note ) on
+\"session-renamed\" q( \"session-renamed\" note ) on
+\"window-created\" q( \"window-created\" note ) on
+\"window-closed\" q( \"window-closed\" note ) on
+\"window-renamed\" q( \"window-renamed\" note cmd-arg \"x\" streq not if \"rename-window x\" mux end ) on
+\"window-selected\" q( \"window-selected\" note ) on
+\"pane-created\" q( \"pane-created\" note ) on
+\"pane-closed\" q( \"pane-closed\" note ) on
+\"copied\" q( \"copied\" note ) on
+\"bell\" q( \"bell\" note ) on
+\"client-attached\" q( \"client-attached\" note ) on" script
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "split-window -t one top" mux-ok "" assert-str=
+        "rename-window y" mux-ok "" assert-str=
+        "rename two" mux-ok "" assert-str=
+        "new-window -n three cat" mux-ok "" assert-str=
+        "set-buffer text" mux-ok "" assert-str=
+        "kill-window" mux-ok "" assert-str=
+        "seen" "window-closed" until-out
+        "seen" mux-ok "session-created $0 @-1 %-1 one
+window-created $0 @0 %0 shell
+pane-created $0 @0 %0 
+pane-created $0 @0 %1 top
+window-renamed $0 @0 %1 y
+window-renamed $0 @0 %1 x
+session-renamed $0 @-1 %-1 two
+window-created $0 @1 %2 three
+pane-created $0 @1 %2 cat
+window-selected $0 @1 %2 three
+copied $-1 @-1 %-1 text
+window-closed $0 @1 %-1 three
+pane-closed $0 @1 %2 cat
+window-selected $0 @0 %1 x
+" assert-str=
+        "new -s three" 8 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "printf '\\a'\r" types
+            "seen" "bell $1" until-out
+            "seen" "client-attached $1" until-out
+            master "exit\r" types pid wait_code 0 assert=
+        end ) attached
+        "seen" "session-closed $1" until-out
+    ) with-server
+end
+
+test "a script reads and changes what there is, later and beside"
+    "\"status-left\" \"#{ticks}|\" set
+global n
+\"ticks\" 50 q( 1 n+! n @ int>str ) status-part
+\"all\" q(
+    sessions let l in l da_len for i in
+        l i da_get as Session let s in
+            s \"#S:\" session-format write_buf
+            s windows let w in w da_len for j in w j da_get as Window let one in one \"#W\" window-format write_buf one panes da_len puti \";\" write_buf end end end
+        end
+    end end cr
+) command
+\"project\" q(
+    \"proj\" \"/\" new-session let s in
+        s \"edit it\" \"cat\" new-window let w in
+            w panes 0 da_get as Pane \"-h -d -l 10\" \"\" new-pane drop
+            w panes 0 da_get as Pane let p in
+                p \"typed\" type-text 50 for p pane-text \"typed\" streq if \"there\" puts break end 20 sleep_ms end
+                p \"#{pane_current_path}\" pane-format puts
+            end
+        end
+    end
+) command
+\"soon\" q( 30 q( \"rename-session later\" mux ) after ) command
+\"beside\" q( \"echo out; echo err >&2; exit 3\" q( let out:str code in out trim code \"<%s> %d\" sprintf message end ) run-out ) command
+\"long\" q( \"seq 100000\" q( drop nip int>str message ) run-out ) command" script
+    q(
+        "new -d -s one -n w" mux-ok "" assert-str=
+        "display -p #{ticks}" mux-ok trim parse_int drop let before in
+            500 for "display -p #{ticks}" mux-ok trim parse_int drop before 3 + > if break end 20 sleep_ms end
+            "display -p #{ticks}" mux-ok trim parse_int drop before > assert-true
+        end
+        "project" mux-ok "there\n/\n" assert-str=
+        "all" mux-ok let all:str in all "one:w1;" assert-starts-with all "edit it2;\n" assert-contains end
+        "kill-session -t proj ; soon" mux-ok "" assert-str=
+        "ls" "later:" until-out
+        "beside" mux-ok "" assert-str=
+        "show-messages" "<out> 3" until-out
+        "long" mux-ok "" assert-str=
+        "show-messages" "588895" until-out
+        "unload mux.sl ; display -p <#{ticks}>" mux-ok "<>\n" assert-str=
+    ) with-server
+end
+
+test "a line of L2 at the prompt and in a shell"
+    "" script
+    q(
+        "new -s one" 8 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "^B:l2 \"a;b\" puts 3 4 +\r" types
+            vt master "a;b" shows? drop
+            vt master "\n7" shows? drop
+            master "q^B:l2 \"status-left\" \"set here\" set\r" types
+            vt master "set here" shows? drop
+            master "^B:l2 1 nonsense\r" types
+            vt master "unknown word 'nonsense'" shows? drop
+            master "q^Bd" types pid wait_code 0 assert=
+        end ) attached
+        "l2 this-pane \"#{pane_id}\" pane-format puts" mux-ok "%0\n" assert-str=
+        "l2 1 2" mux-ok "1 2\n" assert-str=
+        "l2 \"o\" throw_msg" mux code 1 assert= err ": o\n" assert-contains
+        "list-scripts" mux-ok '\n' count_byte 1 assert=
+        ".cache/l2/mux" scratch-path listdir let d in d dl_len for i in d i dl_name "l2-" starts_with? 0 assert= end d dl_free end
     ) with-server
 end

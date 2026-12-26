@@ -67,7 +67,7 @@ global ls_written       # where each is written, as a template's word: file, pla
 #__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
 word __ls_keyword_list
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
 end
 
 #__ls_keywords [*] -> [* | sl]
@@ -683,33 +683,36 @@ end
 
 #__ls_frame_detail [* | i] -> [*, addr | len, found]
 # What the with or let local token i of the open document names is
-# (NAME, or NAME! setting a let local), a new string; found 0 when it
-# names none.
+# (NAME, NAME! setting a let local, or &NAME its address), a new string;
+# found 0 when it names none.
 word __ls_frame_detail
     let i in
         0 i _ll_tok_kind LK_WORD != i __ls_quotation? or if 0 0 0 ret end
         0 _ll_ftoks i 0 ll_tok __ls_frame_names
         0 i _ll_tok_text
         let names a n in
-            0 0 0
-            names strlist_len 4 / upto
-                let j in
-                    names j __ls_frame_label
-                    let na nn in
-                        na nn a n streq
-                        n nn 1 + == if a n 1 - na nn streq a n + 1 - c@ 33 == and else 0 end
-                        let same st in
-                            same st or if
-                                rot rot 2dup or if str_free else 2drop end drop
-                                names j __ls_frame_text
-                                st if "sets " 2swap 2dup >r >r str_cat r> r> str_free end 1
+            n 1 > if a c@ '&' == else 0 end let addr in
+                addr if a 1 + a! n 1 - n! end
+                0 0 0
+                names strlist_len 4 / upto
+                    let j in
+                        names j __ls_frame_label
+                        let na nn in
+                            na nn a n streq
+                            n nn 1 + == addr not and if a n 1 - na nn streq a n + 1 - c@ 33 == and else 0 end
+                            let same st in
+                                same st or if
+                                    rot rot 2dup or if str_free else 2drop end drop
+                                    names j __ls_frame_text
+                                    st addr or if st if "sets " else "the address of the cell of " end 2swap 2dup >r >r str_cat r> r> str_free end 1
+                                end
                             end
+                            na nn str_free
                         end
-                        na nn str_free
                     end
                 end
+                names strlist_free
             end
-            names strlist_free
         end
     end
 end
@@ -930,6 +933,8 @@ word ls_completion
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
             "task-group" "task-group\n    $0\nend" __ls_snippet
             "task-group-ms" "${1:1000} task-group-ms\n    $0\nend" __ls_snippet
+            "and-if" "and-if $0 end" __ls_snippet
+            "or-if" "or-if $0 end" __ls_snippet
             "static-assert" "static-assert $1 \"${2:message}\" end$0" __ls_snippet
             "kind" "kind ${1:Name} ${2:int}$0" __ls_snippet
             "embed" "embed ${1:NAME} \"${2:path}\"$0" __ls_snippet
@@ -2412,10 +2417,11 @@ word __ls_word_at?
 end
 
 #__ls_local? [*, locals, addr | len] -> [* | flag]
-# Whether the word names one of the locals: as it is, as NAME.part or as
-# NAME! .
+# Whether the word names one of the locals: as it is, as NAME.part, as
+# NAME! or as &NAME.
 word __ls_local?
     let sl a n in
+        n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
         sl a n strlist_index_of 0 >= if 1 ret end
         sl a n 46 _ll_cut strlist_index_of 0 >= if 1 ret end
         n 1 > if a n 1 - + c@ 33 == if sl a n 1 - strlist_index_of 0 >= ret end end

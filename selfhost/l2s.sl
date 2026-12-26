@@ -55299,6 +55299,7 @@ word rp-load
                 p file-read
                 let ta tn in
                     ta tn pa pn compile-text
+                    eval-read
                     rp @ ReplSession.loads@ ta tn rp-push rp-loads-n 1 +!
                 end
                 "\e[2m" "[repl] loaded " pa pn "" rp-say-word
@@ -55354,6 +55355,7 @@ word rp-reload
                     bn if
                         rp-fork if
                             ba bn pa pn compile-text
+                            eval-read
                             rp @ ReplSession.loads@ ba bn rp-push
                         end
                     end
@@ -55832,6 +55834,7 @@ word repl-eval
         a n "<repl>" compile-text
         top-eval 0 !
         fv-nv @ if fv-define dg-errs @ 0 > if dg-finish end end
+        eval-read
         top-cnt @
         let k in
             0

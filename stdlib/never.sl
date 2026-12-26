@@ -873,18 +873,22 @@ end
 compile-only
 
 #_nv-on-checked [* | event] -> [*]
-# Every promise of the program looked at; the error is the first one's.
+# Every promise of the program looked at; the error is the first one's.  In an
+# eval, those made since the last (they have not the tag "never-seen:GOAL").
 word _nv-on-checked
     drop
     __nv-check-trust
+    ct-program-events? not if "never:trusts" list-new ct-store-set end
     "never:goals" map-new ct-store-get-or map-keys map-new nil 0 let goals cache first more in
         goals list-length for i in
             goals i list-get "never:" over string-append ct-defs-tagged let goal hs in
                 hs list-length for j in
                     hs j list-get dup ct-tags-of "never:" goal string-append __nv-get let h tok in
-                        goal tok __nv-check-goal
                         # (not of a definition another replaced)
-                        h ct-def-name __nv-def dup nil? if drop 0 else "handle" __nv-get h == end if
+                        h ct-tags-of "never-seen:" goal string-append map-has? not if h ct-def-name __nv-def else nil end
+                        dup nil? if drop 0 else "handle" __nv-get h == end if
+                            ct-program-events? not if h "never-seen:" goal string-append 1 ct-def-tag end
+                            goal tok __nv-check-goal
                             cache h ct-def-name goal __nv-check let p in
                                 p nil? not if
                                     first nil? if p tok list-append first! else more 1 + more! end
@@ -905,8 +909,7 @@ end
 compile-only
 
 #_nv-now [* | h] -> [*]
-# In an eval or the REPL, which have no program.checked: the promises of the
-# definition just read.
+# Without events (--no-events): the promises of the definition just read.
 word _nv-now
     map-new let h cache in
         __nv-check-trust
@@ -936,12 +939,12 @@ word __nv-promise
         "never:goals" map-new ct-store-get-or let goals in
             # (the handler comes with the first promise: without one an
             # import costs nothing)
-            goals map-empty? if ct-program-events? else 0 end if
-                "program.checked" "_nv-on-checked" nil ct-event-subscribe drop
+            goals map-empty? if ct-event-enabled? else 0 end if
+                ct-program-events? if "program.checked" else "eval.checked" end "_nv-on-checked" nil ct-event-subscribe drop
             end
             "never:goals" goals goal 1 map-set ct-store-set
         end
-        ct-program-events? not if h "_nv-now" ct-modifier-later end
+        ct-event-enabled? not if h "_nv-now" ct-modifier-later end
     end
 end
 compile-only

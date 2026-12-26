@@ -1525,6 +1525,7 @@ word lib-compile-body
     dg-errs @ 0 > if dg-finish end
     # (the values of its matches' names defined after them)
     match-late-check
+    eval-read
     # (checked before the code is written: a word an error's handler
     # defines (ct-recovery-resume) is written with the others)
     ev-reach

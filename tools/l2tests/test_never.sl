@@ -246,3 +246,55 @@ test "a promise leaves the program as it is"
         end
     end
 end
+
+test "in an eval, once its text is read; in the REPL, after each input or file"
+    lib-a "the target's static eval library (tools/build_l2_lib.sh)" require
+    "evals" "import stdlib.sl
+import eval.sl
+word t eval if \"ok\" else \"failed\" end puts end
+word main
+    \"import hma.sl
+import never.sl
+trust grab no-alloc
+word user grab end no-alloc
+word early later end no-alloc never puts
+word grab 8 halloc ignore end
+word later 1 drop end\" t
+    \"word bad later2 end no-alloc
+word later2 8 halloc ignore end\" t
+    \"word bad 1 drop end no-alloc\" t
+    \"trust nothing no-alloc\" t
+    \"word fine user early end no-alloc fine 7 puti cr\" t
+    0
+end
+" write-scratch
+    let p pn in
+        "evals" scratch-path let e en in
+            l2s p pn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg run
+            code 0 assert=
+            e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
+        end
+    end
+    code 0 assert=
+    out "ok\nfailed\nok\nfailed\n7\nok\n" assert-str=
+    err "'bad' is no-alloc, but takes memory: bad -> later2 -> halloc (called at " assert-contains
+    err "trust: there is no word 'nothing'" assert-contains
+    l2s "--repl" cmd_arg "import hma.sl
+import never.sl
+word bad 8 halloc ignore end no-alloc
+word soon later end no-alloc
+word bad 1 drop end no-alloc
+word later bad end no-alloc
+later 7 puti cr
+" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
+    code 0 assert=
+    out err str_cat let o on in
+        o on "'bad' is no-alloc, but takes memory: bad -> halloc (called at " assert-contains
+        o on "soon: 'later' is not defined yet (" assert-contains
+        o on "7\n" assert-contains
+        o on "error" split strlist_len 1 - 4 assert=
+    end
+    "loaded.sl" "import stdlib.sl\nimport hma.sl\nimport never.sl\nword bad later end no-alloc\nword later 8 halloc ignore end\n" write-scratch
+    let p pn in l2s "--repl" cmd_arg p pn cmd_arg ":quit\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run end
+    out err str_cat "'bad' is no-alloc, but takes memory: bad -> later -> halloc (called at " assert-contains
+end

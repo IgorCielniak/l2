@@ -7,7 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory).
+- never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
+- The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
 - lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.
 - `l2 lsp`: the code action `refactor.extract` does the same in other editors (`libs/l2extract.sl`).
 - Fixed: `l2 lsp`, `l2 stack` and lev: an effect's `NAME:str` is two cells, a local named `kind` compared at a line's start and a field named `struct` start no definition.

@@ -12960,8 +12960,9 @@ word rename-labels-from
                         k 'A' + 26 -
                     end
                     c!
-                    # (its register entry, wr_NAME: ?r and the letter)
-                    e ad-rec dup if AsmDecl.wrat@ else drop -1 end
+                    # (its register entry, wr_NAME: ?r and the letter; a
+                    # renamed definition's has its new name)
+                    e ad-rec dup 0 != e.flags@ 64 band 0 == and if AsmDecl.wrat@ else drop -1 end
                     dup 0 >= if
                         obuf @ + dup '?' c!
                         2 + k 26 < if k 'a' + else k 'A' + 26 - end c!

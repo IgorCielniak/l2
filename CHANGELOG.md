@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The build cache keeps programs with a `compile-time NAME` at the top level (`lev`, `l2db`, l2s itself and every program that imports
+  a library with one): built again unchanged, `lev` takes 40 ms instead of 1.3 s. What compile-time code reads of the outside is
+  looked for more strictly: a file, a directory, the clock, random numbers, a process, a socket, a file mapped to memory, an event's
+  time or the processor's own counters make the program be compiled again each time, and so does `ct-file-write`.
+- Fixed: a source changed while the compile that read it ran was taken for the one compiled by the build cache.
 - `l2 fuzz` and `law` show the plain NaN (`0x7ff8000000000000`) when any NaN makes a word fail, not the one they happened to find.
 - `build/bench_compile`, `tools/perf_gate.sh compile` and the speed history compile fixed copies in
   `tools/bench/compile` in place of programs of `examples/`, which change; `--ab` gives a base without

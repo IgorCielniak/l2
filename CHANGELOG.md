@@ -8,6 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - lev: `:hex FILE` shows a binary file of any size, `:hex FILE FORMAT` with the fields of a format described with format.sl in colours, listed beside with their values.
+- lev: a view (the help, the quickfix list, a directory, `:expand`, the debugger's panel, a terminal, ...) is never a file's buffer: `:w FILE` writes a copy of its text and refuses a file that is open, also with `!`; `:hex` refuses every `:w`.
+- Fixed: lev's `:w! OTHER` took a file's permissions away (0600 after it); a new file by `:w OTHER` had 0600 too.
 - Fixed: `compile-only`, `immediate`, `runtime-only` and `noinline` after an `:asm` definition changed the word before it instead (or were an error when a `compile-time` line stood before).
 - format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
 - `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.

@@ -736,7 +736,9 @@ lev has `ElfFile`, `PngFile`, `GzipHead`, `ZipFile`, `DnsMessage` and their part
 says when a file begins like one). Any other format comes from an L2 file that is open, or
 from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
 file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
-20000 fields are listed.
+20000 fields are listed. No `:w` writes from this view, as its text is not the file's bytes.
+Of lev's other views (the help, lists, a directory, a diff, the debugger's panel, a terminal)
+`:w FILE` writes a copy of the text, but never over a file that is open in lev.
 
 **Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
 in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the

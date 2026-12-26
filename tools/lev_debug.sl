@@ -48,12 +48,14 @@ const DK_BREAK 2                # a breakpoint's place (arg: the Bp)
 const DK_SAY 3                  # its text is shown
 const DK_QUIET 4                # nothing
 const DK_TEMP 5                 # the breakpoint that stops at the start: deleted at the stop
+const DK_ATTACH 6               # attach PID: when it cannot be, the debugger goes
 
 # What a line of the panel is (g_dbg_rows).
 const DR_NONE 0
 const DR_FRAME 1
 const DR_WATCH 2
 const DR_BREAK 3
+const DR_THREAD 4
 
 # What the program does (g_dbg_state).
 const DS_OFF 0                  # no debugger
@@ -76,6 +78,7 @@ global g_dbg_filen
 global g_dbg_args
 global g_dbg_argsn
 global g_dbg_built              # 1: the file is a program, not built (:debug!)
+global g_dbg_pid                # the running program that is debugged (:debug --attach; 0: none)
 global g_dbg_srcs               # the texts it was built from (Dsrc records)
 global g_dbg_json               # the last answer with a state (a json node; 0: none)
 global g_dbg_st                 # ... its state
@@ -489,7 +492,7 @@ word dbg-close
     g_dbg_w @ if g_dbg_w @ ev_cancel 0 g_dbg_w! end
     dbg-slow-end
     dbg-live? if g_dbg_in @ close ignore g_dbg_out @ close ignore -1 g_dbg_in! -1 g_dbg_out! end
-    DS_OFF g_dbg_state! 0 g_dbg_at! 0 g_dbg_temp!
+    DS_OFF g_dbg_state! 0 g_dbg_at! 0 g_dbg_temp! 0 g_dbg_pid!
     g_dbg_waits @ da_clear drop g_dbg_buf @ strbuf_reset drop
     g_dbg_json @ if g_dbg_json @ json_free 0 g_dbg_json! 0 g_dbg_st! end
     1 g_dbg_ser+!
@@ -504,6 +507,7 @@ end
 word dbg-eof
     g_dbg_state @
     let st in
+        g_dbg_pid @ st DS_BUILD == and if dbg-close "l2db did not start (l2 db --attach PID says why)" say-err ret end
         g_dbg_file @ g_dbg_filen @ buf-find
         dbg-close
         st DS_BUILD == if
@@ -603,10 +607,16 @@ word dbg-answer-to
             kind DK_SAY == if
                 ta tn rtrim 10 index_of_byte 0 >= if ta tn popup else ta tn rtrim say end
             end
+            nd "detached" json_get if dbg-left nd json_free ret end
             nd "end" json_get
             let e in e if e kind dbg-ended nd json_free ret end end
             nd "state" json_get
             let s in
+                s 0 == kind DK_ATTACH == and if
+                    ta tn rtrim 10 index_of_byte 0 >= if ta tn popup end
+                    ta tn first-line say-err
+                    dbg-close nd json_free ret
+                end
                 s 0 == if
                     # (a command that did not run it after all)
                     kind DK_RUN == if g_dbg_state @ DS_RUN == if DS_STOP g_dbg_state! end tn if ta tn first-line say-err end end
@@ -619,6 +629,13 @@ word dbg-answer-to
             end
         end
     end
+end
+
+#dbg-left [*] -> [*]
+# The program that ran before goes on without the debugger.
+word dbg-left
+    "detached from " g_dbg_pid @ int>str str_cat ": it runs on" str_cat
+    dbg-close dbg-panel-close say-str
 end
 
 #first-line [*, addr | len] -> [*, addr | len]
@@ -682,6 +699,20 @@ word dbg-frame
     again
 end
 
+#own-frame [*] -> [* | i]
+# The innermost frame in a file that is not the stdlib's (0: none).
+word own-frame
+    "stdlib/" root-file g_dbg_st @ "frames" json_get
+    let ra rn fs in
+        0
+        fs json_len for i in
+            fs i json_at "file" json-text
+            let a n in n if a n ra rn starts_with? not if drop i break end end end
+        end
+        ra rn str_free
+    end
+end
+
 #frame-text [*, sb | frame] -> [* | sb]
 # WORD  FILE:LINE, the line as the file's buffer has it now.
 word frame-text
@@ -718,8 +749,9 @@ word dbg-stopped
                         dup strbuf_str str_copy g_dbg_faultn! g_dbg_fault!
                         strbuf_detach say-err-str
                     else
-                        ra rn "breakpoint" streq if "breakpoint: " strbuf_append elif ra rn "pause" streq if "paused: " strbuf_append end
-                        0 frame-at dup if frame-text else drop end
+                        ra rn "breakpoint" streq if "breakpoint: " strbuf_append elif ra rn "pause" streq if "paused: " strbuf_append
+                        elif ra rn "attach" streq if "attached to " strbuf_append g_dbg_pid @ strbuf_append_int ": " strbuf_append end
+                        ra rn "attach" streq if own-frame let k in k frame-at k if k dbg-frame-go end end else 0 frame-at end dup if frame-text else drop end
                         # (a condition that could not be computed)
                         ta tn "the condition of" starts_with? if
                             strbuf_reset ta tn first-line strbuf_append strbuf_detach say-err-str
@@ -977,15 +1009,18 @@ word dbg-panel-text
     512 strbuf_new
     g_dbg_state @
     match
-        [DS_BUILD] => "building" [DS_RUN] => "running  (p pauses)" [DS_STOP] => "stopped" [DS_END] => "ended  (r runs it again)" [_] => "not running  (:debug)"
+        [DS_BUILD] => "building" [DS_RUN] => "running  (p pauses)" [DS_STOP] => "stopped" [DS_END] => "ended" [_] => "not running  (:debug)"
     end
-    strbuf_append DR_NONE 0 dbg-row
+    strbuf_append
+    g_dbg_state @ DS_END == g_dbg_pid @ 0 == and if "  (r runs it again)" strbuf_append end
+    DR_NONE 0 dbg-row
+    g_dbg_pid @ if "attached to " strbuf_append g_dbg_pid @ strbuf_append_int "  (S-F5 leaves it)" strbuf_append DR_NONE 0 dbg-row end
     g_dbg_state @ DS_STOP == if "c continue  n next  s step  f finish" strbuf_append DR_NONE 0 dbg-row end
     dbg-live? g_dbg_built @ not and if
         g_dbg_srcs @ da_len for i in
             g_dbg_srcs @ i da_get
             let s:Dsrc in
-                s dsrc-changed? if s.buf@ buf-name rel-path strbuf_append " is not what was built (r builds it again)" strbuf_append DR_NONE 0 dbg-row end
+                s dsrc-changed? if s.buf@ buf-name rel-path strbuf_append " is not what was built" strbuf_append g_dbg_pid @ 0 == if " (r builds it again)" strbuf_append end DR_NONE 0 dbg-row end
             end
         end
     end
@@ -1001,6 +1036,19 @@ word dbg-panel-text
                     end
                 end
                 sb cdb-panel sb!
+                s "threads" json_get
+                let ts in
+                    ts if
+                        sb "THREADS" dbg-head sb!
+                        ts json_len for i in
+                            ts i json_at
+                            let t in
+                                sb t "n" json-num s "thread" json-num == if "> " else "  " end strbuf_append
+                                t "n" json-num strbuf_append_int "  " strbuf_append t frame-text DR_THREAD t "n" json-num dbg-row sb!
+                            end
+                        end
+                    end
+                end
                 s "locals" json_get
                 let ls in
                     ls json_len if
@@ -1144,6 +1192,7 @@ word dbg-key
         let kind i in
             k TUI_KEY_ENTER == if
                 kind DR_FRAME == if i dbg-frame-go end
+                kind DR_THREAD == if i dbg-thread-go end
                 kind DR_BREAK == if i g_bps @ da_len < if g_bps @ i da_get bp-go end end
                 1 ret
             end
@@ -1185,6 +1234,14 @@ end
 word dbg-frame-go
     g_dbg_state @ DS_STOP != if drop "the program is not stopped" say-err ret end
     int>str "frame " 2swap str_cat
+    let a n in a n DK_QUIET 0 dbg-send a n str_free end
+end
+
+#dbg-thread-go [* | n] -> [*]
+# The thread n looked at: its calls, its locals.
+word dbg-thread-go
+    g_dbg_state @ DS_STOP != if drop "the program is not stopped" say-err ret end
+    int>str "thread " 2swap str_cat
     let a n in a n DK_QUIET 0 dbg-send a n str_free end
 end
 
@@ -1247,6 +1304,65 @@ word dbg-go
     end
 end
 
+#dbg-pipes [*] -> [*, cmd_in, ans_out, cmd_out | ans_in]
+# The pipes to an l2db to be started and from it: its ends (open in what is
+# started), then lev's (cmd_in -1: there are none).
+word dbg-pipes
+    open_pipe open_pipe
+    let r1 w1 r2 w2 in
+        r1 0 < r2 0 < or if "debug: no pipe" say-err -1 -1 -1 -1 ret end
+        r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
+        # (l2db writes to a pipe whose reader may be gone, and lev to one)
+        g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle ignore 1 g_lsp_pipe! end
+        r1 w2 w1 r2
+    end
+end
+
+#dbg-listen [*, cmd_out | ans_in] -> [*]
+# lev's ends of the pipes: the debugger is there.
+word dbg-listen
+    g_dbg_out! g_dbg_in! DS_BUILD g_dbg_state!
+    g_headless @ not if g_loop @ g_dbg_out @ EPOLLIN &dbg-ready quot ev_on_fd g_dbg_w! end
+end
+
+#dbg-attach [* | pid] -> [*]
+# The program that runs debugged: stopped where it is, and left running
+# when the debugger goes.
+word dbg-attach
+    let pid in
+        g_dbg_term @
+        let old in
+            dbg-close
+            old if old dbg-term-close end
+        end
+        g_dbg_filen @ if g_dbg_file @ g_dbg_filen @ str_free "" g_dbg_filen! g_dbg_file! end
+        1 g_dbg_built! 0 g_dbg_ct! 1 g_dbg_auto!
+        dbg-pipes
+        let r1 w2 w1 r2 in
+            r1 0 < if ret end
+            "l2" root-file r1 int>str "," str_cat w2 int>str str_cat
+            let la ln ca cn in
+                la ln cmd_new "db" cmd_arg "--control" cmd_arg ca cn cmd_arg "--attach" cmd_arg "" cmd_stdin cmd_group
+                # (what a build of l2db says is not for the screen)
+                O_WRONLY "/dev/null" rot 0 open_file
+                let cmd null in
+                    cmd -1 null null cmd_spawn_fds cmd cmd_free null close ignore
+                    let kid in
+                        la ln str_free ca cn str_free r1 close ignore w2 close ignore
+                        kid 0 <= if w1 close ignore r2 close ignore "debug: l2 does not start" say-err ret end
+                        g_headless @ not if g_loop @ kid q( drop ) ev_child drop end
+                    end
+                end
+            end
+            w1 r2 dbg-listen
+        end
+        pid g_dbg_pid!
+        "attach " pid int>str str_cat let a n in a n DK_ATTACH 0 dbg-send a n str_free end
+        dbg-breaks-send
+        "debug: attaching" say
+    end
+end
+
 #dbg-start [*, temp | temp_len] -> [*]
 # The file (g_dbg_file) built with --debug and run under l2db in a window at
 # the bottom, the one before gone.
@@ -1258,10 +1374,9 @@ word dbg-start
             old if old dbg-term-close end
         end
         1 g_dbg_auto!
-        open_pipe open_pipe
-        let r1 w1 r2 w2 in
-            r1 0 < r2 0 < or if "debug: no pipe" say-err ret end
-            r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
+        dbg-pipes
+        let r1 w2 w1 r2 in
+            r1 0 < if ret end
             r1 int>str "," str_cat w2 int>str str_cat
             let ca cn in
                 g_dbg_built @ if "l2db" root-tool else "l2" root-file end
@@ -1278,8 +1393,6 @@ word dbg-start
                 let w b in
                     "[debugged] " g_dbg_file @ g_dbg_filen @ path_base_of str_cat
                     let na nn in
-                        # (l2db writes to a pipe whose reader may be gone, and lev to one)
-                        g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle ignore 1 g_lsp_pipe! end
                         g_term_wait @ 100 g_term_wait!
                         cmd na nn term-start g_term_wait!
                         na nn str_free
@@ -1293,9 +1406,7 @@ word dbg-start
                     end
                 end
             end
-            w1 g_dbg_in! r2 g_dbg_out!
-            DS_BUILD g_dbg_state!
-            g_headless @ not if g_loop @ r2 EPOLLIN &dbg-ready quot ev_on_fd g_dbg_w! end
+            w1 r2 dbg-listen
         end
         # (what the files have now is what is built)
         g_dbg_built @ not if g_bufs @ da_len for i in g_bufs @ i da_get dup git-file? if dup l2-file? if dsrc-of drop else drop end else drop end end end
@@ -1369,14 +1480,17 @@ end
 
 #dbg-restart [*] -> [*]
 word dbg-restart
+    g_dbg_pid @ if "a program lev is attached to is not started again (:dbg stop leaves it)" say-err ret end
     g_dbg_filen @ 0 == if "nothing was debugged yet (:debug)" say-err ret end
     "" dbg-again
 end
 
 #dbg-stop [*] -> [*]
-# The program and the debugger ended, the panel closed.
+# The program and the debugger ended, the panel closed (a program attached
+# to runs on).
 word dbg-stop
     dbg-live? not if "no debugger running" say-err ret end
+    g_dbg_pid @ g_dbg_state @ DS_END != and if dbg-left ret end
     dbg-close dbg-panel-close
     "debugging ended" say
 end
@@ -1405,7 +1519,9 @@ word dbg-until
             "until " a n str_cat let ca cn in ca cn dbg-run-cmd ca cn str_free end
         else
             dbg-live? not if dbg-file-here end
-            g_dbg_state @ DS_RUN == if "the program is running (F6 pauses it)" say-err else a n dbg-again end
+            g_dbg_state @ DS_RUN == if "the program is running (F6 pauses it)" say-err
+            elif g_dbg_pid @ if dbg-restart
+            else a n dbg-again end
         end
         a n str_free
     end
@@ -1447,9 +1563,14 @@ word ex-write-plain cbuf buf-write dup if write-said "write" hooks-run end end
 #ex-debug [*] -> [*]
 # :debug [ARGS]: the L2 file built with --debug and run under the debugger,
 # stopped at the first breakpoint, or in main; :debug! PROGRAM [ARGS]: a
-# program built already.  :debug --ct [OPTIONS]: the compile-time code of the
-# file (lev_ctdebug.sl).
+# program built already; :debug --attach PID: one that runs; :debug --ct
+# [OPTIONS]: the compile-time code of the file (lev_ctdebug.sl).
 word ex-debug
+    ex-arg "--attach" starts_with? if
+        ex-arg 8 - swap 8 + swap trim parse_int
+        let pid ok in ok pid 0 > and if pid dbg-attach else "debug --attach: the number of a process" say-err end end
+        ret
+    end
     g_bang @ not if ex-arg ex-debug-with ret end
     ex-arg dup 0 == if 2drop "debug!: a program" say-err ret end
     2dup 32 index_of_byte
@@ -1476,10 +1597,12 @@ word ex-dbg
             "until u" wa wn word-in? rn 0 == and if dbg-until ret end
             "restart run r" wa wn word-in? if dbg-restart ret end
             "stop quit kill" wa wn word-in? if dbg-stop ret end
+            "detach de" wa wn word-in? g_dbg_pid @ 0 != and if dbg-stop ret end
             "pause" wa wn word-in? if dbg-pause ret end
             "watch w" wa wn word-in? if ra rn dbg-watch ret end
             "unwatch" wa wn word-in? if ra rn parse_int if 1 - dbg-unwatch else drop "unwatch: a number, from 1" say-err end ret end
             "frame" wa wn word-in? if ra rn parse_int if dbg-frame-go else drop "frame: a number, from 0" say-err end ret end
+            "thread t" wa wn word-in? if ra rn parse_int if dbg-thread-go else drop "thread: a number of the panel's" say-err end ret end
             "step s next n finish f stepi si until u" wa wn word-in? if a n dbg-run-cmd ret end
             dbg-live? not if "no debugger running (:debug starts one)" say-err ret end
             a n DK_SAY 0 dbg-send
@@ -1628,8 +1751,8 @@ end
 
 #dbg-cmd-docs [*] -> [*]
 word dbg-cmd-docs
-    "debug" ":debug [ARGS]" "the L2 file built with --debug and run with ARGS under the debugger, in a window of its own: it stops at the breakpoints, or in main when there are none.  :debug! PROGRAM [ARGS] runs a program built already; :debug --ct the macros, compile-time words and handlers the compiler runs for the file" doc-cmd
-    "dbg" ":dbg [CMD]" "the debugger's panel opened or closed; or a command: continue, next, step, finish, until, pause, restart, stop, frame N, watch EXPR, unwatch N, print EXPR and l2db's others" doc-cmd
+    "debug" ":debug [ARGS]" "the L2 file built with --debug and run with ARGS under the debugger, in a window of its own: it stops at the breakpoints, or in main when there are none.  :debug! PROGRAM [ARGS] runs a program built already, :debug --attach PID debugs one that runs, :debug --ct the macros, compile-time words and handlers the compiler runs for the file" doc-cmd
+    "dbg" ":dbg [CMD]" "the debugger's panel opened or closed; or a command: continue, next, step, finish, until, pause, restart, stop, frame N, thread N, watch EXPR, unwatch N, print EXPR and l2db's others" doc-cmd
     "break" ":break [if EXPR]" "a breakpoint at the cursor's line, stopping only when EXPR is not 0 (sent to a :db window too)" doc-cmd
     "nobreak" ":nobreak[!]" "the line's breakpoint taken away; with !, all of them" doc-cmd
     "breaks" ":breaks" "the breakpoints on the quickfix list" doc-cmd
@@ -1662,7 +1785,7 @@ KEYS
     "
 IN THE PANEL
 " strbuf_append
-    "<CR>" "to the call on the line (its locals are shown then), to the breakpoint" help-row
+    "<CR>" "to the call or the thread on the line (its locals are shown then), to the breakpoint" help-row
     "c n s f" "continue, next, step, finish" help-row
     "p r" "pause; run it from the start again" help-row
     "w d" "an expression to watch; the one, or the breakpoint, on the line away" help-row
@@ -1676,7 +1799,9 @@ Nothing in the program changes.
 Text changed while the program runs keeps the marks right; <F5> after its
 end, and :dbg restart, build it again then (the files with changes are
 written).  When the build fails, its window has the compiler's errors and
-the lines their marks.  :db is l2db itself in a window, with its prompt.
+the lines their marks.  :debug --attach PID stops a program that runs
+where it is; :dbg stop (<S-F5>) takes the breakpoints out and leaves it
+running, and so does the end of lev.  :db is l2db itself in a window, with its prompt.
 
 COMPILE-TIME CODE
 :debug --ct steps through what the compiler runs for the file: macros,

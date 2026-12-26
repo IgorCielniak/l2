@@ -409,6 +409,7 @@ test-each "options that cannot be used together"
     ( "--script;--artifact;obj" "[error] --ct-run-main requires --artifact exe" )
     ( "--coverage;--artifact;static" "[error] --coverage requires --artifact exe" )
     ( "--profile;--artifact;shared" "[error] --profile cannot be used with --artifact shared: only a program (--artifact exe) is profiled" )
+    ( "--heap-profile;--artifact;shared" "[error] --heap-profile cannot be used with --artifact shared: only a program (--artifact exe) is profiled" )
     ( "--pie;--artifact;obj" "[error] --pie cannot be used with --artifact obj: only a program (--artifact exe) is linked position-independent by it" )
     ( "--strip;--artifact;static" "[error] --strip cannot be used with --artifact static: an object or a static library is not linked" )
     ( "-lm;--artifact;obj" "[error] -l cannot be used with --artifact obj: an object or a static library is not linked" )

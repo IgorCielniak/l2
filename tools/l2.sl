@@ -29,12 +29,18 @@ word usage
     l2 run [OPTIONS] [FILE [ARGS]]     compile and run; what follows FILE goes to the program
     l2 debug [OPTIONS] [FILE [ARGS]]   build with --debug and run it in gdb
     l2 db [OPTIONS] [FILE [ARGS]]      build with --debug and run it in l2db, the L2 debugger
+    l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --ct [OPTIONS] [FILE]        the same for its compile-time code: macros, compile-time
                                        words, event handlers, as the compiler runs them
     l2 cov [OPTIONS] [FILE [ARGS]]     build with --coverage, run, and report the lines and words that ran
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
                                        (l2prof.out stays; l2prof --hot writes --hot-words input)
+    l2 prof --heap [--leaks] [--paths] [OPTIONS] [FILE [ARGS]]
+                                       the same with --heap-profile: what each line allocated,
+                                       and what was never freed (l2heap.out stays)
+    l2 prof --heap --attach PID        the heap of a running --heap-profile program, and what has
+                                       grown since the last look (l2prof --heap --help: the options)
     l2 check [OPTIONS] [FILE]          parse and compile without writing anything
     l2 lint [OPTIONS] [FILE]           check with every lint on (--lint)
     l2 asm [OPTIONS] [FILE]            print the assembly, with source lines (--annotate-asm)
@@ -957,8 +963,9 @@ word first-ct?
 end
 
 #cmd-db [* | args] -> [* | code]
-# Builds with source line info and no optimization, and runs l2db on it; with
-# --ct first, l2db on the compile of the file.
+# Builds with source line info and no optimization, and runs l2db on it; or
+# l2db on a program that runs (--attach PID), or on the compile of the file
+# (--ct first).
 word cmd-db
     "" let args ca cn in
     args first-ct?
@@ -969,6 +976,12 @@ word cmd-db
         end end
         args first-ct? ct or if args ca cn db-ct ret end
     end
+    args strlist_len if args 0 strlist_get "--attach" streq if
+        "l2db" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push
+        cn if "--control" strlist_push ca cn strlist_push end
+        args append exec-list 1 ret
+    end end
     args
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
@@ -1012,10 +1025,56 @@ word cmd-cov
     end
 end command "cov"
 
+#prof-heap [* | args] -> [* | code]
+# l2 prof --heap: the program built with --heap-profile and run (it writes
+# l2heap.out here), and what it allocated; or a look at a running one.  The
+# report's options are l2prof's.
+word prof-heap
+    let args in
+        "l2prof" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push
+        args "--attach" strlist_has? args "--help" strlist_has? or if args append run-list ret end
+        "--heap" strlist_push strlist_new
+        let report rest in
+            0
+            let i in
+                # (the options before the file)
+                while i args strlist_len < do
+                    args i strlist_get
+                    let a n in
+                        a n "--top" streq a n "--by" streq or a n "--at" streq or if
+                            report a n strlist_push report!
+                            i 1 + i!
+                            i args strlist_len < if report args i strlist_get strlist_push report! end
+                        elif a n "--leaks" streq a n "--paths" streq or if report a n strlist_push report!
+                        elif a n "--heap" streq if
+                        else
+                            rest a n strlist_push rest!
+                            a n "-" starts_with? not if
+                                i 1 + i!
+                                while i args strlist_len < do rest args i strlist_get strlist_push rest! i 1 + i! end
+                            end
+                        end
+                    end
+                    i 1 + i!
+                end
+            end
+            rest compiler-cmd rest source-or-project drop-dashes
+            strlist_new "--heap-profile" strlist_push build-for-run not if 2drop 1 ret end
+            let ea en in
+                ea en program run-list
+                dup 0 != if int>str "l2 prof: the program exited with " 2swap str_cat puts else drop end
+                report ea en strlist_push "l2heap.out" strlist_push run-list
+            end
+        end
+    end
+end
+
 #cmd-prof [* | args] -> [* | code]
 # Builds with --profile, runs the program (it writes l2prof.out here),
 # and prints the profile.
 word cmd-prof
+    dup "--heap" strlist_has? if prof-heap ret end
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--profile" strlist_push build-for-run not if 2drop 1 ret end
     let ea en in

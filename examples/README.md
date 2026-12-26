@@ -16,6 +16,7 @@ example is the input the test suite gives it, so it is a good first run.
 | [primes.sl](primes.sl) | concurrency: a pipeline of `gen.sl` generators (the concurrent prime sieve) and `threads.sl` workers with an atomic total |
 | [state_machine.sl](state_machine.sl) | compile-time metaprogramming: a `machine ... end` DSL whose transition tables are computed while compiling |
 | [kvstore.sl](kvstore.sl) | a key-value store with string keys in a sorted map, saved to and loaded from a file (`fs.sl`) |
+| [mapped_dict.sl](mapped_dict.sl) | a dictionary in a file that is mapped and searched without loading it: a tree with relative pointers (`relptr.sl`); with an argument it prints how long each step takes |
 | [game_of_life.sl](game_of_life.sl) | Conway's Game of Life in the terminal (an argument: 4 generations without pauses) |
 | [snake.sl](snake.sl) | the Snake game in the terminal, in real time (WASD to steer, q to quit) |
 | [serve/](serve/serve.sl) | a file server to use: directory pages, parts of files, an access log, a status page, and no way out of the directory; the language as it is now (`let`, `defer`, `arena-scope`, kinds, enums, a variant and `match`, structs in structs, a generator, quotations, `embed`), with its unit tests beside the words |

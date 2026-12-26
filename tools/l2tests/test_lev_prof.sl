@@ -1,5 +1,5 @@
 # test_lev_prof - what a run cost beside the text (tools/lev_prof.sl:
-# :profile, :coverage), on a pseudo-terminal.
+# :profile, :coverage, :heap), on a pseudo-terminal.
 
 import ./lev_screen.sl
 
@@ -77,6 +77,40 @@ test "coverage: the lines not run marked, the words on the list"
     screen "never ran  unusual" assert-contains
     "l2cov.out" scratch-path exists? assert-false
     ":coverage off\r" keys "✗" wait-gone
+    lev-quit
+end
+
+test "the heap: what each line allocated and did not free, the lists"
+    "import stdlib.sl
+import hma.sl
+
+word keeps
+    dup 100 halloc
+    swap drop drop
+    drop
+end
+
+word churns
+    300 halloc hfree
+end
+
+word main
+    3 for i in i keeps end
+    20 for churns end
+    0
+end
+" 44 120 measured
+    ":heap leaks\r" keys "nothing measured: :heap runs the program" wait-screen
+    ":heap\r" keys
+    "heap: 6.1 KB in 23 blocks, " wait-screen
+    screen "▌ 5     dup 100 halloc  4.8%  300 B in 3 blocks, 300 B in 3 never freed" assert-contains
+    screen "word keeps  word 4.8%  300 B, 300 B never freed" assert-contains
+    screen "▌11     300 halloc hfree  95.2%  5.8 KB in 20 blocks" assert-contains
+    screen "95.2%  5.8 KB in 20 blocks  churns" assert-contains
+    "l2heap.out" scratch-path exists? assert-false
+    ":heap leaks\r" keys "never freed  keeps" wait-screen
+    "blocks  churns" wait-gone
+    ":heap off\r" keys "▌" wait-gone
     lev-quit
 end
 

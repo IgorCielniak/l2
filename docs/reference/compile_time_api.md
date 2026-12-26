@@ -184,6 +184,10 @@ directive's SourceOrigin at key `source-origin`.
   The program has the tables `__l2_frames`, `__l2_prof_lines` and the label
   `__l2_text_end`, for code that walks the stack. See [What a plugin adds to
   the program's code](compilation.md#what-a-plugin-adds-to-the-programs-code).
+- `ct-program-call-lines` `[*] -> [*]`\
+  The same, and a return address tells the word and the source line of its
+  call: the program has its lines, no word is copied into its callers and
+  no last call is a jump. In a plugin's plugin-init.
 - `ct-program-point-code` `[*, code | size] -> [*]`\
   CODE, assembly in which `%` is the point's number, is written at each
   source line of the program's words, with SIZE bytes of room a point

@@ -137,7 +137,8 @@
 #
 # Speed beside the code (lev_prof.sl): :profile [ARGS] builds the L2 file
 # with -O3 --profile and runs it, and each hot line and word has its share
-# of the time beside it; :coverage marks the lines that did not run.
+# of the time beside it; :coverage marks the lines that did not run, :heap
+# shows what each line allocated and did not free.
 #
 # Results as you type (lev_live.sl): gl marks a word, a test or the
 # expression selected, :live EXPR an expression; each is run after a pause
@@ -20640,7 +20641,7 @@ word define-help-topics
     "lsp" "language servers: diagnostics, K, gd, completion, :rename, :action, :fmt, hints" &help-lsp help-topic-add
     "terminals" "programs in windows: :term, :repl, :run, :test, :db" &help-terminals help-topic-add
     "debugging" "breakpoints, stepping, the values beside the text: F9, F5, :debug" &help-debugging help-topic-add
-    "profiling" "the time each line and word took, the lines that did not run: :profile, :coverage" &help-profiling help-topic-add
+    "profiling" "the time each line and word took, the lines that did not run, what they allocated: :profile, :coverage, :heap" &help-profiling help-topic-add
     "live" "a word's, a test's or an expression's result beside it as you type: gl, :live" &help-live help-topic-add
     "extract" "the code selected made a word of its own: gx, :extract" &help-extract help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add

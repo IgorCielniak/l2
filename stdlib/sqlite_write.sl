@@ -35,11 +35,12 @@
 # the commit, which waits until they are done.
 #
 # What it does not do is refused (SQ_UNSUPPORTED) before anything is
-# written: tables with triggers, CHECK, REFERENCES, AUTOINCREMENT, ON
-# CONFLICT, computed columns, indexes on expressions or with a WHERE,
-# collations of a program's own, virtual tables; files in WAL mode or with
-# auto_vacuum.  A file never gets smaller: pages that are free are used
-# again.  The file format is https://www.sqlite.org/fileformat2.html.
+# written: tables with triggers, CHECK, ON CONFLICT, computed columns,
+# indexes on expressions or with a WHERE, collations of a program's own,
+# virtual tables; new rows of a table with AUTOINCREMENT; files in WAL mode
+# or with auto_vacuum.  REFERENCES are not checked: neither does SQLite, for
+# a program that does not set PRAGMA foreign_keys.  A file never gets
+# smaller: pages that are free are used again.  The file format is https://www.sqlite.org/fileformat2.html.
 
 import stdlib.sl
 import linux.sl
@@ -1093,6 +1094,13 @@ word __sq_refuse
 end
 noreturn noinline
 
+#__sq_not_counted [*, db:Sqlite | t:SqTable] -> [*]
+# An error for a table with AUTOINCREMENT: its rowids are counted in
+# sqlite_sequence, which a new row and the table's end change.
+word __sq_not_counted
+    let db:Sqlite t:SqTable in t.auto@ if db t.name@ "has AUTOINCREMENT" __sq_refuse end end
+end
+
 #__sq_writable [*, db:Sqlite | t:SqTable] -> [*]
 # An error when the table has something that a writer would have to do and
 # this one does not.
@@ -1103,8 +1111,6 @@ word __sq_writable
             t.root@ 0 == t.root@ 1 == or if name "is one of SQLite's own" __sq_refuse end
             t.triggers@ if name "has triggers" __sq_refuse end
             t.checks@ if name "has CHECK conditions" __sq_refuse end
-            t.foreign@ if name "has REFERENCES" __sq_refuse end
-            t.auto@ if name "has AUTOINCREMENT" __sq_refuse end
             t.conflicts@ if name "has ON CONFLICT rules" __sq_refuse end
             t sq_column_count for i in
                 t i sq_column_at SqColumn.computed@ SqComputed.no != if name "has computed columns" __sq_refuse end
@@ -1505,6 +1511,7 @@ end
 #__sq_insert [*, w:_SqWriter, t:SqTable | vs:SqValues] -> [* | rowid:int]
 word __sq_insert
     let w:_SqWriter t:SqTable vs:SqValues in
+        w.db@ t __sq_not_counted
         w t __sq_target w.db@ let tg:_SqTarget db:Sqlite in
             0 w.rowid!  w t vs 0 __sq_row_fill
             w.row@ tg 0 __sq_tree let row:SqValues own:_SqTree in
@@ -2264,7 +2271,7 @@ word __sq_define_table
                 t.uniques@ i da_get as SqIndex __sq_collations_known not if db.path@ SQ_UNSUPPORTED name "%s would have a key with a collation that is not known" sprintf _sq_fail end
             end
             # (what could not be written to is not made)
-            2 t.root!  db t __sq_writable
+            2 t.root!  db t __sq_writable  db t __sq_not_counted
             1 w.changing!
             w "table" name name db t.keyed@ __sq_root_new sql __sq_schema_add
             t.uniques@ da_len for i in
@@ -2934,7 +2941,7 @@ word sq_drop_table
         db __sq_enter let auto in
             defer on-failure db auto __sq_failed end
             db __sq_writer db name _sq_find_table let w:_SqWriter t:SqTable in
-                db t __sq_writable
+                db t __sq_writable  db t __sq_not_counted
                 w __sq_targets_drop
                 1 w.changing!
                 t sq_index_count for i in db t i sq_index_at SqIndex.root@ 1 0 __sq_tree_give end

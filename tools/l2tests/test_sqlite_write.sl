@@ -335,7 +335,6 @@ end
 test-each "a statement that is not taken makes nothing"
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT)" SQ_UNSUPPORTED "has AUTOINCREMENT" )
     ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )
-    ( "CREATE TABLE t(a REFERENCES old(a))" SQ_UNSUPPORTED "has REFERENCES" )
     ( "CREATE TABLE t(a UNIQUE ON CONFLICT REPLACE)" SQ_UNSUPPORTED "has ON CONFLICT rules" )
     ( "CREATE TABLE t(a, b AS (a + 1))" SQ_UNSUPPORTED "has computed columns" )
     ( "CREATE TABLE t(a PRIMARY KEY COLLATE mine)" SQ_UNSUPPORTED "t would have a key with a collation" )
@@ -364,10 +363,54 @@ test-each "a statement that is not taken makes nothing"
     end
 end
 
+test "REFERENCES are not checked, as SQLite does it without PRAGMA foreign_keys"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE u(id INTEGER PRIMARY KEY, name TEXT UNIQUE)" sq_define drop
+        db "CREATE TABLE t(a INT REFERENCES u(id) ON DELETE CASCADE, b TEXT, FOREIGN KEY(b) REFERENCES u(name) ON UPDATE SET NULL)" sq_define 1 assert=
+        db "CREATE INDEX ta ON t(a)" sq_define drop
+        db "u" sq-insert name:str in "one" end drop
+        db "t" sq-insert a:int b:str in 1 "one" end drop
+        db "t" sq-insert a:int b:str in 77 "nobody" end 2 assert=
+        db "t" 1 sq-update a:int in 78 end 1 assert=
+        db "u" 1 sq-update name:str in "other" end 1 assert=
+        db "u" 1 sq_delete 1 assert=
+        db "t" rows-of "2\n1|78|one\n2|77|nobody\n" assert-str=
+        db "u" sq_drop_table
+        db "t" 2 sq_delete 1 assert=
+        db "t" rows-of "1\n1|78|one\n" assert-str=
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does it, but not added"
+    require-sqlite3
+    "a.db" scratch-path "b.db" scratch-path let mine:str theirs:str in
+        mine "create table t(id integer primary key autoincrement, a text unique);
+            insert into t(a) values('x'), ('y'), ('z'), ('w');" sqlite3 "" assert-str=
+        mine theirs copy_file 0 assert=
+        mine sq_open_write let db:Sqlite in
+            db "t" 2 sq-update a:str in "changed" end 1 assert=
+            # (not counted, not even by SQLite: a greater rowid from an update)
+            db "t" 3 sq-update id:int in 50 end 1 assert=
+            db "t" 4 sq_delete 1 assert=
+            db "CREATE INDEX ta ON t(a, id)" sq_define 1 assert=
+            0 try db "t" sq-insert a:str in "new" end drop catch caught end SQ_UNSUPPORTED assert=
+            caught-msg "has AUTOINCREMENT" assert-contains
+            0 try db "t" sq_drop_table catch caught end SQ_UNSUPPORTED assert=
+            db sq_close
+        end
+        theirs "update t set a = 'changed' where id = 2; update t set id = 50 where id = 3; delete from t where id = 4;
+            create index ta on t(a, id);" sqlite3 "" assert-str=
+        mine 0 db-text theirs 0 db-text assert-str=
+        mine "select * from sqlite_sequence;" sqlite3 "t|4\n" assert-str=
+        mine holds-together
+    end
+end
+
 test-each "a table that needs what this does not do is not written to"
     ( "create table t(a); create trigger r after insert on t begin select 1; end;" "has triggers" )
     ( "create table t(a check(a > 1));" "has CHECK conditions" )
-    ( "create table u(a primary key); create table t(a references u);" "has REFERENCES" )
     ( "create table t(a integer primary key autoincrement);" "has AUTOINCREMENT" )
     ( "create table t(a, b as (a + 1));" "has computed columns" )
     ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" )

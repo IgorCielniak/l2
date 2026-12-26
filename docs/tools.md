@@ -8,6 +8,7 @@
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
+- [Every call of a word, `l2 trace`](#every-call-of-a-word-l2-trace)
 - [Debugging compile-time code](#debugging-compile-time-code)
 - [The documentation explorer](#the-documentation-explorer)
 - [lev, the editor](#lev-the-editor)
@@ -26,6 +27,7 @@ compiler):
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
@@ -712,6 +714,73 @@ past what they were, and nothing is written or printed a second time. That has i
   `rdtsc` and the C library's clocks, which make no system call, are taken care of.
 - Not a program attached to: start it with l2db.
 - When a replay does not come out as it was, l2db says so instead of showing something else.
+
+### Every call of a word, `l2 trace`
+
+`l2 trace WORD... [-- FILE [ARGS]]` builds the program, runs it, and shows each call of the
+words on stderr: what the word was given and gave back, by the names and kinds of its effect
+comment, and how long it took. The source stays as it is. A call made inside another is
+indented:
+
+```
+$ l2 trace pay cost discount -- shop.sl > /dev/null
+pay(item: Item(price: 10, count: 5), code: "half")
+  cost(item: Item(price: 10, count: 5)) -> total: 50    2.8 us
+  discount(total: 50, code: "half") -> total: 25    1.5 us
+pay -> total: 25    7.9 us
+pay(item: Item(price: 7, count: 1), code: "hafl")
+  cost(item: Item(price: 7, count: 1)) -> total: 7    1.5 us
+  discount(total: 7, code: "hafl") threw "no such code"    6.6 us
+pay threw "no such code"    11.6 us
+```
+
+Without a FILE it is the project, and a FILE may also be a program built already. A WORD may
+have a `*` in it (`"str_*"`). What `print` of the debugger shows as a text, a struct or an enum's
+name is shown so here; a negative number that is an errno has its name (`-2 ENOENT`).
+
+| Option | |
+|---|---|
+| `--if EXPR` | only the calls where it is not 0: L2's words on the names of the effect comment, `--if "n 100 >"`, `--if 'code "half" streq'`, or of the results, `--if "total 0 <"` |
+| `--failed` | only calls that throw or give a negative number |
+| `--first N` | only the first N; then the program runs on at full speed |
+| `--summary` | no lines: how many calls, how many failed, and their times |
+| `--no-times` | without the times, for comparing two runs |
+| `-o FILE` | into the file |
+| `--attach PID` | a program that runs. Ctrl-C ends the trace and leaves it running |
+
+- A word that ends by calling another as its last thing is left before that one starts:
+  `outer(n: 5) -> as bad does`, and the call of `bad` comes next. With `--if`, `--failed` or
+  `--first`, or when only `outer` is traced, it has the other's result.
+- With threads each line begins with its thread, `[2] `. Tasks (`async.sl`) and generators keep
+  their own nesting. A process the program forks is not traced.
+- A word without an effect comment has its cells without names where the compiler can count them,
+  else `(?)`.
+
+**Inlined words.** Only a call can be shown. `l2 trace` builds with `-p trace=WORD,...`, which
+keeps the words named out of line, `inline` ones too. What has no call even so is said: a macro, and a
+short `:asm` word such as `dup`, which is copied to where it is used. For `--attach`, or an
+optimized program, give the option when you build it:
+
+```
+$ l2 build -O3 -p trace=handle,"parse_*" server.sl -o server
+$ ./server &
+$ l2 trace handle --failed --attach $!
+```
+
+Without it a word that was put in place is missing, and is said to be; the effects are then read
+from the source, and an enum or a struct that no local has is shown as a number.
+Compiler options come after the `--` (`l2 trace handle -- -O3 server.sl`): the default is `--debug -O0`.
+At `-O3` a float that a word takes or leaves in a register is shown as `?`. `--attach` is
+subject to `ptrace_scope` as [the debugger](#a-program-that-runs) is.
+
+**What it costs.** Each call stops the thread twice, where the word starts and where it returns:
+25 to 35 µs a call on a machine of 2024, whatever is shown of it, so a million calls take half a
+minute. The other code runs at full speed. The time of the stops is measured at the start and taken
+from the times shown, but not exactly: a time is right to a few µs, and a call that has traced
+calls in it is some more off. Use `l2 prof` to see where time goes in short words. `--debug -O0`
+code is slower than the optimized program's.
+
+`traced` of `modifiers.sl` and `print_any` do the like from inside the source, for a word you can change.
 
 ### For editors
 

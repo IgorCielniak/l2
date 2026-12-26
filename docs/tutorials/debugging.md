@@ -550,6 +550,156 @@ Later, with the cursor on `g_limit`, Shift-F8 goes to the line that wrote it las
 breakpoint before. The line is marked `◀` while you are in the past, and the usual keys go
 forward again. [The tools](../tools.md#going-back) lists all of it, and its limits.
 
+## See every call
+
+Sometimes one stop tells too little: you want to see what a word was given each time, and what it
+gave back. `l2 trace` shows that, by the names of the effect comment:
+
+<!-- file: shop.sl -->
+
+```l2
+import stdlib.sl
+import except.sl
+
+struct Item
+    field price int
+    field count int
+end
+
+#cost [* | item:Item] -> [* | total:int]
+word cost let i:Item in i.price@ i.count@ * end end
+
+#discount [*, total:int | code:str] -> [* | total:int]
+word discount
+    let total code:str in
+        code "" streq if total ret end
+        code "half" streq if total 2 / ret end
+        "no such code" throw_msg
+    end
+end
+
+#pay [*, item:Item | code:str] -> [* | total:int]
+word pay let i:Item code:str in i cost code discount end end
+
+#item [*, price:int | count:int] -> [* | item:Item]
+word item let p c in Item.size alloc as Item let i:Item in p i.price! c i.count! i end end end
+
+word main
+    3 4 item "" pay puti cr
+    10 5 item "half" pay puti cr
+    try 7 1 item "hafl" pay puti cr catch drop "not paid" puts end
+    0
+end
+```
+
+```bash
+l2 trace pay cost discount --no-times -- shop.sl
+```
+
+```text
+pay(item: Item(price: 3, count: 4), code: "")
+  cost(item: Item(price: 3, count: 4)) -> total: 12
+  discount(total: 12, code: "") -> total: 12
+pay -> total: 12
+12
+pay(item: Item(price: 10, count: 5), code: "half")
+  cost(item: Item(price: 10, count: 5)) -> total: 50
+  discount(total: 50, code: "half") -> total: 25
+pay -> total: 25
+25
+pay(item: Item(price: 7, count: 1), code: "hafl")
+  cost(item: Item(price: 7, count: 1)) -> total: 7
+  discount(total: 7, code: "hafl") threw "no such code"
+pay threw "no such code"
+not paid
+```
+
+A call made inside another is indented. The last customer wrote `hafl`. When there are thousands of calls, ask for
+the ones that matter: those that fail, or those where a condition holds.
+
+```bash
+l2 trace discount --failed --no-times -- shop.sl
+l2 trace cost --if "item.count@ 4 >" --no-times -- shop.sl
+```
+
+```text
+12
+25
+discount(total: 7, code: "hafl") threw "no such code"
+not paid
+12
+cost(item: Item(price: 10, count: 5)) -> total: 50
+25
+not paid
+```
+
+Without `--no-times` each line ends with the time the call took. `--summary` counts the calls and adds up their times, and
+`--attach PID` looks at a program that runs. [The tools](../tools.md#every-call-of-a-word-l2-trace)
+has the rest.
+
+### Try it: read the trace
+
+<!-- exercise: digit-sum -->
+
+`digit-sum` shall add the digits of a number: 6 for 105. It leaves 5. This is its trace:
+
+```
+digit-sum(n: 105)
+  digit-sum(n: 10) -> sum: 0
+digit-sum -> sum: 5
+```
+
+Which call gives the first wrong answer? Mend the word.
+
+```l2 start
+import stdlib.sl
+
+#digit-sum [* | n:int] -> [* | sum:int]
+word digit-sum
+  let n in
+    n 10 % 0 == if 0 ret end
+    n 10 % n 10 / digit-sum +
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "digit-sum" ( 105 6 ) ( 0 0 ) ( 7 7 ) ( 10 1 ) ( 9000 9 ) ( 1234 10 )
+  let n want in n digit-sum want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The digits of 10 add up to 1, but `digit-sum(n: 10)` gives 0. It made no call of its own, so it
+   ended in its first line.
+2. That line asks whether the last digit is 0. When is nothing left to add?
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#digit-sum [* | n:int] -> [* | sum:int]
+word digit-sum
+  let n in
+    n 0 == if 0 ret end
+    n 10 % n 10 / digit-sum +
+  end
+end
+```
+
+Worth keeping: in a word that calls itself, look for the innermost call whose answer is wrong. The mistake
+is there, not in the calls around it.
+
+</details>
+
 ## Print something
 
 Often a line of output is the quickest way. `debug.sl` prints the stack and leaves it as it

@@ -3,6 +3,8 @@
 #   l2db PROGRAM [ARGS...]        (l2 db FILE.sl builds with --debug and runs it)
 #   l2db --ct COMPILER FILE.sl    its compile-time code (l2 db --ct; l2db_ct.sl)
 #   l2db --attach PID             a program that runs already: stopped where it is
+#   l2db --trace WORD... -- PROGRAM [ARGS]
+#                                 every call of a word, without a stop (l2 trace; l2db_trace.sl)
 #
 # Every thread stops when one does, and all go on together; step, next and
 # finish follow one thread.  A program attached to goes on when l2db ends,
@@ -247,8 +249,9 @@ global g_end_sig
 # ---------------------------------------------------------------------------
 
 #put [*, addr | len] -> [*]
-# Text said: written, or with --control kept for the reply (g_text).
-word put g_ctl @ if g_text @ rot rot strbuf_append g_text! else write_buf end end
+# Text said: written, or with --control kept for the reply (g_text; l2 trace
+# keeps it too, for when it cannot start).
+word put g_ctl @ g_tr @ or if g_text @ rot rot strbuf_append g_text! else write_buf end end
 
 #say [*, addr | len] -> [*]
 # A line said.
@@ -323,6 +326,7 @@ struct Thr
 end
 
 import ./l2db_record.sl
+import ./l2db_trace.sl
 
 #thr-count [*] -> [* | n]
 word thr-count g_thrs @ da_len end
@@ -2028,7 +2032,7 @@ word field-to
             end
             a t.size@ 1 max 8 min mem-load not if drop sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ret end
             t.kind@ ELF_T_INT == if t.size@ sign end
-            t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over u32! f32@ end
+            t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over over u32! drop f32@ end
             let x in sb x ty cell-to end
         end
     end
@@ -2213,6 +2217,10 @@ end
 # The local of that name that the frame sees, or -1.
 word local-named
     let a n in
+        g_tr_items @ if
+            g_tr_items @ da_len for i in g_tr_items @ i da_get let it:TrItem in it.name@ it.name_len@ a n streq if TR_LOCAL i + ret end end end
+            -1 ret
+        end
         frame-locals
         let first c in
             c for i in g_inl @ first i + elf_local_name a n streq if first i + ret end end
@@ -2225,6 +2233,7 @@ end
 # A local's value; the address of a with's (alone: its value).
 word ev-local
     let i alone in
+        i TR_LOCAL >= if i tr-ev-item ret end
         i local-place
         let x k in
             k 0 == if "the value of " g_inl @ i elf_local_name str_cat " is not known here" str_cat cannot 0 ev-push ret end
@@ -2255,8 +2264,12 @@ word ev-field
             defer t ElfType.size free f ElfType.size free end
             i 1 ev-local ev-pop
             let at in
-                g_inl @ t g_inl @ i elf_local_type elf_type drop
-                g_inl @ t t.of@ elf_type drop
+                i TR_LOCAL >= if
+                    g_inl @ t g_tr_items @ i TR_LOCAL - da_get TrItem.type@ elf_type drop
+                else
+                    g_inl @ t g_inl @ i elf_local_type elf_type drop
+                    g_inl @ t t.of@ elf_type drop
+                end
                 a n "@[]" strip_suffix
                 let elem in
                     n! a!
@@ -2336,7 +2349,8 @@ word ev-word
         a c@ 34 == n 1 > and if
             g_lits @ strbuf_len LITERALS +
             let at in
-                g_lits @ a 1 + n 2 - strbuf_append 0 strbuf_append_char g_lits!
+                # (and zeros: cells are read from it)
+                g_lits @ a 1 + n 2 - strbuf_append 8 strbuf_append_zeros g_lits!
                 at ev-push n 2 - ev-push -2 g_ev_type!
             end
             ret
@@ -2400,9 +2414,10 @@ end
 # The expression run on a copy of the program's data stack (g_ev; its top
 # 64 cells), in the frame looked at.  0: why not is in g_why_not.
 word eval
-    frames-find
+    g_tr_items @ not if frames-find end
     g_why_not @ strbuf_reset drop g_lits @ strbuf_reset drop g_ev @ da_clear g_ev!
-    R_R12 reg g_dtop @
+    # (l2 trace's: the names of a word's effect, nothing under them)
+    R_R12 reg g_tr_items @ if dup else g_dtop @ end
     let t b in
         b t - 8 / 0 max 64 min
         let k in k for i in k i - 1 - 8 * t + peek ev-push end end
@@ -3354,6 +3369,7 @@ word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
        l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
        l2db --attach PID
+       l2db --trace [OPTIONS] WORD... [--attach PID | -- PROGRAM [ARGS]]
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands.  --ct: the compile-time code the compiler
 runs for FILE.sl (l2 db --ct FILE.sl)."
@@ -3391,6 +3407,7 @@ word main
     64 da_new g_bps! 16 da_new g_places! 16 da_new g_thrs! 16 da_new g_kids!
     216 alloc g_regs! 216 alloc g_regs2! 8 alloc g_cell! 1040 alloc g_sigs!
     getcwd g_cwdn! g_cwd!
+    1 arg "--trace" streq if 2 tr-main ret end
     1
     1 arg "--control" streq argc 2 > and if
         drop 2 arg ctl-open not if usage eputs 2 ret end

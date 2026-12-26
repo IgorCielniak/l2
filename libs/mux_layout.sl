@@ -12,6 +12,7 @@
 # their parent, so the borders one can move are those one sees.
 
 import stdlib.sl
+import short_circuit.sl
 import hma.sl
 import dyn_arr.sl
 import enum.sl
@@ -188,7 +189,7 @@ word mux_split
             end
             pane mux_leaf let leaf:MuxNode in
                 leaf kind size __mux_long!
-                n.kids@ if n.kind@ kind == else 0 end if
+                n.kids@ and-if n.kind@ kind == end if
                     # (it becomes the first or the last kid of a root)
                     n leaf.up!
                     n all 1 - size - __mux_share
@@ -303,7 +304,7 @@ end
 # do, -U and -L with a negative number.
 word mux_resize
     let n:MuxNode kind by in
-        while n.up@ if n.up@ MuxNode.kind@ kind != else 0 end do n.up@ n! end
+        while n.up@ and-if n.up@ MuxNode.kind@ kind != end do n.up@ n! end
         n.up@ let up:MuxNode in
             up 0 == if 0 ret end
             up n __mux_index up mux_kids 2 - min by mux_border_move
@@ -315,7 +316,7 @@ end
 # The pane made that size in the direction, if there is room.
 word mux_set_size
     let n:MuxNode kind size in
-        while n.up@ if n.up@ MuxNode.kind@ kind != else 0 end do n.up@ n! end
+        while n.up@ and-if n.up@ MuxNode.kind@ kind != end do n.up@ n! end
         n.up@ let up:MuxNode in
             up if
                 n __mux_index let i in

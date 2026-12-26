@@ -254,6 +254,7 @@ test-each "an index of rows that are there is the one that the rows make one by 
             size db.page_size!  encoding db.encoding!  room db.sort_room!
             db "CREATE TABLE t(id INTEGER PRIMARY KEY, a, b)" sq_define drop
             db "CREATE TABLE w(a, b, c INT, PRIMARY KEY(c)) WITHOUT ROWID" sq_define drop
+            db "CREATE TABLE p(id INTEGER PRIMARY KEY, a)" sq_define drop
             2 for late in
                 late if
                     db sq-transaction
@@ -264,17 +265,26 @@ test-each "an index of rows that are there is the one that the rows make one by 
                                 vs sq_values_clear  vs 10 below any-value  vs 10 below any-value  vs i 7919 * 10007 % sq_add_int
                                 db "w" vs sq_insert drop
                             end
+                            vs sq_values_clear  vs sq_add_null
+                            # texts only, that begin alike
+                            32 strbuf_new let sb in
+                                sb "https://l2/" strbuf_append drop
+                                14 below for sb "a\0b" drop 3 below + 1 strbuf_append drop end
+                                vs sb strbuf_str sq_add_text  sb strbuf_free
+                            end
+                            db "p" vs sq_insert drop
                         end
                     end
                 end
-                6 for i in
+                9 for i in
                     late if "late" else "early" end i i match
                         [0] => "t(a)" [1] => "t(a desc, b)" [2] => "t(b collate nocase, a)"
-                        [3] => "t(b collate rtrim desc)" [4] => "w(a collate nocase desc, b collate rtrim)" [_] => "w(b, a)"
+                        [3] => "t(b collate rtrim desc)" [4] => "w(a collate nocase desc, b collate rtrim)" [5] => "w(b, a)"
+                        [6] => "p(a)" [7] => "p(a desc, id)" [_] => "t(id desc, b)"
                     end "CREATE INDEX %s%d ON %s" sprintf let sql:str in db sql sq_define drop sql str_free end
                 end
             end
-            6 for i in
+            9 for i in
                 db i "early%d" sprintf index-text db i "late%d" sprintf index-text let early:str late:str in
                     late early assert-str=
                 end
@@ -282,6 +292,22 @@ test-each "an index of rows that are there is the one that the rows make one by 
             db sq_close  vs sq_values_free
         end
         "a.db" scratch-path holds-together
+    end
+end
+
+test "an index of a column that is newer than the rows"
+    require-sqlite3
+    "a.db" scratch-path let path:str in
+        path "create table t(a, id integer primary key); insert into t values('x', 5), ('y', 6);
+            alter table t add column b default 'none'; alter table t add column c; insert into t values('z', 7, 'some', 3);" sqlite3 "" assert-str=
+        path sq_open_write let db:Sqlite in
+            db "CREATE INDEX tb ON t(b, a)" sq_define drop
+            db "CREATE INDEX tc ON t(c, id DESC)" sq_define drop
+            db "tb" index-text "3\n5|x|5|none|NULL\n6|y|6|none|NULL\n7|z|7|some|3\n" assert-str=
+            db "tc" index-text "3\n6|y|6|none|NULL\n5|x|5|none|NULL\n7|z|7|some|3\n" assert-str=
+            db sq_close
+        end
+        path holds-together
     end
 end
 
@@ -309,7 +335,6 @@ end
 test-each "a statement that is not taken makes nothing"
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT)" SQ_UNSUPPORTED "has AUTOINCREMENT" )
     ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )
-    ( "CREATE TABLE t(a REFERENCES old(a))" SQ_UNSUPPORTED "has REFERENCES" )
     ( "CREATE TABLE t(a UNIQUE ON CONFLICT REPLACE)" SQ_UNSUPPORTED "has ON CONFLICT rules" )
     ( "CREATE TABLE t(a, b AS (a + 1))" SQ_UNSUPPORTED "has computed columns" )
     ( "CREATE TABLE t(a PRIMARY KEY COLLATE mine)" SQ_UNSUPPORTED "t would have a key with a collation" )
@@ -338,10 +363,54 @@ test-each "a statement that is not taken makes nothing"
     end
 end
 
+test "REFERENCES are not checked, as SQLite does it without PRAGMA foreign_keys"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE u(id INTEGER PRIMARY KEY, name TEXT UNIQUE)" sq_define drop
+        db "CREATE TABLE t(a INT REFERENCES u(id) ON DELETE CASCADE, b TEXT, FOREIGN KEY(b) REFERENCES u(name) ON UPDATE SET NULL)" sq_define 1 assert=
+        db "CREATE INDEX ta ON t(a)" sq_define drop
+        db "u" sq-insert name:str in "one" end drop
+        db "t" sq-insert a:int b:str in 1 "one" end drop
+        db "t" sq-insert a:int b:str in 77 "nobody" end 2 assert=
+        db "t" 1 sq-update a:int in 78 end 1 assert=
+        db "u" 1 sq-update name:str in "other" end 1 assert=
+        db "u" 1 sq_delete 1 assert=
+        db "t" rows-of "2\n1|78|one\n2|77|nobody\n" assert-str=
+        db "u" sq_drop_table
+        db "t" 2 sq_delete 1 assert=
+        db "t" rows-of "1\n1|78|one\n" assert-str=
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does it, but not added"
+    require-sqlite3
+    "a.db" scratch-path "b.db" scratch-path let mine:str theirs:str in
+        mine "create table t(id integer primary key autoincrement, a text unique);
+            insert into t(a) values('x'), ('y'), ('z'), ('w');" sqlite3 "" assert-str=
+        mine theirs copy_file 0 assert=
+        mine sq_open_write let db:Sqlite in
+            db "t" 2 sq-update a:str in "changed" end 1 assert=
+            # (not counted, not even by SQLite: a greater rowid from an update)
+            db "t" 3 sq-update id:int in 50 end 1 assert=
+            db "t" 4 sq_delete 1 assert=
+            db "CREATE INDEX ta ON t(a, id)" sq_define 1 assert=
+            0 try db "t" sq-insert a:str in "new" end drop catch caught end SQ_UNSUPPORTED assert=
+            caught-msg "has AUTOINCREMENT" assert-contains
+            0 try db "t" sq_drop_table catch caught end SQ_UNSUPPORTED assert=
+            db sq_close
+        end
+        theirs "update t set a = 'changed' where id = 2; update t set id = 50 where id = 3; delete from t where id = 4;
+            create index ta on t(a, id);" sqlite3 "" assert-str=
+        mine 0 db-text theirs 0 db-text assert-str=
+        mine "select * from sqlite_sequence;" sqlite3 "t|4\n" assert-str=
+        mine holds-together
+    end
+end
+
 test-each "a table that needs what this does not do is not written to"
     ( "create table t(a); create trigger r after insert on t begin select 1; end;" "has triggers" )
     ( "create table t(a check(a > 1));" "has CHECK conditions" )
-    ( "create table u(a primary key); create table t(a references u);" "has REFERENCES" )
     ( "create table t(a integer primary key autoincrement);" "has AUTOINCREMENT" )
     ( "create table t(a, b as (a + 1));" "has computed columns" )
     ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" )
@@ -720,12 +789,13 @@ test-each "stopped before any write, the old state or the new one is there"
                     bytes disk-new "" disk-new let d:Disk j:Disk in
                         0 0 list da_len 20 / 1 max let olds news beside in
                             list da_len 1 + for n in
-                                4 for cut in
+                                # (a power cut leaves any part of what was not synced: tried often)
+                                16 for cut in
                                     d bytes disk-set  j "" disk-set  0 j.there! 0 j.named!
                                     list d j n cut disks-after
                                     copy d j disks-write
                                     # (sqlite3 undoes it as well: at some of the steps)
-                                    sqlite3? n beside % 0 == and cut 1 > and if
+                                    sqlite3? n beside % 0 == and cut 1 > cut 4 < and and if
                                         copy "pragma integrity_check;" sqlite3 "ok\n" assert-str=
                                         copy 0 db-text old new either drop
                                         copy d j disks-write
@@ -775,7 +845,7 @@ test "stopped while a half change is undone"
                                     steps @ let undo in
                                         steps 0 !
                                         undo da_len 1 + for n in
-                                            2 for cut in
+                                            8 for cut in
                                                 d b disk-set  j jb disk-set
                                                 undo d j n cut disks-after
                                                 copy d j disks-write
@@ -825,7 +895,8 @@ test "a write that fails leaves the old state, and the file can be used on"
                     end
                     n 1 + n!
                 again
-                n 20 assert>
+                # (one write takes many pages, so there are few)
+                n 8 assert>
             end
         end
     end
@@ -847,6 +918,140 @@ test "the journal of another program is undone, one of a program at work is not"
             end
         end
     end
+end
+
+#long-text [*, id | round] -> [*, addr | len]
+# The text of row id: up to 5000 bytes that begin with its number.
+word long-text
+    let id round in
+        id 1009 * round 731 * + 5000 % 64 strbuf_new let n sb in
+            sb id strbuf_append_int drop
+            while sb strbuf_len n < do sb 'a' id sb strbuf_len + 26 % + strbuf_append_char drop end
+            sb strbuf_detach
+        end
+    end
+end
+
+test "walks and long values whose pages are all over the file, with little memory and much"
+    "a.db" made let db:Sqlite in
+        512 db.page_size!
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, n INT, s TEXT)" sq_define drop
+        db "CREATE INDEX ts ON t(n, s)" sq_define drop
+        # (what is deleted leaves its pages to others: no value's follow each other for long)
+        3 for round in
+            db sq-transaction
+                90 for i in
+                    i round + 3 % 0 == round 0 == or if
+                        db "t" i sq_delete drop
+                        i round long-text let s:str in db "t" sq-insert id:int n:int s:str in i i 7 * 90 % s end drop s str_free end
+                    end
+                end
+            end
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+    "a.db" scratch-path sq_open let db:Sqlite in
+        [ 1 3000 40000 10000000 ] let sizes in
+            4 for k in
+                sizes k arr_get db.cache!
+                2 for back in
+                    0 db "t" sq_rows back if sq_reverse end let count c:SqRows in
+                        while c sq_next do
+                            c sq_rowid let i in
+                                back if 89 count - else count end i assert=
+                                i 1 + 3 % 0 == if 1 elif i 2 + 3 % 0 == if 2 else 0 end i swap long-text let want:str in
+                                    c 2 sq_text want assert-str=  want str_free
+                                end
+                            end
+                            count 1 + count!
+                        end
+                        c sq_rows_free  count 90 assert=
+                    end
+                end
+                0 db "ts" sq_rows_by let count c:SqRows in
+                    while c sq_next do c 1 sq_int count assert=  count 1 + count! end
+                    c sq_rows_free  count 90 assert=
+                end
+                db "ts" sq_rows_by let c:SqRows in c sq_count 90 assert= c sq_rows_free end
+            end
+            sizes arr_free
+        end
+        db sq_close
+    end
+end
+
+test "integers of every size are found in an index, and the rows on both sides"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, a)" sq_define drop
+        db "CREATE INDEX up ON t(a)" sq_define drop
+        db "CREATE INDEX down ON t(a DESC)" sq_define drop
+        64 da_new let all in
+            [ 0 0x7fffffffffffffff 0x8000000000000000 ] let ends in 3 for i in all ends i arr_get da_push all! end ends arr_free end
+            62 for k in 3 for d in 2 for sign in
+                1 k shl d 1 - + sign if neg end let n in
+                    0 all da_len for i in all i da_get n == or end not if all n da_push all! end
+                end
+            end end end
+            db sq-transaction
+                all da_len for i in db "t" sq-insert id:int a:int in i all i da_get end drop end
+                # others that sort before and after them
+                db "t" sq-insert id:int in 1000 end drop
+                db "t" sq-insert id:int a:str in 1001 "text" end drop
+            end
+            all da_len for i in
+                all i da_get 0 0 let n less more in
+                    all da_len for j in
+                        all j da_get let m in m n < if less 1 + less! end m n > if more 1 + more! end end
+                    end
+                    2 for down in
+                        down if "down" else "up" end let ix:str in
+                            db ix n sq_where_int let c:SqRows in
+                                c sq_next assert-true  c sq_rowid i assert=  c sq_next assert-false
+                                c sq_rows_free
+                            end
+                            sq_values_new let key:SqValues in
+                                key n sq_add_int
+                                # (NULL is before all integers, a text after them)
+                                db ix sq_rows_by key sq_from let c:SqRows in c sq_count down if less else more end 2 + assert= c sq_rows_free end
+                                db ix sq_rows_by key sq_to let c:SqRows in
+                                    0 while c sq_next do 1 + end down if more else less end 2 + assert=
+                                    c sq_rows_free
+                                end
+                                db ix sq_rows_by key sq_from sq_reverse let c:SqRows in
+                                    0 while c sq_next do 1 + end down if less else more end 2 + assert=
+                                    c sq_rows_free
+                                end
+                                key sq_values_free
+                            end
+                        end
+                    end
+                end
+            end
+            all da_free
+        end
+        db sq_close
+    end
+end
+
+test "gaps in a page are used again, and the page is put together when none is long enough"
+    "a.db" made let db:Sqlite in
+        512 db.page_size!
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, s TEXT)" sq_define drop
+        db sq-transaction 8 for i in "x" 40 str_repeat let s:str in db "t" sq-insert id:int s:str in i s end drop s str_free end end end
+        "a.db" scratch-path file_size let before in
+            400 for k in
+                k 5 * 8 % k 13 * 50 % let i n in
+                    db "t" i sq_delete 1 assert=
+                    "y" n str_repeat let s:str in db "t" sq-insert id:int s:str in i s end drop s str_free end
+                end
+                k 40 % 0 == if "a.db" scratch-path db-problems "" assert-str= end
+            end
+            "a.db" scratch-path file_size before assert=
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
 end
 
 # ---------------------------------------------------------------------------

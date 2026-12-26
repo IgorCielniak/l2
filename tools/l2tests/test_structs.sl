@@ -551,9 +551,9 @@ test "a bit-field has no word, and a program's own word of a C field's name stay
 cstruct Pt cfield x int cfield y short 3 end
 cunion U cfield i int cfield p struct Pt cfield d double end
 word Pt.x@ drop 42 end
-word main 0 Pt.x@ puti Pt.x.offset puti Pt.y.count puti U.p.y.offset puti U.p.size puti cr 0 end
+word main 0 as ptr Pt.x@ puti Pt.x.offset puti Pt.y.count puti U.p.y.offset puti U.p.size puti cr 0 end
 " "" "4203412\n" runs
-    "cstruct Pt cfield x int cfield y short 3 end\nword main 0 Pt.y@ drop 0 end\n" "help: 'Pt.y' is an array: its elements are 'Pt.y@[]'" fails
+    "cstruct Pt cfield x int cfield y short 3 end\nword main 0 as ptr Pt.y@ drop 0 end\n" "help: 'Pt.y' is an array: its elements are 'Pt.y@[]'" fails
 end
 
 const TYPED "import float.sl

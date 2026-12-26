@@ -1,8 +1,10 @@
 # The database viewer (`l2 dbview`, tools/l2dbview.sl) and its model
 # (libs/dbview.sl): windows of rows read forwards and backwards, sorted,
 # filtered, counted, on random databases as sqlite3 orders them; the program's
-# screens without a terminal (--screen, --keys); on a pseudo-terminal while
-# other programs write to the file; and damaged files.  What sqlite3 is needed
+# screens without a terminal (--screen, --keys), with a query too
+# (test_l2dbview_sql.sl has the queries themselves); what it prints for
+# scripts (--query, --table, --csv, --json); on a pseudo-terminal while other
+# programs write to the file; and damaged files.  What sqlite3 is needed
 # for is skipped where it is not installed.
 #
 #   tools/l2tests/run.sh tools/l2tests/test_l2dbview.sl
@@ -48,10 +50,11 @@ word books
 end
 
 #dbview [*, given:str, size:str | keys:str] -> [*, addr | len]
-# The screen of that size after the keys (a part after each newline).
+# The screen of that size after the keys (a part after each newline; ^U is
+# Ctrl-U).
 word dbview
     let given:str size:str keys:str in
-        __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new given args "--screen" cmd_arg size cmd_arg "--keys" cmd_arg keys cmd_arg
+        __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new given args "--screen" cmd_arg size cmd_arg "--keys" cmd_arg keys ctl cmd_arg
         scratch cmd_cwd 60000 cmd_timeout run
         code 0 != if "l2 dbview failed: " err str_cat fail-test end
         out
@@ -502,6 +505,87 @@ test "what a table is, and an index"
     "shop.db" "\e[F\n\r" "rich is a view: its rows are not in the file" shows
 end
 
+# ---------------------------------------------------------------------------
+#  Queries
+# ---------------------------------------------------------------------------
+
+test "a query: its rows, the cursor, a card"
+    books
+    "books.db" "3^Uselect title, year, author * 10 as ten from book order by title\r" "SQL select title, year, author * 10 as ten from book order by title" shows
+    "books.db" "20x100" "3^Uselect title, year, author * 10 as ten from book order by title\r" dbview let s:str in
+        s 3 line " 3 rows  3 read" assert-str=
+        s 4 line "title     year   ten" assert-str=
+        s 5 line "Fiasko    NULL    10" assert-str=
+        s 6 line "Flights   2007    20" assert-str=
+        s 18 line " title  Fiasko" assert-str=
+    end
+    "books.db" "3^Uselect title, year, author * 10 as ten from book order by title\rjll" " ten  20" shows
+    "books.db" "3^Uselect title, year, author * 10 as ten from book order by title\rj\r" "│ year   2007" shows
+    "books.db" "3^Uselect title, year, author * 10 as ten from book order by title\rj\r]" "│ title  Solaris" shows
+    "books.db" "3^Uselect title from book\rjy" "the value is copied: 7 bytes" shows
+    "books.db" "3^Uselect title, id, null from book\rjY" "the row is copied: 10 bytes" shows
+    "books.db" "3^Uselect 1 where 0\r" " 0 rows" shows
+end
+
+test "the line of a query"
+    books
+    # it begins with the table that was looked at
+    "books.db" "3\r" "SQL SELECT * FROM author" shows
+    "books.db book" "3 where year>2000\r" "SQL SELECT * FROM book where year>2000" shows
+    "books.db book" "3 where year>2000\r" " 1 row " shows
+    # one that is wrong is written on
+    "books.db" "3^Uselect titl from book\r" "there is no column titl" shows
+    "books.db" "3^Uselect titl from book\r^A\e[1;5C\e[1;5C\e[Dxx" "SQL select titlxx from book" shows
+    # Esc leaves it, e goes on; the answer stays
+    "books.db" "3\r\n3\ne where 0\n\e\n" "SQL SELECT * FROM author" shows
+    "books.db" "3\r\n3\ne where 0\n\e\ne" "SQL SELECT * FROM author where 0" shows
+    "books.db" "3\r\n3\ne where 0\r" " 0 rows" shows
+    # the ones before, and back to what was typed
+    "books.db" "3^Uselect 1\re^Uselect 2\re^Usel\e[A" "SQL select 2" shows
+    "books.db" "3^Uselect 1\re^Uselect 2\re^Usel\e[A\e[A\e[A" "SQL select 1" shows
+    "books.db" "3^Uselect 1\re^Uselect 2\re^Usel\e[A\e[A\e[B\e[B" "SQL sel\n" shows
+end
+
+test "Tab completes names"
+    books
+    "books.db" "3^Uselect tit\t fro\t bo\t\r" "SQL select title FROM book\n 3 rows" shows
+    "books.db" "20x100" "3^Uselect t.\e[D\e[C from book t\e[1;5D\e[1;5D\e[1;5D\e[D\t\t\t" dbview let s:str in
+        s 2 line " SQL select t.author from book t" assert-str=
+        s 3 line " author  year  id  title" assert-str=
+    end
+    "books.db" "3^Uselect t.\e[D\e[C from book t\e[1;5D\e[1;5D\e[1;5D\e[D\t\t\t\e[Z" "SQL select t.title from book t" shows
+    "books.db" "3^Uselect zz\t" "Tab knows nothing for this" shows
+end
+
+#prints [*, args:str, want:str | want_code:int] -> [*]
+# What the program writes without a terminal, and its exit code.
+word prints
+    let given:str want:str ended in
+        __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new
+        given '|' split_char let l in l strlist_len for i in l i strlist_get cmd_arg end l strlist_free end
+        "select title from book where id = 2;" cmd_stdin
+        scratch cmd_cwd 60000 cmd_timeout run
+        ended if err want assert-contains out "" assert-str= else out want assert-str= end
+        code ended assert=
+    end
+end
+
+test "what it prints for scripts"
+    books
+    "books.db|--query|select id, title from book where year > 1970" "id  title\n--  -------\n 2  Flights\n" 0 prints
+    "books.db|author|--csv" "id,name,born\n1,Lem,1921\n2,Tokarczuk,1962\n" 0 prints
+    "books.db|author|--table" "id  name       born\n--  ---------  ----\n 1  Lem        1921\n 2  Tokarczuk  1962\n" 0 prints
+    "books.db|author|--json" "[{\"id\":1,\"name\":\"Lem\",\"born\":1921},\n{\"id\":2,\"name\":\"Tokarczuk\",\"born\":1962}]\n" 0 prints
+    "books.db|--csv" "type,name,table\ntable,author,author\ntable,book,book\nindex,book_author,book\ntable,tag,tag\n" 0 prints
+    "books.db|--csv|-q|-" "title\nFlights\n" 0 prints
+    "books.db|-q|select nope" "l2 dbview: there is no column nope" 1 prints
+    "books.db|nope|--csv" "there is no table nope" 1 prints
+    "nothing.db|--csv" "cannot open it" 1 prints
+    "books.db|author|-q|select 1" "a table or --query, not both" 2 prints
+    "books.db|--csv|--json" "one of --table, --csv and --json" 2 prints
+    "books.db|--csv|--screen|20x80" "--screen shows the viewer" 2 prints
+end
+
 test-each "any size" ( "1x1" ) ( "1x80" ) ( "2x10" ) ( "3x3" ) ( "5x20" ) ( "8x200" ) ( "12x40" ) ( "60x20" ) ( "50x300" )
     let size:str in
         books
@@ -519,7 +603,7 @@ test "what is no database, or none at all"
     code 2 assert= err "none.db" assert-contains
 end
 
-const HURT "\rllll\r]\e=oGn|j\rlllllsGssS&ser\r/9\rnN|jj\rG=\rs\eg3\riYy|jjjjjjj\rlsgb\r=oG|jjjjjjjj\ros\r|jjj\rllsG=/x\r|G\ro\r\es"
+const HURT "\rllll\r]\e=oGn|j\rlllllsGssS&ser\r/9\rnN|jj\rG=\rs\eg3\riYy|jjjjjjj\rlsgb\r=oG|jjjjjjjj\ros\r|3\rjll\re^Uselect * from user u join city c on u.city=c.id order by 3\t\r|3^Uselect city, count(*), max(note) from user where score>3 group by 1\r\r|jjj\rllsG=/x\r|G\ro\r\es"
 
 test-each "damaged files: a message, no crash" ( 1 ) ( 2 ) ( 3 ) ( 4 )
     let seed in
@@ -539,7 +623,7 @@ test-each "damaged files: a message, no crash" ( 1 ) ( 2 ) ( 3 ) ( 4 )
                         hurt str_free
                     end
                     __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new "hurt.db" cmd_arg "--screen" cmd_arg "20x90" cmd_arg
-                    "--keys" cmd_arg keys rng keys strlist_len rng_below strlist_get cmd_arg
+                    "--keys" cmd_arg keys rng keys strlist_len rng_below strlist_get ctl cmd_arg
                     scratch cmd_cwd 60000 cmd_timeout run
                     # (0, or 2 when it could not be opened)
                     code 0 != code 2 != and if "it ended with " code int>s str_cat ": " str_cat err str_cat fail-test end
@@ -559,7 +643,7 @@ end
 word on-screen
     let given:str want:str in
         __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied given args
-        scratch cmd_cwd "TERM" "xterm" cmd_env 20 100 screen-start
+        scratch cmd_cwd "TERM" "xterm" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env 20 100 screen-start
         want wait-screen
     end
 end
@@ -625,18 +709,75 @@ test "a file that another replaced is opened with r"
     quit
 end
 
-test "Esc stops a search and a sort"
+#stopped-after [* | most:int] -> [*]
+# Waits until the screen says after how many rows Esc stopped it: fewer than
+# there are.
+word stopped-after
+    "stopped after " wait-screen
+    let most in
+        screen "stopped after " index_of screen drop let at s in
+            0 let n in
+                at 14 + s + at!
+                while at c@ '0' - 10 u< at c@ ',' == or do
+                    at c@ ',' != if n 10 * at c@ '0' - + n! end
+                    at 1 + at!
+                end
+                n most < 1 assert=
+            end
+        end
+    end
+end
+
+test "a query is told that the file changed, and the queries are kept"
+    shop
+    "shop.db" "user_city" on-screen
+    "3" keys "Enter run" wait-screen
+    "^Uselect count(*) from user\r" ctl keys
+    "1 row  60 read" wait-screen
+    "shop.db" "delete from user where id<30;" made
+    "the file changed: r runs it again" wait-screen
+    "r" keys
+    "1 row  31 read" wait-screen
+    # a table that went is missed when it runs again
+    "shop.db" "drop table user;" made
+    "the file changed: r runs it again" wait-screen
+    "r" keys
+    "there is no table user" wait-screen
+    quit
+    "state/l2/dbview_history" scratch-path file_read assert-true "select count(*) from user\n" assert-str=
+    "state/l2/dbview_history" scratch-path file_mode 511 band 384 assert=
+    # the next time
+    "shop.db" "city" on-screen
+    "3" keys "Enter run" wait-screen
+    "\e[A" keys
+    "SQL select count(*) from user" wait-screen
+    "\e" keys "e edit the query" wait-screen
+    quit
+end
+
+test "Esc stops a search, a sort and a query"
     "big.db" "create table t(a integer primary key, b); with recursive c(i) as (select 1 union all select i+1 from c where i<400000) insert into t select i, i*7919%1000003 from c;" made
     "big.db t" "row 1 of 400,000" on-screen
-    # (Esc is read when the step under way has ended)
-    "ls" keys "\e" keys
-    # stopped, or it was done before
-    q( screen let s:str in s "stopped" contains? s "(sorted)" contains? or end ) "the end of the sort" wait-until
-    "/nowhere\r" keys
-    q( screen let s:str in s "searching for" contains? s "no row has it" contains? or end ) "the search" wait-until
-    "\e" keys
-    "searching for" wait-gone
+    # (Esc is there already when the first slice of work ends)
+    "l" keys
+    "s\e" keys
+    400000 stopped-after
+    screen "(sorted)" contains? 0 assert=
+    "/nowhere\r\e" keys
+    400000 stopped-after
     "G" keys
     "of 400,000" wait-screen
+    # one that would take years
+    "3" keys
+    "^Uselect count(*) from t a, t b, t c where a.b+b.b+c.b=1\r\e" ctl keys
+    q( 3 screen-row "stopped after " contains? ) "the end of the query" wait-until
+    # what came before that stays
+    "e^Uselect a.a from t a, t b where a.a = 1 and b.a < 4 or a.b + b.b = -1\r" ctl keys
+    "3 rows so far" wait-screen
+    "\e" keys
+    "the first 3 rows: stopped after " wait-screen
+    # and no more than so many rows are kept
+    "e^Uselect a.a from t a, t b\r" ctl keys
+    "only the first 100,000 rows" wait-screen
     quit
 end

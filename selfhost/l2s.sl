@@ -71641,7 +71641,7 @@ end
 # as bits of their rc-irec: a loop whose body calls one is not unrolled
 # (its counter is there).  Before fx-analyse, which takes fx-tab.
 word rc-rs-pre
-    fx-room-reset fx-tab nwords @ 64 * 0 fill-bytes
+    fx-room-reset fx-tab nwords @ FxRec.size * 0 fill-bytes
     rs-raw 1 !
     rc-from @
     let i in

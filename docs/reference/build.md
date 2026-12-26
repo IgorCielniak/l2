@@ -206,7 +206,8 @@ A target with outputs is up to date, and skipped, when none of its dependencies 
 no output is missing, older than an input or older than what a dependency made; a target
 that only groups others when none of them ran; any other always runs. Only the times of
 the files named count: name what a source imports (a `build-glob`), and the compiler
-when it changes too. Each target made prints `[build] NAME`; one asked for that is
+when it changes too. A program whose compile-time code asks `getenv` needs `target-force`: the
+compiler's own cache knows the variables, and skips the work while they are the same. Each target made prints `[build] NAME`; one asked for that is
 skipped prints `[build] NAME is up to date`.
 
 `targets-main` makes the targets the command line names, in order (options, and

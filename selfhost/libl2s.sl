@@ -824,8 +824,8 @@ end
 #ev-args [*] -> [*]
 # Eval'd code's argc and argv the process's: compile-time memory's
 # sys_argc and sys_argv (the labels the code reads) set from the
-# program's, as libl2's eval reads the program's (a C host has none: the
-# library's own).
+# program's, as libl2's eval reads the program's (a C host has none: no
+# arguments, and its environment).
 word ev-args
     "dstack" c-sym dup 0 == if drop own-dstack end ev-prog-stack swap !
     "sys_argc" sym-find "sys_argv" sym-find
@@ -833,9 +833,13 @@ word ev-args
         ca 0 == va 0 == or if ret end
         "sys_argc" c-sym "sys_argv" c-sym
         let hc hv in
-            hc 0 == hv 0 == or if ret end
             hc ca == if ret end
-            ca hc @ ! va hv @ !
+            hc 0 != hv 0 != and if hv @ else 0 end if
+                ca hc @ ! va hv @ !
+            else
+                # (the host's environment as it is now)
+                ct-env-init
+            end
         end
     end
 end

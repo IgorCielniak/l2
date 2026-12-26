@@ -786,13 +786,14 @@ Worth keeping: a key means something else in another state. Look at the state fi
 ## Rows with columns
 
 Our items have one text each. A list of files or of processes has columns, and people want to
-sort it. `tui.sl` has a second widget for that, a table. You give it the columns, and a
-quotation that writes the text of one cell. It asks only for the cells on the screen:
+sort it. `libs/tui_table.sl` has a table for that. It is a file of its own, and imports
+`tui.sl`. You give it the columns, and a quotation that writes the text of one cell. It asks only
+for the cells on the screen:
 
 ```l2
 import stdlib.sl
 import str.sl
-import libs/tui.sl
+import libs/tui_table.sl
 
 #cell [*, sb, row:int | col:int] -> [* | sb]
 word cell
@@ -838,7 +839,7 @@ bread                  1
   wherever it stands on the screen.
 - `tui_table_key` takes the keys, as `tui_list_key` does.
 
-The whole list is in [the reference](../reference/stdlib.md#tables-in-the-terminal-libstuisl).
+The whole list is in [the reference](../reference/stdlib.md#tables-in-the-terminal-libstui_tablesl).
 
 ### Try it: files in a table
 
@@ -851,7 +852,7 @@ The word `file-cell` that writes a cell is there.
 ```l2 start
 import stdlib.sl
 import str.sl
-import libs/tui.sl
+import libs/tui_table.sl
 
 #file-cell [*, sb, row:int | col:int] -> [* | sb]
 word file-cell
@@ -916,7 +917,7 @@ end
 ```l2 solution
 import stdlib.sl
 import str.sl
-import libs/tui.sl
+import libs/tui_table.sl
 
 #file-cell [*, sb, row:int | col:int] -> [* | sb]
 word file-cell
@@ -1162,5 +1163,5 @@ TODO=./todo ./test_todo --no-timing --slowest=0
 
 - [testing.md](testing.md): fixtures, tables and the runner's options.
 - [systems.md](systems.md): processes and signals.
-- `libs/tui.sl` begins with a list of all it can do: tables, views of long text, tabs, popups, menus.
+- `libs/tui.sl` begins with a list of all it can do: views of long text, tabs, popups, menus.
   `libs/tui_ev.sl` reads keys in an event loop, for a program that also waits for the network.

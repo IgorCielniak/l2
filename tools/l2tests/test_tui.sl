@@ -1,4 +1,4 @@
-# The TUI library (libs/tui.sl) and the documentation explorer on it
+# The TUI library (libs/tui.sl, libs/tui_table.sl) and the documentation explorer on it
 # (tools/l2docs.sl, `l2 docs`), both built by the compiler under test:
 # key decoding, the screen buffer and its rendering, wrapping, the list,
 # view and input widgets and the bars; the explorer's listing (stdout not
@@ -331,7 +331,8 @@ end
 
 # What the table's tests share: a table of names, sizes and notes, a word
 # that types keys at it and one that draws it into a new screen.
-const TABLE_PROG "global names
+const TABLE_PROG "import libs/tui_table.sl
+global names
 global sizes
 
 #show [*, t:TuiTable, rows | cols] -> [*]

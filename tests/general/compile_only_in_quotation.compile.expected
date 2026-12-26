@@ -1,0 +1,12 @@
+error[emission-compile-only-word]: word 'i' is compile-time only and cannot be used at runtime
+  --> compile_only_in_quotation.sl:6:12
+    |
+  6 |         q( i puti cr ) qcall
+    |            ^
+    | = note: compile-time-only words cannot be emitted into runtime code
+    | = note: while emitting 'quot_1'
+    |
+    = help: replace with a runtime word, or run the caller at compile time
+    = help: remove `compile-only` if runtime use is intended
+
+1 error(s) emitted

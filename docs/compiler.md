@@ -464,6 +464,7 @@ A `--profile` build samples the program every millisecond of its CPU time into
 up to 64 deep, found with the frame table. `build/l2prof PROGRAM` (tools/l2prof.sl) reports each
 word's own time and its total (with its callees); `--callers WORD`, `--callees WORD`,
 `--chains` (the busiest words' commonest caller chains), `--tree` (the call tree),
+`--time` (a picture of when the busiest words ran),
 `--collapsed FILE` (collapsed stacks for flame graph tools) and `--lines` (source lines,
 for a `--debug` build) look closer. `--hot FILE` writes the busiest words to a file
 that `--hot-words FILE` takes: those words are then inlined at their calls (up to 32

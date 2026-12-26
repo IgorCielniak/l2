@@ -6,6 +6,7 @@
 - [The REPL](#the-repl)
 - [Changing a program while it runs](#changing-a-program-while-it-runs)
 - [The debugger, `l2db`](#the-debugger-l2db)
+- [Debugging compile-time code](#debugging-compile-time-code)
 - [The documentation explorer](#the-documentation-explorer)
 - [lev, the editor](#lev-the-editor)
 - [Other editors](#other-editors)
@@ -20,7 +21,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs)); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
@@ -301,6 +302,59 @@ has the terminal for itself; `pause`, `kill`, `break` and `watch` work while it 
 Without a PROGRAM the command `attach PID` comes first. The
 header of `tools/l2db.sl` has the whole of it.
 
+### Debugging compile-time code
+
+`l2 db --ct [OPTIONS] FILE` steps through what the compiler runs for the file: macros,
+compile-time words (those of `template.sl` and `enum.sl` too), event handlers, token hooks
+and rewrites. The commands are those above, and a stop shows two places: the line of
+compile-time code, and the line of the file the compiler is reading, with the token marked:
+
+```
+$ l2 db --ct check.sl
+(l2db) break twice
+Breakpoint 1 at twice
+(l2db) run
+Breakpoint 1, twice at check.sl:5
+5           list-new let expr in
+            ^
+reading `twice` at check.sl:19
+19          twice 2 3 * ; + puti cr
+            ^
+(l2db) break 13 if expr list-length 3 ==
+Breakpoint 2 at check.sl:13 if expr list-length 3 ==
+(l2db) continue
+Breakpoint 2, twice at check.sl:13
+13              expr list>syntax emit
+                ^
+reading `;` at check.sl:19
+19          twice 2 3 * ; + puti cr
+                        ^
+emitted
+    | 2 3 *
+(l2db) locals
+expr = [token `2`, token `3`, token `*`]
+```
+
+- `break` takes the name of a macro, a compile-time word or a handler, or a line of one (a
+  line without code: the next that has some). `step` instead of `run` stops at the first
+  line that the file runs. At the end, `l2db` names the breakpoints never reached: no
+  compile-time code ran there.
+- `print`, `watch` and `if` take compile-time words: `t token-lexeme`, `expr list-length`,
+  `dup` for the top of the stack. They run in a copy of the compiler, for 10 seconds at
+  most, and change nothing.
+- `stack`, `rstack` and `locals` show values as what they are: numbers, texts, lists, maps,
+  tokens. `where` goes down to the line of the source that started it.
+- `text` shows what was emitted, and what the compiler reads before it goes on with the file.
+- A macro of text is stepped through as the compiler reads its expansion, the token it is at
+  in brackets (`expands to 5 [sq] 1 +`); `stepi` goes a token on, `step` into another macro.
+- An error that compile-time code raises stops it there, before it is reported: its locals and
+  its callers can be looked at (`errors off`: not).
+- A token hook runs for each token, so `step` and `next` do not go into one: put a breakpoint
+  on it.
+
+The program is not built. `l2s --ct-control` is the compiler's side of it
+([compiler.md](compiler.md#looking-into-a-compile)).
+
 ## The documentation explorer
 
 `l2 docs [QUERY]` (`build/l2docs`, `tools/l2docs.sl` on `libs/tui.sl`) is a
@@ -505,7 +559,10 @@ from, and `:mksession` keeps the breakpoints and the watched expressions. `:brea
 the breakpoints, `:nobreak` takes the line's away (`:nobreak!` all). `:debug! PROGRAM`
 debugs a program built already. `:debug --attach PID` stops a program that runs where it
 is, with its threads in the panel (Enter looks at one), and Shift-F5 (`:dbg stop`) or the
-end of lev leaves it running. lev talks to `l2db --control`; `:help debugging` has all
+end of lev leaves it running. `:debug --ct` steps through the file's macros and
+compile-time words, with the same keys: a second window shows the line that the compiler
+is reading (`▷`), and the panel the token, a text macro's expansion and the text emitted
+([above](#debugging-compile-time-code)). lev talks to `l2db --control`; `:help debugging` has all
 of it.
 
 **Speed beside the code.** `:profile [ARGS]` builds the L2 file with `-O3 --profile`, runs

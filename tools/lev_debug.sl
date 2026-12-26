@@ -498,6 +498,7 @@ word dbg-close
     1 g_dbg_ser+!
     g_bps @ da_len for i in g_bps @ i da_get let p:Bp in 0 p.num! 0 p.nocode! end end
     dsrcs-free
+    cdb-close
     dbg-panel-make
 end
 
@@ -650,7 +651,7 @@ word dbg-ended
         kind DK_QUIET != if
             e "signal" json-text
             let sa sn in
-                64 strbuf_new "the program ended " strbuf_append
+                64 strbuf_new g_dbg_ct @ if "the compile ended " else "the program ended " end strbuf_append
                 sn if "by " strbuf_append sa sn strbuf_append else "with exit code " strbuf_append e "code" json-num strbuf_append_int end
                 g_dbg_fault @ if "  (" strbuf_append g_dbg_fault @ g_dbg_faultn @ strbuf_append 41 strbuf_append_char end
                 strbuf_detach
@@ -736,6 +737,7 @@ word dbg-stopped
             0 g_dbg_at!
             dbg-frame
             let f in
+                cdb-show
                 f if f dbg-show-line end
                 rn if
                     g_dbg_fault @ if g_dbg_fault @ g_dbg_faultn @ str_free 0 g_dbg_fault! end
@@ -767,11 +769,12 @@ end
 # The window the program's line is shown in: the current one or another that
 # shows its file, else one that shows a file.
 word dbg-window
+    # (:debug --ct's window of the line being read is not one)
     let b in
-        cbuf b == if g_win @ ret end
-        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ b == if ret end drop end
-        cbuf git-file? if g_win @ ret end
-        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ git-file? if ret end drop end
+        cbuf b == g_win @ cdb-not-window? not and if g_win @ ret end
+        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ b == over cdb-not-window? not and if ret end drop end
+        cbuf git-file? g_win @ cdb-not-window? not and if g_win @ ret end
+        g_wins @ da_len for i in g_wins @ i da_get dup Win.buf@ git-file? over cdb-not-window? not and if ret end drop end
         g_win @
     end
 end
@@ -811,7 +814,7 @@ end
 
 #dbg-signs? [* | buf] -> [* | flag]
 # Whether the buffer's gutter has a column for breakpoints.
-word dbg-signs? dup bps-in? swap g_dbg_at @ == g_dbg_at @ 0 != and or end
+word dbg-signs? dup cdb-signs? over bps-in? or swap g_dbg_at @ == g_dbg_at @ 0 != and or end
 
 #dbg-line? [*, buf | line] -> [* | flag]
 # Whether the program is stopped at the line.
@@ -822,13 +825,14 @@ word dbg-line?
 end
 
 #dbg-sign [*, buf | line] -> [*, addr, len | color]
-# The line's sign ("" for none): the program's line, a breakpoint (one with a
-# condition; one l2db has no code for).
+# The line's sign ("" for none): the program's line, the one a compile reads
+# (:debug --ct), a breakpoint (one with a condition; one l2db has no code for).
 word dbg-sign
     let b l in
         b l bp-at
         let p in
             b l dbg-line? if "▶" p if TUI_RED else TUI_YELLOW end ret end
+            b l cdb-line? if "▷" p if TUI_RED else TUI_YELLOW end ret end
             p 0 == if "" 0 ret end
             p Bp.nocode@ if "○" TUI_RED ret end
             p Bp.cond@ if "◆" TUI_RED ret end
@@ -973,10 +977,14 @@ word cells-text
             g_dbg_rows @ DR_NONE da_push 0 da_push g_dbg_rows!
             DR_NONE 0 dbg-row sb!
             top json_len m min for i in
-                sb "  " strbuf_append top i json_at json_int
-                let v in
-                    v strbuf_append_int
-                    v 65535 > v -65535 < or if "  0x" strbuf_append v int>hex strbuf_append end
+                sb "  " strbuf_append top i json_at
+                let c in
+                    # (a compile's are texts)
+                    c json_type JSON_STRING == if c json_str strbuf_append
+                    else
+                        c json_int strbuf_append_int
+                        c json_int 65535 > c json_int -65535 < or if "  0x" strbuf_append c json_int int>hex strbuf_append end
+                    end
                 end
                 DR_NONE 0 dbg-row sb!
             end
@@ -1027,6 +1035,7 @@ word dbg-panel-text
                         sb i s "frame" json-num == if "> " else "  " end strbuf_append fs i json_at frame-text DR_FRAME i dbg-row sb!
                     end
                 end
+                sb cdb-panel sb!
                 s "threads" json_get
                 let ts in
                     ts if
@@ -1279,16 +1288,17 @@ end
 
 #dbg-go [*, temp | temp_len] -> [*]
 # The program run from its start: to a breakpoint, to TEMP (FILE:LINE; "":
-# main, when there is no breakpoint).
+# main, when there is no breakpoint; of a compile, the first line it runs).
 word dbg-go
-    let ta tn in
-        tn 0 == g_bps @ da_len 0 == and if "main" tn! ta! end
+    "run"
+    let ta tn ra rn in
+        tn 0 == g_bps @ da_len 0 == and if g_dbg_ct @ if "step" rn! ra! else "main" tn! ta! end end
         tn if
             "break " ta tn str_cat
             let ca cn in ca cn DK_TEMP 0 dbg-send ca cn str_free end
         end
         g_dbg_fault @ if g_dbg_fault @ g_dbg_faultn @ str_free 0 g_dbg_fault! end
-        "run" DK_RUN 0 dbg-send
+        ra rn DK_RUN 0 dbg-send
         g_dbg_state @ DS_BUILD != if DS_RUN g_dbg_state! end
         0 g_dbg_at! dbg-panel-make
     end
@@ -1326,7 +1336,7 @@ word dbg-attach
             old if old dbg-term-close end
         end
         g_dbg_filen @ if g_dbg_file @ g_dbg_filen @ str_free "" g_dbg_filen! g_dbg_file! end
-        1 g_dbg_built! 1 g_dbg_auto!
+        1 g_dbg_built! 0 g_dbg_ct! 1 g_dbg_auto!
         dbg-pipes
         let r1 w2 w1 r2 in
             r1 0 < if ret end
@@ -1372,6 +1382,7 @@ word dbg-start
                 g_dbg_built @ if "l2db" root-tool else "l2" root-file end
                 let la ln in
                     la ln cmd_new g_dbg_built @ not if "db" cmd_arg end
+                    g_dbg_ct @ if "--ct" cmd_arg end
                     "--control" cmd_arg ca cn cmd_arg g_dbg_file @ g_dbg_filen @ cmd_arg
                     g_dbg_args @ g_dbg_argsn @ split_ws let ws in ws strlist_len for i in ws i strlist_get cmd_arg end ws strlist_free end
                     la ln str_free ca cn str_free
@@ -1536,7 +1547,7 @@ end
 word ex-debug-with
     let a n in
         cbuf l2-file? not if "debug: not an L2 file" say-err ret end
-        0 g_dbg_built!
+        0 g_dbg_built! a n cdb-take n! a!
         dsrcs-free
         ctb tb_path path_abs g_dbg_filen! g_dbg_file!
         a n str_copy g_dbg_argsn! g_dbg_args!
@@ -1552,7 +1563,8 @@ word ex-write-plain cbuf buf-write dup if write-said "write" hooks-run end end
 #ex-debug [*] -> [*]
 # :debug [ARGS]: the L2 file built with --debug and run under the debugger,
 # stopped at the first breakpoint, or in main; :debug! PROGRAM [ARGS]: a
-# program built already; :debug --attach PID: one that runs.
+# program built already; :debug --attach PID: one that runs; :debug --ct
+# [OPTIONS]: the compile-time code of the file (lev_ctdebug.sl).
 word ex-debug
     ex-arg "--attach" starts_with? if
         ex-arg 8 - swap 8 + swap trim parse_int
@@ -1567,7 +1579,7 @@ word ex-debug
         a k is_file? not if "debug!: no program " a k str_cat say-err-str ret end
         a k path_abs g_dbg_filen! g_dbg_file!
         a k + n k - trim str_copy g_dbg_argsn! g_dbg_args!
-        1 g_dbg_built!
+        1 g_dbg_built! 0 g_dbg_ct!
         "" dbg-start
     end
 end command "debug"
@@ -1739,7 +1751,7 @@ end
 
 #dbg-cmd-docs [*] -> [*]
 word dbg-cmd-docs
-    "debug" ":debug [ARGS]" "the L2 file built with --debug and run with ARGS under the debugger, in a window of its own: it stops at the breakpoints, or in main when there are none.  :debug! PROGRAM [ARGS] runs a program built already, :debug --attach PID debugs one that runs" doc-cmd
+    "debug" ":debug [ARGS]" "the L2 file built with --debug and run with ARGS under the debugger, in a window of its own: it stops at the breakpoints, or in main when there are none.  :debug! PROGRAM [ARGS] runs a program built already, :debug --attach PID debugs one that runs, :debug --ct the macros, compile-time words and handlers the compiler runs for the file" doc-cmd
     "dbg" ":dbg [CMD]" "the debugger's panel opened or closed; or a command: continue, next, step, finish, until, pause, restart, stop, frame N, thread N, watch EXPR, unwatch N, print EXPR and l2db's others" doc-cmd
     "break" ":break [if EXPR]" "a breakpoint at the cursor's line, stopping only when EXPR is not 0 (sent to a :db window too)" doc-cmd
     "nobreak" ":nobreak[!]" "the line's breakpoint taken away; with !, all of them" doc-cmd
@@ -1765,6 +1777,7 @@ IN THE MARGIN
     "◆" "one with a condition (shown at the line's end)" help-row
     "○" "one at a line that has no code, or that the program built has not" help-row
     "▶" "the program's line" help-row
+    "▷" "the line a compile is reading (:debug --ct)" help-row
     "
 KEYS
 " strbuf_append
@@ -1789,6 +1802,15 @@ written).  When the build fails, its window has the compiler's errors and
 the lines their marks.  :debug --attach PID stops a program that runs
 where it is; :dbg stop (<S-F5>) takes the breakpoints out and leaves it
 running, and so does the end of lev.  :db is l2db itself in a window, with its prompt.
+
+COMPILE-TIME CODE
+:debug --ct steps through what the compiler runs for the file: macros,
+compile-time words (template.sl's and enum.sl's too), event handlers and
+rewrites, with the same keys and breakpoints; without one it stops at the
+first line.  A window above the code shows the line being read (▷), and the
+panel the token, what a text macro expands to and the text emitted.  An
+error raised stops it there, before it is reported (:dbg errors off).
+Expressions are compile-time words: :dbg print expr list-length.
 
 COMMANDS
 " strbuf_append

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `libs/vt.sl`, the terminal emulation under lev's `:term`, is written anew and does what programs expect of an xterm: 24-bit colours, all kinds of underline, combining marks and joined emoji, links (OSC 8), the clipboard (OSC 52), tab stops, origin mode, `CSI b`, the mouse in all its encodings, focus events, cursor shapes, synchronized output, colour and mode queries. `vt_resize` wraps long lines again at the new width, `vt_history_limit` keeps a history with its colours, and screens can share a pool of styles (`vt_new_in`). What a program sends has limits everywhere, and no answer has text of the program's in it. It reads about 180 MB of text a second.
+- lev: `:term` shows crossed-out text, wavy and double underlines, and wraps long lines again when the window's width changes.
 - A program or shared library built with `--debug` has a build id (`NT_GNU_BUILD_ID`), computed from its contents, so that gdb, `coredumpctl` and `l2 db --core` know whether a core file is its own. Programs without `--debug` are as they were.
 - `elf_build_id` in `libs/elf.sl`.
 - Fixed: `--debug --pie` programs that call C functions could not be linked ("relocation R_X86_64_32 against .debug_frame"): an object without strings in `.rodata` got a copy of `.debug_frame` there, `--debug` programs that are no PIE too.

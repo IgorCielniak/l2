@@ -294,7 +294,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
 | `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-libssearchsl)) |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
-| `vt.sl` | the screen of a terminal emulator, for a program inside a program |
+| `vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |

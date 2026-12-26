@@ -23,8 +23,9 @@ l2c's said `(l2c)`).
 - Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
 - Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
 - Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
+- `sqlite.sl`: `sq_start` gives the first bytes of a value without reading the rest of it, `sq_skip` goes many rows on at once; a row's long values are read only as far as they are asked for.
 - `ct-lang-set-token-hook-words`: a language pack's token hook can name the tokens it waits for, and is not run for the others. `enum.sl` does: every program with an enum, a variant or a library that has one compiles faster, `l2db` by 13 %, an import of `sqlite.sl` by 12 %.
-- `sqlite_write.sl`: writes SQLite database files without SQLite: `sq_create`, `sq_define` (`CREATE TABLE`, `CREATE INDEX`), `db "users" sq-insert name:str age:int in "Ann" 30 end`, `sq-update`, `sq_delete`, and `db sq-transaction ... end`, whose changes are in the file together or not at all, also after a crash. sqlite3 can use the file at the same time. Tables with triggers, `CHECK` or `REFERENCES` are refused, not written wrongly. See [Writing](docs/reference/stdlib.md#writing-sqlite_writesl) and the new tutorial [A database file](docs/tutorials/database.md).
+- `sqlite_write.sl`: writes SQLite database files without SQLite: `sq_create`, `sq_define` (`CREATE TABLE`, `CREATE INDEX`), `db "users" sq-insert name:str age:int in "Ann" 30 end`, `sq-update`, `sq_delete`, and `db sq-transaction ... end`, whose changes are in the file together or not at all, also after a crash. sqlite3 can use the file at the same time. Tables with triggers, `CHECK` or `REFERENCES` are refused, not written wrongly. An index for rows that are there is sorted before it is written. See [Writing](docs/reference/stdlib.md#writing-sqlite_writesl) and the new tutorial [A database file](docs/tutorials/database.md).
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
@@ -34,6 +35,13 @@ l2c's said `(l2c)`).
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
+- Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
+- Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
+- `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.
+- Files that do not hold up the other tasks, with it: `async_file_read`, `async_file_write`, `async_open`, `async_read_at`, `async_write_at`, `async_fsync`, `async_stat`.
+- `uring.sl`: io_uring's queues, for other operations. `async_connect` (`async.sl`): a socket connected without holding up the other tasks.
+- `sock_close` (`net.sl`) goes through `close`.
+- Fixed: `ct-definition-rename-by-name` and `ct-definition-clone-by-name` of a word of the standard library in `eval`: the new name was unknown ("the code cannot be assembled").
 - `ct-parser-inject-end` for compile-time code: tokens put at the end of the program, as `q( )` does with its words.
 - `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
 - `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.
@@ -72,6 +80,7 @@ l2c's said `(l2c)`).
 - `lsp_frame_find`, `lsp_frame` in `libs/lsp.sl`: the framing of messages (`Content-Length`) for other protocols that have it.
 - Fixed: `rnext` in l2db, from the first line of a word, went into the call before it and not back to the caller's line.
 - Fixed: compile-time code that gives a string to a library word written in L2 (`"q.txt" exists?`, `"a" "b" path_join`): the word gets the address and the length its comment names. Before, only words that began with an `:asm` word worked, others stopped with `ct-stack-underflow`. The stack check no longer warns about such calls in a compile-only word.
+- `l2 dbview FILE`: a SQLite database file in the terminal: tables, views and indexes, the rows of a table with a million of them at once, a row as a card, search, only the rows with a value (by an index when there is one), sorting, foreign keys followed, values copied. It shows what other programs write to the file. See [A SQLite file](docs/tools.md#a-sqlite-file-l2-dbview).
 - `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
 - `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
 - A `const` can be the count of a struct's array field: `field cells u16 ROOM`.

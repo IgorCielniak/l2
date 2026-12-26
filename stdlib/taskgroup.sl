@@ -168,7 +168,8 @@ word __cancel_pending
                     t task_ret_sp 0 == if
                         sched 88 + &__cancel_pending !
                     elif t __at_end? not if
-                        t __throw_into
+                        # (what was done for it already it is to have first)
+                        t _task_settled? if sched 88 + &__cancel_pending ! else t __throw_into end
                     end
                 end
             end
@@ -198,7 +199,7 @@ word __cancel
             t.thrown@ if ret end
         end
         t __at_end? if t.open@ __cancel_all ret end
-        t task_status TASK_RUNNING == t task_ret_sp 0 == or if
+        t task_status TASK_RUNNING == t task_ret_sp 0 == or if 1 else t _task_settled? end if
             t 144 + @ 88 + &__cancel_pending !
         else
             t __throw_into

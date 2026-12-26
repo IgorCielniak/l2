@@ -745,6 +745,27 @@ word ev-own-label?
     end
 end
 
+#st-rename [*, old, old-n, new | new-n] -> [*]
+# A word an earlier eval placed has a new name: its address is that label's
+# too (a later word of the old name takes the old one).
+word st-rename
+    let oa on_ na nn in
+        on @
+        let o in
+            oa on_ put-name
+            obuf @ o + on @ o - st-find
+            on o !
+            if
+                let at in
+                    na nn put-name
+                    obuf @ o + on @ o - at 1 st-put
+                    on o !
+                end
+            else drop end
+        end
+    end
+end
+
 # ---- Code in memory --------------------------------------------------------
 
 #code-take [* | n] -> [* | addr]
@@ -1085,6 +1106,7 @@ end
 # The session's state, no text read yet (its region is mapped: lib-heap-init).
 word lib-begin
     lib-ready 1 !
+    &st-rename placed-renamed!
     lib-stk-guards 4096 0 syscall.mprotect drop 4096 0 syscall.mprotect drop
     lg-log-init
     # (the words of every eval stay for the evals after it: none left out)

@@ -161,6 +161,9 @@ word without
     end
 end
 
+global g_mux_dir            # where the servers of `l2 mux` have their sockets, for "mux"
+global g_mux_dir_len
+
 #tutorial-dir [*] -> [*]
 # Makes the scratch directory a reader's: examples/, libs/, build/, and l2
 # and l2s.
@@ -182,6 +185,7 @@ word commands
         "L2_COMPILER" compiler-path cmd_env
         "XDG_CACHE_HOME" "cache" scratch-path cmd_env
         "L2_CACHE_DIR" "cache/l2" scratch-path cmd_env
+        g_mux_dir_len @ if "L2MUX_TMPDIR" g_mux_dir @ g_mux_dir_len @ cmd_env end
         run
     end
 end
@@ -242,7 +246,7 @@ test-each "transcripts"
 end
 
 test-each "parts"
-    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "database.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" )
+    ( "getting_started.md" ) ( "data.md" ) ( "control_flow.md" ) ( "memory.md" ) ( "strings.md" ) ( "containers.md" ) ( "errors.md" ) ( "files.md" ) ( "database.md" ) ( "systems.md" ) ( "networking.md" ) ( "threads.md" ) ( "kinds.md" ) ( "structs.md" ) ( "macros.md" ) ( "ct_dsl.md" ) ( "calling_c.md" ) ( "testing.md" ) ( "debugging.md" ) ( "build.md" ) ( "modifiers_and_plugins.md" ) ( "performance.md" ) ( "terminal_app.md" ) ( "c_library.md" ) ( "mux.md" )
     check-parts
 end
 
@@ -271,7 +275,7 @@ end
 
 test-each "exercises"
     ( "getting_started" ) ( "control_flow" ) ( "strings" ) ( "memory" ) ( "structs" ) ( "containers" ) ( "errors" )
-    ( "kinds" ) ( "data" ) ( "files" ) ( "database" ) ( "threads" ) ( "systems" ) ( "networking" ) ( "terminal_app" ) ( "testing" )
+    ( "kinds" ) ( "data" ) ( "files" ) ( "database" ) ( "threads" ) ( "systems" ) ( "networking" ) ( "terminal_app" ) ( "mux" ) ( "testing" )
     ( "debugging" ) ( "performance" ) ( "build" ) ( "calling_c" ) ( "c_library" ) ( "embedding" )
     ( "macros" ) ( "ct_dsl" ) ( "modifiers_and_plugins" )
     let page:str in
@@ -286,6 +290,13 @@ test-each "exercises"
             first assert-true
         end
     end
+end
+
+test "mux"
+    # (a socket's path has a limit; the server ends, whatever happened)
+    "l2t" mkdtemp 0 assert= g_mux_dir_len! g_mux_dir!
+    defer "l2 mux -L demo kill-server; rm -rf \"$L2MUX_TMPDIR\"" commands end
+    "mux.md" run-transcripts
 end
 
 # ---------------------------------------------------------------------------

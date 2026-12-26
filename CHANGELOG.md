@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `compile-only`, `immediate`, `runtime-only` and `noinline` after an `:asm` definition changed the word before it instead (or were an error when a `compile-time` line stood before).
 - format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
 - `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.
 - Fixed: `-O3` programs that store an `f32` made each 0 with `mov` instead of `xor`: a flag of the compiler shared its place with a table's length.

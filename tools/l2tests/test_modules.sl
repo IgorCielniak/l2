@@ -171,3 +171,49 @@ test "a file whose name begins with a dot or a digit: its private callback"
         out "7\n" assert-str=
     end
 end
+
+# A word with an instruction's or a register's name, hidden by `only`, an alias
+# or `private`: the assembly that has it is as it was.
+test "hidden words named as an instruction"
+    "asmops.sl" "word r12 3 end
+#add [* | n:int] -> [* | n]
+:asm add [* | n:int:rax] -> [* | n:rax] {
+    add rax, 1
+} ;
+" write-scratch 2drop
+    "asmnames.sl" "import stdlib.sl
+import math.sl only next_pow2 isqrt
+import asmops.sl as o
+private
+word mov 5 end
+word byte 6 end
+#__twice [* | n:int] -> [* | n]
+:asm __twice { mov rax, [r12]       ; add, mov
+  add [r12], rax } ;
+end
+word main 5 next_pow2 puti 50 isqrt puti 4 o.add puti o.r12 puti 4 __twice puti mov puti byte puti cr 0 end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "asmnames" scratch-path cmd_arg run code 0 assert=
+        "asmnames" scratch-path cmd_new run code 0 assert=
+        out "8753856\n" assert-str=
+    end
+end
+
+# A quotation's word is read at the input's end: a token hook that goes back in
+# it stays in that text.
+test "a hook that goes back in quotations"
+    "hooked.sl" "import stdlib.sl
+import quot.sl
+word f q( 5 match [0] => 8 [_] => 9 end puti ) qcall q( 6 match [0] => 8 [_] => 7 end puti cr ) qcall end
+" write-scratch 2drop
+    "hooks.sl" "import match_name.sl
+import hooked.sl
+word main f 0 end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "hooks" scratch-path cmd_arg run code 0 assert=
+        "hooks" scratch-path cmd_new run code 0 assert=
+        out "97\n" assert-str=
+    end
+end

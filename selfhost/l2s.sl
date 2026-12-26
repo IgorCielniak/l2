@@ -22807,7 +22807,7 @@ end
 
 #alias-stops-set [*, lo | hi] -> [* | stops:ptr]
 # Those for ns-rename-text: the first bytes of the names (ns-firsts'), those
-# of the words that start a struct, and &.
+# of the words that start a struct, :asm's and &.
 word alias-stops-set
     alias-stops 256 +
     let lo hi t in
@@ -22815,7 +22815,7 @@ word alias-stops-set
             i 64 band if hi else lo end i 63 band shr 1 band
             dup t i + swap c! t i 128 + + swap c!
         end
-        t 's' + 1 c! t 'c' + 1 c! t '&' + 1 c!
+        t 's' + 1 c! t 'c' + 1 c! t '&' + 1 c! t ':' + 1 c!
         t
     end
 end
@@ -23741,75 +23741,18 @@ word ns-in-struct
     end
 end
 
-#ns-asm-op? [*, start:ptr, a:ptr | n:int] -> [* | flag:flag]
-# The name at a (start: the text's) is an instruction of an :asm body, not a
-# word (math.sl has a word cmp): it is the first on its line there, or after
-# the {, a label, a lock or a rep, and no label itself.
-word ns-asm-op?
-    let from a n in
-        a n + c@ ':' == if 0 ret end
-        a
-        let p in
-            while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
-            # (a lock or rep before it is a part of the instruction)
-            p
-            let q in
-                while q from > if q 1 - c@ is_alnum? else 0 end do q 1 - q! end
-                q p over - let b k in
-                    b k "lock" s= b k "rep" s= or b k "repe" s= or b k "repne" s= or b k "repz" s= or b k "repnz" s= or if
-                        q p!
-                        while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
-                    end
-                end
-            end
-            p from > if p 1 - c@ dup '\n' == over '{' == or swap ':' == or else 0 end not if 0 ret end
-            # (back to the body's {; a word's end or a } before it: in none)
-            while p from > do
-                p 1 - p!
-                p c@
-                let c in
-                    c '}' == if 0 ret end
-                    c '\n' == if p 4 "\nend" s= p 6 "\nword " s= or if 0 ret end end
-                    c '{' == if
-                        # (the line it ends is an :asm's; `[` and `{` of its
-                        # effect may be on more than one)
-                        p
-                        let q in
-                            while q from > if q 1 - c@ dup '}' != swap '{' != and q 4 "\nend" s= not and else 0 end do
-                                q 1 - q!
-                                q 5 ":asm " s= if
-                                    # (only `inline` and such before it on its line)
-                                    begin
-                                        q from <= if 1 ret end
-                                        q 1 - c@
-                                        let b in
-                                            b '\n' == if 1 ret end
-                                            b is_alpha? b '-' == or b ' ' == or not if 0 ret end
-                                        end
-                                        q 1 - q!
-                                    again
-                                end
-                            end
-                        end
-                        0 ret
-                    end
-                end
-            end
-        end
-        0
-    end
-end
-
 #ns-rename-text [*, start:ptr | end:ptr] -> [*, start' | end']
 # The text with each name that has a prefix (anames') and its references
 # (&NAME too, a struct's words NAME.FIELD...) after the prefix, written
-# after it.  The name of a struct's field is none of them.
+# after it.  The name of a struct's field is none of them, nor what an :asm
+# body has (a word is w_NAME there: `cmp` is the instruction).
 word ns-rename-text
     src-free @ ns-firsts 0
     2 pick 2 pick alias-stops-set
-    let p e out lo hi rec stops in
-        p p
-        let last from in
+    0 0
+    let p e out lo hi rec stops asm0 asm1 in
+        p
+        let last in
             begin
                 rec 0 == if stops char-classes p e 0 alias-dull-end p! end
                 p e alias-next
@@ -23818,6 +23761,13 @@ word ns-rename-text
                         break
                     end
                     t p!
+                    s asm0 > s asm1 < and if asm1 p! continue end
+                    s c@ ':' == if
+                        s t over - ":asm" s= if
+                            t e plain-asm-end asm1!
+                            asm1 if t e over - '{' index_of_byte t + asm0! end
+                        end
+                    end
                     # (rec: 1 in a struct, 2 after its `field`)
                     nm if s t s - rec ns-in-struct dup rec! 3 != else 0 end if s ns-skip? not else 0 end if
                         s t over -
@@ -23829,7 +23779,6 @@ word ns-rename-text
                             n 1 > if a c@ '&' == else 0 end if a 1 + a! n 1 - n! end
                             n 0 > if a n lo hi ns-hit else 0 end
                             dup if a n effect-star? if drop 0 end end
-                            dup if from a n ns-asm-op? if drop 0 end end
                             dup if
                                 let h:AliasName in
                                     # (>NAME's is after the >)
@@ -45590,9 +45539,12 @@ word pos-state
         end
         q pos-last
         # (in a finished import's text: its importer's read after it, the
-        # state kept at the position; not in a body of its read on its own)
+        # state kept at the position; not in a body of its read on its own, nor
+        # in a text that is not the file's: one put at the input's end)
         mdepth @ mfloor @ == file @ 0 != and pl-own @ not and if
-            file @ imp-cont-at @ if import-resume end
+            cur @ file @ File.start@ >= cur @ file @ File.end@ <= and if
+                file @ imp-cont-at @ if import-resume end
+            end
         end
         at-end 0 !
         1

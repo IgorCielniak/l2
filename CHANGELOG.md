@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: the compiler crashed (`a memory fault`) when a program that begins with `import match_name.sl` had a `match` in two quotations or more.
 - A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
 - `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.
 - What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.
@@ -119,7 +120,7 @@ l2c's said `(l2c)`).
 - Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
 - Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - Fixed: lev: a map for Alt and a letter (`<M-h>`) in normal or visual mode never ran.
-- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it.
+- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it. The same for registers and `byte`, `qword`: nothing in an `:asm` body is renamed.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

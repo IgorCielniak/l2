@@ -17856,8 +17856,8 @@ word gutter
     # (without numbers: the breakpoints' column alone, when there is one)
     g_number @ not if Win.buf@ dup dbg-signs? swap ms-signs? or if 2 else 0 end ret end
     # (a terminal's window: the program's columns, none for numbers; the
-    # help's, a directory's listing's and :hex's: none either)
-    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or if drop 0 ret end
+    # help's, a directory's listing's, :hex's and the lessons': none either)
+    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or over le? or if drop 0 ret end
     # (a column for git's signs, when the file is in git's index, and for
     # the breakpoints)
     dup git-signs 0 != over dbg-signs? or swap ms-signs? or if 1 else 0 end
@@ -18042,6 +18042,7 @@ word draw-line
             dup if l hl-state-at a n rot hl-line drop end
             w.buf@ help? if drop a n help-hl 1 end
             w.buf@ hex? if drop w.buf@ l n hx-hl 1 end
+            w.buf@ le? if drop a n l w.buf@ g_le_list @ == le-hl 1 end
             w.buf@ l term-row
             w.buf@ l n lsp-sem-line
             let hl tr sm in

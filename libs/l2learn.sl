@@ -677,7 +677,22 @@ end
 
 const __LEARN_BUILD_MS 20000
 const __LEARN_RUN_MS 5000       # a program's time,
-const __LEARN_RUN_KB 1048576    # and its memory
+const __LEARN_MEM "1048576"     # and its memory (KB)
+
+#learn_compiles? [* | exercise] -> [* | flag:flag]
+# The program runs the compiler (build.sl) or has it in it (eval.sl,
+# l2build.sl).  It reserves more addresses than a lesson's program may have
+# otherwise, so there is no limit then.
+word learn_compiles?
+    let e:LearnExercise in
+        e.start@ e.startn@ let s:str in s "import build.sl" contains? s "import eval.sl" contains? or s "import l2build.sl" contains? or end
+    end
+end
+
+#learn_compiler [*, compiler:ptr | len:int] -> [*, path:ptr | len:int]
+# The compiler for a program in any folder: its path made absolute, or the
+# name that is looked up in the PATH (a new string).
+word learn_compiler 2dup "/" contains? if path_abs else str_copy end end
 
 #learn_check [*, exercise, text:ptr, text_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [* | result]
 # The text of the exercise's file (PATH, whose folder the imports are looked
@@ -708,7 +723,7 @@ word learn_check
                     o str_free err str_free
                     code 0 == r.built!
                 end
-                r.built@ if r e exe path __learn_run end
+                r.built@ if r e exe path compiler __learn_run end
                 copy unlink ignore copy str_free exe str_free
             end
             tmp rm_tree ignore tmp str_free
@@ -749,15 +764,17 @@ end
 # The text without the empty lines around it.
 word __learn_trim while dup 0 > if over c@ 10 == else 0 end do 1 - swap 1 + swap end rtrim end
 
-#__learn_run [*, result, exercise, exe:ptr, exe_len:int, path:ptr | path_len:int] -> [*]
-# The program run, its tests' results or what it printed.
+#__learn_run [*, result, exercise, exe:ptr, exe_len:int, path:ptr, path_len:int, compiler:ptr | compiler_len:int] -> [*]
+# The program run, its tests' results or what it printed.  One that compiles
+# others (build.sl) does it with the same compiler.
 word __learn_run
-    let r:LearnResult e:LearnExercise exe:str path:str in
+    let r:LearnResult e:LearnExercise exe:str path:str compiler:str in
         # (what a main or a test prints goes to a file, 1 MB at most: one that
         # never ends printing is stopped)
-        "sh" cmd_new "-c" cmd_arg __LEARN_RUN_KB e.tests@ if "" else "exec > \"$0.out\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -v %d; %sexec \"$0\" \"$@\"" sprintf
+        "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
         exe cmd_arg "" cmd_stdin __LEARN_RUN_MS cmd_timeout cmd_group
+        compiler learn_compiler let c:str in "L2S" c cmd_env c str_free end
         e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg "2000" cmd_arg end
         let cmd in cmd cmd_capture cmd cmd_free end
         let o:str err:str code in

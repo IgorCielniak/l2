@@ -259,7 +259,7 @@ end
 #le-marks [*] -> [*]
 # The file's tests (its main, for one that prints) marked and run.
 word le-marks
-    g_le_buf @ g_lv_flagsbuf! g_le_ex @ LearnExercise.flags@ g_lv_flags! g_le_ex @ LearnExercise.flagsn@ g_lv_flagsn!
+    g_le_buf @ g_lv_flagsbuf! g_le_ex @ LearnExercise.flags@ g_lv_flags! g_le_ex @ LearnExercise.flagsn@ g_lv_flagsn! g_le_ex @ learn_compiles? g_lv_nolimit!
     g_le_buf @ lv-drop-buf 0 g_le_all! 0 g_le_good!
     le-remark g_le_buf @ le-marked dup da_len g_le_all! da_free
     1 lv-arm

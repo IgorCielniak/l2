@@ -22,6 +22,7 @@ import stdlib.sl
 import json.sl
 import float.sl
 import typetable.sl
+import ../libs/l2learn.sl
 
 const LV_SEL 1                  # the text selected
 const LV_EXPR 2                 # an expression given (:live EXPR), shown at its line
@@ -92,6 +93,7 @@ global g_lv_show                # how values are shown (a TypeShow)
 global g_lv_flags               # more options for the compiler, for a buffer (a string)
 global g_lv_flagsn
 global g_lv_flagsbuf
+global g_lv_nolimit             # its tests may take any memory
 global g_lv_first               # runs before marks are (a quotation, 0: none): it may set them
 global g_lv_then                # runs when a file's marks have their results (a quotation, 0: none)
 
@@ -924,6 +926,23 @@ word lv-typed
     end
 end
 
+#lv-command [* | lesson:flag] -> [* | cmd]
+# The program, started by a shell that sets its limits.  A lesson's test that
+# prints without an end is stopped, and one that compiles does it with lev's
+# compiler.
+word lv-command
+    let lesson in
+        "sh" cmd_new "-c" cmd_arg
+        lesson if g_compiler @ g_compiler_n @ learn_compiler let c:str in "L2S" c cmd_env c str_free end end
+        64 strbuf_new lesson if "ulimit -f 1024; " strbuf_append end
+        "ulimit -c 0; ulimit -v " strbuf_append
+        lesson g_lv_nolimit @ and if "unlimited" strbuf_append else g_lv_mb @ 1024 * strbuf_append_int end "; ulimit -t " strbuf_append
+        g_lv_ms @ 999 + 1000 / 1 + strbuf_append_int "; exec \"$0\" \"$@\"" strbuf_append
+        let sb in sb strbuf_str cmd_arg sb strbuf_free end
+        g_lv_base @ g_lv_basen @ cmd_arg
+    end
+end
+
 #lv-run [*] -> [*]
 # The program run for the mark whose turn it is, or done.
 word lv-run
@@ -939,13 +958,7 @@ word lv-run
             which v.kind@ LV_TEST == if 255 else g_lv_i @ 1 + end c!
             ".sel" lv-path 2dup which 1 file_write ignore str_free which hfree
         end
-        "sh" cmd_new "-c" cmd_arg
-        # (a lesson's test that prints without an end is stopped)
-        64 strbuf_new v.kind@ LV_TEST == g_lv_flagsbuf @ v.buf@ == and if "ulimit -f 64; " strbuf_append end
-        "ulimit -c 0; ulimit -v " strbuf_append g_lv_mb @ 1024 * strbuf_append_int "; ulimit -t " strbuf_append
-        g_lv_ms @ 999 + 1000 / 1 + strbuf_append_int "; exec \"$0\" \"$@\"" strbuf_append
-        let sb in sb strbuf_str cmd_arg sb strbuf_free end
-        g_lv_base @ g_lv_basen @ cmd_arg
+        v.kind@ LV_TEST == g_lv_flagsbuf @ v.buf@ == and lv-command
         v.kind@ LV_TEST == if
             "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "-j" cmd_arg "1" cmd_arg
             "--timeout" cmd_arg g_lv_ms @ int>str cmd_arg

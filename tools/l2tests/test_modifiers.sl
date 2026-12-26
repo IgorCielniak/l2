@@ -280,3 +280,16 @@ word main seven puti 0 end
 " "-o a" build
     err "word 'seven' is compile-time only" assert-contains
 end
+
+test "a new body given at the input's end, with the modifiers of modifiers_builtin.sl"
+    # (its text starts with the word's priority, which waited for one more
+    # definition)
+    "a" "import modifiers_builtin.sl
+import stdlib.sl
+import law.sl
+law $x 0 + => $x
+word main 5 0 + puti 0 end
+" "-o a" build
+    err "" assert-str= code 0 assert=
+    "a" exe out "5" assert-str=
+end

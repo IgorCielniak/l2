@@ -1003,6 +1003,10 @@ error[emission-unknown-word]: unknown word 'sqaure'
 1 error(s) emitted
 ```
 
+The help is about the name where it can be: "did you mean 'square'?" for a word that is a
+letter off, "add `import FILE`" for one of the standard library, "write `==`" for the `=` of
+another language. `g.` in lev makes that change.
+
 A word of a module you did not import gives the same error. `l2 explain CODE`, with the
 code in the brackets, says more about any error.
 

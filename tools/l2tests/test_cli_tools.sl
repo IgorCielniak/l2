@@ -755,6 +755,11 @@ test "the l2 entry point's compiler"
     code 1 assert= err "the Python compiler is gone" assert-contains
     "pick" "" "nosuch" l2-env-in
     code 2 assert= err "unknown command 'nosuch'" assert-contains
+    # (near to a command, to an option)
+    "pick" "" "biuld" l2-env-in
+    code 2 assert= err "unknown command 'biuld' (did you mean build?)" assert-contains
+    "pick" "" "merge --theris x" l2-env-in
+    code 0 assert!= err "unknown option --theris (did you mean --theirs?)" assert-contains
 end
 
 #commands [*] -> [* | names]

@@ -48,7 +48,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--live` | a program that [takes new words while it runs](tools.md#changing-a-program-while-it-runs) |
 | `--build`, `--metaprogram FILE` | runs a [build script](reference/build.md), or a [program that decides what is compiled](reference/compilation.md#a-metaprogram-the-command-line-itself) |
 | `--explain CODE` | explains a message |
-| `--diagnostics-format json` (or `sarif`) | the messages for a program to read: a JSON object each on stderr (`code`, `message`, `path`, `line`, `column`, `length`, `fixes`; `end_line`, `end_column` and `related` when a lint gives them) |
+| `--diagnostics-format json` (or `sarif`) | the messages for a program to read: a JSON object each on stderr (`code`, `message`, `path`, `line`, `column`, `length`, `fixes`; `end_line`, `end_column` and `related` when a lint gives them). A fix has `line`, `column`, `length` and `replacement`, and `"certain":true` when it is what was meant: a tool can make those without asking. The fixes of a message belong together, except that several imports are a choice |
 | `--error-limit N` | how many errors are reported before the compiler stops (20) |
 | `-v`, `-vv`, ... | tells what the compiler does |
 

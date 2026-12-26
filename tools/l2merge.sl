@@ -1512,7 +1512,7 @@ word run
                     a n "--ours" streq if v vn 0 set-label continue end
                     a n "--base" streq if v vn 1 set-label continue end
                     a n "--theirs" streq if v vn 2 set-label continue end
-                    "unknown option " a n str_cat " (l2 merge --help lists them)" str_cat fail ret
+                    "unknown option " a n str_cat a n usage did_you_mean dup 0 == if 2drop " (l2 merge --help lists them)" end str_cat fail ret
                 end
             end
             files strlist_len 3 != if usage eputs 129 ret end

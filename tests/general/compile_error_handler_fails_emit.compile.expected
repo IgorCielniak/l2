@@ -8,8 +8,6 @@ error[emission-unknown-word]: unknown word 'in'
      | = note: error recovery retry limit (8) reached
      |
      = help: did you mean 'inc'?
-     = help: check spelling and ensure the word is defined/imported before use
-     = help: if this word is compile-time only, avoid calling it from runtime code
 error[recovery-operation-unavailable]: ct-recovery-resume is only available while a recoverable error is being dispatched
   --> compile_error_handler_fails_emit.sl:8:66
     |

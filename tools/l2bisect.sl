@@ -990,7 +990,7 @@ word options
                         elif a n "--bench" streq if
                             va vn is_file? not if "no file " va vn str_cat wrong end
                             va vn realpath ignore g_benchn! g_bench! BY_BENCH g_by!
-                        elif a n "-" starts_with? if "unknown option " a n str_cat wrong
+                        elif a n "-" starts_with? if "unknown option " a n str_cat a n usage did_you_mean str_cat wrong
                         else revs a n strlist_push revs! end
                     end
                 end

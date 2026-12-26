@@ -240,9 +240,35 @@ word add-orders
     end
 end
 
+#add-plain-query [* | sb:ptr] -> [* | sb:ptr]
+# Columns as they are of one table, in the order of columns: what an index
+# may have.
+word add-plain-query
+    3 below let sb table in
+        table match [0] => "id|n|r|s|x" [1] => "n|s|r|rowid" [_] => "s|n|v" end
+        table match [0] => " FROM p" [1] => " FROM q" [_] => " FROM k" end let cols:str from:str in
+            sb "SELECT " strbuf_append sb!
+            4 below match
+                [0] => sb "count(*)|count(*), count(*) + 1" one-of from strbuf_append "| WHERE | LIMIT 1" one-of sb! sb strbuf_str " WHERE " ends_with? if sb cols 2 add-expr sb! end
+                [1] => sb "min(|max(" one-of cols one-of ")" strbuf_append from strbuf_append "| WHERE n > 1" one-of sb!
+                [2] => sb "DISTINCT " strbuf_append cols one-of from strbuf_append 1 add-orders sb!
+                [_] =>
+                    # (the last ones tell the rows apart)
+                    sb cols one-of ", " strbuf_append cols one-of ", n" strbuf_append from strbuf_append "| WHERE n > 1| WHERE s >= 'a'" one-of
+                    " ORDER BY " strbuf_append cols one-of "| DESC| DESC NULLS FIRST| NULLS LAST" one-of ", " strbuf_append
+                    2 below if cols one-of "| DESC" one-of ", " strbuf_append end
+                    table match [0] => "id" [1] => "rowid" [_] => "s, n" end strbuf_append "| DESC" one-of
+                    3 below 0 == if " LIMIT " strbuf_append 12 below strbuf_append_int "| OFFSET 2" one-of end sb!
+            end
+            sb
+        end
+    end
+end
+
 #random-query [*] -> [*, addr | len]
 word random-query
     512 strbuf_new 0 let sb kind in
+        4 below 0 == if sb add-plain-query strbuf_detach ret end
         5 below kind!
         kind match
             [0 | 1] => "a.id|a.n|a.r|a.s|a.x"
@@ -271,7 +297,7 @@ word random-query
                 3 below 0 == if
                     sb "count(*), " strbuf_append 2 for " count(| sum(| total(| avg(| min(| max(| count(DISTINCT | sum(DISTINCT " one-of cols 2 add-expr ")," strbuf_append end
                     " 1" strbuf_append from strbuf_str strbuf_append
-                    3 below if " GROUP BY " strbuf_append cols one-of 2 below if ", " strbuf_append cols 2 add-expr end end
+                    3 below if " GROUP BY " strbuf_append cols one-of 2 below if ", coalesce(" strbuf_append cols 2 add-expr ",NULL)" strbuf_append end end
                     3 below 0 == if " HAVING count(*) > 1" strbuf_append end
                     3 add-orders sb!
                 else
@@ -297,7 +323,7 @@ test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 
             path enc "PRAGMA encoding='%s';" sprintf sqlite3 "" assert-str=
             path random-tables sqlite3 "" assert-str=
             path dbv_open strlist_new 16384 strbuf_new 0 let f:DbvFile asked sql same in
-                60 for
+                90 for
                     random-query let one:str in
                         asked one strlist_push asked!
                         sql one strbuf_append ";\nselect '=====';\n" strbuf_append sql!
@@ -320,7 +346,7 @@ test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" ) ( 
                         end
                     end
                 end
-                same 50 > 1 assert=
+                same 80 > 1 assert=
                 asked strlist_free sql strbuf_free f dbv_close
             end
         end
@@ -374,7 +400,7 @@ test "a query that others disturb again and again holds the file at last"
     "n.db" 2000 numbers
     "n.db" scratch-path let path:str in
         path dbv_open let f:DbvFile in
-            f "SELECT count(*) FROM t" dbq_new 0 let q:DbQuery wrote in
+            f "SELECT count(b) FROM t" dbq_new 0 let q:DbQuery wrote in
                 while q 1 dbq_step not do
                     try
                         path sq_open_write let db:Sqlite in
@@ -391,6 +417,31 @@ test "a query that others disturb again and again holds the file at last"
                 q dbq_free
             end
             f dbv_close
+        end
+    end
+end
+
+# (the rows that are read, and whether the answer's come at once)
+test-each "an index saves the sorting, and the reading of the table"
+    ( "SELECT max(b) FROM t" 1 1 ) ( "SELECT min(a) FROM t" 1 1 )
+    ( "SELECT * FROM t ORDER BY b DESC LIMIT 5" 5 1 ) ( "SELECT a FROM t ORDER BY b, a LIMIT 7" 7 1 )
+    ( "SELECT b FROM t ORDER BY a DESC LIMIT 3" 3 1 ) ( "SELECT b FROM t WHERE b > 10 ORDER BY b LIMIT 2" 12 1 )
+    ( "SELECT count(*) FROM t" 3000 1 ) ( "SELECT a FROM t ORDER BY b + 1 LIMIT 2" 3000 0 )
+    let sql:str seen come in
+        "in.db" scratch-path let path:str in
+            path exists? not if
+                "in.db" 3000 numbers
+                path sq_open_write let db:Sqlite in db sq_no_sync db "CREATE INDEX tb ON t(b)" sq_define drop db sq_close end
+            end
+            path dbv_open let f:DbvFile in
+                f sql dbq_new let q:DbQuery in
+                    q dbq_rows_come? come assert=
+                    q DBV_ALL dbq_step drop
+                    q.seen@ seen assert=
+                    q dbq_free
+                end
+                f dbv_close
+            end
         end
     end
 end

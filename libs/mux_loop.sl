@@ -20,6 +20,7 @@ import evloop.sl
 import mux.sl
 import mux_draw.sl
 import mux_cmd.sl
+import mux_scripts.sl
 
 # ---------------------------------------------------------------------------
 #  One turn
@@ -76,6 +77,7 @@ word mux_turn
     let m:Mux in
         monotonic_ns m.now!
         m mux_tick let wait in
+            m.scripts@ if m mux_scripts_tick wait __sooner_of wait! end
             m.clients@ da_len for i in m.clients@ i da_get as MuxClient mux_client_tick wait __sooner_of wait! end
             m.clients@ da_len for i in
                 m.clients@ i da_get as MuxClient let c_:MuxClient in c_ mux_picture wait __sooner_of wait! c_ mux_tty_flush end

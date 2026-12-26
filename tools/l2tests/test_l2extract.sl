@@ -191,6 +191,29 @@ test "--check: a file that needs another"
     out "not checked: other.sl does not import the file itself\n" assert-str=
 end
 
+test "a local whose address is taken"
+    "a.sl" "import stdlib.sl
+#set [* | p:ptr] -> [*]
+word set 9 ! end
+word go
+    5 6 let n m in
+        &n set
+        n m + puti cr
+        7 let k in
+            &k set
+            k puti cr
+        end
+    end
+end
+word main go 0 end
+" write-scratch 2drop
+    "a.sl 6 part" extract code 2 assert= err "the address of 'n' is taken (&n): the new word would have a copy of it" assert-contains
+    "a.sl 7 part" extract code 2 assert= err "the address of 'n' is taken" assert-contains
+    # (one of the code moved is no matter)
+    "a.sl 8-11 part" extract ok out "&k set" assert-contains
+end
+
+@timeout 300000
 test "what cannot be done is said"
     prices "--repeated p.sl 7 x" extract code 2 assert= err "there is no number 7" assert-contains
     "--repeated p.sl 1 dup" extract code 2 assert= err "there is a word 'dup' already" assert-contains

@@ -117,6 +117,16 @@ static void make(void) {
     { char *x = malloc(20000); memset(x, 'x', 20000);
       for (i = 0; i < 2000; i++) { sqlite3_bind_text(s, 1, x, 20000, 0); step(s); } free(x); }
     sqlite3_finalize(s); sql("COMMIT"); sqlite3_close(db);
+    fresh("query.db"); sql("BEGIN");
+    sql("CREATE TABLE b(id INTEGER PRIMARY KEY, a INT, name TEXT, w REAL)"); sql("CREATE TABLE s(id INTEGER PRIMARY KEY, t TEXT)");
+    s = prep("INSERT INTO b VALUES(NULL,?,?,?)");
+    for (i = 0; i < MANY; i++) {
+        sqlite3_bind_int64(s, 1, below(5000)); n = snprintf(b, sizeof b, "name %lld", below(100000));
+        sqlite3_bind_text(s, 2, b, n, (void (*)(void *)) - 1); sqlite3_bind_double(s, 3, below(1000000) / 1000.0); step(s);
+    }
+    sqlite3_finalize(s); s = prep("INSERT INTO s VALUES(?,'a text')");
+    for (i = 0; i < 5000; i++) { sqlite3_bind_int64(s, 1, i); step(s); }
+    sqlite3_finalize(s); sql("CREATE INDEX ba ON b(a)"); sql("COMMIT"); sqlite3_close(db);
 }
 
 static void scan(const char *q, int which) {
@@ -145,7 +155,8 @@ static void scan(const char *q, int which) {
 /* CREATE TABLE w and the indexes, then n rows, in order or with random keys. */
 static void insert(int indexes, int n, int random) {
     stmt *s; i64 i;
-    fresh("sqlite_w.db"); begin(); sql("BEGIN"); sql("CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)");
+    fresh("sqlite_w.db"); begin(); sql("BEGIN");
+    sql(indexes < 0 ? "CREATE TABLE w(id INTEGER PRIMARY KEY AUTOINCREMENT, a INT, b TEXT, c REAL)" : "CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)");
     if (indexes > 0) sql("CREATE INDEX wa ON w(a)");
     if (indexes > 1) { sql("CREATE INDEX wb ON w(b)"); sql("CREATE INDEX wc ON w(c)"); }
     if (random) {
@@ -168,6 +179,27 @@ static void copy(const char *from) {
 
 /* What is in a file: is it whole, and a number made of each table's rows and
  * of each index's order. */
+static const char *queries[][2] = {
+    { "q-count", "SELECT count(*) FROM b" },
+    { "q-sums", "SELECT sum(a), avg(w), max(w) FROM b" },
+    { "q-where", "SELECT count(*) FROM b WHERE a * 2 > 1000 AND name LIKE '%99'" },
+    { "q-distinct", "SELECT DISTINCT a FROM b ORDER BY 1" },
+    { "q-join", "SELECT count(*), sum(b.w) FROM b JOIN s ON b.a = s.id" },
+    { "q-order", "SELECT id, a FROM b ORDER BY a, id" },
+    { "q-sort", "SELECT id, w FROM b ORDER BY w, id" },
+    { "q-all", "SELECT * FROM b" },
+    { "q-group", "SELECT name, count(*) FROM b GROUP BY name" },
+};
+static void ask(const char *q) {
+    stmt *s; int n, k;
+    open_db("query.db"); begin(); s = prep(q); n = sqlite3_column_count(s);
+    while (sqlite3_step(s) == 100) for (k = 0; k < n; k++) switch (sqlite3_column_type(s, k)) {
+        case 1: check += sqlite3_column_int64(s, k); break;
+        case 2: check += (i64)sqlite3_column_double(s, k); break;
+        case 3: check += (sqlite3_column_text(s, k), sqlite3_column_bytes(s, k)); break;
+    }
+    sqlite3_finalize(s); end();
+}
 static int verify(const char *name) {
     stmt *all, *s; char q[512]; int k;
     open_db(name);
@@ -201,6 +233,12 @@ int main(int argc, char **argv) {
     dir = argv[2]; (void)argc;
 #define CASE(x) else if (!strcmp(c, x))
     if (!strcmp(c, "make")) { make(); return 0; }
+    else if (!strncmp(c, "q-", 2)) {
+        int k = 0, n = sizeof queries / sizeof *queries;
+        while (k < n && strcmp(queries[k][0], c)) k++;
+        if (k == n) die("no such query");
+        ask(queries[k][1]);
+    }
     CASE("verify") return verify(argv[3]);
     CASE("open") {
         begin();
@@ -256,12 +294,13 @@ int main(int argc, char **argv) {
         for (i = 0; i < 20; i++) { sqlite3_step(s); check += sqlite3_column_int64(s, 0); sqlite3_reset(s); }
         sqlite3_finalize(s); end();
     }
-    CASE("insert-each") {
-        fresh("sqlite_w.db"); sql("CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)"); begin();
+    else if (!strcmp(c, "insert-each") || !strcmp(c, "insert-each-extra")) {
+        fresh("sqlite_w.db"); if (c[11]) sql("PRAGMA synchronous=EXTRA"); sql("CREATE TABLE w(id INTEGER PRIMARY KEY, a INT, b TEXT, c REAL)"); begin();
         s = prep("INSERT INTO w VALUES(NULL,?,?,?)"); for (i = 0; i < 100; i++) bind_row(s, i, i);
         sqlite3_finalize(s); end();
     }
     CASE("insert") insert(0, ROWS, 0);
+    CASE("insert-auto") insert(-1, ROWS, 0); /* AUTOINCREMENT */
     CASE("insert-1-index") insert(1, ROWS, 0);
     CASE("insert-3-indexes") insert(3, ROWS, 0);
     CASE("insert-random") insert(0, ROWS, 1);

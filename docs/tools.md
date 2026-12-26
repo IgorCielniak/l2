@@ -712,8 +712,8 @@ a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color
 its name: `len`, `n`, `name_len` or `name_n` beside `name`. The text is shown when there is one, and
 `print name 0 +` is the address. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
-stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
-globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
+stack (nothing in the program changes): locals, `&x` (the address of the local `x`'s cell),
+`p.x@` on one that has a struct's address, globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
 it at each stop. `break PLACE if EXPR` stops only when it is not 0, `until LINE` runs to a
 line:
 
@@ -1465,12 +1465,17 @@ set pane-active-border-style "fg=#5fafff"
 set status-right "#(cut -d' ' -f1 /proc/loadavg) #[fg=yellow]%H:%M"
 ```
 
-Much of a `tmux.conf` works as it is (`-g`, `-s` and `-w` are taken and mean nothing: an option
-has one value for all). A line that is wrong is told to the first terminal, with its number, and
-the others count.
+Much of a `tmux.conf` works as it is. A line that is wrong is told to the first terminal, with its
+number, and the others count.
+
+An option has a value for all, and a session or a window may have one of its own that goes before
+it. In a file `set` is for all, with or without `-g`; typed at `:` or in the shell it is for the
+session you are in (`setw`, and `set` of a window's option such as `mode-keys`: for the window),
+with `-g` for all, with `-t work` or `-t work:2` for another one. `set -u NAME` takes the own value
+away again. `show-options NAME` shows what counts, `-g` that of all.
 
 `l2 mux source-file` reads the file again. It runs its commands once more and does not undo what
-is no longer in it: `set -u NAME` gives an option its first value back, `unbind` ends a key.
+is no longer in it: `set -gu NAME` gives an option its first value back, `unbind` ends a key.
 `show-options` and `list-keys` show how things are.
 
 - Keys: `C-` `M-` `S-` before a letter or a name (`Up`, `F5`, `Enter`, `Space`). `bind -n` needs

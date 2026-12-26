@@ -656,11 +656,12 @@ end
 test "tables that are not written to say why"
     "refused.db" "create table t(a check(a > 0)); insert into t values(1); create table n(i integer primary key autoincrement, a); insert into n values(1, 2);" made
     "refused.db t" "le" "t has CHECK conditions: it is not written to here" shows
-    "refused.db t" "a" "t has CHECK conditions: it gets no new rows here" shows
+    "refused.db t" "a" "t has CHECK conditions: it is not written to here" shows
     "refused.db t" "d" "t has CHECK conditions: it is not written to here" shows
     "refused.db t" "e" "it is not written to here" shows
-    "refused.db n" "a" "n has AUTOINCREMENT: it gets no new rows here" shows
-    "refused.db n" "le^U5\rWy" "1 change written" shows
+    "refused.db n" "a" "(the next number)" shows
+    "refused.db n" "le^U5\raj\r6\r\e\nWy" "2 changes written" shows
+    "refused.db" scratch-path "select * from n; select * from sqlite_sequence; pragma integrity_check;" sqlite3 "1|5\n2|6\nn|2\nok\n" assert-str=
 end
 
 test "what refers to what is said before it is written"

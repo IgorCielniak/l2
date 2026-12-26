@@ -1261,7 +1261,7 @@ not see everything.
 
 Not written to are tables with triggers, `CHECK`, `ON CONFLICT`, computed columns, an index with a
 `WHERE`, on an expression or with an unknown collation, and files in WAL mode or with `auto_vacuum`.
-A table with `AUTOINCREMENT` gets no new rows. `e`, `a` and `d` say why.
+`e`, `a` and `d` say why.
 
 ### Queries
 

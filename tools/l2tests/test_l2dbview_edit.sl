@@ -518,13 +518,12 @@ test-each "a table that is refused says why, and the writer refuses it too"
             path sql " insert into t default values;" str_cat sqlite3 2drop
             path dbv_open let f:DbvFile in
                 f.db@ "t" sq_table let t:SqTable in
-                    f t 0 dbe_refusal why assert-str=
+                    f.db@ t.name@ sq_refusal why assert-str=
                     dbe_new let e:DbEdits in
                         why.len if try f "t" 1 row-of let c:SqRows in defer c sq_rows_free end e c dbe_delete drop end e f dbe_try drop 0 catch end "" error-is
                         else f e "t" 1 remove drop e f tried "" assert-str= end
                         e dbe_free
                     end
-                    t.auto@ if f t 1 dbe_refusal "AUTOINCREMENT" assert-contains end
                 end
                 f dbv_close
             end

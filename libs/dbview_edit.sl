@@ -466,15 +466,6 @@ end
 #  Writing
 # ---------------------------------------------------------------------------
 
-#dbe_refusal [*, f:DbvFile, t:SqTable | adding:flag] -> [*, why:ptr | len:int]
-# Why the table is not written to (adding: gets no new rows), as "has
-# triggers"; "" when it is.
-word dbe_refusal
-    let f:DbvFile t:SqTable adding in
-        adding t.auto@ and if "has AUTOINCREMENT" else f.db@ t.name@ sq_refusal end
-    end
-end
-
 #dbe_named [*, sb:ptr | r:DbeRow] -> [* | sb:ptr]
 # Appends which row it is: its rowid, its primary key, or `new`.
 word dbe_named

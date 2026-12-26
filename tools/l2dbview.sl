@@ -1690,13 +1690,13 @@ word change-look
     end
 end
 
-#can-write? [*, app:App, t:SqTable | adding:flag] -> [* | flag:flag]
+#can-write? [*, app:App | t:SqTable] -> [* | flag:flag]
 # Whether the table is written to; says why not.
 word can-write?
-    let app:App t:SqTable adding in
-        app.f@ t adding dbe_refusal let why:str in
+    let app:App t:SqTable in
+        app.f@ DbvFile.db@ t.name@ sq_refusal let why:str in
             why.len 0 == if 1 ret end
-            app t.name@ why adding if "it gets no new rows here" else "it is not written to here" end "%s %s: %s" sprintf say-new
+            app t.name@ why "%s %s: it is not written to here" sprintf say-new
             0
         end
     end
@@ -1716,7 +1716,7 @@ end
 # Asks for another value of the cursor's cell.
 word edit-cell
     let app:App p:Page in
-        app p.t@ 0 can-write? not if ret end
+        app p.t@ can-write? not if ret end
         p p.col@ page-table-col let col in
             col 0 < if app "the rowid is no column of this table: it stays as it is" say ret end
             app row-walk let c:SqRows in
@@ -1786,7 +1786,7 @@ end
 # The cursor's row is to be deleted, or not any more; the cursor goes on.
 word delete-row
     let app:App p:Page in
-        app p.t@ 0 can-write? not if ret end
+        app p.t@ can-write? not if ret end
         app row-walk let c:SqRows in
             c not if ret end
             defer c sq_rows_free end
@@ -1810,7 +1810,7 @@ end
 # A new row: a window with its columns.
 word add-row
     let app:App p:Page in
-        app p.t@ 1 can-write? not if ret end
+        app p.t@ can-write? not if ret end
         app.edits@ p.t@ dbe_add drop
         app app.edits@ dbe_count 1 - form-open
     end

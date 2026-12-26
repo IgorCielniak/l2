@@ -310,12 +310,12 @@ test "a word that runs while it is replaced ends in its old code"
 end
 
 test "a program that ends with exit: its status, and no socket left"
-    "e.sl" "import stdlib.sl\nimport time.sl\nword main 400 sleep_ms 9 exit 0 end\n" write-scratch 2drop
+    "e.sl" "import stdlib.sl\nimport time.sl\nword main 1500 sleep_ms 9 exit 0 end\n" write-scratch 2drop
     "e.sl --live --no-cache -o e" comp ok
     # (a directory of its own: /proc/self is gone once main's thread ended)
-    "d=$(mktemp -d); XDG_RUNTIME_DIR=$d ./e & p=$!
-while [ -z \"$(ls $d)\" ] && kill -0 $p 2> /dev/null; do sleep 0.01; done
-n=$(ls $d | wc -l); wait $p; echo \"$? $n $(ls $d | wc -l)\"; rmdir $d" sh
+    "d=$(mktemp -d); XDG_RUNTIME_DIR=$d ./e 2> e.err & p=$!
+n=0; while [ $n = 0 ] && kill -0 $p 2> /dev/null; do n=$(ls $d | wc -l); sleep 0.01; done
+wait $p; echo \"$? $n $(ls $d | wc -l)\"; rmdir $d; cat e.err" sh
     out "9 1 0\n" assert-str=
 end
 

@@ -1,0 +1,807 @@
+# sqlite_write.sl: rows, tables and indexes, what is refused, transactions
+# and locks; the program stopped, the power cut and the disk full at every
+# write of a commit; and, where sqlite3 is installed, random changes made by
+# both, and both at work on one file.
+#
+#   tools/l2tests/run.sh tools/l2tests/test_sqlite_write.sl
+
+import ./support.sl
+import ./sqlite_support.sl
+import sqlite_write.sl
+
+#require-sqlite3 [*] -> [*]
+word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
+
+#holds-together [* | path:str] -> [*]
+# The file is in order, and sqlite3 says so too when it is there.
+word holds-together
+    let path:str in
+        path db-problems "" assert-str=
+        sqlite3? if path "pragma integrity_check;" sqlite3 "ok\n" assert-str= end
+    end
+end
+
+#rows-of [*, db:Sqlite | table:str] -> [*, addr | len]
+word rows-of sq_rows 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_detach end end
+
+#made [* | name:str] -> [* | db:Sqlite]
+# A new database in the scratch directory.
+word made
+    scratch-path let path:str in path exists? if path unlink drop end path sq_create end
+end
+
+#ints [*, n | m] -> [* | vs:SqValues]
+word ints sq_values_new let n m vs:SqValues in vs n sq_add_int vs m sq_add_int vs end end
+
+# ---------------------------------------------------------------------------
+#  Rows
+# ---------------------------------------------------------------------------
+
+test "rows added, changed and deleted"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT, n INT DEFAULT 7, x REAL)" sq_define 1 assert=
+        db "create table if not exists T(other)" sq_define 0 assert=
+        db "t" sq-insert name:str x:float in "one" 1.5 end 1 assert=
+        db "t" sq-insert id:int name:str n:int in 10 "ten" 3 end 10 assert=
+        db "t" sq-insert name:str in "eleven" end 11 assert=
+        db "t" sq-insert x:float in 4.0 end 12 assert=
+        db "t" rows-of "4\n1|1|one|7|1.5\n10|10|ten|3|NULL\n11|11|eleven|7|NULL\n12|12|NULL|7|4.0\n" assert-str=
+        db "t" 10 sq-update name:str n:int in "TEN" -3 end 1 assert=
+        db "t" 9 sq-update name:str in "nine" end 0 assert=
+        # another rowid: the row moves
+        db "t" 11 sq-update id:int in 2 end 1 assert=
+        db "t" 1 sq_delete 1 assert=  db "t" 1 sq_delete 0 assert=
+        db "t" rows-of "3\n2|2|eleven|7|NULL\n10|10|TEN|-3|NULL\n12|12|NULL|7|4.0\n" assert-str=
+        # by a list: what is not given is the default, or stays
+        sq_values_new let vs:SqValues in
+            vs sq_add_null  vs "list" sq_add_text
+            db "t" vs sq_insert 13 assert=
+            vs sq_values_clear  vs sq_add_keep  vs sq_add_keep  vs "12" sq_add_text
+            db "t" vs sq_insert 14 assert=
+            db "t" 13 vs sq_update 1 assert=
+            vs sq_values_free
+        end
+        db "t" 13 sq_row sq-each name:str n:int in name "list" assert-str= n 12 assert= end
+        db "t" 14 sq_row sq-each c in c 1 sq_null? assert-true c 2 sq_kind SqKind.int assert= end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+test "each kind of value, and rows longer than a page"
+    "a.db" made let db:Sqlite in
+        1024 db.page_size!
+        db "CREATE TABLE t(a, i INT, r REAL, s TEXT)" sq_define drop
+        db "CREATE INDEX ta ON t(a)" sq_define drop
+        5000 strbuf_new let sb in
+            5000 for i in sb i 251 % strbuf_append_char drop end
+            db "t" sq-insert a:blob i:str r:str s:float in sb strbuf_str "12" "3" 2.5 end 1 assert=
+            db "t" sq-insert a:str i:str r:int s:int in sb strbuf_str 1000 min "12x" 4 5 end 2 assert=
+            db "t" 1 sq_row sq-each c a:str in
+                a sb strbuf_str assert-str=
+                c 0 sq_kind SqKind.blob assert=  c 1 sq_kind SqKind.int assert=
+                c 2 sq_kind SqKind.real assert=  c 3 sq_kind SqKind.text assert=  c 3 sq_text "2.5" assert-str=
+            end
+            db "t" 2 sq_row sq-each c in c 1 sq_text "12x" assert-str= c 2 sq_text "4.0" assert-str= c 3 sq_text "5" assert-str= end
+            # (its pages are free after it, and used again)
+            db.pages@ let before in
+                db "t" 1 sq_delete drop
+                db "t" sq-insert a:str in sb strbuf_str 4900 min end drop
+                db.pages@ before assert=
+            end
+            sb strbuf_free
+        end
+        [ 0x7fffffffffffffff 0x8000000000000000 0 1 -1 127 128 -128 -129 32767 32768 -32769 8388607 -8388609 2147483647 -2147483649 140737488355327 140737488355328 -140737488355329 ]
+        let numbers in
+            numbers arr_len for k in db "t" sq-insert i:int in numbers k arr_get end drop end
+            0 let k in
+                db "t" sq_rows sq-each rowid:int i:int in rowid 3 > if i numbers k arr_get assert= k 1 + k! end end
+                k numbers arr_len assert=
+            end
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+test "a table WITHOUT ROWID"
+    "a.db" made sq_values_new sq_values_new let db:Sqlite key:SqValues vs:SqValues in
+        db "CREATE TABLE w(name TEXT COLLATE NOCASE, n INT, lang TEXT NOT NULL DEFAULT 'en', PRIMARY KEY(lang, name)) WITHOUT ROWID" sq_define drop
+        db "CREATE INDEX wn ON w(n DESC)" sq_define drop
+        db "w" sq-insert name:str n:int in "House" 3 end 0 assert=
+        db "w" sq-insert name:str n:int in "cat" 5 end drop
+        db "w" sq-insert name:str n:int lang:str in "kot" 5 "pl" end drop
+        0 try db "w" sq-insert name:str in "HOUSE" end drop catch caught end SQ_CONSTRAINT assert=
+        caught-msg "another row has the same w.lang, w.name (UNIQUE)" assert-contains
+        0 try db "w" sq-insert n:int in 1 end drop catch caught end SQ_CONSTRAINT assert=
+        caught-msg "w.name must have a value (NOT NULL)" assert-contains
+        key "en" sq_add_text  key "house" sq_add_text
+        vs "Home" sq_add_text
+        db "w" key vs sq_update_key 1 assert=  db "w" key vs sq_update_key 0 assert=
+        key sq_values_clear  key "en" sq_add_text  key "cat" sq_add_text
+        db "w" key sq_delete_key 1 assert=  db "w" key sq_delete_key 0 assert=
+        db "w" rows-of "2\nHome|3|en\nkot|5|pl\n" assert-str=
+        db "wn" sq_rows_by sq-each name:str in name "kot" assert-str= break end
+        # the words for the other kind of table
+        0 try db "w" 1 sq_delete drop catch caught end SQ_MISUSE assert=
+        key sq_values_clear  key "en" sq_add_text
+        0 try db "w" key sq_delete_key drop catch caught end SQ_MISUSE assert=
+        db "CREATE TABLE t(a)" sq_define drop
+        0 try db "t" key sq_delete_key drop catch caught end SQ_MISUSE assert=
+        key sq_values_free  vs sq_values_free
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+test "what a table does not allow changes nothing"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, a TEXT NOT NULL, b INT UNIQUE, c TEXT, d, UNIQUE(c, d))" sq_define drop
+        db "t" sq-insert a:str b:int c:str d:int in "x" 1 "p" 1 end drop
+        db "t" sq-insert a:str b:int c:str d:int in "y" 2 "p" 2 end drop
+        db "t" sq-insert a:str c:str in "z" "p" end drop
+        db "t" sq-insert a:str c:str in "z" "p" end drop       # (NULLs are never the same)
+        "a.db" scratch-path 0 db-text let was:str in
+            0 try db "t" sq-insert b:int in 5 end drop catch caught end SQ_CONSTRAINT assert=
+            caught-msg "a.db: t.a must have a value (NOT NULL)" assert-ends-with
+            0 try db "t" sq-insert a:str b:int in "n" 2 end drop catch caught end SQ_CONSTRAINT assert=
+            caught-msg "a.db: another row has the same t.b (UNIQUE)" assert-ends-with
+            0 try db "t" sq-insert a:str c:str d:int in "n" "p" 2 end drop catch caught end SQ_CONSTRAINT assert=
+            caught-msg "the same t.c, t.d (UNIQUE)" assert-contains
+            0 try db "t" sq-insert id:int a:str in 2 "n" end drop catch caught end SQ_CONSTRAINT assert=
+            caught-msg "t.id has that value in another row (PRIMARY KEY)" assert-contains
+            0 try db "t" sq-insert id:str a:str in "two" "n" end drop catch caught end SQ_CONSTRAINT assert=
+            0 try db "t" 1 sq-update b:int in 2 end drop catch caught end SQ_CONSTRAINT assert=
+            0 try db "t" 1 sq-update id:int in 2 end drop catch caught end SQ_CONSTRAINT assert=
+            0 try db "t" sq-insert e:int in 2 end drop catch caught end SQ_NOT_FOUND assert=
+            0 try db "u" sq-insert e:int in 2 end drop catch caught end SQ_NOT_FOUND assert=
+            "a.db" scratch-path 0 db-text was assert-str=
+        end
+        db "t" 1 sq-update b:int a:str in 1 "same" end 1 assert=
+        # in a transaction the changes before it stay
+        db sq-transaction
+            db "t" 1 sq_delete drop
+            0 try db "t" sq-insert a:str b:int in "n" 2 end drop catch caught end SQ_CONSTRAINT assert=
+            db "t" sq-insert a:str b:int in "n" 1 end 5 assert=
+        end
+        db "t" sq_rows dup sq_count 4 assert= sq_rows_free
+        # the last rowid there is
+        db "t" sq-insert id:int a:str in 9223372036854775807 "last" end drop
+        0 try db "t" sq-insert a:str in "more" end drop catch caught end SQ_FULL assert=
+        db "CREATE TABLE s(i INT, a ANY, r REAL, b BLOB) STRICT" sq_define drop
+        db "s" sq-insert i:str a:str r:int in "5" "5" 3 end drop
+        db "s" 1 sq_row sq-each c in c 0 sq_kind SqKind.int assert= c 1 sq_kind SqKind.text assert= c 2 sq_kind SqKind.real assert= end
+        0 try db "s" sq-insert i:str in "five" end drop catch caught end SQ_CONSTRAINT assert=
+        0 try db "s" sq-insert b:str in "text" end drop catch caught end SQ_CONSTRAINT assert=
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+# ---------------------------------------------------------------------------
+#  Tables
+# ---------------------------------------------------------------------------
+
+test "tables and indexes made and dropped"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE main.t(a, b)  ; " sq_define 1 assert=
+        db sq-transaction 300 for i in db "t" sq-insert a:int b:int in i i 7 % end drop end end
+        db "CREATE  UNIQUE INDEX IF NOT EXISTS ta ON t(a DESC);" sq_define 1 assert=
+        db "create index tb on t(b, a)" sq_define 1 assert=
+        db "tb" 3 sq_where_int dup sq_count 43 assert= sq_rows_free
+        db "sqlite_schema" sq_rows sq-each name:str sql:str in
+            name "t" streq if sql "CREATE TABLE t(a, b)" assert-str=
+            elif name "ta" streq if sql "CREATE UNIQUE INDEX ta ON t(a DESC)" assert-str=
+            else sql "CREATE INDEX tb on t(b, a)" assert-str= end
+        end
+        # an index that the rows do not allow is not made
+        0 try db "CREATE UNIQUE INDEX tc ON t(b)" sq_define drop catch caught end SQ_CONSTRAINT assert=
+        db "sqlite_schema" sq_rows dup sq_count 3 assert= sq_rows_free
+        0 try db "tc" sq_index drop catch caught end SQ_NOT_FOUND assert=
+        db "TA" sq_drop_index
+        db "t" sq_table sq_index_count 1 assert=
+        db.pages@ let pages in
+            db "t" sq_drop_table
+            db sq_table_count 0 assert=
+            # its pages are used again
+            db "CREATE TABLE u(a UNIQUE, b)" sq_define drop
+            db sq-transaction 200 for i in db "u" sq-insert a:int b:int in i i end drop end end
+            db.pages@ pages assert=
+        end
+        0 try db "sqlite_autoindex_u_1" sq_drop_index catch caught end SQ_MISUSE assert=
+        0 try db "nothing" sq_drop_table catch caught end SQ_NOT_FOUND assert=
+        db 41 sq_set_user_version  db.user_version@ 41 assert=
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+    "a.db" scratch-path sq_open let db:Sqlite in db.user_version@ 41 assert= db sq_close end
+end
+
+test-each "a statement that is not taken makes nothing"
+    ( "CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT)" SQ_UNSUPPORTED "has AUTOINCREMENT" )
+    ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )
+    ( "CREATE TABLE t(a REFERENCES old(a))" SQ_UNSUPPORTED "has REFERENCES" )
+    ( "CREATE TABLE t(a UNIQUE ON CONFLICT REPLACE)" SQ_UNSUPPORTED "has ON CONFLICT rules" )
+    ( "CREATE TABLE t(a, b AS (a + 1))" SQ_UNSUPPORTED "has computed columns" )
+    ( "CREATE TABLE t(a PRIMARY KEY COLLATE mine)" SQ_UNSUPPORTED "t would have a key with a collation" )
+    ( "CREATE TABLE t(a, A)" SQ_MISUSE "t would have two columns A" )
+    ( "CREATE TABLE t(a) WITHOUT ROWID" SQ_MISUSE "a table WITHOUT ROWID has no primary key" )
+    ( "CREATE TABLE t(a TEXTUAL) STRICT" SQ_MISUSE "t.a: a STRICT table's column is" )
+    ( "CREATE TABLE sqlite_t(a)" SQ_MISUSE "names that begin with sqlite_" )
+    ( "CREATE TABLE t(a" SQ_MISUSE "the statement is not understood: ) expected at the end" )
+    ( "DROP TABLE old" SQ_MISUSE "create expected, not DROP" )
+    ( "CREATE TABLE old(a)" SQ_CONSTRAINT "there is a table or an index old already" )
+    ( "CREATE INDEX i ON old(a) WHERE a > 1" SQ_UNSUPPORTED "an index with a WHERE" )
+    ( "CREATE INDEX i ON old(a + 1)" SQ_UNSUPPORTED "an index on an expression" )
+    ( "CREATE INDEX i ON old(b)" SQ_NOT_FOUND "the table old has no column b" )
+    ( "CREATE INDEX i ON new(b)" SQ_NOT_FOUND "there is no table new" )
+    ( "CREATE INDEX i ON old(a COLLATE mine)" SQ_UNSUPPORTED "the collation mine is not known" )
+    let sql:str code why:str in
+        "a.db" made let db:Sqlite in
+            db "CREATE TABLE old(a)" sq_define drop
+            "a.db" scratch-path file_read assert-true let was:str in
+                0 try db sql sq_define drop catch caught end code assert=
+                caught-msg why assert-contains
+                "a.db" scratch-path file_read assert-true was assert-str=
+            end
+            db sq_close
+        end
+    end
+end
+
+test-each "a table that needs what this does not do is not written to"
+    ( "create table t(a); create trigger r after insert on t begin select 1; end;" "has triggers" )
+    ( "create table t(a check(a > 1));" "has CHECK conditions" )
+    ( "create table u(a primary key); create table t(a references u);" "has REFERENCES" )
+    ( "create table t(a integer primary key autoincrement);" "has AUTOINCREMENT" )
+    ( "create table t(a, b as (a + 1));" "has computed columns" )
+    ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" )
+    ( "create table t(a); create index i on t(a + 1);" "has an index on an expression" )
+    ( "create table t(a unique on conflict ignore);" "has ON CONFLICT rules" )
+    ( "create view t as select 1;" "t is a view" )
+    ( "pragma auto_vacuum=1; create table t(a);" "it has auto_vacuum" )
+    ( "pragma journal_mode=wal; create table t(a);" "it is in WAL mode" )
+    let sql:str why:str in
+        require-sqlite3
+        "a.db" scratch-path let path:str in
+            path sql sqlite3 2drop
+            path sq_open_write let db:Sqlite in
+                0 try db "t" sq-insert a:int in 5 end drop catch caught end SQ_UNSUPPORTED assert=
+                caught-msg why assert-contains
+                db sq_close
+            end
+            path "pragma integrity_check;" sqlite3 "ok\n" assert-str=
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Transactions
+# ---------------------------------------------------------------------------
+
+#left-by-ret [*, db:Sqlite | n] -> [*]
+word left-by-ret
+    let db:Sqlite n in
+        db sq-transaction
+            db "t" sq-insert a:int in n end drop
+            n 5 == if ret end
+        end
+    end
+end
+
+test "a transaction is there as a whole or not at all"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE t(a)" sq_define drop
+        db 4 left-by-ret  db 5 left-by-ret  db 6 left-by-ret
+        db "t" rows-of "2\n1|4\n2|6\n" assert-str=
+        0 try db sq-transaction db "t" sq-insert a:int in 7 end drop 77 throw end catch caught end 77 assert=
+        db "t" sq_rows dup sq_count 2 assert= sq_rows_free
+        # tables too
+        db sq_begin
+        db "CREATE TABLE u(a UNIQUE)" sq_define drop  db "u" sq-insert a:int in 1 end drop
+        db "t" sq_drop_table
+        db sq_table_count 1 assert=
+        db sq_rollback
+        db sq_table_count 1 assert=  db "t" rows-of "2\n1|4\n2|6\n" assert-str=
+        # what is not in its place
+        0 try db sq_commit catch caught end SQ_MISUSE assert=
+        0 try db sq_rollback catch caught end SQ_MISUSE assert=
+        db sq_begin
+        0 try db sq_begin catch caught end SQ_MISUSE assert=
+        db sq_commit
+        # one that is open when the file is closed is undone, one without changes writes nothing
+        "a.db" scratch-path file_read assert-true let was:str in
+            db sq-transaction end
+            db sq_begin  db "t" sq-insert a:int in 8 end drop  db sq_close
+            "a.db" scratch-path file_read assert-true was assert-str=
+        end
+        "a.db-journal" scratch-path exists? assert-false
+    end
+    "a.db" scratch-path sq_open let db:Sqlite in
+        0 try db "t" sq-insert a:int in 1 end drop catch caught end SQ_MISUSE assert=
+        caught-msg "it was opened for reading only" assert-contains
+        db sq_close
+    end
+end
+
+test "a walk goes on while its table is changed"
+    "a.db" made let db:Sqlite in
+        512 db.page_size!
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, n INT, s TEXT)" sq_define drop
+        db "CREATE INDEX tn ON t(n)" sq_define drop
+        db sq-transaction 500 for i in db "t" sq-insert n:int s:str in 1000 i - "some text" end drop end end
+        # every second row deleted, the others changed, by a walk of the table and of the index
+        db sq-transaction
+            0 let seen in
+                db "t" sq_rows sq-each id:int in
+                    seen 1 + seen!  id seen assert=
+                    id 1 band if db "t" id sq_delete 1 assert= else db "t" id sq-update s:str in "a text that is longer than it was before" end 1 assert= end
+                end
+                seen 500 assert=
+            end
+        end
+        db "t" sq_rows dup sq_count 250 assert= sq_rows_free
+        0 let last in
+            db "tn" sq_rows_by sq-each id:int n:int in
+                n last assert>  n last!
+                db "t" id sq_delete 1 assert=
+                db "t" sq-insert id:int n:int in id n 5000 - end drop    # (before the walk's place)
+            end
+            last 999 assert=
+        end
+        db "tn" sq_rows_by sq_reverse sq-each id:int in db "t" id sq_delete 1 assert= end
+        db "t" sq_rows dup sq_count 0 assert= sq_rows_free
+        # what was not read of a row before the change
+        db "t" sq-insert n:int s:str in 1 "x" end drop
+        db "tn" sq_rows_by let c:SqRows in
+            c sq_next assert-true
+            db "t" 1 sq-update s:str in "y" end drop
+            0 try c 2 sq_text 2drop catch caught end SQ_MISUSE assert=
+            c sq_next assert-false
+            c sq_rows_free
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+test "locks: one writes, the others read until its commit"
+    "a.db" made let a:Sqlite in
+        a "CREATE TABLE t(a)" sq_define drop
+        "a.db" scratch-path sq_open_write let b:Sqlite in
+            20 a.wait!  20 b.wait!
+            a sq_begin
+            a "t" sq-insert a:int in 1 end drop
+            b "t" rows-of "0\n" assert-str=
+            0 try b sq_begin catch caught end SQ_LOCKED assert=
+            0 try b "t" sq-insert a:int in 2 end drop catch caught end SQ_LOCKED assert=
+            b "t" sq_rows let c:SqRows in
+                # a reader: the commit waits, and can be tried again
+                0 try a sq_commit catch caught end SQ_LOCKED assert=
+                "a.db-journal" scratch-path exists? assert-false
+                c sq_next assert-false
+                c sq_rows_free
+            end
+            a sq_commit
+            b "t" rows-of "1\n1|1\n" assert-str=
+            b "t" sq-insert a:int in 2 end 2 assert=
+            a "t" rows-of "2\n1|1\n2|2\n" assert-str=
+            # its own walks are not in the way
+            a "t" sq_rows sq-each rowid:int in a "t" sq-insert a:int in rowid 4 + end drop break end
+            b.holds@ 0 assert=  b.locked@ 0 assert=  a.locked@ 0 assert=
+            b sq_close
+        end
+        a sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
+# ---------------------------------------------------------------------------
+#  Stopped at any point
+# ---------------------------------------------------------------------------
+
+# Every write goes through six words of the library.  These take their place:
+# they do the same, and keep a list of what they did.
+
+struct Step
+    field what i64              # 0 put, 1 sync, 2 cut, 3 make, 4 remove, 5 sync of the directory
+    field journal i64           # 1: of the journal, 0: of the database
+    field at i64
+    field n i64
+    field bytes ptr
+end
+global steps                    # a da of Steps, or 0: nobody looks
+global database-fd
+global fail-at                  # the step that fails, or -1
+
+#step [*, what, fd, at, bytes | n] -> [* | err]
+# Notes the step; an error for the one that is to fail.
+word step
+    let what fd at bytes n in
+        steps @ 0 == if 0 ret end
+        fail-at @ steps @ da_len == if ENOSPC neg fail-at -1 ! ret end
+        Step.size halloc as Step let s:Step in
+            what s.what!  fd database-fd @ != s.journal!  at s.at!  n s.n!
+            bytes if n halloc bytes n memcpy drop s.bytes! else 0 s.bytes! end
+            steps steps @ s da_push !
+        end
+        0
+    end
+end
+
+priority 1
+word _sq_put let fd buf n off in 0 fd off buf n step ?ret drop fd buf n off syscall.pwrite64 dup n == if drop 0 end end end
+priority 1
+word _sq_sync let fd in 1 fd 0 0 0 step ?ret drop 0 end end
+priority 1
+word _sq_cut let fd size in 2 fd size 0 0 step ?ret drop fd size syscall.ftruncate end end
+priority 1
+word _sq_make let path:str mode in 3 -1 0 0 0 step ?ret drop path O_RDWR O_CREAT bor O_TRUNC bor mode open_file end end
+priority 1
+word _sq_remove let path:str in 4 -1 0 0 0 step ?ret drop path unlink end end
+priority 1
+word _sq_sync_dir let path:str in 5 -1 0 0 0 step drop end end
+
+# A file as a disk has it: what is sure to be there, and what is not yet.
+struct Disk
+    field bytes ptr
+    field size i64
+    field there i64
+    field waiting ptr           # a da of Steps since the last sync
+    field named i64             # what the directory will say of it once it is synced
+end
+const DISK_ROOM 4000000
+
+#disk-do [*, d:Disk, s:Step | part] -> [*]
+# Does a write or a cut: all of it (part 0), or some of its sectors.
+word disk-do
+    let d:Disk s:Step part in
+        s.what@ 2 == if s.at@ d.size! ret end
+        s.at@ s.n@ + DISK_ROOM assert<=
+        0 let i in
+            while i s.n@ < do
+                s.n@ i - 512 min let k in
+                    part 0 == if 1 else 2 below end if
+                        d.bytes@ d.size@ + s.at@ i + d.size@ - 0 max memzero
+                        d.bytes@ s.at@ + i + s.bytes@ i + k memcpy 2drop
+                        d.size@ s.at@ i + k + max d.size!
+                    end
+                end
+                i 512 + i!
+            end
+        end
+    end
+end
+
+#disk-sync [* | d:Disk] -> [*]
+word disk-sync
+    let d:Disk in
+        d.waiting@ da_len for i in d d.waiting@ i da_get as Step 0 disk-do end
+        d.waiting@ da_clear drop
+    end
+end
+
+#disks-after [*, list, db:Disk, j:Disk, n | cut] -> [*]
+# What the disk has when the program is stopped before step n (cut 0), or
+# the power is cut there: then what was not synced is there, not there, or
+# half.
+word disks-after
+    let list db:Disk j:Disk n cut in
+        n for i in
+            list i da_get as Step let s:Step in
+                s.journal@ if j else db end let d:Disk in
+                    s.what@ match
+                        [1] => d disk-sync
+                        [3] => 0 j.size!  j.waiting@ da_clear drop  1 j.named!
+                        [4] => 0 j.named!
+                        [5] => j.named@ j.there!
+                        [_] => d.waiting@ s da_push d.waiting!
+                    end
+                end
+            end
+        end
+        2 for i in
+            i if j else db end let d:Disk in
+                cut not if d disk-sync d.named@ d.there!
+                else
+                    d.waiting@ da_len for k in
+                        3 below let how in how if d d.waiting@ k da_get as Step how 1 - disk-do end end
+                    end
+                    d.waiting@ da_clear drop
+                    2 below if d.named@ d.there! end
+                end
+            end
+        end
+    end
+end
+
+#disk-new [* | bytes:str] -> [* | d:Disk]
+word disk-new
+    let b:str in
+        Disk.size halloc as Disk let d:Disk in
+            DISK_ROOM blk_alloc0 d.bytes!  8 da_new d.waiting!
+            d b disk-set
+            d
+        end
+    end
+end
+
+#disk-set [*, d:Disk | bytes:str] -> [*]
+word disk-set
+    let d:Disk b:str in
+        d.bytes@ b memcpy 2drop  b.len d.size!  1 d.there!  1 d.named!
+        d.waiting@ da_clear drop
+    end
+end
+
+#disks-write [*, path:str, db:Disk | j:Disk] -> [*]
+# Makes the files that a program finds after it.
+word disks-write
+    let path:str db:Disk j:Disk in
+        path db.bytes@ db.size@ file_write 0 assert>=
+        path "-journal" str_cat let jp:str in
+            j.there@ if jp j.bytes@ j.size@ file_write 0 assert>= else jp unlink drop end
+            jp str_free
+        end
+    end
+end
+
+#steps-free [* | list] -> [*]
+word steps-free
+    let list in
+        list da_len for i in list i da_get as Step let s:Step in s.bytes@ if s.bytes@ hfree end s hfree end end
+        list da_free
+    end
+end
+
+#the-change [*, db:Sqlite | which] -> [*]
+# Changes that take pages of all kinds: some become free, some are used
+# again, the file grows.
+word the-change
+    let db:Sqlite which in
+        which match
+            [0] =>
+                # one row
+                db "t" sq-insert name:str in "one more" end drop
+            [1] =>
+                db sq-transaction
+                    40 for i in db "t" i 3 * 1 + sq_delete drop end
+                    30 for i in db "t" sq-insert name:str n:int in "added in the change" i end drop end
+                    db "t" 50 sq-update name:str in "a long text, of which there are few, so that this row needs some room of its own: a long text, of which there are few, so that this row needs some room of its own: a long text, of which there are few, so that this row needs some room of its own" end drop
+                end
+            [2] =>
+                db sq-transaction
+                    db "t" sq_drop_table
+                    db "CREATE TABLE later(a, b UNIQUE)" sq_define drop
+                    20 for i in db "later" sq-insert a:int b:int in i i 7 * end drop end
+                end
+        end
+    end
+end
+
+#a-base [* | path:str] -> [*]
+# The database before the change.
+word a-base
+    let path:str in
+        path exists? if path unlink drop end
+        path sq_create let db:Sqlite in
+            512 db.page_size!
+            db "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT, n INT)" sq_define drop
+            db "CREATE INDEX tn ON t(name)" sq_define drop
+            db sq-transaction 120 for i in db "t" sq-insert name:str n:int in i 37 * 120 % int>s i end drop end end
+            db sq_close
+        end
+    end
+end
+
+#text-after [* | path:str] -> [*, addr | len]
+# The rows of the file after a writer has opened it, which undoes what is
+# half done.
+word text-after
+    let path:str in
+        path sq_open_write sq_close
+        path db-problems "" assert-str=
+        path 0 db-text
+    end
+end
+
+#either [*, text:str, old:str | new:str] -> [* | is-new]
+word either
+    let text:str old:str new:str in
+        text new streq if 1 ret end
+        text old assert-str=
+        0
+    end
+end
+
+test-each "stopped before any write, the old state or the new one is there"
+    ( 0 ) ( 1 ) ( 2 )
+    let which in
+        _sqt_rng which 5 + xs64_init drop
+        "a.db" scratch-path "b.db" scratch-path let path:str copy:str in
+            path a-base
+            path file_read assert-true path 0 db-text let bytes:str old:str in
+                path sq_open_write let db:Sqlite in
+                    steps 64 da_new !  database-fd db.fd@ !  fail-at -1 !
+                    db which the-change
+                    db sq_close
+                end
+                steps @ path 0 db-text let list new:str in
+                    steps 0 !
+                    bytes disk-new "" disk-new let d:Disk j:Disk in
+                        0 0 list da_len 20 / 1 max let olds news beside in
+                            list da_len 1 + for n in
+                                4 for cut in
+                                    d bytes disk-set  j "" disk-set  0 j.there! 0 j.named!
+                                    list d j n cut disks-after
+                                    copy d j disks-write
+                                    # (sqlite3 undoes it as well: at some of the steps)
+                                    sqlite3? n beside % 0 == and cut 1 > and if
+                                        copy "pragma integrity_check;" sqlite3 "ok\n" assert-str=
+                                        copy 0 db-text old new either drop
+                                        copy d j disks-write
+                                    end
+                                    copy text-after old new either if news 1 + news! else olds 1 + olds! end
+                                    # done is done
+                                    n list da_len == if copy 0 db-text new assert-str= end
+                                end
+                            end
+                            olds 20 assert>=  news 4 assert>=
+                        end
+                        d.bytes@ DISK_ROOM blk_free  j.bytes@ DISK_ROOM blk_free
+                    end
+                    list steps-free
+                end
+            end
+        end
+    end
+end
+
+test "stopped while a half change is undone"
+    _sqt_rng 77 xs64_init drop
+    "a.db" scratch-path "b.db" scratch-path let path:str copy:str in
+        path a-base
+        path file_read assert-true path 0 db-text let bytes:str old:str in
+            path sq_open_write let db:Sqlite in
+                steps 64 da_new !  database-fd db.fd@ !  fail-at -1 !
+                db 1 the-change
+                db sq_close
+            end
+            steps @ let list in
+                steps 0 !
+                bytes disk-new "" disk-new let d:Disk j:Disk in
+                    # stopped before the journal is removed: half of the pages are written
+                    list da_len 3 - for half in
+                        half 9 % 0 == half list da_len 4 - == or if
+                            d bytes disk-set  j "" disk-set  0 j.there! 0 j.named!
+                            list d j half 0 disks-after
+                            copy d j disks-write
+                            j.there@ if
+                                copy file_read assert-true copy "-journal" str_cat file_read assert-true let b:str jb:str in
+                                    copy O_RDWR 0 open_file as Fd copy _sq_new let db:Sqlite in
+                                        steps 64 da_new !  database-fd db.fd@ !
+                                        db sq_close
+                                    end
+                                    copy sq_open_write let db:Sqlite in database-fd db.fd@ ! db sq_close end
+                                    steps @ let undo in
+                                        steps 0 !
+                                        undo da_len 1 + for n in
+                                            2 for cut in
+                                                d b disk-set  j jb disk-set
+                                                undo d j n cut disks-after
+                                                copy d j disks-write
+                                                copy text-after old assert-str=
+                                            end
+                                        end
+                                        undo steps-free
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    d.bytes@ DISK_ROOM blk_free  j.bytes@ DISK_ROOM blk_free
+                end
+                list steps-free
+            end
+        end
+    end
+end
+
+test "a write that fails leaves the old state, and the file can be used on"
+    "a.db" scratch-path let path:str in
+        path a-base
+        path 0 db-text let old:str in
+            0 let n in
+                begin
+                    path sq_open_write let db:Sqlite in
+                        steps 64 da_new !  database-fd db.fd@ !  fail-at n !
+                        0 try db 1 the-change catch caught end let code in
+                            steps @ steps-free steps 0 !
+                            code 0 == if
+                                db sq_close
+                                fail-at @ -1 != if break end
+                                # (that the directory is not synced is no error)
+                                path a-base  n 1 + n! continue
+                            end
+                            code ENOSPC neg assert=
+                            path 0 db-text old assert-str=
+                            path "-journal" str_cat exists? assert-false
+                            # the same Sqlite goes on
+                            db "t" 5 sq-update n:int in 5 end 1 assert=
+                            db "t" sq-insert name:str in "later" end drop
+                            db sq_close
+                            path db-problems "" assert-str=
+                            path a-base
+                        end
+                    end
+                    n 1 + n!
+                again
+                n 20 assert>
+            end
+        end
+    end
+end
+
+test "the journal of another program is undone, one of a program at work is not"
+    "tools/l2tests/sqlite/hot.db" "hot.db" scratch-path copy_file 0 assert=
+    "tools/l2tests/sqlite/hot.db-journal" "hot.db-journal" scratch-path copy_file 0 assert=
+    "hot.db" scratch-path let path:str in
+        path file_read assert-true path "-journal" str_cat file_read assert-true let b:str j:str in
+            path text-after let text:str in
+                text "300\n1|1|row 1\n" assert-starts-with
+                # by sqlite3 the same
+                sqlite3? if
+                    path b file_write drop  path "-journal" str_cat j file_write drop
+                    path "pragma integrity_check;" sqlite3 "ok\n" assert-str=
+                    path 0 db-text text assert-str=
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Beside sqlite3
+# ---------------------------------------------------------------------------
+
+test "random changes hold together, and sqlite3 comes to the same rows"
+    l2s "tools/l2tests/sqlite_write_fuzz.sl" root-path cmd_arg "--no-cache" cmd_arg "--check-memory" cmd_arg
+    "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg "-o" cmd_arg "fuzz" scratch-path cmd_arg run
+    code 0 assert=
+    12 for seed in
+        "f" seed int>s str_cat scratch-path "g" seed int>s str_cat scratch-path let f:str g:str in
+            "fuzz" scratch-path cmd_new f cmd_arg seed 90 + int>s cmd_arg "500" cmd_arg
+            seed 4 % match [0] => "4096" [1] => "1024" [2] => "65536" [_] => "512" end cmd_arg
+            seed 3 % match [0] => "UTF-8" [1] => "UTF-16le" [_] => "UTF-16be" end cmd_arg run
+            err "" assert-str=  code 0 assert=
+            sqlite3? if
+                g "pragma synchronous=off;\n" out str_cat sqlite3 "" assert-str=
+                f "pragma integrity_check;" sqlite3 "ok\n" assert-str=
+                f 0 db-text g 0 db-text assert-str=
+            end
+        end
+    end
+end
+
+test "sqlite3 and this library take turns on one file"
+    require-sqlite3
+    "a.db" made "a.db" scratch-path let db:Sqlite path:str in
+        db "CREATE TABLE t(a UNIQUE, b)" sq_define drop
+        5 for i in
+            path "insert into t select value + (select count(*) from t), 'lite' from generate_series(1, 100);" sqlite3 "" assert-str=
+            db sq-transaction 100 for k in db "t" sq-insert a:int b:str in 1000 i 100 * + k + "l2" end drop end end
+            path "delete from t where b = 'l2' and a % 3 = 0; select count(*) from t;" sqlite3 2drop
+            db "t" i 3 * 1 + sq_delete 1 assert=
+            path "create table if not exists u(x); insert into u values(1); pragma integrity_check;" sqlite3 "ok\n" assert-str=
+        end
+        db "u" sq_rows dup sq_count 5 assert= sq_rows_free
+        # each waits for the other
+        db sq_begin  db "u" sq-insert x:int in 5 end drop
+        path "insert into u values(6);" sqlite3 "database is locked" assert-contains
+        path "select count(*) from u;" sqlite3 "5\n" assert-str=
+        db sq_commit
+        path "select count(*) from u;" sqlite3 "6\n" assert-str=
+        db sq_close
+        path holds-together
+    end
+end

@@ -173,6 +173,178 @@ word sqlite3
 end
 
 # ---------------------------------------------------------------------------
+#  Does a file hold together?
+# ---------------------------------------------------------------------------
+
+global _sqt_bad                 # a strbuf: what is wrong
+global _sqt_used                # a byte for each page: used once
+global _sqt_leaf                # the level of a tree's leaves
+
+#_sqt_wrong [*, page | what:str] -> [*]
+word _sqt_wrong
+    let page what:str in
+        _sqt_bad @ strbuf_len 2000 < if _sqt_bad @ "page " strbuf_append page strbuf_append_int ": " strbuf_append what strbuf_append "\n" strbuf_append drop end
+    end
+end
+
+#_sqt_use [*, db:Sqlite | n] -> [* | ok]
+word _sqt_use
+    let db:Sqlite n in
+        n 1 < n db.pages@ > or if n "is not in the file" _sqt_wrong 0 ret end
+        _sqt_used @ n + c@ if n "is used twice" _sqt_wrong 0 ret end
+        _sqt_used @ n + 1 c!
+        1
+    end
+end
+
+#_sqt_tree [*, db:Sqlite, n, keyed | level] -> [* | rows]
+# Looks at the pages of a tree: how full, on which level, the rest of long
+# rows.  How many rows it has.
+word _sqt_tree
+    let db:Sqlite n keyed level in
+        db n _sqt_use not if 0 ret end
+        db n _sq_page let p:SqPage in
+            defer db p _sq_page_drop end
+            db p keyed _sq_tree_page
+            p.kind@ 8 < let inner in
+                p.data@ n 1 == if 100 + end let h in
+                    h 5 + be16@ dup 0 == if drop 65536 end p.data@ + p.table@ p.cells@ 2 * + - h 7 + c@ + let room in
+                        h 1 + be16@ let gap in
+                            while gap do room p.data@ gap + 2 + be16@ + room!  p.data@ gap + be16@ gap! end
+                        end
+                        0 let rows in
+                            p.cells@ for i in
+                                db p i _sq_cell let a in
+                                    a inner if 4 + end let q in
+                                        p.kind@ 5 == if q _sq_varint nip q!
+                                        else
+                                            q _sq_varint q! keyed not if q _sq_varint nip q! end let total in
+                                                db.usable@ let u in
+                                                    total keyed if u 12 - 64 * 255 / 23 - else u 35 - end > if
+                                                        u 12 - 32 * 255 / 23 - let least in
+                                                            least total least - u 4 - % + let have in
+                                                                have keyed if u 12 - 64 * 255 / 23 - else u 35 - end > if least have! end
+                                                                q have + be32@ let next in
+                                                                    q have + 4 + q!
+                                                                    while have total < do
+                                                                        db next _sqt_use not if break end
+                                                                        db next _sq_page let o:SqPage in o.data@ be32@ next! db o _sq_page_drop end
+                                                                        have u 4 - + have!
+                                                                    end
+                                                                    next if n "a row has more pages than it needs" _sqt_wrong end
+                                                                end
+                                                            end
+                                                        end
+                                                    else q total + q! end
+                                                end
+                                            end
+                                        end
+                                        room q a - 4 max + room!
+                                    end
+                                    inner if rows db a be32@ keyed level 1 + _sqt_tree + rows! end
+                                end
+                            end
+                            room p.table@ p.cells@ 2 * + p.data@ - + db.usable@ != if n "its free bytes are not counted right" _sqt_wrong end
+                            inner if rows db p.right@ keyed level 1 + _sqt_tree + rows!
+                            else
+                                _sqt_leaf @ 0 < if _sqt_leaf level ! elif _sqt_leaf @ level != if n "a leaf is on another level than others" _sqt_wrong end
+                                p.cells@ 0 == level 0 != and if n "is an empty leaf" _sqt_wrong end
+                            end
+                            inner not keyed or if rows p.cells@ + rows! end
+                            rows
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#_sqt_order [*, db:Sqlite, t:SqTable, ix:SqIndex | rows] -> [*]
+# Walks the table (ix 0) or an index: the order, the number of rows, and
+# whether each entry is the table's row's.
+word _sqt_order
+    let db:Sqlite t:SqTable ix:SqIndex rows in
+        db t ix _sq_rows_make 1 sq_values_new let c:SqRows first key:SqValues in
+            defer c.own@ if c.own@ _sq_rows_end end c _sq_rows_end key sq_values_free end
+            0 let n in
+                while c sq_next do
+                    n 1 + n!
+                    c.keyed@ if
+                        c _sq_index_of let k:SqIndex in
+                            first not if c k key _sq_key_order 0 <= if k.root@ "the order of its tree is wrong" _sqt_wrong end end
+                            key sq_values_clear
+                            k.keys@ da_len for i in c i _sq_field drop db key k i sq_key_at c.value.addr as SqValue 1 _sq_key_add end
+                        end
+                    else
+                        first not if c.rowid@ key.items@ as SqValue SqValue.v@ <= if t.root@ "the order of its tree is wrong" _sqt_wrong end end
+                        key sq_values_clear key c.rowid@ sq_add_int
+                    end
+                    0 first!
+                    t sq_column_count for i in c i sq_kind drop end
+                end
+                n rows != if t.root@ "a tree has not as many rows as its table" _sqt_wrong end
+            end
+        end
+    end
+end
+
+#db-problems [* | path:str] -> [*, addr | len]
+# What is wrong with a database file, as far as SQLite's integrity_check
+# looks: a line for each, "" when it holds together.
+word db-problems
+    let path:str in
+        _sqt_bad 256 strbuf_new !
+        path sq_open let db:Sqlite in
+            defer db sq_close end
+            db sq_hold
+            _sqt_used db.pages@ 1 + halloc !  _sqt_used @ db.pages@ 1 + memzero
+            defer _sqt_used @ hfree db sq_release end
+            db.pages@ if
+                # the free pages
+                db.head.addr 32 + be32@ 0 let trunk count in
+                    while trunk do
+                        db trunk _sqt_use not if break end
+                        db trunk _sq_page let p:SqPage in
+                            p.data@ 4 + be32@ let n in
+                                n db.usable@ 4 / 2 - > if trunk "lists too many free pages" _sqt_wrong 0 n! end
+                                n for i in db p.data@ i 4 * + 8 + be32@ _sqt_use drop end
+                                count n + 1 + count!
+                            end
+                            p.data@ be32@ trunk!
+                            db p _sq_page_drop
+                        end
+                    end
+                    count db.head.addr 36 + be32@ != if 1 "the number of free pages is wrong" _sqt_wrong end
+                end
+                _sqt_leaf -1 !  db 1 0 0 _sqt_tree drop
+                db sq_table_count for i in
+                    db i sq_table_at let t:SqTable in
+                        t.form@ SqForm.table == if
+                            _sqt_leaf -1 !
+                            db t.root@ t.keyed@ 0 _sqt_tree let rows in
+                                db t 0 as SqIndex rows _sqt_order
+                                t sq_index_count for j in
+                                    t j sq_index_at let ix:SqIndex in
+                                        _sqt_leaf -1 !
+                                        db ix.root@ 1 0 _sqt_tree rows != if ix.root@ "an index has not as many entries as its table rows" _sqt_wrong end
+                                        db t ix rows _sqt_order
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                db.pages@ for i in
+                    _sqt_used @ i 1 + + c@ not i 0x40000000 db.page_size@ / != and if i 1 + "is not used and not free" _sqt_wrong end
+                end
+            end
+        end
+        _sqt_bad @ strbuf_detach
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  Random databases
 # ---------------------------------------------------------------------------
 

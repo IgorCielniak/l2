@@ -346,6 +346,7 @@ struct _SqBuild
     field start i64             # its first,
     field word str              # the word
     field kind _SqWord
+    field on str                # the table of an index
     field named i64             # where the name of the table or index begins
     field exists i64            # 1: IF NOT EXISTS
 end
@@ -451,6 +452,7 @@ end
 word _sq_index_start
     let b:_SqBuild name:str table:str unique in
         b 0 _sq_key_start
+        b.arena@ table _sq_name b.on!
         b.index@ let ix:SqIndex in
             b.arena@ name _sq_name ix.name!  unique ix.unique!
         end
@@ -510,6 +512,12 @@ word __sq_byte?
     let p n i c in i n < if p i + c@ c == else 0 end end
 end
 
+#__sq_from? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
+# Whether byte i of the n is one of the ten from c on.
+word __sq_from?
+    let p n i c in i n < if p i + c@ c - 10 u< else 0 end end
+end
+
 #__sq_next [* | b:_SqBuild] -> [*]
 # Goes to the next word: a name, a text or name in quotes, a number or x'..',
 # or any other byte.  Blanks and comments are passed over.
@@ -532,7 +540,7 @@ word __sq_next
             p i + c@ i 1 + let c j in
                 c 32 bor 'x' == p n j '\'' __sq_byte? and if '\'' c!  j 1 + j!  _SqWord.literal
                 elif c '\'' == c '"' == or c '`' == or c '[' == or if _SqWord.quoted
-                elif c '0' - 10 u< c '.' == or if _SqWord.literal
+                elif c '0' - 10 u< p n j '0' __sq_from? c '.' == and or if _SqWord.literal
                 elif c __sq_word_byte? if _SqWord.ident
                 else _SqWord.sign end
                 b.kind!

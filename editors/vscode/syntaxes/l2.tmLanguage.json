@@ -132,7 +132,7 @@
       "name": "string.quoted.double.l2",
       "patterns": [
         {
-          "match": "\\\\[ntre0\\\"\\\\]",
+          "match": "\\\\(?:[ntre0abfv\\\"\\\\]|x[0-9A-Fa-f]{2}|u\\{[0-9A-Fa-f]{1,6}\\})",
           "name": "constant.character.escape.l2"
         },
         {
@@ -142,7 +142,7 @@
       ]
     },
     "characters": {
-      "match": "'(?:[^'\\\\]|\\\\x[0-9A-Fa-f]{2}|\\\\.)'",
+      "match": "'(?:[^'\\\\]|\\\\x[0-9A-Fa-f]{2}|\\\\u\\{[0-9A-Fa-f]{1,6}\\}|\\\\.)'",
       "name": "constant.character.l2"
     },
     "numbers": {

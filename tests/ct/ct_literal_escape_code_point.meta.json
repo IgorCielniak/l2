@@ -1,0 +1,4 @@
+{
+  "description": "\\u{H...} of a surrogate: no character",
+  "expect_compile_error": true
+}

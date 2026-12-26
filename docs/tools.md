@@ -34,9 +34,46 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
+| `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## Installing and upgrading
+
+`./build.sh install PREFIX=DIR` (`/usr/local` without one) puts `l2` and `l2s` in `DIR/bin`, the
+library in `DIR/lib`, the manual in `DIR/share/man`, and the rest (the stdlib, the tools, these
+texts) in `DIR/share/l2`; `./build.sh uninstall PREFIX=DIR` removes all of it. `SHARE=DIR/lib/l2`
+is another place for the rest, two directories below the prefix.
+
+`l2 upgrade` gets a newer version from the git repository the installation was built from:
+
+```
+$ l2 upgrade
+asking https://example.org/l2.git ...
+installed: ca58491  2026-12-26  first
+newest:    9885b60  2026-12-28  second
+
+What is new (CHANGELOG.md):
+  - two: a new word
+
+Build and install it? [y/N] y
+...
+l2 9885b60c02de is installed; the version before is kept (l2 upgrade --rollback)
+```
+
+It builds the new version in `~/.cache/l2/upgrade`, compiles and runs a program with it, and only
+then exchanges it with the old one, each part by one rename. When the build or the program fails the
+old version stays. `l2 upgrade --rollback` puts the version before back (and once more: the newer
+one). `--check` only shows what would change, `--to REV` takes a certain commit or tag, `--from URL`
+another repository. Nothing asks the repository unless you run the command, and only git talks to it.
+
+`./build.sh deb` writes a Debian package, `build/pkg/l2_VERSION_amd64.deb`, and `./build.sh arch` a
+`PKGBUILD` with its source file in `build/pkg/arch` (`makepkg -si` there builds and installs it;
+with `URL=GIT_URL` it takes the source from there). `MAINTAINER='NAME <MAIL>'` is who they name. No
+tool of the system they are for is needed, and the same commit gives the same `.deb` byte for byte.
+A package keeps the tree in `/usr/lib/l2`; `apt remove l2` or `pacman -R l2` removes it, and
+`l2 upgrade` leaves it to them. The version is `0.r` with the number of commits, and the commit.
 
 ## Dependencies
 

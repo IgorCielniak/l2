@@ -40,6 +40,9 @@ l2c's said `(l2c)`).
 - lev: `:debug --attach PID` debugs a program that runs; the panel lists the threads, Shift-F5 leaves it running.
 - compress.sl: `deflate`, `zlib_compress` and `gzip` compress, about as small as gzip does; the same data always gives the same bytes.
 - `l2 bisect GOOD [BAD] -- COMMAND`: finds the commit that broke a command, or with `--time` and `--bench FILE.sl` the one that made it slower, in a worktree of its own; it says so when the difference is too small to tell.
+- `./build.sh deb` and `./build.sh arch`: a Debian package and a PKGBUILD, made without tools of theirs. `SHARE=DIR` for `install` puts the stdlib and tools elsewhere than `PREFIX/share/l2`.
+- `l2 version` of an installation inside some other git repository named that repository's commit; `l2` beside an install's `l2s` runs that one, not the one `PREFIX/bin` leads to.
+- `l2 upgrade`: a newer version from the git repository the installation came from, with what is new; it is built and tried beside the old one, which is kept for `l2 upgrade --rollback`.
 - `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
 - Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
 - lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.

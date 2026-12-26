@@ -76,6 +76,8 @@ word usage
     l2 explain CODE                    what a diagnostic code means
     l2 clean                           remove the build directory's artifacts
     l2 version                         print the version
+    l2 upgrade [--check] [--rollback]  a newer version from the git repository this installation
+                                       came from, the one before kept (--help)
 
 The project is the nearest project.sl in the current directory or a parent:
 an L2 file whose `flags` pragmas hold the build settings (`flags \"-o
@@ -127,9 +129,11 @@ word installed
 end
 
 #l2s-path [*] -> [*, addr | len]
-# selfhost/l2s of the tree, an installed l2s, or one in the PATH.
+# The tree's selfhost/l2s, or an install's l2s beside its stdlib (not the
+# one of another version PREFIX/bin leads to), else one in the PATH.
 word l2s-path
     "selfhost/l2s" root-path 2dup is_file? if ret end
+    2drop "l2s" root-path 2dup is_file? if ret end
     2drop "l2s" installed if ret end
     2drop "selfhost/l2s" root-path
 end
@@ -1713,6 +1717,7 @@ word cmd-fmt "l2fmt" cmd-tool end command "fmt"
 word cmd-docs "l2docs" cmd-tool end command "docs"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
+word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 word cmd-lev "lev" cmd-tool end command "lev"
 word cmd-editor root l2editor_run end command "editor"
 word cmd-repl "--repl" cmd-flag end command "repl"

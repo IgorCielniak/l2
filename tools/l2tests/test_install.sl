@@ -3,6 +3,10 @@
 # installed stdlib), the installed tools run (the documentation explorer
 # finding the installed texts), pkg-config describes libl2, the man pages
 # are there, and `./build.sh uninstall` removes everything it installed.
+# Then the packages: `./build.sh deb`, unpacked and run where it is, and
+# `./build.sh arch`, whose PKGBUILD is read by bash (with
+# L2_TEST_MAKEPKG=1 its build() and package() are run too, which takes some
+# minutes).  Nothing is installed on this machine.
 #
 # The install is selfhost/l2s and l2s's libl2 (built for the prefix in
 # build/install), whatever the target.
@@ -21,12 +25,56 @@ word build
     end
 end
 
+#sh-in-root [*, script | script_len] -> [*]
+# The shell's lines run in the repository, $S being the scratch directory.
+word sh-in-root
+    let a n in
+        "bash" cmd_new "-c" cmd_arg a n cmd_arg root cmd_cwd "S" "" scratch-path cmd_env 1200000 cmd_timeout run ok
+    end
+end
+
+#packages [*] -> [*]
+# deb and arch (in the one test of this file: they use build/install too).
+word packages
+    "rm -rf build/pkg; ./build.sh KEEP=1 deb arch 'MAINTAINER=A Tester <a@b.example>' >/dev/null && mv build/pkg $S/pkg" sh-in-root
+    "ar" have? "tar" have? and if
+        "cd pkg && mkdir deb root && cd deb && ar x ../l2_*_amd64.deb && ls && cat debian-binary && tar xzf data.tar.gz -C ../root && tar xzf control.tar.gz && cat control triggers && cd ../root && md5sum --quiet -c ../deb/md5sums && ls -d usr/*" sh-ok
+        out "control.tar.gz\ndata.tar.gz\ndebian-binary\n2.0\n" assert-starts-with
+        out "Package: l2\nVersion: 0.r" assert-contains out "Maintainer: A Tester <a@b.example>\n" assert-contains
+        out "usr/bin\nusr/include\nusr/lib\nusr/share\n" assert-ends-with
+        # (no path of this machine in it, no writable file, every file root's)
+        "cd pkg && ! grep -rlF \"$OLDPWD\" root && ! tar tvzf deb/data.tar.gz | grep -v '^l' | grep '^.....w' && ! tar tvzf deb/data.tar.gz | grep -v ' root/root '" sh-ok
+        out "" assert-str=
+        "cd pkg && readlink root/usr/bin/l2 && gzip -dc root/usr/share/man/man1/l2.1.gz | head -1 && gzip -dc root/usr/share/doc/l2/changelog.gz" sh-ok
+        out "/usr/lib/l2/l2\n.TH" assert-starts-with out "\n -- A Tester <a@b.example>  " assert-contains
+        # (it runs where it was unpacked, eval too, told where its stdlib is)
+        "ev.sl" "import stdlib.sl\nimport eval.sl\nword main \"6 7 *\" eval drop puti cr 0 end\n" write-scratch 2drop
+        "unset L2_COMPILER; export XDG_CACHE_HOME=$PWD/cache L2_ROOT=$PWD/pkg/root/usr/lib/l2; pkg/root/usr/lib/l2/l2 run ev.sl; pkg/root/usr/lib/l2/l2 upgrade" sh
+        code 1 assert= out "42\n" assert-str= err "l2 upgrade: this l2 is a Debian package" assert-starts-with
+        "dpkg-deb" have? if
+            "dpkg-deb -f pkg/l2_*.deb Package Architecture && dpkg-deb -c pkg/l2_*.deb | wc -l" sh-ok
+            out "Package: l2\nArchitecture: amd64\n" assert-starts-with
+        end
+    end
+    "bash" have? "tar" have? and if
+        "bash -c 'cd pkg/arch && . ./PKGBUILD && echo \"${sha256sums[0]}  ${source[0]}\" | sha256sum -c && echo $pkgname $arch && tar tzf \"${source[0]}\" | grep -c \"^l2-$pkgver/build.sh$\" && declare -F build package'" sh-ok
+        out ": OK\nl2 x86_64\n1\nbuild\npackage\n" assert-ends-with
+        "L2_TEST_MAKEPKG" getenv nip nip if
+            "bash -ec 'export HOME=$PWD; cd pkg/arch; . ./PKGBUILD; srcdir=$PWD/src pkgdir=$PWD/pkg; mkdir src; tar xzf \"${source[0]}\" -C src; (cd src; build); (cd src; package); cd ../..; unset L2_COMPILER; export L2_ROOT=$PWD/pkg/arch/pkg/usr/lib/l2; pkg/arch/pkg/usr/lib/l2/l2 run ev.sl; cat pkg/arch/pkg/usr/lib/l2/INSTALL; ls pkg/arch/pkg/usr/share/licenses/l2; pkg/arch/pkg/usr/lib/l2/l2 version'" sh-ok
+            out "42\nby pacman\n" assert-contains out "LICENSE\nl2 " assert-contains out "unknown" assert-not-contains
+        end
+    end
+    # (a source on a server: the commit is named)
+    "./build.sh KEEP=1 arch URL=https://example.org/l2.git >/dev/null && cat build/pkg/arch/PKGBUILD && ls build/pkg/arch && rm -r build/pkg" sh-in-root
+    out "::git+https://example.org/l2.git#commit=" assert-contains out "sha256sums=('SKIP')" assert-contains out "\nPKGBUILD\n" assert-ends-with
+end
+
 @timeout 1800000
-test "build.sh install and uninstall"
+test "build.sh install, uninstall and the packages"
     "prefix" scratch-path
     let p pn in
         "install" p pn build ok
-        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2fuzz share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/docs/README.md share/l2/docs/reference/README.md share/l2/docs/reference/compile_time_api.md share/l2/docs/faq.md share/l2/docs/philosophy.md share/l2/docs/tutorials/getting_started.md share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
+        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2fuzz share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/tools/l2bisect share/l2/tools/l2upgrade share/l2/INSTALL share/l2/docs/README.md share/l2/docs/reference/README.md share/l2/docs/reference/compile_time_api.md share/l2/docs/faq.md share/l2/docs/philosophy.md share/l2/docs/tutorials/getting_started.md share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
             files strlist_len upto
@@ -90,10 +138,13 @@ for f in ev lb; do $P/bin/l2s $f.sl --no-cache -o $f >/dev/null && ./$f; done" s
             "PKG_CONFIG_PATH" p pn "lib/pkgconfig" path_join cmd_env run
             out "-ll2" assert-contains
         end
+        # (what an upgrade kept goes too)
+        "prefix/share/l2-previous/share" mkdir-scratch 2drop "prefix/share/l2-previous/share/l2" "x" write-scratch 2drop
         "uninstall" p pn build ok
         # (the files and links left in the prefix)
         "find" cmd_new p pn cmd_arg "(" cmd_arg "-type" cmd_arg "f" cmd_arg "-o" cmd_arg "-type" cmd_arg
         "l" cmd_arg ")" cmd_arg "-print" cmd_arg run
         out "" assert-str=
     end
+    packages
 end

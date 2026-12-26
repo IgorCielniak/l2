@@ -88,6 +88,8 @@ word main
     # signal names
     15 signal_name show 9 signal_name show 31 signal_name show
     0 signal_name show 99 signal_name show cr
+    "SIGTERM" signal_number puti space "kill" signal_number puti space "9" signal_number puti space
+    "99" signal_number puti space "SIG" signal_number puti space "" signal_number puti cr
 
     # JSON strings
     64 strbuf_new "say \"hi\"\n\tbye\\" json_emit_string

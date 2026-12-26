@@ -43,6 +43,16 @@ test-each "the errors of a Soa"
     end
 end
 
+test-each "what is no field of a let name"
+    ( "0 ps.z@" "z@" ) ( "ps.len" "len" ) ( "0 ps.pos.q@" "pos.q@" )
+    let s sn m mn in
+        "bad" "word main 1 Points.new let ps:Points in " s sn str_cat " drop end 0 end\n" str_cat "--check" compile-src
+        code 1 assert=
+        err "error[soa-invalid]: 'ps' is a Points: it has no field word 'Points." m mn str_cat "'\n" str_cat assert-contains
+        err "bad.sl:8:" assert-contains
+    end
+end
+
 test "the kinds of the fields' words"
     "k" "import float.sl
 word main
@@ -80,6 +90,14 @@ test-each "a field costs what the same access written out does"
         "u" LOOP "GET" "Points.y@" replace "PUT" "Points.y!" replace o on " --emit-asm -o u.asm" str_cat compile-src
         code 0 assert=
         "u" LOOP "GET" "swap 56 + @ swap 4 * + i32@" replace "PUT" "-rot swap 56 + @ swap 4 * + swap u32!" replace
+        o on " --emit-asm -o v.asm" str_cat compile-src
+        code 0 assert=
+        "u.asm" unnumbered "v.asm" unnumbered assert-str=
+        # (and by the name)
+        "u" LOOP "GET" "let s:Points i in i s.y@ end" replace "PUT" "let s:Points i v in v i s.y! end" replace
+        o on " --emit-asm -o u.asm" str_cat compile-src
+        code 0 assert=
+        "v" LOOP "GET" "let s:Points i in s i Points.y@ end" replace "PUT" "let s:Points i v in s i v Points.y! end" replace
         o on " --emit-asm -o v.asm" str_cat compile-src
         code 0 assert=
         "u.asm" unnumbered "v.asm" unnumbered assert-str=

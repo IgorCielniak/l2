@@ -153,6 +153,7 @@ struct Kind
     field cells int
     field parts ptr         # a tuple's: ids, a cell each
     field struct int        # a struct's (its id + 1; 0: none)
+    field access StrRec*    # the word ct-kind-fields gave it (0: none)
     field next int          # the next kind of its hash chain (an id + 1)
 end
 

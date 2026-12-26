@@ -47,7 +47,7 @@ word kd-put
         a n c-copy
         kd-n @ kd-ent a n kd-bucket
         let name e:Kind b in
-            name e.name! n e.name_len! form e.form! base e.base! cells e.cells! parts e.parts! 0 e.struct!
+            name e.name! n e.name_len! form e.form! base e.base! cells e.cells! parts e.parts! 0 e.struct! 0 e.access!
             b @ e.next!
             b kd-n @ 1 + !
         end
@@ -419,6 +419,20 @@ word b-kind-define
                 f 6 == if 0 n ids else ids @ 1 0 end
                 kd-define 0 < if name str-text kd-taken fail-tok end
             end
+        end
+    end
+end
+
+#b-kind-fields [*] -> [*]
+# ct-kind-fields [*, name | word] -> [*]: the word run for a field on a let
+# name of the kind (see let-access-word).
+word b-kind-fields
+    "ct-kind-fields" cpop-string-for "ct-kind-fields" cpop-string-for str-text
+    let w a n in
+        a n file @ kd-resolve
+        let k in
+            k 0 < if a n kd-unknown ret end
+            k kd-ent w Kind.access!
         end
     end
 end

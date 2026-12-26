@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: format.sl: `T.fields` of a fixed format that ends in a short array read up to 15 bytes past the input; a length like `( n 4 * )` whose product is over 64 bits was taken for the small number it wraps to; one divided by a 0 of the input ended the program. All are errors of the input now, also with `--check-overflow`.
 - lev: `:hex FILE` shows a binary file of any size, `:hex FILE FORMAT` with the fields of a format described with format.sl in colours, listed beside with their values.
 - lev: a view (the help, the quickfix list, a directory, `:expand`, the debugger's panel, a terminal, ...) is never a file's buffer: `:w FILE` writes a copy of its text and refuses a file that is open, also with `!`; `:hex` refuses every `:w`.
 - Fixed: lev's `:w! OTHER` took a file's permissions away (0600 after it); a new file by `:w OTHER` had 0600 too.

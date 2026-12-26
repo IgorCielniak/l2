@@ -64,6 +64,12 @@ l2c's said `(l2c)`).
 - Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
 - `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
 - Fixed: `import core.sl as c` did not compile since `fail-ret`.
+- New `ring.sl`: the last N cells of a series, for charts and averages. New `strs.sl`: a string list that owns its strings, so that
+  one word frees them all. New `scan.sl`: words, numbers and lines taken from the front of a text. New `users.sl`: the names of users
+  and groups by number. `fs.sl`: `strbuf_read_fd` reads a descriptor to its end into a buffer that is there.
+- `http.sl`: `http_read_next` (and `http_read_next_async`) reads the next request of a connection, also one the client sent before
+  the last was answered: `http_read` begins anew and drops it. `http_async.sl`: `http_read_body_async`.
+- Fixed: an eval of a text that ends in `q( ... )` left no quotation (lev's `:l2` then missed a script's fault).
 - An address that is certainly 0 is told where a word reads or writes there (`0 @`, `0 let p:Point in p.x@ end`, `memcpy`): `warning-address-zero`.
   `7 0 /` is told too: `warning-divide-by-zero`. `0 as ptr` and `0 as int` are not checked, for where it is meant.
 - `0 total !` says that address and value are swapped, and what to write: `total 0 !` or `0 total!`. The same for `c!`, `+!` and the like.

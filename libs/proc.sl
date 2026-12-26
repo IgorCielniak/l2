@@ -29,6 +29,7 @@
 
 import stdlib.sl
 import str.sl
+import scan.sl
 import strbuf.sl
 import hma.sl
 import quot.sl
@@ -44,46 +45,15 @@ const PROC_PAGE 4096
 #  Words and numbers in a line
 # ---------------------------------------------------------------------------
 
-#proc_word [* | s:str] -> [*, word:str | rest:str]
-# The first word of the text (up to a space, a tab or the end of the line)
-# and what comes after it.
-word proc_word
-    let s:str in
-        s.ptr s.ptr s.len + let at end_ in
-            while at end_ < if at c@ dup ' ' == swap '\t' == or else 0 end do at 1 + at! end
-            at while at end_ < if at c@ ' ' > else 0 end do at 1 + at! end
-            at over - at end_ at -
-        end
-    end
-end
-
 #proc_num [* | s:str] -> [*, n:int | rest:str]
 # The first word as a number (0 when it does not begin with one) and what
-# comes after it.
+# comes after the word.
 word proc_num
-    let s:str in
-        s.ptr s.ptr s.len + 0 0 let at end_ n minus in
-            while at end_ < if at c@ dup ' ' == swap '\t' == or else 0 end do at 1 + at! end
-            at end_ < if at c@ '-' == if 1 minus! at 1 + at! end end
-            while at end_ < if at c@ '0' - 10 u< else 0 end do
-                n 10 * at c@ '0' - + n!
-                at 1 + at!
-            end
-            while at end_ < if at c@ ' ' > else 0 end do at 1 + at! end
-            minus if n neg else n end
-            at end_ at -
-        end
+    scan_int let n rest:str ok in
+        n
+        rest ok not if 1 elif rest.len if rest.ptr c@ ' ' > else 0 end if 1 else 0 end if scan_word 2swap 2drop end
     end
 end
-wrapping
-
-#proc_skip [*, s:str | n:int] -> [* | rest:str]
-# The text after its first n words.
-word proc_skip let s:str n in n for s proc_word s! 2drop end s end end
-
-#proc_line [* | s:str] -> [*, line:str | rest:str]
-# The text's first line and what follows it.
-word proc_line '\n' str_cut drop end
 
 # ---------------------------------------------------------------------------
 #  The machine
@@ -102,10 +72,10 @@ end
 word proc_cpus
     ProcCpu.size halloc as ProcCpu let s:str q c:ProcCpu in
         while s.len do
-            s proc_line s! let line:str in
+            s scan_line s! let line:str in
                 line "cpu" starts_with? not if break end
                 line.ptr 3 + c@ ' ' == if -1 else line.ptr 3 + line.len 3 - proc_num 2drop end c.id!
-                line proc_word line! 2drop
+                line scan_word line! 2drop
                 0 0 let all n in
                     # user nice system idle iowait irq softirq steal (guest: in user)
                     8 for i in
@@ -141,7 +111,7 @@ word ProcMem.parse
         m ProcMem.size memzero
         -1 m.available!
         while s.len do
-            s proc_line s! proc_word let key:str line:str in
+            s scan_line s! scan_word let key:str line:str in
                 line proc_num 2drop 1024 * let n in
                     key match
                         ["MemTotal:"] => n m.total!
@@ -171,13 +141,13 @@ end
 word proc_load
     let s:str in
         3 for
-            s proc_word s! let w:str in
+            s scan_word s! let w:str in
                 w '.' str_cut drop let whole:str part:str in
                     whole proc_num 2drop 100 * part proc_num 2drop +
                 end
             end
         end
-        s proc_word 2drop '/' str_cut drop let running:str all:str in
+        s scan_word 2drop '/' str_cut drop let running:str all:str in
             running proc_num 2drop all proc_num 2drop
         end
     end
@@ -198,16 +168,16 @@ end
 word proc_disks
     ProcDisk.size halloc as ProcDisk let s:str q d:ProcDisk in
         while s.len do
-            s proc_line s! let line:str in
+            s scan_line s! let line:str in
                 line proc_num line! d.major!
                 line proc_num line! d.minor!
-                line proc_word line! d.name_len! d.name!
+                line scan_word line! d.name_len! d.name!
                 # (sectors are of 512 bytes here, whatever the disk has)
-                line 2 proc_skip line!
+                line 2 scan_skip line!
                 line proc_num line! 512 * d.read!
-                line 3 proc_skip line!
+                line 3 scan_skip line!
                 line proc_num line! 512 * d.written!
-                line 2 proc_skip line!
+                line 2 scan_skip line!
                 line proc_num 2drop d.busy_ms!
                 d.name_len@ if d q qcall end
             end
@@ -232,14 +202,14 @@ end
 word proc_nets
     ProcNet.size halloc as ProcNet let s:str q n:ProcNet in
         while s.len do
-            s proc_line s! ':' str_cut let name:str line:str found in
+            s scan_line s! ':' str_cut let name:str line:str found in
                 # (two lines of titles have none; a name may be `eth0:1`)
                 found if
                     name trim n.name_len! n.name!
                     line proc_num line! n.in_bytes!
                     line proc_num line! n.in_packets!
                     line proc_num line! let errors in line proc_num line! errors + n.in_errors! end
-                    line 4 proc_skip line!
+                    line 4 scan_skip line!
                     line proc_num line! n.out_bytes!
                     line proc_num line! n.out_packets!
                     line proc_num line! let errors in line proc_num 2drop errors + n.out_errors! end
@@ -256,7 +226,7 @@ end
 word proc_default_route?
     let s:str name:str in
         while s.len do
-            s proc_line s! proc_word proc_word 2drop let iface:str to:str in
+            s scan_line s! scan_word scan_word 2drop let iface:str to:str in
                 iface name streq to "00000000" streq and if 1 ret end
             end
         end
@@ -300,15 +270,15 @@ end
 word proc_mounts
     ProcMount.size halloc as ProcMount let s:str q m:ProcMount in
         while s.len do
-            s proc_line s! let line:str in
+            s scan_line s! let line:str in
                 # 36 35 98:0 /root /mnt rw,noatime master:1 - ext3 /dev/root rw
-                line 2 proc_skip proc_word line! ':' str_cut drop let major:str minor:str in
+                line 2 scan_skip scan_word line! ':' str_cut drop let major:str minor:str in
                     major proc_num 2drop m.major!  minor proc_num 2drop m.minor!
                 end
-                line 1 proc_skip proc_word line! __unescape! m.path_len! m.path!
+                line 1 scan_skip scan_word line! __unescape! m.path_len! m.path!
                 line " - " index_of let at in
                     at 0 >= if
-                        line.ptr at + 3 + line.len at - 3 - proc_word proc_word 2drop
+                        line.ptr at + 3 + line.len at - 3 - scan_word scan_word 2drop
                         let type:str source:str in
                             type m.type_len! m.type!
                             source __unescape! m.source_len! m.source!
@@ -350,16 +320,16 @@ word ProcStat.parse
             s.ptr open + 1 + p.name!  close_ open - 1 - p.name_len!
             s.ptr close_ + 1 + s.len close_ - 1 - s!
         end
-        s proc_word s! 0 == if drop 0 ret end c@ p.state!
+        s scan_word s! 0 == if drop 0 ret end c@ p.state!
         s proc_num s! p.parent!
-        s 9 proc_skip s!                            # pgrp ... cmajflt
+        s 9 scan_skip s!                            # pgrp ... cmajflt
         s proc_num s! let user in s proc_num s! user + p.ticks! end
-        s 3 proc_skip s!                            # cutime cstime priority
+        s 3 scan_skip s!                            # cutime cstime priority
         s proc_num s! p.nice!
         s proc_num s! p.threads!
-        s 1 proc_skip s!
+        s 1 scan_skip s!
         s proc_num s! p.start!
-        s 1 proc_skip s!                            # vsize
+        s 1 scan_skip s!                            # vsize
         s.len 0 == if 0 ret end
         s proc_num 2drop 0 max PROC_PAGE * p.memory!
         1
@@ -371,7 +341,7 @@ end
 word proc_status
     let s:str key:str in
         while s.len do
-            s proc_line s! ':' str_cut drop let name:str value:str in
+            s scan_line s! ':' str_cut drop let name:str value:str in
                 name key streq if value trim ret end
             end
         end
@@ -388,21 +358,6 @@ word proc_command
         s.len for i in
             s.ptr i + c@ let byte in
                 byte 0 == if s.ptr i + ' ' c! elif byte ' ' < byte 127 == or if s.ptr i + '?' c! end
-            end
-        end
-        s
-    end
-end
-
-#proc_user [*, s:str | uid:int] -> [* | name:str]
-# /etc/passwd: the user's name, "" when it has none.
-word proc_user
-    let s:str uid in
-        while s.len do
-            s proc_line s! ':' str_cut drop let name:str rest:str in
-                rest ':' str_cut drop let secret:str number:str in
-                    number.len if number proc_num 2drop uid == number.ptr c@ '0' - 10 u< and if name ret end end
-                end
             end
         end
         s

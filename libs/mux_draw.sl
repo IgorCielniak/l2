@@ -18,6 +18,7 @@
 import stdlib.sl
 import hma.sl
 import str.sl
+import strs.sl
 import strbuf.sl
 import dyn_arr.sl
 import math.sl
@@ -172,7 +173,7 @@ word mux_client_free
         end
         c_.front@ hfree c_.back@ hfree
         c_.out@ strbuf_free c_.in@ strbuf_free c_.input@ tui_input_free c_.tabs@ da_free
-        c_.list@ if c_.list@ strlist_len for i in c_.list@ i strlist_get str_free end c_.list@ da_free end
+        c_.list@ if c_.list@ strs_free end
         c_.name@ str_free c_.left@ str_free c_.text@ str_free c_.command@ str_free c_.title@ str_free
         c_ hfree
     end

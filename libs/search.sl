@@ -33,6 +33,7 @@
 
 import stdlib.sl
 import str.sl
+import strs.sl
 import strbuf.sl
 import dyn_arr.sl
 import smap.sl
@@ -105,15 +106,6 @@ word search_new
     end
 end
 
-#__search_free_strings [* | sl:ptr] -> [*]
-# Frees a string list and its strings.
-word __search_free_strings
-    let sl in
-        sl strlist_len for i in sl i strlist_get str_free end
-        sl strlist_free
-    end
-end
-
 #__search_free_da [* | da:ptr] -> [*]
 # Frees a dyn_arr of blocks and the blocks.
 word __search_free_da
@@ -133,7 +125,7 @@ word __search_forget
         ix.hits@ da_len for i in ix.hits@ i da_get hfree end
         ix.hits@ da_clear drop
         ix.marked@ da_clear drop
-        ix.fixed@ __search_free_strings  ix.unknown@ __search_free_strings  ix.near@ __search_free_strings
+        ix.fixed@ strs_free  ix.unknown@ strs_free  ix.near@ strs_free
         strlist_new ix.fixed!  strlist_new ix.unknown!  strlist_new ix.near!
         0 ix.full!
     end
@@ -147,7 +139,7 @@ word search_free
             ix.words@ i da_get as SearchWord let w:SearchWord in w.text@ w.len@ str_free w hfree end
         end
         ix.words@ da_free  ix.map@ smap_free  ix.posts@ da_free  ix.entries@ da_free
-        ix.same@ da_len for i in ix.same@ i da_get __search_free_strings end
+        ix.same@ da_len for i in ix.same@ i da_get strs_free end
         ix.same@ da_free  ix.stop@ smap_free  ix.terms@ da_free  ix.hits@ da_free  ix.marked@ da_free
         ix.fixed@ strlist_free  ix.unknown@ strlist_free  ix.near@ strlist_free
         ix.buf@ strbuf_free  ix hfree

@@ -1724,6 +1724,12 @@ word _sq_go_rowid
             c _sq_top let p:SqPage in
                 p.kind@ 5 == let inner in
                     0 p.cells@ let lo hi in
+                        inner not hi and if
+                            # (rows without gaps: the place is known)
+                            c.db@ p 0 _sq_cell _sq_varint nip _sq_varint drop let first in
+                                c.db@ p hi 1 - _sq_cell _sq_varint nip _sq_varint drop first - hi 1 - == r first - hi u< and if r first - dup lo! hi! end
+                            end
+                        end
                         while lo hi < do
                             lo hi + 2 / let m in
                                 c.db@ p m _sq_cell inner if 4 + else _sq_varint nip end _sq_varint drop r < if m 1 + lo! else m hi! end
@@ -2247,6 +2253,21 @@ word sq_find
     end
 end
 
+#_sq_page_rest [* | c:SqRows] -> [* | n:int]
+# Goes to the last row of the page that the walk, forwards and without a limit,
+# is on: over so many rows.
+word _sq_page_rest
+    let c:SqRows in
+        c _sq_top c.depth@ let p:SqPage d in
+            p.kind@ 8 < c.writes@ c.db@ Sqlite.writes@ != or if 0 ret end
+            p.cells@ 1 - d c.at@[] - let n in
+                n if d p.cells@ 1 - c.at![] c _sq_here end
+                n
+            end
+        end
+    end
+end
+
 #sq_count [* | c:SqRows] -> [* | n:int]
 # How many rows the walk has.  Without limits the rows are only counted, not
 # read.  The walk is before its first row again.
@@ -2401,6 +2422,44 @@ word _sq_get_to
                 k SqKind.text == if c _sq_utf8 else c.value.v@ c.value.n@ end to.n! to.v!
             else k SqKind.null == if 0 else c.value.v@ end to.v! 0 to.n! end
         end
+    end
+end
+
+#_sq_slot [*, c:SqRows | col:int] -> [* | slot:int]
+# Where the walk's records have the column: for _sq_slot_to; -1 when they
+# have not.  (Twice the place, and 1 when its whole numbers are reals.)
+word _sq_slot
+    let c:SqRows col in
+        c.table@ let t:SqTable in
+            col 0 < col t.rowid@ == or if -1 ret end
+            t col sq_column_at let cd:SqColumn in
+                cd.slot@ let slot in
+                    c.index@ if
+                        -1 slot!
+                        c.index@ SqIndex.keys@ let keys in keys da_len for i in keys i da_get as SqKey SqKey.column@ col == if i slot! break end end end
+                    end
+                    slot 0 < if -1 else slot 2 * cd.affinity@ SqAffinity.real == bor end
+                end
+            end
+        end
+    end
+end
+
+#_sq_slot_to [*, c:SqRows, slot:int | to:SqValue] -> [* | there:flag]
+# The same as _sq_get_to; 0 when it is to be asked instead.
+word _sq_slot_to
+    let c:SqRows slot to:SqValue in
+        c slot 1 shr _sq_field not if 0 ret end
+        c.value.kind@ let k:SqKind in
+            k to.kind!
+            k SqKind.int == slot 1 band and if SqKind.real to.kind! c.value.v@ int>float to.v! 0 to.n!
+            elif k SqKind.text < if k SqKind.null == if 0 else c.value.v@ end to.v! 0 to.n!
+            else
+                1 c.raw!
+                k SqKind.text == if c _sq_utf8 else c.value.v@ c.value.n@ end to.n! to.v!
+            end
+        end
+        1
     end
 end
 

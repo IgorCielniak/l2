@@ -53,8 +53,6 @@ import linux.sl
 import errno.sl
 import except.sl
 import fmt.sl
-import fs.sl
-import time.sl
 import hashmap.sl
 import arr.sl
 import blk.sl
@@ -295,16 +293,29 @@ word _sq_lock_taken?
     end
 end
 
+#_sq_now [*] -> [* | ms:int]
+# Milliseconds of a clock that nobody sets.
+word _sq_now 1 clock_read 1000000 / swap 1000 * + end
+
+#_sq_sleep [* | ms:int] -> [*]
+word _sq_sleep
+    16 halloc let ms t in
+        t ms 1000 / !  t 8 + ms 1000 % 1000000 * !
+        t 0 syscall.nanosleep drop
+        t hfree
+    end
+end
+
 #_sq_lock_wait [*, db:Sqlite, fd:Fd, type:int, start:int | len:int] -> [* | err:int]
 # The same, trying again for as long as db.wait says.
 word _sq_lock_wait
-    1 monotonic_ns let db:Sqlite fd type start len pause begun in
+    1 _sq_now let db:Sqlite fd type start len pause begun in
         begin
             db fd type start len _sq_lock let r in
                 r EAGAIN neg != if r ret end
-                monotonic_ns begun - 1000000 / db.wait@ >= if r ret end
+                _sq_now begun - db.wait@ >= if r ret end
             end
-            pause sleep_ms  pause 2 * 25 min pause!
+            pause _sq_sleep  pause 2 * 25 min pause!
         again
     end
 end
@@ -551,6 +562,23 @@ const _SQ_WAL_HEAD 136
 const _SQ_WAL_READ 123          # the byte of the first read lock
 const _SQ_WAL_ALIVE 128         # locked by everyone who has the file open
 
+#_sq_open_file [*, path:str, flags:int | mode:int] -> [* | fd:int]
+word _sq_open_file
+    let path:str flags mode in
+        path 0 index_of_byte 0 >= if EINVAL neg ret end
+        path str_copy drop let p in p flags mode syscall.open p hfree end
+    end
+end
+
+#_sq_mode [* | fd:Fd] -> [* | mode:int]
+# Who may read and write the file: what files beside it get.
+word _sq_mode
+    144 halloc let fd st in
+        fd st syscall.fstat 0 < if 0x180 else st 24 + u32@ 0x1b6 band end
+        st hfree
+    end
+end
+
 #__sq_beside [*, db:Sqlite | suffix:str] -> [*, path:str]
 # A new string: the path of a file beside the database.
 word __sq_beside let db:Sqlite s:str in db.path@ s str_cat end end
@@ -562,13 +590,13 @@ word __sq_shm_open
         db.shm_fd@ 0 >= if ret end
         db "-shm" __sq_beside let path:str in
             defer path str_free end
-            path O_RDWR O_CLOEXEC bor 0 open_file let fd in
+            path O_RDWR O_CLOEXEC bor 0 _sq_open_file let fd in
                 1 let writes in
                     fd ENOENT neg == if
-                        path O_RDWR O_CREAT bor O_CLOEXEC bor db.path@ file_mode 0x1b6 band open_file fd!
+                        path O_RDWR O_CREAT bor O_CLOEXEC bor db.fd@ _sq_mode _sq_open_file fd!
                         fd 0 >= if 1 db.shm_made! end
                     elif fd 0 < if
-                        path O_RDONLY O_CLOEXEC bor 0 open_file fd!  0 writes!
+                        path O_RDONLY O_CLOEXEC bor 0 _sq_open_file fd!  0 writes!
                     end
                     # (nobody can write to a file system that is read only)
                     fd EROFS neg == if ret end
@@ -612,7 +640,7 @@ word __sq_wal_open
     let db:Sqlite in
         db.wal_fd@ 0 >= if 1 ret end
         db "-wal" __sq_beside let path:str in
-            path O_RDONLY O_CLOEXEC bor 0 open_file let fd in
+            path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
                 path str_free
                 fd ENOENT neg == if 0 ret end
                 fd 0 < if db fd "cannot open its WAL file" _sq_io end
@@ -746,7 +774,7 @@ end
 word _sq_hot?
     let db:Sqlite in
         db "-journal" __sq_beside let path:str in
-            path O_RDONLY O_CLOEXEC bor 0 open_file let fd in
+            path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
                 path str_free
                 fd ENOENT neg == if 0 ret end
                 fd 0 < if db fd "it has a journal that cannot be opened" _sq_io end
@@ -767,7 +795,7 @@ word _sq_hot?
                         head be32@ let n in
                             n 0 == n 1000 > or n 16 + size > or if 1 ret end
                             fd as Fd head n size 16 - n - _sq_pread n < if 1 ret end
-                            head n exists?
+                            head n + 0 c!  head 0 syscall.access 0 ==
                         end
                     end
                 end
@@ -2118,7 +2146,7 @@ end
 # tables.
 word sq_open
     let path:str in
-        path O_RDONLY O_CLOEXEC bor 0 open_file let fd in
+        path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
             fd 0 < if path fd fd strerror "cannot open it: %s" sprintf _sq_fail end
             fd as Fd path _sq_new let db:Sqlite in
                 defer on-failure db sq_close end
@@ -2155,10 +2183,10 @@ end
 # database open.
 word __sq_shm_remove
     let db:Sqlite in
-        db.path@ O_RDWR O_CLOEXEC bor 0 open_file let fd in
+        db.path@ O_RDWR O_CLOEXEC bor 0 _sq_open_file let fd in
             fd 0 < if ret end
             db fd as Fd 1 _SQ_SHARED 510 _sq_lock 0 == if
-                db "-shm" __sq_beside let path:str in path unlink drop path str_free end
+                db "-shm" __sq_beside let path:str in path.ptr syscall.unlink drop path str_free end
             end
             fd as Fd close ignore
         end

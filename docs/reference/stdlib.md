@@ -41,6 +41,7 @@ effect comment.
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
+| `async_test.sl` | tests of programs with tasks: `test-async` runs its body in many orders, on a clock that jumps to the next timer (see [Tests of tasks](#tests-of-tasks-async_testsl)) |
 | `values.sl`, `fuzz.sl`, `fuzz_state.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
 | `law.sl`, `str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
@@ -163,6 +164,65 @@ the outer one goes on. A group is not for compile-time code.
 `task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
 between tasks can be made of them. Test the condition in a loop around `task_park`.
 
+## Tests of tasks: `async_test.sl`
+
+```
+test-async "NAME" BODY end
+@runs N test-async "NAME" BODY end
+```
+
+A test for `test.sl` whose BODY runs 100 times (or N), each time in a process of its own,
+with the tasks of `async.sl`, `taskgroup.sl` and `evloop.sl` in another order and on a clock
+of its own:
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+import async_test.sl
+
+test-async "the quick answer wins"
+    monotonic_ns let start in
+        task-group
+            task_group_current let group in
+                q( 3600000 async_sleep_ms 1 0 assert= ) task_start
+                q( group | 2000 async_sleep_ms group @ task_group_cancel ) task_start
+            end
+        end
+        start elapsed_ms 2000 assert=
+    end
+end
+```
+
+- **The clock** stands still while a task can run. When none can, it goes to the next timer
+  at once. `async_sleep_ms`, `task-group-ms`, `ev_timer`, the timers and time limits of
+  `poll.sl` and the clocks of `time.sl` all go by it. It starts at the 1st of January 2026.
+- **The order** of the tasks that can run is drawn from a seed, and so are `rand` and how
+  much a stream socket gives or takes at a time. The first run has `async.sl`'s own order.
+- **A failing test** shows the shortest failing run that was found, with the steps of its
+  tasks and its seed. `L2_ASYNC_SEED=SEED ./tests` runs exactly that one.
+- **A deadlock** fails with what each task waits for. So does a loop that yields until a time
+  has come: time stands still while it runs (`N async_max_steps` in BODY allows more than
+  200000 steps).
+
+| Word | Effect | What it does |
+|---|---|---|
+| `mem_pair` | `[*] -> [*, a \| b]` | two connected non-blocking ends, in place of a connection |
+| `mem_listener` | `[*] -> [* \| fd]` | a listener for `async_accept` and `ev_on_fd` |
+| `mem_connect` | `[* \| listener] -> [* \| fd]` | a client of it |
+| `async_max_steps` | `[* \| n] -> [*]` | fail after n steps of tasks |
+| `async_fake` | `[* \| seed] -> [*]` | start such a clock and order outside a test |
+| `async_fake_off` | `[*] -> [*]` | end it |
+
+**Real descriptors.** What the process does itself takes no time: pipes, event counters and
+Unix sockets with both ends in it. The network (also TCP and UDP to the process itself),
+another program and a child process take the time they take. While a task waits for one the
+clock runs as a real one, up to the next timer. Such a run is not the same each time, and the
+test's message says so. After 10 seconds of waiting it fails.
+
+Only a program that imports the file has the clock: it gives a few words of `async.sl`,
+`poll.sl`, `time.sl` and `core.sl` new definitions. Other programs pay nothing. System calls
+made directly (`syscall.poll`) stay real, and it is not for programs with threads.
+
 ## Telling `--check-threads` what orders what
 
 [`--check-threads`](../compiler.md#data-races-and-the-order-of-locks) knows the words of
@@ -231,6 +291,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `tui_table.sl` | a table for `tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-libstui_tablesl)) |
 | `tui_chart.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
 | `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
+| `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-libssearchsl)) |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
@@ -239,6 +300,50 @@ Import them with their directory: `import libs/tui.sl`.
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Searching a help text (`libs/search.sl`)
+
+An index of short texts, searched with a few words as people type them. An entry has
+names (a key, a command), headings and a text.
+
+```l2
+import stdlib.sl
+import libs/search.sl
+
+word main
+  search_new let ix:SearchIndex in
+    ix SEARCH_ENGLISH search_stop_words              # "how do I ..." says nothing
+    ix "copy yank duplicate" search_same             # the same thing
+    ix "y" "normal mode" "yank: into the register" 100 search_add drop       # entry 0
+    ix "<C-w>" "normal mode" "the windows" 100 search_add drop               # entry 1
+    ix ":close" "commands" "close the window" 100 search_add drop            # entry 2
+    ix "how do I copy" search_find puti cr           # one hit
+    ix 0 search_hit let h:SearchHit in h.entry@ puti cr end
+    ix "ctrl-w" search_find drop
+    ix 0 search_hit let h:SearchHit in h.entry@ puti cr end
+    ix "closing windwos" search_find drop
+    ix 0 search_hit let h:SearchHit in h.entry@ puti cr end
+    ix.fixed@ 1 strlist_get puts                     # a typing mistake: the word used
+    ix search_free
+  end
+  0
+end
+```
+
+```output
+1
+0
+1
+2
+windows
+```
+
+The query's words may be in any order; the beginning of a word and its other forms
+(`closing`, `windows`) match, and so do the words `search_same` gives. The best hits come
+first: a name before a heading or the text, rare words before common ones, all the words
+before some of them, words close together before words far apart. `search_marks` tells what
+of a text matched, to show it. `ix.unknown@` has the words that nothing has, `ix.near@`
+words a little like them.
 
 ## Tables in the terminal (`libs/tui_table.sl`)
 

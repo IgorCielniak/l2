@@ -1,3 +1,0 @@
-{
-  "description": "async.sl tasks on an evloop.sl loop (ev_sched_run): a regular file ready at once, a task a watcher spawns, woken by a pipe a timer writes to, by a sleep; each step sets off the next, so the order is fixed."
-}

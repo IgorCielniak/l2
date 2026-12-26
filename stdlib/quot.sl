@@ -21,9 +21,9 @@
 #                      lambda.sl's lambda), no cells; its block is static:
 #                      nothing to free, the same block every time
 #   q( a b | BODY )    BODY run with copies of the locals a and b as they
-#                      are now (sugar for `a @ b @ q( with a b in BODY end )
-#                      curry curry`): changing a later does not change the
-#                      quotation.  A box (box_new) is shared instead.  A let
+#                      are now (as `a @ b @ q( with a b in BODY end ) curry
+#                      curry` has them, in one block that qfree frees):
+#                      changing a later does not change the quotation.  A box (box_new) is shared instead.  A let
 #                      local or a for loop's index is captured by its value
 #                      (`a`, not `a @`); in BODY the copy is a with local
 #                      whatever it was (`a @` reads it), but a str (`let
@@ -107,6 +107,14 @@ word curry
         r @
     end
 end
+
+#_quot_room [*, q:Quot | n:int] -> [* | q':Quot]
+# A quotation of q's code with n cells, to be set by _quot_put.
+word _quot_room swap @ swap __quot_new end
+
+#_quot_put [*, x, q:Quot | i:int] -> [* | q:Quot]
+# Sets cell i.
+inline word _quot_put 8 * 24 + over + rot ! end
 
 #__compose_run [*, ..., q1:Quot | q2:Quot] -> [*, ...]
 # A composed quotation's code: q1, then q2.
@@ -249,8 +257,9 @@ word __q-read
     over list-length 0 == if
         nip swap __q-define exit
     end
-    # (read again as `a @ b @ q( with a b in BODY end ) curry curry`, a
-    # str s's cells named and `let s:str in BODY end` around BODY)
+    # (read again as `a @ q( with a in BODY end ) curry` or, in one block,
+    # `a @ b @ q( with a b in BODY end ) 2 _quot_room 1 _quot_put 0 _quot_put`,
+    # a str s's cells named and `let s:str in BODY end` around BODY)
     list-new list-new list-new
     let tmpl names body out cells strs in
         names list-length 0 begin
@@ -295,7 +304,13 @@ word __q-read
         body list-extend
         strs list-length for tmpl "end" __q-tok end
         tmpl "end" __q-tok tmpl ")" __q-tok
-        cells list-length for tmpl "curry" __q-tok end
+        cells list-length 1 == if tmpl "curry" __q-tok
+        else
+            tmpl cells list-length int>string __q-tok tmpl "_quot_room" __q-tok
+            cells list-length for i in
+                tmpl cells list-length 1 - i - int>string __q-tok tmpl "_quot_put" __q-tok
+            end
+        end
         ct-parser-inject
     end
 end

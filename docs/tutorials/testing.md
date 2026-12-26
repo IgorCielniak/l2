@@ -687,6 +687,194 @@ Worth keeping: each test begins with a fresh one, so the order of the tests does
 
 </details>
 
+## Tasks: `test-async`
+
+A test of a program with tasks ([task groups](../reference/stdlib.md#task-groups-taskgroupsl))
+has two problems. It waits as long as the tasks wait. And it runs them in one order, when
+the bug is in another. `test-async` runs its body 100 times, each time in another order. In
+it, time stands still while a task can run, and then jumps to the next timer. This counter
+loses a visitor:
+
+<!-- file: visitors_test.sl -->
+
+```l2
+# docs:skip-check (a test that fails)
+import stdlib.sl
+import taskgroup.sl
+import async_test.sl
+
+global visitors
+
+#visit [* | after:int] -> [*]
+# A visitor comes after some milliseconds; the number is saved somewhere slow.
+word visit
+    async_sleep_ms
+    visitors @
+    5 async_sleep_ms
+    1 + visitors!
+end
+
+test-async "every visitor counts"
+    0 visitors!
+    task-group
+        q( 3600000 visit ) task_start
+        q( 1000 rand 20 % + visit ) task_start
+        q( 1000 visit ) task_start
+    end
+    visitors @ 3 assert=
+end
+```
+
+```bash
+l2s visitors_test.sl -o visitors_test
+./visitors_test --seed 7 --no-timing
+```
+
+<!-- varies: [info] -->
+
+```text
+[info] built visitors_test
+F
+
+FAIL every visitor counts (visitors_test.sl:17)
+  visitors_test.sl:17: 30 of 100 runs fail, the shortest with 10 steps
+      again, alone: L2_ASYNC_SEED=7/0 (async.sl's own order)
+  visitors_test.sl:24: assert= failed
+      visitors @ 3 assert=
+      expected: 3
+        actual: 2
+      the steps of the tasks:
+            0 ms  task 2 (visitors_test.sl:20): sleeps until 3600000 ms, in async_sleep_ms < visit
+            0 ms  task 3 (visitors_test.sl:21): sleeps until 1004 ms, in async_sleep_ms < visit
+            0 ms  task 4 (visitors_test.sl:22): sleeps until 1000 ms, in async_sleep_ms < visit
+         1000 ms  task 4 (visitors_test.sl:22): sleeps until 1005 ms, in async_sleep_ms < visit
+         1004 ms  task 3 (visitors_test.sl:21): sleeps until 1009 ms, in async_sleep_ms < visit
+         1005 ms  task 4 (visitors_test.sl:22): ends
+         1009 ms  task 3 (visitors_test.sl:21): ends
+      3600000 ms  task 2 (visitors_test.sl:20): sleeps until 3600005 ms, in async_sleep_ms < visit
+      3600005 ms  task 2 (visitors_test.sl:20): ends
+
+0 passed, 1 failed (seed 7)
+```
+
+One visitor comes after an hour, and the test takes no time. The message shows the shortest
+failing run that was found: task 3 read the
+number at 1004 ms, and task 4 saved its own at 1005 ms. The seed gives the same run again:
+
+```bash
+L2_ASYNC_SEED=7/0 ./visitors_test --no-timing | grep "expected\|actual"
+```
+
+```text
+      expected: 3
+        actual: 2
+```
+
+Other things that fail such a test:
+
+- **A deadlock**: no task can run, and no timer will wake one. The message says what each
+  task waits for.
+- **A loop that yields until a time has come.** Time stands still while it runs, so it never
+  ends. Let it sleep.
+
+A socket of the network, another program or a child process takes the time it takes. No clock
+can jump over that, and the message says when a test waited for one. Use `mem_pair` in place
+of a connection: two ends, each like a socket. `mem_listener` and `mem_connect` are for a
+server that accepts. `@runs N` before `test-async` gives another number of runs. More is at
+the top of `stdlib/async_test.sl`.
+
+### Try it: the last ticket
+
+<!-- exercise: last-ticket -->
+
+`buy` sells a ticket: 1 when the buyer has one, 0 when none is left. Paying takes a while, and
+meanwhile others buy too. Then there are more buyers with a ticket than tickets. Change `buy`
+so that this can't happen, in any order.
+
+```l2 start
+import stdlib.sl
+import taskgroup.sl
+
+global left
+
+word pay 20 async_sleep_ms end
+
+#buy [*] -> [* | ok:flag]
+word buy
+  left @ 0 == if 0 ret end
+  pay
+  left @ 1 - left!
+  1
+end
+```
+
+```l2 tests
+import async_test.sl
+import test.sl
+
+global sold
+
+word sell-to let buyers in
+  0 sold!
+  task-group
+    buyers for q( rand 40 % async_sleep_ms buy sold @ + sold! ) task_start end
+  end
+end end
+
+test-async "enough for all"
+  5 left!
+  3 sell-to
+  sold @ 3 assert=
+  left @ 2 assert=
+end
+
+test-async "more buyers than tickets"
+  3 left!
+  6 sell-to
+  sold @ 3 assert=
+  left @ 0 assert=
+end
+
+test-async "paying still takes its time"
+  1 left!
+  monotonic_ns task-group q( buy 1 assert= ) task_start end elapsed_ms 20 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Between the look at `left` and the change of `left` there is a wait. All others can run
+   there.
+2. Take the ticket first, then pay.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import taskgroup.sl
+
+global left
+
+word pay 20 async_sleep_ms end
+
+#buy [*] -> [* | ok:flag]
+word buy
+  left @ 0 == if 0 ret end
+  left @ 1 - left!
+  pay
+  1
+end
+```
+
+Worth keeping: a task is only interrupted where it waits. What must not be interrupted stands
+between two waits.
+
+</details>
+
 ## Marks
 
 Write a mark before `test`, `test-each` or `property`:

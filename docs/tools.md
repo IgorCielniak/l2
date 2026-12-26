@@ -992,9 +992,23 @@ the editor's keymaps and command table, so a script's maps and commands are ther
 too, with what `key-doc` and `command-doc` say of them), files and recovery,
 registers and the clipboard, L2 files, language servers, programs in windows,
 scripting and the words a script calls. Enter follows a `|link|`, Tab goes
-to the next one, Ctrl-O back, `/` searches, and q or Esc puts back what the window
-showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`), `:help :NAME`
-to a command's. Its keys are vi's:
+to the next one, Ctrl-O back, and q or Esc puts back what the window
+showed. `:help KEYS` goes to a key's line (`:help gU`, `:help <C-w>`, `:help ctrl-w`),
+`:help :NAME` to a command's.
+
+`/` in the help searches all of it, and so does `:help` with words that are no name
+(`:help replace in all files`). A list shows the hits as you type, the best first: the
+page, the heading and the line, what matched in bold. The words may be in any order, and
+the beginning of a word will do; `copy` finds yank too, `split` finds divide. A key is
+found as you write it: `ctrl-w`, `C-w`, `^W`, `<C-w>`, `shift f7`. A typing mistake is
+taken for the nearest word, and the list says so. Enter goes to the line, `n` and `N` to
+the next hit and the one before, on whatever page they are, and Ctrl-O comes back to the
+list. When the help does not have a word but the L2 documentation does, the list offers
+`:docs WORD` (Ctrl-D). `?` searches the page alone. A script adds words for the same
+thing with `"greet hello" help-same`; what it says with `key-doc` and `command-doc` is
+found as well.
+
+lev's keys are vi's:
 
 - **Normal mode** moves and edits, a count before a command repeating it: the
   motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,

@@ -277,6 +277,7 @@ struct __VtChunk
     field cap i64               # all its bytes
     field used i64
     field count i64             # how many of its rows are still there
+    field rows u8 ...
 end
 
 struct __VtHist
@@ -549,10 +550,10 @@ word __vt_hist_room
     let h:__VtHist n in
         h.tail@ let k:__VtChunk in
             k if k.used@ n + k.cap@ <= if k k.used@ + ret end end
-            h.spare@ n __VtChunk.size + __VT_CHUNK <= and if
+            h.spare@ n __VtChunk.size_for __VT_CHUNK <= and if
                 h.spare@ 0 as __VtChunk h.spare!
             else
-                n __VtChunk.size + __VT_CHUNK max dup alloc as __VtChunk let cap new:__VtChunk in cap new.cap! new end
+                n __VtChunk.size_for __VT_CHUNK max dup alloc as __VtChunk let cap new:__VtChunk in cap new.cap! new end
             end
             as __VtChunk let new:__VtChunk in
                 __VtChunk.size new.used! 0 new.count!

@@ -1397,7 +1397,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 # offset or a count, or a global's NAME@).
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and over 0 == or swap SW-GLOBAL == or if 1 else 5 sig-size halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or swap SW-ROOM == or if 1 else 5 sig-size halloc dup kf-field-sig end
 end
 
 #kf-field-sig [* | sig:Sig] -> [*]
@@ -4603,6 +4603,7 @@ word ft-word
                     # (a struct's word, not made yet)
                     a n sw-read dup if
                         dup SW-GLOBAL == if drop 0 ft-push ret end
+                        dup SW-ROOM == if drop ft-pop drop 0 ft-push ret end
                         dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret
                     end
                     drop

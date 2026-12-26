@@ -1390,7 +1390,8 @@ a text.
 
 A comparison with a rowid or with an index's first column uses it (for `<`, `>` and `BETWEEN` only
 when the index has all the columns asked for, or few of the rows are between the ends). Two tables joined on equality
-without an index are joined by a table in memory. An answer that is sorted or grouped is kept in
+are joined by a table in memory; when the conditions leave few rows of one of them, the other's are looked
+up by its index. An answer that is sorted or grouped is kept in
 memory, up to two gigabytes; more is an error. The viewer keeps the first 100,000 rows of an answer.
 When the file changes while a query runs, the query begins again; after the third time it holds the
 file until it has read all of it. An answer that is there stays, with a note, until `r`.
@@ -1571,10 +1572,13 @@ events are `session-created` `session-closed` `session-renamed` `window-created`
 program. `:l2 CODE` (or `l2 mux l2 'CODE'`) runs a line and shows what it leaves:
 `:l2 this-pane pane-text lines strlist_len`.
 
+The tutorial [Your own terminal multiplexer](tutorials/mux.md) goes through it step by step.
 [examples/mux](../examples/mux) has files to begin with: a configuration with a menu for the right
 mouse button (`mux.sl`), a session for a project (`project.sl`), the load, the memory and the
 battery (`status.sl`), Alt-h j k l through panes and lev's windows alike (`lev_move.sl`), and
 sessions that are there again after a restart (`keep.sl`).
+
+A script works in the folder of its file: `"notes.txt" file_read` is the one beside it.
 
 **What can go wrong.** Each file is a process of its own, so no script can take the shells
 along, and the picture and the keys never wait for a quotation:
@@ -1995,7 +1999,8 @@ replaced come back), and so does an error in the script, a throw at its top leve
 "<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)
 "wrap" q( 0 cursor! "(" insert buf-text nip 1 - cursor! ")" insert ) command
 "hello" q( cmd-arg message ) command              # :hello ARG
-500 q( "half a second later" message ) after
+500 q( "half a second later" message ) after      # every: again and again
+"date" q( let out:str code in out message end ) run-out  # what a command writes, when it has ended
 "write" q( "saved " buf-path str_cat message ) on # hooks: "write", "open" (a file first shown)
 "notes" q( "[notes]" "a\nb\n" pane ) command      # a window of text
 "make" q( "make -j8" run ) command               # a program in a terminal window
@@ -2006,7 +2011,7 @@ replaced come back), and so does an error in the script, a throw at its top leve
 
 The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
 `line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
-`pane`, `run`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
+`pane`, `run`, `run-out`, `after`, `every`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
 `mode-leave`, `mode`, `key-doc` and `command-doc` (what `:help` says of a script's keys
 and commands), and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is

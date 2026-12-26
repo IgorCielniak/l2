@@ -248,6 +248,25 @@ end
 # What a table is.
 enum SqForm table view virtual end
 
+# A foreign key: these columns name a row of another table.
+struct SqForeign
+    field next SqForeign*
+    field names ptr             # 16 bytes for each column: its name
+    field count i64
+    field table str
+    field to_names ptr          # the other table's columns; none: its primary key
+    field to_count i64
+    field on_delete str         # "CASCADE", "SET NULL", "SET DEFAULT", else ""
+    field on_update str
+    # (sqlite_write.sl's, once it looked at both tables)
+    field parent SqTable*
+    field index SqIndex*        # what the other's rows are found by, 0: the rowid
+    field walk ptr              # (an SqRows that looks for them)
+    field cols ptr              # the columns' numbers,
+    field to_cols ptr           # the other's,
+    field order ptr             # and which of them each column of the index is
+end
+
 struct SqTable
     field db ptr                # (the Sqlite it is of)
     field name str
@@ -263,7 +282,8 @@ struct SqTable
     field auto i64              # AUTOINCREMENT
     field counted i64           # (where its row in sqlite_sequence was last, 0: not known)
     field checks i64            # CHECK conditions it has
-    field foreign i64           # REFERENCES and FOREIGN KEYs it has
+    field foreign i64           # REFERENCES and FOREIGN KEYs it has,
+    field foreigns SqForeign*   # and what they say
     field conflicts i64         # ON CONFLICT clauses it has
     field width i64             # the values in a row's record
     field key SqIndex*          # the primary key of a WITHOUT ROWID table
@@ -653,19 +673,43 @@ word __sq_reserved?
     end
 end
 
-#__sq_references [* | b:_SqBuild] -> [*]
-# REFERENCES table (columns) ON DELETE ... DEFERRABLE ...
+#__sq_names [* | b:_SqBuild] -> [*, names:ptr | n:int]
+# ( name, ... ): each in 16 bytes, its address and length.
+word __sq_names
+    0 0 let b:_SqBuild names n in
+        b "(" __sq_need
+        begin
+            b.arena@ n 1 + 16 * arena_alloc let more in
+                n if more names n 16 * memcpy 2drop end
+                b.arena@ b __sq_need_name _sq_name more n 16 * + let a:str at_ in at_ a.ptr ! at_ 8 + a.len ! end
+                more names!  n 1 + n!
+            end
+            b "," __sq_take not if break end
+        again
+        b ")" __sq_need
+        names n
+    end
+end
+
+#__sq_references [*, b:_SqBuild, names:ptr | n:int] -> [*]
+# REFERENCES table (columns) ON DELETE ... DEFERRABLE ..., of these columns.
 word __sq_references
-    let b:_SqBuild in
-        b "references" __sq_need b __sq_need_name 2drop
+    let b:_SqBuild names n in
+        b SqForeign.size __sq_zero as SqForeign let f:SqForeign in
+        names f.names!  n f.count!
+        b.table@ let t:SqTable in t.foreigns@ f.next! f t.foreigns! end
+        b "references" __sq_need b.arena@ b __sq_need_name _sq_name f.table!
         b _SqFlag.foreign _sq_flag
-        b "(" __sq_is if b __sq_group end
+        b "(" __sq_is if b __sq_names f.to_count! f.to_names! end
         begin
             b "on" __sq_take if
-                b __sq_need_name 2drop
-                b "set" __sq_take if b "null" __sq_take not if b "default" __sq_need end
-                elif b "no" __sq_take if b "action" __sq_need
-                else b __sq_need_name 2drop end
+                b "delete" __sq_is b __sq_next let deletes in
+                    b "set" __sq_take if b "null" __sq_take if "SET NULL" else b "default" __sq_need "SET DEFAULT" end
+                    elif b "no" __sq_take if b "action" __sq_need ""
+                    elif b "cascade" __sq_take if "CASCADE"
+                    else b __sq_need_name 2drop "" end
+                    deletes if f.on_delete! else f.on_update! end
+                end
             elif b "not" __sq_is if
                 b.at@ b.start@ let after here in
                     b __sq_next
@@ -678,6 +722,7 @@ word __sq_references
             elif b "match" __sq_is b "initially" __sq_is or if b __sq_next b __sq_need_name 2drop
             else ret end
         again
+        end
     end
 end
 
@@ -714,7 +759,10 @@ word __sq_column_rule
         b "check" __sq_take if b __sq_group b _SqFlag.check _sq_flag b __sq_conflict 1 ret end
         b "default" __sq_take if b b __sq_default_text _sq_default 1 ret end
         b "collate" __sq_take if b b __sq_need_name _sq_column_collation 1 ret end
-        b "references" __sq_is if b __sq_references 1 ret end
+        b "references" __sq_is if
+            b.arena@ 16 arena_alloc let one in b.column@ SqColumn.name@ one let a:str at_ in at_ a.ptr ! at_ 8 + a.len ! end b one 1 __sq_references end
+            1 ret
+        end
         b "generated" __sq_is b "as" __sq_is or if
             b "generated" __sq_take if b "always" __sq_need end
             b "as" __sq_need b __sq_group
@@ -785,7 +833,7 @@ word __sq_table_rule
         b "primary" __sq_take if b "key" __sq_need b 1 _sq_key_start b __sq_key_parts b __sq_conflict 1 ret end
         b "unique" __sq_take if b 0 _sq_key_start b __sq_key_parts b __sq_conflict 1 ret end
         b "check" __sq_take if b __sq_group b _SqFlag.check _sq_flag b __sq_conflict 1 ret end
-        b "foreign" __sq_take if b "key" __sq_need b __sq_group b __sq_references 1 ret end
+        b "foreign" __sq_take if b "key" __sq_need b b __sq_names __sq_references 1 ret end
         0
     end
 end

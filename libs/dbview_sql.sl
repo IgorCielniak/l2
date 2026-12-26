@@ -51,6 +51,7 @@ const DBQ_WRONG -1100           # the statement is not right, or not supported
 const DBQ_PATIENCE 3
 const DBQ_TABLES 16             # so many tables in a FROM
 const DBQ_ROOM 0x80000000       # so many bytes of rows are kept
+const _DBQ_COUNTED 10000        # so many rows are counted, more are guessed
 
 # No affinity, no collation.
 const DBQ_NONE -1
@@ -2546,13 +2547,6 @@ word __dbq_reach
     end
 end
 
-#__dbq_try [*, q:DbQuery, source:int, conds:ptr | before:int] -> [* | worth:int]
-word __dbq_try
-    let q:DbQuery source conds before in
-        q.arena@ DbqLoop.size arena_zalloc as DbqLoop let l:DbqLoop in source l.source! q l conds before __dbq_reach end
-    end
-end
-
 #__dbq_limits [*, q:DbQuery | l:DbqLoop] -> [*]
 # The conditions on the first table's rowid say where its walk begins and ends.
 word __dbq_limits
@@ -2589,22 +2583,87 @@ word __dbq_bound
     end
 end
 
-#__dbq_few? [*, q:DbQuery, l:DbqLoop | inner:int] -> [* | flag:flag]
-# Whether the loop, which goes over a table between its limits, has so few
-# rows, and the other table so many, that it is faster to look for the
-# other's rows by an index than to read all of them.
-word __dbq_few?
-    let q:DbQuery l:DbqLoop inner in
-        q.file@ DbvFile.db@ let db:Sqlite in
-            db q l.source@ __dbq_table DbqSource.table@ SqTable.name@ sq_rows let c:SqRows in
-                defer c sq_rows_free end
-                c l __dbq_bound
-                c 10001 sq_skip let n in
-                    n 10000 > if 0 ret end
-                    db q inner __dbq_table DbqSource.table@ SqTable.name@ sq_rows let o:SqRows in
-                        defer o sq_rows_free end
-                        n 1 + 10 * let most in o most sq_skip most == end
+#__dbq_about [*, c:SqRows | most:int] -> [* | n:int]
+# How many rows the walk has from here on when these are not more than `most`,
+# else about how many its tree has.
+word __dbq_about
+    let c:SqRows most in
+        c most 1 + sq_skip let n in
+            n most <= if n ret end
+            1.0 let all:float in
+                c.depth@ 1 + for d in
+                    d c.page@[] as SqPage SqPage.cells@ d c.depth@ < if 1 + end int>float all f* all!
+                end
+                all 1000000000000.0 fmin float>int n max
+            end
+        end
+    end
+end
+
+#__dbq_rows_of [*, q:DbQuery | source:int] -> [* | n:int]
+# About how many rows the table has.
+word __dbq_rows_of
+    let q:DbQuery source in
+        q.file@ DbvFile.db@ q source __dbq_table DbqSource.table@ SqTable.name@ sq_rows let c:SqRows in
+            defer c sq_rows_free end
+            c _DBQ_COUNTED __dbq_about
+        end
+    end
+end
+
+#__dbq_rows_left [*, q:DbQuery, l:DbqLoop | all:int] -> [* | n:int]
+# About how many rows of all in the loop's table the conditions leave: by the
+# limits of the rowids, or the range of one of the indexes, whichever is less.
+word __dbq_rows_left
+    sq_values_new sq_values_new let q:DbQuery l:DbqLoop all from:SqValues to:SqValues in
+        defer from sq_values_free to sq_values_free end
+        q.file@ DbvFile.db@ q l.source@ __dbq_table DbqSource.table@ let db:Sqlite t:SqTable in
+            all let least in
+                t sq_index_count 1 + for i in
+                    i if t i 1 - sq_index_at else t.key@ end let ix:SqIndex in
+                        ix if ix __dbq_sound? else 1 end if
+                            q l ix from to __dbq_range drop
+                            from.count@ to.count@ or if
+                                i if db ix.name@ sq_rows_by else db t.name@ sq_rows end let c:SqRows in
+                                    defer c sq_rows_free end
+                                    from.count@ if c from sq_from drop end
+                                    to.count@ if c to sq_to drop end
+                                    c _DBQ_COUNTED 1 + sq_skip let n in
+                                        n _DBQ_COUNTED > if all int>float q l ix from to __dbq_share int>float f* 1048576.0 f/ float>int n max n! end
+                                        n least min least!
+                                    end
+                                end
+                            end
+                        end
                     end
+                end
+                least
+            end
+        end
+    end
+end
+
+#__dbq_cost [*, q:DbQuery, outer:DbqLoop, inner:DbqLoop | worth:int] -> [*, cost:int | way:DbqWay]
+# About how many nanoseconds it takes to go over the first loop's rows and to
+# find those of the second for each of them, and how these are found best.
+# worth: how they can be (__dbq_reach).
+word __dbq_cost
+    let q:DbQuery outer:DbqLoop inner:DbqLoop worth in
+        q outer.source@ __dbq_rows_of q inner.source@ __dbq_rows_of let all others in
+            q outer all __dbq_rows_left let n in
+                # looking them up in the memory, where all of them are put first
+                others 350 * n 150 * + let kept in
+                    worth match
+                        # (what is kept takes memory: where the rowid finds them only so many are)
+                        [3] => n 900 * let found in kept found < others 200000 < and if kept DbqWay.hash else found DbqWay.rowid end end
+                        [2] =>
+                            others int>float n int>float f* all 1 max int>float f/ float>int
+                            q inner.source@ __dbq_table inner.index@ __dbq_covers? if 50 else 900 end *
+                            n 1200 * + let found in kept found < if kept DbqWay.hash else found DbqWay.index end end
+                        [1] => kept DbqWay.hash
+                        [_] => others 350 * n int>float others int>float f* 50.0 f* 1.0e18 fmin float>int + DbqWay.rows
+                    end
+                    let cost way in cost n 50 * + way end
                 end
             end
         end
@@ -2616,7 +2675,7 @@ end
 word __dbq_part
     let q:DbQuery source conds in
         q.arena@ DbqLoop.size arena_zalloc as DbqLoop let l:DbqLoop in
-            source l.source!  0x8000000000000000 l.low!  0x7fffffffffffffff l.high!  conds l.after!
+            source l.source!  0x8000000000000000 l.low!  0x7fffffffffffffff l.high!  conds l.after!  conds l.conds!
             q l __dbq_limits
             l
         end
@@ -2624,17 +2683,18 @@ word __dbq_part
 end
 
 #__dbq_turned? [*, q:DbQuery | conds:ptr] -> [* | flag:flag]
-# Whether the second of two tables is better the first.
+# Whether the second of two tables should better be the first.
 word __dbq_turned?
     let q:DbQuery conds in
-        q 0 conds 0 __dbq_try 2 >= q 1 conds 0 __dbq_try 2 >= q 1 conds 1 __dbq_try q 0 conds 2 __dbq_try let a b ab ba in
-            a ab 2 >= and if 0
-            elif b ba 2 >= and if 1
-            else
-                # (one with few rows is the first)
-                ab 2 >= if q q 0 conds __dbq_part 1 __dbq_few? if 0 ret end end
-                ba 2 >= if q q 1 conds __dbq_part 0 __dbq_few? if 1 ret end end
-                ab 3 == if 0 else ba 3 == end
+        q 0 conds __dbq_part q 1 conds __dbq_part let a:DbqLoop b:DbqLoop in
+            q a conds 0 __dbq_reach 2 >= q b conds 0 __dbq_reach 2 >= let a_found b_found in
+                0 a.index! 0 b.index!
+                q b conds 1 __dbq_reach q a conds 2 __dbq_reach let ab ba in
+                    a_found ab 2 >= and if 0 ret end
+                    b_found ba 2 >= and if 1 ret end
+                    ab ba or 0 == if 0 ret end
+                    q a b ab __dbq_cost drop q b a ba __dbq_cost drop >
+                end
             end
         end
     end
@@ -2695,16 +2755,16 @@ word __dbq_plan
                                     worth 2 >= first!
                                     worth 3 == if DbqWay.rowid l.way! elif worth 2 == if DbqWay.index l.way! else q l __dbq_limits end
                                 else
-                                    # (the first table has few rows, perhaps)
-                                    worth 2 == i 1 == and first not and if
-                                        q.loops@ 0 da_get as DbqLoop let o:DbqLoop in o.way@ DbqWay.scan == if q o l.source@ __dbq_few? first! end end
-                                    end
                                     worth 3 == if DbqWay.rowid
                                     elif worth 2 == first and if DbqWay.index
                                     elif worth 1 >= if DbqWay.hash
                                     else DbqWay.rows end l.way!
+                                    worth 2 >= i 1 == and first not and if
+                                        q q.loops@ 0 da_get as DbqLoop l worth __dbq_cost l.way! drop
+                                        l.way@ DbqWay.index == first!
+                                    end
                                 end
-                                worth 2 != if 0 l.index! end
+                                l.way@ DbqWay.index != if 0 l.index! end
                                 l.way@ DbqWay.hash == l.way@ DbqWay.rows == or if
                                     # those on this table alone, before its rows are kept
                                     0 l.index!
@@ -3540,7 +3600,12 @@ end
 #__dbq_resume [* | q:DbQuery] -> [*]
 word __dbq_resume
     let q:DbQuery in
-        q.loops@ da_len for i in q.loops@ i da_get as DbqLoop let l:DbqLoop in l.place@ if q l __dbq_open end end end
+        q.loops@ da_len for i in
+            q.loops@ i da_get as DbqLoop let l:DbqLoop in
+                # (one that had begun, but was on no row yet, has no place)
+                l.place@ if 1 elif l.on@ l.walk@ 0 == and if l.way@ DbqWay.scan == l.way@ DbqWay.index == or else 0 end if q l __dbq_open end
+            end
+        end
     end
 end
 

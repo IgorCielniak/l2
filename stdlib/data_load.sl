@@ -45,11 +45,12 @@ struct DataRow
     field width i64
 end
 
-# A struct in a type's table; its rows follow.
+# A struct in a type's table, with its rows.
 struct DataTable
     field count i64
     field size i64
     field bare i64          # written as an array: its one field's
+    field rows DataRow ...
 end
 
 # A text being read.
@@ -742,7 +743,7 @@ word __dl_field
         table.count@ let ch in
             ch for k in
                 guess k + dup ch >= if ch - end let i in
-                    table DataTable.size + i DataRow.[] let r:DataRow in
+                    i table.rows[] let r:DataRow in
                         r.key_len@ n == if base r.key@ + n a n streq if i ret end end
                     end
                 end
@@ -758,7 +759,7 @@ end
 word __dl_missing
     let d:DataText table:DataTable at seen in
         table.count@ for i in
-            table DataTable.size + i DataRow.[] let r:DataRow in
+            i table.rows[] let r:DataRow in
                 r.there@ 0 < d.seen@ seen + i + c@ 0 == and if
                     d at "the field '" __dl_fail
                     d.msg@ d.table@ r.key@ + r.key_len@ strbuf_append "' is missing: " strbuf_append r d.table@ __dl_expected drop
@@ -777,7 +778,7 @@ word __dl_unknown
         d at "there is no field '" __dl_fail
         d.msg@ a n strbuf_append "'; the fields are " strbuf_append drop
         table.count@ for i in
-            table DataTable.size + i DataRow.[] let r:DataRow in
+            i table.rows[] let r:DataRow in
                 d.msg@ i if ", " strbuf_append end d.table@ r.key@ + r.key_len@ strbuf_append drop
             end
         end
@@ -805,7 +806,7 @@ word __dl_object
                                     i 1 + next!
                                     next table.count@ == if 0 next! end
                                     d.seen@ seen + i + 1 c!
-                                    d table DataTable.size + i DataRow.[] dest __dl_there not if d a n __dl_step 0 ret end
+                                    d i table.rows[] dest __dl_there not if d a n __dl_step 0 ret end
                                 end
                             end
                         end
@@ -899,7 +900,7 @@ word __dl_value
                 [DATA_TAG_STRUCT] =>
                     d.table@ row.a@ + let t:DataTable in
                         t.bare@ if
-                            ch '[' == if d t DataTable.size + dest __dl_list else d row __dl_wrong end
+                            ch '[' == if d t.rows.addr dest __dl_list else d row __dl_wrong end
                         else
                             ch '{' == if d t dest __dl_object else d row __dl_wrong end
                         end
@@ -994,7 +995,7 @@ word __dl_csv_head
                             cols n 8 * + 0 !
                         else
                             d.seen@ seen + i + 1 c!
-                            cols n 8 * + t DataTable.size + i DataRow.[] !
+                            cols n 8 * + i t.rows[] !
                         end
                     end
                     n 1 + n!
@@ -1036,7 +1037,7 @@ end
 # The rows below the header read into the list that is the root's one field.
 word __dl_csv
     let d:DataText root in
-        d.table@ DataTable.size + let list:DataRow in
+        d.table@ DataTable.rows.addr let list:DataRow in
             d.table@ d.table@ list.a@ + DataRow.a@ + let t in
                 d t __dl_csv_head let cols ncols in
                     ncols 0 < if 0 ret end
@@ -1070,7 +1071,7 @@ word __dl_ini
         #  number of its field, after a byte for each of the root's)
         let top:DataTable t:DataTable st seen in
             0 top.count@ for i in
-                top DataTable.size + i DataRow.[] let r:DataRow in r.tag@ DATA_TAG_STRUCT == if d.table@ r.a@ + DataTable.count@ + end end
+                i top.rows[] let r:DataRow in r.tag@ DATA_TAG_STRUCT == if d.table@ r.a@ + DataTable.count@ + end end
             end
             d swap __dl_reseen drop
             0 1 let sect known in
@@ -1082,7 +1083,7 @@ word __dl_ini
                                 a n + 1 - c@ ']' != if d a DATA_ERR_SECTION _data_err 0 ret end
                                 a 1 + a n + 1 - _data_trim let name m in
                                     top d.table@ name m 0 __dl_field let i in
-                                        i 0 >= if top DataTable.size + i DataRow.[] else 0 end let r:DataRow in
+                                        i 0 >= if i top.rows[] else 0 end let r:DataRow in
                                             r if r.tag@ DATA_TAG_STRUCT == else 0 end known!
                                             known if
                                                 r sect!
@@ -1099,10 +1100,10 @@ word __dl_ini
                                     kn 0 < if d a DATA_ERR_PAIR _data_err line d.line! 0 ret end
                                     known if
                                         t d.table@ k kn 0 __dl_field let i in
-                                            i 0 >= if t DataTable.size + i DataRow.[] DataRow.tag@ DATA_TAG_STRUCT == if -1 i! end end
+                                            i 0 >= if i t.rows[] DataRow.tag@ DATA_TAG_STRUCT == if -1 i! end end
                                             i 0 >= if
                                                 d.seen@ seen + i + 1 c!
-                                                d t DataTable.size + i DataRow.[] st v vn __dl_text not if
+                                                d i t.rows[] st v vn __dl_text not if
                                                     line d.line!
                                                     sect if d d.table@ sect DataRow.key@ + sect DataRow.key_len@ __dl_step end
                                                     0 ret
@@ -1123,7 +1124,7 @@ word __dl_ini
             -1 d.line!
             d top d.end@ 0 __dl_missing not if 0 ret end
             top.count@ for i in
-                top DataTable.size + i DataRow.[] let r:DataRow in
+                i top.rows[] let r:DataRow in
                     r.tag@ DATA_TAG_STRUCT == d.seen@ i + c@ and if
                         d d.table@ r.a@ + d.end@ top d.table@ i __dl_ini_seen __dl_missing not if
                             d d.table@ r.key@ + r.key_len@ __dl_step 0 ret
@@ -1142,7 +1143,7 @@ word __dl_ini_seen
     let top:DataTable base i in
         top.count@
         i for k in
-            top DataTable.size + k DataRow.[] let r:DataRow in r.tag@ DATA_TAG_STRUCT == if base r.a@ + DataTable.count@ + end end
+            k top.rows[] let r:DataRow in r.tag@ DATA_TAG_STRUCT == if base r.a@ + DataTable.count@ + end end
         end
     end
 end
@@ -1215,7 +1216,7 @@ word _data_parse
                     [_] =>
                         table.bare@ let bare in
                             d _data_ws bare if '[' else '{' end == if
-                                bare if d table DataTable.size + v __dl_list else d table v __dl_object end
+                                bare if d table.rows.addr v __dl_list else d table v __dl_object end
                             else
                                 d d.p@ DATA_ERR_BYTE _data_err
                                 d.msg@ 0 == if d d.p@ bare if "expected an array" else "expected an object" end __dl_fail end
@@ -1310,7 +1311,7 @@ word __dl_json_object
         sb '{' strbuf_append_char drop
         0 let some in
             t.count@ for i in
-                t DataTable.size + i DataRow.[] let r:DataRow in
+                i t.rows[] let r:DataRow in
                     r.there@ 0 < if 1 else at r.there@ + @ end let there in
                         there r.null@ or if
                             some if sb ',' strbuf_append_char drop end
@@ -1336,7 +1337,7 @@ word __dl_json
         row.tag@ match
             [DATA_TAG_STRUCT] =>
                 base row.a@ + let t:DataTable in
-                    t.bare@ if sb t DataTable.size + base at depth __dl_json else sb t base at depth __dl_json_object end
+                    t.bare@ if sb t.rows.addr base at depth __dl_json else sb t base at depth __dl_json_object end
                 end
             [DATA_TAG_LIST] =>
                 base row.a@ + dup DataRow.tag@ DATA_TAG_STRUCT == at 8 + @ 0 > and let el lines in
@@ -1381,11 +1382,11 @@ end
 #__dl_csv_text [*, sb:ptr, base:DataTable | v:ptr] -> [*]
 word __dl_csv_text
     let sb base:DataTable v in
-        base DataTable.size + let list:DataRow in
+        base DataTable.rows.addr let list:DataRow in
             base base list.a@ + DataRow.a@ + v list.offset@ + let t:DataTable data in
                 t.count@ for i in
                     sb i if ',' strbuf_append_char end
-                    t DataTable.size + i DataRow.[] let r:DataRow in base r.key@ + r.key_len@ end
+                    i t.rows[] let r:DataRow in base r.key@ + r.key_len@ end
                     __dl_csv_field drop
                 end
                 sb 10 strbuf_append_char drop
@@ -1394,7 +1395,7 @@ word __dl_csv_text
                         data @ k list.b@ * + let at in
                             t.count@ for i in
                                 i if sb ',' strbuf_append_char drop end
-                                t DataTable.size + i DataRow.[] let r:DataRow in
+                                i t.rows[] let r:DataRow in
                                     r.there@ 0 < if 1 else at r.there@ + @ end if
                                         one strbuf_reset r base at r.offset@ + __dl_put drop
                                         sb one strbuf_str __dl_csv_field drop
@@ -1417,7 +1418,7 @@ end
 word __dl_ini_pairs
     let sb t:DataTable base at in
         t.count@ for i in
-            t DataTable.size + i DataRow.[] let r:DataRow in
+            i t.rows[] let r:DataRow in
                 r.tag@ DATA_TAG_STRUCT != r.there@ 0 < if 1 else at r.there@ + @ end and if
                     sb base r.key@ + r.key_len@ strbuf_append " = " strbuf_append strbuf_len
                     sb r base at r.offset@ + __dl_put drop
@@ -1442,7 +1443,7 @@ word __dl_ini_text
     let sb base:DataTable v in
         sb base base v __dl_ini_pairs
         base.count@ for i in
-            base DataTable.size + i DataRow.[] let r:DataRow in
+            base i DataTable.rows[] let r:DataRow in
                 r.tag@ DATA_TAG_STRUCT == r.there@ 0 < if 1 else v r.there@ + @ end and if
                     sb sb strbuf_len if 10 strbuf_append_char end
                     "[" strbuf_append base r.key@ + r.key_len@ strbuf_append "]\n" strbuf_append drop
@@ -1461,7 +1462,7 @@ word _data_text
             [DATA_CSV] => sb table v __dl_csv_text
             [DATA_INI] => sb table v __dl_ini_text
             [_] =>
-                table.bare@ if sb table DataTable.size + table v 0 __dl_json else sb table table v 0 __dl_json_object end
+                table.bare@ if sb table.rows.addr table v 0 __dl_json else sb table table v 0 __dl_json_object end
                 sb 10 strbuf_append_char drop
         end
         sb

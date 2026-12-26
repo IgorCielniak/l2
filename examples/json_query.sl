@@ -1,61 +1,69 @@
 # json_query - pretty-print JSON from stdin, then look up paths in it
 #
-#   l2s examples/json_query.sl -o json_query
-#   ./json_query < config.json                       # the document, indented
-#   ./json_query name servers.0.host servers.# < config.json
+#   l2 run examples/json_query.sl < config.json              # the document, indented
+#   l2 run examples/json_query.sl name servers.0.host servers.# < config.json
 #
 # Each argument is a path: names and array indexes separated by dots, as in
 # `servers.1.port`; a final `#` asks for the length of an array or object.
 # The answer is printed as compact JSON (json_emit).
 #
 # The pretty printer walks the tree that json.sl's parser builds
-# (json_type, json_len, json_at, json_key_at) and writes through a buffered
-# writer (bufio.sl), which it passes along from word to word: each printing
-# word takes the writer and leaves it, so the calls chain like the stdlib's
-# own bw_* words.
+# (json_type, json_len, json_at, json_key_at): a word that calls itself for
+# each part, indented one step more.  It writes through a buffered writer
+# (bufio.sl), which each printing word takes and leaves.
+#
+# docs/projects/json_query.md builds this program step by step.
 
 import stdlib.sl
-import json.sl
-import str.sl
-import fs.sl
 import bufio.sl
 import fmt.sl
+import fs.sl
+import json.sl
+import str.sl
+import strbuf.sl
 
 const INDENT 2
 
-#bw_json_string [*, bw, addr | len] -> [* | bw]
-# Writes the bytes as a JSON string: quoted, with '"', '\' and control
-# bytes escaped.
+#bw_json_char [*, bw:ptr | c:byte] -> [* | bw:ptr]
+# One byte of a JSON string: '"', '\\' and control bytes escaped.
+word bw_json_char
+    let bw c in
+        bw c
+        match
+            ['"'] => "\\\"" bw_write
+            ['\\'] => "\\\\" bw_write
+            ['\n'] => "\\n" bw_write
+            ['\t'] => "\\t" bw_write
+            [_] =>
+                c 32 < if "\\u00" bw_write c 4 shr hex_char bw_char c 15 band hex_char bw_char
+                else c bw_char
+                end
+        end
+    end
+end
+
+#bw_json_string [*, bw:ptr, s:ptr | len:int] -> [* | bw:ptr]
+# The bytes as a JSON string, in quotes.
 word bw_json_string
-    let s n in
-        '"' bw_char
-        0 while dup n < do
-            s over + c@                        # bw i byte
-            rot swap                             # i bw byte
-            dup '"' == over '\\' == or if
-                swap '\\' bw_char swap bw_char
-            elif dup '\n' == if
-                drop "\\n" bw_write
-            elif dup '\t' == if
-                drop "\\t" bw_write
-            elif dup 32 < if
-                swap "\\u00" bw_write
-                over 4 shr hex_char bw_char
-                swap 15 band hex_char bw_char
-            else
-                bw_char
-            end
-            swap 1 +
-        end drop
+    let bw s:str in
+        bw '"' bw_char
+        s.len for i in s.ptr i + c@ bw_json_char end
         '"' bw_char
     end
 end
 
-#bw_spaces [*, bw | n] -> [* | bw]
-word bw_spaces for 32 bw_char end end
+#bw_next [*, bw:ptr, i:int | indent:int] -> [* | bw:ptr]
+# The way to the I-th part of a list: a comma after the one before, and a new
+# line, indented.
+word bw_next
+    let bw i indent in
+        bw i if ',' bw_char end bw_cr
+        indent for ' ' bw_char end
+    end
+end
 
-#pp [*, bw, node | indent] -> [* | bw]
-# Writes the node, its nested lines indented by `indent` spaces more.
+#pp [*, bw:ptr, node:ptr | indent:int] -> [* | bw:ptr]
+# Writes the node, its nested lines indented by INDENT spaces more.
 word pp
     let node indent in
         node json_type
@@ -66,87 +74,114 @@ word pp
             [JSON_NUMBER] => node json_str bw_write      # kept as written
             [JSON_STRING] => node json_str bw_json_string
             [JSON_ARRAY] =>
-                node json_len 0 == if "[]" bw_write ret end
                 '[' bw_char
-                0 while dup node json_len < do
-                    swap over 0 > if ',' bw_char end bw_cr
-                    indent INDENT + bw_spaces
-                    node 2 pick json_at indent INDENT + pp
-                    swap 1 +
-                end drop
-                bw_cr indent bw_spaces ']' bw_char
+                node json_len for i in
+                    i indent INDENT + bw_next
+                    node i json_at indent INDENT + pp
+                end
+                node json_len if 0 indent bw_next end ']' bw_char
             [JSON_OBJECT] =>
-                node json_len 0 == if "{}" bw_write ret end
                 '{' bw_char
-                0 while dup node json_len < do
-                    swap over 0 > if ',' bw_char end bw_cr
-                    indent INDENT + bw_spaces
-                    node 2 pick json_key_at bw_json_string ": " bw_write
-                    node 2 pick json_at indent INDENT + pp
-                    swap 1 +
-                end drop
-                bw_cr indent bw_spaces '}' bw_char
+                node json_len for i in
+                    i indent INDENT + bw_next
+                    node i json_key_at bw_json_string ": " bw_write
+                    node i json_at indent INDENT + pp
+                end
+                node json_len if 0 indent bw_next end '}' bw_char
         end
     end
 end
 
-#step [*, node, addr | len] -> [* | node]
-# One path segment: an index into an array, else a key of an object.
+#step [*, node:ptr, part:ptr | len:int] -> [* | node:ptr]
+# One part of a path: an index into an array, else a key of an object; 0 when
+# it is not there.
 word step
-    2 pick json_type JSON_ARRAY == if
-        2dup parse_int if                            # node addr len index
-            nip nip json_at ret
+    let node part:str in
+        node json_type
+        match
+            [JSON_ARRAY] =>
+                part parse_int
+                let i number in number if node i json_at else 0 end end
+            [JSON_OBJECT] => node part json_get
+            [_] => 0
         end
-        drop
     end
-    json_get
 end
 
-#query [*, root, addr | len] -> [*]
+#find [*, root:ptr, path:ptr | len:int] -> [* | node:ptr]
+# The node at the path, or 0.  The empty path is the root.
+word find
+    let node path:str in
+        while path.len node 0 != and do
+            path '.' str_cut drop
+            let part:str rest:str in
+                node part step node!
+                rest path.len! path.ptr!
+            end
+        end
+        node
+    end
+end
+
+#print_length [* | node:ptr] -> [*]
+# How many parts an array or object has.
+word print_length
+    let node in
+        node 0 == if ": not found" puts
+        elif node json_type JSON_ARRAY == node json_type JSON_OBJECT == or if " = " write_buf node json_len puti cr
+        else ": no length" puts
+        end
+    end
+end
+
+#print_node [* | node:ptr] -> [*]
+# The node as compact JSON.
+word print_node
+    let node in
+        node 0 == if ": not found" puts ret end
+        64 strbuf_new node json_emit
+        let sb in
+            " = " write_buf sb strbuf_str puts
+            sb strbuf_free
+        end
+    end
+end
+
+#query [*, root:ptr, path:ptr | len:int] -> [*]
 # Prints "path = value" for one path (or "path: not found").
 word query
-    2dup write_buf
-    '.' split_char                                # root parts
-    with cur parts in
-        0 while dup parts @ strlist_len < do
-            parts @ over strlist_get              # i addr len
-            2dup "#" streq if                     # a length, not a node
-                2drop drop
-                cur @ json_type JSON_ARRAY >= if
-                    " = " write_buf cur @ json_len puti cr
-                else
-                    ": no length" puts
-                end
-                parts @ strlist_free ret
-            end
-            cur @ -rot step cur swap !
-            cur @ 0 == if break end
-            1 +
-        end drop
-        parts @ strlist_free
-        cur @ 0 == if ": not found" puts ret end
-        " = " write_buf
-        64 strbuf_new cur @ json_emit
-        dup strbuf_str puts strbuf_free
+    let root path:str in
+        path write_buf
+        path "#" streq if root print_length
+        elif path ".#" ends_with? if root path 2 - find print_length
+        else root path find print_node
+        end
+    end
+end
+
+#parse_or_die [*, text:ptr | len:int] -> [* | doc:ptr]
+# The document, or the program's end with what is wrong and where.
+word parse_or_die
+    json_parse
+    let doc in
+        doc 0 == if
+            json_error_line "error: line %d, column %d: " eprintf
+            json_error eputs
+            1 exit
+        end
+        doc
     end
 end
 
 word main
     read_stdin drop
-    2dup json_parse -rot str_free
-    dup 0 == if
-        drop
-        json_error_line "error: line %d, column %d: " eprintf
-        json_error eputs
-        1 exit
-    end
-    let doc in
-        bw_stdout doc 0 pp bw_cr bw_flush drop
-        1 while dup active_argc < do
-            doc over active_arg query
-            1 +
-        end drop
-        doc json_free
+    let text:str in
+        text parse_or_die text str_free
+        let doc in
+            bw_stdout doc 0 pp bw_cr bw_flush drop
+            argc 1 - for i in doc i 1 + arg query end
+            doc json_free
+        end
     end
     0
 end

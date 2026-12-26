@@ -85,11 +85,14 @@ struct Change
     field effects ptr       # its definitions' effects before (0: it did not compile then)
 end
 
+#my-name [*] -> [*, addr | len]
+word my-name o_find @ if "l2 find: " else "l2 rewrite: " end end
+
 #give-up [*, text | len] -> [*]
-word give-up "l2rewrite: " 2swap str_cat eputs 2 exit end
+word give-up my-name 2swap str_cat eputs 2 exit end
 
 #say-error [*, text | len] -> [*]
-word say-error "l2rewrite: " 2swap str_cat eputs 2 g_status! end
+word say-error my-name 2swap str_cat eputs 2 g_status! end
 
 #sgr [* | code] -> [*]
 word sgr g_color @ if term_sgr else drop end end
@@ -415,7 +418,7 @@ word check-rule
                         f 1 strlist_get "?" streq g 1 strlist_get "?" streq or if ret end
                         f 1 strlist_get g 1 strlist_get streq f 2 strlist_get g 2 strlist_get streq and if ret end
                         f 1 strlist_get f 2 strlist_get effect-text g 1 strlist_get g 2 strlist_get effect-text
-                        "l2rewrite: warning: the pattern %s, the replacement %s" sprintf eputs
+                        "l2 rewrite: warning: the pattern %s, the replacement %s" sprintf eputs
                     end
                 end
             end
@@ -558,7 +561,8 @@ word read-options
                     i 1 + i! continue
                 end
                 a c@ '-' == a 1 + c@ dup '-' == swap is_alpha? or and if
-                    a n "there is no option %s (--help; after -- it is a pattern)" sprintf give-up
+                    a n o_find @ if "find" else "rewrite" end
+                    "there is no option %s (l2 %s --help lists them; after -- it is a pattern)" sprintf give-up
                 end
                 names a n strlist_push names!
             end

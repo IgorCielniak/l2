@@ -2813,9 +2813,9 @@ end
 
 #__ll_usage [*] -> [*]
 word __ll_usage
-    "usage: l2lsp [--compiler PATH] [--root DIR] [-W NAME]..." puts
-    "       l2lsp --stack FILE WORD" puts
-    "       l2lsp --defs FILE" puts
+    "usage: l2 lsp [--compiler PATH] [--root DIR] [-W NAME]..." puts
+    "       l2 lsp --stack FILE WORD" puts
+    "       l2 lsp --defs FILE" puts
     "" puts
     "Without --stack or --defs: the language server, LSP on stdin and stdout." puts
     "--compiler is the compiler the diagnostics come from (DIR/selfhost/l2s, else" puts
@@ -2853,7 +2853,7 @@ word l2lsp_run
                     a n "--defs" streq if defs i @ 1 + ! i i @ 2 + ! continue end
                 end
                 i @ 2 + args @ strlist_len < a n "--stack" streq and if stack i @ 1 + ! i i @ 3 + ! continue end
-                "l2lsp: bad argument " a n str_cat eputs __ll_usage 2 ret
+                "l2 lsp: unknown option " a n str_cat " (l2 lsp --help lists them)" str_cat eputs 2 ret
             end
         end
         stack @ if args @ stack @ strlist_get args @ stack @ 1 + strlist_get ll_print_stack ret end

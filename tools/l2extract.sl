@@ -984,7 +984,7 @@ word take-args
                         else o_build @ a n strlist_push v vn strlist_push o_build! end
                     end
                 elif a n "-I" starts_with? a n "-D" starts_with? or a n "-l" starts_with? or a n "-L" starts_with? or if o_build @ a n strlist_push o_build!
-                elif a n "-" starts_with? n 1 > and if "there is no option " a n str_cat " (--help tells them)" str_cat fail
+                elif a n "-" starts_with? n 1 > and if "there is no option " a n str_cat " (l2 extract --help lists them)" str_cat fail
                 else g_args @ a n strlist_push g_args! end
             end
         end

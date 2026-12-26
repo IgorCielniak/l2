@@ -23726,13 +23726,24 @@ end
 #ns-asm-op? [*, start:ptr, a:ptr | n:int] -> [* | flag:flag]
 # The name at a (start: the text's) is an instruction of an :asm body, not a
 # word (math.sl has a word cmp): it is the first on its line there, or after
-# the { or a label, and no label itself.
+# the {, a label, a lock or a rep, and no label itself.
 word ns-asm-op?
     let from a n in
         a n + c@ ':' == if 0 ret end
         a
         let p in
             while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
+            # (a lock or rep before it is a part of the instruction)
+            p
+            let q in
+                while q from > if q 1 - c@ is_alnum? else 0 end do q 1 - q! end
+                q p over - let b k in
+                    b k "lock" s= b k "rep" s= or b k "repe" s= or b k "repne" s= or b k "repz" s= or b k "repnz" s= or if
+                        q p!
+                        while p from > if p 1 - c@ dup ' ' == swap '\t' == or else 0 end do p 1 - p! end
+                    end
+                end
+            end
             p from > if p 1 - c@ dup '\n' == over '{' == or swap ':' == or else 0 end not if 0 ret end
             # (back to the body's {; a word's end or a } before it: in none)
             while p from > do

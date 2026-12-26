@@ -345,6 +345,7 @@ immediate compile-only
     "ct-macro-get-by-name" "macro pm (a b) `$a $b +` emit ;" "\"pm\" ct-macro-get-by-name puti cr dup \"parameters\" map-get drop repr puts cr dup "
     "\"body\" map-get drop syntax-length puti cr \"metadata\" map-get drop repr puts cr " str_cat
     "\"nope\" ct-macro-get-by-name puti cr nil? puti cr" str_cat snip
+    "cells>string" "" "8 alloc let p in p 'a' c! p 1 + 'b' c! p 2 cells>string dup puts cr string-length puti cr end" snip
     "ct-macro-metadata" "macro pm (a b) `$a $b +` emit ;" "\"pm\" map-new \"metadata\" map-new \"l\" list-new 1 list-append map-set \"n\" 7 map-set map-set "
     "ct-macro-set-by-name drop \"pm\" \"n\" ct-macro-metadata puti cr puti cr \"pm\" \"l\" ct-macro-metadata drop 2 list-append repr puts cr " str_cat
     "\"pm\" \"l\" ct-macro-metadata drop repr puts cr \"pm\" \"none\" ct-macro-metadata puti cr nil? puti cr \"nope\" \"l\" ct-macro-metadata puti cr nil? puti cr" str_cat snip

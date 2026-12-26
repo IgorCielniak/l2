@@ -24,6 +24,7 @@ word main
   "  a  bb\tccc \n d " split_ws showlist "" split_ws showlist "   " split_ws showlist
   "kitten" "sitting" 10 edit_distance puti space "ab" "ba" 10 edit_distance puti space "" "abc" 10 edit_distance puti space "abcdef" "azced" 10 edit_distance puti space "kitten" "sitting" 2 edit_distance puti space "a" "abcdef" 2 edit_distance puti cr
   "ab" 3 str_repeat qf "ab" 0 str_repeat qf "7" 4 48 pad_left qf "abcdef" 3 32 pad_left qf "x" 3 46 pad_right qf cr
+  "ab" 1 63 shl 48 pad_left qf "ab" 1 63 shl 48 pad_right qf cr
   "a\nb\n\nc" 2 indent qf "    a\n      b\n\n    c\n" dedent qf "  x" dedent qf cr
   "a\"b\\c\n\t" str_escape qf 8 strbuf_new 1 strbuf_append_char 255 strbuf_append_char dup strbuf_str str_escape qh strbuf_free
   "a\\n\\t\\x41\\\"\\\\" str_unescape puti space qf "bad\\q" str_unescape puti space qf "bad\\x4" str_unescape puti space qf cr

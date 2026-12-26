@@ -1,0 +1,4 @@
+{
+  "description": "a search tree of 100000 words with relative pointers (relptr.sl), saved to a file in /tmp, mapped and searched without loading it; with an argument it prints how long each step takes",
+  "run_example": true
+}

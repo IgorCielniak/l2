@@ -89,6 +89,9 @@ word pool_alloc
             p 24 + over p 8 + @ + !
         end
         p 40 + dup @ 1 + !
+ifdef __L2_HEAP_PROFILE
+        p 8 + @ 4 _hp_count
+endif
     end
 end
 

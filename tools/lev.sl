@@ -22204,6 +22204,9 @@ word run-tui
     tui_end
 end
 
+# lev --help
+const LEV_USAGE "usage: lev [OPTIONS] [+LINE|+/PAT|+CMD] [FILE|DIR|-]...\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n-S SESSION: the session (from :mksession) made again, after INIT\n-c CMD: the : command run once the files are open (more than one: in turn)\n+LINE, + (the last line), +/PAT (its first match), +CMD (as -c CMD)\n-R: the files read-only (:w refuses, :w! writes)\n-o, -O, -p: a window for each file, one above another, side by side, or a\n  tab page each\n-: a buffer of what stdin gives (the keys then from the terminal)\nDIR: a listing of the directory (Enter opens, - goes up)\n--: what follows are files\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting."
+
 #parse-screen [*, addr | len] -> [*, rows, cols | ok]
 # ROWSxCOLS.
 word parse-screen
@@ -22262,11 +22265,12 @@ word main
                         i i @ 2 + ! continue
                     end
                     a n "--help" streq a n "-h" streq or if
-                        "usage: lev [OPTIONS] [+LINE|+/PAT|+CMD] [FILE|DIR|-]...\n       lev --screen ROWSxCOLS --keys KEYS [FILE...]\n\n-u INIT: the script evaluated at start (NONE: none; by default\n  ~/.config/lev/init.sl and plugins/*.sl, on a terminal)\n-S SESSION: the session (from :mksession) made again, after INIT\n-c CMD: the : command run once the files are open (more than one: in turn)\n+LINE, + (the last line), +/PAT (its first match), +CMD (as -c CMD)\n-R: the files read-only (:w refuses, :w! writes)\n-o, -O, -p: a window for each file, one above another, side by side, or a\n  tab page each\n-: a buffer of what stdin gives (the keys then from the terminal)\nDIR: a listing of the directory (Enter opens, - goes up)\n--: what follows are files\n--compiler PATH: the compiler that checks L2 files (the tree's l2s by default)\n\nIn lev, :help (or F1) is the help: the modes, the keys, the commands,\nscripting." puts 0 exit
+                        LEV_USAGE puts 0 exit
                     end
                     n 0 > if a c@ 43 == else 0 end if a 1 + n 1 - plus-arg i i @ 1 + ! continue end
                     n 1 > if a c@ 45 == else 0 end if
-                        "lev: unknown option " ewrite_buf a n ewrite_buf " (lev --help)" eputs 2 exit
+                        "lev: unknown option " ewrite_buf a n ewrite_buf
+                        a n LEV_USAGE did_you_mean dup 0 == if 2drop " (lev --help)" end eputs 2 exit
                     end
                     files @ a n strlist_push files swap !
                     i i @ 1 + !

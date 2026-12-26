@@ -423,6 +423,7 @@ word verify_ct_word_inventory_coverage
   "ct-lang-add-token-hook" ct-definition-exists? static-assert
   "ct-lang-set-token-hook-priority" ct-definition-exists? static-assert
   "ct-lang-set-token-hook-enabled" ct-definition-exists? static-assert
+  "ct-lang-set-token-hook-words" ct-definition-exists? static-assert
   "ct-lang-remove-token-hook" ct-definition-exists? static-assert
   "ct-lang-register-word" ct-definition-exists? static-assert
   "ct-lang-set-resource-priority" ct-definition-exists? static-assert

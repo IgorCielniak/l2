@@ -15,7 +15,7 @@ steps ([all projects](../docs/README.md#learning-l2)).
 | [typed_config.sl](typed_config.sl) | `import_data.sl`: a JSON configuration file whose structs the compiler makes from a sample; a file that does not fit is refused with the field and the line, a changed one written back |
 | [calc.sl](calc.sl) | an infix calculator with variables: a recursive descent parser, precedence, errors marked with a caret, numbers that are too large refused |
 | [grammars.sl](grammars.sl) | `peg.sl`: grammars in the source that become parsers: arithmetic with precedence, INI, a subset of JSON as a tree, errors with line and column |
-| [dbview.sl](dbview.sl) | `sqlite.sl`: what is in a SQLite file, without SQLite: its tables, all rows of one, the rows with a value, by an index when there is one |
+| [dbview.sl](dbview.sl) | `sqlite.sl`, `sqlite_write.sl`: writes a SQLite file and shows what is in any, without SQLite: its tables, all rows of one, the rows with a value, by an index when there is one |
 | [bf.sl](bf.sl) | a Brainfuck interpreter: the program compiled into folded operations with resolved jumps, then run by a jump table |
 | [mandelbrot.sl](mandelbrot.sl) | the Mandelbrot set in ASCII, with the double arithmetic of `float.sl` |
 | [minigrep.sl](minigrep.sl) | a grep (`-i -n -c -v -o`) with `regex.sl` and `argparse.sl`; without arguments it runs sample command lines |

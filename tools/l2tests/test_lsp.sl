@@ -547,7 +547,7 @@ test "diagnostics and their quick fixes"
     # (é: two bytes, one UTF-16 unit)
     "[{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":14}},\"severity\":1,\"code\":\"emission-unknown-word\",\"source\":\"l2\",\"message\":\"unknown word 'putti'\"}]" assert-str=
     2 result
-    2dup "\"title\":\"fix: unknown word 'putti'\",\"kind\":\"quickfix\"" assert-contains
+    2dup "\"title\":\"write `puti`\",\"kind\":\"quickfix\",\"isPreferred\":true" assert-contains
     "{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}},\"newText\":\"puti\"}" assert-contains
 end
 
@@ -566,12 +566,12 @@ test "an unknown word of a library: the import as a quick fix"
     end-session
     # (the name meant is another: the name and the import)
     2 result
-    2dup "\"title\":\"fix: unknown word 'hallok'\"" assert-contains
+    2dup "\"title\":\"write `halloc`, add import hma.sl\",\"kind\":\"quickfix\",\"edit\"" assert-contains
     2dup "\"newText\":\"halloc\"" assert-contains
-    "\"title\":\"add import hma.sl\"" assert-contains
+    "\"newText\":\"import hma.sl\\n\"" assert-contains
     3 result
-    2dup "\"title\":\"add import hma.sl\",\"kind\":\"quickfix\"" assert-contains
-    2dup "fix: unknown" assert-not-contains
+    2dup "\"title\":\"add import hma.sl\",\"kind\":\"quickfix\",\"isPreferred\":true" assert-contains
+    2dup "write" assert-not-contains
     "{\"range\":{\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":0}},\"newText\":\"import hma.sl\\n\"}" assert-contains
 end
 

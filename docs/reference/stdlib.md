@@ -8,7 +8,7 @@ effect comment.
 
 | Module | What it has |
 |---|---|
-| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities: searching, splitting (`split_ws`, `str_cut`), `strip_prefix`, case-blind comparison, `edit_distance`, padding, `indent`/`dedent`, C escapes, UTF-8 offsets, `digit_value`; string lists (`strlist_sort`, `strlist_index_of`, ...); a growable string buffer with number, binary and editing words (`strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`, `strbuf_insert`, ...); printf-style formatting (`printf`, `sprintf`, `bprintf` into a buffer, `dief` to stop with a formatted error) |
+| `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities: searching, splitting (`split_ws`, `str_cut`), `strip_prefix`, case-blind comparison, `edit_distance`, `nearest_in` and `did_you_mean` (for messages about a mistyped name), padding, `indent`/`dedent`, C escapes, UTF-8 offsets, `digit_value`; string lists (`strlist_sort`, `strlist_index_of`, ...); a growable string buffer with number, binary and editing words (`strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`, `strbuf_insert`, ...); printf-style formatting (`printf`, `sprintf`, `bprintf` into a buffer, `dief` to stop with a formatted error) |
 | `unicode.sl` | beyond ASCII: `uc_width` and `str_width` (terminal columns), grapheme clusters (`grapheme_len`, `grapheme_next`, `grapheme_count`, `grapheme_width`, UAX #29), `uc_props`, `uc_gcb`, `uc_emoji?`, the simple case mappings `uc_upper`, `uc_lower`, `uc_fold` and on strings `utf8_upper`, `utf8_lower`, `utf8_fold`, `utf8_eq_ci`; tables from the Unicode Character Database, written by `tools/gen_unicode.sl` |
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
 | `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
@@ -28,7 +28,7 @@ effect comment.
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
-| `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
+| `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd` (`ev_events`: other events for it), `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
 | `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
@@ -62,6 +62,7 @@ effect comment.
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
 | `peg.sl` | `grammar NAME ... end`: parsers made from a grammar in the source, with values or a tree, operator precedence and errors that say what was expected (see [Parsers from a grammar](#parsers-from-a-grammar-pegsl)) |
 | `sqlite.sl`, `sqlite_sql.sl` | SQLite database files, read without SQLite: `"users" sq_rows sq-each name:str age:int in ... end`, rows found by rowid or by an index, WAL files, locks (see [SQLite files](#sqlite-files-sqlitesl)) |
+| `sqlite_write.sl` | the same files written: tables, indexes, rows (`db "users" sq-insert name:str age:int in "Ann" 30 end`), transactions that a crash leaves whole (see [Writing](#writing-sqlite_writesl)) |
 | `errors.sl` | `exit_if_error`: what a `load` or `parse` of `import_data.sl` and `peg.sl` leaves, printed, and the end of the program (they import it) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
@@ -301,7 +302,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Searching a help text (`libs/search.sl`)
@@ -738,14 +739,37 @@ adds about 15 ms to a compilation, the import 30 ms.
 
 ## SQLite files (`sqlite.sl`)
 
-`sqlite.sl` reads the database files of SQLite 3 itself: no `libsqlite3`, no SQL.
+`sqlite.sl` reads the database files of SQLite 3 itself: no `libsqlite3`, no SQL. The tutorial is
+[A database file](../tutorials/database.md).
 
 ```l2
 import stdlib.sl
-import sqlite.sl
+import fs.sl
+import sqlite_write.sl          # (sqlite.sl alone when nothing is written)
+
+#books [* | path:str] -> [*]
+# Writes the file that main reads.
+word books
+    sq_create let db:Sqlite in
+        defer db sq_close end
+        db sq-transaction
+            db "CREATE TABLE author(id INTEGER PRIMARY KEY, name TEXT, born INT)" sq_define drop
+            db "CREATE TABLE book(id INTEGER PRIMARY KEY, title TEXT, author INT, year INT, price REAL)" sq_define drop
+            db "CREATE INDEX book_author ON book(author, year DESC)" sq_define drop
+            db "author" sq-insert name:str born:int in "Stanisław Lem" 1921 end drop
+            db "author" sq-insert name:str born:int in "Olga Tokarczuk" 1962 end drop
+            db "book" sq-insert title:str author:int year:int price:float in "Solaris" 1 1961 31.5 end drop
+            db "book" sq-insert title:str author:int year:int price:float in "Flights" 2 2007 42.9 end drop
+            db "book" sq-insert title:str author:int year:int price:float in "Fiasko" 1 1986 45.0 end drop
+        end
+    end
+end
 
 word main
-    "examples/books.db" sq_open let db:Sqlite in
+    "/tmp/books-" temp_file close ignore let path:str in
+    defer path unlink ignore path str_free end
+    path books
+    path sq_open let db:Sqlite in
         defer db sq_close end
         # all rows of a table, in the order of their rowids
         0 let n in
@@ -757,6 +781,7 @@ word main
         # by an index, here on (author, year desc)
         db "book_author" 1 sq_where_int sq-each title:str in title puts end
     end
+    end
     0
 end
 ```
@@ -766,7 +791,6 @@ end
 Olga Tokarczuk
 1962
 Fiasko
-Cyberiada
 Solaris
 ```
 
@@ -815,8 +839,8 @@ walked too.
 **Errors are thrown** ([except.sl](../tutorials/errors.md#throwing)), with a text such as
 `shop.db: damaged: page 12: a cell is outside of it` and a code: `SQ_NOT_A_DATABASE`,
 `SQ_DAMAGED`, `SQ_LOCKED`, `SQ_HOT_JOURNAL`, `SQ_UNSUPPORTED`, `SQ_NOT_FOUND`, `SQ_MISUSE`,
-or a negative errno. A damaged file is noticed where it is read; no file makes a read go
-outside of its pages or on without an end.
+`SQ_CONSTRAINT` and `SQ_FULL` when writing, or a negative errno. A damaged file is noticed
+where it is read; no file makes a read go outside of its pages or on without an end.
 
 **Locks.** While a walk is open the file has SQLite's read lock, and does not change. Others
 can read it. A program that writes with SQLite waits at its `COMMIT` as long as its busy
@@ -828,15 +852,68 @@ one state for several walks, until `sq_release`; many short lookups are faster i
 walk else takes the lock and looks whether the file has changed.
 
 A program that was stopped while it wrote leaves a journal beside the file. The database is
-half changed then, and is not read: `SQ_HOT_JOURNAL`. `sqlite3 FILE .tables` puts it right.
+half changed then, and is not read: `SQ_HOT_JOURNAL`. `sq_open_write` undoes the half change, as
+does `sqlite3 FILE .tables`.
 
 Not in the file, so not read: the rows of views and virtual tables, and columns
 `GENERATED ... VIRTUAL`. An index with a collation of the program that made it can be walked,
 not searched. A `Sqlite` is for one thread; two threads open the file twice.
 
-On a table of a million rows (64 MB) reading two columns of all rows takes about 1.3 times as
-long as with SQLite; finding 100,000 rows by rowid with `sq_find` as long as in one SQL
-statement; by an index of texts, each a walk of its own, 2 to 3 times as long.
+On a table of a million rows (64 MB) reading two columns of all rows takes as long as with SQLite,
+and so does finding 100,000 rows by rowid with `sq_find`. Finding 100,000 by an index of texts takes
+1.2 times as long as in one SQL statement when `sq_hold` is around them. Without it each walk
+takes and gives back the lock: 4 times as long, about what single statements take SQLite.
+
+### Writing (`sqlite_write.sl`)
+
+`sq_create` opens a file for reading and writing and makes it when it is not there;
+`sq_open_write` opens one that is. All of the words above work on it.
+
+| Word | |
+|---|---|
+| `db "CREATE TABLE ..." sq_define` | makes a table or an index, from SQLite's own statement; 0: `IF NOT EXISTS`, and it is there |
+| `db "t" sq-insert a:int b:str in 5 "x" end` | a new row; leaves its rowid. Columns not named get their default |
+| `db "t" 7 sq-update b:str in "y" end` | changes columns of the row with the rowid 7; 0: there is none |
+| `db "t" 7 sq_delete` | deletes it; 0: there is none |
+| `db sq-transaction ... end` | the changes in it are in the file together, or none |
+| `db "t" sq_drop_table`, `db "i" sq_drop_index` | take one out |
+| `db 3 sq_set_user_version` | a number of the program's own in the file (`db.user_version@`) |
+
+The indexes follow every change. A value is kept as its column keeps it, as SQLite does: the
+text `"12"` in an `INT` column is the integer 12. `sq_insert`, `sq_update`, `sq_update_key` and
+`sq_delete_key` take the values as an `SqValues` in the columns' order, for programs that
+do not know the columns, for `NULL` (`sq_add_null`), and for tables `WITHOUT ROWID`, whose rows are
+found by their primary key. `sq_add_keep` stands for a value that is not given.
+
+**Transactions.** A write outside of `sq-transaction` is a transaction of its own, and waits
+until the disk has it. In a transaction the changes are in memory until its `end`; walks of the
+same `Sqlite` see them. When the block is left by an error, the transaction is undone; by `break`
+or `ret`, it is kept. `sq_begin`, `sq_commit` and `sq_rollback` do it by hand. When a program is
+killed or the power fails, the file has the state before or after the transaction, never one
+between: a journal is written first, as SQLite does. `db sq_no_sync` does not wait for the disk:
+many small transactions are then much faster, a killed program still leaves the file whole, but
+a power cut can damage it.
+
+A walk can go over the table that is being changed: the next row is looked for in what is there
+then. Take the values of a row before you change it. Do not drop a table that a walk is on.
+
+**Locks.** From `sq_begin` on no other program can write, but others can read. The commit waits
+until they are done, for `db.wait` milliseconds. Then it throws `SQ_LOCKED`, and the
+transaction is still open, to try again or to roll back.
+
+**What is refused**, with `SQ_UNSUPPORTED` and before anything is written: tables with triggers,
+`CHECK`, `REFERENCES`, `AUTOINCREMENT`, `ON CONFLICT` or computed columns, with an index on an
+expression or with a `WHERE`, or with a collation of a program's own; virtual tables; files in WAL
+mode or with `auto_vacuum`. There is no `ALTER TABLE` and no view. Other tables of the same file can be
+written. A file never gets smaller: free pages are used again.
+
+Before the first table `512 db.page_size!` sets the size of the pages (4096), and
+`2 db.encoding!` UTF-16 (3: big-endian).
+
+100,000 rows in one transaction take about as long as with SQLite, also with an index on the
+table. Slower than SQLite: updates of 100,000 rows, up to 1.5 times as long, and above all an index
+made for rows that are there already, 3 to 4 times (SQLite sorts them first). A row in a transaction
+of its own waits for the disk several times (7 ms where this was measured).
 
 ## Patterns as words (`regex_words.sl`)
 

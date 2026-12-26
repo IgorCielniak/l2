@@ -1,0 +1,1754 @@
+# The terminal multiplexer (`l2 mux`, tools/l2mux.sl): the tree of panes and
+# the keys (libs/mux_layout.sl, libs/mux_keys.sl), what is seen after keys and
+# commands without any program (the screens as text), random ones under the
+# memory check (mux_fuzz.sl), and the program itself on a pseudo-terminal.
+#
+#   selfhost/l2s tools/l2tests/test_mux.sl -o build/l2tests/test_mux
+#   build/l2tests/test_mux
+
+import ./tools_support.sl
+import ./fuzz_support.sl
+import fmt.sl
+import pty.sl
+import process.sl
+import poll.sl
+import ../../libs/vt.sl
+import ../../libs/mux_loop.sl
+import ../../libs/mux_net.sl
+
+global __mux_tool           # the program this test built (a path), or 0
+global place                # the directory of the test's servers (a socket's path has a limit)
+global place_len
+
+#ctl [* | text:str] -> [* | s:str]
+# A new string with the control characters a string cannot be written with:
+# `^B` is a 2.
+word ctl
+    let text:str in
+        text str_copy "BHOUVZ" let s:str of:str in
+            of.len for i in
+                of.ptr i + c@ "^%c" sprintf let name:str in
+                    1 halloc dup of.ptr i + c@ 64 - c! let one in
+                        s name one 1 replace let new:str in s str_free new s! end
+                        one hfree
+                    end
+                    name str_free
+                end
+            end
+            s
+        end
+    end
+end
+
+# ---- Keys ---------------------------------------------------------------------------
+
+test-each "a key: its name, its bytes, the key again" ( "a" "a" ) ( "C-b" "\\x02" ) ( "M-x" "\\x1bx" ) ( "C-Left" "\\x1b[1;5D" ) ( "C-S-Up" "\\x1b[1;6A" ) ( "F1" "\\x1bOP" ) ( "F5" "\\x1b[15~" ) ( "F12" "\\x1b[24~" ) ( "C-M-a" "\\x1b\\x01" ) ( "Space" " " ) ( "é" "é" ) ( "Enter" "\\r" ) ( "Tab" "\\t" ) ( "BTab" "\\x1b[Z" ) ( "BSpace" "\\x7f" ) ( "Escape" "\\x1b" ) ( "Home" "\\x1b[H" ) ( "PPage" "\\x1b[5~" ) ( "DC" "\\x1b[3~" ) ( "M-[" "\\x1b[" ) ( "%" "%" )
+    let name:str bytes:str in
+        name mux_key_parse let key in
+            16 strbuf_new 0 as VT key mux_append_key let sb in
+                sb strbuf_str str_escape bytes assert-str=
+                sb strbuf_str 1 mux_token sb strbuf_len assert=
+                sb strbuf_str mux_key_decode key assert=
+                sb strbuf_free
+            end
+            key mux_key_name let s:str in s name assert-str= s str_free end
+        end
+    end
+end
+
+test-each "no key" ( "" ) ( "xx" ) ( "C-Foo" ) ( "M--x" ) ( "F99" )
+    mux_key_parse 0 assert=
+end
+
+test-each "where a key ends" ( "ab" 1 ) ( "\e[1;5Cx" 6 ) ( "\e[1;" 0 ) ( "\e" 0 ) ( "\eOA" 3 ) ( "\e]11;rgb:1/2/3\e\\z" 16 ) ( "\e]11;" 0 ) ( "日x" 3 ) ( "\e[<0;1;1Mz" 9 ) ( "\ex" 2 )
+    let s:str n in s 0 mux_token n assert= end
+end
+
+# ---- Screens without programs --------------------------------------------------------
+
+#session [* | script:str] -> [* | screen:str]
+# What a client of 10 rows and 40 columns shows in the end.  Lines of the
+# script: `k` keys, `:` a command, `f` output of the active pane's program,
+# `s` another size, `w` milliseconds that pass, `p` what the program was sent
+# (at the end, in place of the screen).
+word session
+    let script:str in
+        0 mux_new let m:Mux in
+            m mux_commands
+            m Mux.host.addr "box" mux_reset_str
+            m 0 as MuxClient "set status-right '' ; set default-shell /bin/sh" mux_run
+            m 10 40 256 "tty" mux_client_new let c_:MuxClient in
+                m "work" "/tmp" mux_session_new let s:MuxSession in
+                    c_ s mux_show
+                    s "" "sh" "/tmp" 0 mux_window_new drop
+                    c_ mux_fit
+                end
+                "" str_copy let sent:str in
+                    script '\n' split_char let lines in
+                        lines strlist_len for i in
+                            lines i strlist_get let line:str in
+                                line.len if
+                                    m.now@ 1000000 + m.now!
+                                    line.ptr 2 + line.len 2 - 0 max let rest:str in
+                                        c_.s@ if c_.s@ MuxSession.cur@ as MuxWindow MuxWindow.active@ else 0 end as MuxPane let p:MuxPane in
+                                            line.ptr c@ match
+                                                ['k'] => rest unescape let t:str in c_ t mux_input t str_free end
+                                                [':'] => m c_ rest mux_run
+                                                ['f'] => rest unescape let t:str in p.vt@ t vt_feed p mux_pane_fed t str_free end
+                                                ['s'] => rest 'x' str_cut drop let r:str k:str in c_ r parse_int drop k parse_int drop mux_client_resize c_ mux_fit end
+                                                ['w'] => m.now@ rest parse_int drop 1000000 * + m.now!
+                                                ['p'] => sent str_free p.out@ strbuf_str str_escape sent!
+                                            end
+                                        end
+                                        m mux_tick drop c_ mux_client_tick drop
+                                        c_ mux_draw c_.out@ strbuf_reset drop
+                                    end
+                                end
+                            end
+                        end
+                        lines strlist_free
+                    end
+                    sent.len if sent
+                    elif c_.s@ if sent str_free c_ mux_client_text
+                    else sent str_free c_.left@ str_copy end
+                end
+                c_ mux_client_free
+            end
+            m mux_free_commands m mux_free
+        end
+    end
+end
+
+#unescape [* | s:str] -> [* | s:str]
+# `\e`, `\r`, `\n` and ^B in a script (a new string).
+word unescape
+    ctl let a:str in
+        a "\\e" "\e" replace let b:str in
+            a str_free b "\\r" "\r" replace let d:str in b str_free d "\\n" "\r\n" replace d str_free end
+        end
+    end
+end
+
+#assert-screen [*, got:str | want:str] -> [*]
+word assert-screen let got:str want:str in got want assert-str= got str_free end end
+
+#<screens>
+test "one pane"
+"f hello\\nworld" session "hello
+world
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "a split beside, one below, the other way round the borders"
+"k ^B%
+k ^B\"
+f three
+k ^Bo
+f one
+k ^B;
+f x" session "one                 │
+                    │
+                    │
+                    │
+                    ├───────────────────
+                    │threex
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "splits with sizes, before, over all of it"
+": split-window -h -l 10
+f right
+: split-window -b -l 2
+f top
+: split-window -f -l 25%
+f all" session "                             │top
+                             ├──────────
+                             │right
+                             │
+                             │
+                             │
+─────────────────────────────┴──────────
+all
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "zoom, and what is under it"
+"k ^B%
+f right
+k ^Bz" session "right
+
+
+
+
+
+
+
+
+[work] 0:sh*Z
+" assert-screen
+end
+
+test "zoom ends with another pane"
+"k ^B%
+f right
+k ^Bz
+k ^B\\e[D
+f left" session "left                │right
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "resizing by keys, which repeat"
+"k ^B%
+k ^B\\e[1;5D\\e[1;5D\\e[1;5D
+k ^B\"
+k ^B\\e[1;5Bx
+f here
+p" session "x" assert-screen
+end
+
+test "the arrows choose"
+"k ^B%
+k ^B\"
+f A
+k ^B\\e[A
+f B
+k ^B\\e[D
+f C
+k ^B\\e[C
+f D" session "C                   │BD
+                    │
+                    │
+                    │
+                    ├───────────────────
+                    │A
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "even-horizontal"
+": split-window
+: split-window
+k ^B\\e1
+f x" session "             │             │x
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+[work] 0:sh*
+" assert-screen
+end
+
+test "even-vertical"
+"k ^B%
+k ^B%
+k ^B\\e2
+f x" session "
+
+
+────────────────────────────────────────
+
+
+────────────────────────────────────────
+x
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "main-horizontal"
+": set main-pane-height 4
+k ^B%
+k ^B%
+k ^B\\e3
+f x" session "
+
+
+
+────────────────────┬───────────────────
+                    │x
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "main-vertical"
+": set main-pane-width 20
+k ^B%
+k ^B%
+k ^B\\e4
+f x" session "                    │
+                    │
+                    │
+                    │
+                    ├───────────────────
+                    │x
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "tiled"
+"k ^B%
+k ^B\"
+: split-window -h
+: split-window
+k ^B\\e5
+f x" session "                    │
+                    │
+                    │
+────────────────────┼───────────────────
+                    │
+                    │
+────────────────────┴───────────────────
+x
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "space goes from one layout to the next"
+"k ^B%
+k ^B%
+k ^B  
+f x" session "             │             │x
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+             │             │
+[work] 0:sh*
+" assert-screen
+end
+
+test "swapped with the next, turned round"
+"k ^B%
+f two
+k ^B;
+f one
+k ^B}" session "two                 │one
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "turned round"
+"k ^B%
+f two
+k ^B\"
+f three
+k ^B^O" session "two                 │three
+                    │
+                    │
+                    │
+                    ├───────────────────
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "broken off, and joined again"
+"k ^B%
+f two
+k ^B!
+: join-pane -s :1.0 -t :0" session "
+
+
+
+────────────────────────────────────────
+two
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "broken off"
+"k ^B%
+f two
+k ^B!" session "two
+
+
+
+
+
+
+
+
+[work] 0:sh- 1:sh*
+" assert-screen
+end
+
+test "windows: made, named, the last one, by number"
+"k ^Bc
+k ^Bc
+k ^B,\\r
+k ^B,^Ueditor\\r
+k ^B1
+k ^Bl" session "
+
+
+
+
+
+
+
+
+[work] 0:sh 1:sh- 2:editor*
+" assert-screen
+end
+
+test "a window by its number, and one that is not there"
+"k ^Bc
+k ^B0
+k ^B7" session "
+
+
+
+
+
+
+
+
+there is no window :7
+" assert-screen
+end
+
+test "moved to another number"
+"k ^Bc
+: move-window -t 5
+: swap-window -t :0" session "
+
+
+
+
+
+
+
+
+[work] 0:sh- 5:sh*
+" assert-screen
+end
+
+test "a new window beside, the others go on"
+"k ^Bc
+k ^B0
+: new-window -a -n mid" session "
+
+
+
+
+
+
+
+
+[work] 0:sh- 1:mid* 2:sh
+" assert-screen
+end
+
+test "the numbers closed up"
+"k ^Bc
+k ^Bc
+: kill-window -t :1
+: move-window -r" session "
+
+
+
+
+
+
+
+
+[work] 0:sh 1:sh*
+" assert-screen
+end
+
+test "closing a pane is asked"
+"k ^B%
+k ^Bx" session "                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+kill-pane 1? (y/n)
+" assert-screen
+end
+
+test "and done"
+"k ^B%
+f gone
+k ^Bxy
+f left" session "left
+
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "or not"
+"k ^B%
+f stays
+k ^Bxn" session "                    │stays
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "the last pane's end is the client's"
+"k ^Bxy" session "exited" assert-screen
+end
+
+test "the prompt: a command, an error of it"
+"k ^B:split-windo -h\\r" session "                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "several commands, words in quotes"
+"k ^B:rename-window 'a b' ; split-window ; set status-left \"#{?window_zoomed_flag,Z,-} \"\\r" session "
+
+
+
+────────────────────────────────────────
+
+
+
+
+- 0:a b*
+" assert-screen
+end
+
+test "the prompt edits"
+"k ^B:splitt^H-window\\e[H\\e[F -hh^H" session "
+
+
+
+
+
+
+
+
+:split-window -h
+" assert-screen
+end
+
+test "a page of answers"
+"k ^B:list-panes -a -F '#{pane_index} #{pane_width}x#{pane_height} #{pane_active}'\\r" session "
+
+
+
+
+
+
+
+
+0 40x9 1
+" assert-screen
+end
+
+test "it goes with q"
+"k ^B:list-panes -a\\rq
+f back" session "back
+
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "the tree of sessions"
+": new-session -d -s other -n one
+: split-window -t other
+k ^Bw" session "(0) work: 1 windows (attached)
+(1)   └─> 0: sh* \"box\"
+(2) other: 1 windows
+(3)   └─> 0: one* \"\"
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "the tree chooses"
+": new-session -d -s other -n one
+k ^Bw\\e[B\\e[B\\e[B\\r" session "
+
+
+
+
+
+
+
+
+[other] 0:one*
+" assert-screen
+end
+
+test "sessions one after the other"
+": new-session -d -s other -n one
+k ^B)" session "
+
+
+
+
+
+
+
+
+[other] 0:one*
+" assert-screen
+end
+
+test "a session's end: the client goes to another"
+": new-session -d -s other -n one
+: set detach-on-destroy off
+: kill-session" session "
+
+
+
+
+
+
+
+
+[other] 0:one*
+" assert-screen
+end
+
+test "the panes' numbers"
+"k ^B%
+k ^Bq" session "                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "the numbers of small ones"
+"s 7x21
+k ^B%
+k ^Bo
+k ^B%
+k ^Bq" session "     │    │
+     │    │
+     │    │
+  0  │ 1  │
+     │    │
+     │    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "and one chosen by them"
+"k ^B%
+k ^Bq0
+f here" session "here                │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "a message, for its time"
+": display-message \"#S #I #W #P #{pane_width}\"" session "
+
+
+
+
+
+
+
+
+work 0 sh 0 40
+" assert-screen
+end
+
+test "and gone after it"
+": display-message \"hello\"
+w 1000" session "
+
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "the prefix alone is sent with the prefix twice"
+"k a^B^Bb^B?q
+p" session "a\\x02b" assert-screen
+end
+
+test "what a program asks decides on what the keys send"
+"f \\e[?1h\\e[?2004h
+k \\e[A\\e[200~two\\nlines\\e[201~
+p" session "\\x1bOA\\x1b[200~two\\r\\nlines\\x1b[201~" assert-screen
+end
+
+test "typed in all panes at once"
+": split-window
+: set synchronize-panes on
+k x
+: select-pane -U
+p" session "x" assert-screen
+end
+
+test "copy mode looks back"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12
+k ^B[\\e[A\\e[A
+k \\e[5~" session "1
+2
+3
+4
+5
+6
+7
+8
+9
+[work] 0:sh*
+" assert-screen
+end
+
+test "and is left"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12
+k ^B[\\e[5~q" session "4
+5
+6
+7
+8
+9
+10
+11
+12
+[work] 0:sh*
+" assert-screen
+end
+
+test "a smaller terminal"
+"k ^B%
+k ^B\"
+f hello
+s 6x20" session "          │
+          │
+          ├─────────
+          │hello
+          │
+[work] 0:sh*
+" assert-screen
+end
+
+test "a very small one"
+"k ^B%
+k ^B\"
+s 1x3" session " │
+" assert-screen
+end
+
+test "a larger one again"
+"k ^B%
+k ^B\"
+f hello
+s 3x9
+s 12x50" session "                         │
+                         │
+                         │
+                         │
+                         │
+                         ├────────────────────────
+                         │hello
+                         │
+                         │
+                         │
+                         │
+[work] 0:sh*
+" assert-screen
+end
+
+test "wide characters cut by a border"
+"f 日本語日本語日本語日本語日本語日本語日本語
+: split-window -h -l 24" session "日本語日本語日 │
+本語日本語日本 │
+語日本語日本語 │
+               │
+               │
+               │
+               │
+               │
+               │
+[work] 0:sh*
+" assert-screen
+end
+
+test "the status line at the top, and none"
+": set status-position top
+f x" session "[work] 0:sh*
+x
+
+
+
+
+
+
+
+
+" assert-screen
+end
+
+test "none"
+": set status off
+f \\n\\n\\n\\n\\n\\n\\n\\n\\nlast" session "
+
+
+
+
+
+
+
+
+last
+" assert-screen
+end
+
+test "a title with a style in it stays text"
+": set status-right \"#{=12:pane_title}\"
+f \\e]2;#[fg=red]##evil\\e\\" session "
+
+
+
+
+
+
+
+
+[work] 0:sh*                #[fg=red]##e
+" assert-screen
+end
+
+test "the mouse chooses a pane"
+"k ^B%
+k \\e[<0;3;3M\\e[<0;3;3m
+f here" session "here                │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "the mouse moves a border"
+"k ^B%
+k \\e[<0;20;3M\\e[<32;10;3M\\e[<0;10;3m
+k \\e[<0;21;3M\\e[<32;30;3M\\e[<0;30;3m
+f here" session "here                         │
+                             │
+                             │
+                             │
+                             │
+                             │
+                             │
+                             │
+                             │
+[work] 0:sh*
+" assert-screen
+end
+
+test "the mouse chooses a window"
+"k ^Bc
+f second
+k \\e[<0;9;10M\\e[<0;9;10m
+f first" session "first
+
+
+
+
+
+
+
+
+[work] 0:sh* 1:sh-
+" assert-screen
+end
+
+test "the wheel looks back, and leaves at the end"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13
+k \\e[<64;3;3M" session "1
+2
+3
+4
+5
+6
+7
+8
+9
+[work] 0:sh*
+" assert-screen
+end
+
+test "keys of one's own"
+": bind-key -n F5 split-window -h
+: bind-key S split-window
+k \\e[15~
+k ^BS
+f x" session "                    │
+                    │
+                    │
+                    │
+                    ├───────────────────
+                    │x
+                    │
+                    │
+                    │
+[work] 0:sh*
+" assert-screen
+end
+
+test "a key taken away"
+": unbind-key %
+k ^B%" session "
+
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "a command that is none"
+": foo -x" session "
+
+
+
+
+
+
+
+
+there is no command foo
+" assert-screen
+end
+
+test "an option that is none"
+": split-window -y" session "
+
+
+
+
+
+
+
+
+there is no option -y
+" assert-screen
+end
+
+test "a file that is not there"
+": source-file /nonexistent/x" session "
+
+
+
+
+
+
+
+
+cannot read /nonexistent/x
+" assert-screen
+end
+
+test "an answer is a text, whatever is in it"
+"k ^B,^Uit's \"a\" $x;b\\r" session "
+
+
+
+
+
+
+
+
+[work] 0:it's \"a\" $x;b*
+" assert-screen
+end
+#</screens>
+
+# ---- What is written for a change ------------------------------------------------------
+
+#costs [* | act:Quot] -> [* | n:int]
+# The bytes a terminal gets for what act [*, c:MuxClient | p:MuxPane] -> [*]
+# does to a session of three panes on 50 rows and 200 columns, all full.
+word costs
+    let act in
+        0 mux_new let m:Mux in
+            m mux_commands
+            m 50 200 16777216 "tty" mux_client_new let c_:MuxClient in
+                m "work" "/tmp" mux_session_new let s:MuxSession in
+                    c_ s mux_show
+                    s "" "sh" "/tmp" 0 mux_window_new drop
+                    c_ mux_fit
+                end
+                m c_ "split-window -h ; split-window" mux_run
+                m.panes@ da_len for i in
+                    m.panes@ i da_get as MuxPane let p:MuxPane in
+                        p.rows@ for r in r if p.vt@ "\r\n" vt_feed end r 7 * i + "line %d of the text" sprintf let t:str in p.vt@ t vt_feed t str_free end end
+                        p mux_pane_fed
+                    end
+                end
+                c_ mux_draw c_.out@ strbuf_reset drop
+                c_ c_ mux_window_of MuxWindow.active@ act qcall
+                c_ mux_stale? if c_ mux_draw end
+                c_.out@ strbuf_len
+                c_ mux_client_free
+            end
+            m mux_free_commands m mux_free
+        end
+        act qfree
+    end
+end
+
+test "nothing is written when nothing changed"
+    q( let c_:MuxClient p:MuxPane in p mux_pane_fed end ) costs 0 assert=
+end
+
+test "a character typed is written alone"
+    q( let c_:MuxClient p:MuxPane in p.vt@ "x" vt_feed p mux_pane_fed end ) costs 20 assert<
+end
+
+test "a line that scrolls a pane as wide as the screen moves the others"
+    q( let c_:MuxClient p:MuxPane in
+        c_.m@ c_ "select-layout even-vertical" mux_run c_ mux_draw c_.out@ strbuf_reset drop
+        p.vt@ "\r\nnew" vt_feed p mux_pane_fed
+    end ) costs 120 assert<
+end
+
+test "another pane is chosen: the borders, not the text"
+    q( let c_:MuxClient p:MuxPane in c_.m@ c_ "last-pane" mux_run end ) costs 2600 assert<
+end
+
+# ---- Random ones -------------------------------------------------------------------------
+
+@timeout 600000
+test-each "random keys, commands, output and sizes: the terminal shows what it should" ( "--check-memory=full" "15" ) ( "-O3 --check-overflow" "150" )
+    let flags:str runs:str in
+        l2s "tools/l2tests/mux_fuzz.sl" root-path cmd_arg flags args "-o" cmd_arg "mux_fuzz" scratch-path cmd_arg run ok
+        "mux_fuzz" prog "L2_FUZZ_SEED" "1000" env-str cmd_arg runs cmd_arg 600000 cmd_timeout run
+        out+err "ok\n" assert-str= code 0 assert=
+    end
+end
+
+# ---- Nothing is left over ----------------------------------------------------------------
+
+#of-this-test [*] -> [* | pids:ptr]
+# The processes that have this test's place in their environment: servers,
+# clients and the programs in their panes (a dyn_arr).
+word of-this-test
+    8 da_new let l in
+        "L2MUX_TMPDIR=" place @ place_len @ str_cat let mark:str in
+            "/proc" listdir let names in
+                names dl_len for i in
+                    names i dl_name let name:str in
+                        name parse_int let pid number in
+                            number if
+                                pid "/proc/%d/environ" sprintf let path:str in
+                                    path file_read ignore let env:str in
+                                        env mark contains? if l pid da_push l! end
+                                        env str_free
+                                    end
+                                    path str_free
+                                end
+                            end
+                        end
+                    end
+                end
+                names dl_free
+            end
+            mark str_free
+        end
+        l
+    end
+end
+
+#stays-behind [* | test:int] -> [*]
+# A process beside the test: when the test ended, in whatever way, it ends
+# what the test started and removes its place.  (A server is a session of its
+# own, so nothing else would end it.)
+word stays-behind
+    let test_ in
+        test_ pidfd_open let watched in
+            fork if watched as Fd close ignore ret end
+            # (the runner waits for the test's pipes: none of them here)
+            syscall.setsid drop
+            watched 3 syscall.dup2 drop 4 0x7fffffff 0 syscall.close_range drop
+            "/dev/null" O_RDWR 0 open_file let null in 3 for i in null i syscall.dup2 drop end end
+            watched 0 >= if 3 as Fd POLLIN -1 wait_fd drop end
+            # in order first, then by force; more than once, as one may just be starting
+            50 for i in
+                of-this-test let l in
+                    l da_len for k in l k da_get i 25 < if SIGTERM else SIGKILL end kill ignore end
+                    l da_len 0 == i 3 > and if break end
+                end
+                100 sleep_ms
+            end
+            place @ place_len @ rm_tree ignore
+            0 exit
+        end
+    end
+end
+
+#a-place [*] -> [*]
+# A new directory for this test's servers, and the shell they start.
+word a-place
+    "shell" "#!/bin/sh\n[ \"$1\" = -c ] && exec /bin/sh \"$@\"\nPS1='shell> ' ENV= exec /bin/sh -i\n" write-scratch 493 chmod 0 assert=
+    "l2m" mkdtemp 0 assert= place_len! place!
+    getpid stays-behind
+end
+
+# ---- On a terminal -----------------------------------------------------------------------
+
+#hears [*, vt:VT, master:Fd | ms:int] -> [*]
+# What the program draws, and the answers to what it asks.
+word hears
+    let vt:VT master:Fd ms in
+        master ms pty_read_all let o:str in vt o vt_feed o str_free end
+        vt vt_take_reply let o:str in o.len if master o write_all ignore end o str_free end
+        vt vt_take_requests str_free
+    end
+end
+
+#shows? [*, vt:VT, master:Fd | want:str] -> [* | found:flag]
+# Waits for the screen to have the text, twenty seconds at most.
+word shows?
+    let vt:VT master:Fd want:str in
+        1000 for
+            vt master 20 hears
+            vt vt_text drop let s:str in s want contains? s str_free end if 1 ret end
+        end
+        "the screen has no `" want str_cat "`:\n" str_cat vt vt_text drop str_cat fail-test
+        0
+    end
+end
+
+#types [*, master:Fd | keys:str] -> [*]
+word types let master:Fd keys:str in keys unescape let t:str in master t write_all ignore t str_free end end end
+
+#on-terminal [*, args:str | q:Quot] -> [*]
+# Runs the program on a terminal of 20 rows and 80 columns with a plain shell:
+# q [*, vt:VT, master:Fd | pid:int] -> [*] is to end it.
+word on-terminal
+    let given:str q in
+        a-place
+        __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args "L2MUX_TMPDIR" place @ place_len @ cmd_env "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd let cmd in
+            20 80 vt_new as VT let vt:VT in
+                cmd 20 80 pty_spawn let pid master:Fd in
+                    vt master "shell>" shows? drop
+                    vt vt_alt? 1 assert=
+                    vt master pid q qcall
+                    master close ignore
+                end
+                vt vt_free
+            end
+            cmd cmd_free
+        end
+        q qfree
+    end
+end
+
+#alive? [* | pid:int] -> [* | flag:flag]
+# Whether the process is there and no zombie.
+word alive?
+    let pid in pid mux_stat let state group sid ok in ok if state 'Z' != else 0 end end end
+end
+
+#ends? [* | pid:int] -> [* | flag:flag]
+# Waits for it to be gone.
+word ends? let pid in 1000 for pid alive? not if 1 ret end 10 sleep_ms end 0 end end
+
+#said-pid [*, vt:VT, master:Fd | name:str] -> [* | pid:int]
+# The number after `NAME=` on the screen.
+word said-pid
+    let vt:VT master:Fd name:str in
+        name "=<" str_cat let want:str in
+            vt master want shows? drop
+            1000 for
+                vt vt_text drop let s:str in
+                    s.ptr s want index_of want.len + + let from in
+                        from s.ptr s.len + from - '>' str_cut let n:str rest:str closed in n parse_int closed and end
+                    end
+                    s str_free
+                end if want str_free ret end
+                drop
+                vt master 20 hears
+            end
+            want str_free
+        end
+        0
+    end
+end
+
+test "on a terminal: panes, another size, the end"
+    "--alone" q( let vt:VT master:Fd pid in
+        master "echo on''e; echo a=\"<$$>\"\r" types
+        vt master "one" shows? drop
+        vt master "a" said-pid let first in
+            first alive? 1 assert=
+            master "^B%" types
+            vt master "│shell>" shows? drop
+            master "stty size; echo b=\"<$$>\"\r" types
+            vt master "19 39" shows? drop
+            vt master "b" said-pid let second in
+                vt 12 50 vt_resize master 12 50 pty_resize ignore
+                master "clear; stty size\r" types
+                vt master "11 24" shows? drop
+                master "exit\r" types
+                second ends? assert-true
+                master "clear; stty size\r" types
+                vt master "11 50" shows? drop
+            end
+            master "exit\r" types
+            vt master "[exited]" shows? drop
+            first ends? assert-true
+        end
+        vt vt_alt? 0 assert=
+        pid wait_code 0 assert=
+    end ) on-terminal
+end
+
+test "a closed pane ends its programs, those that do not want to as well"
+    "--alone" q( let vt:VT master:Fd pid in
+        master "^B%" types
+        vt master "│shell>" shows? drop
+        master "sh -c 'trap \"\" HUP TERM; echo b=\"<$$>\"; while :; do sleep 1; done'\r" types
+        vt master "b" said-pid let stubborn in
+            master "^Bxy" types
+            stubborn ends? assert-true
+        end
+        master "sleep 1000 & echo d=\"<$!>\"\r" types
+        vt master "d" said-pid let behind in
+            behind alive? 1 assert=
+            master "^B&y" types
+            behind ends? assert-true
+        end
+        vt master "[exited]" shows? drop
+        pid wait_code 0 assert=
+    end ) on-terminal
+end
+
+test "the terminal goes away: nothing is left"
+    "--alone" q( let vt:VT master:Fd pid in
+        master "echo a=\"<$$>\"\r" types
+        vt master "a" said-pid let sh_ in
+            master close ignore
+            pid ends? assert-true
+            sh_ ends? assert-true
+        end
+        pid wait_code ignore
+    end ) on-terminal
+end
+
+# ---- With a server -----------------------------------------------------------------------
+
+#mux-cmd [* | args:str] -> [* | cmd]
+# The program with the arguments (split at spaces), for this test's servers.
+word mux-cmd
+    let given:str in
+        __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args
+        "L2MUX_TMPDIR" place @ place_len @ cmd_env "L2MUX" cmd_unset_env "L2MUX_PANE" cmd_unset_env "TMUX" cmd_unset_env
+        "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd
+    end
+end
+
+#mux [* | args:str] -> [*]
+# Runs it: code, out and err give what it did.
+word mux mux-cmd 60000 cmd_timeout run end
+
+#mux-ok [* | args:str] -> [* | out:str]
+word mux-ok mux ok out end
+
+#server-pid [*] -> [* | pid:int]
+# 0 for none.
+word server-pid
+    "display-message -p #{pid}" mux code if 0 else out trim parse_int drop end
+end
+
+#with-server [* | q:Quot] -> [*]
+# Runs q in a place for servers of its own; nothing of it is left afterwards.
+word with-server
+    let q in
+        a-place
+        q qcall q qfree
+        "kill-server" mux
+        # (its programs have two seconds before they are killed)
+        500 for of-this-test let l in l da_len l da_free end 0 == if break end 20 sleep_ms end
+        of-this-test da_len 0 assert=
+    end
+end
+
+#attached [*, args:str, rows:int, cols:int | q:Quot] -> [*]
+# Runs the program on a terminal: q [*, vt:VT, master:Fd | pid:int] -> [*] is
+# to end it.
+word attached
+    let given:str rows cols q in
+        given mux-cmd let cmd in
+            rows cols vt_new as VT let vt:VT in
+                cmd rows cols pty_spawn let pid master:Fd in
+                    vt master pid q qcall
+                    master close ignore
+                end
+                vt vt_free
+            end
+            cmd cmd_free
+        end
+        q qfree
+    end
+end
+
+#settings [* | master:Fd] -> [* | flags:int]
+# Of the terminal: what raw changes.
+word settings let master:Fd in 64 halloc let b in master 0x5401 b syscall.ioctl 0 assert= b 12 + u32@ b hfree end end end
+
+#until-out [*, args:str | want:str] -> [*]
+# Asks until the answer has the text.
+word until-out
+    let given:str want:str in
+        500 for given mux out want contains? if ret end 20 sleep_ms end
+        "`" given str_cat "` never said `" str_cat want str_cat "` but:\n" str_cat out str_cat fail-test
+    end
+end
+
+test "commands from a shell"
+    q(
+        "ls" mux code 1 assert= err "no server is running" assert-contains
+        "has-session -t one" mux code 1 assert=
+        "new -d -s one -x 60 -y 10" mux-ok "" assert-str=
+        "ls" mux-ok "one: 1 windows" assert-starts-with
+        "has-session -t one" mux code 0 assert=
+        "has-session -t two" mux code 1 assert=
+        "new -d -s one" mux code 1 assert= err "already a session one" assert-contains
+        "capture-pane -p -t one" "shell>" until-out
+        "send-keys -t one echo Space h''i Enter" mux-ok "" assert-str=
+        "capture-pane -p -t one" "\nhi\n" until-out
+        "split-window -h -t one -l 20 -P -F #{pane_id}:#{pane_width}" mux-ok "%1:20\n" assert-str=
+        "list-panes -t one -F #{pane_index}=#{pane_width}x#{pane_height}" mux-ok "0=39x10\n1=20x10\n" assert-str=
+        "rename-window -t one x ; list-windows -t one -F #W" mux-ok "x\n" assert-str=
+        "kill-pane -t one:0.0 ; list-panes -t one -F #{pane_id}" mux-ok "%1\n" assert-str=
+        "no-such-thing" mux code 1 assert= err "l2 mux: there is no command no-such-thing\n" assert-str=
+        "attach" mux code 1 assert= err "needs a terminal" assert-contains
+        "new" mux code 1 assert= err "needs a terminal" assert-contains
+        "ls" mux-ok '\n' count_byte 1 assert=
+        "-L other ls" mux code 1 assert=
+        "kill-session -t one" mux-ok "" assert-str=
+        "ls" mux code 1 assert=
+    ) with-server
+end
+
+test "detached and attached again: the programs go on, the terminal is as it was"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            vt vt_alt? 1 assert=
+            master settings let raw in
+                master "sleep 0.3; echo la''ter\r" types
+                vt master "sleep" shows? drop
+                master "^Bd" types
+                vt master "[detached (from session one)]" shows? drop
+                pid wait_code 0 assert=
+                vt vt_alt? 0 assert= vt vt_mouse 0 assert=
+                master settings raw != assert-true
+            end
+        end ) attached
+        "ls" mux-ok "attached" assert-not-contains
+        "attach" 14 70 q( let vt:VT master:Fd pid in
+            vt master "later" shows? drop
+            "ls" mux-ok "(attached)" assert-contains
+            master "exit\r" types
+            vt master "[exited]" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+        # (without a session the server ends)
+        100 for "ls" mux code if break end 20 sleep_ms end
+        code 1 assert=
+    ) with-server
+end
+
+test "two clients of different sizes: the window is as large as the last used one wants"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            "attach" 20 90 q( vt master | let vt2:VT master2:Fd pid2 in
+                vt2 master2 "shell>" shows? drop
+                "display-message -p #{window_width}x#{window_height}" "90x19" until-out
+                # (what one types both see)
+                master2 "echo bo''th\r" types
+                vt2 master2 "both" shows? drop
+                vt @ as VT master @ as Fd "both" shows? drop
+                master @ as Fd "x" types
+                "display-message -p #{window_width}x#{window_height}" "60x11" until-out
+                vt2 master2 "·" shows? drop
+                vt @ as VT 8 50 vt_resize master @ as Fd 8 50 pty_resize ignore
+                "display-message -p #{window_width}x#{window_height}" "50x7" until-out
+                master @ as Fd "^Bd" types
+                "display-message -p #{window_width}x#{window_height}" "90x19" until-out
+                master2 "^Bd" types
+                vt2 master2 "[detached" shows? drop
+                pid2 wait_code 0 assert=
+            end ) attached
+            pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "the client is killed: its terminal is given back, the session stays"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master settings let raw in
+                pid SIGKILL kill 0 assert=
+                1000 for vt master 20 hears vt vt_alt? not if break end end
+                vt vt_alt? 0 assert=
+                # (the settings come right after)
+                500 for master settings raw != if break end 10 sleep_ms end
+                master settings raw != assert-true
+            end
+            pid wait_code 137 assert=
+        end ) attached
+        "ls" mux-ok "one: 1 windows" assert-starts-with
+        "ls" mux-ok "attached" assert-not-contains
+    ) with-server
+end
+
+test "a client that is asked to end gives the terminal back"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            pid SIGTERM kill 0 assert=
+            vt master "[ended by a signal]" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+        "has-session -t one" mux code 0 assert=
+    ) with-server
+end
+
+test "the terminal vanishes: the session stays"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master close ignore
+            pid ends? assert-true
+            pid wait_code ignore
+        end ) attached
+        "send-keys -t one echo Space st''ill Enter" mux-ok "" assert-str=
+        "capture-pane -p -t one" "\nstill\n" until-out
+    ) with-server
+end
+
+test "the server dies: the client gives the terminal back and says so, a new one can start"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "echo a=\"<$$>\"\r" types
+            vt master "a" said-pid let sh_ in
+                master settings let raw in
+                    server-pid SIGKILL kill 0 assert=
+                    vt master "[the server is gone, and all that ran in it]" shows? drop
+                    pid wait_code 1 assert=
+                    vt vt_alt? 0 assert=
+                    master settings raw != assert-true
+                end
+                # (the kernel hangs up on its shells)
+                sh_ ends? assert-true
+            end
+        end ) attached
+        "ls" mux code 1 assert=
+        "new -d -s two ; ls" mux-ok "two: 1 windows" assert-starts-with
+    ) with-server
+end
+
+test "a fault of the server is said in a file"
+    q(
+        "new -d" mux-ok "" assert-str=
+        server-pid let pid in pid SIGSEGV kill 0 assert= pid ends? assert-true end
+        syscall.geteuid "l2mux-%d/default.log" sprintf let name:str in
+            place @ place_len @ name path_join file_read ignore "the server ended by signal 11\n" assert-str=
+        end
+    ) with-server
+end
+
+test "many that start at once: one server has them all"
+    q(
+        8 da_new let pids in
+            10 for i in i "new -d -s s%d" sprintf mux-cmd cmd_spawn pids swap da_push pids! end
+            10 for i in pids i da_get wait_code 0 assert= end
+        end
+        "ls" mux-ok '\n' count_byte 10 assert=
+    ) with-server
+end
+
+test "the end of the server ends all programs but those that ignore a hang-up"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "capture-pane -p" "shell>" until-out
+        "send-keys" mux-cmd "trap '' HUP TERM; sleep 1000 & echo a=$!=b; while :; do sleep 1; done" cmd_arg "Enter" cmd_arg run ok
+        "capture-pane -p" "=b" until-out
+        "display-message -p #{pane_pid}" mux-ok trim parse_int drop let sh_ in
+            "kill-server" mux-ok "" assert-str=
+            sh_ ends? assert-true
+        end
+        "ls" mux code 1 assert=
+        # (what ignores a hang-up, as after nohup, goes on: here the sleep)
+        of-this-test let l in
+            l da_len 1 assert=
+            l 0 da_get SIGKILL kill 0 assert=
+            l da_free
+        end
+    ) with-server
+end
+
+test "SIGTERM ends the server, SIGUSR1 makes its socket again"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        server-pid let pid in
+            syscall.geteuid "l2mux-%d/default" sprintf let name:str in
+                place @ place_len @ name path_join unlink 0 assert=
+                "ls" mux code 1 assert=
+                pid SIGUSR1 kill 0 assert=
+                "ls" "one:" until-out
+                pid SIGTERM kill 0 assert=
+                pid ends? assert-true
+                place @ place_len @ name path_join exists? 0 assert=
+            end
+        end
+    ) with-server
+end
+
+test-each "a directory that others can use is refused" ( "chmod 755 l2mux-$(id -u)" "can be used by others" ) ( "mv l2mux-$(id -u) x; ln -s x l2mux-$(id -u)" "is not a directory" )
+    let what whatn why whyn in
+        q( what whatn why whyn |
+            "new -d" mux-ok "" assert-str= "kill-server" mux-ok "" assert-str=
+            "sh" cmd_new "-c" cmd_arg what @ whatn @ cmd_arg place @ place_len @ cmd_cwd run ok
+            "new -d" mux code 2 assert= err why @ whyn @ assert-contains
+        ) with-server
+    end
+end
+
+#talks [* | bytes:str] -> [* | answer:str]
+# Sends the server bytes and gives what comes until it closes.
+word talks
+    let s:str in
+        syscall.geteuid "l2mux-%d/default" sprintf let name:str in
+            place @ place_len @ name path_join unix_connect let sock in
+                sock 0 >= assert-true
+                sock s sock_send_all ignore
+                sock 1 sock_shutdown ignore
+                sock fd_read_all ignore sock close ignore
+            end
+        end
+    end
+end
+
+test "another version of the protocol is told so"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        8 halloc let b in
+            b 0 u32! b 4 + 0 u16! b 6 + 99 u16!
+            b 8 talks let s:str in
+                s.ptr 4 + u16@ MuxSays.version as int assert=
+                s.ptr 8 + s.len 8 - server-pid "1 %d" sprintf assert-str=
+            end
+        end
+    ) with-server
+end
+
+test "bytes that are no message do not hurt the server"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        RNG_SIZE alloc 4711 xs64_init let rng in
+            60 for i in
+                rng 300 rng_below let n in
+                    n 8 + halloc let b in
+                        n for j in b j + rng 256 rng_below c! end
+                        # (some with a header that is right: a RUN with noise in it, a wrong length)
+                        n 8 > i 2 % and if b n 8 - i 3 % if 0 else 7 end + u32! b 4 + rng 6 rng_below u16! b 6 + MUX_PROTOCOL u16! end
+                        b n talks str_free b hfree
+                    end
+                end
+            end
+        end
+        "ls" mux-ok "one: 1 windows" assert-starts-with
+    ) with-server
+end
+
+test "in a pane: its own server and pane are meant, and no session in a session"
+    q(
+        "new -s one" 14 76 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            __mux_tool @ dup strlen "M='" 2swap str_cat "'; clear\r" str_cat let t:str in master t write_all ignore end
+            master "\"$M\" display-message -p 'at #S #{pane_id}'\r" types
+            vt master "at one %0" shows? drop
+            master "\"$M\" new -s two\r" types
+            vt master "this is a pane already" shows? drop
+            master "\"$M\" new -d -s two; \"$M\" switch-client -t two\r" types
+            vt master "[two]" shows? drop
+            master "^Bd" types
+            vt master "[detached (from session two)]" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "suspended and awake"
+    q(
+        "new -s one" 12 60 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            master "^B^Z" types
+            1000 for vt master 20 hears vt vt_alt? not if break end end
+            1000 for pid mux_stat let state group sid ok in state end 'T' == if break end 10 sleep_ms end
+            vt vt_alt? 0 assert=
+            vt 10 50 vt_resize master 10 50 pty_resize ignore
+            pid SIGCONT kill 0 assert=
+            1000 for vt master 20 hears vt vt_alt? if break end end
+            vt master "[one] 0:sh" shows? drop
+            "display-message -p #{window_width}" "50" until-out
+            master "^Bd" types
+            vt master "[detached" shows? drop
+            pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "a new pane has the environment of the session's client, and what a later one brings"
+    q(
+        "new -d -s one" mux-cmd "HERE" "is one" cmd_env "DISPLAY" ":7" cmd_env run ok
+        "new -d -s two" mux-cmd "HERE" cmd_unset_env "DISPLAY" ":8" cmd_env run ok
+        "new-window -t one: -n env" mux-cmd "echo \"[$HERE][$DISPLAY]\"; sleep 100" cmd_arg run ok
+        "capture-pane -p -t one:env" "[is one][:7]" until-out
+        "new-window -t two: -n env" mux-cmd "echo \"[$HERE][$DISPLAY]\"; sleep 100" cmd_arg run ok
+        "capture-pane -p -t two:env" "[][:8]" until-out
+    ) with-server
+end
+
+test "a test that is killed leaves no server and no program"
+    # (the test of the tests: another process takes the test's part and is killed)
+    open_pipe let out_ in_ in
+            fork let child in
+                child 0 == if
+                    a-place
+                    "new -d -s one" mux
+                    "split-window -t one" mux-cmd "trap '' HUP TERM; while :; do sleep 1; done" cmd_arg run
+                    in_ place @ place_len @ write_all ignore
+                    100000 sleep_ms
+                end
+                in_ close ignore
+                64 halloc let b in
+                    out_ b 64 syscall.read let n in n 0 > assert-true b place! n place_len! end
+                    of-this-test da_len 3 >= assert-true
+                    child SIGKILL kill 0 assert= child wait_code 137 assert=
+                    1000 for of-this-test da_len place @ place_len @ exists? or not if break end 20 sleep_ms end
+                    of-this-test da_len 0 assert=
+                    place @ place_len @ exists? 0 assert=
+                end
+            end
+        end
+end

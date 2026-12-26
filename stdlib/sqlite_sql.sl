@@ -19,7 +19,7 @@ import float.sl
 import dyn_arr.sl
 import arena.sl
 import enum.sl
-import peg.sl
+import except.sl
 
 # ---------------------------------------------------------------------------
 #  Values
@@ -328,7 +328,10 @@ word sq_key_at swap SqIndex.keys@ swap da_get as SqKey end
 #  Reading a statement
 # ---------------------------------------------------------------------------
 
-# What the grammar's actions fill in.  All of it lies in the arena, but the da
+# What a word of the statement is.
+enum _SqWord none ident quoted literal sign end
+
+# What is read, and where the reader is.  All of it lies in the arena, but the da
 # lists.
 struct _SqBuild
     field arena ptr
@@ -338,6 +341,14 @@ struct _SqBuild
     field desc i64
     field primary_desc i64      # a column's own PRIMARY KEY DESC, which is no rowid
     field sb ptr                # for texts
+    field sql str
+    field at i64                # the byte after the next word,
+    field start i64             # its first,
+    field word str              # the word
+    field kind _SqWord
+    field on str                # the table of an index
+    field named i64             # where the name of the table or index begins
+    field exists i64            # 1: IF NOT EXISTS
 end
 
 #__sq_zero [*, b:_SqBuild | size:int] -> [* | p:ptr]
@@ -441,6 +452,7 @@ end
 word _sq_index_start
     let b:_SqBuild name:str table:str unique in
         b 0 _sq_key_start
+        b.arena@ table _sq_name b.on!
         b.index@ let ix:SqIndex in
             b.arena@ name _sq_name ix.name!  unique ix.unique!
         end
@@ -469,16 +481,6 @@ word _sq_flag
     end
 end
 
-#_sq_word [*, b:_SqBuild | word:str] -> [*]
-# A word that stands alone: of the table, or how a computed column is kept.
-word _sq_word
-    let b:_SqBuild w:str in
-        w "without" streq_ci if b _SqFlag.keyed _sq_flag end
-        w "strict" streq_ci if b _SqFlag.strict _sq_flag end
-        w "stored" streq_ci if b _SqFlag.stored _sq_flag end
-    end
-end
-
 #_sq_default [*, b:_SqBuild | text:str] -> [*]
 word _sq_default
     let b:_SqBuild s:str in
@@ -496,84 +498,358 @@ word _sq_column_collation
     end
 end
 
-grammar _SqCreate with b:_SqBuild
-    skip ([' '\t\n\r\x0c] / "--" [^\n]* / "/*" (!"*/" .)* "*/"?)*
-    rule statement = create (table_part / index_part) ";"*
+# The statement is read word by word: b.kind and b.word are the next one, not
+# taken yet.
 
-    rule table_part = table_ exists? n:whole_name { b n _sq_table_start } "(" item ("," item / table_rule)* ")" (option ","?)*
-    rule exists = if_ not_ ident_
-    rule whole_name -> str = n:name ("." m:name { m n! })? { n }
-    rule name -> str = ident / <quoted>
-    rule option = w:ident ident_? { b w _sq_word }            # WITHOUT ROWID, STRICT
-    rule item = table_rule / column
+#__sq_word_byte? [* | c:byte] -> [* | flag:flag]
+word __sq_word_byte?
+    let c in c 32 bor 'a' - 26 u< c '0' - 10 u< or c '_' == or c 128 >= or c '$' == or end
+end
 
-    rule column = n:name { b n _sq_column_start } type? column_rule*
-    rule type = t:<type_word+ ("(" [^")"]* ")")?> { b t _sq_column_type }
-    rule type_word = !reserved (ident_ / quoted)
-    rule column_rule = constraint name
-        / not_ null conflicts? { b _SqFlag.not_null _sq_flag }
-        / null conflicts?
-        / primary key d:order conflicts? { b 1 d _sq_column_key } auto?
-        / unique conflicts? { b 0 0 _sq_column_key }
-        / check_ group conflicts? { b _SqFlag.check _sq_flag }
-        / default t:<group / ['-''+']* (number / blob / ident_ / quoted)> { b t _sq_default }
-        / collate n:name { b n _sq_column_collation }
-        / foreign_part
-        / (generated ident_)? as_ group { b _SqFlag.virtual _sq_flag } (w:kept { b w _sq_word })?
-    rule auto = autoincrement { b _SqFlag.auto _sq_flag }
-    rule conflicts = on ident_ ident_ { b _SqFlag.conflict _sq_flag }
-    rule foreign_part = references name { b _SqFlag.foreign _sq_flag } group? foreign_more*
-    rule foreign_more = on ident_ (set (null / default) / ident_) / not_ deferrable / !reserved ident_
-    rule kept -> str = !reserved ident
+#__sq_byte? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
+# Whether byte i of the n is this one.
+word __sq_byte?
+    let p n i c in i n < if p i + c@ c == else 0 end end
+end
 
-    rule table_rule = constraint name table_rule?
-        / primary key { b 1 _sq_key_start } "(" key_part ("," key_part)* auto? ")" conflicts?
-        / unique { b 0 _sq_key_start } "(" key_part ("," key_part)* ")" conflicts?
-        / check_ group conflicts? { b _SqFlag.check _sq_flag }
-        / foreign key group foreign_part
+#__sq_from? [*, p:ptr, n:int, i:int | c:byte] -> [* | flag:flag]
+# Whether byte i of the n is one of the ten from c on.
+word __sq_from?
+    let p n i c in i n < if p i + c@ c - 10 u< else 0 end end
+end
 
-    rule index_part = u:is_unique index_ exists? n:whole_name on t:name { b n t u _sq_index_start }
-        "(" key_part ("," key_part)* ")" (where { b _SqFlag.partial _sq_flag } .*)?
-    rule is_unique -> int = unique { 1 } / { 0 }
-    rule key_part = n:name (collate c:name)? d:order &("," / ")" / autoincrement) { b n c d _sq_key_column }
-        / (!ending piece)+ d:order { b "" "" d _sq_key_column }
-    rule order -> int = desc_ { 1 } / asc_ { 0 } / { 0 }
-    rule ending = (desc_ / asc_) &("," / ")")
+#__sq_next [* | b:_SqBuild] -> [*]
+# Goes to the next word: a name, a text or name in quotes, a number or x'..',
+# or any other byte.  Blanks and comments are passed over.
+word __sq_next
+    let b:_SqBuild in
+        b.at@ b.sql@ let i p n in
+            begin
+                i n < not if break end
+                p i + c@ let c in
+                    c __sq_blank? if i 1 + i!
+                    elif c '-' == p n i 1 + '-' __sq_byte? and if
+                        while i n < if p i + c@ '\n' != else 0 end do i 1 + i! end
+                    elif c '/' == p n i 1 + '*' __sq_byte? and if
+                        p i + 2 + n i - 2 - "*/" index_of let k in k 0 < if n else i k + 4 + end i! end
+                    else break end
+                end
+            again
+            i b.start!
+            i n < not if _SqWord.none b.kind!  p n + 0 b.word!  n b.at! ret end
+            p i + c@ i 1 + let c j in
+                c 32 bor 'x' == p n j '\'' __sq_byte? and if '\'' c!  j 1 + j!  _SqWord.literal
+                elif c '\'' == c '"' == or c '`' == or c '[' == or if _SqWord.quoted
+                elif c '0' - 10 u< p n j '0' __sq_from? c '.' == and or if _SqWord.literal
+                elif c __sq_word_byte? if _SqWord.ident
+                else _SqWord.sign end
+                b.kind!
+                b.kind@ match
+                    [_SqWord.ident] => while j n < if p j + c@ __sq_word_byte? else 0 end do j 1 + j! end
+                    [_SqWord.sign] => 0 drop
+                    [_] =>
+                        c '0' - 10 u< c '.' == or if
+                            while j n < if p j + c@ dup '.' == swap __sq_word_byte? or p j + c@ dup '-' == swap '+' == or p j + 1 - c@ 32 bor 'e' == and or else 0 end do j 1 + j! end
+                        else
+                            c '[' == if ']' c! end
+                            begin
+                                j n < not if break end
+                                j 1 + j!
+                                p j + 1 - c@ c == if
+                                    # (a doubled quote stands for one)
+                                    c ']' != p n j c __sq_byte? and if j 1 + j! else break end
+                                end
+                            again
+                        end
+                end
+                p i + j i - b.word!  j b.at!
+            end
+        end
+    end
+end
 
-    # an expression: only where it ends is of interest
-    rule group = "(" (piece / ",")* ")"
-    rule piece = group / quoted / [^"(),\"'`["]
+#__sq_is [*, b:_SqBuild | s:str] -> [* | flag:flag]
+# Whether the next word is this one, in either case.
+word __sq_is
+    let b:_SqBuild s:str in
+        b.word@ nip s.len == if b.word@ s streq_ci b.kind@ _SqWord.quoted != and else 0 end
+    end
+end
 
-    token ident "a name" = <[A-Za-z_\x80-\xff] [A-Za-z0-9_$\x80-\xff]*>
-    token ident_ "a name" = [A-Za-z_\x80-\xff] [A-Za-z0-9_$\x80-\xff]*
-    token quoted "a name" = "\"" ([^"\""] / "\"\"")* "\"" / "'" ([^"'"] / "''")* "'" / "`" ([^"`"] / "``")* "`" / "[" [^"]"]* "]"
-    token blob = [xX] "'" [^"'"]* "'"
-    token number = [0-9.] ([eE] ['-''+'] / [0-9A-Za-z._])*
-    token reserved = (~"constraint" / ~"primary" / ~"not" / ~"null" / ~"unique" / ~"check" / ~"default" / ~"collate" / ~"references" / ~"generated" / ~"as") ![A-Za-z0-9_$\x80-\xff]
-    token create "CREATE" = ~"create" ![A-Za-z0-9_$\x80-\xff]
-    token table_ "TABLE" = ~"table" ![A-Za-z0-9_$\x80-\xff]
-    token index_ "INDEX" = ~"index" ![A-Za-z0-9_$\x80-\xff]
-    token unique "UNIQUE" = ~"unique" ![A-Za-z0-9_$\x80-\xff]
-    token if_ "IF" = ~"if" ![A-Za-z0-9_$\x80-\xff]
-    token not_ "NOT" = ~"not" ![A-Za-z0-9_$\x80-\xff]
-    token constraint "CONSTRAINT" = ~"constraint" ![A-Za-z0-9_$\x80-\xff]
-    token primary "PRIMARY" = ~"primary" ![A-Za-z0-9_$\x80-\xff]
-    token key "KEY" = ~"key" ![A-Za-z0-9_$\x80-\xff]
-    token null "NULL" = ~"null" ![A-Za-z0-9_$\x80-\xff]
-    token check_ "CHECK" = ~"check" ![A-Za-z0-9_$\x80-\xff]
-    token default "DEFAULT" = ~"default" ![A-Za-z0-9_$\x80-\xff]
-    token collate "COLLATE" = ~"collate" ![A-Za-z0-9_$\x80-\xff]
-    token references "REFERENCES" = ~"references" ![A-Za-z0-9_$\x80-\xff]
-    token foreign "FOREIGN" = ~"foreign" ![A-Za-z0-9_$\x80-\xff]
-    token generated "GENERATED" = ~"generated" ![A-Za-z0-9_$\x80-\xff]
-    token as_ "AS" = ~"as" ![A-Za-z0-9_$\x80-\xff]
-    token autoincrement "AUTOINCREMENT" = ~"autoincrement" ![A-Za-z0-9_$\x80-\xff]
-    token on "ON" = ~"on" ![A-Za-z0-9_$\x80-\xff]
-    token set "SET" = ~"set" ![A-Za-z0-9_$\x80-\xff]
-    token deferrable "DEFERRABLE" = ~"deferrable" ![A-Za-z0-9_$\x80-\xff]
-    token where "WHERE" = ~"where" ![A-Za-z0-9_$\x80-\xff]
-    token desc_ "DESC" = ~"desc" ![A-Za-z0-9_$\x80-\xff]
-    token asc_ "ASC" = ~"asc" ![A-Za-z0-9_$\x80-\xff]
+#__sq_take [*, b:_SqBuild | s:str] -> [* | flag:flag]
+# Takes the next word if it is this one.
+word __sq_take
+    let b:_SqBuild s:str in b s __sq_is if b __sq_next 1 else 0 end end
+end
+
+#__sq_expected [*, b:_SqBuild | what:str] -> [*]
+# Ends the reading with an error at the next word.
+word __sq_expected
+    let b:_SqBuild what:str in
+        b.sb@ strbuf_reset what strbuf_append " expected" strbuf_append
+        b.kind@ _SqWord.none == if " at the end" strbuf_append
+        else ", not " strbuf_append b.word@ 40 min strbuf_append end drop
+        1 b.arena@ b.sb@ strbuf_str arena_strdup err_new throw
+    end
+end
+
+#__sq_need [*, b:_SqBuild | s:str] -> [*]
+word __sq_need
+    let b:_SqBuild s:str in b s __sq_take not if b s __sq_expected end end
+end
+
+#__sq_need_name [* | b:_SqBuild] -> [* | name:str]
+# Takes a name, in quotes or not.
+word __sq_need_name
+    let b:_SqBuild in
+        b.kind@ _SqWord.ident == b.kind@ _SqWord.quoted == or not if b "a name" __sq_expected end
+        b.word@ b __sq_next
+    end
+end
+
+#__sq_group [* | b:_SqBuild] -> [*]
+# Passes over ( ... ), groups in it included.
+word __sq_group
+    0 let b:_SqBuild deep in
+        b "(" __sq_is not if b "(" __sq_expected end
+        begin
+            b.kind@ _SqWord.none == if b ")" __sq_expected end
+            b "(" __sq_is if deep 1 + deep! end
+            b ")" __sq_is if deep 1 - deep! end
+            b __sq_next
+            deep 0 == if ret end
+        again
+    end
+end
+
+#__sq_since [*, b:_SqBuild | from:int] -> [* | s:str]
+# The text from there to the word before the next.
+word __sq_since
+    let b:_SqBuild from in b.sql@ drop from + b.start@ from - rtrim end
+end
+
+#__sq_conflict [* | b:_SqBuild] -> [*]
+# ON CONFLICT ..., when it is there.
+word __sq_conflict
+    let b:_SqBuild in
+        b "on" __sq_take if b "conflict" __sq_need b __sq_need_name 2drop b _SqFlag.conflict _sq_flag end
+    end
+end
+
+#__sq_order [* | b:_SqBuild] -> [* | desc:int]
+word __sq_order
+    let b:_SqBuild in b "desc" __sq_take if 1 ret end b "asc" __sq_take drop 0 end
+end
+
+#__sq_reserved? [* | b:_SqBuild] -> [* | flag:flag]
+# Whether the next word begins a part of a column, and is not its type's.
+word __sq_reserved?
+    let b:_SqBuild in
+        b "constraint" __sq_is b "primary" __sq_is or b "not" __sq_is or b "null" __sq_is or b "unique" __sq_is or
+        b "check" __sq_is or b "default" __sq_is or b "collate" __sq_is or b "references" __sq_is or
+        b "generated" __sq_is or b "as" __sq_is or
+    end
+end
+
+#__sq_references [* | b:_SqBuild] -> [*]
+# REFERENCES table (columns) ON DELETE ... DEFERRABLE ...
+word __sq_references
+    let b:_SqBuild in
+        b "references" __sq_need b __sq_need_name 2drop
+        b _SqFlag.foreign _sq_flag
+        b "(" __sq_is if b __sq_group end
+        begin
+            b "on" __sq_take if
+                b __sq_need_name 2drop
+                b "set" __sq_take if b "null" __sq_take not if b "default" __sq_need end
+                else b __sq_need_name 2drop end
+            elif b "not" __sq_is if
+                b.at@ b.start@ let after here in
+                    b __sq_next
+                    b "deferrable" __sq_take not if
+                        # (NOT NULL is the column's)
+                        here b.at!  b __sq_next ret
+                    end
+                end
+            elif b "deferrable" __sq_take if
+            elif b "match" __sq_is b "initially" __sq_is or if b __sq_next b __sq_need_name 2drop
+            else ret end
+        again
+    end
+end
+
+#__sq_default_text [* | b:_SqBuild] -> [* | s:str]
+# What stands after DEFAULT.
+word __sq_default_text
+    let b:_SqBuild in
+        b.start@ let from in
+            while b "-" __sq_is b "+" __sq_is or do b __sq_next end
+            b "(" __sq_is if b __sq_group
+            elif b.kind@ _SqWord.sign == b.kind@ _SqWord.none == or if b "a value" __sq_expected
+            else b __sq_next end
+            b from __sq_since
+        end
+    end
+end
+
+#__sq_column_rule [* | b:_SqBuild] -> [* | flag:flag]
+# One part of a column after its type; 0 when there is no more.
+word __sq_column_rule
+    let b:_SqBuild in
+        b.kind@ _SqWord.ident != if 0 ret end
+        b "constraint" __sq_take if b __sq_need_name 2drop 1 ret end
+        b "not" __sq_take if b "null" __sq_need b _SqFlag.not_null _sq_flag b __sq_conflict 1 ret end
+        b "null" __sq_take if b __sq_conflict 1 ret end
+        b "primary" __sq_take if
+            b "key" __sq_need
+            b 1 b __sq_order _sq_column_key
+            b __sq_conflict
+            b "autoincrement" __sq_take if b _SqFlag.auto _sq_flag end
+            1 ret
+        end
+        b "unique" __sq_take if b 0 0 _sq_column_key b __sq_conflict 1 ret end
+        b "check" __sq_take if b __sq_group b _SqFlag.check _sq_flag b __sq_conflict 1 ret end
+        b "default" __sq_take if b b __sq_default_text _sq_default 1 ret end
+        b "collate" __sq_take if b b __sq_need_name _sq_column_collation 1 ret end
+        b "references" __sq_is if b __sq_references 1 ret end
+        b "generated" __sq_is b "as" __sq_is or if
+            b "generated" __sq_take if b "always" __sq_need end
+            b "as" __sq_need b __sq_group
+            b _SqFlag.virtual _sq_flag
+            b "stored" __sq_take if b _SqFlag.stored _sq_flag else b "virtual" __sq_take drop end
+            1 ret
+        end
+        0
+    end
+end
+
+#__sq_column [* | b:_SqBuild] -> [*]
+word __sq_column
+    let b:_SqBuild in
+        b b __sq_need_name _sq_column_start
+        b.start@ let from in
+            while b.kind@ _SqWord.ident == b.kind@ _SqWord.quoted == or if b __sq_reserved? not else 0 end do b __sq_next end
+            b "(" __sq_is b.start@ from > and if b __sq_group end
+            b.start@ from > if b b from __sq_since _sq_column_type end
+        end
+        while b __sq_column_rule do end
+    end
+end
+
+#__sq_key_part [* | b:_SqBuild] -> [*]
+# A column of a key or an index, or an expression.
+word __sq_key_part
+    let b:_SqBuild in
+        b.start@ let from in
+            b.kind@ _SqWord.ident == b.kind@ _SqWord.quoted == or if
+                b __sq_need_name "" let name:str coll:str in
+                    b "collate" __sq_take if b __sq_need_name coll! end
+                    b __sq_order let desc in
+                        b "," __sq_is b ")" __sq_is or b "autoincrement" __sq_is or if b name coll desc _sq_key_column ret end
+                    end
+                end
+            end
+            from b.at!  b __sq_next
+            0 let desc in
+                while b "," __sq_is b ")" __sq_is or not do
+                    b.kind@ _SqWord.none == if b ")" __sq_expected end
+                    b "desc" __sq_is desc!
+                    b "(" __sq_is if b __sq_group else b __sq_next end
+                end
+                b "" "" desc _sq_key_column
+            end
+        end
+    end
+end
+
+#__sq_key_parts [* | b:_SqBuild] -> [*]
+# ( column, ... )
+word __sq_key_parts
+    let b:_SqBuild in
+        b "(" __sq_need
+        begin b __sq_key_part b "," __sq_take not if break end again
+        b "autoincrement" __sq_take if b _SqFlag.auto _sq_flag end
+        b ")" __sq_need
+    end
+end
+
+#__sq_table_rule [* | b:_SqBuild] -> [* | flag:flag]
+# A constraint of the table; 0 when the next word begins none.
+word __sq_table_rule
+    let b:_SqBuild in
+        b.kind@ _SqWord.ident != if 0 ret end
+        b "constraint" __sq_take if b __sq_need_name 2drop b __sq_table_rule drop 1 ret end
+        b "primary" __sq_take if b "key" __sq_need b 1 _sq_key_start b __sq_key_parts b __sq_conflict 1 ret end
+        b "unique" __sq_take if b 0 _sq_key_start b __sq_key_parts b __sq_conflict 1 ret end
+        b "check" __sq_take if b __sq_group b _SqFlag.check _sq_flag b __sq_conflict 1 ret end
+        b "foreign" __sq_take if b "key" __sq_need b __sq_group b __sq_references 1 ret end
+        0
+    end
+end
+
+#__sq_whole_name [* | b:_SqBuild] -> [* | name:str]
+# IF NOT EXISTS, when it is there, and a name, of a database's too.
+word __sq_whole_name
+    let b:_SqBuild in
+        b "if" __sq_take if b "not" __sq_need b "exists" __sq_need 1 b.exists! end
+        b.start@ b.named!
+        b __sq_need_name let n:str in
+            b "." __sq_take if b.start@ b.named! b __sq_need_name n! end
+            n
+        end
+    end
+end
+
+#__sq_statement [* | b:_SqBuild] -> [*]
+# CREATE TABLE or CREATE INDEX, all of it.
+word __sq_statement
+    let b:_SqBuild in
+        b __sq_next
+        b "create" __sq_need
+        b "table" __sq_take if
+            b b __sq_whole_name _sq_table_start
+            b "(" __sq_need
+            b __sq_column
+            begin
+                # (a comma may be left out before a constraint)
+                b "," __sq_take let comma in
+                    b __sq_table_rule not if comma if b __sq_column else break end end
+                end
+            again
+            b ")" __sq_need
+            begin
+                b "without" __sq_take if b "rowid" __sq_need b _SqFlag.keyed _sq_flag
+                elif b "strict" __sq_take if b _SqFlag.strict _sq_flag
+                else break end
+                b "," __sq_take drop
+            again
+        else
+            b "unique" __sq_take let unique in
+                b "index" __sq_need
+                b __sq_whole_name let name:str in
+                    b "on" __sq_need
+                    b name b __sq_need_name unique _sq_index_start
+                end
+            end
+            b __sq_key_parts
+            b "where" __sq_take if b _SqFlag.partial _sq_flag  while b.kind@ _SqWord.none != do b __sq_next end end
+        end
+        while b ";" __sq_take do end
+        b.kind@ _SqWord.none != if b "the end" __sq_expected end
+    end
+end
+
+#_sq_create_read [*, sql:str | b:_SqBuild] -> [* | problem:str]
+# Reads a statement into b (the text in the arena): "", or why it could not.
+word _sq_create_read
+    let sql:str b:_SqBuild in
+        b.arena@ sql arena_strdup b.sql!  0 b.at!
+        try b __sq_statement
+        catch let err in
+            b.arena@ err err_msg arena_strdup err err_free ret
+        end end
+        ""
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -586,15 +862,15 @@ word __sq_constant
     let b:_SqBuild s:str v:SqValue in
         s trim s!
         s.len 0 == if 0 ret end
-        s.ptr c@ let first in
-            first '(' == if
+        s.ptr c@ let ch in
+            ch '(' == if
                 s.ptr s.len 1 - + c@ ')' == not if 0 ret end
                 b s.ptr 1 + s.len 2 - v __sq_constant ret
             end
-            first '-' == first '+' == or if
+            ch '-' == ch '+' == or if
                 b s.ptr 1 + s.len 1 - v __sq_constant not if 0 ret end
                 v.kind@ SqKind.text >= if 0 ret end
-                first '-' == if
+                ch '-' == if
                     v.kind@ SqKind.int == if
                         v.v@ 0x8000000000000000 == if v.v@ int>float fneg v.v! SqKind.real v.kind! else v.v@ neg v.v! end
                     elif v.kind@ SqKind.real == if
@@ -604,7 +880,7 @@ word __sq_constant
                 end
                 1 ret
             end
-            first 'x' == first 'X' == or if s.len 3 >= if s.ptr 1 + c@ '\'' == else 0 end else 0 end if
+            ch 'x' == ch 'X' == or if s.len 3 >= if s.ptr 1 + c@ '\'' == else 0 end else 0 end if
                 s.len 3 - 2 / let n in
                     s.len 3 - 1 band if 0 ret end
                     b.arena@ n arena_alloc let to in
@@ -619,13 +895,13 @@ word __sq_constant
                 end
                 1 ret
             end
-            first '\'' == first '"' == or first '`' == or first '[' == or if
+            ch '\'' == ch '"' == or ch '`' == or ch '[' == or if
                 # (one text, not two with something between)
-                s.ptr s.len 1 - + c@ first '[' == if ']' else first end == not if 0 ret end
-                first '[' == not if s.ptr 1 + s.len 2 - first count_byte 1 band if 0 ret end end
+                s.ptr s.len 1 - + c@ ch '[' == if ']' else ch end == not if 0 ret end
+                ch '[' == not if s.ptr 1 + s.len 2 - ch count_byte 1 band if 0 ret end end
                 b.arena@ s _sq_name v.n! v.v!  SqKind.text v.kind! 1 ret
             end
-            first '0' - 10 u< first '.' == or if
+            ch '0' - 10 u< ch '.' == or if
                 s.len 2 > if s.ptr 1 + c@ 32 bor 'x' == else 0 end if
                     s.ptr 2 + s.len 2 - parse_hex not if drop 0 ret end v.v! SqKind.int v.kind! 1 ret
                 end
@@ -851,16 +1127,15 @@ word _sq_table_read
         b _SqBuild.size memzero
         arena b.arena!  64 strbuf_new b.sb!
         defer b.sb@ strbuf_free b hfree end
-        sql b _SqCreate.parse let err:str in
+        sql b _sq_create_read let err:str in
             err.len b.table@ 0 == or if
                 b.table@ if b.table@ _sq_table_lists_free end
                 b SqTable.size __sq_zero as SqTable b.table!
                 b.table@ let t:SqTable in
                     1 da_new t.columns!  1 da_new t.indexes!  1 da_new t.uniques!  -1 t.rowid!
-                    err.len if arena err arena_strdup else "it makes no table" end t.problem!
+                    err.len if err else "it makes no table" end t.problem!
                 end
             else b format _sq_table_done end
-            err.len if err str_free end
         end
         b.table@ let t:SqTable in arena sql arena_strdup t.sql! t end
     end
@@ -873,14 +1148,14 @@ word _sq_index_read
         b _SqBuild.size memzero
         arena b.arena!  64 strbuf_new b.sb!
         defer b.sb@ strbuf_free b hfree end
-        sql b _SqCreate.parse let err:str in
+        sql b _sq_create_read let err:str in
             b.index@ 0 == b.table@ 0 != or if
                 b.table@ if b.table@ _sq_table_lists_free 0 b.table! end
                 b 0 _sq_key_start
                 err.len 0 == if b.index@ let ix:SqIndex in "it makes no index" ix.problem! end end
             end
             b.index@ let ix:SqIndex in
-                err.len if arena err arena_strdup ix.problem! err str_free end
+                err.len if err ix.problem! end
                 t ix.table!
                 t.problem@ nip if t.problem@ ix.problem! end
                 ix.problem@ nip 0 == if t ix format __sq_resolve  b t ix __sq_row_keys end

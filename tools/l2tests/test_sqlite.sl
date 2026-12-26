@@ -6,6 +6,7 @@
 
 import ./support.sl
 import ./sqlite_support.sl
+import hash.sl
 
 #recorded [* | name:str] -> [*, path:str]
 # A recorded file.
@@ -34,8 +35,13 @@ word names-of
 end
 
 test "all rows of a recorded file, both ways, and by its indexes"
-    "kinds.db" recorded 0 db-text "kinds.txt" recorded file_read assert-true assert-str=
-    "kinds.db" recorded 1 db-text "kinds-back.txt" recorded file_read assert-true assert-str=
+    # (compared by hash with what sqlite3 printed; with it, line by line)
+    2 for back in
+        "kinds.db" recorded back db-text let text:str in
+            sqlite3? if text "kinds.db" copied let path:str in path back db-sql path 2swap sqlite3 end assert-str= end
+            text fnv1a64 back if 0x27543d5f995a7955 else 0x5c0dc347fff46a51 end assert=
+        end
+    end
 end
 
 test "UTF-16, and bytes reserved in each page"

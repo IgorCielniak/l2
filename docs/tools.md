@@ -46,6 +46,7 @@ compiler):
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
+| `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
@@ -1104,6 +1105,85 @@ shows none.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
 each source of numbers is one entry in a list there (`top_source`).
 
+## Several terminals in one, `l2 mux`
+
+`l2 mux` (`build/l2mux`, `tools/l2mux.sl`) divides a terminal into panes, each with a shell or
+another program in it, and keeps more of them in windows, listed in the line at the bottom. It
+works as tmux does: a key after the prefix Ctrl-b is for the multiplexer, every other key goes
+to the program.
+
+The shells belong to a server that runs in the background, so they go on when the terminal is
+closed or the connection breaks. `Ctrl-b d` leaves a session on purpose.
+
+| Command | |
+|---|---|
+| `l2 mux`, `l2 mux new -s NAME` | a new session (`-A`: or the one of that name; `-d`: without showing it) |
+| `l2 mux ls` | the sessions |
+| `l2 mux attach`, `attach -t NAME` | show one again; `-d` ends its other terminals |
+| `l2 mux send-keys -t NAME 'make test' Enter` | type into it |
+| `l2 mux capture-pane -p -t NAME` | the text of its screen (`-S -100`: and of 100 lines before) |
+| `l2 mux split-window -h -t NAME 'htop'` | another pane in it |
+| `l2 mux kill-session -t NAME`, `kill-server` | the end, for one or for all |
+
+They are tmux's commands with tmux's short names and most of their options; `l2 mux
+list-commands` shows all. `;` between them (`\;` in a shell) gives several at once, and
+`-t NAME:WINDOW.PANE` says which pane is meant.
+
+| After Ctrl-b | |
+|---|---|
+| `%`, `"` | another pane at the right, below |
+| arrows, `o`, `;` | the pane in that direction, the next one, the last one |
+| Ctrl-arrows, Alt-arrows | the pane larger or smaller, by 1 or by 5; more of them within half a second need no prefix |
+| `z` | the pane as large as the window, and back |
+| `x` | close the pane (it asks) |
+| `{`, `}`, Ctrl-o, Alt-o | swap it with the one before or after; turn all of them round |
+| `!` | the pane in a window of its own |
+| Space, Alt-1 to Alt-5, `E` | the next layout; one of the five; the panes beside this one equally large |
+| `q` | the panes' numbers; a number then chooses |
+| `c`, `,`, `&` | a new window, its name, close it (it asks) |
+| `0` to `9`, `'`, `n`, `p`, `l` | a window by its number, the next, the one before, the last one |
+| `w`, `s`, `f` | all windows in a list, all sessions; find a window by its text |
+| `.` | the window under another number |
+| `[`, PgUp, `]` | look back in the pane's history; paste what was copied |
+| `d`, Ctrl-z | leave the session; suspend the client |
+| `(`, `)`, `L` | the session before, the next one, the last one |
+| `:`, `?` | a command; all keys |
+| Ctrl-b | the Ctrl-b itself, for the program |
+
+The mouse chooses panes and windows, moves borders, and its wheel looks back. A program that
+wants the mouse gets it.
+
+A new pane starts in the directory of the one it was made from. A pane keeps the last 2000
+lines that went off its top (`set history-limit 10000`). Closing it ends its programs, as
+closing a terminal does: they get SIGHUP, and SIGKILL when they are still there two seconds
+later. What was started with `nohup` in the background stays.
+
+`:` takes the same commands as the shell: `split-window -h -l 30%`, `resize-pane -x 80`,
+`join-pane -s :2`, `select-layout tiled`.
+
+Several terminals can show one session. A window is as large as the terminal that was used last
+wants it; a smaller one shows a part, a larger one dots around it.
+
+What happens when something ends:
+
+- The terminal is closed, or the client is killed: the session goes on. The terminal gets its
+  settings back.
+- The server is killed or fails: everything that ran in it is lost, as after closing a terminal.
+  The clients give their terminals back and say so. A fault is noted in `default.log` beside the
+  socket. The next `l2 mux` starts a new server.
+- `kill -TERM` ends the server in order, with SIGHUP for all programs. `kill -USR1` makes the
+  socket again when something cleaned it away.
+
+The socket is in `/tmp/l2mux-UID` (or `$L2MUX_TMPDIR/l2mux-UID`), a directory that must belong to
+you and be closed to others; the server talks to no other user but root. `-L NAME` is another
+server beside the usual one, `-S PATH` one at a path. `--alone` does without a server: all ends
+with the terminal.
+
+`--screen ROWSxCOLS --keys TEXT` draws one screen as text, without a terminal and without
+programs. The panes are in `libs/mux.sl`, the pictures in `libs/mux_draw.sl`, the commands and
+keys in `libs/mux_cmd.sl`, the server and its protocol in `libs/mux_net.sl`; each pane is a
+screen of `libs/vt.sl`.
+
 ## lev, the editor
 
 `l2 lev [FILE|DIR|-...]` (`build/lev`, `tools/lev.sl`) is a modal editor written in L2,
@@ -1165,7 +1245,7 @@ lev's keys are vi's:
   `:set nu?`, `:set` alone lists them). Ranges are vi's (`'<,'>`, `'a`, `.,+3`, `%`);
   Tab completes the command line.
 - **Fixes**: `g.` (`:fix`) makes the fix that the message on the line knows: the
-  word meant, a missing import, ... "g. fixes it" after the message says that there is
+  word meant, a missing import, `==` for `=`, ... "g. fixes it" after the message says that there is
   one. A certain fix is made at once, several are shown in a list; in visual mode
   and with `:[range]fix` for all the lines. `:fixall` makes every certain fix in the
   file, checks the file again and goes on until none is left: one change for `u`.
@@ -1470,7 +1550,8 @@ screen: tools/l2tests/test_lev.sl tests it so.
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
 editor, with the language server; nothing is downloaded. For debugging see
 [In an editor](#in-an-editor). For an unknown word that a library
-defines a quick fix adds the import. The server takes `-W NAME` to turn
+defines a quick fix adds the import; other messages that know the right text (`=` for `==`, `for i` for
+`for i in`, a name with a letter wrong) have one too, and those that are certain are marked preferred. The server takes `-W NAME` to turn
 a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
 other places, and a quick fix makes it a word. The files are in
 [editors/](../editors/), and all of them indent as `l2 fmt`.

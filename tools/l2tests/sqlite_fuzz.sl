@@ -1,7 +1,7 @@
 # sqlite_fuzz - reads damaged database files: FILE SEED N changes some bytes of
-# the file N times, and reads all of it each time by every way there is.  An
-# error that sqlite.sl throws is what should come of it; test_sqlite.sl builds
-# this with --check-memory.
+# the file N times, and reads all of it each time by every way there is; with
+# `write` after it, writes to all of its tables too.  An error that sqlite.sl
+# throws is what should come of it; the suites build this with --check-memory.
 
 import stdlib.sl
 import str.sl
@@ -9,7 +9,7 @@ import fmt.sl
 import fs.sl
 import except.sl
 import rand.sl
-import sqlite.sl
+import sqlite_write.sl
 
 sized_global rng_ 24
 word pick_ rng_ swap rng_below end
@@ -18,7 +18,7 @@ word pick_ rng_ swap rng_below end
 # Frees the error; one that is not sqlite.sl's own ends the program.
 word expected
     let err in
-        err err_code SQ_UNSUPPORTED >= err err_code SQ_NOT_A_DATABASE <= and not if
+        err err_code SQ_FULL >= err err_code SQ_NOT_A_DATABASE <= and not if
             err err_msg eputs 1 exit
         end
         err err_free
@@ -64,6 +64,63 @@ word read-all
     end
 end
 
+#change-table [*, db:Sqlite, name:str | vs:SqValues] -> [*]
+# Adds, changes and deletes some rows.
+word change-table
+    let db:Sqlite name:str vs:SqValues in
+        60 for i in
+            try
+                4 pick_ match
+                    [0] => db name 40 pick_ sq_delete drop
+                    [1] =>
+                        vs sq_values_clear  vs sq_add_keep  vs 100 pick_ sq_add_int
+                        db name 40 pick_ vs sq_update drop
+                    [_] =>
+                        vs sq_values_clear
+                        vs sq_add_null
+                        3 for
+                            4 pick_ match
+                                [0] => vs 1000 pick_ sq_add_int
+                                [1] => 900 pick_ let n in n halloc let s in s n 'x' memset vs s n sq_add_text s hfree end end
+                                [_] => vs "some text that is not long" sq_add_text
+                            end
+                        end
+                        db name vs sq_insert drop
+                end
+            catch expected end
+        end
+    end
+end
+
+#change-all [* | path:str] -> [*]
+word change-all
+    sq_values_new let path:str vs:SqValues in
+        defer vs sq_values_free end
+        path sq_open_write let db:Sqlite in
+            defer db sq_close end
+            db sq_no_sync
+            2 for pass in
+                try
+                    pass if db sq_begin end
+                    0 let i in
+                        while i db sq_table_count < do
+                            db i sq_table_at SqTable.name@ str_copy let name:str in
+                                db name vs change-table
+                                name str_free
+                            end
+                            i 1 + i!
+                        end
+                    end
+                    pass if db sq_commit end
+                catch expected end
+                db.writer@ as _SqWriter let w:_SqWriter in w.open@ if db sq_rollback end end
+            end
+            try db "CREATE INDEX new ON t(a)" sq_define drop catch expected end
+            try db "t" sq_drop_table catch expected end
+        end
+    end
+end
+
 #damage [*, s:ptr | len:int] -> [* | len:int]
 # Changes one to three bytes, most often near the start of a page or of the
 # file; now and then the file is cut.
@@ -92,6 +149,7 @@ word main
                     orig str_copy let s:str in
                         copy s.ptr s damage file_write ignore
                         try copy read-all catch expected refused 1 + refused! end
+                        argc 4 > if try copy change-all catch expected end end
                         s str_free
                     end
                 end

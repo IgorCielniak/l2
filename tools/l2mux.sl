@@ -1,0 +1,265 @@
+# l2mux - several terminals in one: `l2 mux`
+#
+# The model is in libs/mux.sl (sessions, windows, panes and their programs),
+# the picture in libs/mux_draw.sl, the commands and keys in libs/mux_cmd.sl,
+# the server and what a client says to it in libs/mux_net.sl.
+
+import stdlib.sl
+import linux.sl
+import str.sl
+import io.sl
+import fs.sl
+import process.sl
+import evloop.sl
+import dyn_arr.sl
+import ../libs/mux_loop.sl
+import ../libs/mux_net.sl
+
+flags "--no-ct-run-main"
+
+const SIGWINCH 28               # the terminal has another size
+
+#wrong [* | text:str] -> [*]
+# Says it and ends.
+word wrong "l2 mux: " ewrite_buf eputs 2 exit end
+
+const USAGE "usage: l2 mux [-L NAME | -S SOCKET] [COMMAND [OPTIONS] [; COMMAND ...]]
+
+Several terminals in one: sessions of windows, split into panes.  They go on
+when the terminal is closed.  The keys and commands are tmux's: C-b ? lists
+the keys.
+
+  l2 mux                        a new session
+  l2 mux new -s NAME            one with a name (-A: or the one that is there)
+  l2 mux ls                     the sessions
+  l2 mux attach [-t NAME]       show one again (-d: only here); C-b d leaves it
+  l2 mux send-keys -t NAME 'make' Enter
+  l2 mux split-window -h -t NAME
+  l2 mux capture-pane -p -t NAME    the text of a pane
+  l2 mux kill-session -t NAME, kill-server
+  l2 mux list-commands          all of them
+
+options:
+  -h, --help           show this help and exit
+  -L, --name NAME      another server, by a name of its own
+  -S, --socket PATH    another server, by its socket
+      --alone          without a server: everything ends with the terminal
+      --screen RxC     draw once on such a screen, without a terminal or programs
+      --keys KEYS      the keys typed before that"
+
+struct Given
+    field name str
+    field socket str
+    field alone flag
+    field screen str
+    field keys str
+    field help flag
+end
+
+#given [*, g:Given | words:ptr] -> [*]
+# The options before the command; the command's words into the list.
+word given
+    let g:Given words in
+        1 let i in
+            begin
+                i argc >= if break end
+                i arg-at let one:str in
+                    one "-" starts_with? not if break end
+                    i 1 + i!
+                    one "--" streq if break end
+                    one match
+                        ["-h" | "--help"] => 1 g.help! continue
+                        ["--alone"] => 1 g.alone! continue
+                    end
+                    # --name=X, --name X, -LX, -L X
+                    one "--" starts_with? if one '=' str_cut else one.ptr 2 one.ptr 2 + one.len 2 - one.len 2 > end let opt:str value:str has in
+                        has not if
+                            i argc >= if "a value is missing after " opt str_cat wrong end
+                            i arg-at value! i 1 + i!
+                        end
+                        opt match
+                            ["-L" | "--name"] => value g.name!
+                            ["-S" | "--socket"] => value g.socket!
+                            ["--screen"] => value g.screen!
+                            ["--keys"] => value g.keys!
+                            [_] => "there is no option " one str_cat wrong
+                        end
+                    end
+                end
+            again
+            while i argc < do words i arg-at strlist_push words! i 1 + i! end
+            words
+        end
+    end
+end
+
+#arg-at [* | i:int] -> [* | s:str]
+word arg-at argv@ dup strlen end
+
+#screen-size [* | text:str] -> [*, rows | cols]
+# `24x80`; 0 0 when it is not one.
+word screen-size
+    'x' str_cut drop let rows:str cols:str in
+        rows parse_int cols parse_int let r rok c cok in
+            rok cok and r 1 - 1000 u< and c 1 - 1000 u< and if r c else 0 0 end
+        end
+    end
+end
+
+#run-headless [*, rows:int, cols:int | keys:str] -> [*]
+# Without a terminal: the keys (each part between newlines read on its own),
+# then the screen printed.  No programs are started.
+word run-headless
+    let rows cols keys:str in
+        0 mux_new let m:Mux in
+            m mux_commands
+            m rows cols 256 "headless" mux_client_new let c_:MuxClient in
+                m "0" "/" mux_session_new let s:MuxSession in
+                    s "" "sh" "/" m MuxOpt.base_index mux_number mux_window_new drop
+                    c_ s mux_show
+                end
+                keys '\n' split_char let parts in
+                    parts strlist_len for i in
+                        c_.s@ if c_ parts i strlist_get mux_input m.now@ 1000000000 + m.now! end
+                        m mux_tick drop c_ mux_client_tick drop
+                    end
+                    parts strlist_free
+                end
+                c_.s@ if c_ mux_client_text let t:str in t write_buf t str_free end else c_.left@ puts end
+                c_ mux_client_free
+            end
+            m mux_free_commands m mux_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  In one process
+# ---------------------------------------------------------------------------
+
+#run-alone [* | command:str] -> [*]
+# The terminal and the programs in this process, until the last program ends.
+word run-alone
+    let command:str in
+        ev_new let loop in
+            loop mux_new let m:Mux in
+                m mux_commands
+                m 24 80 "TERM" getenv drop "COLORTERM" getenv drop mux_term_colors "terminal" mux_client_new let c_:MuxClient in
+                    c_ 0 mux_tty_open not if "needs a terminal" wrong end
+                    getcwd let cwd:str in
+                        m "" cwd mux_session_new let s:MuxSession in
+                            c_ s mux_show
+                            s "" command cwd m MuxOpt.base_index mux_number mux_window_new drop
+                        end
+                        cwd str_free
+                    end
+                    c_ mux_fit
+                    loop SIGWINCH q( c_ | drop c_ @ as MuxClient mux_tty_size ) ev_signal drop
+                    loop SIGTERM q( c_ | drop c_ @ as MuxClient "ended by a signal" mux_client_leave ) ev_signal drop
+                    loop SIGHUP q( c_ | drop c_ @ as MuxClient "the terminal is gone" mux_client_leave ) ev_signal drop
+                    c_ mux_tty_on
+                    begin
+                        m mux_turn let wait in
+                            c_.left@ nip m.stop@ or if break end
+                            loop wait ev_run_once drop
+                        end
+                    again
+                    c_ mux_tty_off
+                    m mux_end
+                    "[" write_buf c_.left@ dup if else 2drop "ended" end write_buf "]" puts
+                    c_ mux_client_free
+                end
+                m mux_free_commands m mux_free
+            end
+            loop ev_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  With a server
+# ---------------------------------------------------------------------------
+
+#socket-path [* | g:Given] -> [* | path:str]
+# -S, -L, the server that the pane it is in belongs to, or the usual one.
+word socket-path
+    let g:Given in
+        g.socket@ nip if g.socket@ "/" starts_with? if g.socket@ str_copy else getcwd g.socket@ path_join end ret end
+        g.name@ nip 0 == if "L2MUX" getenv let path:str has in path "/" starts_with? has and if path str_copy ret end end end
+        g.name@ nip if g.name@ else "default" end let name:str in
+            name '/' index_of_byte 0 >= if "a name has no / in it (-S takes a path)" wrong end
+            mux_socket_dir let dir:str why:str in
+                why.len if dir " " str_cat why str_cat wrong end
+                dir name path_join
+            end
+        end
+    end
+end
+
+#starts? [* | words:ptr] -> [* | flag:flag]
+# Whether the command makes a server when there is none.
+word starts?
+    let words in
+        words strlist_len 0 == if 1 ret end
+        words 0 strlist_get let name:str in "new-session" name starts_with? name.len 3 >= and end
+    end
+end
+
+#run-server [*, g:Given | words:ptr] -> [* | code:int]
+word run-server
+    let g:Given words in
+        g socket-path let path:str in
+            # (twice: a server that was about to end takes nothing any more)
+            2 for
+                path words starts? mux_connect let sock in
+                    sock 0 < if
+                        sock ENOENT neg == sock ECONNREFUSED neg == or if "no server is running on " path str_cat else path ": " str_cat sock as int strerror str_cat end
+                        let why:str in "l2 mux: " ewrite_buf why eputs end
+                        1 ret
+                    end
+                    sock mux_peer_ok? not if path " belongs to someone else" str_cat wrong end
+                    sock words mux_ask_server let code in
+                        sock close ignore
+                        code 3 == if
+                            "[the server is gone, and all that ran in it]" puts
+                            path ".log" str_cat let log:str in log file_size 0 > if "what it said last is in " write_buf log puts end end
+                            1 ret
+                        end
+                        code 2 != if code ret end
+                    end
+                end
+            end
+            "l2 mux: the server does not answer" eputs
+            1
+        end
+    end
+end
+
+#start [*, g:Given | words:ptr] -> [* | code:int]
+word start
+    let g:Given words in
+        g.help@ if USAGE puts 0 ret end
+        g.screen@ let text:str in
+            text.len if
+                text screen-size let rows cols in
+                    rows 0 == if "--screen takes ROWSxCOLS" wrong end
+                    rows cols g.keys@ run-headless
+                end
+                0 ret
+            end
+        end
+        g.alone@ if 64 strbuf_new words strlist_len for i in i if ' ' strbuf_append_char end words i strlist_get strbuf_append end strbuf_detach run-alone 0 ret end
+        g words run-server
+    end
+end
+
+word main
+    Given.size halloc dup Given.size memzero as Given let g:Given in
+        "" g.name! "" g.socket! "" g.screen! "" g.keys!
+        g 8 da_new given let words in
+            g words start
+            words da_free
+        end
+        g hfree
+    end
+end

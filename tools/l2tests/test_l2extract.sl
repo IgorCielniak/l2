@@ -83,7 +83,7 @@ end
 test "one made a word: the diff, the same code, and written only when asked"
     prices "--repeated p.sl 1 cost" extract ok
     out "3 places in p.sl\n" starts_with? assert-true
-    out "+ #cost [*, x:int | y:int] -> [* | x2:int]\n+ word cost\n" assert-contains
+    out "+ [x:int y:int -> x2:int]\n+ word cost\n" assert-contains
     out "-         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +\n+         x y cost 7 +\n" assert-contains
     out "\nsame code: area, price, third compile to what they were, with cost inlined\n" assert-contains
     "p.sl" read-scratch PRICES assert-str=

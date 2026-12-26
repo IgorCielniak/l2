@@ -489,7 +489,8 @@ test "workspace symbols by stack effect (effect:)"
 end
 
 test "effects written above words"
-    "above.sl" "import stdlib.sl
+    begin-session
+    "ws/above.sl" "import stdlib.sl
 # Adds the two.
 [a:int     # the first
  b:int -> int]
@@ -499,7 +500,6 @@ word plus2 + end
 word any? nip 0 > end
 word main 1 2 plus2 \"a\" any? 2drop 0 end
 " write-scratch 2drop
-    begin-session
     "above.sl" open-doc
     2 "textDocument/hover" "above.sl" 8 15 at request
     3 "textDocument/signatureHelp" "above.sl" 8 19 at request
@@ -656,7 +656,7 @@ word g if 1 end end
     2dup "\"title\":\"extract to a new word 'extracted'\",\"kind\":\"refactor.extract\"" assert-contains
     2dup "\"title\":\"extract to a new word 'extracted', in 2 places\"" assert-contains
     # (the new word goes above f's comment)
-    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"#extracted [*, a:int | b:int] -> [* | x:int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
+    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"[a:int b:int -> x:int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
     "\"newText\":\"a b extracted\"" assert-contains
     3 result "[]" assert-str=
     4 result "[]" assert-str=

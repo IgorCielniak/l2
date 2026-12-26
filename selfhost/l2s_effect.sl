@@ -144,6 +144,23 @@ word ef-name-out
     dup if tb-append else 2drop 'p' tb-byte ef-count @ tb-dec end
 end
 
+global ef-lettered      # the letters items with a register have had (a bit each)
+
+#ef-letter-reg [*, letter:int, reg:ptr | n:int] -> [*]
+# An item of a letter's type in a register (`:REG`): its name is the letter, for
+# an output that is this input left where it is; the letter's next ones have
+# others.
+word ef-letter-reg
+    let l r n in
+        1 l 'a' - shl
+        let bit in
+            ef-lettered @ bit band if 0 0 ef-name-out else l tb-byte end
+            ef-lettered ef-lettered @ bit bor !
+        end
+        r n tb-append
+    end
+end
+
 #ef-item [*] -> [*]
 # An item, written to ct-tb in the comments' form.
 word ef-item
@@ -174,7 +191,7 @@ word ef-item
                 end
                 a n "ptr" s= a n ":ptr" ef-ends? or
                 m mn na nn ef-code
-                if "ptr" else "Quot" end tb-append
+                if "WordAddr" else "Quot" end tb-append
                 ef-c ')' == if 1 ef-p+! end
                 ret
             end
@@ -198,12 +215,14 @@ word ef-item
                         c2 0 >= if
                             # (NAME:TYPE:REG)
                             ef-now @ 1 Effect.regs!
-                            a n tb-append ret
+                            t c2 ef-letter? if t c@ t c2 + tn c2 - ef-letter-reg
+                            else a c 1 + tb-append t c2 ef-type-text tb-append t c2 + tn c2 - tb-append end ret
                         end
                         t tn ad-reg -1 != if
                             # (TYPE:REG)
                             ef-now @ 1 Effect.regs!
-                            0 0 ef-name-out ':' tb-byte a n tb-append ret
+                            a c ef-letter? if a c@ a c + n c - ef-letter-reg 
+                            else 0 0 ef-name-out ':' tb-byte a c ef-type-text tb-append a c + n c - tb-append end ret
                         end
                     end
                     t tn ef-type-text ef-letter? if t tb-byte-at ret end
@@ -283,11 +302,46 @@ word ef-starts?
 end
 
 #compile-effect [*] -> [*]
+#ef-no-code? [*, from:ptr | to:ptr] -> [* | flag]
+# `{ }` is next.
+word ef-no-code?
+    let p to in
+        while p to < if p c@ c-space? else 0 end do p 1 + p! end
+        p to < if p c@ '{' == else 0 end not if 0 ret end
+        p 1 + p!
+        while p to < if p c@ c-space? else 0 end do p 1 + p! end
+        p to < if p c@ '}' == else 0 end
+    end
+end
+
+#ef-bare-asm? [*] -> [* | flag]
+# After the effect stands an :asm word with nothing in its body, whose operands
+# are then the effect's cells.
+word ef-bare-asm?
+    ef-p @
+    let back in
+        8 for
+            ef-skip ef-word
+            let a n in
+                n 0 == if back ef-p! 0 ret end
+                a n ":asm" s= if
+                    ef-skip ef-word 2drop
+                    ef-p @ ef-e @ ef-no-code? back ef-p! ret
+                end
+            end
+        end
+        back ef-p!
+        0
+    end
+end
+
 # The effect that starts at the token `[`, for the definition after it.
 word compile-effect
     0 ef-names! effect-read
     # (operands of an :asm word have names)
-    ef-pend @ if ef-pend @ Effect.regs@ if 1 ef-names! 0 ef-pend! effect-read end end
+    ef-pend @ if
+        ef-pend @ Effect.regs@ ef-bare-asm? or if 1 ef-names! 0 ef-pend! effect-read ef-pend @ if ef-pend @ 1 Effect.regs! end end
+    end
 end
 
 #ef-no-word? [*, keyword:ptr | n:int] -> [* | flag]
@@ -425,7 +479,7 @@ end
 word effect-read
     ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
     Effect.size halloc dup Effect.size 0 fill-bytes ef-now!
-    tok @ 1 + ef-p! src-end @ ef-e! 0 ef-count!
+    tok @ 1 + ef-p! src-end @ ef-e! 0 ef-count! 0 ef-lettered!
     tok @ ct-tb-n @ lineno @
     let from s line in
         ']' ef-sides
@@ -513,6 +567,8 @@ end
 # "'value' is no type ...", for a type of an effect there is none of.
 word ef-tb-unknown
     let a n in
+        # (what a `(int -> int)` is, a struct of the library)
+        a n "Quot" s= if "code in an effect, (int -> int), is a quotation: import quot.sl" tb-append ret end
         '\'' tb-byte a n tb-append "' is no type" tb-append
         a n kd-tb-near
         a n for i in a i + c@ ':' == if drop ret end end drop

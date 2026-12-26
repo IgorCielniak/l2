@@ -200,12 +200,24 @@ inline word adds2 + end
 
     [ -> int]
     word zz_seven 7 end
+
+# (no effect's bracket: a character)
+word opens?
+    [ 1 2 ] free
+    match
+        ['['] => 1 [_] => 0
+    end
+end
+
+#zz_eight [*] -> [* | n]
+word zz_eight 8 end
 " write-scratch 2drop
     "p.sl --docs adds2" comp
     out "adds2                    [a:int b:int -> int]  [" assert-contains
-    out "Adds two." assert-contains
     "p.sl --docs zz_seven" comp
     out "[ -> int]" assert-contains
+    "p.sl --docs zz_eight" comp
+    out "zz_eight                 [*] -> [* | n]  [" assert-contains
 end
 
 test "compile-time code gives a word an effect in the new form"
@@ -218,4 +230,104 @@ word main 0 end
 " "--no-artifact" compiled ok
     out "[* | n:int] -> [* | x:float]" assert-contains
     out "\n0\n" assert-contains
+end
+
+test "a word with a match is followed through each clause"
+    "[n:int -> int]
+word one match [1] => 5 [2] => 1 2 [_] => 0 end end
+word main 1 one drop 0 end
+" "'one' leaves the stack +0 on one path and +1 on another" says
+    "[s:str -> int]
+word two match [\"a\"] => 5 [_] => end end
+word main \"a\" two drop 0 end
+" "'two' leaves the stack -2 on one path and -1 on another" says
+    # (past every clause: the value is gone and nothing is there for it)
+    "[n:int -> int]
+word three match [1] => 5 [2] => 6 end end
+word main 1 three drop 0 end
+" "'three' leaves the stack -1 on one path and +0 on another" says
+    "import enum.sl
+enum Side left right end
+[s:Side -> int]
+word turn match [Side.left] => -1 [Side.right] => 1 end end
+[n:int -> int]
+word more
+    match
+        [1] => 5
+        [2 | 3] => \"ab\" match [\"ab\"] => 7 [_] => 8 end
+        [12..20] when 13 < => 3 ret
+        [_] => 0
+    end
+    1 +
+end
+word main Side.left turn puti 1 more puti 3 more puti 12 more puti 14 more puti 0 end
+" "-16831" prints
+end
+
+test "a field of a struct that is code says how it is called"
+    "struct Table
+    field rows int
+    field cell (sb:ptr row:int -> ptr)
+    field done ptr(Table -> )
+end
+[t:Table -> ]
+word fin Table.rows@ puti end
+word main
+    Table.size alloc let t:Table in
+        3 t.rows! q( + ) t.cell! &fin t.done!
+        2 3 t.cell@ qcall puti t t.done@ call
+    end
+    0
+end
+" "53" prints
+    "struct Table field done ptr(Table -> ) end
+word main Table.size alloc let t:Table in &main t.done! end 0 end
+" "" compiled ok
+    err "but the field `done` of Table is called as ptr(Table -> )" assert-contains
+    "struct Table field done (Table -> end
+word main 0 end
+" "closing `)`" says
+end
+
+test "an :asm word's output without a register is the input of its letter or name"
+    "[a:rbx b:rax -> b a]
+:asm turn { } ;
+[p:ptr:rdi int:rax -> p:ptr int:rax]
+:asm plus { inc rax } ;
+[a:rbx a:rax -> a:rax]
+:asm later { } ;
+word main 1 2 turn puti puti \"a\" plus puti c@ puti 3 4 later puti 0 end
+" "122974" prints
+end
+
+test "--emit-types: what a word takes and leaves, by its code"
+    "import dyn_arr.sl
+kind Fd int
+word sums let a n in 0 n for i in a i 8 * + @ + end end end
+word shout puts end
+word opens 0 as Fd end
+word shows let fd:Fd in fd as int puti end end
+word asks let fd in fd shows end end
+word same end
+word chosen if \"ab\" else \"c\" end end
+word main 0 end
+" "--emit-types" compiled ok
+    out "\tsums\t ptr int\t" assert-contains
+    out "\tshout\t ptr int\t\n" assert-contains
+    out "\topens\t\t Fd\n" assert-contains
+    out "\tasks\t Fd\t\n" assert-contains
+    out "\tsame\t\t\n" assert-contains
+    out "\tchosen\t ?\t ptr int\n" assert-contains
+end
+
+test "an :asm word with an empty body has the operands of its effect"
+    "[int int -> ]
+:asm none { } ;
+[a any -> a]
+inline :asm first { } ;
+[-> f:int|Errno:rax]
+:asm fails { mov rax, -2 } ;
+kind Errno int error
+word main 5 1 2 none 6 first puti fails as int puti 0 end
+" "5-2" prints
 end

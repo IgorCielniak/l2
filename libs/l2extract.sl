@@ -1071,10 +1071,9 @@ word __lx_ifdef
     __lx_pass
 end
 
-#__lx_list [*, open:int | close:ptr] -> [*]
+#__lx_list [*, open:int, close:ptr | len:int] -> [*]
 # A list's values, from its bracket: one cell, its address.
 word __lx_list
-    1
     let open ca cn in
         __lx_st @ LR_LIST open __lx_enter
         let st up in
@@ -2257,15 +2256,28 @@ word __lx_items
     end
 end
 
-#__lx_side [*, sb:ptr | items:ptr] -> [* | sb:ptr]
-# A side of an effect: [*, a | b].
+#__lx_side [*, sb:ptr, items:ptr | ins:ptr] -> [* | sb:ptr]
+# A side of an effect, `a:ptr n:int`.  An item without a type is the input of its
+# name, or of any.
 word __lx_side
-    let sb items in
-        sb "[*" strbuf_append
+    let sb items ins in
         items strlist_len for i in
-            i items strlist_len 1 - == if " | " else ", " end strbuf_append items i strlist_get strbuf_append
+            i if sb 32 strbuf_append_char drop end
+            items i strlist_get let a n in
+                sb a n strbuf_append drop
+                a n 58 index_of_byte 0 < if
+                    ":any" let t tn in
+                        ins strlist_len for k in
+                            ins k strlist_get let b m in
+                                m n > if b n a n streq b n + c@ 58 == and else 0 end if b n + t! m n - tn! end
+                            end
+                        end
+                        sb t tn strbuf_append drop
+                    end
+                end
+            end
         end
-        "]" strbuf_append
+        sb
     end
 end
 
@@ -2409,7 +2421,7 @@ word __lx_effect
         end
         in_ ik __lx_items on ok __lx_items
         let a b in
-            sb a __lx_side " -> " strbuf_append b __lx_side drop
+            sb "[" strbuf_append a a __lx_side " -> " strbuf_append b a __lx_side "]" strbuf_append drop
             a strlist_free b strlist_free
         end
         ik "," join p.sign! p.sig!
@@ -2577,7 +2589,7 @@ word __lx_def_text
     let p:LxPlan d c0 c1 sb names in
         d __lx_def_tok __lx_start __lx_indent d __lx_mods d __lx_unit names __lx_binds
         let ind mods unit nb in
-            sb ind __lx_spaces "#" strbuf_append p.name@ p.namen@ strbuf_append 32 strbuf_append_char drop
+            sb ind __lx_spaces drop
             p sb __lx_effect 10 strbuf_append_char ind __lx_spaces
             mods 1 band if "inline " strbuf_append end
             "word " strbuf_append p.name@ p.namen@ strbuf_append drop

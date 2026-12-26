@@ -228,7 +228,10 @@ end
 #   n...            `...`, a side not known
 word ll_effect_form
     let a n in
-        n 1 > if a c@ '[' == a 1 + c@ '*' != and a n "->" contains? and else 0 end not if a n str_copy ret end
+        # (an extern's, `[long x] -> [long]`, has its arrow between two brackets)
+        n 1 > if a c@ '[' == a 1 + c@ '*' != and else 0 end
+        if a n "->" index_of let k in k 0 > if a k '(' index_of_byte 0 >= a k ']' index_of_byte 0 < or else 0 end end else 0 end
+        not if a n str_copy ret end
         n 64 + strbuf_new 1
         let sb i in
             "[*" sb -rot strbuf_append sb!

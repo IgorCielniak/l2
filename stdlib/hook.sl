@@ -111,14 +111,15 @@ compile-only
 word __hk-written
     let name in
         name "[" __hk-line nil? if nil ret end
-        "" 0 let text sides in
+        "" let text in
             begin
                 ct-parser-eof? if "hook-invalid" nil "hook " name token-lexeme ": its effect has no end" __hk-join name __hk-fail end
                 ct-parser-consume token-lexeme let s in
                     nil text " " s __hk-join text!
-                    s "]" string-equal? if sides text "->" string-contains? if 2 else 1 end + sides! end
+                    # (`[A] -> [B]` or `[A -> B]`: the ] after the arrow is the last)
+                    s "]" string-equal? if text "->" string-contains? else 0 end
                 end
-                sides 2 == if break end
+                if break end
             again
             text " ," "," string-replace "[ " "[" string-replace " ]" "]" string-replace string-strip
         end
@@ -191,10 +192,16 @@ word __hk-define
         name token-lexeme let n in
             n "" effect doc __hk-word drop
             n ".default" effect nil "The handler " n " has at first." __hk-join __hk-word
-            n ".handler@" "[*] -> [* | handler:WordAddr]" nil "The handler of " n " now." __hk-join __hk-word
-            n ".handler!" "[* | handler:WordAddr] -> [*]"
-                # (the compiler checks what is given against the effect written here)
-                nil "Makes the word at the address the handler of " n ":\nhandler " effect "." __hk-join __hk-word
+            effect "[*" string-starts-with? not effect "]" string-ends-with? and
+            # (written as `[int -> int]`; the compiler checks what is given against
+            # it, or against the effect in the comment)
+            if nil "handler:ptr(" effect 1 effect string-length 1 - string-slice ")" __hk-join else nil end let code in
+                n ".handler@" code nil? if "[*] -> [* | handler:WordAddr]" else "[ -> " code string-append "]" string-append end
+                    nil "The handler of " n " now." __hk-join __hk-word
+                n ".handler!" code nil? if "[* | handler:WordAddr] -> [*]" else "[" code string-append " -> ]" string-append end
+                    nil "Makes the word at the address the handler of " n
+                    code nil? if ":\nhandler " effect "." else "." end __hk-join __hk-word
+            end
             let default get set in
                 n gvars-label 0 -7 string-slice "_hook" string-append let label in
                     # (a word's label is w_ and its name, written as gvars-label does)

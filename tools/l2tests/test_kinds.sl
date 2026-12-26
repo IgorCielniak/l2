@@ -670,7 +670,7 @@ end
 
 test-each "checkpoints that hold"
     ( "@: [*, a | n:int]\n over @: [*, ptr:ptr, n | a]\n 2drop" ) ( "\"abc\" @: [*, a, n | s:str]\n 2drop drop" )
-    ( "@: just words\n drop" ) ( "\"x\" @: [*, ... | l:int]\n 2drop nip" ) ( "nip @: [* | n]" )
+    ( "nip match [1] => 2 @: [* | n]\n [_] => 4 end" ) ( "@: just words\n drop" ) ( "\"x\" @: [*, ... | l:int]\n 2drop nip" ) ( "nip @: [* | n]" )
     ( "dup if 1 + @: [*, a | n:int]\n else 2 + end nip" ) ( "while dup 10 < do 1 + @: [*, a | n]\n end nip" )
     ( "1 2 + @: [*, a, b | c:Fd]\n 2drop" ) ( "drop drop 1 ret @: [*, a, b, c | d]\n" )
     ( "drop drop 0 as Point @: [* | p:Point]\n @: [* | p:ptr]\n" ) ( "2drop \"@: [* | n]\" nip" )
@@ -689,7 +689,7 @@ test-each "checkpoints that do not"
     ( "nip 1 2 3 @: [*, ... | s:str]\n 2drop drop" "'s' is an int here, not a ptr" "" )
     ( "nip as Fd as int @: [* | n:Fd]\n as Fd" "'n' is an int here, not a Fd" "cp.sl:5" )
     ( "nip @: [* | n\n" "the checkpoint has no closing ']' on its line" "" )
-    ( "nip match [1] => 2 @: [* | n]\n [_] => 4 end" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
+    ( "nip dup call @: [* | n]\n" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
     let b bn m mn p pn in
         b bn "-O0" stack-at
         err "warning[warning-stack-checkpoint]: " assert-contains
@@ -735,7 +735,7 @@ word field 16 alloc as P let p in p 1.25 P.r! p P.r@ p P.r@ +. p 16 free end end
 word given 1 shl 1 shr as float 1.0 +. end
 word main
     3.0 4.0 norm fputln 3.0 half fputln sq 1.5 fputln
-    1.5 as Meters 2.5 as Meters far fputln
+    1.5 as Meters 2.5 as Meters far as float fputln
     1.0 2.0 cmp puti cr 4 acc fputln
     1 clause fputln 3 clause fputln 2 under fputln 7 under fputln
     1 either fputln 0 either fputln 1 chain fputln 2 chain fputln 5 turns fputln

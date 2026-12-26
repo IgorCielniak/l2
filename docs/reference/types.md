@@ -108,6 +108,8 @@ A field of a `struct` may also be
 - a kind of two cells K when there are words `K@` (`[* | p:ptr] -> [* | v:K]`) and `K!`
   (`[*, p:ptr | v:K] -> [*]`): 16 bytes, read and written by these. The vectors of
   `simd.sl` are such kinds (`field pos v4f`);
+- code with its effect: `(int int -> int)`, a quotation, or `ptr(int -> int)`, a word's address
+  (8 bytes); what is stored in it is checked ([kinds.md](kinds.md#code-given-to-a-word));
 - any of the types with a COUNT after it, a number or a `const`: that many of them, one after
   the other.
 

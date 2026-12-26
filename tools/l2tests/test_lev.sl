@@ -2242,8 +2242,8 @@ test "an L2 file: :effect, the words with a stack effect's shape in a picker"
     out "│  twice  [* | a] -> [* | b]  q.sl" assert-contains out "pair  [" assert-not-contains
     out "│  neg  [* | x] -> [* | -x]  core.sl" assert-contains
     "q.sl" "import stdlib.sl\n\n#twice [* | a] -> [* | b]\nword twice 2 * end\n\n#pair [* | a] -> [*, b | c]\nword pair dup end\n" ":effect [*|n]->[*,a|b]\rpair\r" "16x80" lev out "7:6" assert-contains
-    "q.sl" "import stdlib.sl\n" ":effect nothing\r" "16x80" lev last-row "effect: a stack effect, as [* | ptr, int] -> [* | int]" assert-str=
-    "q.sl" "import stdlib.sl\n" ":effect [* | a, ...] -> [*]\r" "16x80" lev last-row "effect: a stack effect, as [* | ptr, int] -> [* | int]" assert-str=
+    "q.sl" "import stdlib.sl\n" ":effect nothing\r" "16x80" lev last-row "effect: a stack effect, as [ptr int -> int]" assert-str=
+    "q.sl" "import stdlib.sl\n" ":effect [* | a, ...] -> [*]\r" "16x80" lev last-row "effect: a stack effect, as [ptr int -> int]" assert-str=
     # (with :set l2lsp: the server's workspace/symbol, effect:EFFECT)
     "" fake-lsp
     "\"l2\" \".sl\" \"" __lev_fake @ dup strlen str_cat " --log " str_cat "lsp.log" scratch-path str_cat "\" lsp-server\n" str_cat init

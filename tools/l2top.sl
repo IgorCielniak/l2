@@ -902,9 +902,9 @@ word key-normal
             key match
                 ['q' | TUI_KEY_F10] => 1 app.quit!
                 ['?' | 'h' | TUI_KEY_F1] => app HELP Mode.help show-text
-                [TUI_KEY_TAB] => app.view@ 1 + View.count % app.view!
-                [TUI_KEY_BACKTAB] => app.view@ View.count + 1 - View.count % app.view!
-                ['1'..'4'] => key '1' - app.view!
+                [TUI_KEY_TAB] => app.view@ 1 + View.count % as View app.view!
+                [TUI_KEY_BACKTAB] => app.view@ View.count + 1 - View.count % as View app.view!
+                ['1'..'4'] => key '1' - as View app.view!
                 ['p'] => app.paused@ not app.paused!
                 ['+' | '='] => app app.interval@ 2 / set-interval
                 ['-'] => app app.interval@ 2 * set-interval

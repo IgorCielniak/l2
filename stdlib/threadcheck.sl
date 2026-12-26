@@ -2381,7 +2381,7 @@ word _tca_syscall
             [_] => 0 drop
         end
         t.nr@ 0 == t.nr@ 45 == or r 0 > and if t.buf@ r 256 p _tc_range end
-        t.nr@ 9 == t.nr@ 25 == or r 0 > and if r t.buf@ as int __unkept end
+        t.nr@ 9 == t.nr@ 25 == or r 0 > and if r as ptr t.buf@ as int __unkept end
         # (a child of fork: a program of one thread)
         t.nr@ 57 == r 0 == and if 0 _tc_on! end
     end

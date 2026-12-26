@@ -146,9 +146,10 @@ warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'so
 ```
 
 - The input is of kind `Quot` or `WordAddr`. The effect may go on in the comment's next line.
-- A struct's field has it in the comment behind it (or in the comment lines below it), alone:
-  `field cells Quot*  # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]`. What is stored with
-  `t.cells!` is checked.
+- A struct's field has it as its type: `field cells (sb:ptr row:int col:int -> ptr)` holds a
+  quotation, `field done ptr(Table -> )` a word's address. What is stored with `t.cells!` is
+  checked. (With the type `Quot*` it can stand in the comment behind the field:
+  `field cells Quot*  # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]`.)
 - `...` on both sides, `fn [*, ... | x] -> [*, ...]`, is for code that may work with what
   lies below, as with a sum (`0 xs q( + ) da_each`): only the difference in cells is checked.
 - The kinds in it are the kinds of what the code is given: in a `q( ... )` they are known as

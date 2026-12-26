@@ -39,7 +39,7 @@ end
 # The code an item of an effect is.
 struct GivenCode
     field item int              # where the item starts in the effect's form
-    field text int              # and its own effect's form
+    field text ptr              # and its own effect's form
     field text_len int
     field src ptr               # and as it is written, on one line
     field src_len int

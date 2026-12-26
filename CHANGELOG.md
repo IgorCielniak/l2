@@ -9,9 +9,12 @@ l2c's said `(l2c)`).
 
 - Stack effects are part of the language: `[dst:ptr src:ptr int -> ptr]` on the lines above a word, types with names where they help. A wrong
   one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
-  a value or an error in one cell. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
+  a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
 - `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`.
+- `--emit-types` prints the types of what each word takes and leaves, found in its code and its callers.
+- The stack check and the kinds follow a `match` through each of its clauses: a word with one was taken at its comment's word before. That
+  found mistakes here: `l2 extract` could not take a list `[ a b ]` out of a word, and what a sandboxed `fuzz.sl` run tells of a system call it has no name for was wrong.
 - A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
 - `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.
 - What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.

@@ -75,6 +75,8 @@ word __ll_punct?
     end
 end
 
+global __ll_forms        # an smap: an effect written above a word -> which of the texts is its form
+global __ll_form_texts   # the texts, as comments have effects (a string list; freed by ll_free)
 global __ll_hole_t      # the token list with a hole (0: none)
 global __ll_hole_at     # the tokens before it
 global __ll_hole_n      # how many tokens it has room for
@@ -1247,6 +1249,11 @@ word __ll_free
     ll_names @ smap_free ll_seen @ smap_free
     ll_made @ strlist_len upto ll_made @ swap strlist_get str_free end
     ll_made @ strlist_free ll_made_at @ smap_free
+    __ll_forms @ if
+        __ll_forms @ smap_free 0 __ll_forms!
+        __ll_form_texts @ strlist_len for i in __ll_form_texts @ i strlist_get str_free end
+        __ll_form_texts @ strlist_free
+    end
     0 ll_paths!
 end
 
@@ -1918,6 +1925,28 @@ word ll_body
     end
 end
 
+#__ll_kept_form [*, effect | len] -> [*, addr | len]
+# The effect in the comments' form, when that is another text (else 0 0).
+word __ll_kept_form
+    let a n in
+        n 1 > if a c@ '[' == a 1 + c@ '*' != and else 0 end not if 0 0 ret end
+        __ll_forms @ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
+        __ll_forms @ a n smap_get rot drop
+        if __ll_form_texts @ swap strlist_get ret end drop
+        a n ll_effect_form
+        let fa fn in
+            fa fn a n streq if fa fn str_free 0 0 ret end
+            fa fn _ll_effect_in fa fn str_free
+            not if 2drop 0 0 ret end
+            let ga gn in
+                __ll_forms @ a n __ll_form_texts @ strlist_len smap_set __ll_forms!
+                __ll_form_texts @ ga gn strlist_push __ll_form_texts!
+                ga gn
+            end
+        end
+    end
+end
+
 #_ll_items [*, effect, effect_len, name | name_len] -> [*, ins, outs | ok]
 # The items (string lists) of an effect's sides, the `*`s left out; 0 0 0
 # when a side is not known (`...`) or there is no effect.
@@ -1938,17 +1967,11 @@ word _ll_items
             ret
         end
         drop
-        a n ll_effect_form
+        # (one written above a word: read in the comments' form, which is kept, the
+        # items point into it)
+        a n __ll_kept_form
         let fa fn in
-            # (one written above a word)
-            fa fn a n streq not if
-                fa fn _ll_effect_in
-                let ga gn found in
-                    found if ga gn na nn _ll_items ga gn str_free else 0 0 0 end
-                    fa fn str_free ret
-                end
-            end
-            fa fn str_free
+            fa if fa fn na nn _ll_items ret end
         end
         a n "] -> [" index_of
         let m in

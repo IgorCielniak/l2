@@ -1766,6 +1766,7 @@ word kw-store
         c kw-slot
         let s:FrameCell in
             s.name_len@ if
+                kx-on @ if v s.kind@ kc-part-id 3 kx-used end
                 v s.kind@ kc-part-id kc-fits? not if o s v kw-misfit end
                 v kw-widen
                 ret
@@ -1917,7 +1918,7 @@ word kw-op-kind
                     rule 5 == if K-INT ret end
                     o 3 a b 0 kw-warn K-PTR ret
                 end
-                i 0 == j 0 == or if 0 ret end
+                i 0 == j 0 == or if kx-on @ if o a b kx-op else 0 end ret end
                 ip jp or if
                     # (an address and a number)
                     ip if j else i end kd-form
@@ -1972,6 +1973,7 @@ word kw-compare
         let i j in
             i 0 == j 0 == or if
                 i K-FLOAT == j K-FLOAT == or if o 5 a b 0 kw-warn end
+                kx-on @ if o a b kx-compare end
                 ret
             end
             i K-FLOAT == j K-FLOAT == or if
@@ -2047,6 +2049,7 @@ word kw-truth kc-part-id K-FLOAT == if 8 0 0 0 kw-warn else drop end end
 # What @ and ! are given: an address.
 word kw-address
     let o c in
+        kx-on @ if c K-PTR 2 kx-used end
         c KC-ZERO band if o 20 0 0 0 kw-warn elif c K-PTR kc-fits? not if o 9 c 0 0 kw-warn end
     end
 end
@@ -2323,6 +2326,10 @@ word kw-args
                 let c:SigCell in
                     c.kind@ kc-id dup if kd-cells else drop 1 end
                     let w in
+                        kx-on @ c.kind@ 0 == and if i at i + kw@ kx-given end
+                        kx-on @ c.kind@ kc-id 0 != and if
+                            w 1 == if at i + kw@ c.kind@ kc-id 3 kx-used else at i + kw@ at i 1 + + kw@ c.kind@ kc-id kx-text end
+                        end
                         w 1 == if
                             at i + kw@
                             let v in
@@ -2423,6 +2430,7 @@ word kw-note
                         let p in
                             s.kind@ k k kd-cells 1 > if i 16 shl bor end s.kind!
                             t.name@ s.name! t.name_len@ s.name_len!
+                            kx-on @ if dup p 3 kx-used end
                             dup -1 == if drop elif dup p kc-fits? if drop else 0 swap s swap kw-misfit end
                         end
                     end
@@ -2637,6 +2645,7 @@ word kw-returns
             s.ins@ 0xffffffff band s.outs@
             let nin nout in
                 nout nin - d != if ret end
+                kx-on @ if s d kx-returns end
                 # (an output with an input's name is that input's kind)
                 0
                 let i in
@@ -2841,6 +2850,21 @@ word kq-field-comment
     end
 end
 
+#kq-field-code [* | f:FieldRec] -> [*, addr:ptr | n:int]
+# The effect a field's type gives the code in it, in the form comments have (0 0: none).
+word kq-field-code
+    let f:FieldRec in
+        f.type_len@ 5 > if f.type@ c@ '(' == f.type@ 4 "ptr(" s= or else 0 end not if 0 0 ret end
+        ct-tb-n @
+        let s in
+            "[code:" tb-append f.type@ f.type_len@ tb-append " -> ]" tb-append
+            s tb-take str-text ef-form nip
+            0 == ef-codes @ 0 == or if 0 0 ret end
+        end
+        ef-codes @ let g:GivenCode in g.text@ g.text_len@ end
+    end
+end
+
 #kq-make [*, e:Entry | c:SigCell] -> [* | code]
 # What the comment of e says of its input c, which is code (1: nothing).
 word kq-make
@@ -2852,10 +2876,13 @@ word kq-make
                 sw-f @ 0 == if 1 ret end
                 sw-f @ f! sw-s @ st!
                 f FieldRec.file@ kd-file!
-                f kq-field-comment n! a!
-                a n 0 kq-gap let k in
-                    k n < if a k + c@ '[' == else 0 end not if 1 ret end
-                    a k + a! n k - n!
+                f kq-field-code n! a!
+                n 0 == if
+                    f kq-field-comment n! a!
+                    a n 0 kq-gap let k in
+                        k n < if a k + c@ '[' == else 0 end not if 1 ret end
+                        a k + a! n k - n!
+                    end
                 end
             elif e ef-coded? if
                 e c.item@ ef-code-of dup 0 == if drop 1 ret end
@@ -2882,6 +2909,10 @@ word kq-make
                         kq-all @ q.next! q kq-all!
                         e ef-coded? if
                             e c.item@ ef-code-of dup if let g:GivenCode in g.src@ q.text! g.src_len@ q.text_len! end else drop end
+                        else
+                            f if f as FieldRec kq-field-code nip else 0 end if
+                                f as FieldRec let r:FieldRec in r.type@ q.text! r.type_len@ q.text_len! end
+                            end
                         end
                         q ret
                     end
@@ -3165,11 +3196,25 @@ word kw-op
             [5] => pc kw-target dup if pc swap 1 - kw-jump else drop end 0
             [7] =>
                 d 1 - kw@ kc-part-id K-FLOAT == if o 8 0 0 0 kw-warn end
+                kx-on @ if d 1 - kw@ K-INT 3 kx-used end
                 pc kw-target dup if pc swap kw-jump else drop end
                 1
             [8] => pc kw-target dup if pc swap kw-jump else drop end 1
             [9] => o.a@ 1 != if o d kw-returns end 0
             [14] => nd 1 - K-PTR kw! 1
+            [10] =>
+                o fx-match-empty? if 1 else
+                    kw-ops @ kw-n @ pc 1 +
+                    let ops n p in
+                        begin
+                            pc p kw-jump
+                            ops n p fx-clause-next
+                            let next last in next p! last if break end end
+                        again
+                        o.n@ 1 == if pc p kw-jump end
+                    end
+                    0
+                end
             [_] => 1
         end
     end
@@ -3311,6 +3356,7 @@ word kw-ops-round
     let s in
         s 100 >= if s @ 0xffffffff band let n in n for i in i n - s i kf-cell SigCell.kind@ kw! end end end
     end
+    kx-on @ if kx-start end
     ko-start
     kw-ops @ lg-buf - kw-note-from
     1

@@ -20,7 +20,6 @@ import strbuf.sl
 import dyn_arr.sl
 import json.sl
 import fs.sl
-import ./l2lsp.sl
 
 # A place: its first character and the one after its last (from 1).
 struct RpPlace
@@ -39,6 +38,9 @@ struct RpFind
     field calln int
     field places ptr        # RpPlace*, the first is where it is told
 end
+
+# (l2lsp.sl imports this file too, and its words take the two structs)
+import ./l2lsp.sl
 
 #__rp_int [*, r, key:ptr | key_len:int] -> [* | n:int]
 word __rp_int json_get dup if json_int end end

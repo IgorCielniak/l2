@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: a thread that compile-time code starts and that loops without an end made the compile hang now and then: such a loop gives way to a thread that waits.
 - A crash in a program built with `--crash-handler` or `--debug` is reported with the file and line, of each caller too, and with the address: `segmentation fault in word get at a.sl:4: reading address 8 (a null pointer?)`. It says whether the address was read, written or executed, and what it may be; a division by zero (`arithmetic error` before), a quotient that does not fit, a stack that ran over and an illegal instruction are called that. Words copied into their callers and, with `--debug`, macros are named. A word that calls itself is one line with a count. The report goes on when the stack or the tables are damaged. `_start` is no longer in it. See [what a crash says](docs/compiler.md#what-a-crash-says).
 - `crash_brief` (`process.sl`): of such a report, what happened and in which word.
 - Fixed: `l2 fuzz` said nothing when it could not run the compiler.

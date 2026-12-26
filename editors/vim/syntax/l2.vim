@@ -143,9 +143,9 @@ syn match l2Keyword /^\s*\zsprivate\ze\s*\%(#.*\)\=$/
 " ---------------------------------------------------------------------------
 " Literals, quotations, comments
 
-syn match l2Escape /\\./ contained
+syn match l2Escape /\\\%(x\x\x\|u{\x\{1,6}}\|.\)/ contained
 syn region l2String start=/"/ skip=/\\./ end=/"/ contains=l2Escape,@Spell
-syn match l2Character /'\%([^'\\]\|\\x\x\x\|\\.\)'/
+syn match l2Character /'\%([^'\\]\|\\x\x\x\|\\u{\x\{1,6}}\|\\.\)'/
 
 syn match l2Splice /\$\%((\|[^ \t()\[\]{};,#"'`]\+\)/ contained
 syn match l2QuoteEscape /\\[`$]/ contained

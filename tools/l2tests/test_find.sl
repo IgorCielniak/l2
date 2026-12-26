@@ -52,8 +52,8 @@ word finds
 end
 
 test "a word for an example, the simple ones first"
-    "3 4 -> 7" "+|bor|bxor|sat+" finds
-    out "+  [*, x1 | x2] -> [* | x3]  import stdlib.sl\n    x1 + x2, wrapping at 64 bits.\n" starts_with? assert-true
+    "3 4 -> 7" "+|sat+|bor|bxor|usat+" finds
+    out "\n+  [*, x1 | x2] -> [* | x3]  import stdlib.sl\n    x1 + x2, wrapping at 64 bits.\n" assert-contains
     "\"hello\" -> \"HELLO\"" "to_upper!|to_upper" finds
     out "import str.sl" assert-contains
     "[3 1 2] -> [1 2 3]" "sort|arr_sort|sorted|arr_sorted" finds
@@ -78,7 +78,8 @@ end
 test "a program when no word does it"
     "3 4 -> 14" "+ 2 *|" finds
     out "\n    +  [*, x1 | x2] -> [* | x3]  import stdlib.sl\n" assert-contains
-    "7 -> 49" "dup *|7 *|" finds
+    "7 -> 49" "dup *|" finds
+    out names "|7 *|" assert-contains
     "\"12\" -> 12" "parse_int drop|" finds
     "3 4 -> 14" "--most 1" find
     code 1 assert=
@@ -90,6 +91,51 @@ test "several examples"
     out names "bor" assert-not-contains
     "10 3 -> 1 ; 9 3 -> 0" "%|" finds
     out names "+" assert-not-contains
+end
+
+test "what fits by accident is left out, or told apart by another example"
+    # (the room of the list, which is not in the example)
+    "[1 2 3] -> 6" "" find ok
+    out "da_cap" assert-not-contains
+    err "(left out, as what they leave changes with the memory they run in: da_cap)\n" assert-contains
+    out "(these do [1 2 3 4] -> 8" assert-starts-with
+    out "leave the same whatever they are given)\narr_len 6 max\n" assert-contains
+    "3 4 -> 7" "" find ok
+    out "(these do -3 4 -> 1)\n+  [" assert-starts-with
+    out "\n\n(these do -3 4 -> -3)\nbor  [" assert-contains
+    err "(one more example chooses: l2 find '3 4 -> 7 ; -3 4 -> 1')\n" assert-str=
+    # (bytes, code points and columns)
+    "\"hello\" -> 5" "" find ok
+    out "(these do \"helloé語\" -> 10)\nnip  [" assert-starts-with
+    out "(these do \"helloé語\" -> 7)\nutf8_count  [" assert-contains
+    out "(these do \"helloé語\" -> 8)\nstr_width  [" assert-contains
+    # (all of one mind: no more is said)
+    "\"hello\" -> \"HELLO\"" "" find ok out "(these" assert-not-contains err "" assert-str=
+    "[3 1 2] -> [1 2 3]" "" find ok out "(these" assert-not-contains err "" assert-str=
+end
+
+test "words that stop, take long or do not look at what they are given"
+    "apart.sl" "import stdlib.sl
+#adds [* | n:int] -> [* | m:int]
+word adds 7000 + end
+#breaks [* | n:int] -> [* | m:int]
+word breaks dup 5 != if 8 swap ! 0 end 7000 + end
+#slow [* | n:int] -> [* | m:int]
+word slow dup 5 != if begin 1 drop again end 7000 + end
+#always [* | n:int] -> [* | m:int]
+word always drop 7005 end
+#divides [* | n:int] -> [* | m:int]
+word divides 5 - 0 != if 1 0 / else 7005 end end
+word main 0 end
+" write-scratch 2drop
+    # (it searches on for a while: the words that failed often are still told apart)
+    "5 -> 7005" "apart.sl" find ok
+    out names "adds|slow|breaks|divides|always" assert-str=
+    out "(these do 6 -> 7006" assert-starts-with
+    out "stop with an error for 6; have no result for most other values)\nbreaks" assert-contains
+    out "\ndivides  [" assert-contains
+    out "(these take long for 6)\nslow  [" assert-contains
+    out "; leave the same whatever they are given)\nalways  [" assert-contains
 end
 
 #refuses [*, example:str | why:str] -> [*]
@@ -110,6 +156,9 @@ test "an example that cannot be read"
     "3 -> 4 ; \"a\" -> 4" "the examples are not of the same kinds of values" refuses
     "1 2 3 4 5 6 7 -> 4" "an example has too many values" refuses
     "" "" find code 2 assert= err "no example given" assert-contains
+    scratch g_find "l2find" _sup_tool dup strlen _sup_command "3 -> 4" cmd_arg "--compiler" cmd_arg "./nosuch" cmd_arg
+    "XDG_CACHE_HOME" scratch cmd_env 60000 cmd_timeout run
+    code 2 assert= err "l2 find: the compiler did not run: ./nosuch\n" assert-str=
 end
 
 #app [*] -> [*]

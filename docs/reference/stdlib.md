@@ -389,6 +389,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
+| `dbview.sl` | the rows of a SQLite file's tables a window at a time, sorted, filtered, counted in steps, for programs that show them (`l2 dbview`) |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Searching a help text (`libs/search.sl`)
@@ -899,7 +900,7 @@ A key of several values is a `SqValues`: `sq_values_new`, `vs "pl" sq_add_text`,
 `vs 5 sq_add_int` (`sq_add_real`, `sq_add_blob`, `sq_add_null`), `sq_values_free`. Before the
 first row a walk can be limited: `c key sq_from` (from this key on), `c key sq_to` (up to it),
 `c key sq_only`, and turned round: `c sq_reverse`. Each leaves the walk, so
-`db "i" sq_rows_by key sq_from sq_reverse` is one too. `sq_count` says how many rows it has.
+`db "i" sq_rows_by key sq_from sq_reverse` is one too. `sq_count` says how many rows it has, `n sq_skip` goes n rows on without a look at them.
 
 `sq-each NAME:KIND ... in BODY end` takes a walk and runs BODY for each row, with the columns
 of these names as locals: `:str`, `:float`, and `:int` or any other kind for an integer.
@@ -915,6 +916,8 @@ number of a column, from 0; `c "name" sq_col` is the number. They convert as SQL
 text of an integer is its digits, the integer of `"12 apples"` is 12, that of `NULL` 0. A text
 is UTF-8 whatever the file has. `c rowid sq_find` moves the walk of a table to a row, which is
 the fastest way to look up many.
+`sq_start` gives the first bytes of a value and how long all of it is: of a large text or blob
+it reads no more of the file than that.
 
 `db sq_table_count`, `db i sq_table_at` and `db "t" sq_table` give a table's `SqTable`: `name`,
 `sql`, `form` (`SqForm.table`, `view` or `virtual`), its columns (`sq_column_count`,

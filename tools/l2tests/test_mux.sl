@@ -1266,6 +1266,13 @@ end
 # Waits for it to be gone.
 word ends? let pid in 1000 for pid alive? not if 1 ret end 10 sleep_ms end 0 end end
 
+#is-the-sleep? [* | pid:int] -> [* | flag:flag]
+word is-the-sleep?
+    "/proc/%d/cmdline" sprintf let path:str in
+        path file_read ignore let line:str in line "sleep" starts_with? line str_free path str_free end
+    end
+end
+
 #said-pid [*, vt:VT, master:Fd | name:str] -> [* | pid:int]
 # The number after `NAME=` on the screen.
 word said-pid
@@ -1592,18 +1599,39 @@ test "the end of the server ends all programs but those that ignore a hang-up"
         "capture-pane -p" "shell>" until-out
         "send-keys" mux-cmd "trap '' HUP TERM; sleep 1000 & echo a=$!=b; while :; do sleep 1; done" cmd_arg "Enter" cmd_arg run ok
         "capture-pane -p" "=b" until-out
-        "display-message -p #{pane_pid}" mux-ok trim parse_int drop let sh_ in
+        "display-message -p #{pane_pid}" mux-ok trim parse_int drop server-pid let sh_ server in
             "kill-server" mux-ok "" assert-str=
             sh_ ends? assert-true
+            server ends? assert-true
         end
         "ls" mux code 1 assert=
         # (what ignores a hang-up, as after nohup, goes on: here the sleep)
         of-this-test let l in
             l da_len 1 assert=
-            l 0 da_get SIGKILL kill 0 assert=
+            l 0 da_get dup is-the-sleep? assert-true SIGKILL kill 0 assert=
             l da_free
         end
     ) with-server
+end
+
+test-each "somebody who is connected and says nothing does not keep a server that is to end" ( 0 ) ( 5 )
+    # (nothing at all, or a part of a message)
+    let bytes in
+        q( bytes |
+            "new -d -s one" mux-ok "" assert-str=
+            syscall.geteuid "l2mux-%d/default" sprintf let name:str in
+                place @ place_len @ name path_join unix_connect let sock in
+                    sock 0 >= assert-true
+                    8 halloc dup 64 ! let message in sock message bytes @ sock_send_all ignore message hfree end
+                    server-pid let server in
+                        "kill-server" mux-ok "" assert-str=
+                        server ends? assert-true
+                    end
+                    sock close ignore
+                end
+            end
+        ) with-server
+    end
 end
 
 test "SIGTERM ends the server, SIGUSR1 makes its socket again"

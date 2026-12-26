@@ -398,3 +398,60 @@ test "a source changed during the compile"
         p pn slow-build assert-true
     end
 end
+
+#warned [*, args, args_len, colour | colour_len] -> [* | hit?]
+# Builds w.sl, which warns, with the arguments.
+word warned
+    let a an c cn in
+        "w.sl --temp-dir c " a an str_cat comp-cmd "L2_CACHE_DIR" cmd_unset_env "CLICOLOR_FORCE" c cn cmd_env run
+        out "is up to date" contains?
+    end
+end
+
+# The warnings are kept with the result and told again.
+test "a program that warns"
+    "w.sl" "import stdlib.sl\nword a 5 5 ! end\nword b 1 end\nword b 2 end\nword main b puti end\n" write-scratch 2drop
+    "-o w" "0" warned assert-false ok
+    err str_copy let e en in
+        e en "takes an address" assert-contains
+        e en "redefining word b" assert-contains
+        e en "1 warning(s) emitted" assert-contains
+        "-o w" "0" warned assert-true ok
+        err e en assert-str=
+        # (in the colours of now, from the same entry)
+        "-o w" "1" warned assert-true ok
+        err "\e[1;33mwarning" assert-contains
+        err str_copy let f fn in
+            "-o w --no-cache" "1" warned drop
+            err f fn assert-str=
+        end
+        "-o w" "0" warned assert-true
+        err e en assert-str=
+    end
+    # (as records)
+    "-o w --diagnostics-format json" "0" warned drop ok
+    err str_copy let e en in
+        e en "\"severity\":\"warning\"" assert-contains
+        "-o w --diagnostics-format json" "0" warned assert-true ok
+        err e en assert-str=
+    end
+    # (as errors: nothing is kept)
+    "-o w --Werror" "0" warned drop code 1 assert=
+    err str_copy let e en in
+        "-o w --Werror" "0" warned drop code 1 assert=
+        err e en assert-str=
+    end
+end
+
+test "--check is kept, with what it found"
+    "w.sl" "import stdlib.sl\nword b 1 end\nword b 2 end\nword main 1 puti end\n" write-scratch 2drop
+    "--check -v 1" "0" warned drop ok hit? assert-false
+    "--check" "0" warned drop ok
+    err "redefining word b" assert-contains
+    err str_copy let e en in
+        "--check --no-cache" "0" warned drop ok
+        err e en assert-str=
+        "--check -v 1" "0" warned drop ok hit? assert-true
+        err e en assert-str=
+    end
+end

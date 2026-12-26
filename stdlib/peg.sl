@@ -37,7 +37,7 @@
 # Expressions, the tightest first:
 #   "text"  'c'       these bytes
 #   [a-z0-9_]         one byte of the class, [^...] one not in it; \n \t \r \\ \]
-#                     \- \xNN as in a string; what the language reads in another
+#                     \- \xNN and the like as in a string; what the language reads in another
 #                     way (a blank, a quote, #) in quotes: ['"'' '#], ["\"#"]
 #   ~"text"           these bytes, a letter of a-z in either case (in a token):
 #                     `token select = ~"select" ![a-z0-9_]`
@@ -181,6 +181,23 @@ word __pg-bytes
                             elif e 'r' == if 13
                             elif e '0' == if 0
                             elif e 'e' == if 27
+                            elif e 'a' == if 7
+                            elif e 'b' == if 8
+                            elif e 'f' == if 12
+                            elif e 'v' == if 11
+                            elif e 'u' == if
+                                a i + n i - _str_code_point let cp k in
+                                    raw if "a class is of bytes: write a byte as \\xNN, and another character as a string, in a choice" tok __pg-fail end
+                                    k 0 == if "\\u needs a code point: \\u{1F600}" tok __pg-fail end
+                                    i k + i!
+                                    8 halloc let p in
+                                        p cp utf8_encode let bytes in
+                                            bytes 1 - for j in out p j + c@ __pg-add end
+                                            p bytes + 1 - c@
+                                        end
+                                        p hfree
+                                    end
+                                end
                             elif e 'x' == i 1 + n < and if
                                 a i + c@ __pg-hex a i + 1 + c@ __pg-hex let hi lo in
                                     hi 0 < lo 0 < or if "\\x needs two hexadecimal digits" tok __pg-fail end
@@ -188,7 +205,7 @@ word __pg-bytes
                                 end
                                 i 2 + i!
                             else
-                                e 32 bor dup 'a' >= swap 'z' <= and if "no such escape: \\n \\t \\r \\0 \\e \\xNN, or \\ before a sign" tok __pg-fail end
+                                e 32 bor dup 'a' >= swap 'z' <= and if "no such escape: \\n \\t \\r \\0 \\e \\a \\b \\f \\v \\xNN \\u{N...}, or \\ before a sign" tok __pg-fail end
                                 e
                             end
                         end

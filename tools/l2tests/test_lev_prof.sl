@@ -149,8 +149,10 @@ end
 
 test "a program that reads, one that runs on, a file that is none"
     "import stdlib.sl
+import fs.sl
 word spin
     0 100000000 for i in i 7 % + end drop
+    \"spun\" \"\" file_write ignore
 end
 word main
     16 alloc let b in 0 b 16 syscall.read drop end
@@ -163,7 +165,7 @@ end
     ":profile stop\r" keys "no samples" wait-screen
     ":profile\r" keys "[info] built" wait-screen settle
     "^Wji\r\e" ctl keys
-    150 sleep_ms
+    "spun" wait-file
     ":profile\r" keys "a program is measured already" wait-screen
     "^Wk" ctl keys ":profile stop\r" keys " in spin" wait-screen
     "l2prof.out" scratch-path exists? assert-true

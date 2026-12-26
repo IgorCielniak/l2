@@ -96,6 +96,8 @@ word usage
                                        when not on a terminal; --help lists its options)
     l2 top [OPTIONS]                   what the machine does: processor, memory, disks, network,
                                        processes; --once prints it, --json too (--help)
+    l2 dbview FILE [TABLE]             a SQLite database file: its tables and their rows, searched,
+                                       sorted, filtered; without SQLite (? lists the keys)
     l2 mux [COMMAND...]                several terminals in one: sessions of windows, split into
                                        panes, with the keys of tmux (--help)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
@@ -1978,6 +1980,7 @@ word cmd-migrate
 end command "migrate"
 
 word cmd-top "l2top" cmd-tool end command "top"
+word cmd-dbview "l2dbview" cmd-tool end command "dbview"
 word cmd-mux "l2mux" cmd-tool end command "mux"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
@@ -2166,7 +2169,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge migrate bisect upgrade find rewrite fuzz extract lev lsp editor trace top mux" ca cn one-of? if
+            "fmt docs merge migrate bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

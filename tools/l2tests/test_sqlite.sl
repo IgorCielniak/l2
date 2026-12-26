@@ -480,3 +480,84 @@ with recursive n(i) as (select 1 union all select i+1 from n where i<100) insert
         end
     end
 end
+
+test "sq_start: the first bytes of a long value, the rest of the row not read for it"
+    require-sqlite3
+    "s.db" scratch-path let path:str in
+        path "create table t(id integer primary key, a, b, c text); create index ta on t(id, c); insert into t values(1, 'zażółć', zeroblob(3000000), 'after'), (2, 12345, null, printf('%.*c', 100000, 'x')), (3, 2.5, x'0102', '');" sqlite3 "" assert-str=
+        path sq_open let db:Sqlite in
+            db "t" sq_rows let c:SqRows in
+                c sq_next assert-true
+                # (a letter is not cut in two)
+                c 1 4 sq_start 10 assert= "zaż" assert-str=
+                c 1 5 sq_start 10 assert= "zaż" assert-str=
+                c 1 99 sq_start 10 assert= "zażółć" assert-str=
+                c 2 2 sq_start 3000000 assert= "\0\0" assert-str=
+                c 2 sq_kind SqKind.blob assert=
+                c.have@ 5000 assert<
+                c 3 3 sq_start 5 assert= "aft" assert-str=
+                c 2 sq_blob nip 3000000 assert=
+                c sq_next assert-true
+                c 1 2 sq_start 5 assert= "12345" assert-str=
+                c 2 2 sq_start 0 assert= "" assert-str=
+                c 3 6 sq_start 100000 assert= "xxxxxx" assert-str=
+                c 3 sq_text nip 100000 assert=
+                c sq_rows_free
+            end
+            # (by an index whose entries are long too)
+            db "ta" sq_rows_by let c:SqRows in
+                c sq_next assert-true c 2 sq_kind SqKind.blob assert= c 1 4 sq_start 10 assert= "zaż" assert-str=
+                c sq_next assert-true c 3 2 sq_start 100000 assert= "xx" assert-str= c 1 sq_int 12345 assert=
+                c sq_rows_free
+            end
+            db sq_close
+        end
+        path str_free
+    end
+end
+
+test "sq_skip goes on as many times sq_next do, by a table and an index, both ways, with limits"
+    require-sqlite3
+    "k.db" scratch-path let path:str in
+        path "pragma page_size=512; create table t(id integer primary key, a text); create index ta on t(a); with recursive c(i) as (select 1 union all select i+1 from c where i<900) insert into t select i*3, printf('%05d', i*7%901) from c;" sqlite3 "" assert-str=
+        path sq_open let db:Sqlite in
+            defer db sq_close end
+            6 for way in
+                way 1 band if db "ta" sq_rows_by else db "t" sq_rows end let c:SqRows in
+                    way 2 / match
+                        [0] =>
+                        [1] => c sq_reverse drop
+                        [_] => sq_values_new let vs:SqValues in
+                            way 1 band if vs "00500" sq_add_text else vs 1500 sq_add_int end
+                            c vs sq_to drop vs sq_values_free
+                        end
+                    end
+                    # (the rowids in their order, then the same by leaps of several lengths)
+                    1000 da_new let ids in
+                        while c sq_next do ids c sq_rowid da_push ids! end
+                        "1 2 3 7 50 899 900 901" split_ws let steps in
+                            steps strlist_len for s in
+                                steps s strlist_get parse_int drop let n in
+                                    c sq_rewind drop
+                                    0 let at in
+                                        begin
+                                            c n sq_skip let gone in
+                                                at gone + at!
+                                                gone n < if at ids da_len assert= break end
+                                                c sq_rowid ids at 1 - da_get assert=
+                                            end
+                                        again
+                                    end
+                                end
+                            end
+                            steps strlist_free
+                        end
+                        ids da_free
+                    end
+                    c sq_rows_free
+                end
+            end
+        end
+        path str_free
+    end
+end

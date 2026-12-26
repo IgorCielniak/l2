@@ -1178,6 +1178,26 @@ word prints
     end
 end
 
+test "a piece of code outside of definitions has its text"
+    "text.sl" "import stdlib.sl
+word made
+    ct-parser-top-code 0 list-get ct-definition-source-by-name static-assert string-strip \"1 2 +\\n  drop\" string-equal? static-assert
+    list-new ct-parser-current \"word main 0 end\" let l at text in
+        text at token-origin source-origin-path ct-tokenizer-run dup list-length for i in dup i list-get token-lexeme let w in l at w token-with-lexeme list-append drop end end drop
+        l ct-parser-inject
+    end
+end
+immediate compile-only
+word on
+    ct-parser-top-code drop
+    list-new ct-parser-current \"made\" token-with-lexeme list-append ct-parser-inject-end
+end
+compile-only
+compile-time on" write-scratch 2drop
+    "first" "import text.sl\n\n1 2 +\n  drop\nword a end\n" "-o first" build
+    err "" assert-str= code 0 assert=
+end
+
 test-each "code outside of definitions runs in the order of the text"
     ( "\"a\" write_buf\nword b \"b\" write_buf end\nb \"c\" write_buf\n" "abc" )
     ( "" "" )

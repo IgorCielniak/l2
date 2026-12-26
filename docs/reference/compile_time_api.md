@@ -882,6 +882,7 @@ rewrites); they are never turned back into source text.
   (`ct-parser-inject-end`), and that one writes `word main` with the names in
   it. A `[ ... ]` right before a definition is not code. In an eval and in the
   REPL, which run such code themselves, it changes nothing and names is empty.
+  `ct-definition-source-by-name` has the text of a piece.
 - `ct-parser-inject-as` `[*, tokens, kind, name | site] -> [*]`\
   The same, the tokens being an expansion: they get an ExpansionFrame of
   that kind and name, its call site the token site (`ct-parser-current` at

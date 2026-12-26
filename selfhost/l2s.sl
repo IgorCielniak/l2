@@ -62465,8 +62465,8 @@ word top-run
         "__l2s_top_" tb-append top-n @ tb-dec
         s tb-take str-text
     end
-    tok-line @ mdepth @ src-end @
-    let na nn tl depth send in
+    tok-line @ mdepth @ src-end @ cur @
+    let na nn tl depth send from in
         tok na ! tok-len nn !
         kw-addr tok @ !
         wordno nwords @ !
@@ -62497,6 +62497,8 @@ word top-run
         cur-def swap !
         last-entry @ lab-check
         last-entry @ Entry.ct@ cur @ CtBody.until!
+        # (a library that has asked for it may show it)
+        top-eval @ 3 == if last-entry @ from cur @ ds-note end
         # (the REPL runs its text, which is one piece)
         top-eval @ 2 == if mdepth @ 47 shr depth 47 shr < else 0 end if
             depth top-past? if

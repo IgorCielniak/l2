@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
+- `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
+- A `const` can be the count of a struct's array field: `field cells u16 ROOM`.
+- `contains_ci?` (`str.sl`), `signal_number` (`process.sl`: "TERM" or "SIGTERM" to 15) and names for all function keys, `TUI_KEY_F1` to `TUI_KEY_F12`.
 - Fixed: `kill -TSTP` on a program that uses `libs/tui.sl` (lev too) stopped it with the terminal still in its hands; the terminal is given back until it goes on, and then the program draws everything anew.
 - `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
 - `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.

@@ -110,6 +110,16 @@ const TUI_KEY_INSERT 1114121
 const TUI_KEY_DELETE 1114122
 const TUI_KEY_BACKTAB 1114123   # Shift-Tab
 const TUI_KEY_F1 1114129        # F1 .. F12 follow one another
+const TUI_KEY_F2 1114130
+const TUI_KEY_F3 1114131
+const TUI_KEY_F4 1114132
+const TUI_KEY_F5 1114133
+const TUI_KEY_F6 1114134
+const TUI_KEY_F7 1114135
+const TUI_KEY_F8 1114136
+const TUI_KEY_F9 1114137
+const TUI_KEY_F10 1114138
+const TUI_KEY_F11 1114139
 const TUI_KEY_F12 1114140
 const TUI_KEY_RESIZE 1114144    # the terminal changed size
 const TUI_KEY_CLICK 1114145     # a left mouse click (tui_mouse_row, tui_mouse_col)

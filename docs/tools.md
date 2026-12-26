@@ -42,6 +42,7 @@ compiler):
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
+| `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
@@ -812,6 +813,49 @@ ignored, `*` is the rest, spaces do not matter). When stdout is not a terminal (
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
 for the others'); `--help` lists its options. `l2s --docs` lists the stdlib's words
 with their effect comments.
+
+## What the machine does, `l2 top`
+
+`l2 top` (`build/l2top`, `tools/l2top.sl`) shows the processor (each core), the memory and
+swap, the disks, the network and the processes in the terminal, read once a second from `/proc`
+and `/sys`; it starts no other program. There are four views: `1` the processes, `2` charts of
+the last minutes, `3` the disks, `4` the network (Tab goes on to the next one).
+
+| Key | |
+|---|---|
+| arrows, PgUp, PgDn, Home, End, the wheel, a click | select a process; Left and Right show the columns that do not fit |
+| `/` | only the processes with all these words in what is shown of them; Esc: all again |
+| Enter | everything about the process: program, directory, parent, memory, what it read and wrote |
+| `k`, F9 | send it a signal: a list of them, then a question that only `y` answers with yes |
+| `t`, Space | as a tree of who started whom; Space folds a branch |
+| `<` `>`, a click on a title | sort by another column; `r` or a second click: the other way round |
+| `P` `M` `T` `N` | sort by processor, memory, time, number |
+| `u`, `K` | only your own processes; the kernel's own too, or not |
+| `p`, `+` `-` | pause; read more often, less often |
+| `?`, Ctrl-Z, `q` | help, suspend, quit |
+
+A signal goes to the process that was selected and to no other: when it has ended and its number
+belongs to another process by now, nothing is sent. 100 in the column CPU% is one core at work.
+
+`--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
+do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
+ends, `l2 top --json` prints everything as JSON: sizes in bytes, rates in bytes a second,
+shares in percent.
+
+```sh
+l2 top --once --sort memory --count 5
+l2 top --json | jq '.processes[] | select(.cpu > 50) | .command'
+```
+
+In a container the numbers of the processor and the memory can be those of the machine around
+it; the title then says so, and a memory limit of the container counts as its memory. The rates of
+a disk are always those of the whole device. Linux keeps no rates of its own: the first look
+shows none.
+
+`--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
+--keys TEXT` draws one screen as text without a terminal; the tests use both.
+`libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
+each source of numbers is one entry in a list there (`top_source`).
 
 ## lev, the editor
 

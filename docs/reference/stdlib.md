@@ -228,13 +228,15 @@ Import them with their directory: `import libs/tui.sl`.
 | `fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
 | `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
 | `tui_table.sl` | a table for `tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-libstui_tablesl)) |
+| `tui_chart.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
+| `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Tables in the terminal (`libs/tui_table.sl`)
@@ -785,6 +787,10 @@ a UTF-8 locale. `chart_fit` does it for another descriptor. Each is a field to s
 round ends and steps. Long labels are cut, control characters in them are written `?`, and no
 row is wider than the chart (from about 20 columns on). A float that is no number is a gap.
 `strbuf_append_amount` (`[*, sb, x | unit]`) writes one float the same way: `1.18 MiB`.
+
+`libs/tui_chart.sl` puts a chart on a screen of `libs/tui.sl`:
+`scr row col height width c q( chart_lines ) tui_chart`. Its `tui_put_sgr` (`tui_put_clip`'s
+effect) writes any text with colour sequences in it, such as another program's output.
 
 ## Metrics (`metrics.sl`)
 

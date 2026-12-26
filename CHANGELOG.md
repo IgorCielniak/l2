@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.
+- `l2 clean --cache` empties these caches, and `l2 clean --leftovers` removes what killed programs of L2 left behind; `-n` only lists it. `l2 doctor` names these commands instead of a long `rm`.
+- `l2 live` also removes the socket of a killed program whose process id another process has now. The benchmarks and `tools/asm_same.sl` remove the temporary folders of their earlier runs that were killed.
+- Fixed: compiling in a folder that cannot be written to ended with "failed to remove build/.l2cache/l2s", though the output was for elsewhere.
+- `l2 doctor` and `l2 db` name the smaller way first where the kernel refuses to have a program debugged, and say that `kernel.yama.ptrace_scope=0` weakens the whole machine. `l2 doctor` runs its small programs beside the other checks.
 - `l2 doctor [--json]` checks an installation and says what is wrong and how to mend it: missing or mixed parts, an older `l2` that comes first in `PATH`, `L2_...` variables and what they change, programs of the system, whether small programs compile and run, what the kernel allows, caches, and what the tools left behind. It only looks.
 - Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
 - Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.

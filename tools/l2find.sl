@@ -16,6 +16,7 @@ import hash.sl
 import process.sl
 import errno.sl
 import float.sl
+import ../libs/l2cache.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -116,14 +117,11 @@ word program-dir
         g_file @ if g_file @ g_filen @ else "" end "\n" str_cat g_compiler @ g_compilern @ str_cat
         g_build @ strlist_len for i in "\n" str_cat g_build @ i strlist_get str_cat end
         hex sha256_hex drop 16 let h hn in
-            "XDG_CACHE_HOME" getenv over 0 > and if "l2/find" path_join
-            else
-                2drop "HOME" getenv over 0 > and if ".cache/l2/find" path_join else 2drop "" end
-            end
-            dup if h hn path_join end let d n in
-                n 0 == if 1 else d n mkdir_p 0 < end if
+            cache_home dup if "l2/find" path_join h hn path_join end let d n in
+                # (held until this process ends)
+                n 0 == if 1 else d n cache_use 0 < end if
                     "l2find" mkdtemp 0 < if "cannot make a temporary directory" fail end 1
-                else d n 0 end
+                else cache_clean_sometimes d n 0 end
             end
         end
     end

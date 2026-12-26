@@ -101,6 +101,7 @@ import linedit.sl
 import smap.sl
 import errno.sl only strerror
 import live_client.sl only live_send
+import ../libs/l2cache.sl only cache_use cache_use_file cache_clean_sometimes
 import typetable.sl
 import l2s_records.sl
 
@@ -41212,7 +41213,8 @@ word helper-init
     begin
         # (kept from an earlier run when its source is the same)
         helper-text 2dup helper-cache-path helper-bin swap !
-        helper-bin @ dup if 1 syscall.access 0 == else drop 0 end if
+        # (and held, so that no other l2s cleans it away while it runs)
+        helper-bin @ dup if dup strlen cache_use_file 0 >= else drop 0 end if
             2drop break
         end
         # (written by l2s itself, with its own assembler)
@@ -41242,7 +41244,7 @@ word helper-init
                             ct-tb-n s !
                         end
                     end
-                    0 != if helper-bin 0 ! end
+                    0 != if helper-bin 0 ! else cache_clean_sometimes end
                     pool-free start !
                 end
             end
@@ -85771,6 +85773,8 @@ word bc-save
     opt-cfg @ if ret end
     bc-fx @ bc-notes @ or dg-warns @ or dg-errs @ or dg-n @ 0 > or ecap-n @ 0 > or if ret end
     bc-dir @ bc-mkdirs
+    # (a folder that cannot be made: nothing is kept)
+    bc-dir @ 0 syscall.access 0 < if ret end
     ct-tb-n @
     let s in
         "l2s-build-cache 3\nkey " tb-append bc-key @ str-text tb-append
@@ -87841,6 +87845,9 @@ word build-begin
                         h 48 shr tb-hex4 h 32 shr tb-hex4 h 16 shr tb-hex4 h tb-hex4
                     end
                     opt-tmp s tb-take str-text c-copy !
+                    # (held until the program compiled into it runs)
+                    opt-tmp @ dup strlen cache_use drop
+                    cache_clean_sometimes
                 end
             end
         end

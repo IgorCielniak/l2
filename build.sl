@@ -685,7 +685,7 @@ end
 #library-target [*, t, name, name_len | fn] -> [* | t]
 # A target made from l2s's sources by l2s, with the options here.
 word library-target
-    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "build.sl" target-input
+    target-add by-l2s "selfhost/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input "build.sl" target-input
 end
 
 #l2s-target [* | t] -> [* | t]
@@ -694,7 +694,7 @@ end
 word l2s-target
     "l2s" q( build-l2s ) target-add "OUT" "selfhost/l2s" option target-output
     "KEEP" "0" option "0" streq if
-        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs
+        "selfhost/*.sl" build-glob target-inputs "stdlib/*.sl" build-glob target-inputs "libs/l2cache.sl" target-input
         "SEED" "selfhost/seed/l2s" option target-input
     end
 end

@@ -578,6 +578,8 @@ standard error which image is used or written, or why there is none. `-v 1` tell
 too, but uses and writes none itself.
 
 `--clean [SOURCE]` removes the compiler's files from its directory for temporary files.
+The caches in the home folder have a limit of their own, by the same variable: see
+[What L2 keeps in your home folder](tools.md#what-l2-keeps-in-your-home-folder).
 
 The warnings of a compile are kept with its result and shown again each time, in colours
 when the terminal takes them (with `--diagnostics-format json`: the same records). A result

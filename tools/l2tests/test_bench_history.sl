@@ -33,7 +33,7 @@ word trend
     let t tn a n in
         "h.jsonl" a n write-scratch
         let p pn in
-            scratch t tn _sup_command "trend" cmd_arg "--file" cmd_arg p pn cmd_arg run
+            scratch t tn _sup_command "LC_ALL" "C" cmd_env "trend" cmd_arg "--file" cmd_arg p pn cmd_arg run
         end
     end
 end
@@ -46,6 +46,8 @@ test "a slow drift fails; noise, a slower clock and too few runs do not"
         strbuf_detach t tn 2swap trend
         code 1 assert=
         out "DRIFT" assert-contains
+        # (the costs as a line of small bars, ASCII or not)
+        out "_.-=+*%#" assert-contains
         256 strbuf_new
         8 upto let i in "m" 1000 1000 i 3 % 20 * + 0 line end end
         strbuf_detach t tn 2swap trend

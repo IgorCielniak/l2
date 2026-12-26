@@ -204,7 +204,8 @@ word to_hex
 end
 
 #from_hex [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
-# The bytes the hexadecimal digits stand for, a new string.
+# The bytes the hexadecimal digits stand for, a new string (to be freed when
+# ok is 0 too: it has the bytes before the fault).
 word from_hex
     dup 2 / 1 + strbuf_new
     let a n sb in
@@ -596,7 +597,8 @@ word base64url_encode 1 __b64_encode end
 #base64_decode [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # The bytes the base64 text stands for (either alphabet, with or without
 # = padding), a new string.  ok is 0 for a byte outside the alphabet, a
-# padding in the middle or a lone digit at the end.
+# padding in the middle or a lone digit at the end (the string, what came
+# before it, is to be freed then too).
 word base64_decode
     let a n in
         n 3 * 4 / 8 + strbuf_new
@@ -728,7 +730,8 @@ end
 
 #url_decode [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # The text with each %XX read as the byte it stands for, a new string (a
-# + stays a +); ok is 0 for a % without two hex digits after it.
+# + stays a +); ok is 0 for a % without two hex digits after it (the string
+# is to be freed then too).
 word url_decode
     let a n in
         n 1 + strbuf_new

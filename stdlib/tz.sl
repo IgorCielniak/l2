@@ -238,6 +238,18 @@ must-use
 # The big-endian 32-bit value at addr, sign-extended.
 word __tz_be32 be32@ dup 2147483648 band if 4294967296 - end end
 
+#__tz_counts? [*, head:ptr | n:int] -> [* | flag:flag]
+# Whether the six counts of the TZif header at head can be those of a file of
+# n bytes.
+word __tz_counts?
+    let head n in
+        6 for i in
+            head 20 + i 4 * + __tz_be32 let count in count 0 < count n > or if 0 ret end end
+        end
+        1
+    end
+end
+
 #tz_from_tzif [*, addr:ptr | len:int] -> [* | tz:ptr]
 # A zone from the bytes of a TZif file (version 1 to 4; the 64-bit part
 # when there is one, and its footer's rule for later times), or 0 when
@@ -246,6 +258,7 @@ word tz_from_tzif
     let a n in
         n 44 < if 0 ret end
         a "TZif" drop 4 memeq not if 0 ret end
+        a n __tz_counts? not if 0 ret end
         a 4 + c@ 
         0 4 0
         with ver p tsize footer in
@@ -256,12 +269,13 @@ word tz_from_tzif
                 p swap ! 8 tsize swap !
                 p @ 44 + n > if 0 ret end
                 a p @ + "TZif" drop 4 memeq not if 0 ret end
+                a p @ + n __tz_counts? not if 0 ret end
             end
             a p @ + 
             dup 20 + __tz_be32 over 24 + __tz_be32 2 pick 28 + __tz_be32
             3 pick 32 + __tz_be32 4 pick 36 + __tz_be32 5 pick 40 + __tz_be32
             let h isut isstd leap tcnt tycnt ccnt in
-                tcnt 0 < tycnt 1 < or if 0 ret end
+                tycnt 1 < if 0 ret end
                 h 44 +
                 let q in
                     q tcnt tsize @ 1 + * + tycnt 6 * + ccnt +
@@ -361,13 +375,12 @@ __time_tz_reserve
 # The local UTC offset (seconds east) at a Unix time, from tz_local's zone,
 # read at the first call.
 word local_offset
-    __time_tz @ 0 == if
-        # (one thread reads the zone; another waits for it)
-        __time_tz 8 + _tls_lock
-        __time_tz @ 0 == if __time_tz tz_local ! end
-        __time_tz 8 + _tls_unlock
-    end
-    __time_tz @ swap tz_offset
+    # (one thread reads the zone; another waits for it)
+    __time_tz 8 + _tls_lock
+    __time_tz @ 0 == if __time_tz tz_local ! end
+    __time_tz @
+    __time_tz 8 + _tls_unlock
+    swap tz_offset
 end
 
 #unix>local [* | seconds:int] -> [*, year:int, month:int, day:int, hour:int, minute:int | second:int]

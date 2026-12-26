@@ -12,6 +12,25 @@ l2c's said `(l2c)`).
 - format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
 - `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.
 - Fixed: `-O3` programs that store an `f32` made each 0 with `mov` instead of `xor`: a flag of the compiler shared its place with a table's length.
+- metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
+- chart.sl: charts made of text: bars, columns, lines (braille, blocks or ASCII), histograms, heat maps, and small lines of bars inside a text; round axes, units for times and bytes, colours only on a terminal. `l2 prof --time` shows with it when the busiest words ran, and on a terminal `l2 prof` and `l2 prof --heap` have a bar on each line.
+- `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.
+- lev: `:rewrite 'PATTERN' 'REPLACEMENT'` does the same over the project's files, with the list of all places first; one undo for each file.
+- diff.sl: `diff_unified` writes the hunks of a unified diff (`diff -u`), `diff_keep_lines` cuts a text into lines with their newlines.
+- Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
+- Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
+- Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.
+- Fixed: `pad_left` and `pad_right` with the smallest width ended the program for lack of memory.
+- Fixed: `diff_write` and `diff_text` read outside the edits with a context of 2^62 or more.
+- Fixed: `path_base`, `path_dir`, `path_ext` and `path_stem` read a byte before or after an empty path.
+- Fixed: `tz_from_tzif` read outside a damaged zone file whose header has a count below 0.
+- `l2 fuzz FILE WORD`: finds inputs that make a word crash, leave the wrong number of cells, use memory wrongly, hang or end the program, from the kinds in its effect comment, thousands a second and led by the code they reach; the failure is made small and printed as a call, `--save` makes a test of it. `l2 fuzz --same OLD NEW FILE` finds inputs for which two words differ.
+- values.sl: values of any kinds as a library: drawn, changed, built in memory whose end is guarded, made smaller while something still fails, and written as L2 source.
+- test.sl: in a program built with `--check-memory` a test fails when that reports an error.
+- `ct-program-point-blocks`: a plugin's points (`ct-program-point-code`) also at the start of each block of the code, so the ways through one line are told apart.
+- `token-comment` also takes a token of `token-from-origin`: the comment above any definition is `NAME handle ct-def-place token-from-origin token-comment`.
+- Fixed: `flags "--check-memory"` in a file did not link (`__l2_crash_word not defined`), and `=full` there did not check the accesses.
+- `--check-threads`: reports data races (two threads use the same memory with nothing that orders them) and locks taken in different orders, also when the run went well, with both places, their threads and the locks held; a mutex locked twice or unlocked by another thread too. The `thread_note_` words of threads.sl tell it about locks of the program's own.
 - `l2 merge`: a merge driver for git that merges L2 files by their definitions; `l2 merge --install` sets it up for a repository. Words both sides add at one place, changes to words beside each other and new entries of a long string's table no longer conflict.
 - `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
@@ -2576,6 +2595,7 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- The error for a compile-only word (a loop's `i`) in a quotation `q( ... )` was shown at some other line; it is at the word.
 - evloop.sl: `ev_sched_run` ended the program with a signal when a waiting task was freed by
   another one and a new task took its place at once.
 - async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal

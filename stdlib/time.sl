@@ -401,18 +401,19 @@ end
 # seconds 0) for text of another form or fields out of range.
 word iso8601>unix
     let a n in
+        n 10 < if 0 0 ret end
         a n 0 4 __tm_digits a n 5 2 __tm_digits a n 8 2 __tm_digits
         0 0 0 0 10
         with y mo d h mi s off i in
-            n 10 < y @ 0 < or mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
+            y @ 0 < mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
             a 4 + c@ 45 != or a 7 + c@ 45 != or if 0 0 ret end
             # the day must exist in its month
             y @ mo @ d @ days_from_civil civil_from_days d @ != nip nip if 0 0 ret end
             i @ n < if
-                a i @ + c@ dup 84 == over 116 == or swap 32 == or not if 0 0 ret end
+                a i @ + c@ dup 84 == over 116 == or swap 32 == or not n 16 < or if 0 0 ret end
                 a n 11 2 __tm_digits h swap !
                 a n 14 2 __tm_digits mi swap !
-                n 16 < h @ 0 < or h @ 23 > or mi @ 0 < or mi @ 59 > or
+                h @ 0 < h @ 23 > or mi @ 0 < or mi @ 59 > or
                 a 13 + c@ 58 != or if 0 0 ret end
                 i 16 !
                 i @ n < if a i @ + c@ 58 == else 0 end if

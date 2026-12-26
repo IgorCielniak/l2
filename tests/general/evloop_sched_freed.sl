@@ -34,7 +34,7 @@ word main
             "watchers" write_buf " " write_buf loop ev_count puti cr
             4 sched_new &waits r sched_spawn_arg
             let sched in
-                loop 1 0 q( drop 7 throw ) ev_timer ignore
+                loop 30 0 q( drop 7 throw ) ev_timer ignore
                 try loop sched ev_sched_run drop catch puti cr end
                 loop ev_free
                 0 _async_set_sched_ptr

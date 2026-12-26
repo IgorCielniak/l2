@@ -1,0 +1,4 @@
+{
+  "expect_compile_error": true,
+  "description": "a loop's index is not to be had in a quotation: the error is at it, not where the quotation's text happens to be"
+}

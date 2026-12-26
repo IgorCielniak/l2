@@ -211,6 +211,7 @@ word l2s-suites
         # of its own)
         "l2s memory check" "" "--check-memory --check-overflow" "" suite-of
         "l2s full memory check" "" "--check-memory=full" "" suite-of
+        "l2s thread check" "" "--check-threads" "" suite-of
         "l2s return-stack check" "env L2_CHECK_RSTACK=1" "--check-overflow" "" suite-of
         "l2s -O3 return-stack check" "env L2_CHECK_RSTACK=1" "-O3 --check-overflow" "" suite-of
         # (the own assembler is l2s's default too: nasm and ld when asked for)
@@ -335,7 +336,7 @@ end
 word tier-paths
     let na nn in
         na nn "L2: tools/l2tests/test_lev.sl" streq if
-            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/lev_debug.sl tools/lev_ctdebug.sl tools/lev_prof.sl tools/lev_live.sl tools/lev_extract.sl tools/lev_hex.sl tools/l2db.sl tools/l2db_ct.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
+            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/lev_debug.sl tools/lev_ctdebug.sl tools/lev_prof.sl tools/lev_live.sl tools/lev_extract.sl tools/lev_rewrite.sl tools/lev_hex.sl tools/l2db.sl tools/l2db_ct.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
             ret
         end
         na nn "L2: tools/l2tests/test_seed.sl" streq if

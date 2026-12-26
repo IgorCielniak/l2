@@ -25,8 +25,10 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
+| `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
+| `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect comment; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
@@ -91,6 +93,74 @@ git's. A name defined twice after the merge is told and is a conflict.
 
 The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
 is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
+
+## Search and replace by structure
+
+`l2 rewrite PATTERN REPLACEMENT` replaces code by its tokens in every `*.sl` file under the
+working directory (or in the files and directories named). It shows a diff; `--write` changes
+the files:
+
+```
+$ l2 rewrite 'if $$a else $$b end' 'not if $$b else $$a end' src/size.sl
+--- src/size.sl
++++ src/size.sl
+@@ -1,8 +1,8 @@
+ word size-text
+-    dup 1024 < if
++    dup 1024 < not if
++        1024 / puti "K" puts
++    else
+         # (small)
+         puti
+-    else
+-        1024 / puti "K" puts
+     end
+ end
+1 place in 1 file; --write changes it
+```
+
+A pattern is L2 code. Its tokens match whatever is between them: spaces, line breaks,
+comments. Its holes match what is not said:
+
+| Hole | Matches |
+|---|---|
+| `$x` | one token: a word, a number, a string; no word that opens, parts or ends a block |
+| `$x:int` | one of a kind: `int float number string char literal ident` (`any`: as `$x`) |
+| `$$body` | any number of whole nodes, as few as fit: tokens, blocks with their `end`, `( ... )` |
+| `$x!`, `p.$f@` | a part of a word |
+| `$_`, `$$_` | the same without a name |
+| `\$x` | the word `$x` itself |
+
+The same name twice is the same tokens twice: `'$x 1 + $x!'` finds `n 1 + n!`, not
+`n 1 + k!`. Nothing inside a string, a comment, a backtick's text or an `:asm` word is matched,
+nor the name a definition defines. A pattern whose blocks are whole matches only whole blocks:
+`if $$a end` is not the end of an `elif` chain.
+
+- What a hole matched is put in as it stands. The comments and line breaks between the tokens
+  stay where they were; a comment whose place is gone follows the replacement.
+- A file that was formatted (`l2 fmt`) is formatted after it; another keeps its layout.
+- A line break in the replacement is one in the result. `''` removes the place, and its line
+  when nothing else is on it.
+- Places inside the holes of another are replaced too, with it.
+
+| Option | Does |
+|---|---|
+| `--write` | writes the files |
+| `-i` | shows each place and asks: `y`, `n`, `a` (this and all that follow), `q` (no more); then writes |
+| `--in WORD` | only in the definition of WORD |
+| `--files` | prints only the names of the files |
+| `--check` | compiles the changed files, and warns where the stack effect of the pattern and the replacement, or of a definition, is another. With `--write` nothing stays written when a file does not compile any more |
+| `--opener WORD` | WORD opens a block (one your code made a block opener in another file) |
+
+`l2 find PATTERN` only searches: `FILE:LINE:COLUMN: LINE` for each place. Both exit with 0 when
+there are places, 1 when there are none, 2 for an error, as `grep` does. In lev it is
+[`:rewrite`](#lev-the-editor).
+
+Two others change code by its tokens. The [rewrite rules](reference/compile_time_api.md#rewrites)
+of compile-time code work while a program compiles, each time, and leave its source as it is;
+their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x` for several
+tokens, which need not be whole nodes). `build/l2migrate` (`tools/migrate.sl`) has the changes the
+language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
 
 ## The REPL
 
@@ -612,6 +682,13 @@ says when a file begins like one). Any other format comes from an L2 file that i
 from the one named: `:hex FILE FORMAT SOURCE.sl`; a small program is built from it to read the
 file. A damaged file is shown as far as it can be read, with what is wrong and where. At most
 20000 fields are listed.
+
+**Search and replace by structure.** `:rewrite 'dup 0 ==' '0=?'` looks for a pattern of tokens
+in the project's files, as [`l2 rewrite`](#search-and-replace-by-structure) does (or in the
+files named after it, `%` this one, or the lines of a range). The places are listed in the
+quickfix window with what would be there; `y` replaces all of them, `c` asks for each, `n`
+changes nothing. The files are changed in their buffers: `u` takes one file's change back,
+`:wa` saves them. Without a replacement `:rewrite` only lists the places.
 
 **A part of a word as a word of its own.** Select code in a word and type `gx`, then a
 name (or `:extract NAME`): the code becomes a word of that name before the one it was in,

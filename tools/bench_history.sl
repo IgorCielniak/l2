@@ -25,7 +25,8 @@
 # The trend takes the runs of one CPU model: per item, the median of the
 # last --last runs against the median of the first --last of the latest
 # --window runs; more than --max percent above is a drift (for the
-# geometric mean of the items too).
+# geometric mean of the items too).  Beside each change stand the item's
+# costs over the window as a line of small bars.
 
 import stdlib.sl
 import str.sl
@@ -37,6 +38,7 @@ import argparse.sl
 import json.sl
 import float.sl
 import time.sl
+import chart.sl
 
 global bh_tmp
 global bh_tmp_n
@@ -366,6 +368,26 @@ word signed-pct
     end
 end
 
+#append-costs [*, sb, runs, key, key_len | use-insns] -> [* | sb]
+# The item's costs over the runs as a line of small bars.
+word append-costs
+    chart_new
+    let sb runs k kn ui c:Chart in
+        runs da_len 8 * halloc
+        let vals in
+            runs da_len for i in
+                vals i runs i da_get k kn ui value
+                # (a run without it: a gap)
+                dup if int>float else drop 0.0 0.0 f/ end cell!
+            end
+            30 c.width!
+            sb c vals runs da_len chart_spark_f
+            vals hfree
+        end
+        c chart_free
+    end
+end
+
 #trend-cpu [*, runs, last | max-tenths] -> [* | drift]
 # The trend of one CPU model's runs (the window): 1 when something drifted.
 word trend-cpu
@@ -403,6 +425,8 @@ word trend-cpu
                                     now old - 1000 * old / dup
                                     let d t in
                                         d signed-pct
+                                        68 32 strbuf_pad_to
+                                        runs @ k kn ui append-costs
                                         t mx @ > if "  DRIFT" strbuf_append drift 1 ! end
                                         logs logs @ now int>float old int>float f/ flog f+ !
                                         n n @ 1 + !

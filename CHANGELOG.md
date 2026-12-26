@@ -11,6 +11,7 @@ l2c's said `(l2c)`).
 - Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
 - Fixed: `l2 find` said nothing when it could not run the compiler.
+- String and character literals have the escapes `\xHH` (any byte), `\u{H...}` (a character by its code point), `\a`, `\b`, `\f` and `\v`; the error for another one lists them. The patterns of `regex_words.sl`, `peg.sl` and `format.sl` read them too, `str_unescape` has `\u{H...}`, and `vals_quote` writes any text as one literal.
 - Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.
 - `3 for i ... end` without `in`: "the `for` at 2:13 has no counter: write `for i in`". `NAME@` and `NAME!` of a local, a const or a word that has none say what to write.
 - An `import` that is not found is shown where it stands, with the file whose name is nearest (`import jsn.sl`: "did you mean 'json.sl'?"). Mistyped options and commands are answered the same way by l2s, `l2`, its tools, lev and programs that use `argparse.sl`.
@@ -34,6 +35,8 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one
+  warning made every compile a full one.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time

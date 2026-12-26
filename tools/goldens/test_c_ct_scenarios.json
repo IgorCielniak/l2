@@ -236,7 +236,7 @@
  "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#3": "accepted\n--- first error\n\n--- stdout\n[info] wrote <scratch>/s234/build/p.asm\n",
  "test_ct_reflection.InfixTests.test_precedence_associativity_and_parentheses#4": "accepted\n--- first error\n\n--- stdout\n[info] wrote <scratch>/s235/build/p.asm\n",
  "test_ct_reflection.LoopIndexTests.test_index_and_nesting#1": "accepted\n--- first error\n\n--- stdout\n[info] wrote <scratch>/s236/build/p.asm\n",
- "test_ct_reflection.LoopIndexTests.test_outside_a_loop#1": "rejected\n--- first error\nerror[ct-loop-index-unavailable]: 'i' used outside of a for loop\n--- stdout\n",
+ "test_ct_reflection.LoopIndexTests.test_outside_a_loop#1": "rejected\n--- first error\nerror[ct-word-unavailable]: unknown word 'i' during compile-time execution\n--- stdout\n",
  "test_ct_reflection.SourceTests.test_catalog_lists_only_selected_definitions#1": "accepted\n--- first error\n\n--- stdout\n[info] wrote <scratch>/s238/build/p.asm\n",
  "test_ct_reflection.SourceTests.test_ct_lookup_follows_the_selected_candidate#1": "accepted\n--- first error\n\n--- stdout\n[info] wrote <scratch>/s239/build/p.asm\n",
  "test_ct_reflection.SourceTests.test_source_less_selected_candidate_does_not_fall_back#1": "accepted\n--- first error\n\n--- stdout\n[info] wrote <scratch>/s240/build/p.asm\n",

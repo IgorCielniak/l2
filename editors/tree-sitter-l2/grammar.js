@@ -467,11 +467,11 @@ module.exports = grammar({
 
     _string_content: _ => token.immediate(prec(1, /[^"\\]+/)),
 
-    escape_sequence: _ => token.immediate(seq('\\', /(.|\r?\n)/)),
+    escape_sequence: _ => token.immediate(seq('\\', /(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\}|.|\r?\n)/)),
 
     char: _ => token(seq(
       '\'',
-      choice(/[^'\\\r\n]/, /\\x[0-9a-fA-F]{2}/, /\\[^\r\n]/),
+      choice(/[^'\\\r\n]/, /\\x[0-9a-fA-F]{2}/, /\\u\{[0-9a-fA-F]{1,6}\}/, /\\[^\r\n]/),
       '\'',
     )),
 

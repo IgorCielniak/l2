@@ -178,6 +178,7 @@ struct SqRows
     field value SqValue
     field raw i64               # 1: its text is in the file's encoding
     field other SqValue         # (what it is compared with)
+    field first SqValue         # (the first of a key it looks for)
     field bytes ptr             # (a strbuf, for texts made of others)
 end
 
@@ -1457,6 +1458,42 @@ word __sq_index_of
     let c:SqRows in c.index@ if c.index@ else c.table@ SqTable.key@ end end
 end
 
+#__sq_quick_order [*, db:Sqlite, p:SqPage, i:int | e:SqValue] -> [* | order:int]
+# Cell i of an index's page compared with a text or an integer by its first
+# value, in one look at the page; 0 when that does not decide it (or is not
+# done here).
+word __sq_quick_order
+    let db:Sqlite p:SqPage i e:SqValue in
+        db p i _sq_cell p.kind@ 2 == if 4 + end _sq_varint let total rec in
+            rec c@ rec 1 + _sq_varint drop let h t in
+                # (a whole record in the page, with a header that is not long)
+                total db.usable@ 2 sar 26 - u> rec total + p.data@ db.usable@ + > or h 128 >= or h 2 < or h total > or if 0 ret end
+                rec h + let v in
+                    e.kind@ SqKind.text == if
+                        t 13 < t 1 band 0 == or if 0 ret end
+                        t 13 - 1 shr let n in
+                            h n + total > if 0 ret end
+                            v e.v@ as ptr n e.n@ min memcmp let d in
+                                d if d else n e.n@ - end __sq_sign ret
+                            end
+                        end
+                    end
+                    h 8 + total > if 0 ret end
+                    t match
+                        [1] => v i8@
+                        [2] => v be16@ sext16
+                        [3] => v be32@ sext32 8 sar
+                        [4] => v be32@ sext32
+                        [6] => v be64@
+                        [_] => 0 ret
+                    end
+                    e.v@ let x y in x y > x y < - end
+                end
+            end
+        end
+    end
+end
+
 #__sq_seek_key [*, c:SqRows, key:SqValues | past:flag] -> [* | flag:flag]
 # To the first entry that is not before the key, or (past) the first that
 # is after it; 0: the end.
@@ -1464,14 +1501,26 @@ word __sq_seek_key
     let c:SqRows key:SqValues past in
         c __sq_index_of let ix:SqIndex in
             c __sq_start
+            # the first value decides most steps
+            key 0 c.first.addr as SqValue _sq_value_at
+            ix 0 sq_key_at let k:SqKey in
+                c.first.kind@ dup SqKind.int == swap SqKind.text == k.collation@ SqCollation.binary == and or
+                k.desc@ if -1 else 1 end
+            end
+            let quick way in
             begin
                 c __sq_top let p:SqPage in
                     0 p.cells@ let lo hi in
                         while lo hi < do
-                            lo hi + 2 / let m in
-                                c.depth@ m c.at![]
-                                c __sq_here
-                                c ix key _sq_key_order past < if m 1 + lo! else m hi! end
+                            lo hi + 1 shr let m in
+                                quick if c.db@ p m c.first.addr as SqValue __sq_quick_order else 0 end let r in
+                                    r if r way * else
+                                        c.depth@ m c.at![]
+                                        c __sq_here
+                                        c ix key _sq_key_order
+                                    end
+                                    past < if m 1 + lo! else m hi! end
+                                end
                             end
                         end
                         c.depth@ lo c.at![]
@@ -1480,6 +1529,7 @@ word __sq_seek_key
                     end
                 end
             again
+            end
         end
     end
 end

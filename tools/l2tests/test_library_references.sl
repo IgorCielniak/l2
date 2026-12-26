@@ -45,10 +45,14 @@ end
 #unresolved [*, library | library_len] -> [*, addr | len]
 # The --check-references lint over the library, imported: its errors (an
 # unknown word, or a file that does not compile), with its stderr when
-# any; "" when it is clean.
+# any; "" when it is clean.  A library that makes main itself, of the code
+# outside of words (libs/mux_api.sl), gets none.
 word unresolved
     let l ln in
-        "refs.sl" "import stdlib.sl\nimport " l ln str_cat "\nword main 0 end\n" str_cat write-scratch
+        l ln root-path file_read ignore let text:str in
+            "refs.sl" "import stdlib.sl\nimport " l ln str_cat
+            text "ct-parser-top-code" contains? if "\n" else "\nword main 0 end\n" end str_cat write-scratch
+        end
         "--check-references" check
         ""
         err lines

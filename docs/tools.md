@@ -51,6 +51,7 @@ compiler):
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
+| `l2 doctor [--json]` | what is wrong with this installation, and how to mend it ([below](#when-something-does-not-work-l2-doctor)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
@@ -170,6 +171,46 @@ with `URL=GIT_URL` it takes the source from there). `MAINTAINER='NAME <MAIL>'` i
 tool of the system they are for is needed, and the same commit gives the same `.deb` byte for byte.
 A package keeps the tree in `/usr/lib/l2`; `apt remove l2` or `pacman -R l2` removes it, and
 `l2 upgrade` leaves it to them. The version is `0.r` with the number of commits, and the commit.
+
+### When something does not work, `l2 doctor`
+
+`l2 doctor` (`build/l2doctor`, `tools/l2doctor.sl`) checks the installation it belongs to, and what it
+stands on:
+
+```
+$ l2 doctor
+l2 doctor: l2 9885b60c02de (l2s)
+
+Installation
+  ok    L2                  ~/.local/share/l2, installed by build.sh
+  ok    parts               the stdlib, the libraries and the tools are there
+  ok    compiler            ~/.local/share/l2/l2s, l2 9885b60c02de (l2s)
+  WRONG l2 in PATH          /usr/local/bin/l2 is found first, of /usr/local/share/l2 (ca58491d1f2a), and hides ~/.local/bin/l2, this one (the hidden one is newer)
+          -> put ~/.local/bin before /usr/local/bin in PATH, or remove it with ./build.sh uninstall PREFIX=/usr/local in the repository
+...
+1 thing is wrong, 3 notes
+```
+
+- **Installation**: whether all parts are there and of one version, and whether a shell finds this `l2`
+  or another one.
+- **Environment**: the folders L2 needs, and each `L2_...` variable that is set, with what it changes.
+  A value that cannot be is wrong. A name that nothing reads is a note.
+- **Programs of the system**: which of them L2 can use, and what is not available without. Only
+  `/bin/sh` is needed.
+- **Small programs**: one is compiled, linked and run, also with `-O3`, with a C function and with
+  `eval.sl`.
+- **Kernel**: what the debugger, `l2 find`, `l2 bisect` and `async_uring.sl` need from it, and what is not
+  available where it refuses.
+- **Caches**: their sizes and limits, damaged files, files of others or of earlier versions.
+- **Left behind**: files, sockets and processes of L2's tools whose owner has ended.
+
+`ok` is fine. A `note` is something to know: a part you may not need, or something to clean up.
+`WRONG` has to be mended, and the exit status is then 1, else 0. The line after `->` is the command that
+does it. `l2 doctor` only looks: it ends nothing and deletes nothing.
+
+You can paste the output into a bug report. Your home folder is written `~`, and of other programs only
+the name is shown. `--json` prints the same as JSON (`checks`, each with `section`, `name`, `state`, `text`
+and `fix`), and `--root DIR` looks at another installation.
 
 ### Trying the packages
 
@@ -668,6 +709,10 @@ the macros and the words called, and through the lines of words inlined from oth
 `regs`, `x ADDR [N]`, `list`. An empty line repeats a step or `continue`; `help` lists
 the commands. `l2 db` builds with `--debug -O0` (`--debug` alone is the same: it
 optimizes nothing).
+
+At the end of its input l2db ends as with `quit`, once the program that a `continue` runs has
+stopped. SIGTERM and SIGHUP end it at any time, with the program it started; one it was
+attached to runs on. SIGINT stops the program that runs, as Ctrl-C does.
 
 ```
 $ l2 db prog.sl
@@ -1252,6 +1297,90 @@ list-commands` shows all. `;` between them (`\;` in a shell) gives several at on
 
 The mouse chooses panes and windows, moves borders, and its wheel looks back. A program that
 wants the mouse gets it.
+
+### Looking back and copying
+
+`Ctrl-b [` (or PgUp after Ctrl-b, or the wheel) stops at what the pane shows and lets the cursor
+go through its history. The corner says how many lines up that is, and of how many. The program
+goes on meanwhile. The keys are vi's when `$VISUAL` or `$EDITOR` has `vi` or `lev` in it, else
+Emacs's (`set mode-keys vi`).
+
+| vi | Emacs | |
+|---|---|---|
+| `h` `j` `k` `l`, arrows | arrows, Ctrl-b, n, p, f | one place |
+| `w` `b` `e`, `W` `B` `E` | Alt-f, Alt-b | words; words of anything but blanks |
+| `0` `^` `$` | Ctrl-a, Alt-m, Ctrl-e | the line's start, its first character, its end |
+| `{` `}`, `%` | Alt-{, Alt-} | paragraphs; the bracket that belongs to this one |
+| `f` `F` `t` `T`, then `;` `,` | the same | to a character in the line, or just before it; again, the other way |
+| `H` `M` `L`, `z` | Alt-R, Alt-r | the top, middle, bottom of the pane; this line in the middle |
+| `g` `G`, `:` | Alt-<, Alt->, `g` | the oldest line, the last one; so many lines up |
+| Ctrl-u, d, b, f, e, y | PgUp, PgDn, Alt-v, Ctrl-v | half a page, a page, a line |
+| `/` `?`, `n` `N` | Ctrl-s, Ctrl-r, `n` `N` | search down, up; again, the other way. Capitals count when the text has one |
+| `*` `#` | | the word under the cursor, down, up |
+| Space, `V`, `v` | Ctrl-Space, `R` (as `v`) | select from here, whole lines, a rectangle or not |
+| `o`, Escape | Ctrl-g (as Escape) | the selection's other end; no selection |
+| Enter, `y` | Alt-w, Ctrl-w | copy it and leave |
+| `D`, `A` | Ctrl-k (as `D`) | copy to the end of the line; put it at the end of what was copied last |
+| `X`, Alt-x | the same | mark this place, go to it |
+| `q` | `q`, Escape | leave |
+
+With vi's keys a number before a command repeats it. `send-keys -X NAME` does the same from a
+key of one's own or the shell; the names are tmux's (`l2 mux list-keys -T copy-mode-vi`).
+
+With the mouse: drag to select, above or below the pane the view moves on; two clicks take a
+word, three a line. It is copied when the button is let go. Hold Shift for the terminal's own
+selection.
+
+`Ctrl-b ]` pastes. What is copied also goes to the clipboard of the terminal, with OSC 52, which
+most terminals know (some only when their settings allow it). `set set-clipboard off` ends that.
+A program in a pane can set the clipboard only after `set set-clipboard on`: any file shown with
+`cat` could do it. `set copy-command 'xclip -sel c'` gives the text to a command as well.
+`list-buffers`, `load-buffer FILE` and `save-buffer FILE` are for what was copied before.
+
+### Settings
+
+`~/.config/l2/mux.conf` (or `$XDG_CONFIG_HOME/l2/mux.conf`) is read when the server starts, `-f
+FILE` names another one, `-f NONE` none. It has the same commands as `:` and the shell, one in a
+line, `#` begins a comment, a `\` at the end goes on in the next line:
+
+```
+set prefix C-a
+unbind C-b
+bind C-a send-prefix
+bind | split-window -h
+bind r source-file \; display-message "settings read"
+bind -n M-Left select-pane -L
+
+set mode-keys vi
+set history-limit 20000
+set base-index 1
+
+set status-style "bg=colour235,fg=white"
+set window-status-current-style "bg=blue,bold"
+set pane-active-border-style "fg=#5fafff"
+set status-right "#(cut -d' ' -f1 /proc/loadavg) #[fg=yellow]%H:%M"
+```
+
+Much of a `tmux.conf` works as it is (`-g`, `-s` and `-w` are taken and mean nothing: an option
+has one value for all). A line that is wrong is told to the first terminal, with its number, and
+the others count.
+
+`l2 mux source-file` reads the file again. It runs its commands once more and does not undo what
+is no longer in it: `set -u NAME` gives an option its first value back, `unbind` ends a key.
+`show-options` and `list-keys` show how things are.
+
+- Keys: `C-` `M-` `S-` before a letter or a name (`Up`, `F5`, `Enter`, `Space`). `bind -n` needs
+  no prefix, `bind -r` may be repeated without it, `bind -T copy-mode-vi` is for looking back.
+- Colours: `black` to `white`, `brightred`, `colour0` to `colour255`, `#rrggbb`, `default`; with
+  `bold`, `dim`, `italics`, `underscore`, `reverse`.
+- The status line: `status-left`, `status-right`, `window-status-format`,
+  `window-status-current-format`, `status-position top`, `status off`. `#S` the session, `#I`
+  `#W` `#F` the window's number, name and flags, `#P` `#T` the pane's number and title,
+  `#{pane_current_path}`, `#{=20:pane_title}` cut to 20, `#{?window_zoomed_flag,zoomed,}`,
+  `%H:%M` the time. `#(COMMAND)` is the last line of what a command writes; it runs again every
+  `status-interval` seconds (15) and never holds up the picture.
+
+### What it does
 
 A new pane starts in the directory of the one it was made from. A pane keeps the last 2000
 lines that went off its top (`set history-limit 10000`). Closing it ends its programs, as

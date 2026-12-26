@@ -107,7 +107,7 @@ test "build.sh install, uninstall and the packages"
     "prefix" scratch-path
     let p pn in
         "install" p pn build ok
-        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2fuzz share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/tools/l2merge share/l2/tools/l2extract share/l2/tools/l2migrate share/l2/tools/l2rewrite share/l2/tools/l2learn share/l2/tools/l2bisect share/l2/tools/l2upgrade share/l2/tools/l2top share/l2/tools/l2mux share/l2/tools/l2find share/l2/INSTALL share/l2/docs/README.md share/l2/docs/reference/README.md share/l2/docs/reference/compile_time_api.md share/l2/docs/faq.md share/l2/docs/philosophy.md share/l2/docs/tutorials/getting_started.md share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
+        "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2fuzz share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/tools/l2merge share/l2/tools/l2extract share/l2/tools/l2rewrite share/l2/tools/l2learn share/l2/tools/l2bisect share/l2/tools/l2upgrade share/l2/tools/l2migrate share/l2/tools/l2top share/l2/tools/l2mux share/l2/tools/l2find share/l2/tools/l2doctor share/l2/INSTALL share/l2/docs/README.md share/l2/docs/reference/README.md share/l2/docs/reference/compile_time_api.md share/l2/docs/faq.md share/l2/docs/philosophy.md share/l2/docs/tutorials/getting_started.md share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
             files strlist_len upto
@@ -132,6 +132,10 @@ test "build.sh install, uninstall and the packages"
             p pn "bin/l2" path_join cmd_new "prof" cmd_arg "p.sl" cmd_arg w wn cmd_cwd
             "XDG_CACHE_HOME" w wn ".cache" path_join cmd_env "L2_COMPILER" "l2s" cmd_env run
             out "installed\n" assert-contains
+            # (nothing of the installation is missing or of another version)
+            p pn "bin/l2" path_join cmd_new "doctor" cmd_arg w wn cmd_cwd "HOME" w wn cmd_env run
+            out "  ok    parts" assert-contains out "  ok    a program with eval.sl" assert-contains
+            out "WRONG L2 " assert-not-contains out "WRONG libraries" assert-not-contains
             # (the installed l2s, beside its stdlib, and l2 running it)
             p pn "bin/l2s" path_join cmd_new "p.sl" cmd_arg "-o" cmd_arg "ps" cmd_arg w wn cmd_cwd run ok
             "work/ps" exe-out "installed\n" assert-str=

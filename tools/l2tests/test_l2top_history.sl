@@ -317,15 +317,16 @@ end
 
 #record-until-killed [* | path:str] -> [*]
 # (a process of its own) Writes a minute after the other, with hardly a pause
-# for who wants to read.
+# for who wants to read.  It ends with the test, however that ends.
 word record-until-killed
+    1 SIGKILL 0 0 0 syscall.prctl drop             # PR_SET_PDEATHSIG
     a-machine let path:str t:Top in
         path 1 hist_open let h:Hist in
             h.db@ sq_no_sync
             600 h.fine! 7200 h.minutes!
             h t T0 hist_begin
             h next-time let begins in
-                1000000 for m in
+                20000 for m in
                     12 for i in i 60 * t.cpu! h begins m 60 * + i 5 * + 5 hist_sample end
                     h begins m 1 + 60 * + hist_write drop
                     3 sleep_ms

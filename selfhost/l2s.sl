@@ -72369,8 +72369,9 @@ word ad-wr-split
                     if
                         p obuf @ -
                         let at in
+                            # (taken out: no place for rename-labels to write to)
+                            e ad-rec ssa-decl-ra 0 == if e ad-rec -1 AsmDecl.wrat! on at ! ret end
                             e ad-rec e Entry.flags@ 64 band if -1 else at end AsmDecl.wrat!
-                            e ad-rec ssa-decl-ra 0 == if on at ! ret end
                             e at crash-rpos!
                             bk dce-cur @ 0 != and if
                                 e at dce-rblock-begin
@@ -73625,6 +73626,26 @@ word drop-unused
                 end
             else
                 drop
+            end
+            i 1 + i!
+        end
+    end
+    # (and those rename-labels writes to: a word renamed or cloned by
+    # compile-time code is kept when a later one has its name)
+    0
+    let i in
+        while i nwords @ < i dce-ebn @ < and do
+            dce-rb @ i 8 * + @ dict i Entry.[] ad-rec
+            let bn r:AsmDecl in
+                bn 0 != r 0 != and if
+                    r.wrat@ 0 >= if
+                        dce-kept @ bn + 1 - c@ if
+                            r.wrat@ dce-blk @ bn 1 - CodeBlock.[] CodeBlock.gone@ - r.wrat!
+                        else
+                            -1 r.wrat!
+                        end
+                    end
+                end
             end
             i 1 + i!
         end

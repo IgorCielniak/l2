@@ -109,6 +109,9 @@ test-each "queries, without sqlite3"
     ( "SELECT \"a b\" FROM \"order\"" "" )
     ( "SELECT name FROM sqlite_schema WHERE type = 'index'" "book_author\n" )
     ( "-- what for\nSELECT /* one */ 1;" "1\n" )
+    ( "SELECT char(76, 101, 109, 0x142), unicode('łza'), unicode(''), char(-1)" "Lemł|322|NULL|�\n" )
+    ( "SELECT replace('ab', '', NULL), replace('ab', 'b', NULL), replace(NULL, '', 'x')" "ab|NULL|NULL\n" )
+    ( "SELECT substr('abc', -10000000001), substr('abc', 2, 10000000000)" "|bc\n" )
     ( "SELECT group_concat(tag, '+') FROM tag" "sf+sf+travel\n" )
     ( "SELECT x.id, y.id FROM author x, author y WHERE x.id < y.id" "1|2\n1|3\n2|3\n" )
     let sql:str want:str in
@@ -368,6 +371,42 @@ word numbers
                 n for i in db "t" sq-insert b:int in i 1 + end drop end
             end
             db sq_close
+        end
+    end
+end
+
+test "a join from few rows of a table looks for the others by the index"
+    "range.db" scratch-path let path:str in
+        path sq_create let db:Sqlite in
+            db sq_no_sync
+            db sq-transaction
+                db "CREATE TABLE s(id INTEGER PRIMARY KEY, label TEXT)" sq_define drop
+                db "CREATE TABLE b(id INTEGER PRIMARY KEY, a INT, n INT)" sq_define drop
+                db "CREATE INDEX b_a ON b(a)" sq_define drop
+                500 for i in i int>str let l:str in db "s" sq-insert label:str in l end drop end end
+                20000 for i in i 7919 * 700 % i let a n in db "b" sq-insert a:int n:int in a n end drop end end
+            end
+            db sq_close
+        end
+        path dbv_open let f:DbvFile in
+            "WHERE s.id < 5|WHERE s.id BETWEEN 490 AND 600 AND b.n > 100|WHERE s.id > 497 AND s.id > 499|WHERE s.id < -3|WHERE s.id <= 3 OR s.id = 5" '|' split_char let ways in
+                ways strlist_len for i in
+                    # (+ keeps it from the index)
+                    ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM s JOIN b ON +b.a = s.id %s" sprintf let plain:str in
+                        f plain 0 answer let want:str in
+                            f ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM s JOIN b ON b.a = s.id %s" sprintf want answers
+                            f ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM b JOIN s ON b.a = s.id %s" sprintf want answers
+                            f ways i strlist_get "SELECT count(*), sum(b.n), max(s.label) FROM s LEFT JOIN b ON b.a = s.id %s" sprintf 0 answer nip 0 > assert-true
+                        end
+                    end
+                end
+            end
+            f "SELECT count(*) FROM s JOIN b ON b.a = s.id WHERE s.id < 5" dbq_new let q:DbQuery in
+                q DBV_ALL dbq_step assert-true
+                q.seen@ 500 < assert-true
+                q dbq_free
+            end
+            f dbv_close
         end
     end
 end

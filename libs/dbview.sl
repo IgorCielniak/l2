@@ -185,16 +185,23 @@ word __dbv_ino
     end
 end
 
+#dbv_file [* | db:Sqlite] -> [* | f:DbvFile]
+# The same of a file that is open; dbv_close closes it.
+word dbv_file
+    DbvFile.size halloc as DbvFile let db:Sqlite f:DbvFile in
+        db f.db!  db.path@ str_copy f.path!  f.path@ __dbv_ino f.ino!  256 strbuf_new f.sb!  0 f.stamp!
+        f
+    end
+end
+must-use
+
 #dbv_open [* | path:str] -> [* | f:DbvFile]
 word dbv_open
     let p:str in
         p sq_open let db:Sqlite in
             # (a program with a user does not stand still for longer)
             300 db.wait!
-            DbvFile.size halloc as DbvFile let f:DbvFile in
-                db f.db!  p str_copy f.path!  p __dbv_ino f.ino!  256 strbuf_new f.sb!  0 f.stamp!
-                f
-            end
+            db dbv_file
         end
     end
 end
@@ -1320,7 +1327,7 @@ word dbv_keys
                                     begin
                                         sql at __dbv_word let n:str in at!
                                             n.len 0 == n ")" streq or if break end
-                                            n "," streq not if k.to@ names n _sq_name strlist_push k.to! end
+                                            n "," streq not if k.to@ names n _sq_name str_copy strlist_push k.to! end
                                         end
                                     again
                                 end
@@ -1339,46 +1346,72 @@ end
 word dbv_keys_free
     let keys in
         keys da_len for i in
-            keys i da_get as DbvKey let k:DbvKey in k.table@ str_free k.cols@ da_free k.to@ strlist_free k hfree end
+            keys i da_get as DbvKey let k:DbvKey in
+                k.to@ strlist_len for j in k.to@ j strlist_get str_free end
+                k.table@ str_free k.cols@ da_free k.to@ strlist_free k hfree
+            end
         end
         keys da_free
     end
 end
 
-#dbv_follow [*, f:DbvFile, k:DbvKey | c:SqRows] -> [* | s:DbvSet]
-# The rows of the other table that the walk's row names with the foreign
-# key: a planned set; 0 when a column of it is NULL, so that it names none.
-word dbv_follow
-    let f:DbvFile k:DbvKey c:SqRows in
-        k.cols@ da_len for i in
-            k.cols@ i da_get let col in
-                col 0 < if SQ_NOT_FOUND "the foreign key names a column that the table does not have" str_copy __dbv_fail end
-                c col sq_null? if 0 as DbvSet ret end
+#dbv_key_to [*, k:DbvKey, t:SqTable | i:int] -> [* | col:int]
+# The column of the table t, which the key refers to, that its column i is a
+# value of, -1: there is none.
+word dbv_key_to
+    -1 let k:DbvKey t:SqTable i to in
+        k.to@ strlist_len if
+            i k.to@ strlist_len < if t k.to@ i strlist_get sq_column to! end
+        elif t.rowid@ 0 >= if i 0 == if t.rowid@ to! end
+        else
+            t.uniques@ da_len for j in
+                t.uniques@ j da_get as SqIndex let ix:SqIndex in
+                    ix.primary@ i ix.count@ < and if ix i sq_key_at SqKey.column@ to! end
+                end
             end
         end
+        to
+    end
+end
+
+#dbv_referred [*, f:DbvFile, k:DbvKey | vs:SqValues] -> [* | s:DbvSet]
+# The rows that the key's values (in the order of its columns) refer to; 0
+# when one is NULL.
+word dbv_referred
+    SqValue.size halloc as SqValue let f:DbvFile k:DbvKey vs:SqValues v:SqValue in
+        defer v hfree end
+        vs.count@ for i in vs i v _sq_value_at v.kind@ SqKind.null == if 0 as DbvSet ret end end
         f.db@ k.table@ sq_table f k.table@ dbv_set let t:SqTable s:DbvSet in
             defer on-failure s dbv_set_free end
-            k.cols@ da_len for i in
-                -1 let to in
-                    k.to@ strlist_len if
-                        i k.to@ strlist_len < if t k.to@ i strlist_get sq_column to! end
-                    elif t.rowid@ 0 >= if i 0 == if t.rowid@ to! end
-                    else
-                        t.uniques@ da_len for j in
-                            t.uniques@ j da_get as SqIndex let ix:SqIndex in
-                                ix.primary@ i ix.count@ < and if ix i sq_key_at SqKey.column@ to! end
-                            end
-                        end
+            64 strbuf_new let sb in
+                defer sb strbuf_free end
+                k.cols@ da_len for i in
+                    k t i dbv_key_to let to in
+                        to 0 < if SQ_NOT_FOUND k.table@ "%s does not have the column that the foreign key names" sprintf __dbv_fail end
+                        vs i v _sq_value_at
+                        # (compared as the column it names would keep it)
+                        v t to sq_column_at SqColumn.affinity@ sb strbuf_reset _sq_apply
+                        sq_values_new let one:SqValues in one v _sq_add_value s to one dbv_is end
                     end
-                    to 0 < if SQ_NOT_FOUND k.table@ "%s does not have the column that the foreign key names" sprintf __dbv_fail end
-                    # (compared as the column it names would keep it)
-                    c k.cols@ i da_get sq_kind SqKind.blob == if
-                        sq_values_new let vs:SqValues in vs c k.cols@ i da_get dbv_add s to vs dbv_is end
-                    else s to c k.cols@ i da_get sq_text dbv_is_text end
                 end
             end
             s dbv_plan
             s
         end
+    end
+end
+
+#dbv_follow [*, f:DbvFile, k:DbvKey | c:SqRows] -> [* | s:DbvSet]
+# The rows that the walk's row refers to by the key; 0 when it has NULL there.
+word dbv_follow
+    sq_values_new let f:DbvFile k:DbvKey c:SqRows vs:SqValues in
+        defer vs sq_values_free end
+        k.cols@ da_len for i in
+            k.cols@ i da_get let col in
+                col 0 < if SQ_NOT_FOUND "the foreign key names a column that the table does not have" str_copy __dbv_fail end
+                vs c col dbv_add
+            end
+        end
+        f k vs dbv_referred
     end
 end

@@ -592,4 +592,5 @@ word's name. Errors of `template` and `make` themselves are `template-invalid`.
 Templates work in the REPL, in `eval` and with `--live`.
 
 [`containers.sl`](stdlib.md) has the usual ones: `Vec`,
-`Queue`, `Map`, `StrMap`, `Set` and `PriorityQueue`.
+`Queue`, `Map`, `StrMap`, `Set` and `PriorityQueue`. [`soa.sl`](stdlib.md#structs-of-arrays-soasl)
+has `Soa`, which keeps an array of structs a field at a time.

@@ -51,6 +51,7 @@ effect comment.
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
+| `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
 | `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
@@ -357,6 +358,102 @@ end
 - `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
+
+## Structs of arrays (`soa.sl`)
+
+`make Points Soa(Point)` keeps many `Point` with all their x together, then all their y,
+and so on. A loop over one or two fields then reads only these from memory, and the words of
+`simd.sl` take several at once. It is the neighbour of `make Points Vec(Point)`
+(`containers.sl`), which keeps the address of each struct.
+
+```l2
+import stdlib.sl
+import float.sl
+import simd.sl
+import soa.sl
+
+struct Point field x f32 field y f32 field id i32 end
+make Points Soa(Point)
+
+#shift [*, ps:Points | dx:float] -> [*]
+# Adds dx to every x, four at a time.
+word shift
+  v4f_splat let ps d:v4f in
+    ps Points.x.column let a n in
+      n 3 + 4 / for i in a i 16 * + dup v4f_aligned@ d v4f+ v4f_aligned! end
+    end
+  end
+end
+
+word main
+  4 Points.new let ps in
+    3 for i in
+      ps Points.add let grown k in
+        grown k i int>float Points.x!  grown k 2.0 Points.y!  grown k i Points.id!
+        grown ps!
+      end
+    end
+    ps 0.5 shift
+    ps Points.len for i in ps i Points.x@ ps i Points.y@ f* f>str puts end
+    ps Points.free
+  end
+  0
+end
+```
+
+```output
+1.000000
+3.000000
+5.000000
+```
+
+A field `f` has these words, which take and leave the kinds of `Point.f@` and `Point.f!`:
+
+| Word | Effect | |
+|---|---|---|
+| `Points.f@`, `Points.f!` | `[*, ps \| i] -> [* \| v]`, `[*, ps, i \| v] -> [*]` | the field of element i |
+| `Points.f.addr` | `[*, ps \| i] -> [* \| addr]` | its address |
+| `Points.f.column` | `[* \| ps] -> [*, addr \| n]` | the column as an array |
+| `Points.f.data`, `Points.f.size` | `[* \| ps] -> [* \| addr]`, `[*] -> [* \| bytes]` | its address, and the step from one to the next |
+| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps, i \| k] -> [* \| v]`, `[*, ps, i, k \| v] -> [*]`, `[*, ps, i \| k] -> [* \| addr]` | element k of a field that is an array |
+| `Points.pos.x@`, `Points.pos.x!`, ... | as `Points.f@` | a field of a struct in the struct |
+
+and the whole has
+
+| Word | Effect | |
+|---|---|---|
+| `Points.new`, `Points.new_in` | `[* \| cap] -> [* \| ps]`, `[*, cap \| A] -> [* \| ps]` | empty; `_in` with an allocator of `blk.sl` |
+| `Points.push` | `[*, ps \| p:Point] -> [* \| ps]` | adds a copy of the struct at p |
+| `Points.add` | `[* \| ps] -> [*, ps \| i]` | adds an element whose fields are not set yet |
+| `Points.get`, `Points.set` | `[*, ps, i \| p] -> [* \| p]`, `[*, ps, p \| i] -> [*]` | element i copied to the struct at p, and from it |
+| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps] -> [* \| ps]`, `[*, ps \| i] -> [* \| ps]` | takes one out |
+| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps \| n] -> [* \| ps]` | new elements of `resize` are zero |
+| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps, a \| n] -> [* \| ps]`, `[*, ps \| a] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
+| `Points.len`, `Points.cap`, `Points.empty?`, `Points.clone`, `Points.free` | | |
+
+- A word that gives `ps` back may have moved it, as with a `Vec`: use that one. No index is
+  checked.
+- A struct in the struct is one field. Its column holds whole structs, and `Points.pos.addr`
+  is a pointer to one. For a column of each of its fields, make them fields of the struct.
+- Each column starts at a multiple of 64. The memory after its last element goes on to a
+  multiple of 64, so a loop over vectors of 16 bytes needs no loop for the rest; what it
+  writes past the length is not seen.
+- A `cunion`, and a struct with relative pointers (below), cannot be in one.
+
+A field costs the instructions of `column i SIZE * + f32@` written by hand. Nanoseconds for
+one element, of structs of 64 bytes (moving x, y and z by a speed) and 128 bytes (the sum of
+one field), on an i5-8600T:
+
+| | 1000 elements | 1000000 elements |
+|---|---|---|
+| move: structs in a row / `Vec` / `Soa` | 4.3 / 5.3 / 5.8 | 7.3 / 23 / 4.9 |
+| move with `simd.sl`: structs in a row / `Soa` | 1.2 / 0.6 | 5.6 / 1.6 |
+| sum of an i64: structs in a row / `Vec` / `Soa` / `Soa` with `simd.sl` | 0.8 / 0.9 / 0.4 / 0.3 | 5.4 / 6.4 / 0.6 / 0.5 |
+| 9 fields of one element, elements in random order: structs in a row / `Soa` | 6.0 / 9.5 | 48 / 92 |
+
+So a Soa is the slower one where the data fits the cache and a loop uses many fields one
+value at a time, and takes twice the time where elements are picked in no order. For that
+keep structs in a row (`S.[]`).
 
 ## Relative pointers (`relptr.sl`)
 

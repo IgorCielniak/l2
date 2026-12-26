@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
 - relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
 - `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.
 - taskgroup.sl: groups of async.sl's tasks: `task-group ... end` is left when all tasks started in it have ended; when one fails the others are cancelled and its error is thrown at the `end`. `task-group-ms` has a time limit, `task_call` and `task_result` give results, `task_group_cancel` ends a group from anywhere. In `main` a group needs no scheduler.

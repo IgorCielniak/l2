@@ -390,6 +390,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
 | `dbview.sl` | the rows of a SQLite file's tables a window at a time, sorted, filtered, counted in steps, for programs that show them (`l2 dbview`) |
+| `dbview_sql.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers; `dbview_out.sl` writes them as columns, CSV or JSON, `dbview_complete.sl` completes names in a statement |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Searching a help text (`libs/search.sl`)

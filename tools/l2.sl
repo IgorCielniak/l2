@@ -95,7 +95,10 @@ word usage
     l2 top [OPTIONS]                   what the machine does: processor, memory, disks, network,
                                        processes; --once prints it, --json too (--help)
     l2 dbview FILE [TABLE]             a SQLite database file: its tables and their rows, searched,
-                                       sorted, filtered; without SQLite (? lists the keys)
+                                       sorted, filtered, and queries; without SQLite (? lists
+                                       the keys)
+    l2 dbview FILE --query SQL         the answer to a SELECT; --csv, --json: in that form;
+                                       with a TABLE in its place all of its rows
     l2 mux [COMMAND...]                several terminals in one: sessions of windows, split into
                                        panes, with the keys of tmux (--help)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)

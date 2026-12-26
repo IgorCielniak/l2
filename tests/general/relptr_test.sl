@@ -90,6 +90,7 @@ word files
         path 4 Node.open refused
         path 3 Late.open refused
         55 "/nonexistent/x" 3 Node.open refused puti cr
+        "/tmp" 3 Node.open refused
         # (cut short, no such file at all, damaged)
         b root 3 Node.seal let all:str in
             path all.ptr all.len 8 - file_write ignore  path 3 Node.open refused

@@ -60,7 +60,9 @@
 # `rest` (all that is left) or L2 code in parentheses with those names:
 # `bytes ( size 4 - )`. An N in parentheses may ask the input itself: `here` is
 # the address it is at and `left` how many bytes there are, for a word that
-# finds an end no format can tell: `bytes ( here left my_size )`.
+# finds an end no format can tell: `bytes ( here left my_size )`.  An N that
+# is over 64 bits on the way (n 4 *), or divided by 0, is refused as any that
+# is more than there is.
 #
 # A format whose fields all have a fixed place (no cstr, if, match ..., and
 # only numbers for N) is a fixed one, a T is the address of its bytes, and a
@@ -123,6 +125,8 @@ struct FormatError
     field path 192              # element's index (-1: none), 3 cells each
 end
 
+# (what stands for a size, a count or a place over 64 bits)
+const _FORMAT_OVER -9223372036854775808
 const FE_SHORT 1
 const FE_COUNT 2
 const FE_VALUE 3
@@ -188,6 +192,9 @@ end
 word format_error_append
     _format_err let e:FormatError in
         _format_error_path
+        e.want@ _FORMAT_OVER == e.why@ dup FE_COUNT <= swap FE_AT == or and if
+            " at" strbuf_append format_error_at _format_num ": its size, count or place is over 64 bits" strbuf_append ret
+        end
         e.why@ match
             [1] => e.want@ 0 < if ": a length of" strbuf_append e.want@ _format_num " at" strbuf_append format_error_at _format_num ret end
                    ": needs" strbuf_append e.want@ _format_num " bytes at" strbuf_append format_error_at _format_num "," strbuf_append
@@ -342,6 +349,41 @@ noinline
 #_format_count? [*, n:int, size:int | left:int] -> [* | flag:flag]
 # n elements of so many bytes are more than are left (or n is below 0).
 word _format_count? let n size left in n 0 < if 1 else n left size / > end end end
+
+#_format_add? [*, a:int | b:int] -> [*, x:int | over:flag]
+# What a length says is not trusted: the sum, and whether it is over 64 bits.
+:asm _format_add? [*, a:int:rax | b:int:rcx] -> [*, x:int:rax | over:flag:rdx] {
+    xor edx, edx
+    add rax, rcx
+    seto dl
+}
+;
+
+#_format_sub? [*, a:int | b:int] -> [*, x:int | over:flag]
+:asm _format_sub? [*, a:int:rax | b:int:rcx] -> [*, x:int:rax | over:flag:rdx] {
+    xor edx, edx
+    sub rax, rcx
+    seto dl
+}
+;
+
+#_format_mul? [*, a:int | b:int] -> [*, x:int | over:flag]
+:asm _format_mul? [*, a:int:rax | b:int:rcx] -> [*, x:int:rax | over:flag:rdx] {
+    xor edx, edx
+    imul rax, rcx
+    seto dl
+}
+;
+
+#_format_shl? [*, a:int | k:int] -> [*, x:int | over:flag]
+word _format_shl? let a k in k 0 < k 62 > or if 0 1 else a k shl dup k sar a != end end end
+wrapping
+
+#_format_div? [*, a:int | b:int] -> [*, x:int | over:flag]
+word _format_div? let a b in b 0 == b -1 == or if 0 a - b 0 == a _FORMAT_OVER == or if drop 0 1 else 0 end else a b / 0 end end end
+
+#_format_mod? [*, a:int | b:int] -> [*, x:int | over:flag]
+word _format_mod? let a b in b 0 == if 0 1 elif b -1 == if 0 0 else a b % 0 end end end
 
 #_format_crowd [*, r:ptr, k:int, n:int, p:ptr, e:ptr, name:str] -> [* | no]
 word _format_crowd
@@ -1312,6 +1354,62 @@ word __fm-code
 end
 compile-only
 
+#__fm-size-bits [*, d | expr] -> [* | bits]
+# More bits than any number on the way to the N has (an upper bound: those of
+# all that is in it), when it is made of numbers and fields; else 64.
+word __fm-size-bits
+    let d l in
+        0 l list-length for i in
+            l i list-get token-lexeme let s in
+                d s __fm-find let f p in
+                    f nil? not if
+                        p nil? if f "value" __fm-get "int" string-equal? if f "size" __fm-get 8 * else 64 end else p "width" __fm-get end 1 +
+                    elif s __fm-int? if
+                        # (as the number of a shl it is that many bits)
+                        s try-string>int drop
+                        l i 1 + dup l list-length < if list-get token-lexeme "shl" string-equal? else 2drop 0 end if
+                            dup 0 < over 63 > or if drop 64 end
+                        elif dup 0 < if drop 64
+                        else 1 swap while dup do 1 shr swap 1 + swap end drop end
+                        # (nothing is divided by it when it is 0)
+                        l i 1 + dup l list-length < if list-get token-lexeme "/ %" __fm-is? else 2drop 0 end if s try-string>int drop 0 == if drop 64 end end
+                    elif s "+ - *" __fm-is? if 1
+                    elif s "shl" string-equal? i 0 > and if l i 1 - list-get token-lexeme __fm-int? if 0 else 64 end
+                    elif s "/ %" __fm-is? i 0 > and if l i 1 - list-get token-lexeme __fm-int? if 0 else 64 end
+                    elif s "shr band" __fm-is? if 0
+                    else 64 end
+                end
+            end
+            + 64 min
+        end
+    end
+end
+compile-only
+
+#__fm-size-code [*, d | expr] -> [* | text]
+# An N as code, for one that reads: a number that is over 64 bits on the way,
+# or divided by 0, makes it _FORMAT_OVER, which no input has room for.
+word __fm-size-code
+    let d l in
+        d l __fm-code let plain in
+            # (nothing in it can be)
+            l list-length 1 == if plain ret end
+            d l __fm-size-bits 63 < if plain ret end
+            "0 let _fz in " let t in
+                l list-length for i in
+                    l i list-get let k in
+                        d k token-lexeme __fm-find drop nil? k token-lexeme "+ - * shl / %" __fm-is? and if
+                            nil t "_format_" "add sub mul shl div mod" " " string-split "+ - * shl / %" " " string-split k token-lexeme list-find drop list-get "? _fz bor _fz! " __fm-join t!
+                        else t d list-new k list-append __fm-code string-append t! end
+                    end
+                end
+                t "_fz if drop _FORMAT_OVER end end " string-append
+            end
+        end
+    end
+end
+compile-only
+
 #__fm-quoted [* | f] -> [* | text]
 # Its name as a literal.
 word __fm-quoted "name" __fm-get "\"" swap string-append "\"" string-append end
@@ -1510,7 +1608,7 @@ word __fm-read-value
         f "size" __fm-get d f __fm-place f "kind" __fm-get let size at kind in
             f "count" __fm-get dup nil? if drop "" else dup __fm-rest? if
                 drop size 1 == if "_fe _fp - " else nil "_fe _fp - " size 1 max __fm-n "/ " __fm-join end
-            else d swap __fm-code end end let n in
+            else d swap __fm-size-code end end let n in
                 f "value" __fm-get let _mv in
                     _mv "int float" __fm-is? if
                         nil d f size __fm-room-test at " _fp " f "load" __fm-get " !\n" d f __fm-const-test "_fp " size __fm-n "+ _fp!\n" __fm-join
@@ -1553,10 +1651,10 @@ word __fm-read-field
     let d f in
         nil d f "from" "_fp" __fm-mark d f __fm-read-value d f "to" "_fp" __fm-mark __fm-join let t in
             f "within" __fm-get dup nil? if drop else
-                nil swap d swap __fm-code d f 1 __fm-count-test "_fp + _fe let _fw _fl in _fw _fe!\n" t "_fl _fe! _fw _fp! end\n" __fm-join t!
+                nil swap d swap __fm-size-code d f 1 __fm-count-test "_fp + _fe let _fw _fl in _fw _fe!\n" t "_fl _fe! _fw _fp! end\n" __fm-join t!
             end
             f "at" __fm-get dup nil? if drop else
-                nil swap d swap __fm-code "_fp let _fa _fq in _fa 0 < _fa _fe _fr @ - > or if _fr " f "step" __fm-get __fm-n "_fa _fe _fr @ - " f __fm-quoted
+                nil swap d swap __fm-size-code "_fp let _fa _fq in _fa 0 < _fa _fe _fr @ - > or if _fr " f "step" __fm-get __fm-n "_fa _fe _fr @ - " f __fm-quoted
                 " _format_outside ret end _fr @ _fa + _fp!\n" t "_fq _fp! end\n" __fm-join t!
             end
             t
@@ -1622,7 +1720,7 @@ word __fm-read-items
                 it "is" __fm-get let _mv in
                     _mv "field" __fm-is? if d it __fm-read-field
                     elif _mv "pad" __fm-is? if it "name" "a pad" map-set "tested" 0 map-set drop
-                        nil d it "count" __fm-get __fm-code d it 1 __fm-count-test "_fp + _fp!\n" __fm-join
+                        nil d it "count" __fm-get __fm-size-code d it 1 __fm-count-test "_fp + _fp!\n" __fm-join
                     elif _mv "align" __fm-is? if it "name" "an align" map-set "count" nil map-set drop
                         nil "_fr @ _fp - " it "size" __fm-get 1 - __fm-n "band " d it 1 __fm-count-test "_fp + _fp!\n" __fm-join
                     elif _mv "check" __fm-is? if d it __fm-check-test
@@ -1999,7 +2097,8 @@ word __fm-walk-value
                     else nil "_fv _fp " val " " walk name " _format_ev_recs _fp " val " _format_recs_end _fp!\n" __fm-join
                 end end
             end
-            f "value" __fm-get "rec" string-starts-with? not if nil swap "_fp " len "+ _fp!\n" __fm-join end
+            # (a fixed one's fields each have their place)
+            d "fixed?" __fm-get f "value" __fm-get "rec" string-starts-with? or not if nil swap "_fp " len "+ _fp!\n" __fm-join end
         end
     end
 end
@@ -2026,8 +2125,8 @@ word __fm-walk-items
                                     nil "_fr 16 + @ " it "step" __fm-get __fm-n "<= if ret end\n" v __fm-join
                                 end
                             end
-                        elif _mv "pad" __fm-is? if fixed if "" else nil "_fp " d it "count" __fm-get __fm-code "+ _fp!\n" __fm-join end
-                        elif _mv "align" __fm-is? if fixed if "" else nil "_fr @ _fp - " it "size" __fm-get 1 - __fm-n "band _fp + _fp!\n" __fm-join end
+                        elif _mv "pad" __fm-is? if fixed if "" else nil "_fr 16 + @ " it "step" __fm-get __fm-n "<= if ret end\n_fp " d it "count" __fm-get __fm-code "+ _fp!\n" __fm-join end
+                        elif _mv "align" __fm-is? if fixed if "" else nil "_fr 16 + @ " it "step" __fm-get __fm-n "<= if ret end\n_fr @ _fp - " it "size" __fm-get 1 - __fm-n "band _fp + _fp!\n" __fm-join end
                         elif _mv "check" __fm-is? if fixed if "" else nil "_fr 16 + @ " it "step" __fm-get __fm-n "<= if ret end\n" __fm-join end
                         else d it &__fm-walk-items __fm-branches
                     end end

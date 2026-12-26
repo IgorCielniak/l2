@@ -6,7 +6,7 @@
 #   find path "name" rp_plan        # -> plan: they become a word (l2extract.sl's)
 #   list rp_free
 #
-# rp_plan is for the document of the analysis (libs/l2lsp.sl's ll_analyse): a
+# rp_plan is for the document of the analysis (libs/l2source.sl's ll_analyse): a
 # word can be seen where it is written and by who imports that, so only the
 # places in this file are replaced; rp_elsewhere says how many others there
 # are.  A finding whose code is the body of a word there is already calls that
@@ -20,7 +20,8 @@ import strbuf.sl
 import dyn_arr.sl
 import json.sl
 import fs.sl
-import ./l2lsp.sl
+import ./l2source.sl
+import ./l2extract.sl
 
 # A place: its first character and the one after its last (from 1).
 struct RpPlace

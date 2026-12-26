@@ -464,7 +464,9 @@ ways through a word were taken: `stdlib/plugins/fuzz.sl`). In a
 gives the points of the words the program reaches, by number: a line
 `PATH<tab>LINE<tab>WORD` each. `--coverage` is `stdlib/plugins/coverage.sl`: its point
 sets a byte, its start maps `l2cov.out` over the room, and a handler writes the
-`.covmap`. This one counts how often each line runs:
+`.covmap`. (The code itself a `program.emitted` handler reads with `ct-program-code
+[*] -> [*, addr | len]`, as `stdlib/plugins/stack-depth.sl` does.) This one counts how often each
+line runs:
 
 ```sl
 # lines.sl: l2s -p ./lines.sl program.sl -o program; the counts are in lines.out,

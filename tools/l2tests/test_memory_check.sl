@@ -75,8 +75,17 @@ end
 test "own in a comment says it where the code does not"
     "memory=all" "#mk [*] -> [* | own p:ptr]\n:asm mk { sub r12, 8\n mov qword [r12], 0 } ;\n#eat [* | own p:ptr] -> [*]\n:asm eat { add r12, 8 } ;\nword a mk eat end\nword b mk drop end" told
     "8 the memory `mk` makes is never freed\n" assert-str=
+    # (with an error, or as one: only when it is none)
+    "memory=all" "kind Errno int\n#mk [*] -> [*, own p:ptr | e:Errno]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\n#one [*] -> [* | own p:ptr]\n:asm one { sub r12, 8\n mov qword [r12], 0 } ;\nword a mk 0 < if drop ret end hfree end\nword b one dup as int 0 < if drop ret end hfree end\nword c one dup as int 0 < if drop ret end drop end" told
+    "12 the memory `one` makes is never freed\n" assert-str=
     # (with a flag: only when it says so)
     "memory=all" "#mk [*] -> [*, own p:ptr | ok:flag]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\nword a mk not if drop ret end hfree end" told "" assert-str=
+end
+
+test "new memory, or none and an error"
+    # (the code says it: 0 and an error on one way, memory and 0 on the other)
+    "memory=all" "word mk let n in n 0 < if 0 as ptr -2 ret end n halloc 0 end end\nword a 8 mk 0 != if drop ret end hfree end\nword b 8 mk 0 < if drop ret end hfree end\nword c 8 mk if drop ret end drop end" told
+    "5 the memory `mk` makes is never freed\n" assert-str=
 end
 
 test "a list a word gives back"

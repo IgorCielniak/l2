@@ -762,7 +762,7 @@ word mz-read-effect
             fx-outa @ fx-outn @ i mz-item-name let xa xn in
                 fx-outa @ fx-outn @ i mz-item ":flag" ends_with? xa xn "ok" s= or xa xn "flag" s= or if
                     f.flag_out@ 1 i shl bor f.flag_out!
-                elif xa xn "err" s= xa xn "error" s= or xa xn "res" s= or if
+                elif fx-outa @ fx-outn @ i mz-item ":Errno" ends_with? xa xn "err" s= or xa xn "error" s= or xa xn "res" s= or if
                     f.err_out@ 1 i shl bor f.err_out!
                 end
             end
@@ -1337,6 +1337,18 @@ word mz-says?
     end
 end
 
+#mz-says-err? [*, column | of] -> [* | flag]
+# The column is 0 exactly in the returns where the column `of` is memory: an error.
+word mz-says-err?
+    let f j in
+        f j == if 0 ret end
+        mz-nrows @ for i in
+            i j mz-at MemOut.kind@ MO_NUM == i f mz-null-in? == if 0 ret end
+        end
+        1
+    end
+end
+
 #mz-column [*, fact:MemFact | column] -> [*]
 # What the word leaves there, from all its returns.
 word mz-column
@@ -1380,6 +1392,7 @@ word mz-column
                 0 let said in
                     mz-w @ for k in
                         k j mz-says? if f k j MV_NONZERO mz-tell+ 1 said! end
+                        k j mz-says-err? if f k j MV_ERR mz-tell+ 1 said! end
                     end
                     said if MO_NEW o.kind! ret end
                 end

@@ -428,7 +428,12 @@ word _ti-checked
     "typeinfo.marks" map-new ct-store-get-or __ti-types let marks types in
         types __ti-chosen let chosen in
             types chosen marks __ti-unasked
-            __ti-wanted? not if __ti-unmade ret end
+            __ti-wanted? not if
+                __ti-unmade
+                # (a library's code or --no-dce keeps the words that read it: of
+                # no types)
+                "align 4\n" types map-new "l2_type_info" map-new __ti-text string-append ct-output-append-data ret
+            end
             marks map-clone let labels in
                 marks map-keys let ns in
                     ns list-length for i in

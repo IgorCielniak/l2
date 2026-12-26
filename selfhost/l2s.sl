@@ -45154,6 +45154,10 @@ word check-option-combinations
             mc-on? if "--heap-profile" "--check-memory" "each has the allocators to itself: build it once with each" conflict end
             "--leak-check" given? if "--heap-profile" "--leak-check" "the profile's own memory would be its leak (l2prof --heap --leaks reports what was not freed)" conflict end
         end
+        "--leak-check" given? if
+            "--profile" given? if "--profile" "--leak-check" "l2prof.out, open while the program runs, would be its leak: build it once with each" conflict end
+            "--coverage" given? if "--coverage" "--leak-check" "the counters mapped to l2cov.out would be the program's leak: build it once with each" conflict end
+        end
         "--pie" given? isexe not and if
             "--pie" "only a program (--artifact exe) is linked position-independent by it" art-conflict
         end

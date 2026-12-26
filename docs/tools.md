@@ -46,6 +46,7 @@ compiler):
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
+| `l2 mux` | several terminals in one, with tmux's keys ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
@@ -1103,6 +1104,47 @@ shows none.
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
 each source of numbers is one entry in a list there (`top_source`).
+
+## Several terminals in one, `l2 mux`
+
+`l2 mux` (`build/l2mux`, `tools/l2mux.sl`) divides a terminal into panes, each with a shell or
+another program in it, and keeps more of them in windows, listed in the line at the bottom. It
+works as tmux does: a key after the prefix Ctrl-b is for the multiplexer, every other key goes
+to the program.
+
+| After Ctrl-b | |
+|---|---|
+| `%`, `"` | another pane at the right, below |
+| arrows, `o`, `;` | the pane in that direction, the next one, the last one |
+| Ctrl-arrows, Alt-arrows | the pane larger or smaller, by 1 or by 5; more of them within half a second need no prefix |
+| `z` | the pane as large as the window, and back |
+| `x` | close the pane (it asks) |
+| `{`, `}`, Ctrl-o, Alt-o | swap it with the one before or after; turn all of them round |
+| `!` | the pane in a window of its own |
+| Space, Alt-1 to Alt-5, `E` | the next layout; one of the five; the panes beside this one equally large |
+| `q` | the panes' numbers; a number then chooses |
+| `c`, `,`, `&` | a new window, its name, close it (it asks) |
+| `0` to `9`, `'`, `n`, `p`, `l` | a window by its number, the next, the one before, the last one |
+| `w`, `s`, `f` | all windows in a list, all sessions; find a window by its text |
+| `.` | the window under another number |
+| `[`, PgUp, `]` | look back in the pane's history; paste what was copied |
+| `:`, `?` | a command; all keys |
+| Ctrl-b | the Ctrl-b itself, for the program |
+
+The mouse chooses panes and windows, moves borders, and its wheel looks back. A program that
+wants the mouse gets it.
+
+A new pane starts in the directory of the one it was made from. A pane keeps the last 2000
+lines that went off its top (`set history-limit 10000`). Closing it ends its programs, as
+closing a terminal does: they get SIGHUP, and SIGKILL when they are still there two seconds
+later. What was started with `nohup` in the background stays.
+
+`:` takes tmux's commands, their short names and most of their options: `split-window -h -l 30%`,
+`resize-pane -x 80`, `join-pane -s :2`, `select-layout tiled`. `list-commands` shows them.
+
+`--screen ROWSxCOLS --keys TEXT` draws one screen as text, without a terminal and without
+programs. The panes are in `libs/mux.sl`, the pictures in `libs/mux_draw.sl`, the commands and
+keys in `libs/mux_cmd.sl`; each pane is a screen of `libs/vt.sl`.
 
 ## lev, the editor
 

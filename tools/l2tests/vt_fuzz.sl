@@ -15,6 +15,7 @@ import rand.sl
 import str.sl
 import strbuf.sl
 import process.sl
+import unicode.sl
 import ../../libs/vt.sl
 
 global g_seed
@@ -73,6 +74,10 @@ word whole
                     p i cells + @ 0xffffffff band 0 == if
                         i 0 == if "half a character at the start" wrong end
                         p i 1 - cells + @ 0xffffffff band 0 == if "half a character alone" wrong end
+                    else
+                        v r i vt_cell vt_cell_char uc_width 2 == if
+                            i 1 + v.cols@ >= if 1 else p i 1 + cells + @ 0xffffffff band 0 != end if "a wide character without its other half" wrong end
+                        end
                     end
                 end
             end

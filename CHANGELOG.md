@@ -2573,6 +2573,7 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- The error for a compile-only word (a loop's `i`) in a quotation `q( ... )` was shown at some other line; it is at the word.
 - evloop.sl: `ev_sched_run` ended the program with a signal when a waiting task was freed by
   another one and a new task took its place at once.
 - async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal

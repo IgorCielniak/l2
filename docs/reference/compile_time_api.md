@@ -726,6 +726,12 @@ are errors in compile-time code.
   The kind's name, form ("any", "int", "ptr", "float" or one of the
   above), base, cells (how many) and parts (its cells' kinds, or its
   base), or nil when there is none.
+- `ct-kind-fields` `[*, name | word] -> [*]`\
+  Give the kind words for the fields of its `let` names: on a `let v:NAME`
+  the token `v.REST` (a name no word has) runs the immediate word of that
+  name with `[*, "v", "NAME" | ".REST"]`, and what it injects
+  (`ct-parser-inject`) is compiled in its place. A struct's kind has its
+  own. soa.sl's `i ps.x@` is made so.
 - `ct-definition-set-kinds` `[*, name | text] -> [* | ok]`\
   Give a word, or a const, the effect in the text, with kinds, as a
   comment above it would: `"[* | c:Color] -> [* | s:str]"`. The name may

@@ -118,4 +118,28 @@ word in_arena
     end
 end
 
-word main fields mixed lists in_arena 0 end
+#by_name [*] -> [*]
+# The fields as the let name's words.
+word by_name
+    2 Alls.new 2 Alls.resize let s:Alls in
+        2 for i in
+            i 3 * i s.b1!  i int>float 0.5 f+ i s.f!  i 1 + i s.mid.in.a!
+            3 for k in i 10 * k + i k s.mid.ar![] end
+            1.0 2.0 3.0 i int>float v4f_make i s.v!
+            i 7 + v4i_splat i 1 s.vs![]
+        end
+        2 for i in
+            i s.b1@ show i s.f@ f>str write_buf " " write_buf i s.mid.in.a@ show i 2 s.mid.ar@[] show
+            i s.v@ v4f_sum f>str write_buf " " write_buf i 1 s.vs@[] v4i_sum show
+            i s.mid.addr Mid.in.a@ show i 1 s.mid.ar[] i32@ puti cr
+        end
+        s.f.column swap s.f.data == show show s.f.size puti cr
+        s Alls.free
+    end
+end
+
+# (in compile-time code too)
+word ct_by_name 1 Points.new Points.add drop let ps:Points in 41 0 ps.id! 0 ps.id@ 1 + ps Points.free end 42 == static-assert end
+compile-only
+compile-time ct_by_name
+word main fields mixed lists in_arena by_name 0 end

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 doctor [--json]` checks an installation and says what is wrong and how to mend it: missing or mixed parts, an older `l2` that comes first in `PATH`, `L2_...` variables and what they change, programs of the system, whether small programs compile and run, what the kernel allows, caches, and what the tools left behind. It only looks.
+- Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
 - Fixed: `l2 find` said nothing when it could not run the compiler.
 - Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.

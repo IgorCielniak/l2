@@ -783,6 +783,167 @@ Worth keeping: a key means something else in another state. Look at the state fi
 
 </details>
 
+## Rows with columns
+
+Our items have one text each. A list of files or of processes has columns, and people want to
+sort it. `tui.sl` has a second widget for that, a table. You give it the columns, and a
+quotation that writes the text of one cell. It asks only for the cells on the screen:
+
+```l2
+import stdlib.sl
+import str.sl
+import libs/tui.sl
+
+#cell [*, sb, row:int | col:int] -> [* | sb]
+word cell
+  let row col in
+    col 0 == if
+      row match [0] => "milk" [1] => "apples" [_] => "bread" end strbuf_append
+    else
+      row match [0] => 2 [1] => 12 [_] => 1 end strbuf_append_int
+    end
+  end
+end
+
+word main
+  q( cell ) tui_table_new let t:TuiTable in
+    t "ITEM" 6 TUI_COL_REST tui_table_column
+    t "HOW MANY" 9 TUI_COL_NUMBER tui_table_column
+    t 3 tui_table_set_count
+    t 1 -1 tui_table_sort
+    4 24 tui_screen_new let scr in
+      t scr 0 0 4 24 tui_table_draw
+      scr tui_text let text:str in text write_buf text str_free end
+      scr tui_screen_free
+    end
+    t tui_table_row puti cr
+    t tui_table_free
+  end
+  0
+end
+```
+
+```output
+ITEM           HOW MANY▼
+apples                12
+milk                   2
+bread                  1
+0
+```
+
+- `TUI_COL_REST` gives a column the width that is left. `TUI_COL_NUMBER` sorts 12 after 2, as
+  numbers, and writes them at the right.
+- `t 1 -1 tui_table_sort` sorts by column 1, the greatest first. A click on a title does it too.
+- `tui_table_row` is the row that is selected, by the program's own number. Row 0 is "milk",
+  wherever it stands on the screen.
+- `tui_table_key` takes the keys, as `tui_list_key` does.
+
+The whole list is in [the reference](../reference/stdlib.md#tables-in-the-terminal-libstuisl).
+
+### Try it: files in a table
+
+<!-- exercise: table -->
+
+`files` shall make a table of `count` files with two columns: "NAME", which takes the
+width that is left (at least 5), and "SIZE", 6 wide, numbers. It begins with the greatest file.
+The word `file-cell` that writes a cell is there.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import libs/tui.sl
+
+#file-cell [*, sb, row:int | col:int] -> [* | sb]
+word file-cell
+  let row col in
+    col 0 == if "file" strbuf_append row strbuf_append_int
+    else row 7 * 10 % 1 + 5 * strbuf_append_int end
+  end
+end
+
+#files [* | count:int] -> [* | t:TuiTable]
+word files
+  let count in
+    q( file-cell ) tui_table_new let t:TuiTable in
+      # your code goes here
+      t
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "the table"
+  4 files let t:TuiTable in
+    5 16 tui_screen_new let scr in
+      t scr 0 0 5 16 tui_table_draw
+      scr tui_text let s:str in
+        s "NAME       SIZE▼\nfile1         40\nfile2         25\nfile3         10\nfile0          5\n"
+        assert-str= s str_free
+      end
+      scr tui_screen_free
+    end
+    t tui_table_row 0 assert=
+    t tui_table_free
+  end
+end
+
+test "Down selects the next one"
+  4 files let t:TuiTable in
+    t 0 tui_table_select_at
+    t TUI_KEY_DOWN tui_table_key 1 assert=
+    t tui_table_row 2 assert=
+    t tui_table_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A column is `t "NAME" 5 TUI_COL_REST tui_table_column`. The columns come in the order they
+   are added.
+2. `t count tui_table_set_count` says how many rows there are, and `t 1 -1 tui_table_sort` sorts
+   by column 1, the greatest first.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import libs/tui.sl
+
+#file-cell [*, sb, row:int | col:int] -> [* | sb]
+word file-cell
+  let row col in
+    col 0 == if "file" strbuf_append row strbuf_append_int
+    else row 7 * 10 % 1 + 5 * strbuf_append_int end
+  end
+end
+
+#files [* | count:int] -> [* | t:TuiTable]
+word files
+  let count in
+    q( file-cell ) tui_table_new let t:TuiTable in
+      t "NAME" 5 TUI_COL_REST tui_table_column
+      t "SIZE" 6 TUI_COL_NUMBER tui_table_column
+      t count tui_table_set_count
+      t 1 -1 tui_table_sort
+      t
+    end
+  end
+end
+```
+
+Worth keeping: the table keeps no text. It asks, so there is never an old copy on the screen.
+
+</details>
+
 ## In the terminal
 
 `todo.sl` is short now. It has the loop from the start, and `main`:
@@ -1001,5 +1162,5 @@ TODO=./todo ./test_todo --no-timing --slowest=0
 
 - [testing.md](testing.md): fixtures, tables and the runner's options.
 - [systems.md](systems.md): processes and signals.
-- `libs/tui.sl` begins with a list of all it can do: views of long text, tabs, popups, menus.
+- `libs/tui.sl` begins with a list of all it can do: tables, views of long text, tabs, popups, menus.
   `libs/tui_ev.sl` reads keys in an event loop, for a program that also waits for the network.

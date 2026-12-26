@@ -225,7 +225,7 @@ Import them with their directory: `import libs/tui.sl`.
 | Library | What it has |
 |---|---|
 | `fn.sl` | functions with parameters, infix expressions and `return`, made with compile-time code |
-| `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
+| `tui.sl`, `tui_ev.sl` | terminal interfaces: keys, mouse, a screen drawn where it changed, lists, tables (see [Tables in the terminal](#tables-in-the-terminal-libstuisl)), text views, a line editor, tabs, popups; its keys from an `evloop.sl` loop |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program |
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
@@ -234,6 +234,101 @@ Import them with their directory: `import libs/tui.sl`.
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
 | `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Tables in the terminal (`libs/tui.sl`)
+
+A `TuiTable` shows rows under titles, sorts them and filters them. The rows stay with the
+program: the table asks for the text of a cell when it draws it, so 100,000 rows cost
+nothing until they are shown.
+
+```l2
+import stdlib.sl
+import arr.sl
+import libs/tui.sl
+
+word main
+  [ 4879 12104 12756 ] let sizes in
+    q( sizes | let row col in
+        col match
+          [0] => row match [0] => "Mercury" [1] => "Venus" [_] => "Earth" end strbuf_append
+          [_] => sizes @ row arr_get strbuf_append_int
+        end
+      end ) let cells:Quot in
+      cells tui_table_new let t:TuiTable in
+        t "PLANET" 8 TUI_COL_REST tui_table_column
+        t "KM" 7 TUI_COL_NUMBER tui_table_column
+        t 1 -1 tui_table_sort                 # by column 1, the greatest first
+        t 3 tui_table_set_count
+        t "e" tui_table_filter                # rows with an e in some cell
+        4 20 tui_screen_new let scr in
+          t scr 0 0 4 20 tui_table_draw
+          scr tui_text let s:str in s write_buf s str_free end
+          scr tui_screen_free
+        end
+        t tui_table_free
+      end
+      cells qfree
+    end
+    sizes arr_free
+  end
+  0
+end
+```
+
+```output
+PLANET           KM▼
+Earth          12756
+Venus          12104
+Mercury         4879
+```
+
+| Word | Effect | |
+|---|---|---|
+| `tui_table_new`, `tui_table_free` | `[* \| cells] -> [* \| t]`, `[* \| t] -> [*]` | cells: `[*, sb, row \| col] -> [* \| sb]`, appends a cell's text |
+| `tui_table_column` | `[*, t, title, len, width \| flags] -> [*]` | one more column |
+| `tui_table_set_count` | `[*, t \| n] -> [*]` | there are n rows now: after every change of the rows |
+| `tui_table_draw` | `[*, t, scr, row, col, height \| width] -> [*]` | |
+| `tui_table_key` | `[*, t \| key] -> [* \| result]` | 1 when it used the key, 2 to open the row (Enter, a click on the row selected), else 0 |
+| `tui_table_row`, `tui_table_sel` | `[* \| t] -> [* \| row]` | the row selected, or -1; its place on the list |
+| `tui_table_select`, `tui_table_select_at` | `[*, t \| row] -> [* \| flag]`, `[*, t \| i] -> [*]` | |
+| `tui_table_count`, `tui_table_row_at` | `[* \| t] -> [* \| n]`, `[*, t \| i] -> [* \| row]` | the rows after the filter, and which is at place i |
+| `tui_table_sort` | `[*, t, col \| dir] -> [*]` | dir 1, or -1 for the greatest first; equal rows keep their order; col -1: unsorted |
+| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t \| col] -> [*]`, `[*, t \| by] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
+| `tui_table_filter` | `[*, t, text \| len] -> [*]` | only rows with each word of the text |
+| `tui_table_show`, `tui_table_title` | `[*, t, col \| flag] -> [*]`, `[*, t, col, title \| len] -> [*]` | hides or shows a column, another title |
+| `tui_table_refresh` | `[* \| t] -> [*]` | filters and sorts again |
+
+The width of a column is exact, or with a flag the least it gets. The flags are or-ed together:
+
+| Flag | |
+|---|---|
+| `TUI_COL_FIT` | wider when a cell that is shown needs it |
+| `TUI_COL_REST` | takes what the other columns leave |
+| `TUI_COL_NUMBER` | numbers, at the right, sorted as numbers |
+| `TUI_COL_RIGHT`, `TUI_COL_CENTER` | |
+| `TUI_COL_DOWN` | a click on the title sorts the greatest first |
+| `TUI_COL_NO_FILTER`, `TUI_COL_HIDDEN` | the filter does not look at it; not shown |
+
+Up, Down, PgUp, PgDn, Home, End, the wheel and a click move the selection. A click on a title
+sorts, and once more turns it round. When the columns do not fit, Left and Right scroll them;
+`1 t.fixed!` lets the first one stay.
+
+These fields take a quotation each, which stays the program's:
+
+| Field | Effect | |
+|---|---|---|
+| `t.keys` | `[* \| row] -> [* \| key]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
+| `t.values` | `[*, row \| col] -> [* \| n]` | what a column of numbers is sorted by; without it the number in the cell's text |
+| `t.where` | `[* \| row] -> [* \| flag]` | 0 leaves the row out |
+| `t.style` | `[*, row, col \| attr] -> [* \| attr]` | how a cell looks |
+| `t.more` | `[* \| n] -> [*, count \| more]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
+| `t.sorter` | `[*, col \| dir] -> [*]` | the program sorts its rows itself (a database): called when the user asks for another order |
+| `t.find` | `[* \| key] -> [* \| row]` | the row with that key, or -1, in place of a look at every row |
+
+- Sorting or filtering looks at every row. 100,000 rows take 20 ms to sort by `t.values`, 60 to
+  80 ms by their text, and 12 ms to filter.
+- `t.more` is asked once for each draw, for two screens more than are shown. End asks for
+  `TUI_ALL_ROWS`; it may read a part and leave 1. `tui_table_loading?` tells whether more may come.
 
 ## Hooks (`hook.sl`)
 

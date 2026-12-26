@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `match` in a word of the program tests its value also when compile-time code runs the word (it tested the input's tokens there, and took the `[_]` clause without a word); a match on a variant works there too. `ct-control-depth` and `ct-control-peek` count the compiler's own blocks in compile-time code as in a program's words.
 - String and character literals have the escapes `\xHH` (any byte), `\u{H...}` (a character by its code point), `\a`, `\b`, `\f` and `\v`; the error for another one lists them. The patterns of `regex_words.sl`, `peg.sl` and `format.sl` read them too, `str_unescape` has `\u{H...}`, and `vals_quote` writes any text as one literal.
 - Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.
 - `3 for i ... end` without `in`: "the `for` at 2:13 has no counter: write `for i in`". `NAME@` and `NAME!` of a local, a const or a word that has none say what to write.

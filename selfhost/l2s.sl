@@ -3485,8 +3485,36 @@ word lg-const
     end
 end
 
+#l2-stdlib? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The absolute path is below a stdlib/ with stdlib.sl in it.
+word l2-stdlib?
+    let a n in
+        a n "/stdlib/" has-text? not if 0 ret end
+        # (the one of the install, else a copy)
+        1 incs entry dup Text.at@ swap Text.len@
+        let r rn in n rn > if a rn r rn s= else 0 end end
+        if 1 ret end
+        0
+        while dup 8 + n <= do
+            dup a + 8 "/stdlib/" s= if
+                pool-free @
+                let i c in
+                    a i 8 + pool-append "stdlib.sl" pool-append 0 pool-byte
+                    c 0 syscall.access 0 ==
+                    pool-free c !
+                    if 1 ret end
+                    i
+                end
+            end
+            1 +
+        end
+        drop 0
+    end
+end
+
 #own-file? [* | file:File] -> [* | flag:flag]
-# One of the program's own (not in a directory named stdlib).
+# One of the program's own (not in l2's stdlib: a directory of that name with
+# stdlib.sl in it).
 word own-file?
     let f:File in
         f 0 == if 0 ret end
@@ -3494,9 +3522,28 @@ word own-file?
         f files - File.size / own-c +
         let oc in
             oc c@ if oc c@ 2 == ret end
-            f file-abs-path str-text "/stdlib/" has-text? if 1 else 2 end
+            f file-abs-path str-text l2-stdlib? if 1 else 2 end
             oc over c!
             2 ==
+        end
+    end
+end
+
+#quiet-file? [* | file:File] -> [* | flag:flag]
+# Its warnings are not told: one of the stdlib/ and libs/ of the install, for a
+# program that is not below the install itself (in l2's repository all are told).
+word quiet-file?
+    let f:File in
+        f 0 == if 0 ret end
+        0 incs entry dup Text.at@ swap Text.len@ f file-abs-path str-text
+        let r rn p n in
+            rn 0 == n rn <= or if 0 ret end
+            p rn r rn s= not if 0 ret end
+            p rn + n rn - "stdlib/" starts? p rn + n rn - "libs/" starts? or not if 0 ret end
+            input-file file-abs-path str-text
+            let mp mn in
+                mn rn > if mp rn r rn s= not else 1 end
+            end
         end
     end
 end
@@ -4191,6 +4238,7 @@ end
 #lint-report [*, name-addr:ptr, name-n:int, message-addr, message-n, file:File, line:int, column:int | length] -> [*]
 # A lint's report (an error with --Werror).
 word lint-report
+    3 pick quiet-file? if 2drop 2drop 2drop 2drop ret end
     lint-held @ if lint-hold ret end
     let na nn ma mn f l c n in
         ct-tb-n @
@@ -7772,6 +7820,7 @@ inline :asm chk-errs [*] -> [* | p:ptr:rax] { lea rax, [rel l2s_vars + 0x4238] }
 # of its own in --diagnostics-format json/sarif.
 word chk-notice
     let ca cn ta tn f l c in
+        f quiet-file? if ret end
         # (-v: the call-site check's warnings counted, see call-sites)
         vb @ if vb @ dup Verbose.issues@ 1 + Verbose.issues! end
         0
@@ -17850,7 +17899,8 @@ end
 word match-cells-ahead
     lex-keep mdepth @
     let st d in
-        0 0 0 0 1 0
+        # (the token may be the first clause's '[')
+        0 "[" tok= 0 0 1 0
         let depth hdr hk cand cells elm in
             begin
                 token
@@ -18020,7 +18070,7 @@ word mk-duplicate
         ks.count@ for
             ks r@ 1 - list-at val@ nip str-text k str-text s= or
         end
-        dup if
+        dup if f quiet-file? not else 0 end if
             "warning" "match-duplicate-pattern" "duplicate match pattern; this clause can never be selected"
             f file-abs-path str-text l c 1 + 1 dg-render
             dg-warns dg-warns @ 1 + !
@@ -21638,6 +21688,7 @@ end
 struct CtFrame
     field map Map*
     field matches int       # the matches open at it
+    field blocks int        # the compiler's own blocks open at it (ctb-n)
 end
 
 # A label of it (cg-labs), and an operation going to one (cg-lfix).
@@ -32035,7 +32086,7 @@ word ct-match
     # is not among the ops)
     pv-c? if pv-clab else -1 end
     "match_select" pv-cop-add
-    # (in the REPL, of a word of the program: see rm-try)
+    # (of a word of the program: see rm-try)
     0 -1 0 list-make ct-plain @ if match-cells-ahead 48 shl else 0 end
     let ml pe prev:ClausePat chain dflt keys vm in
         begin
@@ -32150,16 +32201,15 @@ word leave-matches
     end
 end
 
-# ---- A program's match in the REPL
+# ---- A program's match at compile time
 #
-# The REPL runs an input's code, and the program's words it calls, in the
-# compile-time machine.  Their match tests the value on the stack, as the
-# program's does: its operations (37 to 42 for 18 to 23) have the cells the
-# match tests above their argument's 48 bits.  Compile-time code run there
-# (a string literal is one value in it) reads the input's tokens.
+# The match of a word of the program tests the value on the stack, also when
+# the compile-time machine runs the word (compile-time code that calls it, and
+# the REPL): its operations (37 to 42 for 18 to 23) have the cells the match
+# tests above their argument's 48 bits.  The match of compile-time code reads
+# the input's tokens.
 
-global ct-plain         # the body being compiled is a word of the program,
-                        # in the REPL
+global ct-plain         # the body being compiled is a word of the program
 
 #rm-op [*, op | arg] -> [*]
 # A match's operation, its argument with the match's cells (0: of
@@ -32171,25 +32221,35 @@ word rm-op dup 48 shr if swap 19 + swap end cg-op end
 inline word rm-arg 0xffffffffffff band end
 
 #rm-plain? [* | entry:Entry] -> [* | flag]
+# A word of the program: its matches test the value, at compile time as when
+# the program runs (one that is compile-only for what it calls: the input).
 word rm-plain?
     let e:Entry in
-        opt-repl @ 0 == if 0 ret end
-        # (the input's own code)
-        e.name@ e.name_len@ "__l2s_top_" starts? if 1 ret end
+        # (the REPL's input's own code)
+        opt-repl @ if e.name@ e.name_len@ "__l2s_top_" starts? if 1 ret end end
         e.kind@ 0 == e.kind@ 2 == or e.flags@ 15 band 0 == and
+        if taints e entry-no Taint.[] Taint.has@ 0 == else 0 end
     end
 end
 
 #rm-drop [* | arg] -> [*]
 # The value tested dropped.
-word rm-drop 48 shr for cpop 2drop end end
+word rm-drop rm-cells for cpop 2drop end end
+
+#rm-cells [* | arg] -> [* | cells:int]
+# The values the match tests: a string may be one (compile-time code's), or
+# its address and length as in the program.
+word rm-cells
+    48 shr
+    dup 2 == ct-sp @ ct-floor @ > and if ct-sp @ Value.size - val@ drop 1 == if drop 1 end end
+end
 
 #rm-try [*, arg | next-op] -> [* | flag:flag]
 # Whether the clause's pattern fits the value; one with a guard after it
 # gets a copy of the value.
 word rm-try
     let arg next in
-        arg 48 shr
+        arg rm-cells
         let cells in
             ct-sp @ cells Value.size * - ct-floor @ < if cpop 2drop end
             arg rm-arg 0
@@ -32212,14 +32272,16 @@ word rm-fits?
     let el:MatchElem n cells in
         n 1 != if 0 ret end
         el.kind@ 1 == if 1 ret end
-        ct-sp @ Value.size - val@ nip
-        let v in
+        ct-sp @ Value.size - val@
+        let k v in
             el.kind@ 4 == if v el.lo@ >= v el.hi@ <= and ret end
             tok @ tok-len @ el.text@ str-text tok-len swap ! tok swap !
             tok @ c@ '"' == if
-                cells 2 == if ct-sp @ 2 Value.size * - val@ nip v decode-string s= else 0 end
+                cells 2 == if ct-sp @ 2 Value.size * - val@ nip v decode-string s=
+                elif k 1 == if v str-text decode-string s=
+                else 0 end
             else
-                pattern-value? if v == else drop 0 end
+                pattern-value? if v == k 1 != and else drop 0 end
             end
             -rot tok-len swap ! tok swap !
         end
@@ -33136,7 +33198,8 @@ word frame-push
             end
             cgf cgf-n @ CtFrame.[]
             dup m CtFrame.map!
-            cg-mdepth @ CtFrame.matches!
+            dup cg-mdepth @ CtFrame.matches!
+            ctb-n @ CtFrame.blocks!
             cgf-n cgf-n @ 1 + !
             ret
         end
@@ -33290,10 +33353,35 @@ word frame-same?
     end
 end
 
+#ct-own-block [*] -> [* | block:CtBlock]
+# The innermost block of the code being compiled when it is the compiler's own
+# (0: compile-time code opened it, or none is open).
+word ct-own-block
+    ctb-n @ cgf-n @ cgf-floor @ > if cgf cgf-n @ 1 - CtFrame.[] CtFrame.blocks@ ctb-floor @ max else ctb-floor @ end
+    > if ctb-top else 0 end
+end
+
+#ct-block-frame [* | block:CtBlock] -> [* | map]
+# It as builtin-frame has a program's.
+word ct-block-frame
+    map-make
+    let b:CtBlock m in
+        m "type" 1
+        b.kind@ match
+            [1] => "if" [2] => "else" [3 | 5] => "begin" [4] => "loop" [6] => "for" [7] => "with" [9] => "let" [_] => "match"
+        end
+        ct-str map-sput
+        m "line" 0 b.line@ map-sput
+        m "column" 0 b.col@ map-sput
+        m
+    end
+end
+
 #frame-peek [*] -> [*, kind | payload]
 # ct-control-peek.
 word frame-peek
     ct-target @ if
+        ct-own-block dup if 8 swap ct-block-frame ret end drop
         cgf-n @ cgf-floor @ <= if
             7 0 ret
         end
@@ -33312,7 +33400,7 @@ end
 
 word frame-depth
     ct-target @ if
-        cgf-n @ cgf-floor @ - ret
+        cgf-n @ cgf-floor @ - ctb-n @ ctb-floor @ - + ret
     end
     ctl-n @ ctl-floor - 0 max
 end
@@ -38470,16 +38558,13 @@ word ct-run-ops
                         arg ip tw-begin
                         tw-set if 2drop drop tw-again ip! else tw-first end
                     [36] => arg ct-uncaught
-                    # (a program's match in the REPL, see rm-try)
-                    [37] =>
-                        ct-rtstr @ if arg ip cd.ops[] CgOp.op@ rm-try else arg rm-arg m-try end
-                        not if arg rm-arg ClausePat.fail@ ip! end
-                    [38] =>
-                        0 cpop-cond not if ct-rtstr @ not if m-leave end arg rm-arg ClausePat.fail@ ip! end
-                    [39] => ct-rtstr @ if arg rm-drop else save-top ClauseSave.after.addr lex-load end
-                    [40] => ct-rtstr @ not if m-leave end
-                    [41] => ct-rtstr @ if arg rm-drop else ct-op-loc arg rm-arg ! m-fail end
-                    [42] => ct-rtstr @ if arg rm-drop else m-default end
+                    # (a program's match, see rm-try)
+                    [37] => arg ip cd.ops[] CgOp.op@ rm-try not if arg rm-arg ClausePat.fail@ ip! end
+                    [38] => 0 cpop-cond not if arg rm-arg ClausePat.fail@ ip! end
+                    [39] => arg rm-drop
+                    [40] =>
+                    [41] => arg rm-drop
+                    [42] => arg rm-drop
                     # (--ct-control: a token's place, see cd-at)
                     [43] => fp arg cd-at ip!
                     [44] => ct-getenv
@@ -42612,6 +42697,7 @@ word diag-told?
             d "code" map-str-field str-text
             d "category" map-lookup drop swap 1 == if str-text else drop "" end
             warn-off? if 1 ret end
+            d diag-place 2drop drop quiet-file? if 1 ret end
         end
         sa sn d "code" map-str-field str-text d "message" map-str-field str-text
         d diag-place let f l c n in
@@ -42662,7 +42748,7 @@ end
 # the parser's input, as ct-parser-error's place.
 word b-parser-warning
     "ct-parser-warning" cpop-string-for
-    ct-reread @ if drop ret end
+    ct-reread @ dsp-file @ quiet-file? or if drop ret end
     let m in
         dsp-file @ file-abs-path str-text
         let pa pn in

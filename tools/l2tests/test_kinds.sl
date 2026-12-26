@@ -883,6 +883,14 @@ word w " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
     end
 end
 
+test-each "a const without a kind stays a literal, also beside an enum's" ( "" ) ( "enum Color red green end\n" )
+    let decl:str in
+        "enc" "import enum.sl\nconst BITS 0x7ff0000000000000\n" decl str_cat
+        "#top? [* | x:float] -> [* | yes:flag]\nword top? BITS == end\nword main 1.0 top? puti cr 0 end\n" str_cat "-O0" build
+        code 0 assert= err "" assert-str=
+    end
+end
+
 test "effects given by compile-time code"
     "sets" "import float.sl
 kind Fd int

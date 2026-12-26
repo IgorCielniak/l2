@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.
 - chart.sl: charts made of text: bars, columns, lines (braille, blocks or ASCII), histograms, heat maps, and small lines of bars inside a text; round axes, units for times and bytes, colours only on a terminal. `l2 prof --time` shows with it when the busiest words ran, and on a terminal `l2 prof` and `l2 prof --heap` have a bar on each line.
 - `--check-threads`: reports data races (two threads use the same memory with nothing that orders them) and locks taken in different orders, also when the run went well, with both places, their threads and the locks held; a mutex locked twice or unlocked by another thread too. The `thread_note_` words of threads.sl tell it about locks of the program's own.
 - `l2 merge`: a merge driver for git that merges L2 files by their definitions; `l2 merge --install` sets it up for a repository. Words both sides add at one place, changes to words beside each other and new entries of a long string's table no longer conflict.

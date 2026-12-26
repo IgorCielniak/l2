@@ -1699,7 +1699,7 @@ compile-only
 
 #__pg-test [*, m, set | n] -> [*]
 # Whether the byte in the local _cN is in the set.
-word __pg-test let m set n in m nil "peg.tab@ " m set __pg-row int>string " + _c" n " + c@" __pg-join __pg-put end end
+word __pg-test let m set n in m nil "peg.tab@ " m set __pg-row int>string " + _c" n " + u8@" __pg-join __pg-put end end
 compile-only
 
 #__pg-run-code [*, m | e] -> [*]

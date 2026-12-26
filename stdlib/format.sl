@@ -943,13 +943,13 @@ word __fm-scalar
                         dup f swap "@" string-append "load" swap __fm-put
                         size 8 == if drop big if "be64" else "" end end f swap "!" string-append "store" swap __fm-put
                     else
-                        nil size 1 == if form "i" string-equal? if "i8@" else "c@" end
+                        nil size 1 == if form "i" string-equal? if "i8@" else "u8@" end
                         elif size 3 == if big if "_format_be24@" else "_format_le24@" end
                         elif size 8 == if big if "be64@" else "@" end
                         elif big form "i" string-equal? and if "_format_be" size 8 * int>string "s@" __fm-join nil swap
                         else big if "be" else form end size 8 * int>string "@" __fm-join nil swap end
                         __fm-join f swap "load" swap __fm-put
-                        nil size 1 == if "c!" elif size 3 == if big if "_format_be24!" else "_format_le24!" end
+                        nil size 1 == if "u8!" elif size 3 == if big if "_format_be24!" else "_format_le24!" end
                         elif size 8 == if big if "be64!" else "!" end
                         else big if "be" else "u" end size 8 * int>string "!" __fm-join nil swap end
                         __fm-join f swap "store" swap __fm-put

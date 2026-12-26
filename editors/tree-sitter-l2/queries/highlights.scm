@@ -14,7 +14,7 @@
 ((word) @function.builtin
   (#any-of? @function.builtin
     "dup" "drop" "swap" "over" "rot" "-rot" "nip" "tuck" "pick" "2dup" "2drop" "2swap"
-    ">r" "r>" "r@" "rdrop" "@" "!" "c@" "c!" "@64" "!64" "call" "jmp" "depth"
+    ">r" "r>" "r@" "rdrop" "@" "!" "u8@" "u8!" "c@" "c!" "@64" "!64" "call" "jmp" "depth"
     "emit" "here" "syscall"))
 
 ((word) @constant

@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `u8@` and `u8!` read and write a byte: the names of `c@` and `c!` from now on, as `u16@` and `u32@` have them. With a local `c` in scope `c!` sets the local and writes no byte, which hid mistakes. The old names still work.
+- `l2 migrate`: writes source anew for a change of the language. `l2 migrate --rule bytes .` shows what `c@` and `c!` become, `--write` writes it, in `.sl` and Markdown files; a `c!` that sets a local stays, and one that sets a local where a byte was meant is listed. See "Search and replace by structure" in `docs/tools.md`.
+- Fixed: `build/l2migrate` took the text of an `:asm` word with its operands in brackets for L2 code.
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.

@@ -253,7 +253,7 @@ word __sa-access
         f __sa-step let size in
             size 8 == if store if "!" else "@" end ret end
             f "kind" __sa-get dup nil? if drop 0 else "float" string-equal? end if store if "f32!" else "f32@" end ret end
-            size 1 == if store if "c!" elif f "signed?" __sa-get if "i8@" else "c@" end ret end
+            size 1 == if store if "u8!" elif f "signed?" __sa-get if "i8@" else "u8@" end ret end
             store if "u" elif f "signed?" __sa-get if "i" else "u" end
             size 8 * int>string string-append store if "!" else "@" end string-append
         end
@@ -356,7 +356,7 @@ compile-only
 # Code [*, to | from] -> [*] that copies so many bytes.
 word __sa-move
     let n in
-        n 1 == if "c@ c!" elif n 2 == if "u16@ u16!" elif n 4 == if "u32@ u32!" elif n 8 == if "@ !"
+        n 1 == if "u8@ u8!" elif n 2 == if "u16@ u16!" elif n 4 == if "u32@ u32!" elif n 8 == if "@ !"
         else n int>string " memcpy 2drop" string-append end
     end
 end

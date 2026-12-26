@@ -21124,7 +21124,7 @@ word gen-access 1 gen-access-of end
 # The word reading a field of that access (see field-width).
 word field-load
     match
-        [1] => "@" [2] => "c@" [3] => "i8@" [4] => "u16@" [5] => "i16@"
+        [1] => "@" [2] => "u8@" [3] => "i8@" [4] => "u16@" [5] => "i16@"
         [6] => "u32@" [7] => "i32@" [_] => "f32@"
     end
 end
@@ -21133,7 +21133,7 @@ end
 # The word writing a field of that access.
 word field-store
     match
-        [1] => "!" [2] => "c!" [3] => "c!" [4] => "u16!" [5] => "u16!"
+        [1] => "!" [2] => "u8!" [3] => "u8!" [4] => "u16!" [5] => "u16!"
         [6] => "u32!" [7] => "u32!" [_] => "f32!"
     end
 end
@@ -67447,7 +67447,7 @@ word sc-unary
 end
 
 #sc-fetch [* | op:int] -> [*]
-# @, c@ and the sized loads (u16@ u32@ i32@ i16@ i8@).
+# @, u8@ and the sized loads (u16@ u32@ i32@ i16@ i8@).
 word sc-fetch
     sc-pop
     let op t x in
@@ -67480,7 +67480,7 @@ word sc-fetch
 end
 
 #sc-store [* | op:int] -> [*]
-# !, c!, u16! and u32!.
+# !, u8!, u16! and u32!.
 word sc-store
     sc-pop sc-pop
     let op vt vx at ax in

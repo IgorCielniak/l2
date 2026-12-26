@@ -109,11 +109,21 @@ word mux_key_decode
 end
 
 # The names, each before its key.
-const __MUX_KEY_NAMES "Up Down Left Right Home End PPage PageUp PgUp NPage PageDown PgDn IC Insert DC Delete BTab Enter Tab Escape Esc BSpace Space F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12"
+# What the mouse does, as keys are named: MouseDown1Pane, WheelUpStatus, ...
+# (its kind times 3, and where it is, on top of this).
+const MUX_KEY_MOUSE 1179648
+const MUX_MOUSE_UP 3            # MouseUp1; MouseDown1 is 0
+const MUX_MOUSE_WHEEL 6
+const MUX_ON_PANE 0
+const MUX_ON_STATUS 1
+const MUX_ON_BORDER 2
+
+const __MUX_KEY_NAMES "Up Down Left Right Home End PPage PageUp PgUp NPage PageDown PgDn IC Insert DC Delete BTab Enter Tab Escape Esc BSpace Space F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 MouseDown1Pane MouseDown1Status MouseDown1Border MouseDown2Pane MouseDown2Status MouseDown2Border MouseDown3Pane MouseDown3Status MouseDown3Border MouseUp1Pane MouseUp1Status MouseUp1Border MouseUp2Pane MouseUp2Status MouseUp2Border MouseUp3Pane MouseUp3Status MouseUp3Border WheelUpPane WheelUpStatus WheelUpBorder WheelDownPane WheelDownStatus WheelDownBorder"
 
 #__mux_key_code [* | i:int] -> [* | key:int]
 word __mux_key_code
     let i in
+        i 35 >= if i 35 - MUX_KEY_MOUSE + ret end
         i 23 >= if i 23 - TUI_KEY_F1 + ret end
         i match
             [0] => TUI_KEY_UP

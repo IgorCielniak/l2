@@ -332,6 +332,22 @@ test "an index sorted in parts knows what is there twice"
     "a.db" scratch-path holds-together
 end
 
+test-each "what a column REFERENCES, in all its forms"
+    ( "a INT REFERENCES p" ) ( "a INT REFERENCES p(id) ON DELETE NO ACTION ON UPDATE NO ACTION NOT NULL" )
+    ( "a INT REFERENCES p ON UPDATE SET DEFAULT ON DELETE SET NULL DEFAULT 5" ) ( "a INT REFERENCES p MATCH FULL ON DELETE CASCADE UNIQUE" )
+    ( "a INT REFERENCES p NOT DEFERRABLE INITIALLY IMMEDIATE NOT NULL" ) ( "a INT, FOREIGN KEY(a) REFERENCES p(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED" )
+    let columns:str in
+        "a.db" made let db:Sqlite in
+            db "CREATE TABLE p(id INTEGER PRIMARY KEY)" sq_define drop
+            columns "CREATE TABLE t(%s)" sprintf let sql:str in db sql sq_define 1 assert= sql str_free end
+            db "t" sq_table sq_column_count 1 assert=
+            db "t" sq-insert a:int in 5 end 1 assert=
+            db sq_close
+        end
+        "a.db" scratch-path holds-together
+    end
+end
+
 test-each "a statement that is not taken makes nothing"
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY DESC AUTOINCREMENT)" SQ_MISUSE "t: AUTOINCREMENT is for an INTEGER PRIMARY KEY" )
     ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )
@@ -845,15 +861,17 @@ word either
     end
 end
 
+# (with 1, as SQLite waits for the disk: the last commit may be gone, not half of it)
 test-each "stopped before any write, the old state or the new one is there"
-    ( 0 ) ( 1 ) ( 2 )
-    let which in
+    ( 0 0 ) ( 1 0 ) ( 2 0 ) ( 1 1 )
+    let which less in
         _sqt_rng which 5 + xs64_init drop
         "a.db" scratch-path "b.db" scratch-path let path:str copy:str in
             path a-base
             path file_read assert-true path 0 db-text let bytes:str old:str in
                 path sq_open_write let db:Sqlite in
                     steps 64 da_new !  database-fd db.fd@ !  fail-at -1 !
+                    less if db sq_full_sync end
                     db which the-change
                     db sq_close
                 end
@@ -875,7 +893,7 @@ test-each "stopped before any write, the old state or the new one is there"
                                     end
                                     copy text-after old new either if news 1 + news! else olds 1 + olds! end
                                     # done is done
-                                    n list da_len == if copy 0 db-text new assert-str= end
+                                    n list da_len == less not cut 0 == or and if copy 0 db-text new assert-str= end
                                 end
                             end
                             olds 20 assert>=  news 4 assert>=

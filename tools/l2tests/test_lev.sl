@@ -573,6 +573,9 @@ test "vim's : commands: maps (:map :nmap :noremap :imap :cmap :omap :xmap, :unma
     "abc def\nxyz\n" ":nnoremap j k\r:nnoremap k j\rkx" "abc def\nyz\n" edits
     # (<Leader>, keys that start a map and turn out not to be one)
     "abc def\nxyz\n" ":nmap <leader>w wD\r\\w" "abc \nxyz\n" edits
+    # (Alt and a key: the map's, else Esc and the key)
+    "abc def\nxyz\n" ":nmap <M-h> x\r\eh\el\eh" "b def\nxyz\n" edits
+    "abc def\nxyz\n" ":nmap <M-h>g dd\rl\ex\ehg" "xyz\n" edits
     "abc def\nxyz\n" ":nmap gx wD\rggdw" "def\nxyz\n" edits
     "abc def\nxyz\n" ":nmap gx wD\rjgg$x" "abc de\nxyz\n" edits
     # insert mode, the command line, after an operator, visual mode

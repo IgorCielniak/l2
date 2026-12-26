@@ -37,8 +37,7 @@
 # What it does not do is refused (SQ_UNSUPPORTED) before anything is
 # written: tables with triggers, CHECK, ON CONFLICT, computed columns,
 # indexes on expressions or with a WHERE, collations of a program's own,
-# virtual tables; new rows of a table with AUTOINCREMENT; files in WAL mode
-# or with auto_vacuum.  REFERENCES are not checked: neither does SQLite, for
+# virtual tables; files in WAL mode or with auto_vacuum.  REFERENCES are not checked: neither does SQLite, for
 # a program that does not set PRAGMA foreign_keys.  A file never gets
 # smaller: pages that are free are used again.  The file format is https://www.sqlite.org/fileformat2.html.
 
@@ -100,6 +99,7 @@ struct _SqWriter
     field old SqValues*         # the one before
     field named SqValues*       # sq-insert's
     field named_table SqTable*
+    field counted SqTable*      # sqlite_sequence, once a table with AUTOINCREMENT was written to
     field value SqValue
     field other SqValue
     field text ptr              # a strbuf
@@ -1095,13 +1095,6 @@ word __sq_refuse
 end
 noreturn noinline
 
-#__sq_not_counted [*, db:Sqlite | t:SqTable] -> [*]
-# An error for a table with AUTOINCREMENT: its rowids are counted in
-# sqlite_sequence, which a new row and the table's end change.
-word __sq_not_counted
-    let db:Sqlite t:SqTable in t.auto@ if db t.name@ "has AUTOINCREMENT" __sq_refuse end end
-end
-
 #__sq_why_not [* | t:SqTable] -> [*, why:str]
 # What the table has that a writer would have to do and this one does not;
 # "" for nothing.
@@ -1517,8 +1510,8 @@ end
 
 #__sq_insert [*, w:_SqWriter, t:SqTable | vs:SqValues] -> [* | rowid:int]
 word __sq_insert
-    let w:_SqWriter t:SqTable vs:SqValues in
-        w.db@ t __sq_not_counted
+    0 0 let w:_SqWriter t:SqTable vs:SqValues at_ seq in
+        t.auto@ if w t __sq_counted seq! at_! end
         w t __sq_target w.db@ let tg:_SqTarget db:Sqlite in
             0 w.rowid!  w t vs 0 __sq_row_fill
             w.row@ tg 0 __sq_tree let row:SqValues own:_SqTree in
@@ -1544,6 +1537,11 @@ word __sq_insert
                                 last 1 + w.rowid!
                             end
                         end
+                        # (AUTOINCREMENT: none that a row had before)
+                        seq w.rowid@ >= if
+                            seq 0x7fffffffffffffff == if db.path@ SQ_FULL t.name@ "the table %s had a row with the last rowid there is" sprintf _sq_fail end
+                            seq 1 + w.rowid!
+                        end
                     end
                     tg.trees@ da_len for i in
                         i if w tg i __sq_tree row w.rowid@ __sq_entry_place not if w tg i __sq_tree __sq_twice end end
@@ -1557,7 +1555,84 @@ word __sq_insert
                     tg __sq_target_leave
                 end
             end
-            w.rowid@
+            w.rowid@ let rowid in
+                t.auto@ if w t at_ seq rowid max __sq_count_to end
+                rowid
+            end
+        end
+    end
+end
+
+#__sq_counted_in [*, w:_SqWriter | t:SqTable] -> [* | c:SqRows]
+# The writer's own walk of sqlite_sequence, which has the table's row.
+word __sq_counted_in
+    let w:_SqWriter t:SqTable in
+        w.counted@ let of:SqTable in
+            of if of.stale@ else 1 end if
+                w.db@ let db:Sqlite in
+                    db "sqlite_sequence" _sq_named of!
+                    of if of.keyed@ of sq_column_count 2 != or else 1 end if
+                        db.path@ SQ_DAMAGED t.name@ "the table %s has AUTOINCREMENT, but there is no table sqlite_sequence as it needs" sprintf _sq_fail
+                    end
+                end
+                of w.counted!
+            end
+            w of __sq_target 0 __sq_tree _SqTree.walk@
+        end
+    end
+end
+
+#__sq_counted [*, w:_SqWriter | t:SqTable] -> [*, at:int | seq:int]
+# What sqlite_sequence says of a table with AUTOINCREMENT: its row there, 0:
+# none yet; and the greatest rowid that the table had.  The walk stays there.
+word __sq_counted
+    let w:_SqWriter t:SqTable in
+        w t __sq_counted_in let c:SqRows in
+            t.counted@ if
+                c t.counted@ _sq_go_rowid
+                c.depth@ c.at@[] c _sq_top SqPage.cells@ < if
+                    c _sq_here 1 c.state!
+                    c.rowid@ t.counted@ == if c 0 sq_text t.name@ streq else 0 end if t.counted@ c 1 sq_int ret end
+                end
+            end
+            c _sq_leave
+            w.db@ w.counted@ 0 as SqIndex _sq_rows_make let all:SqRows in
+                defer all _sq_rows_end end
+                while all sq_next do
+                    all 0 sq_text t.name@ streq if all.rowid@ t.counted! all.rowid@ all 1 sq_int ret end
+                end
+            end
+        end
+    end
+    0 0
+end
+
+#__sq_count_to [*, w:_SqWriter, t:SqTable, at:int | seq:int] -> [*]
+# Writes it there: over the number that is there, when it is as long.
+word __sq_count_to
+    let w:_SqWriter t:SqTable at_ seq in
+        w t __sq_counted_in let on:SqRows in
+            on.depth@ 0 >= if
+                on 1 _sq_field on.have@ on.total@ == and if
+                    on.types@ 8 + @ on.places@ 8 + @ let type place in
+                        on.value.kind@ SqKind.int == on.value.v@ seq == and if on _sq_leave ret end
+                        type 1 >= type 6 <= and seq w.db@ Sqlite.format@ 4 >= __sq_int_type type == and if
+                            on.rec@ place + on _sq_top SqPage.data@ - let off in
+                                on on.depth@ __sq_own_page SqPage.data@ off + type _sq_size_of let to size in
+                                    size for i in to i + seq size 1 - i - 8 * shr 255 band c! end
+                                end
+                            end
+                            on _sq_leave ret
+                        end
+                    end
+                end
+                on _sq_leave
+            end
+        end
+        sq_values_new let vs:SqValues in
+            defer vs sq_values_free end
+            vs t.name@ sq_add_text  vs seq sq_add_int
+            at_ if w w.counted@ at_ 0 as SqValues vs __sq_update drop else w w.counted@ vs __sq_insert t.counted! end
         end
     end
 end
@@ -2278,12 +2353,18 @@ word __sq_define_table
                 t.uniques@ i da_get as SqIndex __sq_collations_known not if db.path@ SQ_UNSUPPORTED name "%s would have a key with a collation that is not known" sprintf _sq_fail end
             end
             # (what could not be written to is not made)
-            2 t.root!  db t __sq_writable  db t __sq_not_counted
+            2 t.root!  db t __sq_writable
+            t.auto@ t.rowid@ 0 < and if db.path@ SQ_MISUSE name "%s: AUTOINCREMENT is for an INTEGER PRIMARY KEY" sprintf _sq_fail end
             1 w.changing!
             w "table" name name db t.keyed@ __sq_root_new sql __sq_schema_add
             t.uniques@ da_len for i in
                 t.uniques@ i da_get as SqIndex let ix:SqIndex in
                     ix t.key@ != if w "index" ix.name@ name db 1 __sq_root_new "" __sq_schema_add end
+                end
+            end
+            t.auto@ if
+                db "sqlite_sequence" _sq_named 0 == if
+                    w "table" "sqlite_sequence" "sqlite_sequence" db 0 __sq_root_new "CREATE TABLE sqlite_sequence(name,seq)" __sq_schema_add
                 end
             end
         end
@@ -2948,9 +3029,13 @@ word sq_drop_table
         db __sq_enter let auto in
             defer on-failure db auto __sq_failed end
             db __sq_writer db name _sq_find_table let w:_SqWriter t:SqTable in
-                db t __sq_writable  db t __sq_not_counted
+                db t __sq_writable
+                name "sqlite_sequence" streq_ci if db.path@ SQ_MISUSE "sqlite_sequence is SQLite's own: it stays" str_copy _sq_fail end
+                t.auto@ if w t __sq_counted drop w t __sq_counted_in _sq_leave else 0 end let at_ in
+                    1 w.changing!
+                    at_ if w w.counted@ at_ 0 as SqValues __sq_delete drop end
+                end
                 w __sq_targets_drop
-                1 w.changing!
                 t sq_index_count for i in db t i sq_index_at SqIndex.root@ 1 0 __sq_tree_give end
                 db t.root@ t.keyed@ 0 __sq_tree_give
                 w 2 t.name@ __sq_schema_drop
@@ -3034,8 +3119,7 @@ must-use
 
 #sq_refusal [*, db:Sqlite | table:str] -> [*, why:str]
 # Why the table is not written to: "has triggers", "is a view", "is in a file
-# in WAL mode"; "" when it is.  The file may be open for reading only.  (New
-# rows of a table with AUTOINCREMENT are refused all the same.)
+# in WAL mode"; "" when it is.  The file may be open for reading only.
 word sq_refusal
     let db:Sqlite name:str in
         db sq_hold

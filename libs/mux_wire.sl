@@ -14,6 +14,8 @@
 #     SAY      how, text            MuxSaid: a message, an error
 #     TYPE     pane, text           for the program in a pane (0: the call's)
 #     KEYS     text                 as if the user typed them: `C-b %`
+#     ON       event, id            have it run when that happens
+#     PART     name, text           what #{name} is from now on
 #     READY    stays                the file has run; stays: there is more to do
 #     DONE     ok, text             the call is over; why not, when it failed
 #   server -> script
@@ -29,7 +31,7 @@ const MUX_WIRE_MAX 4194304      # a message that is longer is not read
 const MUX_WIRE_HEAD 8
 
 enum MuxWire
-    command bind define doc say type keys ready done
+    command bind define doc say type keys on part ready done
     answer call
 end
 

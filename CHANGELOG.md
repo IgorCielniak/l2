@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
+- `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.
 - What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.
 - `l2 clean --cache` empties these caches, and `l2 clean --leftovers` removes what killed programs of L2 left behind; `-n` only lists it. `l2 doctor` names these commands instead of a long `rm`.
 - `l2 live` also removes the socket of a killed program whose process id another process has now. The benchmarks and `tools/asm_same.sl` remove the temporary folders of their earlier runs that were killed.

@@ -34195,8 +34195,8 @@ word rw-changed
 end
 
 #rw-hook-changed [*] -> [*]
-# The token hooks are about to change: the bodies read with them, which
-# would read otherwise, compiled now (a body is read once).
+# The token hooks are about to change: the bodies read with them are read again
+# with them as they are (see rw-classify).
 word rw-hook-changed
     hk-chg 1 ! rw-changed hk-chg 0 !
 end
@@ -36333,10 +36333,11 @@ word rw-classify
                                     # (compiled with the rules of its definition,
                                     # its epoch still the one now)
                                     # (not when token hooks run: they would run
-                                    # on it again)
+                                    # on it again, and it may be no code for
+                                    # compile time)
                                     # (not the word being read: its body is not
                                     # all there yet)
-                                    k 0 == r.code@ 0 == and hooks-live? not hk-chg @ or and
+                                    k 0 == r.code@ 0 == and hooks-live? not and
                                     e cur-def @ != and if
                                         dup -2 == pk or if
                                             e rw-freeze
@@ -36345,8 +36346,10 @@ word rw-classify
                                     # (read again with them as they are: an
                                     # inline word's with a pack active, whose
                                     # words it may use; the word being read,
-                                    # whose rest they change for too)
-                                    dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or if
+                                    # whose rest they change for too; a word's
+                                    # when the token hooks change)
+                                    dup -2 == k 2 == k 3 == or pk and or e cur-def @ == or
+                                    k 0 == r.code@ 0 == and hk-chg @ and or if
                                         drop
                                         snap 0 == if
                                             rw-keep dup rw-copies @ RulesCopy.prev! dup rw-copies! snap!
@@ -38091,6 +38094,28 @@ word quote-rest
     end
 end
 
+#own-enter [*] -> [*, shift:int, top:int, floor:int | own:int]
+# Before a hook or an immediate word runs in a text read on its own (pl-off): it
+# can go back to where it was, to nothing of the text read before.  Its
+# positions are after all of those the text around has in the log, which stay as
+# they are.
+word own-enter
+    pl-off @ not if 0 0 0 0 ret end
+    pl-top @ tok-count @ max 1 + tok-count @ - pl-top @ pl-floor @ pl-own @
+    tok-count tok-count @ 5 pick + !
+    0 pl-top! 1 pl-own! pl-off 0 ! ptop-n @ pl-floor! pl-base
+end
+
+#own-leave [*, shift:int, top:int, floor:int | own:int] -> [*]
+# After it, with what own-enter gave.
+word own-leave
+    let shift top fl own in
+        shift not if ret end
+        pl-top @ if pos-settle end
+        tok-count tok-count @ shift - ! top pl-top! fl pl-floor! own pl-own! pl-off 1 !
+    end
+end
+
 #hook-call [* | name-rec] -> [* | flag:flag]
 # The hook (a word's name) run on the parser's token
 # (a quotation's: its backtick); true: it took the token.
@@ -38115,11 +38140,7 @@ word hook-call
             ct-args 0 !
             ct-eb-base ct-eb-n @ !
             hook-enter
-            # (in a text read on its own the hook can go back to where it
-            # was too, to nothing of the text read before)
-            pl-off @ pl-floor @
-            pl-off @ if pl-off 0 ! ptop-n @ pl-floor! pl-base end
-            >r >r
+            own-enter >r >r >r >r
             3 tok-value cpush
             # (the expansion frame of the tokens it gives)
             hk-frame @
@@ -38141,7 +38162,7 @@ word hook-call
             hk-name @ hk-ta @ hk-tn @
             hk-name h ! hk-ta tok @ ! hk-tn otl !
             e ct-call
-            r> pl-off swap ! r> pl-floor!
+            r> r> r> r> own-leave
             hk-tn swap ! hk-ta swap ! hk-name swap !
             hk-frame @ swap hk-frame swap !
             let hf in
@@ -45503,6 +45524,8 @@ word made-next
     1
 end
 
+global pl-own       # a hook or an immediate word runs in a text read on its own (own-enter)
+
 #pos-state [* | pos:int] -> [* | flag:flag]
 # The reader put back in its state at the position (0: none is known).
 word pos-state
@@ -45538,8 +45561,8 @@ word pos-state
         end
         q pos-last
         # (in a finished import's text: its importer's read after it, the
-        # state kept at the position)
-        mdepth @ mfloor @ == file @ 0 != and if
+        # state kept at the position; not in a body of its read on its own)
+        mdepth @ mfloor @ == file @ 0 != and pl-own @ not and if
             file @ imp-cont-at @ if import-resume end
         end
         at-end 0 !
@@ -62185,7 +62208,7 @@ end
 word compile-forms
     # (the parser's input, after an error in a text read on its own too;
     # no expansion running, no immediate word)
-    pl-off 0 ! pl-floor 0 ! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
+    pl-off 0 ! pl-floor 0 ! 0 pl-own! hk-name 0 ! xr-ct 0 ! xr-pend 0 ! xp-n 0 ! pv-lg 0 ! pl-fr 0 ! emit-src 0 ! md-eb 0 !
     pi-on @ if pi-continue end
     begin
         pi-at @ if cur @ pi-at @ - pi-end @ pi-at @ - u<= if pi-here end end
@@ -63809,17 +63832,9 @@ end
 word imm-run
     emit-src @ over emit-rec emit-src swap !
     let o in
-        # (in a text read on its own, a body read for compile time say, it can
-        # go back to where it was too: see hook-call)
-        pl-off @ if
-            pl-floor @ let fl in
-                pl-off 0 ! ptop-n @ pl-floor! pl-base
-                imm-run-body
-                pl-off 1 ! fl pl-floor!
-            end
-        else
-            imm-run-body
-        end
+        own-enter >r >r >r >r
+        imm-run-body
+        r> r> r> r> own-leave
         emit-src o !
     end
 end

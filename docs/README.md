@@ -74,6 +74,7 @@ and every step goes on with what you wrote in the step before.
 - [Nothing gets lost](projects/kvstore.md): a small database: a file that is always whole, and a journal
 - [Many things at once](projects/primes.md): generators in a chain, threads that share the work
 - [Describe a language, get its parser](projects/grammars.md): parsers made from grammars: a value, actions, a tree
+- [A file that is a data structure](projects/mapped_dict.md): relative pointers, a file that is mapped and not read
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

@@ -243,7 +243,7 @@ when its definition is read, so all of that must stand before it.
 ## Promises about the stacks: `max_stack.sl`
 
 `import max_stack.sl` gives the modifier `max-stack N`: the word, with all it calls, takes at
-most N bytes of each of the three stacks. When it can take more, the compile fails. So a
+most N bytes (a number, or a const that is one) of each of the three stacks. When it can take more, the compile fails. So a
 thread or a task can have small stacks, and never runs over one.
 
 | Written | Meaning |

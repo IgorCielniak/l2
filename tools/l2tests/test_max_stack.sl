@@ -122,13 +122,19 @@ test-each "wrong use"
     ( "trust show max-stack data 5" "trust NAME max-stack needs one number, or all three stacks by name" )
     ( "trust show max-nested 0" "max-nested needs how many calls of the word are open at once" )
     ( "trust call max-stack 5\nword a 1 drop end max-stack 50" "calls any address: trust the word that uses it" )
-    ( "word a stack-need nothing 2drop drop end" "stack-need: there is no word 'nothing'" )
+    ( "word a stack-need nothing 2drop drop end" "stack-need: there is no word 'nothing' above here" )
+    ( "const LESS -8\nword a 1 drop end max-stack LESS" "max-stack needs a number of bytes" )
     let s sn m mn in
         "bad" s sn "\nword main " s sn "word a " index_of 0 >= if "a 0 end\n" else "0 end\n" end str_cat str_cat "-o bad" compile-src
         code 1 assert=
         err "error[max-stack-invalid]: " assert-contains
         err m mn assert-contains
     end
+end
+
+test "a limit that is a const, or a const that is one"
+    "const DEPTH 12\nconst ROOM 2000\nconst MOST ROOM\ntrust fib max-nested DEPTH\nword c 10 fib puti cr end max-stack MOST\nword main c 0 end\n" "55\n" runs
+    "const ROOM 8\nword a 5 puti end max-stack data 5000 native ROOM\nword main a 0 end\n" "'a' promises max-stack data 5000 native 8, but can take " breaks
 end
 
 test "a call of an address that is known is followed"

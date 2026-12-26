@@ -18,6 +18,7 @@ import errno.sl
 import live_client.sl
 import plugins/registry.sl
 import ../libs/l2editor.sl
+import find.sl
 
 #usage [*] -> [*, addr | len]
 word usage
@@ -32,6 +33,7 @@ word usage
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
+    l2 db --dap                        the debugger for an editor: the Debug Adapter Protocol
     l2 db --ct [OPTIONS] [FILE]        the same for its compile-time code: macros, compile-time
                                        words, event handlers, as the compiler runs them
     l2 trace [OPTIONS] WORD... [-- [OPTIONS] [FILE [ARGS]]]
@@ -73,6 +75,8 @@ word usage
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
+    l2 find EXAMPLE [FILE]             the words that do what an example says: '3 4 -> 7',
+                                       '\"hello\" -> \"HELLO\"', '[3 1 2] -> [1 2 3]' (--help)
     l2 find PATTERN [FILE|DIR...]      the places a pattern of tokens matches: 'dup 0 ==',
                                        'if $$body end', '$x:int +' (l2 rewrite --help)
     l2 rewrite PATTERN REPLACEMENT [FILE|DIR...]
@@ -333,6 +337,8 @@ word tool
         let sa sn ba bn in
             sa sn file_mtime
             "libs" root-path newest max "stdlib" root-path newest max
+            # (its parts beside it: l2db_record.sl)
+            "tools" root-path na nn "_" str_cat newest-of max
             ba bn is_file? if
                 ba bn file_mtime <= if ba bn 1 ret end
             else
@@ -357,15 +363,19 @@ end
 
 #newest [*, dir | dir_len] -> [* | seconds]
 # The newest modification time of the .sl files in the directory.
-word newest
-    let da dn in
+word newest "" newest-of end
+
+#newest-of [*, dir, dir_len, start | start_len] -> [* | seconds]
+# Of those whose names start so.
+word newest-of
+    let da dn pa pn in
         da dn listdir
         dup 0 < if drop 0 ret end
         0
         with dl t in
             0
             while dup dl @ dl_len < do
-                dl @ over dl_name 2dup ".sl" ends_with? if
+                dl @ over dl_name 2dup ".sl" ends_with? dl @ 4 pick dl_name pa pn starts_with? and if
                     da dn 2swap path_join file_mtime t @ max t swap !
                 else
                     2drop
@@ -1041,7 +1051,15 @@ word cmd-db
         end end
         args first-ct? ct or if args ca cn db-ct ret end
     end
-    args strlist_len if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
+    # (the debug adapter; and what it builds with: only the program's path is said)
+    args strlist_len if args 0 strlist_get "--dap" streq else 0 end if
+        "l2db" tool not if 2drop 1 ret end
+        strlist_new -rot strlist_push "--dap" strlist_push "/proc/self/exe" realpath ignore strlist_push exec-list 1 ret
+    end
+    args strlist_len if args 0 strlist_get "--build" streq else 0 end
+    let only in
+        only if args 0 sl-remove args! end
+    args strlist_len only not and if args 0 strlist_get 2dup "--attach" streq -rot "--core" streq or if
         "l2db" tool not if 2drop 1 ret end
         strlist_new -rot strlist_push
         cn if "--control" strlist_push ca cn strlist_push end
@@ -1050,11 +1068,13 @@ word cmd-db
     args
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--debug" strlist_push "-O0" strlist_push build-for-run not if 2drop 1 ret end
+    only if "[l2 db] built " write_buf puts 0 ret end
     "l2db" tool not if 2drop 2drop 1 ret end
     let ea en da dn in
         strlist_new da dn strlist_push
         cn if "--control" strlist_push ca cn strlist_push end
         ea en strlist_push g_rest @ append exec-list 1
+    end
     end
     end
 end command "db"
@@ -1911,12 +1931,39 @@ word cmd-asm "--emit-asm --annotate-asm -o -" words cmd-compile end command "asm
 word cmd-ir "--emit-ir" words cmd-compile end command "ir"
 word cmd-tokens "--emit-tokens" words cmd-compile end command "tokens"
 word cmd-fmt "l2fmt" cmd-tool end command "fmt"
-word cmd-docs "l2docs" cmd-tool end command "docs"
+
+#cmd-example [* | args] -> [* | code]
+# Words found by an example (tools/l2find.sl), with the compiler this driver would take.
+word cmd-example
+    let args in
+        args compiler-cmd
+        args "--compiler" strlist_push g_compiler @ 0 strlist_get path_abs strlist_push "l2find" cmd-tool
+    end
+end
+
+#cmd-find [* | args] -> [* | code]
+# l2 find EXAMPLE: words; l2 find PATTERN: places in files (as l2 rewrite).
+word cmd-find
+    let args in
+        args strlist_len for i in args i strlist_get 2dup find_example? -rot "--words" streq or if args cmd-example ret end end
+        args strlist_len 1 == if args 0 strlist_get help? else 0 end if args "l2find" cmd-tool ret end
+        args strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool
+    end
+end command "find"
+
+#cmd-docs [* | args] -> [* | code]
+# The explorer; an example (l2 docs '3 4 -> 7') is l2 find's.
+word cmd-docs
+    let args in
+        args strlist_len for i in args i strlist_get find_example? if args cmd-example ret end end
+        args "l2docs" cmd-tool
+    end
+end command "docs"
+
 word cmd-top "l2top" cmd-tool end command "top"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
-word cmd-find strlist_new "--find" strlist_push swap append "l2rewrite" cmd-tool end command "find"
 
 #cmd-rewrite [* | args] -> [* | code]
 # l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the

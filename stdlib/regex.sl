@@ -8,6 +8,9 @@
 #
 #   "limit=42" "=\\d+$" regex_matches?                # 1
 #
+# A pattern that stands in the source is better made into words with code of
+# its own, by regex_words.sl.
+#
 # Text held in pieces is searched without joining them: regex_search_pieces
 # (an array of address, length pairs) and regex_search_chunks (a quotation
 # that hands the chunks out), both as regex_search_from.
@@ -38,9 +41,9 @@
 # Matching backtracks, as Python's does; a repetition whose part matches
 # nothing stops repeating.  A search that takes long for its text notes the
 # choices that failed and takes none twice, so (a*)*b is no slower than
-# the text is long; with a look-around or a back-reference it cannot, and
-# gives up (finds nothing) after 50 million choices and 64 more for each
-# byte of the text.  A pattern that
+# the text is long; with a back-reference, or a look-around that has a choice
+# or a group in it, it cannot, and gives up (finds nothing) after 50 million
+# choices and 64 more for each byte of the text.  A pattern that
 # would make over 100000 instructions (repetitions of repetitions), or one
 # with groups over 200 deep, is refused.  A compiled regex is not for two threads at once.
 
@@ -112,10 +115,12 @@ global __re_flags
 global __re_ng
 global __re_nreg
 global __re_deep                # the groups the cursor is in, and the repetitions of repetitions so far
-#__re_err [*] -> [* | addr:ptr]
-inline word __re_err tls TLS_REGEX 48 + + end
-#__re_errlen [*] -> [* | addr:ptr]
-inline word __re_errlen tls TLS_REGEX 56 + + end
+#_re_error_at [*] -> [* | addr:ptr]
+# Where the last mistake was found (for regex_words.sl).
+inline word _re_error_at tls TLS_REGEX 48 + + end
+#_re_error [*] -> [* | addr:ptr]
+# The number of the last mistake, 0 for none.
+inline word _re_error tls TLS_REGEX 56 + + end
 global __re_prog
 global __re_nprog
 global __re_cap
@@ -165,14 +170,56 @@ global __rx_ch
 global __rx_cn
 global __rx_ci
 
+# The mistakes a pattern can have.  (Numbers, not texts: a text is one value
+# where regex_words.sl runs the parser, in compile-time code.)
+const __RE_E_HEX 1
+const __RE_E_SET 2
+const __RE_E_RANGE 3
+const __RE_E_GROUP 4
+const __RE_E_ESCAPE 5
+const __RE_E_OPEN 6
+const __RE_E_DEEP 7
+const __RE_E_BEHIND 8
+const __RE_E_NAME 9
+const __RE_E_SYNTAX 10
+const __RE_E_NOTHING 11
+const __RE_E_ORDER 12
+const __RE_E_COUNT 13
+const __RE_E_LARGE 14
+const __RE_E_MEMORY 15
+const __RE_E_CLOSE 16
+
+#_re_message [* | n:int] -> [*, addr:ptr | len:int]
+word _re_message
+    let n in
+        n __RE_E_HEX == if "bad escape \\x" ret end
+        n __RE_E_SET == if "unterminated character set" ret end
+        n __RE_E_RANGE == if "bad character range" ret end
+        n __RE_E_GROUP == if "invalid group reference" ret end
+        n __RE_E_ESCAPE == if "bad escape (end of pattern)" ret end
+        n __RE_E_OPEN == if "missing ), unterminated subpattern" ret end
+        n __RE_E_DEEP == if "pattern nested too deep (over 200)" ret end
+        n __RE_E_BEHIND == if "look-behind requires fixed-width pattern" ret end
+        n __RE_E_NAME == if "missing >, unterminated name" ret end
+        n __RE_E_SYNTAX == if "unsupported group syntax after (?" ret end
+        n __RE_E_NOTHING == if "nothing to repeat" ret end
+        n __RE_E_ORDER == if "min repeat greater than max repeat" ret end
+        n __RE_E_COUNT == if "repetition count too large (over 1000)" ret end
+        n __RE_E_LARGE == if "pattern too large (over 100000 instructions)" ret end
+        n __RE_E_MEMORY == if "out of memory" ret end
+        n __RE_E_CLOSE == if "unbalanced parenthesis" ret end
+        ""
+    end
+end
+
 #regex_error [*] -> [*, addr:ptr | len:int]
 # Why the last regex_compile failed (an empty string when it did not).
-word regex_error __re_err @ __re_errlen @ end
+word regex_error _re_error @ _re_message end
 
-#__re_fail [*, addr:ptr | len:int] -> [*]
+#__re_fail [* | n:int] -> [*]
 # Records the first mistake found in the pattern.
 word __re_fail
-    __re_errlen @ 0 == if __re_errlen swap ! __re_err swap ! else 2drop end
+    _re_error @ 0 == if _re_error swap ! _re_error_at __re_i @ ! else drop end
 end
 
 #__re_isdigit [* | c:int] -> [* | flag:flag]
@@ -188,9 +235,6 @@ word __re_isword
     dup __re_isdigit if drop 1 ret end
     __re_isalpha
 end
-
-#__re_isspace [* | c:int] -> [* | flag:flag]
-word __re_isspace dup 32 == swap dup 9 >= swap 13 <= and or end
 
 # ---------------------------------------------------------------------------
 #  Parsing
@@ -233,14 +277,14 @@ end
 #__re_peek [*] -> [* | c:int]
 # The next byte of the pattern, -1 at its end or after a mistake.
 word __re_peek
-    __re_errlen @ 0 > __re_i @ __re_n @ >= or if -1 ret end
+    _re_error @ 0 > __re_i @ __re_n @ >= or if -1 ret end
     __re_p @ __re_i @ + c@
 end
 
 #__re_peek2 [*] -> [* | c:int]
 # The byte after the next one, or -1.
 word __re_peek2
-    __re_errlen @ 0 > __re_i @ 1 + __re_n @ >= or if -1 ret end
+    _re_error @ 0 > __re_i @ 1 + __re_n @ >= or if -1 ret end
     __re_p @ __re_i @ + 1 + c@
 end
 
@@ -280,26 +324,22 @@ word __re_class_escape?
     32 bor dup 'd' == over 'w' == or swap 's' == or
 end
 
-#__re_esc_has [*, e:int | b] -> [* | flag:flag]
-# Whether the byte b is in the set of \e.
-word __re_esc_has
-    let e b in
-        e 32 bor
-        dup 'd' == if drop b __re_isdigit else
-            'w' == if b __re_isword else b __re_isspace end
-        end
-        e 'a' < if not end
-    end
-end
+#__re_put_range [*, lo:int | hi:int] -> [*]
+# Adds the bytes from lo to hi, as they are.
+word __re_put_range over - 1 + swap __re_set @ + swap 1 memset_bytes end
 
 #__re_add_escape [* | e:int] -> [*]
 # Adds the bytes of \e to the set being built.
 word __re_add_escape
     let e in
-        0 while dup 256 < do
-            e over __re_esc_has if dup __re_set @ + 1 c! end
-            1 +
-        end drop
+        e 'd' == if '0' '9' __re_put_range
+        elif e 'D' == if 0 47 __re_put_range 58 255 __re_put_range
+        elif e 'w' == if
+            '0' '9' __re_put_range 'A' 'Z' __re_put_range '_' '_' __re_put_range 'a' 'z' __re_put_range
+        elif e 'W' == if
+            0 47 __re_put_range 58 64 __re_put_range 91 94 __re_put_range 96 96 __re_put_range 123 255 __re_put_range
+        elif e 's' == if 9 13 __re_put_range 32 32 __re_put_range
+        else 0 8 __re_put_range 14 31 __re_put_range 33 255 __re_put_range end
     end
 end
 
@@ -317,7 +357,7 @@ word __re_escape_char
         drop
         __re_peek hex_digit_value __re_peek2 hex_digit_value
         2dup 0 >= swap 0 >= and if __re_adv __re_adv swap 16 * + ret end
-        2drop "bad escape \\x" __re_fail 0 ret
+        2drop __RE_E_HEX __re_fail 0 ret
     end
 end
 
@@ -350,12 +390,12 @@ end
 # Adds a byte, a range or \d and the like to the set being built.
 word __re_class_item
     __re_class_atom
-    dup -1 == if drop "unterminated character set" __re_fail ret end
+    dup -1 == if drop __RE_E_SET __re_fail ret end
     dup 0 < if neg 2 - __re_add_escape ret end
     __re_peek '-' == __re_peek2 ']' != and __re_peek2 -1 != and if
         __re_adv __re_class_atom
-        dup 0 < if 2drop "bad character range" __re_fail ret end
-        2dup > if 2drop "bad character range" __re_fail ret end
+        dup 0 < if 2drop __RE_E_RANGE __re_fail ret end
+        2dup > if 2drop __RE_E_RANGE __re_fail ret end
         __re_set_range
     else
         dup __re_set_range
@@ -371,7 +411,7 @@ word __re_class
     __re_peek ']' == if __re_adv ']' __re_set_add1 end
     begin
         __re_peek
-        dup -1 == if drop "unterminated character set" __re_fail break end
+        dup -1 == if drop __RE_E_SET __re_fail break end
         ']' == if __re_adv break end
         __re_class_item
     again
@@ -388,7 +428,7 @@ end
 # \n, the text group n matched (a group opened before it).
 word __re_backref
     dup __re_ng @ >= if
-        drop "invalid group reference" __re_fail __re_empty ret
+        drop __RE_E_GROUP __re_fail __re_empty ret
     end
     __RE_BREF swap __re_flags @ REGEX_ICASE band 0 != __re_node
 end
@@ -397,7 +437,7 @@ end
 # What follows a backslash (taken).
 word __re_escape
     __re_next
-    dup -1 == if drop "bad escape (end of pattern)" __re_fail __re_empty ret end
+    dup -1 == if drop __RE_E_ESCAPE __re_fail __re_empty ret end
     dup 'b' == if drop __RE_WORDB 0 0 __re_node ret end
     dup 'B' == if drop __RE_NWORDB 0 0 __re_node ret end
     dup 'A' == if drop __RE_STRBEG 0 0 __re_node ret end
@@ -422,7 +462,7 @@ end
 #__re_close [* | node:ptr] -> [* | node:ptr]
 # Takes the ")" closing a group.
 word __re_close
-    __re_peek ')' == if __re_adv else "missing ), unterminated subpattern" __re_fail end
+    __re_peek ')' == if __re_adv else __RE_E_OPEN __re_fail end
 end
 
 #__re_width [* | node:ptr] -> [* | width:int]
@@ -466,7 +506,7 @@ end
 # pattern: 200 at most.
 word __re_deeper
     __re_deep @ 1 + dup __re_deep!
-    200 > if "pattern nested too deep (over 200)" __re_fail end
+    200 > if __RE_E_DEEP __re_fail end
 end
 
 #__re_look [* | kind:int] -> [* | node:ptr]
@@ -478,7 +518,7 @@ word __re_look
         __RE_LOOK child kind __re_node
         kind 2 >= if
             child __re_width
-            dup 0 < if drop "look-behind requires fixed-width pattern" __re_fail 0 end
+            dup 0 < if drop __RE_E_BEHIND __re_fail 0 end
             over 24 + swap !
         end
     end
@@ -508,7 +548,7 @@ word __re_group
             __re_adv __re_adv
             0
             while __re_peek dup 0 >= swap '>' != and do __re_adv 1 + end
-            __re_peek '>' != swap 0 == or if "missing >, unterminated name" __re_fail __re_empty ret end
+            __re_peek '>' != swap 0 == or if __RE_E_NAME __re_fail __re_empty ret end
             __re_adv __re_capture ret
         end
         0
@@ -519,7 +559,7 @@ word __re_group
         __re_peek ')' == over 0 != and if
             __re_adv __re_flags @ bor __re_flags! __re_empty ret
         end
-        drop "unsupported group syntax after (?" __re_fail __re_empty ret
+        drop __RE_E_SYNTAX __re_fail __re_empty ret
     end
     __re_capture
 end
@@ -536,7 +576,7 @@ word __re_atom
     dup '^' == if drop __RE_BOL __re_flags @ REGEX_MULTILINE band 0 __re_node ret end
     dup '$' == if drop __RE_EOL __re_flags @ REGEX_MULTILINE band 0 __re_node ret end
     dup '\\' == if drop __re_escape ret end
-    dup '*' == over '+' == or over '?' == or if drop "nothing to repeat" __re_fail __re_empty ret end
+    dup '*' == over '+' == or over '?' == or if drop __RE_E_NOTHING __re_fail __re_empty ret end
     dup -1 == if drop __re_empty ret end
     __re_lit
 end
@@ -592,8 +632,8 @@ end
 # The node repeated (lazily when a "?" follows).
 word __re_rep
     let nd lo hi in
-        hi 0 >= hi lo < and if "min repeat greater than max repeat" __re_fail end
-        lo 1000 > hi 1000 > or if "repetition count too large (over 1000)" __re_fail end
+        hi 0 >= hi lo < and if __RE_E_ORDER __re_fail end
+        lo 1000 > hi 1000 > or if __RE_E_COUNT __re_fail end
         __RE_REP nd lo __re_node
         dup 24 + hi !
         __re_peek '?' == if __re_adv dup 32 + 1 ! end
@@ -664,13 +704,13 @@ end
 # Adds an instruction.  After a mistake (too many instructions, no memory)
 # none is added, and the index is 0's.
 word __re_emit
-    __re_errlen @ if 2drop drop 0 ret end
+    _re_error @ if 2drop drop 0 ret end
     __re_nprog @ 100000 >= if
-        2drop drop "pattern too large (over 100000 instructions)" __re_fail 0 ret
+        2drop drop __RE_E_LARGE __re_fail 0 ret
     end
     __re_nprog @ __re_cap @ >= if
         __re_prog @ __re_cap @ 2 * 24 * hrealloc
-        dup 0 == if drop 2drop drop "out of memory" __re_fail 0 ret end
+        dup 0 == if drop 2drop drop __RE_E_MEMORY __re_fail 0 ret end
         __re_prog!
         __re_cap dup @ 2 * !
     end
@@ -742,7 +782,7 @@ end
 word __re_gen_rep
     dup 8 + @ over 16 + @ 2 pick 24 + @ 3 pick 32 + @ 1 band
     let nd child lo hi lazy in
-        lo for __re_errlen @ 0 == if child __re_gen end end
+        lo for _re_error @ 0 == if child __re_gen end end
         hi -1 == if
             nd __re_rep_reg
             __RE_SPLIT 0 0 __re_emit
@@ -766,7 +806,7 @@ word __re_gen_rep
                     arr 2 pick 16 * + swap !
                     dup cnt 1 - == if -1 reg! end
                     reg 0 >= if __RE_SAVE reg 0 __re_emit drop end
-                    __re_errlen @ 0 == if child __re_gen end
+                    _re_error @ 0 == if child __re_gen end
                     reg 0 >= if __RE_PROGRESS reg 0 __re_emit else -1 end
                     arr 2 pick 16 * + 8 + swap !
                     1 +
@@ -787,7 +827,7 @@ end
 #__re_gen [* | node:ptr] -> [*]
 # A node's instructions.
 word __re_gen
-    __re_errlen @ if drop ret end
+    _re_error @ if drop ret end
     dup @
     let nd k in
         k __RE_CLASS == if
@@ -810,7 +850,7 @@ word __re_gen
                 nd 16 + @ nd!
             end
             nd __re_gen
-            __re_errlen @ if drop ret end
+            _re_error @ if drop ret end
             while dup 0 >= do
                 __re_ins 8 + dup @ swap __re_nprog @ !
             end drop
@@ -881,18 +921,20 @@ word __re_first_set
                         st 16 + @ 1 - dup st 16 + swap !
                         st 8 + @ swap 8 * + @
                         24 * re @ + let ins in
-                            ins @ match
-                                [__RE_SAVE] => st ins re @ - 24 / 1 + __re_fs_visit
-                                [__RE_JMP] => st ins 8 + @ __re_fs_visit
-                                [__RE_SPLIT] =>
+                            # (no match: regex_words.sl runs this when it compiles, where
+                            # a match reads the source)
+                            ins @ let op in
+                                op __RE_SAVE == if st ins re @ - 24 / 1 + __re_fs_visit
+                                elif op __RE_JMP == if st ins 8 + @ __re_fs_visit
+                                elif op __RE_SPLIT == if
                                     st ins 8 + @ __re_fs_visit
                                     st ins 16 + @ __re_fs_visit
-                                [__RE_CHAR] => st ins 8 + @ __re_fs_bit
-                                [__RE_CLASS] =>
+                                elif op __RE_CHAR == if st ins 8 + @ __re_fs_bit
+                                elif op __RE_CLASS == if
                                     256 for ch in
                                         ins 8 + @ ch + c@ if st ch __re_fs_bit end
                                     end
-                                [_] => bad 1 !
+                                else bad 1 ! end
                             end
                         end
                     end
@@ -931,11 +973,11 @@ end
 # The one byte the instructions from pc on can start with, plus 1, or 0.
 word __re_way
     begin
-        dup __re_ins dup @ match
-            [__RE_SAVE] => drop 1 +
-            [__RE_JMP] => nip 8 + @
-            [__RE_CHAR] => nip 8 + @ 1 + ret
-            [_] => 2drop 0 ret
+        dup __re_ins let pc ins in
+            ins @ __RE_SAVE == if pc 1 +
+            elif ins @ __RE_JMP == if ins 8 + @
+            elif ins @ __RE_CHAR == if ins 8 + @ 1 + ret
+            else 0 ret end
         end
     again
 end
@@ -981,17 +1023,17 @@ word __regex_compile_locked __re_lock _tls_lock __regex_compile __re_lock _tls_u
 # regex_compile without the lock.
 word __regex_compile
     __re_flags! __re_n! __re_p!
-    0 __re_i! 1 __re_ng! 0 __re_nreg! 0 __re_deep! 0 __re_errlen swap ! 0 __re_err swap !
+    0 __re_i! 1 __re_ng! 0 __re_nreg! 0 __re_deep! _re_error 0 !
     __re_alt
-    __re_i @ __re_n @ < __re_errlen @ 0 == and if "unbalanced parenthesis" __re_fail end
-    __re_errlen @ if __re_free_node 0 ret end
+    __re_i @ __re_n @ < _re_error @ 0 == and if __RE_E_CLOSE __re_fail end
+    _re_error @ if __re_free_node 0 ret end
     64 __re_cap! 64 24 * halloc __re_prog! 0 __re_nprog!
     __RE_SAVE 0 0 __re_emit drop
     dup __re_gen
     __re_free_node
     __RE_SAVE 1 0 __re_emit drop
     __RE_MATCH 0 0 __re_emit drop
-    __re_errlen @ if
+    _re_error @ if
         0 while dup __re_nprog @ < do
             dup __re_ins dup @ __RE_CLASS == if 8 + @ hfree else drop end
             1 +
@@ -1374,8 +1416,8 @@ end
 # The search has taken many steps for its text: from here on it keeps a bit
 # for each choice (an instruction at a position) it takes, as one taken again
 # only fails again, so the steps are at most the instructions times the text.
-# Not for a regex with look-arounds or back-references, whose choices can
-# end in another way the next time; a repetition that checks its progress has
+# Not for a regex with back-references or with look-arounds that have choices
+# or groups in them, whose choices can end in another way the next time; a repetition that checks its progress has
 # a bit more for whether it took something.  0 when the search is out of
 # steps.
 word __rx_memo
@@ -1384,11 +1426,18 @@ word __rx_memo
     __rx @ 24 + @ __rx @ 16 + @ 2 * - __rx @ 8 + @
     let regs np in
         regs 4 > if 1 ret end
-        0 while dup np < do
-            dup 24 * __rx_prog @ + @
-            dup __RE_LOOKI == swap __RE_BREF == or if drop 1 ret end
-            1 +
-        end drop
+        0 0 let pc end_ in
+            # (end_: the end of the look-around pc is in)
+            while pc np < do
+                pc 24 * __rx_prog @ + let ins in
+                    ins u32@ let op in
+                        op __RE_BREF == pc end_ < op __RE_SPLIT == op __RE_SAVE == or op __RE_LOOKI == or and or if 1 ret end
+                        op __RE_LOOKI == if ins 8 + @ end_! end
+                    end
+                end
+                pc 1 + pc!
+            end
+        end
         __rx_n @ __rx @ 168 + @ - 1 + np * regs shl 64 / 1 + 8 *
         let size in
             size 0 <= size 67108864 > or if 1 ret end

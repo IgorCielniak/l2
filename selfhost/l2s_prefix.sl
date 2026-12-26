@@ -1,0 +1,1126 @@
+# The compile's memory after the imports a program starts with, in a file of
+# the build cache (an image, see l2s_image.sl): the next compile of the program
+# with the same imports goes on from there instead of reading them again.
+#
+# The start is the text of the source file up to the end of its last import, or
+# up to the last one before anything else (two images, when these differ: the
+# second serves an edit between them).  What l2s has done with the text after it
+# then is only what it does with a file's text as a whole (file-text: the names
+# private to the file, the preprocessor's lines, the unterminated literals), and
+# done again for a new one.  A definition before the last import may have had the
+# parser look ahead past it: then there is no image of that place (pi-look).
+#
+#   Writing (pi-here): when the parser is there, a process forked from l2s
+#   writes its memory, while l2s goes on.  Only when the compile before read
+#   the same (its manifest tells): not while an imported file is worked on.
+#   Reading (pi-load, pi-enter): l2s starts as always, up to the point where it
+#   would open the source.  When everything the imports' compile read is as it
+#   was, its memory becomes the image's, and compile-file is done again for the
+#   new text, which goes where the old one was; then the parser goes on.
+#
+# So all of l2s's memory has to be at the same places each time: its mappings
+# are made in a zone of their own (own-map), its arguments are copied to a
+# fixed place (pi-begin).  Between the source's text and the imports' there is
+# room for the text to grow.  The cells that hold the text's end are listed in
+# the image by the process that writes it, which looks for them (pi-ends).
+#
+# What cannot be known before the memory is the image's (the new text has a
+# preprocessor's line, say) makes l2s start again without images (pi-again).
+
+struct PrefixHead
+    field magic int
+    field bytes int         # the file's length
+    field sum int           # of all after it
+    field rest int          # what is after the image starts here:
+    field ends int          # the cells that hold the source's text's end,
+    field nends int
+    field args int          # the arguments,
+    field args_len int
+    field text int          # the source's start
+    field text_len int
+    field deps int          # and what the imports' compile read, a line each
+    field deps_len int      # (bc-line-ok?)
+    field rsp12 int         # the data stack and the return stack, when the source
+    field rsp13 int         # is opened
+    field zone int          # the zone's end
+end
+
+inline word PI-MAGIC 0x31584650324c0a49 end
+inline word PI-AT 0x0ff000000000 end        # the arguments' place, and the zone after it
+inline word PI-ARGS 0x1000000 end
+inline word PI-ZONE 0x0ff001001000 end      # (a page between them: two mappings)
+inline word PI-LEAST 200000 end             # imports of less text are read again
+
+global map-next             # where own-map maps next (0: anywhere)
+global pi-off               # no images
+global pi-out               # the assembly goes to this descriptor, and l2s is done
+                            # (0: not; see pi-check)
+global pi-argn              # the bytes of the arguments' texts
+global pi-path              # the last import's image (a C string; 0: none is used)
+global pi-path1             # and the first ones'
+global pi-s12               # as PrefixHead's
+global pi-s13
+global pi-at                # where in the text the next image is to be made (0: not),
+global pi-last              # whether it is the last import's,
+global pi-at-last           # and where that one is to be made after it (0: not)
+global pi-looked            # the parser has looked past there
+global pi-looked0
+global pi-hash-last         # the text's hash up to the last import (0: no import)
+global pi-file              # the source's File
+global pi-raw               # its text's place as it was read,
+global pi-raw-end           # and its end,
+global pi-raw-room          # and the room's
+global pi-start             # the text that is parsed: with the names' prefixes
+global pi-end
+global pi-room
+global pi-ains              # how many prefixes are in it (ains-tab)
+global pi-units             # the units its names asked for, as a hash,
+global pi-units0            # and the image's
+global pi-lines             # it has a preprocessor's line, or a frontend
+global pi-asked             # its names are being read
+global pi-first             # the cells' values when the source was opened,
+global pi-kept              # and when the image was made
+global pi-log               # the log's entry there
+global pi-textsum           # and the text's before it
+global pi-fds               # the descriptors open at the start (a bit each)
+global pi-on                # an image is gone on from
+global pi-head              # its PrefixHead (mapped, 0: none was)
+global pi-fd                # and the file
+global pi-writes            # this process writes one
+
+#own-map [* | n:int] -> [* | addr:ptr]
+# n bytes of zeros in a mapping of l2s's own, one after another in the zone (a
+# negative errno).
+word own-map
+    let n in
+        map-next @ if
+            map-next @ n 0x200000 >= if 0x1fffff + -0x200000 band end
+            let at in
+                at n 3 0x104022 -1 0 syscall.mmap
+                dup at == if n 4095 + -4096 band at + map-next! ret end
+                dup 0 > if n syscall.munmap end drop
+                0 map-next!
+            end
+        end
+        0 n 3 0x4022 -1 0 syscall.mmap
+    end
+end
+
+#pi-stacks [*] -> [*, data:int | back:int]
+# Where the data stack (before this) and the return stack are.
+:asm pi-stacks [*] -> [*, data:int:rax | back:int:rcx] {
+    mov rax, r12
+    mov rcx, r13
+}
+;
+
+# ---- The start -----------------------------------------------------------------
+
+#pi-begin [*] -> [*]
+# The arguments, the pointers to the environment and the auxiliary vector copied
+# to their place, and the zone begun (not for --repl, whose memory is kept in
+# another way).
+word pi-begin
+    argc for i in argv i 8 * + @ dup strlen "--repl" s= if ret end end
+    PI-AT PI-ARGS 3 0x104022 -1 0 syscall.mmap PI-AT != if ret end
+    PI-AT PI-AT 0x100000 + argv argc 1 + 8 * +
+    let at text env in
+        0 0
+        let k na in
+            while env k 8 * + @ do k 1 + k! end
+            while env k 1 + 8 * + na 16 * + @ do na 1 + na! end
+            argc k + na 2 * + 8 + 8 * 0x100000 > if ret end
+            0
+            argc for i in argv i 8 * + @ strlen 1 + + end
+            dup PI-ARGS 0x100000 - > if drop ret end
+            pi-argn!
+            argc for i in
+                argv i 8 * + @ dup strlen 1 +
+                let a n in a text n copy-bytes at text ! at 8 + at! text n + text! end
+            end
+            at 8 + at!
+            # (what l2s was started again with, see pi-again)
+            env @ dup if dup strlen "L2S_NO_IMAGE=" starts_with? end if
+                1 pi-off! env @ 13 + digits pi-out! env 8 + env! k 1 - k!
+            end
+            env at k 1 + 8 * na 1 + 16 * + copy-bytes
+        end
+    end
+    argc PI-AT im-set-args
+    PI-ZONE map-next!
+end
+
+#digits [* | a:ptr] -> [* | n:int]
+# The number the C string starts with.
+word digits
+    0 swap
+    while dup c@ dup '0' >= swap '9' <= and do dup c@ '0' - rot 10 * + swap 1 + end
+    drop
+end
+
+#pi-run-self [* | out:int] -> [*]
+# This process made another l2s with the same arguments, one without images
+# (out: pi-out for it).
+word pi-run-self
+    argv argc 1 + 8 * +
+    0
+    let out env n in
+        while env n 8 * + @ do n 1 + n! end
+        0 n 2 + 8 * 8192 + 3 0x22 -1 0 syscall.mmap
+        let mem in
+            mem 0 < if "out of memory" l2s-die end
+            ct-tb-n @
+            let s in
+                "L2S_NO_IMAGE=" tb-append out tb-dec 0 tb-byte
+                ct-tb s + mem ct-tb-n @ s - copy-bytes
+                ct-tb-n s !
+            end
+            mem 8192 + mem !
+            env mem 8200 + n 8 * copy-bytes
+            "/proc/self/exe\0" drop mem 4096 + 4000 syscall.readlink drop
+            mem 4096 + argv mem 8192 + syscall.execve drop
+            "/proc/self/exe\0" drop argv mem 8192 + syscall.execve drop
+        end
+    end
+end
+
+#pi-again [*] -> [*]
+# l2s started again, without images.
+word pi-again 0 pi-run-self "cannot start again" l2s-die end
+
+#pi-check [*] -> [*]
+# L2_PREFIX_IMAGE=check: the program is compiled from nothing too, by another
+# l2s, and that must give the same assembly.  (In that one: it is given.)
+word pi-check
+    pi-out @ if pi-out @ code on @ write-all 0 syscall.exit_group drop end
+    pi-head @ 0 == if ret end
+    "L2_PREFIX_IMAGE" env-value dup if dup strlen "check" s= end not if ret end
+    "l2s\0" drop 0 syscall.memfd_create
+    let fd in
+        fd 0 < if "L2_PREFIX_IMAGE=check: no memory for the other assembly" l2s-die end
+        syscall.fork
+        let pid in
+            pid 0 == if
+                "/dev/null\0" drop 0x1 0 syscall.open dup 1 syscall.dup2 drop 2 syscall.dup2 drop
+                fd pi-run-self 127 syscall.exit_group drop
+            end
+            pid statbuf 0 0 syscall.wait4 drop
+        end
+        fd 0 2 syscall.lseek
+        let n in
+            n 0 > if 0 n 1 1 fd 0 syscall.mmap else 0 end
+            let a in
+                a 0 > if a n code on @ s= else 0 end not if
+                    "the image of the imports gives another assembly than a compile from nothing: an error of l2s's (L2_PREFIX_IMAGE=off does without images)" l2s-die
+                end
+                a n syscall.munmap drop
+            end
+        end
+        fd syscall.close drop
+    end
+end
+
+# ---- The source's start --------------------------------------------------------
+
+#pi-scan [*, a:ptr | n:int] -> [*, len:int | code:int]
+# The text's start that is imports, empty lines and comments (up to the end of
+# the last import's line), and where the last import ends in it (0 0: none).
+word pi-scan
+    over + over 0 0
+    let a e p len code in
+        while p e < do
+            p c@
+            let c in
+                c 33 < if p 1 + p! continue end
+                p e over - 10 index_of_byte dup 0 < if drop e else p + end
+                let q in
+                    c '#' == if q p! continue end
+                    q p - 8 < if break end
+                    p 6 "import" s= not if break end
+                    p 6 + c@ dup ' ' == swap '\t' == or not if break end
+                    # (a comment after it; a # in a word is not followed)
+                    p q over - '#' index_of_byte
+                    let h in
+                        h 0 >= if p h + 1 - c@ 33 < not if break end end
+                        h 0 >= if p h + else q end
+                    end
+                    while dup 1 - c@ 33 < do 1 - end
+                    a - code!
+                    q e < if q 1 + else e end p!
+                    p a - len!
+                end
+            end
+        end
+        len code
+    end
+end
+
+#pi-scan-last [*, a:ptr | n:int] -> [*, len:int | code:int]
+# The same up to the text's last line that is an import (0 0: there is none, or
+# it is not one pi-scan follows).
+word pi-scan-last
+    over +
+    let a e in
+        e
+        let p in
+            while p a > do
+                # (p: a line's end; its start)
+                p 1 -
+                let q in
+                    while q a > if q 1 - c@ '\n' != else 0 end do q 1 - q! end
+                    e q - 8 > if q 7 "import " s= else 0 end if
+                        q e over - 10 index_of_byte dup 0 < if drop e q - else 1 + end
+                        q swap pi-scan
+                        let len code in
+                            code if q a - len + q a - code + else 0 0 end ret
+                        end
+                    end
+                    q p!
+                end
+            end
+        end
+        0 0
+    end
+end
+
+#pi-look [*] -> [*]
+# The reader goes back to where it was (every look ahead ends so): whether it
+# was past the place the next image is made at.
+inline word pi-look
+    pi-at @ if cur @ pi-at @ u> cur @ pi-end @ u<= and if 1 pi-looked! end end
+end
+
+# ---- The parser's cells --------------------------------------------------------
+
+#pi-cells [* | what] -> [*]
+# what (a word) called with each cell compile-file and the words it calls for a
+# source set before the parser goes on.
+word pi-cells
+    let w in
+        cur w call src-end w call lineno w call file w call mfloor w call
+        ct-tbase w call fe-unit w call fe-raw w call
+        emit-src w call rw-snap w call
+        pl-off w call pl-floor w call hk-name w call xr-ct w call xr-pend w call xp-n w call pv-lg w call
+        pl-fr w call md-eb w call
+        src-free w call tok-count w call nanames w call ns-nskip w call ns-onames w call ns-on w call
+        alias w call alias-len w call tok-line w call lexscan w call
+    end
+end
+
+#pi-catch-cells [* | what] -> [*]
+# The same for where an error goes back to: a place in the process's own stack,
+# so what an image has of it is good only before the parser goes on.
+word pi-catch-cells
+    let w in
+        jb w call jb 8 + w call jb 16 + w call jb 24 + w call jb 32 + w call jb-on w call
+    end
+end
+
+inline word PI-CELLS 40 end
+
+global pi-to
+
+#pi-note-cell [* | cell:ptr] -> [*]
+word pi-note-cell @ pi-to @ swap ! pi-to @ 8 + pi-to! end
+
+#pi-set-cell [* | cell:ptr] -> [*]
+word pi-set-cell pi-to @ @ ! pi-to @ 8 + pi-to! end
+
+# ---- Reading -------------------------------------------------------------------
+
+#pi-want? [*] -> [* | flag:flag]
+# This compile may use an image: the build cache is used, nothing is told as the
+# program is read, and l2s's memory is at its places.
+word pi-want?
+    pi-off @ bc-on @ 0 == or map-next @ 0 == or mem-fd @ -2 != or if 0 ret end
+    tr @ 0 != opt-verbose @ or opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
+    in-path @ c@ '-' == if 0 ret end
+    "L2_PREFIX_IMAGE" env-value dup if dup strlen "off" s= end not
+end
+
+#pi-name [*] -> [*]
+# The images' files: the manifest's name with .image and .first.image.
+word pi-name
+    ct-tb-n @
+    let s in
+        bc-man @ dup strlen 9 - tb-append ".image" tb-append
+        s tb-cstr pi-path!
+        bc-man @ dup strlen 9 - tb-append ".first.image" tb-append
+        s tb-cstr pi-path1!
+    end
+end
+
+#pi-image [* | h:PrefixHead] -> [* | i:ImageHead]
+inline word pi-image 4096 + end
+
+#pi-hash [*, a:ptr | n:int] -> [* | h:int]
+# n bytes' (whole cells') sum, four cells at a time: any cell that differs
+# gives another one.
+:asm pi-hash [*, a:ptr:rsi | n:int:rcx] -> [* | h:int:rax] {
+    push rbx
+    mov rdx, 0x9E3779B97F4A7C15
+    mov rax, rcx
+    lea r8, [rdx + 2]
+    lea r9, [rdx + 4]
+    lea r10, [rdx + 6]
+    mov r11, rcx
+    shr r11, 5
+    jz .rest
+.four:
+    xor rax, [rsi]
+    xor r8, [rsi + 8]
+    xor r9, [rsi + 16]
+    xor r10, [rsi + 24]
+    imul rax, rdx
+    imul r8, rdx
+    imul r9, rdx
+    imul r10, rdx
+    rol rax, 29
+    rol r8, 29
+    rol r9, 29
+    rol r10, 29
+    add rsi, 32
+    dec r11
+    jnz .four
+.rest:
+    shr ecx, 3
+    and ecx, 3
+    jz .join
+.one:
+    xor rax, [rsi]
+    imul rax, rdx
+    rol rax, 29
+    add rsi, 8
+    dec ecx
+    jnz .one
+.join:
+    xor rax, r8
+    imul rax, rdx
+    rol rax, 29
+    xor rax, r9
+    imul rax, rdx
+    rol rax, 29
+    xor rax, r10
+    imul rax, rdx
+    rol rax, 29
+    pop rbx
+}
+;
+
+#pi-sum [* | h:PrefixHead] -> [* | sum:int]
+# Of all after the sum's cell.
+word pi-sum
+    let h:PrefixHead in h.sum.addr 8 + h h.bytes@ + over - pi-hash end
+end
+
+#pi-in? [*, h:PrefixHead, at:int | n:int] -> [* | flag:flag]
+# The n bytes at at are in what is after the image.
+word pi-in?
+    let h:PrefixHead at n in at h.rest@ >= n 0 >= and at h.bytes@ <= and n h.bytes@ at - <= and end
+end
+
+#pi-head? [*, h:PrefixHead | got:int] -> [* | flag:flag]
+# The file's head is one, of a file of that many bytes.
+word pi-head?
+    let h:PrefixHead got in
+        got 12288 < if 0 ret end
+        h.magic@ PI-MAGIC == h.bytes@ got == and h.rest@ 8192 >= and h.rest@ got <= and
+        got 7 band 0 == and h.rest@ 7 band 0 == and not if 0 ret end
+        h h.args@ h.args_len@ pi-in? h h.text@ h.text_len@ pi-in? and h h.deps@ h.deps_len@ pi-in? and
+        h.nends@ got < and h.nends@ 0 >= and if h h.ends@ h.nends@ 8 * pi-in? else 0 end
+    end
+end
+
+#pi-whole? [* | h:PrefixHead] -> [* | flag:flag]
+# All of the file is as it was written.
+word pi-whole?
+    dup pi-image
+    let h:PrefixHead i:ImageHead in
+        h pi-sum h.sum@ == not if 0 ret end
+        i.magic@ IM-MAGIC == i.version@ IM-VERSION == and i.kind@ 3 == and i.bytes@ h.rest@ 4096 - == and
+    end
+end
+
+#pi-deps-same? [* | h:PrefixHead] -> [* | flag:flag]
+# Everything the imports' compile read is as it was.
+word pi-deps-same?
+    dup PrefixHead.deps@ over + swap PrefixHead.deps_len@ over +
+    let p e in
+        while p e < do
+            p e over - 10 index_of_byte
+            let n in
+                n 0 < if 0 ret end
+                p n bc-line-ok? 1 == not if 0 ret end
+                p n + 1 + p!
+            end
+        end
+    end
+    1
+end
+
+#pi-maps [* | h:PrefixHead] -> [* | flag:flag]
+# The image's mappings that are not there yet made.
+word pi-maps
+    dup pi-image swap PrefixHead.zone@
+    let i:ImageHead zone in
+        i.nmaps@ for k in
+            i k im-map@
+            let m:ImageMap in
+                m.own@ m.at@ l2s-base @ >= m.at@ l2s-base @ 0x79f800000 + < and or m.at@ PI-AT >= m.at@ zone < and or not if
+                    m.at@ m.bytes@ m.prot@ 3 bor 0x104022 -1 0 syscall.mmap m.at@ != if 0 ret end
+                end
+            end
+        end
+        zone map-next @ > if
+            map-next @ zone map-next @ - 3 0x104022 -1 0 syscall.mmap map-next @ != if 0 ret end
+        end
+        1
+    end
+end
+
+#pi-try [*, path:ptr, a:ptr | len:int] -> [* | flag:flag]
+# The image there is one of the text a's start of that length, and holds: it is
+# in memory to be gone on from.
+word pi-try
+    0
+    let path a len h:PrefixHead in
+        path 0x80000 0 syscall.open
+        let fd in
+            fd 0 < if 0 ret end
+            fd 0 2 syscall.lseek
+            let n in
+                n 0 > if 0 n 1 2 fd 0 syscall.mmap else -1 end h!
+                h 0 < if fd syscall.close drop 0 ret end
+                h n pi-head? if
+                    len h.text_len@ == if h h.text@ + len a len s= else 0 end
+                    h h.args@ + h.args_len@ PI-AT 0x100000 + pi-argn @ s= and
+                    h.rsp12@ pi-s12 @ == and h.rsp13@ pi-s13 @ == and h.zone@ map-next @ >= and
+                    if h pi-deps-same? else 0 end
+                    # (MADV_POPULATE_READ: all of it is read now)
+                    if h n 22 syscall.madvise drop h pi-whole? else 0 end if h pi-maps else 0 end
+                else
+                    0
+                end
+                if h pi-head! fd pi-fd! -100 path 0 0 syscall.utimensat drop 1 ret end
+                h n syscall.munmap drop fd syscall.close drop
+                0
+            end
+        end
+    end
+end
+
+#pi-note-fds [*] -> [*]
+# The descriptors open now.
+word pi-note-fds
+    0
+    61 for i in i 3 + 1 0 syscall.fcntl 0 >= if 1 i shl bor end end
+    pi-fds!
+end
+
+#pi-load [* | input:ptr] -> [* | flag:flag]
+# The source (at that path) has an image that holds: pi-enter is to go on in it.
+# Else what an image of this compile needs is noted.
+word pi-load
+    0 pi-path!
+    pi-want? not if drop 0 ret end
+    pi-stacks pi-s13! pi-s12!
+    pi-name
+    pi-note-fds
+    # (none was written: the source is not read for it)
+    pi-path @ 0 syscall.access 0 != pi-path1 @ 0 syscall.access 0 != and if drop 0 ret end
+    bc-read
+    let a an in
+        a 0 == if 0 ret end
+        a an pi-scan drop a an pi-scan-last drop
+        let first last in
+            last if pi-path @ a last pi-try else 0 end
+            dup not first 0 != and first last != and if drop pi-path1 @ a first pi-try end
+        end
+        a hfree
+    end
+end noinline
+
+#pi-restore [*, h:PrefixHead, zone:ptr, bytes:int | fd:int] -> [* | h:PrefixHead]
+# l2s's memory made the image's: its .data and .bss, the region and the zone
+# (that many bytes of it) emptied, then the pages mapped in their places, each
+# read when it is used and l2s's own once it is written, and the mappings
+# protected.  (The offsets are ImageHead's.)
+:asm pi-restore [*, h:ptr:rdi, zone:ptr:rsi, bytes:int:rdx | fd:int:rcx] -> [* | h:ptr:rax] {
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    lea rbx, [rdi + 4096]
+    mov r14, rsi
+    mov r15, rdx
+    mov r12, rcx
+    mov eax, 9                  ; mmap(own, .., MAP_PRIVATE | MAP_FIXED | MAP_ANONYMOUS)
+    mov rdi, [rbx + 72]
+    mov rsi, [rbx + 80]
+    sub rsi, rdi
+    mov edx, 3
+    mov r10d, 0x32
+    mov r8, -1
+    xor r9d, r9d
+    syscall
+    cmp rax, [rbx + 72]
+    jne .lost
+    mov eax, 28                 ; madvise(.., MADV_DONTNEED)
+    mov edi, 0x20000000
+    mov rsi, 0x39f800000
+    mov edx, 4
+    syscall
+    test rax, rax
+    jnz .lost
+    test r15, r15
+    jz .emptied
+    mov eax, 28
+    mov rdi, r14
+    mov rsi, r15
+    mov edx, 4
+    syscall
+    test rax, rax
+    jz .emptied
+    cmp rax, -12                ; (ENOMEM: there are holes in it)
+    jne .lost
+.emptied:
+    mov r13d, 8192              ; where the pages are in the file
+    mov rbp, [rbx + 64]
+    lea rbp, [rbx + rbp + 4096] ; the runs
+    mov r14, [rbx + 48]
+.run:
+    test r14, r14
+    jz .mapped
+    mov eax, 9                  ; mmap(.., MAP_PRIVATE | MAP_FIXED, fd, ..)
+    mov rdi, [rbp]
+    mov rsi, [rbp + 8]
+    mov edx, 3
+    mov r10d, 0x12
+    mov r8, r12
+    mov r9, r13
+    syscall
+    cmp rax, [rbp]
+    jne .lost
+    add r13, [rbp + 8]
+    add rbp, 16
+    dec r14
+    jmp .run
+.mapped:
+    mov r14, [rbx + 56]         ; the maps, after them
+.map:
+    test r14, r14
+    jz .out
+    mov rdx, [rbp + 16]
+    cmp edx, 3
+    je .kept
+    mov eax, 10                 ; mprotect
+    mov rdi, [rbp]
+    mov rsi, [rbp + 8]
+    syscall
+    test rax, rax
+    jnz .lost
+.kept:
+    add rbp, 32
+    dec r14
+    jmp .map
+.lost:
+    mov eax, 60
+    mov edi, 1
+    syscall
+.out:
+    mov eax, 3                  ; close
+    mov rdi, r12
+    syscall
+    lea rax, [rbx - 4096]
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+}
+;
+
+#pi-paged [* | f] -> [*]
+# f (a word [*, at:ptr | bytes:int] -> [*]) called with each run of pages of the
+# image gone on from.
+word pi-paged
+    pi-head @ dup 0 == if 2drop ret end
+    pi-image dup ImageHead.pages@ over + 4096 +
+    let f i:ImageHead runs in
+        i.nruns@ for k in
+            runs k ImageRun.size * +
+            let r:ImageRun in r.at@ as ptr r.bytes@ f call end
+        end
+    end
+end
+
+#pi-own-run [*, at:ptr | bytes:int] -> [*]
+# The pages made this process's (MADV_POPULATE_WRITE).
+word pi-own-run 23 syscall.madvise drop end
+
+#pi-touch [*] -> [*]
+# Those in the region (mem-share moves the pages that are there).
+word pi-touch
+    &pi-own-in-region pi-paged
+end
+
+#pi-own-in-region [*, at:ptr | bytes:int] -> [*]
+word pi-own-in-region
+    over l2s-base @ >= 2 pick l2s-base @ 0x39f800000 + < and if pi-own-run else 2drop end
+end
+
+global pi-zone              # map-next in the image (its writer maps more)
+global pi-within            # the address pi-file-page? looks for (0: found)
+
+#pi-own-pages [*] -> [*]
+# All of them (a page only read is the file's: an image has none of those).
+word pi-own-pages &pi-own-run pi-paged end
+
+#pi-file-page? [* | at:ptr] -> [* | flag:flag]
+# The address is in a page of the image gone on from.
+word pi-file-page?
+    pi-within!
+    &pi-is-within pi-paged
+    pi-within @ 0 ==
+end
+
+#pi-is-within [*, at:ptr | bytes:int] -> [*]
+word pi-is-within
+    over + pi-within @ u> swap pi-within @ u<= and if 0 pi-within! end
+end
+
+#pi-enter [* | h:PrefixHead] -> [*]
+# The program read from the image on.
+word pi-enter PI-ZONE map-next @ over - pi-fd @ pi-restore pi-resume end noinline
+
+#pi-resume [* | h:PrefixHead] -> [*]
+# In the image's memory: compile-file done again for the source, whose text goes
+# where it was.  (The variables are the image's now: h is all there is of this
+# process's.)
+word pi-resume
+    pi-head! 0 pi-writes!
+    pi-note-fds
+    1 pi-on! pi-units @ pi-units0! 0 pi-units! 0 pi-lines!
+    t-start now-ns !
+    cth-pid @ if syscall.getpid cth-pid swap ! end
+    pi-file @ dup File.path@ over File.path_len@ src-open
+    let f:File fd in
+        fd 0 < if pi-again end
+        # (a file saved by a rename is another one)
+        fd statbuf syscall.fstat drop
+        ns-nunits @ for i in
+            ns-units @ i Unit.[]
+            let u:Unit in
+                u.dev@ f.dev@ == u.ino@ f.ino@ == and if statbuf Stat.dev@ u.dev! statbuf Stat.ino@ u.ino! end
+            end
+        end
+        statbuf Stat.dev@ f.dev! statbuf Stat.ino@ f.ino!
+        pi-first @ pi-to! &pi-set-cell pi-cells &pi-set-cell pi-catch-cells
+        src-free pi-raw @ !
+        fd f file-text
+    end
+end
+
+# ---- The source's text (compile-file and compile-source ask) -------------------
+
+#pi-source? [* | f:File] -> [* | flag:flag]
+# The file is the source of a compile that may use an image.
+word pi-source? dup pi-file @ == swap 0 != and end
+
+#pi-opens [*] -> [*]
+# The source is opened next.
+word pi-opens
+    pi-path @ 0 == if ret end
+    nfiles @ files entry pi-file!
+    PI-CELLS 8 * ct-alloc dup pi-first! pi-to! &pi-note-cell pi-cells &pi-note-cell pi-catch-cells
+    PI-CELLS 8 * ct-alloc pi-kept!
+    ReadToken.size ct-alloc pi-log!
+end
+
+#pi-room-after [*, start:ptr | end:ptr] -> [* | room:int]
+# Room for the text to grow in: src-free past it.
+word pi-room-after
+    let s e in
+        e s - 2 / 0x10000 max e + 4095 + -4096 band
+        dup src-free swap ! s -
+    end
+end
+
+#pi-text-again [*, start:ptr, end:ptr, old:ptr | room:int] -> [*]
+# The new text is in the old one's place: nothing of that after it.
+word pi-text-again
+    let s e old room in
+        e s - room 1 - >= if pi-again end
+        e old < if e old e - 0 fill-bytes end
+        src-free s room + !
+    end
+end
+
+global pi-raw-end1          # the new text's ends
+global pi-end1
+global pi-aside             # the imports' prefixes while the source's are made
+global pi-naside
+
+#pi-read [*, start:ptr | end:ptr] -> [*]
+# The source's text is there.
+word pi-read
+    let s e in
+        pi-on @ if
+            s e pi-raw-end @ pi-raw-room @ pi-text-again
+            e pi-raw-end1!
+        else
+            s pi-raw! e pi-raw-end! s e pi-room-after pi-raw-room!
+        end
+        # (the prefixes in the texts are in their order: the source's first)
+        pi-on @ if
+            ains-n @ pi-ains @ - pi-naside!
+            pi-naside @ 1 max Text.size * halloc pi-aside!
+            ains-tab @ if ains-tab @ pi-ains @ Text.[] pi-aside @ pi-naside @ Text.size * copy-bytes end
+            ains-n 0 !
+        end
+        1 pi-asked!
+    end
+end
+
+#pi-named [*, start:ptr | end:ptr] -> [*]
+# Its names have their prefixes.
+word pi-named
+    0 pi-asked!
+    let s e in
+        pi-on @ if
+            pi-units @ pi-units0 @ != s pi-start @ != or if pi-again end
+            s pi-raw @ != if s e pi-end @ pi-room @ pi-text-again end
+            e pi-end1!
+            ains-n @ pi-ains!
+            pi-naside @ if pi-aside @ ains-tab @ ains-n @ Text.[] pi-naside @ Text.size * copy-bytes end
+            ains-n pi-naside @ +!
+            pi-aside @ hfree
+        else
+            s pi-start! e pi-end! ains-n @ pi-ains!
+            s pi-raw @ == if pi-raw-room @ else s e pi-room-after end pi-room!
+        end
+    end
+end
+
+#pi-lists? [*, from:int | to:int] -> [* | flag:flag]
+# A mapping an image does not have (im-list-maps asks): the arguments, which are
+# each process's own, and the image gone on from.
+word pi-lists? drop dup PI-AT == swap pi-head @ == or pi-writes @ and end
+
+#pi-unit [*, a:ptr | n:int] -> [*]
+# A unit is asked for (ns-unit) by that path or alias.
+word pi-unit pi-asked @ if pi-units @ rot rot fnv-bytes 1 + pi-units! else 2drop end end
+
+#pi-note-text [*, a:ptr | n:int] -> [*]
+# The source's text up to its last import noted.
+word pi-note-text
+    let a n in
+        n -8 band
+        let whole in
+            a whole pi-hash a whole + n whole - fnv-bytes 1 bor pi-hash-last!
+        end
+    end
+end
+
+#tb-start-line [*] -> [*]
+# Its hash as a line of the manifest (none: no images are used).
+word tb-start-line
+    pi-path @ pi-hash-last @ 0 != and if "start " tb-append pi-hash-last @ tb-hex '\n' tb-byte end
+end
+
+#pi-parsed [*] -> [*]
+# The source's text is what the parser is to read.
+word pi-parsed
+    0 pi-hash-last!
+    pi-on @ if
+        pi-lines @ if pi-again end
+        cur @ dup src-end @ over - pi-scan-last nip pi-note-text
+        # (gone on from the first ones' image: the last's is made)
+        pi-last @ 0 pi-at! 0 pi-at-last!
+        if ret end
+        cur @ dup src-end @ over - pi-scan-last nip + pi-at! 1 pi-last! 0 pi-looked!
+        ret
+    end
+    pi-lines @ nseps @ 0 >= or if ret end
+    cur @ src-end @ over - 2dup pi-scan nip -rot pi-scan-last nip
+    let first last in
+        last not if ret end
+        cur @ last pi-note-text
+        0 pi-looked!
+        first last == first 0 == or if
+            cur @ last + pi-at! 1 pi-last!
+        else
+            cur @ first + pi-at! 0 pi-last! cur @ last + pi-at-last!
+        end
+    end
+end
+
+# ---- Writing -------------------------------------------------------------------
+
+#pi-here [*] -> [*]
+# The parser is at or past the source's start's end.
+word pi-here
+    cur @ pi-at @ == pi-looked @ 0 == and
+    pi-last @
+    let whole last in
+        # (the next one, and which this one is: the child's own pi-last)
+        whole if pi-save end
+        pi-at-last @ pi-at! 0 pi-at-last! 1 pi-last! 0 pi-looked!
+    end
+end
+
+#pi-settled? [*] -> [* | flag:flag]
+# The compile before read what this one has until here: the manifest it left has
+# the same lines after the source's, and for the last import the same text.
+word pi-settled?
+    ct-tb-n @ bc-man @ bc-read
+    let s m n in
+        m 0 == if 0 ret end
+        '\n' tb-byte
+        pi-last @ if tb-start-line end
+        ct-tb-n @
+        let s1 in
+            m n ct-tb s + s1 s - text-find 0 >=
+            1 tb-dep-lines and
+            if
+                # (the line of the source, the first of a file, then these)
+                m n "\nfile " text-find
+                let k in
+                    k 0 >= if
+                        m k + 1 + n k - 1 - 10 index_of_byte k + 2 + k!
+                        ct-tb-n @ s1 - n k - <= if m k + ct-tb-n @ s1 - ct-tb s1 + over s= else 0 end
+                    else 0 end
+                end
+            else 0 end
+        end
+        m hfree
+        ct-tb-n s !
+    end
+end
+
+#pi-save [*] -> [*]
+# The parser is at the source's start's end: the image made.
+word pi-save
+    # (nothing told, no effects, nothing half read, nothing of this process
+    # alone, and enough to be worth it)
+    bc-fx @ 0 == bc-notes @ 0 == and dg-warns @ dg-errs @ or dg-n @ or 0 == and
+    nseps @ 0 < and mdepth @ 0 == and ct-pend-n @ 0 == and prio-set @ 0 == and md-pend-n @ 0 == and ctl-n @ 0 == and
+    ns-popen @ 0 == and mem-fd @ -2 == and helper-in @ 0 == and map-next @ 0 != and
+    src-free @ pi-start @ pi-room @ + - PI-LEAST > and
+    not if ret end
+    pi-settled? not if ret end
+    61 for i in pi-fds @ i shr 1 band 0 == if i 3 + 1 0 syscall.fcntl 0 >= if ret end end end
+    pi-kept @ pi-to! &pi-note-cell pi-cells
+    tok-count @ log-at pi-log @ ReadToken.size copy-bytes
+    0x4bf29ce484222325 pi-start @ cur @ over - fnv-bytes pi-textsum!
+    # (clone without a signal at its end: no wait of l2s's for another
+    # process gets this one)
+    0 0 0 0 0 syscall.clone
+    dup 0 == if pi-child end
+    # (L2_PREFIX_IMAGE=wait: for the tests; __WALL)
+    dup 0 > "L2_PREFIX_IMAGE" env-value dup if dup strlen "wait" s= end and if 0 0x40000000 0 syscall.wait4 end
+    drop
+end
+
+#pi-child [*] -> [*]
+# This process, a copy of l2s, writes the image.
+word pi-child
+    # (close_range: nobody waits for what this process has open)
+    0 0xffffffff 0 3 436 syscall drop
+    0 0 19 syscall.setpriority drop
+    map-next @ pi-zone!
+    # (l2s's own memory is not its executable's any more)
+    pi-head @ if pi-head @ pi-image dup ImageHead.own@ im-own! ImageHead.own_end@ im-own-end! end
+    pi-own-pages
+    0 IM-ROOM 3 0x4021 -1 0 syscall.mmap
+    ct-tb-n @
+    let o:ImageOut s in
+        o 0 < if 1 syscall.exit_group drop end
+        o im-out!
+        o.head.addr
+        let h:ImageHead in
+            IM-MAGIC h.magic! IM-VERSION h.version! 3 h.kind! 4096 h.bytes!
+            "/proc/self/exe\0" drop o.exe.addr 4096 syscall.readlink 0 max o.exe_len!
+            "/proc/self/pagemap\0" drop 0x80000 0 syscall.open o.pagemap!
+            "/proc/self/mem\0" drop 0x80000 0 syscall.open o.mem!
+            o.pagemap@ 0 < o.mem@ 0 < or if 1 syscall.exit_group drop end
+            pi-last @ if pi-path @ else pi-path1 @ end dup strlen tb-append '.' tb-byte syscall.getpid tb-dec s tb-cstr
+            let new in
+                # (a file without a name until it is whole: a build directory
+                # can be removed meanwhile, and nothing is left when this
+                # process is stopped; O_TMPFILE, which not every file system
+                # has)
+                bc-dir @ 0x490002 384 syscall.open
+                dup 0 < if drop new 0x800c2 384 syscall.open 0 else 1 end
+                let fd unnamed in
+                    fd 0 < if 1 syscall.exit_group drop end
+                    1 pi-writes!
+                    fd 4096 im-write 0 == if fd h pi-rest else 0 end
+                    if unnamed if fd new pi-give-name else 1 end else 0 end
+                    if new pi-last @ if pi-path @ else pi-path1 @ end syscall.rename 0 == else 0 end
+                    not if new syscall.unlink drop 1 syscall.exit_group drop end
+                end
+            end
+        end
+    end
+    pi-prune
+    0 syscall.exit_group drop
+end
+
+#pi-give-name [*, fd:int | path:ptr] -> [* | flag:flag]
+# The open file without a name has that one.
+word pi-give-name
+    ct-tb-n @
+    let fd path s in
+        "/proc/self/fd/" tb-append fd tb-dec
+        # (AT_SYMLINK_FOLLOW)
+        -100 s tb-cstr -100 path 0x400 syscall.linkat 0 ==
+    end
+end
+
+#pi-rest [*, fd:int | i:ImageHead] -> [* | flag:flag]
+# The head, and what is after the image.
+word pi-rest
+    let fd i:ImageHead in
+        ct-tb-n @ pi-ends-of
+        let s ends nends in
+            4096 halloc
+            let h:PrefixHead in
+                h 4096 0 fill-bytes
+                PI-MAGIC h.magic!
+                i.bytes@ 4096 + h.rest!
+                h.rest@ h.ends! nends h.nends!
+                ends nends 8 * tb-append
+                h.rest@ ct-tb-n @ s - + h.args! pi-argn @ h.args_len!
+                PI-AT 0x100000 + pi-argn @ tb-append
+                h.rest@ ct-tb-n @ s - + h.text!
+                pi-raw @ dup pi-raw-end @ over - pi-last @ if pi-scan-last else pi-scan end drop dup h.text_len! tb-append
+                h.rest@ ct-tb-n @ s - + h.deps!
+                1 tb-dep-lines not if 0 ret end
+                h.rest@ ct-tb-n @ s - + h.deps@ - h.deps_len!
+                while ct-tb-n @ s - 7 band do 0 tb-byte end
+                h.rest@ ct-tb-n @ s - + h.bytes!
+                pi-s12 @ h.rsp12! pi-s13 @ h.rsp13! pi-zone @ h.zone!
+                fd h.rest@ 0 syscall.lseek drop
+                fd ct-tb s + ct-tb-n @ s - write-all
+                fd h 4096 0 syscall.pwrite64 4096 == not if 0 ret end
+                0 h.bytes@ 1 1 fd 0 syscall.mmap
+                let all:PrefixHead in
+                    all 0 < if 0 ret end
+                    all.bytes@ h.bytes@ == not if 0 ret end
+                    all pi-sum h.sum!
+                end
+                fd h 4096 0 syscall.pwrite64 4096 ==
+            end
+        end
+    end
+end
+
+:asm pi-find [*, a:ptr:rsi, n:int:rcx, x:int:rdx, y:int:r8, out:ptr:rdi | k:int:rax] -> [* | k:int:rax] {
+    ; (k more of the n bytes' cells that are x or y at out)
+    lea rcx, [rsi + rcx]
+.next:
+    cmp rsi, rcx
+    jae .done
+    mov r9, [rsi]
+    cmp r9, rdx
+    je .one
+    cmp r9, r8
+    je .one
+    add rsi, 8
+    jmp .next
+.one:
+    cmp rax, 65536
+    jae .done
+    mov [rdi + rax*8], rsi
+    inc rax
+    add rsi, 8
+    jmp .next
+.done:
+}
+;
+
+#pi-ends-of [*] -> [*, ends:ptr | n:int]
+# The cells of the image that are the source's text's end, as it was read or as
+# it is parsed.
+word pi-ends-of
+    im-out @ 65536 8 * zero-pages 0
+    let o:ImageOut out k in
+        o.head.addr ImageHead.nruns@ for i in
+            o IM-RUNS + i ImageRun.size * +
+            let r:ImageRun in r.at@ as ptr r.bytes@ pi-raw-end @ pi-end @ out k pi-find k! end
+        end
+        out k
+    end
+end
+
+#pi-prune [*] -> [*]
+# At most half of what the cache may hold is images: the ones used longest ago
+# go first.  And what a writer that was stopped left (an hour old).
+word pi-prune
+    bc-max-mb
+    dup 0 <= if drop ret end
+    512 * 1024 *
+    let limit in
+        begin
+            bc-dir @ dir-names 0 0 0
+            let l total oldest at in
+                l List.count@ for i in
+                    l i list-text
+                    let a n in
+                        a n ".image" ends_with? not if a n ".image." text-find 0 >= else 0 end if
+                            bc-dir @ a n path-in
+                            let p in
+                                p statbuf syscall.newlstat 0 == if
+                                    0 1 201 syscall statbuf Stat.mtime@ - 3600 > if p syscall.unlink drop end
+                                end
+                            end
+                        end
+                        a n ".image" ends_with? if
+                            bc-dir @ a n path-in
+                            let p in
+                                p statbuf syscall.newlstat 0 == if
+                                    statbuf Stat.size@ total + total!
+                                    statbuf Stat.mtime@ 1000000000 * statbuf Stat.mtime_ns@ +
+                                    let t in oldest 0 == t at < or if p oldest! t at! end end
+                                end
+                            end
+                        end
+                    end
+                end
+                total limit <= oldest 0 == or if ret end
+                oldest syscall.unlink 0 != if ret end
+            end
+        again
+    end
+end
+
+# ---- Going on ------------------------------------------------------------------
+
+#pi-continue [*] -> [*]
+# The new text is ready: the parser's state is the image's from here on.
+word pi-continue
+    0 pi-on!
+    pi-head @ pi-raw-end @ pi-end @
+    let h:PrefixHead e0 e1 in
+        h.nends@ for i in
+            h h.ends@ + i 8 * + @
+            let c in c @ e1 == if c pi-end1 @ ! elif c @ e0 == if c pi-raw-end1 @ ! end end
+        end
+    end
+    pi-kept @ pi-to! &pi-set-cell pi-cells
+    pi-log @ tok-count @ log-at ReadToken.size copy-bytes
+    # (the names before it as they were)
+    0x4bf29ce484222325 pi-start @ cur @ over - fnv-bytes pi-textsum @ != if pi-again end
+    pi-raw-end1 @ pi-raw-end! pi-end1 @ pi-end!
+    # (what was noted of the text after it)
+    dfr-tab8 @ if dfr-tab8 @ DeferText.size 8 * 0 fill-bytes end
+    0 dfr-clear! 0 dfr-clear-to! 0 dfr-clear-in!
+    # (the source read is this one)
+    bc-deps @ 0 list-text 1 - swap 1 + swap bc-dep-id
+    bc-ids @ 0 list-at bc-ids @ dup List.count@ 1 - list-at Value.payload@ Value.payload!
+    bc-ids @ dup List.count@ 1 - List.count!
+end

@@ -411,6 +411,11 @@ the callers' frames) and C calls. Where the frame is not known the return addres
 undefined and the unwinder stops rather than guessing. The crash handler walks the
 same table. A default build has neither.
 
+A `--debug` program has a build id (the note `NT_GNU_BUILD_ID`, as `readelf -n` shows it), computed
+from its contents: the same source gives the same id, any change another one. By it gdb, `coredumpctl`
+and [l2db](tools.md#a-program-that-crashed) tell which program a core file belongs to. Other programs have
+none; `-Wl,--build-id` gives them one with `--linker ld` or `cc`.
+
 Its `--debug` and `--crash-handler` programs also carry `.debug_info`: each word is a
 function named as the word (-O3's register body and the plain one alike), so gdb's `bt`
 shows `sumsq () at prog.sl:6` and not an internal label, and `break sumsq` stops at the word.
@@ -545,11 +550,24 @@ library then brings.
   (`$L2_CACHE_DIR/l2s` when that is set), valid while the options, the compiler and
   every file the compile read are the same, and the environment variables its compile-time
   code asked `getenv` for (`-v 1` reports a hit)
+- **Image of the imports**: when only the program's own file changed, its imports are not
+  read again. `l2s` goes on from its memory after the last `import`, or after the last
+  `import` before the first definition when something between them was edited. The program
+  and the messages are those of a full compile
 - **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
   assembler and the linker run only when their inputs changed
 
 Use `--no-cache` to skip the build cache (but keep the incremental steps). Use `--force`
 to rebuild from scratch.
+
+An image is written by a process of its own, after the second compile with the same
+imports, when these are 200 KB of text or more. It takes 15 to 30 MB in the cache's
+directory; all images together take at most half of what the cache may hold
+(`L2_CACHE_MAX_MB`, 512 when not set, 0 for no limit), and those used longest ago go first. There is none
+for a compile that reports warnings before its last `import`, nor when compile-time code
+there looks at the text that follows. The variable `L2_PREFIX_IMAGE` changes it: `off` uses
+and writes no images, `check` compiles from nothing too and stops with an error if the
+assembly is another, `wait` has `l2s` end after the image is written.
 
 `--clean [SOURCE]` removes the compiler's files from its directory for temporary files. A
 compile that reports warnings is not kept, nor one whose compile-time code reads or changes

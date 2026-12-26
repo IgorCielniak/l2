@@ -113,7 +113,7 @@ compile-only
 #__nv-own-word? [* | record] -> [* | flag]
 word __nv-own-word?
     dup "memcheck.sl" __nv-of-file? if drop 1 ret end
-    dup "name" __nv-get "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
+    dup "name" _nv-get "_hp_" string-starts-with? if "mem.sl" __nv-of-file? else drop 0 end
 end
 compile-only
 
@@ -124,13 +124,13 @@ compile-only
 word __nv-one-of? " " swap string-append " " string-append string-contains? end
 compile-only
 
-#__nv-get [*, map | key] -> [* | value]
-word __nv-get map-get drop end
+#_nv-get [*, map | key] -> [* | value]
+word _nv-get map-get drop end
 compile-only
 
-#__nv-def [* | name] -> [* | record]
+#_nv-def [* | name] -> [* | record]
 # The definition the program has of the name; nil when none.
-word __nv-def ct-definition-get-by-name not if drop nil end end
+word _nv-def ct-definition-get-by-name not if drop nil end end
 compile-only
 
 #__nv-private? [* | name] -> [* | flag]
@@ -163,7 +163,7 @@ compile-only
 # The definition is in the stdlib's FILE.
 word __nv-of-file?
     let r f in
-        r "source-origin" __nv-get dup nil? if drop 0 ret end
+        r "source-origin" _nv-get dup nil? if drop 0 ret end
         source-origin-path "/" f string-append string-ends-with?
     end
 end
@@ -208,7 +208,7 @@ compile-only
 #__nv-add [*, facts, key, first, line | file] -> [*]
 word __nv-add
     let fs key a line file in
-        fs key __nv-get list-new a list-append line list-append file list-append list-append drop
+        fs key _nv-get list-new a list-append line list-append file list-append list-append drop
     end
 end
 compile-only
@@ -217,8 +217,8 @@ compile-only
 # A word called, noted at its first call.
 word __nv-calls
     let fs n line file in
-        fs "called" __nv-get n map-has? if ret end
-        fs "called" __nv-get n 1 map-set drop
+        fs "called" _nv-get n map-has? if ret end
+        fs "called" _nv-get n 1 map-set drop
         fs "calls" n line file __nv-add
     end
 end
@@ -249,9 +249,9 @@ compile-only
 word __nv-asm-word
     let w in
         w "w_" string-starts-with? if
-            w 2 w string-length string-slice dup __nv-def nil? if drop else ret end
+            w 2 w string-length string-slice dup _nv-def nil? if drop else ret end
         end
-        w __nv-def nil? if nil else w end
+        w _nv-def nil? if nil else w end
     end
 end
 compile-only
@@ -401,7 +401,7 @@ word __nv-asm-facts
                         if nil n! end
                     end
                 end
-                fs "syscalls" __nv-get list-new n list-append z list-append line list-append file list-append list-append drop
+                fs "syscalls" _nv-get list-new n list-append z list-append line list-append file list-append list-append drop
             end
         end
     end
@@ -416,8 +416,8 @@ word __nv-op-is?
     let ops i op data in
         i 0 < if 0 ret end
         ops i list-get let o in
-            o "op" __nv-get op string-equal? not if 0 ret end
-            data nil? if 1 else o "data" __nv-get data string-equal? end
+            o "op" _nv-get op string-equal? not if 0 ret end
+            data nil? if 1 else o "data" _nv-get data string-equal? end
         end
     end
 end
@@ -429,8 +429,8 @@ word __nv-op-int
     let ops i in
         i 0 < if nil ret end
         ops i list-get let o in
-            o "op" __nv-get dup "literal" string-equal? swap "int" string-equal? or if
-                o "data" __nv-get __nv-int if ret end drop
+            o "op" _nv-get dup "literal" string-equal? swap "int" string-equal? or if
+                o "data" _nv-get __nv-int if ret end drop
             end
             nil
         end
@@ -448,14 +448,14 @@ word __nv-op-syscall
         i 3 - args!
         nr nil? if
             ops i 1 - "word" nil __nv-op-is? if
-                ops i 1 - list-get "data" __nv-get __nv-base let w in
+                ops i 1 - list-get "data" _nv-get __nv-base let w in
                     w "_linux_swap" string-equal? w "swap" string-equal? or if
                         ops i 2 - __nv-op-int nil? not if ops i 3 - __nv-op-int nr! i 4 - args! end
                     end
                 end
             end
         end
-        fs "syscalls" __nv-get
+        fs "syscalls" _nv-get
         list-new nr list-append
         ops args __nv-op-int dup nil? if drop 0 else 0 == end list-append
         line list-append file list-append
@@ -468,8 +468,8 @@ compile-only
 # The word called there.
 word __nv-op-word
     let fs ops i line file in
-        ops i list-get "data" __nv-get let n in
-            n __nv-def let r in
+        ops i list-get "data" _nv-get let n in
+            n _nv-def let r in
                 # (none: a cell of with, let or for, or a word to come)
                 r nil? if
                     n "__wl_" string-starts-with? n "__with_" string-starts-with? or n "__loop_index_" string-starts-with? or not if
@@ -477,13 +477,13 @@ word __nv-op-word
                     end
                     ret
                 end
-                n "syscall" string-equal? r "source-origin" __nv-get nil? and if fs ops i line file __nv-op-syscall ret end
+                n "syscall" string-equal? r "source-origin" _nv-get nil? and if fs ops i line file __nv-op-syscall ret end
                 __nv-callers n __nv-base __nv-one-of? if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or else 0 end if
                     # (an address or a quotation written right before it is a
                     # call already)
                     ops i 1 - "word_ptr" nil __nv-op-is? if ret end
                     ops i 1 - "word" nil __nv-op-is? if
-                        ops i 1 - list-get "data" __nv-get __nv-base "_quot_static" string-equal? if ret end
+                        ops i 1 - list-get "data" _nv-get __nv-base "_quot_static" string-equal? if ret end
                     end
                     fs "holes" "a call of an address" line file __nv-add
                     ret
@@ -506,9 +506,9 @@ compile-only
 word __nv-word-facts
     let fs ops in
         ops list-length for i in
-            ops i list-get dup "op" __nv-get swap dup "line" __nv-get swap "file" __nv-get let op line file in
+            ops i list-get dup "op" _nv-get swap dup "line" _nv-get swap "file" _nv-get let op line file in
                 op "word" string-equal? if fs ops i line file __nv-op-word
-                elif op "word_ptr" string-equal? if fs ops i list-get "data" __nv-get line file __nv-calls
+                elif op "word_ptr" string-equal? if fs ops i list-get "data" _nv-get line file __nv-calls
                 elif op "list_end" string-equal? if fs "lists" "[ ... ]" line file __nv-add
                 elif __nv-quiet-ops op __nv-one-of? not if
                     fs "holes" "code it cannot read (" op string-append ")" string-append line file __nv-add
@@ -524,7 +524,7 @@ compile-only
 # nil when there is none.
 word __nv-find-word
     let n in
-        n __nv-def nil? not if n ret end
+        n _nv-def nil? not if n ret end
         ct-program-events? if
             "." n string-append ct-program-defs let suffix defs in
                 defs list-length for i in
@@ -560,20 +560,20 @@ word __nv-known-calls
 end
 compile-only
 
-#__nv-facts [*, cache | name] -> [* | facts]
+#_nv-facts [*, cache | name] -> [* | facts]
 # What the definition does itself, looked at once (cache: the facts by name,
 # and "fine:GOAL", see a walk's fine).
-word __nv-facts
+word _nv-facts
     __nv-facts-new let cache n fs in
         cache n map-get if ret end drop
         cache n fs map-set drop
-        n __nv-def let r in
-            r "source-origin" __nv-get dup nil? if drop "" 0 else dup source-origin-path swap source-origin-start-line end
+        n _nv-def let r in
+            r "source-origin" _nv-get dup nil? if drop "" 0 else dup source-origin-path swap source-origin-start-line end
             let file line in
-                r "kind" __nv-get "external" string-equal? if
+                r "kind" _nv-get "external" string-equal? if
                     fs "holes" "a C function" line file __nv-add
                 else
-                    r "handle" __nv-get dup ct-def-ops let h ops in
+                    r "handle" _nv-get dup ct-def-ops let h ops in
                         ops nil? not if fs ops __nv-word-facts
                         elif h ct-definition-asm if fs swap line file __nv-asm-facts
                         else
@@ -605,7 +605,7 @@ compile-only
 
 #__nv-promises? [*, record | goal] -> [* | flag]
 word __nv-promises?
-    swap "handle" __nv-get ct-tags-of swap "never:" swap string-append map-has?
+    swap "handle" _nv-get ct-tags-of swap "never:" swap string-append map-has?
 end
 compile-only
 
@@ -620,7 +620,7 @@ word __nv-way
     list-new let from n out in
         begin
             out n list-push-front drop
-            from n __nv-get dup nil? if drop break end
+            from n _nv-get dup nil? if drop break end
             0 list-get n!
         again
         out
@@ -659,12 +659,12 @@ compile-only
 # ends at the first of the allocators.
 word __nv-broken!
     let w n last line file in
-        w "from" __nv-get n __nv-way let way in
-            w "goal" __nv-get "no-alloc" string-equal? if
+        w "from" _nv-get n __nv-way let way in
+            w "goal" _nv-get "no-alloc" string-equal? if
                 way list-length for i in
                     i 0 > if __nv-allocators way i list-get __nv-base __nv-one-of? else 0 end if
                         way i list-get last!
-                        w "from" __nv-get last __nv-get dup 1 list-get line! 2 list-get file!
+                        w "from" _nv-get last _nv-get dup 1 list-get line! 2 list-get file!
                         way 0 i list-slice way!
                         break
                     end
@@ -672,7 +672,7 @@ word __nv-broken!
             end
             way last list-append drop
             w "broken"
-            w "top" __nv-get w "goal" __nv-get w "goal" __nv-get "no-alloc" string-equal? if ", but takes memory: " else ", but calls it: " end __nv-said
+            w "top" _nv-get w "goal" _nv-get w "goal" _nv-get "no-alloc" string-equal? if ", but takes memory: " else ", but calls it: " end __nv-said
             way __nv-chain string-append
             last "[" string-starts-with? if " (at " else " (called at " end string-append line file __nv-place string-append ")" string-append
             map-set drop
@@ -684,7 +684,7 @@ compile-only
 #__nv-hole [*, walk, name, why, line | file] -> [*]
 word __nv-hole
     let w n why line file in
-        w "holes" __nv-get list-new n list-append why list-append line list-append file list-append list-append drop
+        w "holes" _nv-get list-new n list-append why list-append line list-append file list-append list-append drop
     end
 end
 compile-only
@@ -694,7 +694,7 @@ compile-only
 word __nv-visit-syscall
     dup 0 list-get swap dup 1 list-get swap dup 2 list-get swap 3 list-get
     let w n nr asks line file in
-        w "goal" __nv-get "syscall" string-equal? if w n "syscall" line file __nv-broken! ret end
+        w "goal" _nv-get "syscall" string-equal? if w n "syscall" line file __nv-broken! ret end
         nr nil? if w n "a system call whose number is not known" line file __nv-hole ret end
         __nv-memory-calls nr map-get if
             nr 12 == asks and if drop ret end
@@ -709,13 +709,13 @@ compile-only
 word __nv-visit-call
     dup 0 list-get swap dup 1 list-get swap 2 list-get
     let w n c line file in
-        c w "goal" __nv-get string-equal? if w n c line file __nv-broken! ret end
-        w "from" __nv-get c map-has? w "fine" __nv-get c map-has? or if ret end
+        c w "goal" _nv-get string-equal? if w n c line file __nv-broken! ret end
+        w "from" _nv-get c map-has? w "fine" _nv-get c map-has? or if ret end
         # (a page for the records of more than 256 tries open at once: a try
         # would break no-alloc for it)
         c "except.sl:__rec_page" string-equal? if ret end
-        w "trust" __nv-get c map-get if w "goal" __nv-get list-contains? else drop 0 end if ret end
-        c __nv-def let r in
+        w "trust" _nv-get c map-get if w "goal" _nv-get list-contains? else drop 0 end if ret end
+        c _nv-def let r in
             # (in a whole program the compiler says so itself)
             r nil? if
                 ct-program-events? not if w n c __nv-quoted " is not defined yet" string-append line file __nv-hole end
@@ -723,13 +723,13 @@ word __nv-visit-call
             end
             r __nv-own-word? if ret end
             # (a word with the promise itself is looked at for its own)
-            r w "goal" __nv-get __nv-promises? if ret end
-            r "kind" __nv-get "external" string-equal? w "goal" __nv-get "no-alloc" string-equal? and if
+            r w "goal" _nv-get __nv-promises? if ret end
+            r "kind" _nv-get "external" string-equal? w "goal" _nv-get "no-alloc" string-equal? and if
                 __nv-c-allocators c __nv-base __nv-one-of? if w n c line file __nv-broken! ret end
             end
         end
-        w "from" __nv-get c list-new n list-append line list-append file list-append map-set drop
-        w "queue" __nv-get c list-append drop
+        w "from" _nv-get c list-new n list-append line list-append file list-append map-set drop
+        w "queue" _nv-get c list-append drop
     end
 end
 compile-only
@@ -738,27 +738,27 @@ compile-only
 # What the word does itself, until the promise is broken.
 word __nv-visit
     let w n fs in
-        w "goal" __nv-get dup "no-alloc" string-equal? swap "syscall" string-equal? or if
-            fs "lists" __nv-get let ls in
+        w "goal" _nv-get dup "no-alloc" string-equal? swap "syscall" string-equal? or if
+            fs "lists" _nv-get let ls in
                 ls list-length 0 > if
                     ls 0 list-get dup 0 list-get swap dup 1 list-get swap 2 list-get
                     let what line file in w n what line file __nv-broken! end ret
                 end
             end
-            fs "syscalls" __nv-get let ss in
+            fs "syscalls" _nv-get let ss in
                 ss list-length for i in w n ss i list-get __nv-visit-syscall w "broken" map-has? if ret end end
             end
         end
-        fs "holes" __nv-get let hs in
+        fs "holes" _nv-get let hs in
             hs list-length for i in
                 hs i list-get dup 0 list-get swap dup 1 list-get swap 2 list-get let why line file in
                     # (a C function: where it is called)
-                    why "a C function" string-equal? if w "from" __nv-get n __nv-get dup nil? if drop else dup 1 list-get line! 2 list-get file! end end
+                    why "a C function" string-equal? if w "from" _nv-get n _nv-get dup nil? if drop else dup 1 list-get line! 2 list-get file! end end
                     w n why line file __nv-hole
                 end
             end
         end
-        fs "calls" __nv-get let cs in
+        fs "calls" _nv-get let cs in
             cs list-length for i in w n cs i list-get __nv-visit-call w "broken" map-has? if ret end end
         end
     end
@@ -786,11 +786,11 @@ compile-only
 # trust.
 word __nv-unproved
     list-new list-new 0 let w seen out own in
-        w "holes" __nv-get let hs in
+        w "holes" _nv-get let hs in
             hs list-length for i in
                 hs i list-get dup 0 list-get swap dup 1 list-get swap dup 2 list-get swap 3 list-get
                 let n why line file in
-                    w "from" __nv-get n __nv-way let way in
+                    w "from" _nv-get n __nv-way let way in
                         way __nv-vouch dup nil? if drop 1 own! "" end
                         let v in
                             "\n  " way __nv-chain string-append ": " string-append why string-append
@@ -804,10 +804,10 @@ word __nv-unproved
                 end
             end
         end
-        w "top" __nv-get w "goal" __nv-get ", which cannot be proved:" __nv-said out "" string-join string-append
+        w "top" _nv-get w "goal" _nv-get ", which cannot be proved:" __nv-said out "" string-join string-append
         seen list-length for i in
             seen i list-get dup "" string-equal? if drop else
-                let v in "\n  if you know it keeps the promise: trust " string-append v string-append " " string-append w "goal" __nv-get __nv-goal-text string-append end
+                let v in "\n  if you know it keeps the promise: trust " string-append v string-append " " string-append w "goal" _nv-get __nv-goal-text string-append end
             end
         end
         own if "\n  put such a call of the word itself in a word of its own, and trust that" string-append end
@@ -824,14 +824,14 @@ word __nv-check
         "trust" "never:trust" map-new ct-store-get-or map-set
         cache "fine:" goal string-append map-get not if drop map-new cache "fine:" goal string-append 2 pick map-set drop end
         "fine" swap map-set drop
-        w "queue" __nv-get 0 let queue at in
+        w "queue" _nv-get 0 let queue at in
             while at queue list-length < do
-                w queue at list-get cache queue at list-get __nv-facts __nv-visit
+                w queue at list-get cache queue at list-get _nv-facts __nv-visit
                 w "broken" map-get if list-new swap list-append "promise-broken" list-append ret end drop
                 at 1 + at!
             end
         end
-        w "holes" __nv-get list-length 0 == if w "fine" __nv-get w "from" __nv-get map-merge drop nil ret end
+        w "holes" _nv-get list-length 0 == if w "fine" _nv-get w "from" _nv-get map-merge drop nil ret end
         list-new w __nv-unproved list-append "promise-unproved" list-append
     end
 end
@@ -843,7 +843,7 @@ word __nv-check-trust
     "never:trusts" list-new ct-store-get-or let ts in
         ts list-length for i in
             ts i list-get dup 0 list-get swap 1 list-get let tok goal in
-                tok token-lexeme __nv-def let r in
+                tok token-lexeme _nv-def let r in
                     r nil? if
                         "trust: there is no word " tok token-lexeme __nv-shown __nv-quoted string-append "promise-invalid" tok __nv-fail
                     end
@@ -867,12 +867,12 @@ compile-only
 word __nv-check-goal
     let goal tok in
         goal "no-alloc" string-equal? goal "syscall" string-equal? or if ret end
-        goal __nv-def let r in
+        goal _nv-def let r in
             r nil? if "never: there is no word " goal __nv-shown __nv-quoted string-append "promise-invalid" tok __nv-fail end
-            r "kind" __nv-get "macro" string-equal? if
+            r "kind" _nv-get "macro" string-equal? if
                 "never: " goal __nv-shown __nv-quoted string-append " is a macro: name a word it calls" string-append "promise-invalid" tok __nv-fail
             end
-            r "immediate?" __nv-get r "compile-only?" __nv-get or if
+            r "immediate?" _nv-get r "compile-only?" _nv-get or if
                 "never: " goal __nv-shown __nv-quoted string-append " runs at compile time: the program does not call it" string-append
                 "promise-invalid" tok __nv-fail
             end
@@ -892,10 +892,10 @@ word _nv-on-checked
         goals list-length for i in
             goals i list-get "never:" over string-append ct-defs-tagged let goal hs in
                 hs list-length for j in
-                    hs j list-get dup ct-tags-of "never:" goal string-append __nv-get let h tok in
+                    hs j list-get dup ct-tags-of "never:" goal string-append _nv-get let h tok in
                         # (not of a definition another replaced)
-                        h ct-tags-of "never-seen:" goal string-append map-has? not if h ct-def-name __nv-def else nil end
-                        dup nil? if drop 0 else "handle" __nv-get h == end if
+                        h ct-tags-of "never-seen:" goal string-append map-has? not if h ct-def-name _nv-def else nil end
+                        dup nil? if drop 0 else "handle" _nv-get h == end if
                             ct-program-events? not if h "never-seen:" goal string-append 1 ct-def-tag end
                             goal tok __nv-check-goal
                             cache h ct-def-name goal __nv-check let p in
@@ -927,9 +927,9 @@ word _nv-now
                 keys i list-get let k in
                     k "never:" string-starts-with? if
                         k 6 k string-length string-slice let goal in
-                            goal tags k __nv-get __nv-check-goal
+                            goal tags k _nv-get __nv-check-goal
                             cache h ct-def-name goal __nv-check dup nil? if drop else
-                                dup 0 list-get swap 1 list-get tags k __nv-get __nv-fail
+                                dup 0 list-get swap 1 list-get tags k _nv-get __nv-fail
                             end
                         end
                     end

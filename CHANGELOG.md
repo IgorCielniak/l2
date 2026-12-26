@@ -11,6 +11,24 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- A program whose own file was edited is compiled without reading its imports again: l2s goes on from an image of its memory after
+  them, kept in the build cache. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
+  instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
+  nothing. See "The cache" in docs/compiler.md.
+- `regex NAME "PATTERN"` (`import regex_words.sl`): a regular expression that is known when the program is compiled becomes words with code of its own: `NAME.matches?`, `.search`, `.next`, `.count`, `.find_all`, `.split`, `.replace`. The groups are the fields of a struct (`m.year@` for `(?P<year>...)`). A wrong pattern is an error at its place in the string. The matches are `regex.sl`'s, found about 2 to 60 times faster.
+- `regex.sl`: a pattern with a look-around that has no choice and no group in it, as `(?=a)`, no longer gives up on a long text; `\d`, `\w` and `\s` compile faster.
+- A program or shared library built with `--debug` has a build id (`NT_GNU_BUILD_ID`), computed from its contents, so that gdb, `coredumpctl` and `l2 db --core` know whether a core file is its own. Programs without `--debug` are as they were.
+- `elf_build_id` in `libs/elf.sl`.
+- Fixed: `--debug --pie` programs that call C functions could not be linked ("relocation R_X86_64_32 against .debug_frame"): an object without strings in `.rodata` got a copy of `.debug_frame` there, `--debug` programs that are no PIE too.
+- `l2 find '3 4 -> 7'`: the words that do what an example says, of the library and of your program: `'"hello" -> "HELLO"'`, `'[3 1 2] -> [1 2 3]'`; short programs when no word does it (`3 4 -> 14` is `+ 2 *`); several examples with `;` between them. Words that touch files, processes or anything else outside are not tried, and the tries run where the kernel lets them do nothing. Also `:find` in the REPL, and in `l2 docs`. See `docs/reference/find.md`.
+- The REPL: a line of comment belongs to the definition typed after it, so `:doc` and `:effect` show it.
+- The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
+- Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
+- A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.
+- `lsp_frame_find`, `lsp_frame` in `libs/lsp.sl`: the framing of messages (`Content-Length`) for other protocols that have it.
+- Fixed: `rnext` in l2db, from the first line of a word, went into the call before it and not back to the caller's line.
+- Fixed: compile-time code that gives a string to a library word written in L2 (`"q.txt" exists?`, `"a" "b" path_join`): the word gets the address and the length its comment names. Before, only words that began with an `:asm` word worked, others stopped with `ct-stack-underflow`. The stack check no longer warns about such calls in a compile-only word.
 - `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
 - `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
 - A `const` can be the count of a struct's array field: `field cells u16 ROOM`.

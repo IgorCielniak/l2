@@ -1,0 +1,279 @@
+# The compiler's memory after a program's imports, kept by the build cache
+# (selfhost/l2s_prefix.sl): a compile that goes on from it gives the assembly
+# and the messages of a compile from nothing, whatever was edited; and it is
+# used where it should be, and not where it must not.
+#
+# L2_PREFIX_IMAGE=wait has l2s end after the image it makes is written.
+#
+#   selfhost/l2s tools/l2tests/test_import_image.sl -o build/l2tests/test_import_image
+#   build/l2tests/test_import_image
+
+import ./tools_support.sl
+
+# (enough imports to be worth an image, then definitions, and a late import)
+word head-text "# a program\nimport stdlib.sl\nimport process.sl\nimport json.sl # the third\nimport part.sl\n" end
+word middle-text "\nconst K 5\nstruct Pt\n    field x int\n    field y int\nend\nword early K 2 * end\n" end
+word late-text "import enum.sl\n" end
+word main-text "\nword main early part + puti cr 0 end\n" end
+
+#write-source [*, middle, middle_len, tail | tail_len] -> [*]
+# p.sl: the imports, the middle, the late import, main and the tail.
+word write-source
+    let m mn t tn in
+        "p.sl" head-text m mn str_cat late-text str_cat main-text str_cat t tn str_cat write-scratch 2drop
+    end
+end
+
+#compile [*, options | options_len] -> [*]
+# p.sl built with images, those it makes written when it ends.
+word compile
+    let o on in
+        "p.sl --temp-dir t -o x " o on str_cat comp-cmd
+        "L2_CACHE_DIR" "c" scratch-path cmd_env "L2_PREFIX_IMAGE" "wait" cmd_env run
+    end
+end
+
+#told [*] -> [*, addr | len]
+# What the build printed, without the line about the output.
+word told
+    out+err "[info] " index_of
+    let i in
+        out+err i 0 < if ret end
+        drop i
+    end
+end
+
+#same-as-new [*, options | options_len] -> [*]
+# Built with images and from nothing: the same status, messages and assembly.
+word same-as-new
+    let o on in
+        "t/p.asm" scratch-path drop syscall.unlink drop
+        o on compile
+        told code
+        let ta tn tc in
+            "p.sl --temp-dir n -o y --no-cache " o on str_cat comp-cmd run
+            code tc assert=
+            ta tn told assert-str=
+            tc 0 == if "t/p.asm" read-scratch "n/p.asm" read-scratch streq assert-true end
+        end
+    end
+end
+
+global image-n
+global image-new
+
+#image-in? [*, path, path_len | type] -> [*]
+# A walk's visitor: counts the images, and those used or made since ages.
+word image-in?
+    drop
+    let p pn in
+        p pn ".image" ends_with? not if ret end
+        image-n 1 +!
+        p pn file_mtime 2000000 > if image-new 1 +! end
+    end
+end
+
+#images [*] -> [* | n:int]
+word images
+    0 image-n! 0 image-new!
+    "c" scratch-path q( image-in? ) walk ignore
+    image-n @
+end
+
+#age-image [*, path, path_len | type] -> [*]
+word age-image
+    drop
+    let p pn in p pn ".image" ends_with? if p pn 1000000 set-mtime end end
+end
+
+#age [*] -> [*]
+# Every image last used long ago.
+word age "c" scratch-path q( age-image ) walk ignore end
+
+#used [*] -> [* | n:int]
+# How many images were used or made since age.
+word used images drop image-new @ end
+
+#start [*] -> [*]
+# Two compiles: the images are there.
+word start
+    "part.sl" "word part 1 end\n" write-scratch 2drop
+    middle-text "" write-source "" compile
+    code 0 assert=
+    images 0 assert=
+    middle-text "word a1 1 end\n" write-source "" same-as-new
+    images 2 assert=
+    age
+end
+
+test "an edit at the end goes on from the late import"
+    start
+    middle-text "word a2 \"two\" puts end\n" write-source "" same-as-new
+    used 1 assert=
+    "x" exe-out "11\n" assert-str=
+end
+
+test "an edit in the middle goes on from the first imports, and the late image is made again"
+    start
+    "\nconst K 7\nword early K 2 * end\n" "" write-source "" same-as-new
+    used 1 assert=
+    "x" exe-out "15\n" assert-str=
+    "\nconst K 7\nword early K 2 * end\n" "word a3 3 end\n" write-source "" same-as-new
+    used 2 assert=
+    age
+    "\nconst K 7\nword early K 2 * end\n" "word a4 4 end\n" write-source "" same-as-new
+    used 1 assert=
+end
+
+# (the image is made when a compile has the imports of the one before)
+test "an imported file changed: read again"
+    start
+    "part.sl" "word part 2 end\n" write-scratch 2drop
+    middle-text "" write-source "" same-as-new
+    used 0 assert=
+    "x" exe-out "12\n" assert-str=
+    "part.sl" "word part 3 end\n" write-scratch 2drop
+    "" same-as-new
+    used 0 assert=
+    "x" exe-out "13\n" assert-str=
+    middle-text "word a5 5 end\n" write-source "" same-as-new
+    used 2 assert=
+end
+
+test "a file that comes first on the import path now"
+    start
+    "process.sl" "word mine 1 end\n" write-scratch 2drop
+    middle-text "word a6 6 end\n" write-source "" same-as-new
+    used 0 assert=
+end
+
+test-each "errors and warnings are those of a compile from nothing" (
+    "word bad 1\nconst Q 5\nend\n"
+) (
+    "word bad \"never closed\n"
+) (
+    "word bad nosuchword end\nword main2 bad end\n"
+) (
+    "word early 5 end\n"
+) (
+    "word bad `never closed\n"
+) (
+    "word __p 5 end\nword usesp __p end\n"
+) (
+    "private\nword hid 5 end\nend\nword usesh hid end\n"
+) (
+    "ifdef NOPE\nword gone 1 end\nendif\n"
+) (
+    "word d 1 if defer \"d\" puts end end 5 drop end\n"
+)
+    let t tn in
+        start
+        middle-text t tn write-source "" same-as-new
+        middle-text t tn "word again 1 end\n" str_cat write-source "" same-as-new
+        middle-text "word fine 1 end\n" write-source "" same-as-new
+        "x" exe-out "11\n" assert-str=
+    end
+end
+
+# Names made private in the middle: the text before the late import is another.
+test "a name that becomes private"
+    start
+    "\nword __k 5 end\nword early __k 2 * end\n" "" write-source "" same-as-new
+    "\nword __k 5 end\nword early __k 2 * end\n" "word __z 5 end\nword z __z end\n" write-source "" same-as-new
+    "\nword __k 5 end\nword early __k 2 * end\n" "word z 5 end\n" write-source "" same-as-new
+    "x" exe-out "11\n" assert-str=
+end
+
+# Code run before the last import that asks for what follows it: its answer is
+# of this text.
+test "compile-time code that looks past the last import"
+    "part.sl" "word part 0 end\n" write-scratch 2drop
+    "\nword left ct-parser-remaining let n in `$(n)` emit end end immediate\nword early left end\n"
+    let m mn in
+        m mn "" write-source "" same-as-new
+        m mn "word b1 1 end\n" write-source "" same-as-new
+        m mn "word b1 1 end\nword b2 1 2 3 2drop drop end\n" write-source "" same-as-new
+        m mn "word b1 1 end\nword b2 1 2 3 2drop drop end\nword b3 end\n" write-source "" same-as-new
+        # (the first imports' only)
+        images 1 assert=
+    end
+end
+
+test "other options, other images"
+    start
+    middle-text "word c1 1 end\n" write-source "-O3" same-as-new
+    used 0 assert=
+    middle-text "word c2 1 end\n" write-source "-O3" same-as-new
+    images 4 assert=
+    age
+    middle-text "word c3 1 end\n" write-source "" same-as-new
+    used 1 assert=
+end
+
+global spoil-at
+
+#spoil-image [*, path, path_len | type] -> [*]
+# The image cut to spoil-at bytes, or (less than 0) the byte there changed.
+word spoil-image
+    drop
+    let p pn in
+        p pn ".image" ends_with? not if ret end
+        p pn file_read ignore
+        let a n in
+            spoil-at @ 0 >= if
+                p pn a spoil-at @ n min file_write ignore
+            else
+                0 spoil-at @ - n 1 - min
+                let k in a k + dup c@ 1 bxor c! end
+                p pn a n file_write ignore
+            end
+        end
+    end
+end
+
+test-each "an image cut off or damaged is not used" ( 0 ) ( 100 ) ( 4096 ) ( 9000 ) ( 1000000 ) ( -8 ) ( -5000 ) ( -3000000 ) ( -99000000 )
+    let at in
+        start
+        at spoil-at!
+        "c" scratch-path q( spoil-image ) walk ignore
+        age
+        middle-text "word e1 1 end\n" write-source "" same-as-new
+        "x" exe-out "11\n" assert-str=
+        # (made again)
+        middle-text "word e2 1 end\n" write-source "" same-as-new
+        "x" exe-out "11\n" assert-str=
+    end
+end
+
+test "two compiles at once"
+    start
+    middle-text "word g1 \"g\" puts end\n" write-source
+    "for i in 1 2; do \"$0\" p.sl --temp-dir t$i -o x$i >o$i 2>&1 & done; wait; cmp t1/p.asm t2/p.asm && ./x1 && ./x2"
+    let s sn in
+        "sh" cmd_new "-c" cmd_arg s sn cmd_arg compiler-path cmd_arg
+        scratch cmd_cwd "L2_CACHE_DIR" "c" scratch-path cmd_env run ok
+    end
+    out "11\n11\n" assert-str=
+    "" same-as-new
+end
+
+test "L2_PREFIX_IMAGE=off, --no-cache and a small limit: no images"
+    "part.sl" "word part 1 end\n" write-scratch 2drop
+    middle-text "" write-source "" compile
+    middle-text "word h1 1 end\n" write-source
+    "p.sl --temp-dir t -o x" comp-cmd "L2_CACHE_DIR" "c" scratch-path cmd_env "L2_PREFIX_IMAGE" "off" cmd_env run ok
+    middle-text "word h2 1 end\n" write-source "--no-cache" compile ok
+    images 0 assert=
+    middle-text "word h3 1 end\n" write-source
+    "p.sl --temp-dir t -o x" comp-cmd "L2_CACHE_DIR" "c" scratch-path cmd_env "L2_PREFIX_IMAGE" "wait" cmd_env
+    "L2_CACHE_MAX_MB" "4" cmd_env run ok
+    images 0 assert=
+end
+
+test "L2_PREFIX_IMAGE=check"
+    start
+    middle-text "word i1 \"i\" puts end\n" write-source
+    "p.sl --temp-dir t -o x" comp-cmd "L2_CACHE_DIR" "c" scratch-path cmd_env "L2_PREFIX_IMAGE" "check" cmd_env run ok
+    used 1 assert=
+    "x" exe-out "11\n" assert-str=
+end

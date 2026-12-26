@@ -26,7 +26,7 @@ compiler):
 | `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
@@ -34,6 +34,7 @@ compiler):
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
+| `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md); create a project |
@@ -393,7 +394,8 @@ language itself made necessary, each a rule written in L2, for what a pattern ca
 runtime: `--repl FILE` loads FILE first. Definitions (`word`, `:asm`, `extern`,
 `macro`, `struct`, ...) and imports extend the session; any other line runs at once,
 and its values stay on the stack. A definition or block goes on over several lines
-until it is closed (or end a line with `\`). The commands:
+until it is closed (or end a line with `\`). A line of comment belongs to the definition typed
+after it, as its documentation (`:doc`). The commands:
 
 | Command | Does |
 |---|---|
@@ -402,6 +404,7 @@ until it is closed (or end a line with `\`). The commands:
 | `:words [filter]` | the defined words, those containing the filter |
 | `:type`, `:doc`, `:effect`, `:asm WORD` | a word's definition, documentation comment, stack effect, assembly |
 | `:call WORD` | run a word |
+| `:find EXAMPLE` | the words, of the library and the session, that do what the example says: `:find 3 4 -> 7` ([more](reference/find.md)) |
 | `:show`, `:load FILE`, `:reset` | the session's source; a file added to it; a fresh session |
 | `:mark [NAME]`, `:forget [NAME]`, `:marks` | remember the session as it is; go back to that; list the marks (see below) |
 | `:save FILE`, `:open FILE` | the session to a file; go on with one (see below) |
@@ -692,8 +695,9 @@ from the crash. `core FILE [PROGRAM]` does the same at the prompt.
 A core file has the memory, not the code or the lines: those come from the program. Without
 PROGRAM it is the one the core file names. l2db compares where it starts, its parts and the first page of
 its code with what the core file has of them, and refuses another program or one that was built
-differently since. A change that leaves all of those as they were is not seen; when the program is
-newer than the core file, l2db says that. So keep the program with its core file, or build it
+differently since. A program built with `--debug` has a [build id](compiler.md#debug-information), which
+tells every change. In one without it a change that leaves all of those as they were is not seen; when the
+program is newer than the core file, l2db says that. So keep the program with its core file, or build it
 from the same source. Build with `--debug` for lines and locals; without it there are the words' names.
 
 **Getting a core file.** Most shells turn them off: `ulimit -c unlimited` turns them on for what is
@@ -839,7 +843,95 @@ code is slower than the optimized program's.
 
 `traced` of `modifiers.sl` and `print_any` do the like from inside the source, for a word you can change.
 
-### For editors
+### In an editor
+
+`l2 db --dap` is l2db for editors that speak the Debug Adapter Protocol: VS Code, Neovim with
+nvim-dap, Emacs with dape or dap-mode, and others. You set breakpoints in the margin and see the
+stacks and the locals beside the source.
+
+**VS Code.** `l2 editor vscode` installs the extension. F5 in a `.sl` file builds it and runs it to
+the first breakpoint. For arguments and the rest make a `launch.json`; its "Add Configuration" list
+has entries for L2:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "type": "l2", "request": "launch", "name": "server", "program": "${workspaceFolder}/server.sl",
+      "args": ["8080"], "record": true },
+    { "type": "l2", "request": "attach", "name": "running", "pid": "${command:pickProcess}" }
+  ]
+}
+```
+
+**Neovim** with [nvim-dap](https://github.com/mfussenegger/nvim-dap), in your `init.lua`:
+
+```lua
+local dap = require('dap')
+dap.adapters.l2 = { type = 'executable', command = 'l2', args = { 'db', '--dap' } }
+dap.configurations.l2 = {
+  { type = 'l2', request = 'launch', name = 'This file', program = '${file}', cwd = '${workspaceFolder}' },
+  { type = 'l2', request = 'launch', name = 'This file, recorded', program = '${file}', cwd = '${workspaceFolder}', record = true },
+  { type = 'l2', request = 'attach', name = 'A running program', pid = require('dap.utils').pick_process },
+}
+```
+
+`:DapContinue` starts it. `require('dap').step_back()` and `reverse_continue()` go backwards.
+
+**Emacs** with [dape](https://github.com/svaante/dape), then `M-x dape` and `l2`:
+
+```elisp
+(with-eval-after-load 'dape
+  (add-to-list 'dape-configs
+               '(l2 modes (l2-mode) command "l2" command-args ("db" "--dap") command-cwd dape-command-cwd
+                    :type "l2" :request "launch" :program dape-buffer-default :cwd dape-cwd)))
+```
+
+or with [dap-mode](https://github.com/emacs-lsp/dap-mode), then `M-x dap-debug`:
+
+```elisp
+(with-eval-after-load 'dap-mode
+  (dap-register-debug-provider
+   "l2" (lambda (conf) (append (list :dap-server-path '("l2" "db" "--dap")) conf)))
+  (dap-register-debug-template
+   "L2: this file" (list :type "l2" :request "launch" :name "L2: this file" :program "${file}")))
+```
+
+What `launch` takes:
+
+| Name | What it is |
+|------|------------|
+| `program` | the file to debug: a `.sl` file, which is built first; a program built with `--debug`; or a project's directory |
+| `args`, `cwd`, `env` | its arguments, its working directory, variables of its environment (`null` takes one away) |
+| `buildArgs` | more options for the compiler |
+| `stopOnEntry` | stop at the start of `main` |
+| `record` | [record](#going-back) from the start, so that you can go back |
+| `console` | `internalConsole`: the output comes to the editor and the input is empty. `integratedTerminal`, `externalTerminal`: it runs in a terminal, for programs that read or draw |
+
+`attach` takes `pid`, or `core` with a [core file](#a-program-that-crashed) (and `program`, when the core
+file does not name it). When you stop debugging, a program you attached to goes on, and one that was
+launched ends.
+
+**Breakpoints** are on lines and on words. A condition is an expression, as after `if` in l2db. A
+hit count is `3` (from the third time on), or `== 3`, `< 3`, `% 3` (every third). A log point
+prints its text and goes on; `{ }` in it holds an expression: `x is {x}`. You can stop at errors
+too: those nobody catches, signals and failed checks always or by default, and each `throw` when you
+turn that on, also with a condition (`dup 2 ==`: the error is on the stack).
+
+**Values.** The scopes of a frame are its locals, the data stack, the return stack and the registers.
+Structs, arrays and pointers to structs open, texts show as texts, and values can be changed (with
+an enum's names too). Hovering a name and the watch list take l2db's expressions. The debug console
+takes those and l2db's commands by their long names: `where`, `until 40`, `last-write g_limit`,
+`gcore`.
+
+**Going back.** With `record`, or after `record` in the console, "Step Back" and "Reverse" work; an editor
+without them has `rstep`, `rnext` and `rcontinue` in the console. In the past values can be looked at
+and not changed.
+
+The disassembly view needs `objdump`. Restarting is the editor's: it launches the program again, so
+a changed file is built again.
+
+### For tools of your own
 
 `l2db --control IN,OUT PROGRAM [ARGS...]` is for an editor (lev's debugging uses it):
 commands, a line `ID COMMAND` each, come on the descriptor IN, and each is answered on
@@ -917,7 +1009,8 @@ tab as you type (`/`; every term must match, `"a phrase"` is one term, `-TERM`
 leaves out, `name:` `effect:` `desc:` `path:` `kind:` look in one field of a
 word, `section:` and `scope:` in the compile-time reference; when nothing
 matches, names match loosely, so `strcat` finds `str_cat`; Up and Down in the
-search line go through the searches before), Enter opens an entry (the word's
+search line go through the searches before; an example, `3 4 -> 7` and Enter, finds the words
+that do that, see [Finding a word by an example](reference/find.md)), Enter opens an entry (the word's
 effect, also as columns of what it takes and leaves, file and line, comment
 and source in colour, and links to the words it calls, its callers and its
 file's other words: Tab selects one, Enter follows it, Backspace goes back;
@@ -1322,7 +1415,8 @@ screen: tools/l2tests/test_lev.sl tests it so.
 ## Other editors
 
 `l2 editor vim` (or `nvim`, `emacs`, `vscode`, `helix`) installs L2 support in that
-editor, with the language server; nothing is downloaded. For an unknown word that a library
+editor, with the language server; nothing is downloaded. For debugging see
+[In an editor](#in-an-editor). For an unknown word that a library
 defines a quick fix adds the import. The server takes `-W NAME` to turn
 a lint on: with `l2 lsp -W repeated` code that is there several times is a warning with its
 other places, and a quick fix makes it a word. The files are in

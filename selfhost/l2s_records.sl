@@ -206,6 +206,9 @@ struct FxRec
     field inexact int
     field note ptr          # a string (0: none)
     field drops int         # how far below its start its lowest depth is
+    field file File*        # the note's place (line 0: the definition's)
+    field line int
+    field col int
 end
 
 # An operand an :asm word declares (see ad-rec).
@@ -409,6 +412,7 @@ struct CtBody
     field ends int          # what ends it: 0 `end`, 7 `;`
     field epoch int         # the rewriting rules it is read with
     field until ptr         # where its reading ended (0: not known)
+    field strs int          # its inputs that are a string's two cells (see ct-str-pairs)
 end
 
 # A definition's first use of a compile-only word (taints, by entry).

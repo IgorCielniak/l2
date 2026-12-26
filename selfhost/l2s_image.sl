@@ -497,6 +497,7 @@ word im-list-maps
                         let ours pa pn in
                             pa pn "[vdso]" s= if from o.low! to o.high! continue end
                             pn 2 >= if pa 2 "[v" s= pa pn "[stack]" s= or else 0 end if continue end
+                            from to pi-lists? if continue end
                             shared if
                                 0 im-out @ from >= im-out @ to < and or
                                 o.head_page@ from >= o.head_page@ to < and or
@@ -515,7 +516,7 @@ word im-list-maps
                             end
                             h.own@ 0 != from h.own_end@ < and
                             let own in
-                                own not shared pn 0 > pa pn "[heap]" s= not and pa 6 "[anon:" s= not and or and if 2 own! end
+                                own not shared pn 0 > from as ptr pi-file-page? not and pa pn "[heap]" s= not and pa 6 "[anon:" s= not and or and if 2 own! end
                                 o IM-MAPS + h.nmaps@ ImageMap.size * +
                                 let m:ImageMap in
                                     from m.at! to from - m.bytes! prot m.prot! own m.own!
@@ -664,6 +665,8 @@ word im-write
     let fd base o:ImageOut h:ImageHead in
         fd o.fd!
         im-list-maps
+        # (only a session's cells may hold the vDSO's addresses)
+        h.kind@ 3 == if 0 o.low! 0 o.high! end
         o.failed@ if o.failed@ ret end
         fd base 4096 + 0 syscall.lseek drop
         h.nmaps@ for i in
@@ -1474,6 +1477,7 @@ word im-strip-session
             end
         end
         r.editor@ str-text im-blank
+        r.note@ dup if str-text im-blank else drop end
         r.path@ dup strlen im-blank
         r.line@
         let le in

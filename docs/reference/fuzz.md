@@ -82,9 +82,11 @@ document, a compiled regex): write a word that takes the text, makes the thing, 
 and frees it, and fuzz that.
 
 ```sl
+import json.sl
+
 #json_round [* | s:str] -> [*]
 word json_round
-    json_parse dup if dup json_dump str_free json_free else drop end
+    json_parse dup if dup json_to_str str_free json_free else drop end
 end
 ```
 
@@ -210,16 +212,28 @@ Any other option goes to the compiler (`-I DIR`, `-D NAME`, `-O2`).
 your own:
 
 ```sl
+import stdlib.sl
 import values.sl
 
-values ( n:0..100 s:str p:Point ) let vs:Vals in    # what the values are made from
-    vs vals_case let c in                           # room for one value of each
-        vs c rng vals_draw                          # random ones
-        vs c vals_push                              # n s p on the stack, the Point a real one
-        my_word
-        vs vals_damage 0 >= if "written before an input" puts end
-        sb vs c "my_word" vals_source               # the call as L2 code
+struct Point field x i32 field y i32 end
+
+sized_global seed 24
+
+word my_word 2drop 2drop end
+
+word main
+    seed 5 xs64_init
+    values ( n:0..100 s:str p:Point ) let vs:Vals in    # what the values are made from
+        vs vals_case let c in                           # room for one value of each
+            vs c seed vals_draw                         # random ones
+            vs c vals_push                              # n s p on the stack, the Point a real one
+            my_word
+            vs vals_damage 0 >= if "written before an input" puts end
+            64 strbuf_new vs c "my_word" vals_source    # the call as L2 code
+            strbuf_str puts
+        end
     end
+    0
 end
 ```
 

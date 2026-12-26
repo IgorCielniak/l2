@@ -1291,13 +1291,23 @@ word _fz_seen_before?
     end
 end
 
+#_fz_again? [* | f:Fuzz] -> [* | flag:flag]
+# Runs f.found@ again: whether it fails as it did.  (One at the edge of the
+# time limit does so only now and then.)
+word _fz_again?
+    let f:Fuzz in
+        3 for f f.found@ _fz_try f.target@ == if 1 ret end end
+        0
+    end
+end
+
 #_fz_take [*, f:Fuzz | sig:int] -> [*]
 # A case failed (f.cur@): once more, made smaller, told.
 word _fz_take
     let f:Fuzz sig in
         f sig _fz_seen_before? if ret end
         f.vs@ f.found@ f.cur@ vals_copy
-        f.sh@ FuzzShared.throws@ f.limit@ monotonic_ns let throws limit t0 in
+        f.sh@ FuzzShared.throws@ f.limit@ monotonic_ns 0 let throws limit t0 hang in
             f f.found@ _fz_try let sig2 in
                 sig2 0 == if
                     f.vs@ f.lost@ f.found@ vals_copy f.odd@ 1 + f.odd! ret
@@ -1305,17 +1315,23 @@ word _fz_take
                 sig2 f.target!
             end
             f.target@ sig != if f f.target@ _fz_seen_before? if ret end end
-            f.sh@ FuzzShared.kind@ FUZZ_HANG == if limit 100 max 200 min limit min f.limit! end
+            f.sh@ FuzzShared.kind@ FUZZ_HANG == hang!
+            hang if limit 100 max 200 min limit min f.limit! end
             monotonic_ns 10000000000 + f.deadline!
             f.vs@ vals_case f.vs@ over f.found@ vals_copy
             f.vs@ f.found@ &_fz_fails? vals_shrink let whole tries in
                 # (its last run is told: the smallest once more; one that only
                 # took longer than the short limit is made small with the real one)
-                f.limit@ limit != limit f.limit! f f.found@ _fz_try f.target@ != and if
-                    f.vs@ f.found@ whole vals_copy
-                    monotonic_ns 20000000000 + f.deadline!
-                    f.vs@ f.found@ &_fz_fails? vals_shrink tries + tries!
-                    f f.found@ _fz_try drop
+                f.limit@ limit != let short in
+                    limit f.limit!
+                    f _fz_again? dup not short and if
+                        drop
+                        f.vs@ f.found@ whole vals_copy
+                        monotonic_ns 20000000000 + f.deadline!
+                        f.vs@ f.found@ &_fz_fails? vals_shrink tries + tries!
+                        f _fz_again?
+                    end
+                    not hang and if f.sh@ FUZZ_HANG FuzzShared.kind! end
                 end
                 whole hfree
                 f.failures@ 1 + f.failures!

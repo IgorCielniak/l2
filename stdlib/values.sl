@@ -1431,7 +1431,7 @@ word __vl-kind
             form "fd" string-equal? if c name "" c "lenient" _vals-get if "vals_any" else "vals_fd" end place __vl-put ret end
             form "int" string-equal? if
                 kind "flag" string-equal? if "0 1 " elif kind "byte" string-equal? if "0 255 " else "-9223372036854775808 9223372036854775807 " end
-                let range in c name range "vals_int" place __vl-put end
+                let limits in c name limits "vals_int" place __vl-put end
                 ret
             end
             form "float" string-equal? if c name "" "vals_float" place __vl-put ret end

@@ -748,6 +748,8 @@ word lf-name
             find-word if a n 0 ret end
             tok @ tok-len @ sw-split
             let m op in
+                # (a library's word for the elements of a field that is no array)
+                op SW-ELEM == op SW-ELEM-GET == or if a n find-name if sw-f 0 ! a n op ret end end
                 ct-tb-n @
                 let b in
                     "[let-field-unknown] " tb-append

@@ -3486,9 +3486,10 @@ word last-def-elsewhere?
     bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
     lw-rec Def.file@
-    # (both of what ct-parser-inject-as put in the input: the file they were written in)
-    xi-used @ if dup tok @ addr-place drop == if drop 0 ret end end
-    file @ !=
+    dup file @ == if drop 0 ret end
+    # (both of what an imported library's code put in the input: the file they
+    # were written in)
+    tok @ addr-place drop !=
 end
 
 #lw-note [* | entry] -> [*]
@@ -22292,7 +22293,8 @@ word ns-names-more
                     s t over - alias-definer? if
                         p e alias-next
                         let s2 t2 nm2 in
-                            nm2 if
+                            # (`word $(name)` in a quotation names none)
+                            nm2 s2 t2 over - "$" s= not and if
                                 s2 t2 over - s t over - alias-struct? add-aname
                                 open s2 t2 over - "__" starts? or ns-mark
                                 s t over - "global" s= s t over - "sized_global" s= or if
@@ -49460,7 +49462,9 @@ end
 # calls of it the walk is in).
 word tr-agg-node
     let nd:CallNode tab act in
-        nd.entry@
+        # (a struct's field word that only compile-time code runs is not in the
+        # dictionary: its time is its callers')
+        nd.entry@ dup dict < over dict nwords @ Entry.[] >= or if drop 0 end
         let e in
             e if
                 e dict - Entry.size /
@@ -56290,6 +56294,15 @@ word embed-fail
     ct-tb-n @
     let a n s in
         "[embed-unresolved] cannot embed '" tb-append tok @ tok-len @ tb-append "'" tb-append a n tb-append
+        # (a token compile-time code took from the file: where it is there)
+        # (the quote is before the token)
+        tok @ 1 - dup ao-find if addr-place else drop 0 0 end
+        let f:File p in
+            f file @ == f 0 != and if
+                dg-col p col-of ! dg-len tok-len @ 2 + ! dg-line f p file-line-of !
+                s tb-take str-text 0 0 f f p file-line-of fail-at
+            end
+        end
         s tb-take str-text tok-fail
     end
 end noreturn
@@ -58168,7 +58181,8 @@ end
 word compile-asm
     "an :asm definition" sandbox-check
     ds-kw tok @ !
-    token add-word dup last-def swap !
+    # (the modifiers after it are its, and it uses no words)
+    token add-word dup last-def swap ! dup last-entry swap ! last-nrefs nrefs @ !
     dup
     pres @ if dup Entry.flags.addr dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause: at its name)

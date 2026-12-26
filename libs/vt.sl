@@ -2942,8 +2942,8 @@ word __vt_flow_cells
     let f:__VtFlow p n in
         f.row@ 8 + f.k@ f.cols@ let row k cols in
             n for i in
-                p i cells + @ let cell in
-                    cell 0xffffffff band if
+                p i cells + @ let cell_ in
+                    cell_ 0xffffffff band if
                         i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == if 2 else 1 end else 1 end k + cols > if
                             # (a place at its end moves on with the line)
                             k f.k!
@@ -2958,9 +2958,9 @@ word __vt_flow_cells
                     end
                     # (in one column there is no room for a wide character)
                     cols 1 == if
-                        i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == cell 0xffffffff band 0 != and if cell 0xffffffff00000000 band 32 bor cell! end end
+                        i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == cell_ 0xffffffff band 0 != and if cell_ 0xffffffff00000000 band 32 bor cell_! end end
                     end
-                    k cols < if row k cells + cell ! k 1 + k! end
+                    k cols < if row k cells + cell_ ! k 1 + k! end
                 end
             end
             k f.k!

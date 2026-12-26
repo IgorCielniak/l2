@@ -84,11 +84,15 @@ end
 }
 ;
 
-#arr_item_ptr [*, i:int | arr:ptr] -> [* | ptr:ptr]
+#arr_addr [*, arr:ptr | i:int] -> [* | ptr:ptr]
 # The address of element i of the list arr; i is not checked.
-word arr_item_ptr
-    swap 8 * swap 8 + +
-end
+word arr_addr 8 * + 8 + end
+
+ifndef L2_NO_OLD_NAMES
+#arr_item_ptr [*, i:int | arr:ptr] -> [* | ptr:ptr]
+# arr_addr, by its older name.
+word arr_item_ptr swap arr_addr end
+endif
 
 #arr_len [* | arr:ptr] -> [* | len:int]
 # The number of elements in the list.
@@ -113,14 +117,18 @@ word arr_last dup @ 1 - arr_get end
 #arr_get [*, arr:ptr | i:int] -> [* | x]
 # Get element from built-in static array
 word arr_get
-    swap arr_item_ptr @
+    arr_addr @
 end
 
-#arr_set [*, arr:ptr, x | i:int] -> [*]
+#arr_set_at [*, arr:ptr, i:int | x] -> [*]
 # Set element in built-in static array
-word arr_set
-    rot arr_item_ptr swap !
-end
+word arr_set_at -rot arr_addr swap ! end
+
+ifndef L2_NO_OLD_NAMES
+#arr_set [*, arr:ptr, x | i:int] -> [*]
+# arr_set_at, by its older name and with the value first.
+word arr_set swap arr_set_at end
+endif
 
 #arr_free [* | arr:ptr] -> [*]
 # Free built-in static array allocation produced by list literals.

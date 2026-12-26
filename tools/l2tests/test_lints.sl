@@ -527,6 +527,41 @@ test "must-use: on by default, an error under --check, -W no-must-use"
     code 0 assert=
 end
 
+# (LINE:COLUMN of each `NAME!` that is told, in order)
+test-each "local-hides-word: NAME! sets a local where a word NAME! is"
+    ( "a word before it" "word tally! drop end\nword f let tally in 1 tally! tally 2 tally! end end" "3:23 3:38" )
+    ( "a word after it, its first place" "word f let tally in 1 tally! tally 2 tally! end end\nword tally! drop end" "2:23" )
+    ( "a library's word" "word f let cell in 1 cell! cell end end" "2:22" )
+    ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
+    ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )
+    ( "a word that is not hidden" "word tally! drop end\nword f let tally in tally end 1 tally! end\nword g 1 with tally in 1 tally! end end" "" )
+    ( "a library's local, a global of the program" "import gvars.sl\nglobal n\nglobal x\nimport fmt.sl\nimport float.sl\nword f n! x! end" "" )
+    ( "a local of no word's name" "word f let tally in 1 tally! tally end end\nword tally 1 end\nword tally@ 1 end" "" )
+    let what whatn t tn want wantn in
+        "lw.sl" "import stdlib.sl\n" t tn str_cat "\nword main 0 end\n" str_cat write-scratch 2drop
+        scratch "lw.sl --no-cache --no-artifact" lint-in
+        code 0 assert=
+        strlist_new
+        let places in
+            err lines let ls in
+                ls strlist_len for i in
+                    ls i strlist_get 2dup "/lw.sl:" index_of dup 0 < if drop 2drop
+                    else 7 + rot over + -rot - places -rot strlist_push drop end
+                end
+            end
+            places " " join want wantn assert-str=
+        end
+        wantn if
+            err "` here; name it otherwise if the word is meant" assert-contains
+            scratch "lw.sl --no-cache --no-artifact -W no-local-hides-word" lint-in
+            code 0 assert=
+            err "" assert-str=
+            scratch "lw.sl --no-cache --no-artifact --Werror" lint-in
+            code 1 assert=
+        end
+    end
+end
+
 test-each "must-use after an extern is the extern's"
     ( "extern int abs(int n) must-use" "1 abs drop" "'abs'" )
     ( "extern abs 1 1\nmust-use" "1 abs drop" "'abs'" )

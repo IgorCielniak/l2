@@ -842,10 +842,10 @@ word __sq_spread
                                     j s.pages@[] as SqPage j s.first@[] j s.end@[] let q:SqPage first end_ in
                                         j m 1 - < if
                                             # what stands between this page and the next
-                                            w.arena@ 16 arena_alloc let cell in
+                                            w.arena@ 16 arena_alloc let cell_ in
                                                 kind 13 == if
                                                     ps end_ 1 - __sq_piece drop _sq_varint nip _sq_varint drop
-                                                    cell 4 + swap __sq_varint! cell -
+                                                    cell_ 4 + swap __sq_varint! cell_ -
                                                 else
                                                     ps end_ __sq_piece drop let a in
                                                         kind 8 < if
@@ -853,19 +853,19 @@ word __sq_spread
                                                                 db q kind next ps first end_ __sq_page_build
                                                             end
                                                             db.usable@ kind a __sq_cell_size
-                                                            a cell!
+                                                            a cell_!
                                                         else
                                                             db.usable@ kind a __sq_cell_size 4 + let size in
-                                                                w.arena@ size arena_alloc cell!
-                                                                cell 4 + a size 4 - memcpy 2drop
+                                                                w.arena@ size arena_alloc cell_!
+                                                                cell_ 4 + a size 4 - memcpy 2drop
                                                                 size
                                                             end
                                                         end
                                                     end
                                                 end
                                                 let size in
-                                                    cell q.number@ be32!
-                                                    up cell size __sq_piece_add
+                                                    cell_ q.number@ be32!
+                                                    up cell_ size __sq_piece_add
                                                 end
                                             end
                                             kind 8 >= if db q kind 0 ps first end_ __sq_page_build end

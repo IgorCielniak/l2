@@ -287,8 +287,8 @@ compile-only
 _da-register
 
 #da_each [*, arr:ptr | fn:Quot] -> [*]
-# Calls the quotation fn with each element on top of the caller's stack,
-# first to last; fn takes it.
+# Calls the quotation fn [*, ... | x] -> [*, ...] with each element, first to
+# last, on top of the caller's stack.
 word da_each
     with arr fn in
         arr @ da_len upto arr @ swap da_get fn @ qcall end
@@ -296,8 +296,8 @@ word da_each
 end
 
 #da_sort_by [*, arr:ptr | cmp:Quot] -> [* | arr:ptr]
-# Sorts the elements in place by the comparator (see arr.sl's sort_by;
-# stable).
+# Sorts the elements in place by the comparator cmp [*, a | b] -> [* | order:int]
+# (see arr.sl's sort_by; stable).
 word da_sort_by
     with arr f in arr @ da_data arr @ da_len f @ sort_by arr @ end
 end
@@ -323,7 +323,7 @@ end
 
 #da_map [*, arr:ptr | fn:Quot] -> [* | arr:ptr]
 # A new array of what the quotation fn gives for each element, first to
-# last; fn is [* | x] -> [* | y], called with the element on top of the
+# last: fn [*, ... | x] -> [*, ... | y], called with the element on top of the
 # caller's stack.  arr is unchanged.  Free the result with da_free.
 word da_map
     with arr fn in
@@ -339,8 +339,8 @@ word da_map
 end
 
 #da_filter [*, arr:ptr | fn:Quot] -> [* | arr:ptr]
-# A new array of the elements for which the quotation fn gives a nonzero
-# flag, in their order; fn is [* | x] -> [* | flag], called with the
+# A new array of the elements for which the quotation gives a nonzero flag,
+# in their order: fn [*, ... | x] -> [*, ... | flag], called with the
 # element on top of the caller's stack.  arr is unchanged.  Free the result
 # with da_free.
 word da_filter

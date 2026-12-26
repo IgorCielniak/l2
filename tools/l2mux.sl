@@ -61,8 +61,9 @@ struct Given
     field help flag
 end
 
-#given [*, g:Given | words:ptr] -> [*]
-# The options before the command; the command's words into the list.
+#given [*, g:Given | words:ptr] -> [* | words:ptr]
+# The options before the command; the command's words into the list, which may
+# have moved.
 word given
     let g:Given words in
         1 let i in

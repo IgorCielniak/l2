@@ -9939,6 +9939,15 @@ word local-use
     end
 end
 
+#quotation-open? [*, word:str, text:str | end:int] -> [* | flag]
+# Whether the word that ends there is the q of a `q(`: the quotation, also
+# where a local is called q.
+word quotation-open?
+    let one:str text:str end_ in
+        one "q" streq end_ text.len < and if text.ptr end_ + c@ '(' == else 0 end
+    end
+end
+
 #block-opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
 word block-opener?
@@ -10135,7 +10144,7 @@ word kinds-run
                         else
                             def @ if
                                 def 0 !
-                            elif locs @ xa @ xn @ local-use strlist_index_of 0 >= if
+                            elif locs @ xa @ xn @ local-use strlist_index_of 0 >= xa @ xn @ ta @ tn @ toks @ i @ 1 ll_tok quotation-open? not and if
                                 toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
                             elif toks @ i @ 1 ll_tok show > if
                                 xa @ xn @ word-kind
@@ -11326,7 +11335,7 @@ word check-buf
                 g_chk_path xa ! g_chk_pathn xn !
             end
             g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
-            "--artifact" cmd_arg "obj" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
+            "--diagnostics-format" cmd_arg "json" cmd_arg
             pa pn path_dir cmd_cwd
             open_pipe
             let cmd r w in
@@ -16126,7 +16135,7 @@ end
 #git-signs-later [*] -> [*]
 # The signs guessed found anew once nothing was typed for a while.
 word git-signs-later
-    g_loop @ 250 0 q(
+    g_loop @ 250 0 q( drop
         0 g_git_timer!
         monotonic_ns g_changed_at @ - 200000000 < if git-signs-later else
             g_bufs @ da_len for i in g_bufs @ i da_get -1 Buf.git_chg! end

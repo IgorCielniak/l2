@@ -428,13 +428,22 @@ word new-session
     end
 end
 
+#__options [* | how:str] -> [* | how:str]
+# As they are: a name alone would be taken for the command.
+word __options
+    let how:str in
+        how trim let t:str in t.len 0 != if t.ptr c@ '-' != if how "%s: options are wanted here, -n gives a window its name" sprintf throw_msg end end end
+        how
+    end
+end
+
 #new-window [*, s:Session, how:str | command:str] -> [* | w:Window]
 # Another window of it, with the shell or that command; it is not shown yet.
 # how are the options of the command new-window, `"-n logs -c /var/log"`.
 word new-window
     let s how:str command:str in
         command.len if command mux-quoted else "" str_copy end let c_:str in
-            s as int how c_ "new-window -d -P -F #{window_id} -t $%d: %s %s" sprintf __made as Window
+            s as int how __options c_ "new-window -d -P -F #{window_id} -t $%d: %s %s" sprintf __made as Window
             c_ str_free
         end
     end
@@ -446,7 +455,7 @@ end
 word new-pane
     let beside how:str command:str in
         command.len if command mux-quoted else "" str_copy end let c_:str in
-            beside as int how c_ "split-window -P -F #{pane_id} -t %%%d %s %s" sprintf __made as Pane
+            beside as int how __options c_ "split-window -P -F #{pane_id} -t %%%d %s %s" sprintf __made as Pane
             c_ str_free
         end
     end

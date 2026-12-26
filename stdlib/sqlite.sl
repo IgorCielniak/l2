@@ -144,6 +144,7 @@ struct Sqlite
     field kept i64              # the pages in memory
     field newest SqPage*
     field oldest SqPage*
+    field idle i64              # and how many they are
     field pieces SqPiece*       # the memory for pages that has room
     field piece_next i64        # how many bytes the next one gets
     field spare SqRows*         # walks that ended, for the next ones (chained by own)
@@ -168,6 +169,7 @@ struct Sqlite
     field finish WordAddr       # the same shape: before the file is closed
     field writes i64            # counts the changes: a walk looks for its place anew
     field sort_room i64         # how many bytes of rows an index is sorted in
+    field foreign_keys i64      # 1: REFERENCES are checked
 end
 
 # A list of values: a key to look for, or a new row.
@@ -491,7 +493,7 @@ end
 # Nobody uses the page now: it is the newest of those.
 word _sq_age_in
     let db:Sqlite p:SqPage in
-        1 p.aged!  0 p.again!
+        1 p.aged!  0 p.again!  db.idle@ 1 + db.idle!
         0 p.newer!  db.newest@ p.older!
         db.newest@ if db.newest@ p SqPage.newer! else p db.oldest! end
         p db.newest!
@@ -501,7 +503,7 @@ end
 #_sq_age_out [*, db:Sqlite | p:SqPage] -> [*]
 word _sq_age_out
     let db:Sqlite p:SqPage in
-        0 p.aged!
+        0 p.aged!  db.idle@ 1 - db.idle!
         p.newer@ if p.newer@ p.older@ SqPage.older! else p.older@ db.newest! end
         p.older@ if p.older@ p.newer@ SqPage.newer! else p.newer@ db.oldest! end
     end
@@ -545,10 +547,11 @@ end
 
 #_sq_cache_trim [*, db:Sqlite | bytes:int] -> [*]
 # Forgets pages, the oldest first, until no more than that are kept or all
-# others are used.
+# others are used.  A quarter of it is for pages that are not changed, however
+# many a transaction has changed: else each would be read again and again.
 word _sq_cache_trim
     let db:Sqlite room in
-        while db.kept@ db.page_size@ * room > db.oldest@ 0 != and do
+        while db.kept@ db.page_size@ * room > db.idle@ db.page_size@ * room 4 / 0 max > and do
             db.oldest@ let p:SqPage in
                 p.refs@ p.dirty@ bor if db p _sq_age_out
                 elif p.again@ if db p _sq_age_out db p _sq_age_in

@@ -134,8 +134,8 @@ end
 
 test "a local's address"
     # (a word given it may put other memory there)
-    "word fill let p in 8 halloc p ! end end\nword f 8 halloc let x in x hfree &x fill x hfree end end" silent
-    "word f 8 halloc 0 let x y in x &y ! y hfree end end" silent
+    "word fill let p in p 8 halloc ! end end\nword f 8 halloc let x in x hfree &x fill x hfree end end" silent
+    "word f 8 halloc 0 let x y in &y x ! y hfree end end" silent
     "word f 8 halloc let x in &x @ hfree end end" silent
     "memory" "word f 8 halloc let x in &x drop x hfree\n x hfree end end" told
     "3 the memory `halloc` makes (line 2) is freed twice: it was freed on line 2\n" assert-str=

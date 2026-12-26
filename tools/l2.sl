@@ -2042,7 +2042,7 @@ word clean-cache
     let dry in
         dry if
             cache_entries let l in
-                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left write_buf "  " write_buf e entry_path puts end end
+                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left 2dup write_buf str_free "  " write_buf e entry_path puts end end
                 l da_len "entry" "entries" counted ", " str_cat l cache_total bytes str_cat puts
             end
         else

@@ -104,6 +104,7 @@
 
 import stdlib.sl
 import hma.sl
+import str.sl
 import strbuf.sl
 import float.sl
 import ct_store.sl
@@ -1104,13 +1105,26 @@ end
 compile-only
 
 #__fm-text-size [* | lexeme] -> [* | n]
-# How many bytes a string literal has (an escape is one).
+# How many bytes a string literal has.
 word __fm-text-size
-    let c in
-        0 1 while dup c string-length 1 - < do
-            dup c swap dup 1 + string-slice "\\" string-equal? if 1 + end 1 +
-            swap 1 + swap
-        end drop
+    8 halloc let c cells_ in
+        cells_ c !
+        cells_ @ c string-utf8-length 1 - 1 0 let a end_ i n in
+            while i end_ < do
+                n 1 + n!
+                a i + c@ '\\' != if i 1 + i! continue end
+                a i + 1 + c@ let e in
+                    e 'x' == if i 4 + i! continue end
+                    e 'u' != if i 2 + i! continue end
+                end
+                a i + 2 + end_ i - 2 - _str_code_point let cp k in
+                    n cp 0x7f > + cp 0x7ff > + cp 0xffff > + n!
+                    i k + 2 + i!
+                end
+            end
+            cells_ hfree
+            n
+        end
     end
 end
 compile-only

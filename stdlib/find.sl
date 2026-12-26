@@ -15,6 +15,12 @@
 # goes from the examples' inputs, a word at a time; a state met before is
 # not kept again, so that each has the simplest program that gives it.
 #
+# What fits the examples may fit them by accident.  So each program that is found
+# runs twice, the second time in other memory (other addresses, lists with more
+# room): one that then does something else is left out.  Then it gets values
+# changed a little (_find_vary), and the programs that do not agree on those are
+# shown apart.
+#
 # The child cannot do harm: a seccomp filter leaves it the system calls for
 # its own memory; any other ends the try.  A text or a list given to a word is a copy,
 # with a page after it that no access is allowed to.
@@ -43,6 +49,16 @@ const _FD_PAGE 4096
 const _FD_WORD 0
 const _FD_CONST 1
 const _FD_STACK 2               # a stack word, done here
+
+const _FD_VARIED 14             # the most changed examples a program is tried on
+const _FD_SLOT 0x2000           # the bytes for what a program makes of one of them
+
+# what became of a program on a changed example
+const _FD_UNKNOWN 0             # not tried
+const _FD_GAVE 1
+const _FD_CRASHED 2
+const _FD_NOTHING 3             # it left something that is no value
+const _FD_SLOW 4                # it was stopped
 
 const _FD_AGAIN 91              # how the child ends itself
 const _FD_DONE 92
@@ -92,6 +108,25 @@ struct FindHit
     field step int
     field cost int
     field in_place int
+    field checked int           # 0: not yet, 1: it does it again, 2: it does not
+end
+
+# What a program made of a changed example (after it the values, each as
+# _find_size has it).
+struct FindSlot
+    field how int               # _FD_UNKNOWN ...
+    field types int
+    field count int
+    field size int
+end
+
+# A program that is shown.
+struct FindFound
+    field path ptr              # its steps (dyn_arr.sl)
+    field text ptr
+    field text_len int
+    field first int             # its slots: this one and those after it
+    field group int
 end
 
 # Shared with the child.
@@ -102,7 +137,8 @@ struct FindShared
     field state int             # where the search is
     field step int
     field tries int
-    field confirmed int
+    field confirmed int         # the program run alone did it: 1 once, 2 in other memory too
+    field at int                # the changed example it goes on with
     field full int
 end
 
@@ -137,6 +173,15 @@ struct Find
     field ex int                # the example being run
     field now FindStep*
     field single int            # confirming a hit
+    field elsewhere int         # its second run, in other memory
+    field varying int           # its runs on the changed examples
+    field varied ptr            # those: cells as f.goal@
+    field varied_n int
+    field slots ptr             # shared: what became of them
+    field first int             # the first slot of the program run
+    field told int              # how to choose was said
+    field asked ptr             # the examples as they were typed
+    field asked_len int
     field until int             # when the time is over
     field cpu int               # the memory a child began with
     # the pass
@@ -362,6 +407,10 @@ word _find_val let f:Find ex i in f.vals@ ex _FD_VALUES * i + 8 * + @ end end
 # The end of buffer i, where the page no access is allowed to begins.
 word _find_buf let f:Find i in f.bufs@ i 1 + _FD_TEXT _FD_PAGE 2 * + * + _FD_PAGE - end end
 
+#_find_place [*, f:Find | i:int] -> [* | end:ptr]
+# Where the text or the list in buffer i ends: at that page, or some bytes before it.
+word _find_place let f:Find i in f i _find_buf f.elsewhere@ if 48 - end end end
+
 #_find_pair? [* | letter:int] -> [* | flag:flag]
 # An address and a length.
 word _find_pair? let l in l 's' == l 'a' == or l 'b' == or end end
@@ -384,14 +433,14 @@ word _find_push
     let f:Find letter t p k sp in
         t 's' == if
             # (the NUL a literal has after it is there too)
-            f k _find_buf p @ - 1 - let to in
+            f k _find_place p @ - 1 - let to in
                 to p 8 + p @ memcpy 2drop to p @ + 0 c!
                 sp 8 - to ! sp 16 - p @ ! sp 16 -
             end
         elif t 'l' == if
-            f k _find_buf p @ 8 * - 8 - let to in
+            f k _find_place p @ 8 * - 8 - let to in
                 to p p @ 8 * 8 + memcpy 2drop
-                letter 'd' == if sp 8 - p arr>da ! sp 8 -
+                letter 'd' == if sp 8 - p arr>da f.elsewhere@ if p @ 3 * 5 + da_reserve end ! sp 8 -
                 elif letter 'l' != if sp 8 - to 8 + ! sp 16 - p @ ! sp 16 - else sp 8 - to ! sp 8 - end
             end
         else sp 8 - p @ ! sp 8 - end
@@ -402,6 +451,26 @@ end
 # A word that takes the letter can have a value of the type.
 word _find_fits?
     let l t in l t == l 'a' == l 'd' == or t 'l' == and or l 'b' == t 's' == t 'l' == or and or end
+end
+
+#_find_goal_cells [* | f:Find] -> [* | n:int]
+# How many cells the goal has; for a changed example the list that is given in its
+# place, when the two had as many.
+word _find_goal_cells
+    let f:Find in
+        f.goal@ f.ex@ _FD_VALUES * 8 * + @ @ let n in
+            f.varying@ if
+                f _find_state0 let types count in
+                    count for i in
+                        types i _find_type 'l' == if f.in@ i 8 * + @ @ n == else 0 end if
+                            f.varied@ f.sh@ FindShared.at@ 1 - _FD_VALUES * i + 8 * + @ @ ret
+                        end
+                    end
+                end
+            end
+            n
+        end
+    end
 end
 
 #_find_take [*, f:Find | sp:ptr] -> [* | ok:flag]
@@ -452,7 +521,7 @@ word _find_take
                                         # (q: the cells of a list without their count, compared with the goal's)
                                         l 'q' == if
                                             f.goal_count@ 1 == f.goal_types@ 'l' == and not if 0 ret end
-                                            f.goal@ f.ex@ _FD_VALUES * 8 * + @ @ to over !
+                                            f _find_goal_cells to over !
                                             to 8 + from rot 8 * memcpy 2drop
                                         else
                                             from @ let m in
@@ -582,11 +651,24 @@ word _find_stack_step
     end
 end
 
+#_find_slot [*, f:Find | v:int] -> [* | slot:FindSlot]
+# The place for what the program run makes of changed example v.
+word _find_slot over Find.first@ + _FD_SLOT * swap Find.slots@ + as FindSlot end
+
 #_find_failed [*, f:Find, s:FindStep, k:int | sig:int] -> [*]
 # A signal ended the word, step k: after one that may have left the memory in disorder the
 # child ends, and a word that did it often is not tried again.
 word _find_failed
     let f:Find s:FindStep k sig in
+        f.varying@ if
+            f.sh@ let sh:FindShared in
+                sig 26 == if _FD_SLOW else _FD_CRASHED end f sh.at@ 1 - _find_slot swap FindSlot.how!
+                # (one that is slow is not tried on the rest)
+                sig 26 == if f.varied_n@ sh.at! end
+            end
+            sig 8 == if ret end
+            _FD_AGAIN _find_end
+        end
         sig 8 == if ret end
         f.bad@ k + dup c@ 1 + 200 min c!
         f.single@ if _FD_AGAIN _find_end end
@@ -650,7 +732,7 @@ word _find_back
     let f:Find in
         f f.ex@ 0 _find_val f.types@ let was t in
             f.out@ f.out_n@ + let to in
-                f 0 _find_buf t 's' == if was @ - 1 - else was @ 8 * - end let from in
+                f 0 _find_place t 's' == if was @ - 1 - else was @ 8 * - end let from in
                     to was @ ! to 8 + was _find_pad
                     to 8 + from t 's' == if was @ else was @ 8 * end memcpy 2drop
                 end
@@ -719,7 +801,7 @@ word _find_step_at swap Find.steps@ swap da_get as FindStep end
 word _find_try
     let f:Find k in
         f k _find_step_at let s:FindStep in
-            s.kind@ _FD_WORD == if f.bad@ k + c@ 5 > if 0 ret end f s k _find_word_step ret end
+            s.kind@ _FD_WORD == if f.bad@ k + c@ 5 > f.single@ not and if 0 ret end f s k _find_word_step ret end
             s.kind@ _FD_STACK == if f s.what@ _find_stack_step ret end
             # (a constant)
             f.count@ _FD_VALUES >= if 0 ret end
@@ -918,18 +1000,63 @@ word _find_path
     end
 end
 
-#_find_again? [*, f:Find | path:ptr] -> [* | flag:flag]
-# Whether the program gives the goal, from the start.
-word _find_again?
+#_find_through [*, f:Find | path:ptr] -> [* | ok:flag]
+# The program run on the values that are open: whether it gave something.
+word _find_through
     let f:Find path in
-        0 f.out_n! f 0 _find_open
+        0 f.out_n!
         path da_len for i in
             f path i da_get _find_try not if 0 ret end
-            i 1 + path da_len == if f _find_goal? ret end
+            i 1 + path da_len == if 1 ret end
             f.vals@ f.new@ f.examples@ _FD_VALUES * 8 * memcpy 2drop
             f.got_types@ f.types! f.got_count@ f.count! f.got_depends@ f.depends!
         end
         0
+    end
+end
+
+#_find_again? [*, f:Find | path:ptr] -> [* | flag:flag]
+# Whether the program gives the goal, from the start.
+word _find_again?
+    let f:Find path in f 0 _find_open f path _find_through if f _find_goal? else 0 end end
+end
+
+#_find_vary_run [*, f:Find | path:ptr] -> [*]
+# The program on the changed examples, from the one it is at.
+word _find_vary_run
+    let f:Find path in
+        f 0 _find_open
+        f.sh@ f.types@ f.count@ f.depends@ let sh:FindShared types count depends in
+            1 f.examples! 1 f.varying!
+            while sh.at@ f.varied_n@ < do
+                sh.at@ let v in
+                    v 1 + sh.at!
+                    f v _find_slot let slot:FindSlot in
+                        _FD_NOTHING slot.how!
+                        f.vals@ f.varied@ v _FD_VALUES * 8 * + _FD_VALUES 8 * memcpy 2drop
+                        types f.types! count f.count! depends f.depends!
+                        f path _find_through if f slot _find_vary_keep end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#_find_vary_keep [*, f:Find | slot:FindSlot] -> [*]
+# What the program left, kept in the slot.
+word _find_vary_keep
+    let f:Find slot:FindSlot in
+        slot FindSlot.size + 0 let to n in
+            f.got_count@ for i in
+                f.new@ i 8 * + @ f.got_types@ i _find_type over _find_size let v size in
+                    # (too long: not compared)
+                    n size + _FD_SLOT FindSlot.size - > if _FD_UNKNOWN slot.how! ret end
+                    to n + v size memcpy 2drop n size + n!
+                end
+            end
+            n slot.size! f.got_types@ slot.types! f.got_count@ slot.count! _FD_GAVE slot.how!
+        end
     end
 end
 
@@ -947,7 +1074,19 @@ word _find_child
         _find_sandbox 0 < if _FD_DONE 1 + syscall.exit drop end
         path if
             1 f.single! 0 f.goal_only!
-            f path _find_again? if f path _find_again? else 0 end if _FD_DONE else _FD_AGAIN end _find_end
+            f.sh@ let sh:FindShared in
+                sh.confirmed@ 2 < if
+                    f path _find_again? not if _FD_DONE _find_end end
+                    1 sh.confirmed!
+                    # (other addresses, other bytes after what is given)
+                    1 f.elsewhere! 5000 halloc drop
+                    _FD_VALUES for i in f i _find_place 48 0xa5 memset end
+                    f path _find_again? not if _FD_DONE _find_end end
+                    0 f.elsewhere! 2 sh.confirmed!
+                end
+                f.slots@ if f path _find_vary_run end
+            end
+            _FD_DONE _find_end
         end
         f _find_pass
         _FD_DONE _find_end
@@ -1000,6 +1139,40 @@ word _find_run
     end
 end
 
+#_find_check [*, f:Find, h:FindHit, path:ptr | vary:flag] -> [* | ok:flag]
+# Whether the program does what the examples say each time, also in other memory;
+# with VARY it goes on to the changed examples, and what became of them is in its
+# slots, from f.first@ on.  As many children as it takes.
+word _find_check
+    let f:Find h:FindHit path vary in
+        h.checked@ 2 == if 0 ret end
+        h.checked@ 1 == vary not and if 1 ret end
+        f.sh@ f.slots@ let sh:FindShared slots in
+            h.checked@ if 2 else 0 end sh.confirmed! 0 sh.at!
+            vary if f.varied_n@ for v in _FD_UNKNOWN f v _find_slot swap FindSlot.how! end else 0 f.slots! end
+            begin
+                f path _find_run let status in
+                    status _FD_DONE == status -2 == or sh.confirmed@ 2 < or f.slots@ not or sh.at@ f.varied_n@ >= or if break end
+                end
+            again
+            slots f.slots!
+            sh.confirmed@ 2 == if 1 h.checked! 1 ret end
+            2 h.checked!
+            sh.confirmed@ 1 == if f path _find_odd end
+            0
+        end
+    end
+end
+
+global _find_odds               # the programs left out: their texts (a string list)
+
+#_find_odd [*, f:Find | path:ptr] -> [*]
+# The program does something else each time.
+word _find_odd
+    _find_odds @ 0 == if strlist_new _find_odds! end
+    _find_program _find_odds @ -rot strlist_push _find_odds!
+end
+
 #_find_go [*, f:Find, from:int, to:int, basic:flag | goal_only:flag] -> [*]
 # A pass, with as many children as it takes.
 word _find_go
@@ -1024,6 +1197,7 @@ word _find_search
     let f:Find in
         f.sh@ let sh:FindShared in
             f 0 1 0 0 _find_go
+            f _find_sift
             1 sh.states_n@ 2 0 let from to steps last in
                 while steps f.most@ <= last not and monotonic_ns f.until@ < and do
                     sh.hits_n@ last! f.until@ let until in
@@ -1036,6 +1210,26 @@ word _find_search
                     steps 1 + steps!
                 end
             end
+        end
+    end
+end
+
+#_find_sift [* | f:Find] -> [*]
+# The words found are run alone, so that programs are looked for when all are
+# accidents.  (Of many the first ones: some are none.)
+word _find_sift
+    0 let f:Find to in
+        f.sh@ let sh:FindShared in
+            sh.hits_n@ 30 > if ret end
+            sh.hits_n@ for i in
+                f i _find_hit_at let h:FindHit in
+                    f h _find_path let path in
+                        f h path 0 _find_check if f to _find_hit_at h FindHit.size memcpy 2drop to 1 + to! end
+                        path da_free
+                    end
+                end
+            end
+            to sh.hits_n!
         end
     end
 end
@@ -1468,40 +1662,439 @@ end
 #_find_by_hit [*, a:FindHit | b:FindHit] -> [* | order:int]
 word _find_by_hit FindHit.cost@ swap FindHit.cost@ swap - end
 
+# ---- Changed examples -------------------------------------------------------
+
+#_find_change_int [*, x:int | m:int] -> [* | y:int]
+word _find_change_int
+    let x m in m match [0] => x 1 + [1] => x neg [2] => 0 [3] => x 2 * 1 + [4] => 100 [_] => x end end
+end
+wrapping
+
+#_find_change_list [*, l:ptr | m:int] -> [* | l:ptr]
+# Another list (a count and the cells): one more, turned around, one less, the first
+# one again at the end, the first one negative, none.
+word _find_change_list
+    let l m in
+        l @ let n in
+            n 2 + 8 * halloc let to in
+                to l n 1 + 8 * memcpy 2drop
+                n 0 == if m 0 == if to 1 ! to 8 + 7 ! end to ret end
+                m match
+                    [0] => to n 1 + ! to n 1 + 8 * + l n 8 * + @ 1 + !
+                    [1] => n for i in to i 1 + 8 * + l n i - 8 * + @ ! end
+                    [2] => to n 1 - !
+                    [3] => to n 1 + ! to n 1 + 8 * + l 8 + @ !
+                    [4] => to 8 + l 8 + @ neg !
+                    [_] => to 0 !
+                end
+                to
+            end
+        end
+    end
+end
+wrapping
+
+#_find_next_char [* | c:int] -> [* | c:int]
+# Another one of the same kind.
+word _find_next_char
+    let c in
+        c match
+            ['a'..'y' | 'A'..'Y' | '0'..'8'] => c 1 +
+            ['z' | 'Z'] => c 25 -
+            ['9'] => '1'
+            [_] => 'x'
+        end
+    end
+end
+
+#_find_change_text [*, p:ptr | m:int] -> [* | p:ptr]
+# Another text (a length and the bytes): turned around, with one more, with letters
+# of more bytes (and a wide one), without the first, in the other case, twice, none.
+word _find_change_text
+    let p m in
+        p @ p 8 + let n a in
+            n 2 * 24 + halloc dup n 2 * 24 + memzero let to in
+                to n ! to 8 + a n memcpy 2drop
+                m match
+                    # (only of ASCII, or it is no text any more)
+                    [0] =>
+                        n for i in a i + c@ 127 > if to ret end end
+                        n for i in to 8 + i + a n 1 - i - + c@ c! end
+                    [1] => n if to n 1 + ! to 8 + n + a n 1 - + c@ _find_next_char c! else to 1 ! to 8 + 'a' c! end
+                    [2] => to n 5 + ! to 8 + n + "é語" memcpy 2drop
+                    [3] => n if a c@ 128 < if to n 1 - ! to 8 + a 1 + n 1 - memcpy 2drop to 8 + n 1 - + 0 c! end end
+                    [4] => n for i in to 8 + i + a i + c@ dup is_alpha? if 32 bxor end c! end
+                    [5] => n 2 * _FD_TEXT < if to n 2 * ! to 8 + n + a n memcpy 2drop end
+                    [_] => to 0 ! to 8 + 0 c!
+                end
+                to
+            end
+        end
+    end
+end
+
+#_find_change [*, type:int, at:ptr | m:int] -> [* | at:ptr]
+# The value changed in way m.
+word _find_change
+    let t at m in
+        t match
+            ['s'] => at m _find_change_text
+            ['l'] => at m _find_change_list
+            ['f'] => 8 halloc dup at @ as float m match [0] => 1.0 f+ [1] => fneg [2] => drop 0.0 [3] => 2.0 f* [4] => drop 0.5 [_] => end as int !
+            [_] => 8 halloc dup at @ m _find_change_int !
+        end
+    end
+end
+
+#_find_vary [* | f:Find] -> [*]
+# The changed examples: one value of the first example changed, in each way.
+word _find_vary
+    dup _find_state0
+    _FD_VARIED _FD_VALUES * 8 * halloc let f:Find types count all in
+        all f.varied! 0 f.varied_n!
+        7 for m in count for k in
+            f.varied_n@ _FD_VARIED >= if ret end
+            types k _find_type f.in@ k 8 * + @ let t was in
+                t was m _find_change let at in
+                    t at was _find_same? if continue end
+                    # (the same change by two ways)
+                    0 f.varied_n@ for v in
+                        t all v _FD_VALUES * k + 8 * + @ at _find_same? if
+                            all v _FD_VALUES * k + 8 * + @ was != or
+                        end
+                    end
+                    if continue end
+                    all f.varied_n@ _FD_VALUES * 8 * + let to in
+                        to f.in@ _FD_VALUES 8 * memcpy 2drop
+                        to k 8 * + at !
+                    end
+                    f.varied_n@ 1 + f.varied_n!
+                end
+            end
+        end end
+    end
+end
+
+#_find_slot_of [*, f:Find, d:FindFound | v:int] -> [* | slot:FindSlot]
+word _find_slot_of
+    let f:Find d:FindFound v in f.slots@ d.first@ v + _FD_SLOT * + as FindSlot end
+end
+
+#_find_agree? [*, a:FindSlot | b:FindSlot] -> [* | flag:flag]
+# Whether two programs did the same with a changed example (one that was not tried agrees
+# with all).
+word _find_agree?
+    let a:FindSlot b:FindSlot in
+        a.how@ _FD_UNKNOWN == b.how@ _FD_UNKNOWN == or if 1 ret end
+        a.how@ b.how@ != if 0 ret end
+        a.how@ _FD_GAVE != if 1 ret end
+        a.types@ b.types@ == a.count@ b.count@ == and not if 0 ret end
+        a FindSlot.size + b FindSlot.size + let p q in
+            a.count@ for i in
+                a.types@ i _find_type let t in
+                    t p q _find_same? not if 0 ret end
+                    p t p _find_size + p! q t q _find_size + q!
+                end
+            end
+        end
+        1
+    end
+end
+
+#_find_tried? [*, f:Find | d:FindFound] -> [* | flag:flag]
+# Whether the program ran on a changed example (there may have been no time).
+word _find_tried?
+    let f d in
+        f Find.varied_n@ for v in f d v _find_slot_of FindSlot.how@ _FD_UNKNOWN != if 1 ret end end
+        0
+    end
+end
+
+#_find_agree_all? [*, f:Find, a:FindFound | b:FindFound] -> [* | flag:flag]
+word _find_agree_all?
+    let f a b in
+        f a _find_tried? f b _find_tried? != if 0 ret end
+        f Find.varied_n@ for v in f a v _find_slot_of f b v _find_slot_of _find_agree? not if 0 ret end end
+        1
+    end
+end
+
+#_find_doubt [*, f:Find | d:FindFound] -> [* | doubt:int]
+# Why a program may be an accident: 1, it leaves the same whatever it is given; 2, it
+# has no result for most other values; 3, it was not tried; else 0.
+word _find_doubt
+    0 0 1 let f:Find d:FindFound gave none same in
+        f.varied_n@ for v in
+            f d v _find_slot_of let slot:FindSlot in
+                slot.how@ match
+                    [_FD_GAVE] =>
+                        gave 1 + gave!
+                        slot.types@ f.goal_types@ == slot.count@ f.goal_count@ == and if
+                            slot FindSlot.size + let p in
+                                f.goal_count@ for i in
+                                    f.goal_types@ i _find_type let t in
+                                        t p f.goal@ i 8 * + @ _find_same? same and same!
+                                        p t p _find_size + p!
+                                    end
+                                end
+                            end
+                        else 0 same! end
+                    [_FD_UNKNOWN | _FD_SLOW] =>
+                    [_] => none 1 + none!
+                end
+            end
+        end
+        f.varied_n@ if f d _find_tried? not if 3 ret end end
+        none gave > if 2 elif same gave 3 > and if 1 else 0 end
+    end
+end
+
+# ---- The list ---------------------------------------------------------------
+
+#_find_put_values [*, sb:ptr, types:int, count:int, p:ptr | cells:flag] -> [* | sb:ptr]
+# Values as an example has them.  p: one after the other, or a cell each (cells: 1).
+word _find_put_values
+    let sb types count p cells_ in
+        count for i in
+            i if sb " " strbuf_append drop end
+            types i _find_type cells_ if p i 8 * + @ else p end let t at in
+                t match
+                    ['s'] =>
+                        at @ 40 > if sb "\"" strbuf_append at 8 + 37 str_escape strbuf_append "...\"" strbuf_append
+                        else sb "\"" strbuf_append at 8 + at @ str_escape strbuf_append "\"" strbuf_append end
+                    ['l'] =>
+                        sb "[" strbuf_append
+                        at @ 12 min for k in k if " " strbuf_append end at k 1 + 8 * + @ strbuf_append_int end
+                        at @ 12 > if " ..." strbuf_append end "]" strbuf_append
+                    ['f'] => sb at @ as float f>str strbuf_append
+                    [_] => sb at @ strbuf_append_int
+                end
+                sb!
+                cells_ not if p t at _find_size + p! end
+            end
+        end
+        sb
+    end
+end
+
+#_find_put_varied [*, sb:ptr, f:Find | v:int] -> [* | sb:ptr]
+word _find_put_varied
+    let sb f:Find v in
+        f _find_state0 let types count in sb types count f.varied@ v _FD_VALUES * 8 * + 1 _find_put_values end
+    end
+end
+
+#_find_state0 [* | f:Find] -> [*, types:int | count:int]
+# What kinds of values an example has.
+word _find_state0 0 _find_state let st:FindState in st.types@ st.count@ end end
+
+#_find_tell [*, f:Find, found:ptr, groups:int | picks:ptr] -> [* | picks:ptr]
+# The changed examples that tell the groups apart, added to picks: each time the one
+# that parts the most, until each group is alone.
+word _find_tell
+    let f:Find found groups picks in
+        begin
+            f found groups picks -1 _find_kinds let most in
+                -1 let best in
+                    f.varied_n@ for v in
+                        f found groups picks v _find_kinds let n in n most > if n most! v best! end end
+                    end
+                    best 0 < if picks ret end
+                    picks best da_push picks!
+                    most groups >= picks da_len 3 >= or if picks ret end
+                end
+            end
+        again
+    end
+end
+
+#_find_kinds [*, f:Find, found:ptr, groups:int, picks:ptr | v:int] -> [* | n:int]
+# How many kinds of groups the picks, and v unless it is -1, tell apart.
+word _find_kinds
+    0 let f found groups picks v n in
+        groups for g in
+            0 g for h in f found g da_get found h da_get picks v _find_alike? or end
+            not if n 1 + n! end
+        end
+        n
+    end
+end
+
+#_find_alike? [*, f:Find, a:FindFound, b:FindFound, picks:ptr | v:int] -> [* | flag:flag]
+# Whether two programs did the same with the examples picked and with v.
+word _find_alike?
+    let f a b picks v in
+        picks da_len for i in
+            picks i da_get let k in f a k _find_slot_of f b k _find_slot_of _find_agree? not if 0 ret end end
+        end
+        v 0 < if 1 else f a v _find_slot_of f b v _find_slot_of _find_agree? end
+    end
+end
+
+#_find_put_told [*, sb:ptr, f:Find, d:FindFound, v:int | said:flag] -> [* | sb:ptr]
+# `do 1 5 -> 6`: what the program does with a changed example (said: "do" was said).
+word _find_put_told
+    let sb f:Find d:FindFound v said in
+        f d v _find_slot_of let slot:FindSlot in
+            slot.how@ _FD_CRASHED == if sb "stop with an error for " strbuf_append f v _find_put_varied ret end
+            slot.how@ _FD_NOTHING == if sb "have no result for " strbuf_append f v _find_put_varied ret end
+            slot.how@ _FD_SLOW == if sb "take long for " strbuf_append f v _find_put_varied ret end
+            sb said if "" else "do " end strbuf_append f v _find_put_varied " -> " strbuf_append
+            slot.types@ slot.count@ slot FindSlot.size + 0 _find_put_values
+        end
+    end
+end
+
+#_find_head [*, f:Find, d:FindFound, picks:ptr | parts:flag] -> [*]
+# The line over a group: what its programs do and the others do not, and what
+# speaks against it.
+word _find_head
+    256 strbuf_new let f:Find d:FindFound picks parts sb in
+        f d _find_doubt let doubt in
+            parts doubt or not if sb strbuf_free ret end
+            sb "(these " strbuf_append sb!
+            parts if
+                # (what it was not tried on says nothing of it)
+                8 da_new 0 0 let known said n in
+                    picks da_foreach let v in f d v _find_slot_of FindSlot.how@ _FD_UNKNOWN != if known v da_push known! end end end
+                    known da_len n!
+                    n for i in
+                        i if sb i 1 + n == if " and " else ", " end strbuf_append sb! end
+                        sb f d known i da_get said _find_put_told sb!
+                        f d known i da_get _find_slot_of FindSlot.how@ _FD_GAVE == said!
+                    end
+                    known da_free
+                    n 0 != doubt 0 != and if sb "; " strbuf_append sb! end
+                end
+            end
+            sb doubt match
+                [1] => "leave the same whatever they are given" strbuf_append
+                [2] => "have no result for most other values" strbuf_append
+                [3] => "were not tried with other values: there was no time" strbuf_append
+                [_] =>
+            end
+            ")" strbuf_append sb!
+        end
+        sb strbuf_str puts sb strbuf_free
+    end
+end
+
+#_find_put_found [*, f:Find | d:FindFound] -> [*]
+# A program, and its words.
+word _find_put_found
+    let f:Find d:FindFound in
+        d.path@ let path in
+            path da_len 1 == if f path 0 da_get _find_step_at d.text@ d.text_len@ 0 _find_said ret end
+            d.text@ d.text_len@ puts
+            path da_len for k in
+                f path k da_get _find_step_at let s:FindStep in
+                    s.kind@ _FD_WORD == if
+                        0 k for j in path j da_get path k da_get == or end
+                        not if s s.name@ s.name_len@ 1 _find_said end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#_find_groups [*, f:Find | found:ptr] -> [* | firsts:ptr]
+# Puts the programs that do the same into groups (the numbers from 0 on): the
+# first one of each.  Those that may be an accident come last.
+word _find_groups
+    8 da_new let f:Find found firsts in
+        found da_len for i in
+            found i da_get as FindFound -1 let d:FindFound at in
+                firsts da_len for g in at 0 < if f firsts g da_get d _find_agree_all? if g at! end end end
+                at 0 < if firsts da_len at! firsts d da_push firsts! end
+                at d.group!
+            end
+        end
+        8 da_new let sorted_ in
+            4 for doubt in
+                doubt match [0] => 0 [1] => 3 [2] => 2 [_] => 1 end let kind in
+                    firsts da_foreach let d in f d _find_doubt kind == if sorted_ d da_push sorted_! end end end
+                end
+            end
+            firsts da_free
+            sorted_
+        end
+    end
+end
+
+#_find_say_odd [*] -> [*]
+# The programs that were left out.
+word _find_say_odd
+    _find_odds @ 0 == if ret end
+    "(left out, as what they leave changes with the memory they run in: " ewrite_buf
+    _find_odds @ strlist_len 5 min for i in i if ", " ewrite_buf end _find_odds @ i strlist_get ewrite_buf end
+    _find_odds @ strlist_len 5 > if " ..." ewrite_buf end
+    ")\n" ewrite_buf
+end
+
+#_find_say_more [*, f:Find, d:FindFound | v:int] -> [*]
+# How one more example, what d does with changed example v, chooses.
+word _find_say_more
+    let f:Find d:FindFound v in
+        f d v _find_slot_of FindSlot.how@ _FD_GAVE != if ret end
+        256 strbuf_new f.asked@ f.asked_len@ trim strbuf_append " ; " strbuf_append
+        f v _find_put_varied " -> " strbuf_append
+        f d v _find_slot_of let slot:FindSlot in slot.types@ slot.count@ slot FindSlot.size + 0 _find_put_values end
+        let sb in
+            "(one more example chooses: l2 find " ewrite_buf sb strbuf_str shell_quote ewrite_buf ")\n" ewrite_buf
+            sb strbuf_free
+        end
+        1 f.told!
+    end
+end
+
 #_find_show [* | f:Find] -> [* | shown:int]
-# The hits, the simplest first, each confirmed in a process of its own.
+# The hits, the simplest first, each confirmed in a process of its own; those
+# that do not agree on changed examples in groups.
 word _find_show
-    16 da_new 0 strlist_new let f:Find hits shown said in
+    16 da_new 16 da_new strlist_new let f:Find hits found said in
+        f _find_vary
+        f.show@ 200 min f.varied_n@ * _FD_SLOT * 1 max _find_shared f.slots!
         f.sh@ let sh:FindShared in
             sh.hits_n@ for i in hits f.hits@ i FindHit.size * + da_push hits! end
             hits q( _find_by_hit ) da_sort_by drop
-            # (a second more for them, at least)
+            # (a second more for them, at least; on other values they need a few ms each,
+            # but one that is slow 60 ms)
             f.until@ monotonic_ns 1000000000 + max f.until!
-            hits da_len for i in
-                shown f.show@ >= monotonic_ns f.until@ >= or if break end
-                f hits i da_get _find_path let path in
-                    f path _find_program let pa pn in
-                        said pa pn strlist_has? if continue end
-                        f path _find_run _FD_DONE != if continue end
-                        said pa pn strlist_push said!
-                        shown 1 + shown!
-                        path da_len 1 == if f path 0 da_get _find_step_at pa pn 0 _find_said
-                        else
-                            pa pn puts
-                            path da_len for k in
-                                f path k da_get _find_step_at let s:FindStep in
-                                    s.kind@ _FD_WORD == if
-                                        0 k for j in path j da_get path k da_get == or end
-                                        not if s s.name@ s.name_len@ 1 _find_said end
-                                    end
-                                end
+            monotonic_ns 2000000000 + let vary_until in
+                hits da_len for i in
+                    found da_len f.show@ >= monotonic_ns f.until@ >= or if break end
+                    f hits i da_get _find_path let path in
+                        f path _find_program let pa pn in
+                            said pa pn strlist_has? if continue end
+                            found da_len let n in
+                                n f.varied_n@ * f.first!
+                                f hits i da_get path n 200 < monotonic_ns vary_until < and _find_check not if continue end
+                            end
+                            said pa pn strlist_push said!
+                            FindFound.size halloc as FindFound let d:FindFound in
+                                path d.path! pa d.text! pn d.text_len! f.first@ d.first!
+                                found d da_push found!
                             end
                         end
                     end
                 end
             end
         end
-        shown
+        found da_len 0 == if 0 ret end
+        f found _find_groups let firsts in
+            f firsts firsts da_len 4 da_new _find_tell let picks in
+                firsts da_len for g in
+                    firsts g da_get as FindFound let first:FindFound in
+                        g if "" puts end
+                        f first picks firsts da_len 1 > _find_head
+                        found da_foreach as FindFound let d:FindFound in d.group@ first.group@ == if f d _find_put_found end end end
+                    end
+                end
+                picks da_len if f firsts 0 da_get picks 0 da_get _find_say_more end
+            end
+        end
+        found da_len
     end
 end
 
@@ -1582,6 +2175,7 @@ word find_main
                 in_ f.in!
                 f in_ text strbuf_str _find_read let types count in
                     f f.new@ in_ table memcpy 2drop drop
+                    text strbuf_str f.asked_len! f.asked!
                     types f.got_types! count f.got_count! 1 count shl 1 - f.got_depends!
                     f -1 -1 0 _find_keep
                 end
@@ -1590,11 +2184,12 @@ word find_main
         monotonic_ns f.seconds@ 1000000000 * + f.until!
         f _find_search
         f _find_show let shown in
+            _find_say_odd
             shown 0 == if
                 "nothing does that: " ewrite_buf _find_rows @ strlist_len int>str ewrite_buf " words were tried, " ewrite_buf
                 f.sh@ FindShared.tries@ int>str ewrite_buf " times\n" ewrite_buf 1 ret
             end
-            shown f.show@ >= f.examples@ 1 == and if "(more examples leave fewer: 3 4 -> 7 ; 5 5 -> 10)\n" ewrite_buf end
+            shown f.show@ >= f.examples@ 1 == and f.told@ not and if "(more examples leave fewer: 3 4 -> 7 ; 5 5 -> 10)\n" ewrite_buf end
         end
         0
     end

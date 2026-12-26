@@ -290,8 +290,8 @@ test "a file that comes first on the import path now"
     middle-text "word a6 6 end\n" write-source "" same-as-new
     used 0 assert=
     middle-text "word a7 6 end\n" write-source "" same-as-new
-    # (it is warned of, and a compile that warns is not kept)
-    used 0 assert=
+    # (the one made before its import)
+    used 1 assert=
 end
 
 test-each "errors and warnings are those of a compile from nothing" (
@@ -319,6 +319,27 @@ test-each "errors and warnings are those of a compile from nothing" (
         middle-text t tn "word again 1 end\n" str_cat write-source "" same-as-new
         middle-text "word fine 1 end\n" write-source "" same-as-new
         "x" exe-out "11\n" assert-str=
+    end
+end
+
+# What was told before the place is told again, what comes after it is found anew.
+test "warnings before the place and after it"
+    start
+    "\nword early 5 5 ! end\nword twice 1 end\nword twice 2 end\n"
+    let m mn in
+        m mn "word a2 1 end\n" write-source "" same-as-new
+        m mn "word a0 1 end\n" write-source "" same-as-new
+        m mn "word a1 1 end\n" write-source "" same-as-new
+        age
+        m mn "word a3 6 6 ! end\n" write-source "" same-as-new
+        used 1 assert=
+        err "'!' takes" count_of 2 assert=
+        err "redefining word twice" count_of 1 assert=
+        err "2 warning(s) emitted" assert-contains
+        # (an error after them, and no warning any more)
+        m mn "word a4 6 6 ! nosuchword end\n" write-source "" same-as-new
+        m mn "word a5 1 end\n" write-source "" same-as-new
+        err "1 warning(s) emitted" assert-contains
     end
 end
 

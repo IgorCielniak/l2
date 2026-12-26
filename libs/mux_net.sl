@@ -455,14 +455,20 @@ word __clients_go
     end
 end
 
-#mux_serve [*, path:str | listen:Fd] -> [*]
-# The server, until its last session ends or it is told to.
+const __IDLE_NS 10000000000     # so long a server without a session waits for one
+const __GOING_NS 2000000000     # and one that is told to end for the last to read that
+const __GONE_S 15
+
+#mux_serve [*, path:str, listen:Fd, config:str | needed:flag] -> [*]
+# The server, until its last session ends or it is told to.  config: the file
+# of its settings, needed: it has to be there.
 word mux_serve
-    let path:str fd in
+    let path:str fd config:str needed in
         ev_new let loop in
             loop mux_new let m:Mux in
                 m mux_commands
                 m Mux.socket.addr path mux_reset_str
+                config.len if m config needed mux_config end
                 MuxServer.size halloc dup MuxServer.size memzero as MuxServer let sv:MuxServer in
                     m sv.m! fd sv.listen! path str_copy sv.path! 8 da_new sv.links!
                     fd F_SETFL O_RDWR O_NONBLOCK bor syscall.fcntl drop
@@ -472,20 +478,32 @@ word mux_serve
                     1 2 3 13 20 21 22 7 for let sig in loop sig q( drop ) ev_signal drop end end
                     loop SIGTERM q( m | drop m @ 1 Mux.stop! ) ev_signal drop
                     loop SIGUSR1 q( sv | drop sv @ as MuxServer __again ) ev_signal drop
-                    monotonic_ns 10000000000 + let patience in
+                    # (somebody who is connected and says nothing, or does not read
+                    # what he is told, does not keep a server that has nothing to do)
+                    monotonic_ns 0 let started since in
                         begin
                             m mux_turn let wait in
                                 m.stop@ if m.clients@ da_len for i in m.clients@ i da_get as MuxClient "server exited" mux_client_leave end end
                                 sv __clients_go
                                 m.stop@ sv.links@ da_len 0 == and if break end
-                                m.sessions@ da_len sv.links@ da_len or 0 == if sv.met@ m.now@ patience > or if break end end
-                                loop sv.met@ if wait else 1000 end ev_run_once drop
+                                m.sessions@ da_len sv.links@ da_len or 0 == if sv.met@ m.now@ started - __IDLE_NS > or if break end end
+                                m.stop@ m.sessions@ da_len 0 == or if
+                                    since 0 == if m.now@ since! end
+                                    m.now@ since - m.stop@ if __GOING_NS else __IDLE_NS end > if break end
+                                    wait 0 < if 500 else wait 500 min end wait!
+                                else 0 since! end
+                                loop wait ev_run_once drop
                             end
                         again
                     end
+                    # (in any case it is gone then, whatever it waits for)
+                    __GONE_S syscall.alarm drop
                     # (a new one can start from here on)
                     path __node sv.node@ == if path unlink ignore end
                     sv.watch@ ev_cancel sv.listen@ close ignore
+                    while sv.links@ da_len do
+                        sv.links@ 0 da_get as MuxLink let l:MuxLink in l.c@ if l.c@ mux_client_free end l __link_free end
+                    end
                     m mux_end
                     sv.path@ str_free sv.links@ da_free sv hfree
                 end
@@ -507,11 +525,11 @@ word __mux_crashed
 end
 callback void __mux_crashed(int sig)
 
-#__become_server [*, path:str | listen:Fd] -> [*]
+#__become_server [*, path:str, listen:Fd, config:str | needed:flag] -> [*]
 # In the new process: a session of its own, nothing open but the socket, what
 # a crash says in a file beside it.
 word __become_server
-    let path:str fd in
+    let path:str fd config:str needed in
         syscall.setsid drop
         "/dev/null" O_RDWR 0 open_file let null in
             null 0 syscall.dup2 drop null 1 syscall.dup2 drop
@@ -526,7 +544,7 @@ word __become_server
         "/" chdir ignore
         stack_guard ignore
         4 7 8 11 4 for __mux_crashed.cb signal_handle_fault ignore end                 # ILL BUS FPE SEGV
-        path 3 as Fd mux_serve
+        path 3 as Fd config needed mux_serve
     end
 end
 
@@ -534,12 +552,12 @@ end
 #  The client
 # ---------------------------------------------------------------------------
 
-#mux_connect [*, path:str | start:flag] -> [* | fd:Fd] || [* | neg_errno:int]
+#mux_connect [*, path:str, start:flag, config:str | needed:flag] -> [* | fd:Fd] || [* | neg_errno:int]
 # A connection to the server there, which is started when there is none and it
 # is asked for.  Two that start one at once: the lock lets the first do it,
 # the second then finds it.
 word mux_connect
-    let path:str start in
+    let path:str start config:str needed in
         path unix_connect let fd in
             fd 0 >= start not or if fd ret end
             fd ENOENT neg == fd ECONNREFUSED neg == or not if fd ret end
@@ -554,7 +572,7 @@ word mux_connect
                     path mux_listen let sock in
                         sock 0 < if held as Fd close ignore sock ret end
                         fork let pid in
-                            pid 0 == if path sock __become_server 0 exit end
+                            pid 0 == if path sock config needed __become_server 0 exit end
                             sock close ignore
                             pid 0 < if held as Fd close ignore pid as Fd ret end
                         end

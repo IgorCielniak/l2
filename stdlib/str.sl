@@ -976,6 +976,18 @@ word streq_ci
     strcasecmp 0 ==
 end
 
+#contains_ci? [*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | flag:flag]
+# 1 when sub occurs in the string ignoring the case of ASCII letters (an
+# empty sub always does), else 0.
+word contains_ci?
+    let s:str sub:str in
+        s.len sub.len - 1 + 0 max for i in
+            s.ptr i + sub.len sub streq_ci if 1 ret end
+        end
+        0
+    end
+end
+
 #__str_ws [*, p:ptr, end:ptr | space:flag] -> [* | p:ptr]
 # The first byte at p or after it that is white space (is_space?), for a
 # space of 1, or is not, for 0; end when there is none.

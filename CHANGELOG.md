@@ -7,6 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
+- `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
+- A `const` can be the count of a struct's array field: `field cells u16 ROOM`.
+- `contains_ci?` (`str.sl`), `signal_number` (`process.sl`: "TERM" or "SIGTERM" to 15) and names for all function keys, `TUI_KEY_F1` to `TUI_KEY_F12`.
+- Fixed: `kill -TSTP` on a program that uses `libs/tui.sl` (lev too) stopped it with the terminal still in its hands; the terminal is given back until it goes on, and then the program draws everything anew.
 - `test-async` (`import async_test.sl`): a test of a program with tasks. Its body runs in 100 orders, on a clock that stands still while a task can run and then jumps to the next timer, so an hour of waiting takes no time. A failing test shows the shortest failing run with the steps of its tasks and a seed that repeats it; a deadlock says what each task waits for. `mem_pair`, `mem_listener` and `mem_connect` stand in for the network. See [Tests of tasks](docs/reference/stdlib.md#tests-of-tasks-async_testsl).
 - Fixed: `q( a b | ... )` with two captures or more leaked memory: `qfree` freed only the last of the blocks it was made of. It is one block now, and made faster.
 - Fixed: `http_send_async` and `http_respond_async` leaked the answer when their task was cancelled while the client was slow.

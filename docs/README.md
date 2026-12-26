@@ -36,6 +36,8 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
 - [System calls, signals and tasks](tutorials/systems.md)
 - [A terminal program](tutorials/terminal_app.md) with `libs/tui.sl`: a to-do list, with its
   tests
+- [Your own terminal multiplexer](tutorials/mux.md): keys, commands and a status line for
+  `l2 mux`
 
 **Making it work, making it a project**
 

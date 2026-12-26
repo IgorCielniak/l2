@@ -588,6 +588,9 @@ word __rp-no-address
             fs list-length for i in
                 fs i list-get let f in
                     nil path "." f "name" __rp-get __rp-join let at in
+                        f "open?" __rp-get if
+                            nil at __rp-shown " is an array of open length, which has no count a file could be checked with" __rp-join tok __rp-fail
+                        end
                         f __rp-in-it? if
                             nil "relptr:" f "kind" __rp-get __rp-join ct-store-has? if
                                 nil at __rp-shown " has relative pointers, so the struct it is in must be a `relative struct` too" __rp-join tok __rp-fail
@@ -915,6 +918,7 @@ word relative
                         out tok list-append drop
                         tok token-lexeme let s in
                             s "end" string-equal? if break end
+                            s "..." string-equal? if "an array of open length has no count a file could be checked with: make the field `rels T`" tok __rp-fail end
                             s "field" string-equal? if
                                 "a field needs a name and a type" tok __rp-next let f in
                                     out f list-append drop

@@ -1543,6 +1543,11 @@ word __vl-fields
                     f "array?" map-get not if drop 0 end if f "count" _vals-get else -1 end
                     f "holds" map-get not if drop "value" end
                     let n fw off size count holds in
+                        f "open?" map-get not if drop 0 end if
+                            # (nothing says how many there are)
+                            c "lenient" _vals-get not if c n "an array of open length" __vl-refuse end
+                            i 1 + i! continue
+                        end
                         # (an address and a length)
                         count 0 < i 1 + fs list-length < and if
                             f __vl-item fs i 1 + list-get __vl-item _vals-pair? if

@@ -404,7 +404,9 @@ word __run
                     two u32@ as Fd two 4 + u32@ as Fd two hfree
                 end let said says in
                     s.last@ if s ".last" __beside else s.exe@ str_copy end let program:str in program cmd_new program str_free end cmd_tied theirs as int int>str let n:str in "L2MUX_SCRIPT" n cmd_env end
-                    m.socket@ nip if "L2MUX" m.socket@ cmd_env end s.once@ if "L2MUX_ONCE" "1" cmd_env end let cmd in
+                    m.socket@ nip if "L2MUX" m.socket@ cmd_env end s.once@ if "L2MUX_ONCE" "1" cmd_env end
+                    # (it works where its file is)
+                    s.once@ if "HOME" getenv drop else s.path@ path_dir end let dir:str in dir is_dir? if dir cmd_cwd end end let cmd in
                         "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
                             theirs F_SETFD 0 syscall.fcntl drop
                             cmd null says says cmd_spawn_fds let pid in

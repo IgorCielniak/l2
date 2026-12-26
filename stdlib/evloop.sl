@@ -390,6 +390,7 @@ word ev_sched_run
         sched _async_set_sched_ptr
         # (what a task that is woken before its descriptor is ready calls)
         sched 104 + &_ev_task_over !
+        sched 128 + 1 !
         defer sched __ev_tasks_off end
         while sched _sched_live do
             sched sched_task_count for i in

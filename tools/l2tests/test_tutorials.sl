@@ -259,7 +259,7 @@ word verify-page
 end
 
 test-each "projects"
-    ( "wordfreq" ) ( "mandelbrot" )
+    ( "wordfreq" ) ( "mandelbrot" ) ( "game_of_life" )
     let name:str in
         name verify-page
         "../projects/" name str_cat ".md" str_cat run-transcripts

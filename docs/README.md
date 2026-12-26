@@ -64,6 +64,7 @@ and every step goes on with what you wrote in the step before.
 
 - [Which words come most often?](projects/wordfreq.md): strings and containers
 - [A picture from one formula](projects/mandelbrot.md): numbers with a fraction, a grid as a plane
+- [Cells that live and die](projects/game_of_life.md): a state worked out from the one before, moving pictures
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

@@ -218,7 +218,7 @@ end
 # for all that is typed.
 enum MuxPrompt plain one running end
 
-enum MuxOver nothing message prompt confirm tree numbers help end
+enum MuxOver nothing message prompt confirm tree numbers help menu end
 
 # Somebody who looks: a terminal of some size and what it shows.
 struct MuxClient
@@ -289,7 +289,9 @@ struct MuxClient
     field command str           # what the prompt's answer is put into
     field kind MuxPrompt
     field input ptr             # tui.sl's
-    field list ptr              # the tree's lines
+    field list ptr              # the tree's lines, or a menu's: name, key, command, ...
+    field menu_row i64          # where a menu is, -1: in the middle
+    field menu_col i64
     field tabs ptr              # where the status line has windows: id, from, to, ...
     field at i64
     field scroll i64
@@ -1835,6 +1837,22 @@ word mux_pane_swap
                 wb mux_arrange
             end
             wa mux_arrange
+        end
+    end
+end
+
+#mux_window_as [*, w:MuxWindow | text:str] -> [* | count:int]
+# Its panes laid out as the text says (mux_layout_text): 0, or for how many
+# panes it is when it has not so many, -1: it is no layout.
+word mux_window_as
+    let w:MuxWindow text:str in
+        text w.panes@ w.rows@ w.cols@ mux_layout_read let root:MuxNode count in
+            root 0 == if count ret end
+            w 0 mux_zoom
+            w.root@ mux_nodes_free root w.root!
+            -1 w.layout!
+            w mux_arrange
+            0
         end
     end
 end

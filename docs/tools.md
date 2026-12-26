@@ -1134,7 +1134,7 @@ lev's keys are vi's:
 
 - **Normal mode** moves and edits, a count before a command repeating it: the
   motions (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `f t F T` with `; ,`, `%`, `{ }`,
-  `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU` on a motion,
+  `H M L`, `/ ? n N * #`, marks), the operators `d c y > < g~ gu gU gc` on a motion,
   a text object (`iw aw i( a( i" a" ip ap` ...) or twice for lines, `x X D C s S
   Y p P J r ~`, `u` and Ctrl-R on an undo tree, `.` (the last change again),
   registers (`"a`, `"A` appends, `"0` the last yank, `"_` none, `"+` the system's
@@ -1164,6 +1164,14 @@ lev's keys are vi's:
   sessions (`:mksession`, `lev -S`), `:set` (`:set ts=4 sw=2 noet ic scs`,
   `:set nu?`, `:set` alone lists them). Ranges are vi's (`'<,'>`, `'a`, `.,+3`, `%`);
   Tab completes the command line.
+- **Fixes**: `g.` (`:fix`) makes the fix that the message on the line knows: the
+  word meant, a missing import, ... "g. fixes it" after the message says that there is
+  one. A certain fix is made at once, several are shown in a list; in visual mode
+  and with `:[range]fix` for all the lines. `:fixall` makes every certain fix in the
+  file, checks the file again and goes on until none is left: one change for `u`.
+  They are the compiler's in L2 files and the quick fixes of the language server
+  (those it calls preferred are the certain ones) in others; a text not checked yet
+  is checked first.
 - **Files**: `lev -o/-O/-p FILES` (windows or tab pages), `+N`, `+/PAT`, `-c CMD`,
   `-R`, `-` (stdin), a directory's listing. A file something else wrote is read
   again when the buffer has no changes, and `:w` refuses to write over it (`:w!`);
@@ -1189,7 +1197,7 @@ analysis of the file and its imports):
   to its definition (in its file), Ctrl-O back;
 - `:expand` shows what the macros on the cursor's line expand to (the
   compiler's `--macro-preview`);
-- `:fix` applies the compiler's fix for the diagnostic on the cursor's line (the
+- `g.` (or `:fix`) applies the compiler's fix for the diagnostic on the cursor's line (the
   name a did-you-mean suggests, or the import of the library an unknown word is
   in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
@@ -1361,6 +1369,22 @@ files named after it, `%` this one, or the lines of a range). The places are lis
 quickfix window with what would be there; `y` replaces all of them, `c` asks for each, `n`
 changes nothing. The files are changed in their buffers: `u` takes one file's change back,
 `:wa` saves them. Without a replacement `:rewrite` only lists the places.
+
+**Comments.** `gcc` comments the line out (`3gcc` three), `gc` with a motion or a text object
+its lines (`gcip` the paragraph), `gc` in visual mode the selection's, `:[range]comment` a
+range's; `.` does it again and `u` takes it back in one step. Lines that are all comments get
+their text back; when some are not, each gets a sign, so the next `gc` gives back what was
+there. The signs stand at the least indentation of the lines, and empty lines stay empty.
+`gcgc` takes the signs of the comment around the cursor away, and `dgc` deletes it. The sign
+is the file type's: `#` for L2 (`;` in an `:asm` body), `//`, `--`, `/* */`, `<!-- -->` and so
+on. `:set cms=//` or `:set cms=/*%s*/` sets it for files with the current one's extension;
+a script does it with `".zig .foo" "//" comment-sign`.
+
+**Spaces and tabs.** `:set list` shows tabs, spaces at a line's end and no-break spaces, dim;
+the columns stay as they are. `:set listchars=` (`lcs`) sets the signs as in vim:
+`tab:<->` (two or three), `trail:`, `nbsp:`, `space:`, `lead:`, `eol:`, `extends:`,
+`precedes:`, with commas between and `\ ` for a space (`:set lcs=tab:>\ ,trail:-,eol:$`). The
+default is `tab:→\ ,trail:·,nbsp:␣`. The help, terminals and `:hex` never show them.
 
 **A part of a word as a word of its own.** Select code in a word and type `gx`, then a
 name (or `:extract NAME`): the code becomes a word of that name before the one it was in,

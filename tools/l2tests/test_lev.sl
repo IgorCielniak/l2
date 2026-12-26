@@ -1338,14 +1338,17 @@ test "an L2 file: :fix"
     "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3G:fix\r:w\r" "10x60" lev
     "f.sl" read-scratch "import stdlib.sl\nword main\n    3 puti cr\n    0\nend\n" assert-str=
     "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3G:fix\r" "10x60" lev
-    last-row "fix: puti" assert-str=
+    last-row "fix: " assert-starts-with
     # (the import that defines it)
     "f.sl" "import stdlib.sl\nword main\n    3 halloc free\n    0\nend\n" ":check\r3G:fix\rAx^[:w\r" "10x60" lev
     "f.sl" read-scratch "import stdlib.sl\nimport hma.sl\nword main\n    3 halloc freex\n    0\nend\n" assert-str=
     "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r2G:fix\r" "10x60" lev
-    last-row "fix: no diagnostic on this line" assert-str=
-    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3GAx^[:fix\r" "10x60" lev
-    last-row "fix: the text changed since the check (:check)" assert-str=
+    last-row "fix: no message on this line (]d goes to the next)" assert-str=
+    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" ":check\r3GAx^[u:fix\r" "10x60" lev
+    out " 3     3 puti cr\n" assert-contains
+    # (a text not checked yet: checked first)
+    "f.sl" "import stdlib.sl\nword main\n    3 putti cr\n    0\nend\n" "3GA 1 drop^[:fix\r" "10x60" lev
+    out " 3     3 puti cr 1 drop\n" assert-contains
 end
 
 test "an L2 file: :expand"
@@ -2021,7 +2024,7 @@ test "language servers: completion (Ctrl-N, a trigger character, snippets, Tab),
     0 __lev_init!
 end
 
-test "language servers: :rename (in the buffers and on the disk), :action (an edit, a command, resolved), :fmt"
+test "language servers: :rename (in the buffers and on the disk), :action (an edit, a command, resolved), g. and :fixall, :fmt"
     "" fake-lsp
     # (rename: the buffer's, one change; other.fk not open: on the disk)
     "other.fk" "zz foo\n" write-scratch 2drop
@@ -2048,6 +2051,21 @@ test "language servers: :rename (in the buffers and on the disk), :action (an ed
     lsp-log "executeCommand\n" assert-contains
     "a.fk" "bad\n" ":action\rLazy\r" "8x50" lev line1 "lazy bad" assert-str=
     lsp-log "resolve\n" assert-contains
+    # (g.: the certain fix of the line made at once, a menu of several, one that is resolved)
+    "a.fk" "x teh y\n" "" "8x50" lev last-row "teh word  g. fixes it" assert-str=
+    "a.fk" "x bad y\n" "" "8x50" lev last-row "bad word" assert-str=
+    "a.fk" "x teh y\n" "$g." "8x50" lev out " 1 x the y\n" assert-contains out "1:7" assert-contains last-row "fix: write `the`" assert-str=
+    "a.fk" "x huh y\n" "g." "12x50" lev out "│  write `hum`" assert-contains out "│  write `hah`" assert-contains
+    "a.fk" "x huh y huh\n" "g.hah\r" "12x50" lev line1 "x hah y huh" assert-str=
+    "a.fk" "x lzy\n" "g." "8x50" lev line1 "x lazy" assert-str=
+    "a.fk" "x bad\n" "g." "8x50" lev last-row "fix: none is known for the message here" assert-str= line1 "x bad" assert-str=
+    "a.fk" "x huh\nteh\n" "Vjg." "8x50" lev out " 1 x huh\n 2 the\n" assert-contains
+    # (:fixall: the certain ones, those that touch in a second round, one change)
+    "a.fk" "teh teh teh lzy\nhuh teh\n" ":fixall\r" "8x80" lev out " 1 the the the lazy\n 2 huh the\n" assert-contains
+    last-row "5 fixes made, others to choose at their lines (]d, then g.)" assert-str=
+    "a.fk" "teh teh teh lzy\nhuh teh\n" "Aq\e:fixall\ru" "8x80" lev out " 1 teh teh teh lzyq\n 2 huh teh\n" assert-contains
+    "a.fk" "teh teh teh\n" ":fixall\ru^R" "8x80" lev line1 "the the the" assert-str=
+    "a.fk" "x bad\n" ":fixall\r" "8x80" lev last-row "fixall: no certain fix" assert-str=
     # (:fmt: the server's edits, one change, the cursor kept on its line)
     "a.fk" "a  \nb \nc\n" "jj:fmt\r:w\r" "8x40" lev out "3:1" assert-contains
     "a.fk" read-scratch "a\nb\nc\n" assert-str=

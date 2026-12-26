@@ -216,8 +216,8 @@ defer on-failure BODY end
 makes and hands to its caller: it is taken back when a later step fails, and kept when
 all went well. A plain `ret` is a normal way out whatever it returns, as are `end`,
 `break` and `continue`, because a negative number there may be an ordinary result. So
-return an error with `?ret`; after a test, with a `drop` for the way on that is never
-taken: `n 0 < if EINVAL neg ?ret drop end`.
+return an error with `fail-ret`, a `?ret` that always returns: `n 0 < if EINVAL fail-ret end`
+(see [returns](definitions.md#labels-word-pointers-and-returns)).
 
 It is a defer like any other: the same scopes, one order for all defers (the latest
 first), and one in an `if` runs only when that code ran it. In `defer A on-failure B end`
@@ -240,7 +240,7 @@ word squares
     64 halloc
     let block in
       defer on-failure "freed" puts block hfree end
-      n 8 > if ENOBUFS neg ?ret drop end
+      n 8 > if ENOBUFS fail-ret end
       n for i in block i 8 * + i i * ! end
       block
     end

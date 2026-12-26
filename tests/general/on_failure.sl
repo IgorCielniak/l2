@@ -17,7 +17,7 @@ word ways
         defer "always" say end
         n 9 == if defer on-failure "in-if" say end end
         defer on-failure "2nd" say end
-        n 1 == if ENOENT neg ?ret drop end
+        n 1 == if ENOENT fail-ret end
         n 2 == if EIO throw end
         n 3 == if -7 ?fail "seven" drop end
         n 4 == if -1 ret end
@@ -61,7 +61,7 @@ end
 inline word half
     let n in
         defer on-failure "odd" say end
-        n 2 % if -22 ?ret drop end
+        n 2 % if -22 fail-ret end
         n 2 /
     end
 end

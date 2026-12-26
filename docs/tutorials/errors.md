@@ -705,7 +705,7 @@ word numbers
     64 halloc
     let block in
       defer on-failure "free it again" puts block hfree end
-      n 8 > if ENOBUFS neg ?ret drop end
+      n 8 > if ENOBUFS fail-ret end
       n for i in i block i 8 * + swap ! end
       block
     end
@@ -727,8 +727,8 @@ No buffer space available
 
 A word fails when something is thrown out of it, or when `?ret` returns a negative value.
 A plain `ret` is no failure, whatever it returns. So give an error back with
-`ENOBUFS neg ?ret`. The `drop` after it is for the compiler: `?ret` goes on when the
-value is not negative, and then the value is still there.
+`ENOBUFS fail-ret`: it leaves the word with the error -ENOBUFS, as a `?ret` that always
+returns.
 
 ### Try it: keep it or take it back
 
@@ -794,7 +794,7 @@ word box
     8 halloc
     let b in
       defer on-failure b hfree end
-      n 0 < if EINVAL neg ?ret drop end
+      n 0 < if EINVAL fail-ret end
       b n !
       b
     end

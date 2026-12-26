@@ -57,7 +57,8 @@ console and descriptor I/O. Every other module is imported by name (`import str.
 ## Errors
 
 A word that can fail returns a negative errno (`-2` for ENOENT), or a flag on top
-of its results (`parse_int` leaves `value ok`). The comment says which.
+of its results (`parse_int` leaves `value ok`). The comment says which. In a word with a
+`defer on-failure`, return the error with `ENOENT fail-ret`: a plain `ret` is no failure.
 
 ## The return stack
 

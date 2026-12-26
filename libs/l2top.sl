@@ -839,7 +839,7 @@ word top_open
     let root:str now in
         root top_new let t:Top in
             defer on-failure t top_free end
-            t.r@ "/proc/stat" proc_text nip nip not if ENOENT neg ?ret drop end
+            t.r@ "/proc/stat" proc_text nip nip not if ENOENT fail-ret end
             t now top_read
             t
         end

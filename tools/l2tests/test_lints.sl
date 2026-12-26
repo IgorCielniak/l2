@@ -654,6 +654,20 @@ word main 1 2 3 f 4 5 g drop 2drop 0 end
     err "1 warning(s) emitted" assert-contains
 end
 
+# `?ret` in a compile-time word goes on when the value is not negative: the
+# code after it runs.  After fail-ret none does.
+test "-W unreachable: ?ret and fail-ret in compile-time words"
+    "q.sl" "import stdlib.sl
+word goes-on dup 2 % if ?ret drop 0 end 2 / end
+compile-only
+word stops dup 2 % if fail-ret 1 drop end 2 / end
+compile-only
+word main 0 end
+" "-W unreachable" check-scratch
+    err "1 warning(s) emitted" assert-contains
+    err "q.sl:4:" assert-contains
+end
+
 test "-W else-if"
     "e.sl" "import stdlib.sl
 word f

@@ -27773,16 +27773,25 @@ word ct-ret
     cg-wdepth @ pv-cop-leaves "ret" pv-cop-add 7 0 cg-op
 end
 
+#ct-qx-ops [*] -> [* | label:int]
+# ?ret's and ?fail's test in the body's ops, as qx-test logs it.
+word ct-qx-ops
+    "dup" pv-cop-add "0" pv-cop-add "<" pv-cop-add
+    pv-c? if pv-clab else -1 end
+    dup "branch_zero" rot 1 swap pv-cop-lab
+end
+
 #ct-qret [*] -> [*]
 # `?ret` in compile-time code: a return (ct-ret) when the value on top is
 # negative.
 word ct-qret
     33 0 cg-op
-    cg-n @
-    let jz in
+    cg-n @ ct-qx-ops
+    let jz no in
         6 loc-add 32 shl cg-op
         ct-ret
         jz cg-n @ cg-patch
+        "label" 1 no pv-cop-lab
     end
 end
 
@@ -27799,12 +27808,13 @@ word ct-qfail
             "[parser-early-return-invalid] '?fail' throws with except.sl's err_new and throw: import stdlib/except.sl" fail-tok
         end
         33 0 cg-op
-        cg-n @
-        let jz in
+        cg-n @ ct-qx-ops
+        let jz no in
             6 loc-add 32 shl cg-op
             1 lit-place 1 decode-string ct-str 0 lit-place ct-const-op
             en ct-word-ref th ct-word-ref
             jz cg-n @ cg-patch
+            "label" 1 no pv-cop-lab
         end
     end
 end

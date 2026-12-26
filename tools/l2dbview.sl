@@ -3,9 +3,12 @@
 #
 #   l2 dbview shop.db             its tables (q quits, ? helps)
 #   l2 dbview shop.db users       the rows of a table
+#   l2 dbview shop.db --query "SELECT count(*) FROM users"
 #
 # stdlib/sqlite.sl reads the file, libs/dbview.sl has the rows a window at a
-# time, this file draws them (libs/tui.sl, tui_table.sl) and takes the keys.
+# time, dbview_sql.sl answers queries (dbview_out.sl writes the answer as a
+# text, dbview_complete.sl is Tab), this file draws them (libs/tui.sl,
+# tui_table.sl) and takes the keys.
 # What takes long is done a slice at a time between two keys (`work`), so
 # that the screen goes on and Esc ends it.
 
@@ -20,9 +23,12 @@ import time.sl
 import ../libs/tui.sl
 import ../libs/tui_table.sl
 import ../libs/dbview.sl
+import ../libs/dbview_complete.sl
+import ../libs/dbview_out.sl
+import ../libs/dbview_sql.sl
 
-enum View tables rows end
-enum Mode normal ask card about help end
+enum View tables rows query end
+enum Mode normal ask sql card about help end
 enum Ask search text value go end
 enum Job none search sort end
 
@@ -30,6 +36,9 @@ const SLICE 20000000            # nanoseconds of work between two looks at the k
 const POLL 1000000000           # and between two at whether the file changed
 const COPY_MOST 1000000         # a terminal takes no more on its clipboard
 const CARD_MOST 65536           # so many bytes of one value on a card
+const CELL_MOST 1000            # and in a cell of an answer
+const ANSWER_MOST 100000        # rows of an answer that are kept
+const PAST_MOST 1000            # statements that are remembered
 
 # A table, view or index in the first list.
 struct Item
@@ -85,6 +94,28 @@ struct App
     field ask Ask
     field input ptr             # a tui input
     field words ptr             # a strbuf: what / looked for last
+    # the query: its line, and the answer to the one that was run last
+    field line ptr              # a tui input
+    field asked ptr             # a strbuf: the statement that was run
+    field query DbQuery*        # 0: there is none
+    field answer TuiTable*
+    field answer_col i64        # the column the cursor is in
+    field sized flag            # the rows told on which side the columns' texts are
+    field running flag
+    field stepping flag         # it is the query that works on the file now
+    field restarts i64
+    field began i64
+    field took i64              # nanoseconds
+    field wrong ptr             # a strbuf: why there is no answer
+    field older flag            # the file changed after it
+    field past ptr              # the statements before, a strlist
+    field past_at i64
+    field draft ptr             # a strbuf: what was in the line before Up
+    field saves flag            # they are kept in a file
+    field offers ptr            # what Tab offers, 0: nothing
+    field offer i64
+    field offer_from i64        # where in the line it goes, and how long it is
+    field offer_len i64
     # a window with a text
     field text ptr              # a tui view
     # a line said at the bottom, and until when
@@ -391,6 +422,21 @@ word page-row
     end
 end
 
+#cut-cell [*, sb:ptr, from:int | app:App] -> [* | sb:ptr]
+# A cell takes no more than so many columns.
+word cut-cell
+    let sb from app:App in
+        app.wide@ if 200 else 40 end let most in
+            sb strbuf_str from - let a n in
+                a from + n tui_width most > if
+                    a from + n most 1 - tui_fit nip let keep in sb from keep + strbuf_truncate "…" strbuf_append sb! end
+                end
+            end
+        end
+        sb
+    end
+end
+
 #page-cell [*, sb:ptr, row:int, col:int, p:Page | app:App] -> [* | sb:ptr]
 word page-cell
     let sb row col p:Page app:App in
@@ -399,16 +445,8 @@ word page-cell
             c r.count@ >= if sb ret end
             sb strbuf_len let from in
                 sb r c dbv_cell dbv_cell_text sb!
-                # (a cell takes no more than so many columns)
-                app.wide@ if 200 else 40 end let most in
-                    sb strbuf_str from - let a n in
-                        a from + n tui_width most > if
-                            a from + n most 1 - tui_fit nip let keep in sb from keep + strbuf_truncate "…" strbuf_append sb! end
-                        end
-                    end
-                end
+                sb from app cut-cell
             end
-            sb
         end
     end
 end
@@ -726,6 +764,7 @@ end
 # One step of what is to be done, the most wanted first; 0: nothing is.
 word do-work
     let app:App until in
+        app.running@ app.view@ View.query == and if app until query-step 1 ret end
         app.job@ match
             [Job.search] => app until search-step 1 ret
             [Job.sort] => app until sort-step 1 ret
@@ -740,6 +779,7 @@ word do-work
                 end
             end
         end
+        app.running@ if app until query-step 1 ret end
         app until count-items not
     end
 end
@@ -749,6 +789,7 @@ end
 word work
     0 let app:App busy in
         app.wait_until@ monotonic_ns > if 1 ret end
+        0 app.stepping!
         try
             app monotonic_ns SLICE + do-work busy!
             0 app.waits!
@@ -760,7 +801,8 @@ word work
                     app "another program writes to the file: waiting" say
                 else
                     app msg say
-                    app.job@ Job.none == if app.page@ let p:Page in p if p.broken@ strbuf_reset msg strbuf_append p.broken! end end end
+                    app.stepping@ if app msg query-failed
+                    elif app.job@ Job.none == if app.page@ let p:Page in p if p.broken@ strbuf_reset msg strbuf_append p.broken! end end end
                     app stop-job
                 end
                 msg str_free
@@ -814,6 +856,7 @@ end
 # Another program wrote to the file: all is read again but what is sorted.
 word file-changed
     let app:App in
+        app.query@ app.running@ not and if 1 app.older! end
         app.tables@ app.f@ DbvFile.db@ Sqlite.tables@ != if
             app items-read
             app tables-changed? if
@@ -856,7 +899,7 @@ end
 word open-file
     let app:App path:str in
         path dbv_open let f:DbvFile in
-            app pages-free  app items-free
+            app pages-free  app items-free  app query-free
             app.f@ if app.f@ dbv_close end
             f app.f!  0 app.gone!  View.tables app.view!
         end
@@ -909,6 +952,34 @@ word add-text
     end
 end
 
+#card-part [*, view:ptr, name:str, k:SqKind, s:str, total:int | width:int] -> [*]
+# A name, and the value (its first bytes, of so many) beside it or below.
+word card-part
+    let view name:str k:SqKind s:str total width in
+        256 strbuf_new name strbuf_append view tui_view_line_count let sb line in
+            defer sb strbuf_free end
+            k SqKind.text == if s '\n' index_of_byte 0 >= s.len 200 > or s.len 0 > and else k SqKind.blob == end if
+                sb k SqKind.blob == if "  a blob of " else "  a text of " end strbuf_append total add-count " bytes" strbuf_append sb!
+                view sb strbuf_str 0 tui_view_add
+                view line 0 name.len TUI_BOLD tui_view_span
+                view line name.len 200 TUI_DIM tui_view_span
+                sb strbuf_reset
+                k SqKind.blob == if s.len 4096 min s.len! s add-hex else "  " strbuf_append s add-text end
+                s.len total < if "\n  (" strbuf_append total s.len - add-count " more bytes)" strbuf_append end
+                sb!
+                view sb strbuf_str 0 tui_view_add
+            else
+                sb width ' ' strbuf_pad_to "  " strbuf_append
+                k SqKind.null == if "NULL" strbuf_append else s add-text end
+                sb!
+                view sb strbuf_str 0 tui_view_add
+                view line 0 name.len TUI_BOLD tui_view_span
+                k SqKind.null == if view line width 2 + 4 TUI_DIM tui_view_span end
+            end
+        end
+    end
+end
+
 #card-value [*, view:ptr, c:SqRows, i:int | width:int] -> [*]
 # Column i of the row: its name, and its value beside it or below.
 word card-value
@@ -923,24 +994,7 @@ word card-value
                 end
                 c i sq_kind let k:SqKind in
                     c i CARD_MOST sq_start let s:str total in
-                        k SqKind.text == if s '\n' index_of_byte 0 >= s.len 200 > or s.len 0 > and else k SqKind.blob == end if
-                            sb k SqKind.blob == if "  a blob of " else "  a text of " end strbuf_append total add-count " bytes" strbuf_append sb!
-                            view sb strbuf_str 0 tui_view_add
-                            view line 0 col.name@ nip TUI_BOLD tui_view_span
-                            view line col.name@ nip 200 TUI_DIM tui_view_span
-                            sb strbuf_reset
-                            k SqKind.blob == if s.len 4096 min s.len! s add-hex else "  " strbuf_append s add-text end
-                            s.len total < if "\n  (" strbuf_append total s.len - add-count " more bytes)" strbuf_append end
-                            sb!
-                            view sb strbuf_str 0 tui_view_add
-                        else
-                            sb width ' ' strbuf_pad_to "  " strbuf_append
-                            k SqKind.null == if "NULL" strbuf_append else s add-text end
-                            sb!
-                            view sb strbuf_str 0 tui_view_add
-                            view line 0 col.name@ nip TUI_BOLD tui_view_span
-                            k SqKind.null == if view line width 2 + 4 TUI_DIM tui_view_span end
-                        end
+                        view col.name@ k s total width card-part
                     end
                 end
             end
@@ -1064,18 +1118,21 @@ word copy-text
     end
 end
 
+#add-blob [*, sb:ptr | s:str] -> [* | sb:ptr]
+word add-blob
+    let sb s:str in
+        sb "x'" strbuf_append sb!
+        s.len for k in s.ptr k + c@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end end
+        sb "'" strbuf_append
+    end
+end
+
 #add-whole [*, sb:ptr, c:SqRows | i:int] -> [* | sb:ptr]
 # Appends all of the value: a blob as x'0102', NULL as nothing.
 word add-whole
     let sb c:SqRows i in
         c.table@ i sq_column_at SqColumn.slot@ 0 < if sb ret end
-        c i sq_kind SqKind.blob == if
-            sb "x'" strbuf_append sb!
-            c i COPY_MOST 2 / 1 + sq_start drop let s:str in
-                s.len for k in s.ptr k + c@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end end
-            end
-            sb "'" strbuf_append
-        else sb c i COPY_MOST 1 + sq_start drop strbuf_append end
+        c i sq_kind SqKind.blob == if sb c i COPY_MOST 2 / 1 + sq_start drop add-blob else sb c i COPY_MOST 1 + sq_start drop strbuf_append end
     end
 end
 
@@ -1143,6 +1200,346 @@ word go-to
                 end
                 p.table@ 0 0 cursor-to
                 1 p.middle! 0 p.last!  p.broken@ strbuf_reset p.broken!
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A query
+# ---------------------------------------------------------------------------
+
+#query-free [* | app:App] -> [*]
+# Forgets the answer.
+word query-free
+    let app:App in
+        app.query@ if app.query@ dbq_free 0 app.query! end
+        app.answer@ if app.answer@ table-free 0 app.answer! end
+        0 app.running! 0 app.stepping! 0 app.older! 0 app.sized! 0 app.answer_col! 0 app.took!
+        app.wrong@ strbuf_reset app.wrong!
+    end
+end
+
+#answer-rows [* | app:App] -> [* | n:int]
+# The rows of the answer that are known.
+word answer-rows
+    let app:App in app.query@ if app.query@ dbq_rows_come? if app.query@ dbq_rows ret end end 0 end
+end
+
+#answer-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+word answer-cell
+    let sb row col app:App in
+        row app answer-rows u< not if sb ret end
+        sb strbuf_len let from in
+            sb app.query@ row col dbq_value CELL_MOST dbq_text sb!
+            sb from app cut-cell
+        end
+    end
+end
+
+#answer-look [*, row:int, col:int, attr:int | app:App] -> [* | attr:int]
+word answer-look
+    let row col attr app:App in
+        row app answer-rows u< not if attr ret end
+        attr 0 != col app.answer_col@ == and if TUI_REVERSE ret end
+        attr app.query@ row col dbq_value SqValue.kind@ match
+            [SqKind.null] => TUI_DIM bor
+            [SqKind.blob] => TUI_MAGENTA tui_color bor
+            [_] =>
+        end
+    end
+end
+
+#answer-new [* | app:App] -> [*]
+# The table that shows the answer.
+word answer-new
+    let app:App in
+        app.answer@ if app.answer@ table-free end
+        q( app | app @ answer-cell ) tui_table_new let t:TuiTable in
+            t app.answer!  0 app.sized!  0 app.answer_col!
+            app.query@ let q:DbQuery in
+                q.width@ for i in t q i dbq_name dup 40 min 3 max TUI_COL_FIT tui_table_column end
+                q.width@ 3 > t.fixed!
+                q.restarts@ app.restarts!
+            end
+            TUI_BOLD t.sel_attr!  TUI_BOLD TUI_UNDERLINE bor t.title_attr!  2 t.gap!
+            q( app | app @ answer-look ) t.style!
+        end
+    end
+end
+
+#answer-sides [* | app:App] -> [*]
+# Columns of numbers are at the right: the first rows tell.
+word answer-sides
+    let app:App in
+        app.query@ let q:DbQuery in
+            q.width@ for col in
+                app answer-rows 100 min for row in
+                    q row col dbq_value SqValue.kind@ let k:SqKind in
+                        k SqKind.null != if
+                            k SqKind.int == k SqKind.real == or if
+                                app.answer@ TuiTable.cols@ col da_get as TuiCol let c:TuiCol in c.flags@ TUI_COL_RIGHT bor c.flags! end
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        1 app.sized!
+    end
+end
+
+#query-failed [*, app:App | text:str] -> [*]
+# There is no answer, or no more of it.
+word query-failed
+    let app:App text:str in
+        app.wrong@ strbuf_reset text strbuf_append app.wrong!
+        0 app.running! 0 app.stepping!
+    end
+end
+
+#query-run [* | app:App] -> [*]
+# Begins the statement in app.asked.
+word query-run
+    let app:App in
+        app query-free
+        monotonic_ns app.began!
+        try
+            app.f@ app.asked@ strbuf_str dbq_new app.query!
+            app.query@ ANSWER_MOST DbQuery.most!
+            app answer-new
+            1 app.running!
+        catch let err in
+            app app err error-text query-failed
+            err err_free
+        end end
+    end
+end
+
+#query-step [*, app:App | until:int] -> [*]
+word query-step
+    let app:App until in
+        1 app.stepping!
+        app.query@ let q:DbQuery in
+            q until dbq_step if 0 app.running! end
+            0 app.stepping!
+            monotonic_ns app.began@ - app.took!
+            # (begun again, it can have other columns)
+            q.restarts@ app.restarts@ != if app answer-new end
+            app.sized@ not if app answer-rows if app answer-sides end end
+        end
+    end
+end
+
+#query-stop [* | app:App] -> [*]
+word query-stop
+    let app:App in
+        0 app.running!
+        96 strbuf_new "stopped after " strbuf_append app.query@ DbQuery.seen@ add-count " rows read" strbuf_append let sb in
+            app sb strbuf_str query-failed
+            sb strbuf_free
+        end
+    end
+end
+
+#answer-card [* | app:App] -> [*]
+# The window's text: the row of the answer that the cursor is on.
+word answer-card
+    let app:App in
+        app.text@ tui_view_clear app.text@ 0 tui_view_set_top
+        app.query@ app.answer@ TuiTable.sel@ let q:DbQuery row in
+            row app answer-rows u< not if app.text@ "there is no row" 0 tui_view_add ret end
+            5 let width in
+                q.width@ for i in q i dbq_name nip width max 24 min width! end
+                q.width@ for i in
+                    q row i dbq_value let v:SqValue in
+                        v.kind@ SqKind.text == v.kind@ SqKind.blob == or if
+                            app.text@ q i dbq_name v.kind@ v.v@ as ptr v.n@ CARD_MOST min v.n@ width card-part
+                        else
+                            40 strbuf_new v CELL_MOST dbq_text let sb in
+                                app.text@ q i dbq_name v.kind@ sb strbuf_str dup width card-part
+                                sb strbuf_free
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#answer-copy [*, app:App | all:flag] -> [*]
+# Copies the cursor's value, or its row with tabs between.
+word answer-copy
+    let app:App all in
+        app.query@ app.answer@ TuiTable.sel@ let q:DbQuery row in
+            row app answer-rows u< not if app "there is no row here" say ret end
+            256 strbuf_new let sb in
+                defer sb strbuf_free end
+                q.width@ for i in
+                    all i app.answer_col@ == or if
+                        all i and if sb '\t' strbuf_append_char sb! end
+                        q row i dbq_value let v:SqValue in
+                            v.kind@ match
+                                [SqKind.null] =>
+                                [SqKind.text] => sb v.v@ as ptr v.n@ COPY_MOST 1 + min strbuf_append sb!
+                                [SqKind.blob] => sb v.v@ as ptr v.n@ COPY_MOST 2 / 1 + min add-blob sb!
+                                [_] => sb v CELL_MOST dbq_text sb!
+                            end
+                        end
+                    end
+                end
+                app sb all if "the row is" else "the value is" end copy-text
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The queries before, and Tab
+# ---------------------------------------------------------------------------
+
+#past-file [*] -> [*, path:ptr | len:int]
+# Where they are kept (a new string): $XDG_STATE_HOME/l2/dbview_history, else
+# in ~/.local/state.
+word past-file
+    "XDG_STATE_HOME" getenv over 0 > and if "l2/dbview_history" path_join ret end
+    2drop
+    "HOME" getenv not if 2drop "." end
+    ".local/state/l2/dbview_history" path_join
+end
+
+#past-read [* | app:App] -> [*]
+# Reads those of the times before, and keeps new ones from now on.
+word past-read
+    let app:App in
+        1 app.saves!
+        past-file let path:str in
+            defer path str_free end
+            path file_read not if 2drop ret end let text:str in
+                defer text str_free end
+                text '\n' split_char let lines in
+                    lines strlist_len let n in
+                        # (the newest of them)
+                        n PAST_MOST - 1 - 0 max n range i in
+                            lines i strlist_get let one:str in one.len if app.past@ one str_copy strlist_push app.past! end end
+                        end
+                        n PAST_MOST 2 * > if
+                            text.len strbuf_new let sb in
+                                app.past@ strlist_len for i in sb app.past@ i strlist_get strbuf_append '\n' strbuf_append_char sb! end
+                                path sb strbuf_str file_write_atomic ignore
+                                sb strbuf_free
+                            end
+                        end
+                    end
+                    lines strlist_free
+                end
+            end
+        end
+    end
+end
+
+#past-add [*, app:App | text:str] -> [*]
+# Remembers the statement (once when it is run again).
+word past-add
+    let app:App text:str in
+        app.past@ strlist_len let n in
+            n if app.past@ n 1 - strlist_get text streq else 0 end not if
+                app.past@ text str_copy strlist_push app.past!
+                app.saves@ if
+                    past-file let path:str in
+                        defer path str_free end
+                        path path_dir mkdir_p drop
+                        # (nobody else reads what one asked for)
+                        path O_WRONLY O_CREAT bor O_APPEND bor O_CLOEXEC bor 384 open_file let fd in
+                            fd 0 >= if
+                                text.len 1 + strbuf_new text strbuf_append '\n' strbuf_append_char let sb in
+                                    fd as Fd sb strbuf_str write_all ignore
+                                    sb strbuf_free
+                                end
+                                fd as Fd syscall.close drop
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        app.past@ strlist_len app.past_at!
+    end
+end
+
+#past-step [*, app:App | by:int] -> [*]
+# Puts the statement before (-1) or after (1) into the line.
+word past-step
+    let app:App by in
+        app.past@ strlist_len app.past_at@ by + let n to in
+            to 0 < to n > or if ret end
+            app.past_at@ n == if app.draft@ strbuf_reset app.line@ tui_input_text strbuf_append app.draft! end
+            to app.past_at!
+            app.line@ to n == if app.draft@ strbuf_str else app.past@ to strlist_get end tui_input_set
+        end
+    end
+end
+
+#offers-free [* | app:App] -> [*]
+word offers-free
+    let app:App in app.offers@ if app.offers@ dbq_offers_free 0 app.offers! end end
+end
+
+#line-put [*, app:App, from, len | text:str] -> [*]
+# Puts the text in the place of so many bytes of the line, the cursor behind
+# it.
+word line-put
+    let app:App from len text:str in
+        app.line@ tui_input_text let old:str in
+            old.len text.len + strbuf_new
+            old.ptr from strbuf_append text strbuf_append old.ptr from + len + old.len from - len - strbuf_append let sb in
+                app.line@ sb strbuf_str tui_input_set
+                app.line@ from text.len + TuiInput.cur!
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+#complete [*, app:App | by:int] -> [*]
+# Tab: what can be at the cursor, then the next one or the one before.
+word complete
+    let app:App by in
+        app.offers@ 0 == if
+            app.line@ tui_input_cursor let cursor in
+                app.f@ app.line@ tui_input_text cursor dbq_complete app.offer_from! app.offers!
+                cursor app.offer_from@ - app.offer_len!
+                by 0 > if -1 else 0 end app.offer!
+            end
+        end
+        app.offers@ strlist_len let n in
+            n 0 == if app offers-free app "Tab knows nothing for this" say ret end
+            app.offer@ by + n + n % app.offer!
+            app.offers@ app.offer@ strlist_get let text:str in
+                app app.offer_from@ app.offer_len@ text line-put
+                text.len app.offer_len!
+            end
+            n 1 == if app offers-free end
+        end
+    end
+end
+
+#begin-sql [* | app:App] -> [*]
+# The cursor goes into the line; an empty one begins with the table that was
+# looked at.
+word begin-sql
+    let app:App in
+        Mode.sql app.mode!
+        app.past@ strlist_len app.past_at!
+        app.line@ tui_input_text nip if ret end
+        app.page@ if app.page@ Page.t@ else app.list@ tui_table_row let row in row 0 < if 0 as SqTable else app row item-at Item.t@ end end end let t:SqTable in
+            t if t.form@ SqForm.table == else 0 end if
+                64 strbuf_new "SELECT * FROM " strbuf_append t.name@ dbq_sql_name let sb in
+                    app.line@ sb strbuf_str tui_input_set
+                    sb strbuf_free
+                end
             end
         end
     end
@@ -1224,24 +1621,30 @@ word draw-where
     end
 end
 
+#show-col [*, app:App, t:TuiTable, col, row, height | width] -> [*]
+# Draws the table again until the cursor's column is one of those shown.
+word show-col
+    let app:App t:TuiTable col row h w in
+        col t.fixed@ < if ret end
+        col t.left@ < if col t.left! end
+        begin
+            t.cols@ col da_get as TuiCol let c:TuiCol in
+                c.w@ if c.x@ c.w@ + t.width@ < c.w@ c.room@ c.widest@ max w min >= or t.left@ col >= or else t.left@ col >= end if break end
+            end
+            t.left@ 1 + t.fixed@ max t.left!
+            t app.scr@ row 0 h w tui_table_draw
+        again
+        t app.scr@ row 0 h w tui_table_draw
+    end
+end
+
 #draw-rows [*, app:App, p:Page, row, height | width] -> [*]
 word draw-rows
     let app:App p:Page row h w in
         app.scr@ p.table@ p.set@ let scr t:TuiTable s:DbvSet in
             t s dbv_count tui_table_set_count
             t scr row 0 h w tui_table_draw
-            # (the cursor's column is one of those shown)
-            p.col@ t.fixed@ >= if
-                p.col@ t.left@ < if p.col@ t.left! end
-                begin
-                    t.cols@ p.col@ da_get as TuiCol let c:TuiCol in
-                        c.w@ if c.x@ c.w@ + t.width@ < c.w@ c.room@ c.widest@ max w min >= or t.left@ p.col@ >= or else t.left@ p.col@ >= end if break end
-                    end
-                    t.left@ 1 + t.fixed@ max t.left!
-                    t scr row 0 h w tui_table_draw
-                again
-                t scr row 0 h w tui_table_draw
-            end
+            app t p.col@ row h w show-col
             # its bar is for the rows it knows: another one for all
             h 1 > if
                 scr row 1 + w 1 - h 1 - 1 ' ' 0 tui_fill
@@ -1284,8 +1687,81 @@ word draw-cell
     end
 end
 
-const TABLE_HINTS "? help  Enter its rows  i about it  / find  2 rows  q quit"
-const ROW_HINTS "? help  Enter card  / search  = filter  s sort  o follow  g go to  y copy  Backspace back  q quit"
+#draw-offers [*, app:App, row | width] -> [*]
+# What Tab offers, from the one that is in the line on.
+word draw-offers
+    let app:App row w in
+        1 let x in
+            app.offers@ strlist_len for i in
+                x w >= if ret end
+                app.offer@ i + app.offers@ strlist_len % let k in
+                    app.scr@ row x app.offers@ k strlist_get i if TUI_DIM else TUI_REVERSE end w tui_put_clip 2 + x!
+                end
+            end
+        end
+    end
+end
+
+#draw-answer-state [*, app:App, row | width] -> [*]
+# How many rows the answer has, or why there is none.
+word draw-answer-state
+    let app:App row w in
+        app.query@ let q:DbQuery in
+            128 strbuf_new let sb in
+                app.wrong@ strbuf_len if
+                    app answer-rows let n in n if sb "the first " strbuf_append n add-count " rows: " strbuf_append sb! end end
+                    app.scr@ row 1 sb app.wrong@ strbuf_str strbuf_append dup sb! strbuf_str TUI_RED tui_color w tui_put_clip drop
+                elif q if
+                    app answer-rows let n in
+                        sb q.cut_off@ if "only the first " strbuf_append end
+                        n add-count n 1 == if " row" else " rows" end strbuf_append
+                        app.running@ if " so far" strbuf_append end
+                        q.seen@ if "  " strbuf_append q.seen@ add-count " read" strbuf_append end
+                        app.took@ 100000000 >= if "  " strbuf_append app.took@ 1000000 / strbuf_append_int " ms" strbuf_append end
+                        app.older@ if "  (the file changed: r runs it again)" strbuf_append end
+                        sb!
+                    end
+                    app.scr@ row 1 sb strbuf_str TUI_DIM w tui_put_clip drop
+                end
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+#draw-query [*, app:App, row, height | width] -> [*]
+# The line, how it went, the rows of the answer and the cursor's cell.
+word draw-query
+    let app:App row h w in
+        app.scr@ app.answer@ app.query@ let scr t:TuiTable q:DbQuery in
+            scr row 1 "SQL " TUI_BOLD tui_put let x in
+                app.mode@ Mode.sql == if app.line@ scr row x w x - 1 - 1 max TUI_UNDERLINE tui_input_draw
+                elif app.asked@ strbuf_len if scr row x app.asked@ strbuf_str 0 w tui_put_clip drop
+                else scr row x "e writes a query" TUI_DIM tui_put drop end
+            end
+            app.offers@ if app row 1 + w draw-offers else app row 1 + w draw-answer-state end
+            q 0 == if ret end
+            t app answer-rows tui_table_set_count
+            app.query@ dbq_rows_come? app.running@ not or if
+                t scr row 2 + 0 h 3 - 0 max w tui_table_draw
+                app t app.answer_col@ row 2 + h 3 - 0 max w show-col
+            end
+            h 4 > t.sel@ app answer-rows u< and if
+                scr row h + 1 - 1 q app.answer_col@ dbq_name TUI_CYAN tui_color w tui_put_clip 2 + let x in
+                    128 strbuf_new q t.sel@ app.answer_col@ dbq_value CELL_MOST dbq_text let sb in
+                        scr row h + 1 - x sb strbuf_str q t.sel@ app.answer_col@ dbq_value SqValue.kind@ SqKind.null == if TUI_DIM else 0 end w tui_put_clip drop
+                        sb strbuf_free
+                    end
+                end
+            end
+        end
+    end
+end
+
+const TABLE_HINTS "? help  Enter its rows  i about it  / find  2 rows  3 query  q quit"
+const ROW_HINTS "? help  Enter card  / search  = filter  s sort  o follow  g go to  y copy  3 query  Backspace back  q quit"
+const SQL_HINTS "Enter run  Tab complete  Up Down queries before  Esc leave the line"
+const ANSWER_HINTS "? help  e edit the query  Enter card  y copy  r run again  1 tables  2 rows  q quit"
 
 #draw-progress [*, app:App | sb:ptr] -> [* | sb:ptr]
 # What is being done, or nothing.
@@ -1303,6 +1779,17 @@ word draw-progress
                         "  (Esc stops)" strbuf_append
                     end
                 [_] =>
+                    app.view@ View.query == if
+                        app.running@ if
+                            app.query@ let q:DbQuery in
+                                sb q.seen@ add-count " rows read" strbuf_append
+                                q.phase@ DbqPhase.sort == q.phase@ DbqPhase.grouped == or if ", sorting" strbuf_append end
+                                q.restarts@ if ", from the start again as the file changed" strbuf_append end
+                                "  (Esc stops)" strbuf_append sb!
+                            end
+                        end
+                        sb ret
+                    end
                     sb p if
                         app.view@ View.rows == p.set@ DbvSet.open@ 0 != and p.broken@ strbuf_len 0 == and
                         p.set@ let s:DbvSet in s.at_end@ not s dbv_count app.scr@ tui_rows < and end and
@@ -1349,20 +1836,20 @@ word draw-bottom
             app 64 strbuf_new draw-progress let sb in
                 sb strbuf_len if scr row 1 sb strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
                 elif app.said@ strbuf_len monotonic_ns app.said_until@ < and if scr row 1 app.said@ strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
-                else scr row 1 app.view@ View.tables == if TABLE_HINTS else ROW_HINTS end TUI_BOLD TUI_DIM w tui_hints drop end
+                else scr row 1 app.mode@ Mode.sql == if SQL_HINTS else app.view@ match [View.tables] => TABLE_HINTS [View.rows] => ROW_HINTS [_] => ANSWER_HINTS end end TUI_BOLD TUI_DIM w tui_hints drop end
                 sb strbuf_free
             end
         end
     end
 end
 
-const VIEW_NAMES "1 tables|2 rows"
+const VIEW_NAMES "1 tables|2 rows|3 query"
 
 const HELP "Keys
 
 arrows, h j k l, PgUp PgDn    move the cursor (the wheel and a click too)
 Home End                      the first, the last row
-Tab  1 2                      the tables, the rows
+Tab  1 2 3                    the tables, the rows, a query
 ?  q                          this help, quit
 
 The tables
@@ -1391,6 +1878,25 @@ w                             wide columns, or not
 i                             about the table
 r                             read again, sort again
 Esc                           stop what is being done
+
+The query
+
+e  /                          write a SELECT in the line at the top
+  Enter                       run it
+  Tab  Shift-Tab              complete the name of a table or column, or a word of
+                              SQL; once more: the next one, the one before
+  Up  Down                    the queries before (they are kept for the next time)
+  Esc                         leave the line
+Enter  v                      the row as a card
+y  Y  w                       copy the value, the row; wide columns
+r                             run it again
+Esc                           stop it; what was found so far stays
+
+SELECT has expressions, WHERE, JOIN and LEFT JOIN, GROUP BY, HAVING, ORDER BY,
+LIMIT, DISTINCT, CASE, CAST, the sums (count, sum, total, avg, min, max,
+group_concat) and SQLite's plain functions; the answer is SQLite's. What is not
+there (a SELECT in a SELECT, UNION, WITH, windows, dates) is said, not guessed.
+Of a longer answer the first 100,000 rows are kept.
 
 NULL is grey; a text '' shows nothing. A blob is x'..' with its size.
 
@@ -1433,6 +1939,7 @@ word draw
                         end
                     end
                     app.items@ da_len 0 == if scr 3 2 "the file has no tables" TUI_DIM tui_put drop end
+                elif app.view@ View.query == if app 2 h 3 - 0 max w draw-query
                 elif p if
                     app p 2 w draw-where
                     app p 3 h 5 - 0 max w draw-rows
@@ -1440,7 +1947,7 @@ word draw
                 else scr 3 2 "Enter on a table shows its rows" TUI_DIM tui_put drop end
                 h 2 > if app h 1 - w draw-bottom end
                 app.mode@ match
-                    [Mode.card] => app p.set@ DbvSet.table@ "] next  [ before  Up Down scroll  Esc back" draw-window
+                    [Mode.card] => app app.view@ View.query == if "a row of the answer" else p.set@ DbvSet.table@ end "] next  [ before  Up Down scroll  Esc back" draw-window
                     [Mode.about] => app "about" "Up Down scroll  Esc back" draw-window
                     [Mode.help] => app "l2 dbview" "Up Down scroll  Esc back" draw-window
                     [_] =>
@@ -1569,21 +2076,38 @@ word key-tables
     end
 end
 
-#move-col [*, p:Page | by:int] -> [*]
-word move-col
-    let p:Page by in p.col@ by + p.table@ TuiTable.cols@ da_len 1 - min 0 max p.col! end
+#key-col [*, t:TuiTable, col:int | key:int] -> [* | col:int]
+# The column that the key (Left, Right, a click) takes the cursor to.
+word key-col
+    let t:TuiTable col key in
+        t.cols@ let cols in
+            key match
+                [TUI_KEY_LEFT] => col 1 - 0 max
+                [TUI_KEY_RIGHT] => col 1 + cols da_len 1 - min 0 max
+                [TUI_KEY_CLICK] =>
+                    cols da_len for i in
+                        cols i da_get as TuiCol let c:TuiCol in
+                            c.w@ tui_mouse_col c.x@ >= and if tui_mouse_col c.x@ c.w@ + 2 + < else 0 end if i ret end
+                        end
+                    end
+                    col
+                [_] => col
+            end
+        end
+    end
 end
 
-#click-col [* | p:Page] -> [*]
-# The cursor goes to the column clicked on.
-word click-col
-    let p:Page in
-        p.table@ TuiTable.cols@ let cols in
-            cols da_len for i in
-                cols i da_get as TuiCol let c:TuiCol in
-                    c.w@ tui_mouse_col c.x@ >= and if tui_mouse_col c.x@ c.w@ + 2 + < else 0 end if i p.col! ret end
-                end
-            end
+#vi-key [* | key:int] -> [* | key:int]
+# h j k l and G as the keys they stand for.
+word vi-key
+    let key in
+        key match
+            ['j'] => TUI_KEY_DOWN
+            ['k'] => TUI_KEY_UP
+            ['h'] => TUI_KEY_LEFT
+            ['l'] => TUI_KEY_RIGHT
+            ['G'] => TUI_KEY_END
+            [_] => key
         end
     end
 end
@@ -1593,24 +2117,16 @@ end
 word key-move
     let app:App p:Page key in
         p.set@ p.table@ let s:DbvSet t:TuiTable in
+            key vi-key key!
+            t p.col@ key key-col p.col!
             key match
-                ['j'] => TUI_KEY_DOWN key!
-                ['k'] => TUI_KEY_UP key!
-                ['h'] => TUI_KEY_LEFT key!
-                ['l'] => TUI_KEY_RIGHT key!
-                ['G'] => TUI_KEY_END key!
-                [_] =>
-            end
-            key match
-                [TUI_KEY_LEFT] => p -1 move-col 1 ret
-                [TUI_KEY_RIGHT] => p 1 move-col 1 ret
+                [TUI_KEY_LEFT | TUI_KEY_RIGHT] => 1 ret
                 [TUI_KEY_HOME] => p page-top 1 ret
                 [TUI_KEY_END] =>
                     p.broken@ strbuf_reset p.broken!
                     s.at_end@ if t s dbv_count 1 - 0 max tui_table_select_at
                     else s dbv_end t 0 0 cursor-to 1 p.last! end
                     1 ret
-                [TUI_KEY_CLICK] => p click-col
                 [_] =>
             end
             t key tui_table_key let did in
@@ -1626,7 +2142,11 @@ end
 word key-rows
     let app:App p:Page key in
         key TUI_KEY_ESC == if
-            app.job@ Job.none != if app stop-job app "stopped" say
+            app.job@ Job.none != if
+                app.job@ Job.sort == if app.sort@ DbvSort.seen@ else p.finder@ DbvSet.seen@ end let seen in
+                    app stop-job
+                    96 strbuf_new "stopped after " strbuf_append seen add-count " rows" strbuf_append let sb in app sb strbuf_str say sb strbuf_free end
+                end
             elif p.set@ DbvSet.open@ p.set@ DbvSet.at_end@ not and if p.broken@ strbuf_reset "stopped: r goes on" strbuf_append p.broken! app "stopped: r goes on" say end
             ret
         end
@@ -1664,6 +2184,68 @@ word key-rows
     end
 end
 
+#key-sql [*, app:App | key:int] -> [*]
+# A key in the statement's line.
+word key-sql
+    let app:App key in
+        key match
+            [TUI_KEY_TAB] => app 1 complete ret
+            [TUI_KEY_BACKTAB] => app -1 complete ret
+            [_] =>
+        end
+        app offers-free
+        key match
+            [TUI_KEY_UP] => app -1 past-step ret
+            [TUI_KEY_DOWN] => app 1 past-step ret
+            [_] =>
+        end
+        app.line@ key tui_input_key match
+            [TUI_INPUT_SUBMIT] =>
+                app.line@ tui_input_text trim let text:str in
+                    text.len 0 == if ret end
+                    app.asked@ strbuf_reset text strbuf_append app.asked!
+                end
+                app app.asked@ strbuf_str past-add
+                app query-run
+                # (one that is wrong is written on)
+                app.running@ if Mode.normal app.mode! end
+            [TUI_INPUT_CANCEL] => Mode.normal app.mode!
+            [_] =>
+        end
+    end
+end
+
+#key-answer [*, app:App | key:int] -> [*]
+# A key in the answer.
+word key-answer
+    let app:App key in
+        key vi-key key!
+        key match
+            [TUI_KEY_ESC] => app.running@ if app query-stop end ret
+            ['e' | '/' | ':' | 'i'] => app begin-sql ret
+            ['r'] => app.asked@ strbuf_len if app query-run end ret
+            [_] =>
+        end
+        app.answer@ let t:TuiTable in
+            t 0 == if ret end
+            t app.answer_col@ key key-col app.answer_col!
+            key TUI_KEY_LEFT == key TUI_KEY_RIGHT == or if ret end
+            t key tui_table_key let did in
+                did 2 == key 'v' == or if app answer-card Mode.card app.mode! ret end
+                did if ret end
+            end
+            key match
+                ['y'] => app 0 answer-copy
+                ['Y'] => app 1 answer-copy
+                ['w'] =>
+                    app.wide@ not app.wide!
+                    t.cols@ let cols in cols da_len for i in cols i da_get 0 TuiCol.widest! end end
+                [_] =>
+            end
+        end
+    end
+end
+
 #key-normal [*, app:App | key:int] -> [*]
 word key-normal
     let app:App key in
@@ -1671,15 +2253,21 @@ word key-normal
             ['q' | TUI_KEY_F10] => 1 app.quit! ret
             ['?' | TUI_KEY_F1] =>
                 app.text@ tui_view_clear app.text@ HELP 0 tui_view_add app.text@ 0 tui_view_set_top Mode.help app.mode! ret
-            [TUI_KEY_TAB | TUI_KEY_BACKTAB] => app.view@ View.tables == if View.rows else View.tables end app.view! ret
+            [TUI_KEY_TAB] => app.view@ match [View.tables] => View.rows [View.rows] => View.query [_] => View.tables end app.view! ret
+            [TUI_KEY_BACKTAB] => app.view@ match [View.tables] => View.query [View.rows] => View.tables [_] => View.rows end app.view! ret
             ['1'] => View.tables app.view! ret
             ['2'] => View.rows app.view! ret
+            ['3'] =>
+                View.query app.view!
+                app.asked@ strbuf_len 0 == if app begin-sql end
+                ret
             [_] =>
         end
         key 'r' == app.gone@ and if
             app.f@ DbvFile.path@ str_copy let path:str in defer path str_free end app path open-file end ret
         end
         app.view@ View.tables == if app key key-tables
+        elif app.view@ View.query == if app key key-answer
         elif app.page@ if app app.page@ key key-rows end
     end
 end
@@ -1688,6 +2276,12 @@ end
 # The card of the next row, or the one before.
 word card-step
     let app:App by in
+        app.view@ View.query == if
+            app.answer@ let t:TuiTable in
+                t.sel@ by + app answer-rows u< if t t.sel@ by + tui_table_select_at app answer-card end
+            end
+            ret
+        end
         app.page@ let p:Page in
             p.table@ TuiTable.sel@ by + let to in
                 to p.set@ dbv_count u< if p.table@ to tui_table_select_at app card-fill end
@@ -1702,6 +2296,7 @@ word handle-key
         app.mode@ match
             [Mode.normal] => app key key-normal
             [Mode.ask] => app key key-ask
+            [Mode.sql] => app key key-sql
             [_] =>
                 key match
                     [TUI_KEY_ESC | TUI_KEY_ENTER | 'q' | TUI_KEY_BACKSPACE] => Mode.normal app.mode! ret
@@ -1747,6 +2342,7 @@ word app-new
         View.tables app.view!  Mode.normal app.mode!  Job.none app.job!
         32 da_new app.items!  tui_input_new app.input!  32 strbuf_new app.words!
         tui_view_new app.text!  64 strbuf_new app.said!
+        tui_input_new app.line!  64 strbuf_new app.asked!  64 strbuf_new app.wrong!  64 strbuf_new app.draft!  strlist_new app.past!
         q( app | app @ item-cell ) tui_table_new let table:TuiTable in
             table app.list!
             table "NAME" 12 TUI_COL_FIT tui_table_column
@@ -1770,7 +2366,9 @@ end
 #app-free [* | app:App] -> [*]
 word app-free
     let app:App in
-        app pages-free app items-free
+        app pages-free app items-free app query-free app offers-free
+        app.line@ tui_input_free app.asked@ strbuf_free app.wrong@ strbuf_free app.draft@ strbuf_free
+        app.past@ dbq_offers_free
         app.items@ da_free app.list@ table-free
         app.input@ tui_input_free app.words@ strbuf_free app.text@ tui_view_free app.said@ strbuf_free
         app.f@ if app.f@ dbv_close end
@@ -1847,8 +2445,12 @@ end
 
 #options [*] -> [* | ap:ptr]
 word options
-    "l2 dbview" "Shows what is in a SQLite database file: its tables, and their rows.\nThe keys are listed under ?." ap_new
+    "l2 dbview" "Shows what is in a SQLite database file: its tables, their rows, and the\nanswers to queries. The keys are listed under ?." ap_new
     "FILE" "the database; after it, a table to begin with" ap_positional
+    "query" 'q' "SQL: print the answer to a SELECT (- reads it from the input)" ap_option
+    "table" 't' "print it, or the table, or the list of tables, in columns" ap_flag
+    "csv" 'c' "the same as CSV, with the names first" ap_flag
+    "json" 'j' "the same as a JSON array of objects" ap_flag
     "screen" 0 "ROWSxCOLS: draw once on such a screen, without a terminal" ap_option
     "keys" 0 "the keys typed before that" ap_option
 end
@@ -1867,12 +2469,60 @@ word screen-size
     end
 end
 
+#print-answer [*, path:str, sql:str | form:DbqForm] -> [* | code:int]
+# The answer on the standard output: 1 when there is none, or not all.
+word print-answer
+    let path:str sql:str form:DbqForm in
+        try
+            path dbv_open let f:DbvFile in
+                defer f dbv_close end
+                f sql dbq_new let q:DbQuery in
+                    defer q dbq_free end
+                    1 q.hold!
+                    q 1 as Fd form dbq_write let err in
+                        err 0 < if "l2 dbview: the answer cannot be written: " ewrite_buf err neg errno_name eputs 1 ret end
+                    end
+                end
+            end
+        catch let err in
+            "l2 dbview: " ewrite_buf err err_msg eputs
+            err err_free
+            1 ret
+        end end
+        0
+    end
+end
+
+#print-asked [*, ap:ptr | form:DbqForm] -> [* | code:int]
+# What the options say to print: a query, a table or the list of tables.
+word print-asked
+    over ap_pos_len let ap form:DbqForm n in
+        ap "query" ap_get let sql:str query in
+            query if
+                n 2 == if "a table or --query, not both" wrong end
+                sql "-" streq if read_stdin 0 < if "the input cannot be read" wrong end sql! else sql str_copy sql! end
+            elif n 2 == if
+                64 strbuf_new "SELECT * FROM " strbuf_append ap 1 ap_pos dbq_sql_name let sb in sb strbuf_str str_copy sql! sb strbuf_free end
+            else "SELECT type, name, tbl_name AS \"table\" FROM sqlite_schema WHERE name NOT LIKE 'sqlite~_%' ESCAPE '~'" str_copy sql! end
+            ap 0 ap_pos sql form print-answer
+            sql str_free
+        end
+    end
+end
+
 #start [* | ap:ptr] -> [* | code:int]
 word start
     let ap in
         ap ap_pos_len let n in
             n 0 == if "which file? l2 dbview FILE [TABLE]" wrong end
             n 2 > if "one file and one table" wrong end
+            ap "table" ap_flag? ap "csv" ap_flag? ap "json" ap_flag? ap "screen" ap_get nip nip let table csv json headless in
+                table csv + json + 1 > if "one of --table, --csv and --json" wrong end
+                table csv + json + if 1 else ap "query" ap_get nip nip end if
+                    headless if "--screen shows the viewer, --query and the formats print" wrong end
+                    ap csv if DbqForm.csv elif json if DbqForm.json else DbqForm.table end print-asked ret
+                end
+            end
             app-new let app:App in
                 defer app app-free end
                 try
@@ -1889,7 +2539,10 @@ word start
                             rows 0 == if "--screen takes ROWSxCOLS" wrong end
                             app rows cols ap "keys" "" ap_get_or run-headless
                         end
-                    else app run-tui not if "this is no terminal (--screen 24x80 draws without one)" wrong end end
+                    else
+                        app past-read
+                        app run-tui not if "this is no terminal (--table prints, --screen 24x80 draws without one)" wrong end
+                    end
                 end
             end
         end

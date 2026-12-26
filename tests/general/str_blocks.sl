@@ -325,6 +325,5 @@ word main
     12345 uint>str -678 int>str puts puts
     bad @ 0 == if "ok" puts end
     area @ AREA munmap drop
-    LETTERS @ hfree ESCAPED @ hfree
     0
 end

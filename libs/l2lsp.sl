@@ -464,6 +464,10 @@ word __ll_ftext ll_texts @ swap strlist_get end
 #_ll_ftoks [* | file] -> [* | toks]
 word _ll_ftoks ll_toks @ swap da_get end
 
+#ll_def_line [* | def] -> [* | line]
+# The line the definition's name is on (from 1).
+word ll_def_line let d in d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + end end
+
 #__ll_line_of [*, toks | i] -> [* | line]
 word __ll_line_of 2 ll_tok end
 
@@ -3473,11 +3477,11 @@ word ls_hover
                         d ls_made_from @ >= if
                             sb "\n\nmade by `" strbuf_append ls_makers @ d ls_made_from @ - strlist_get strbuf_append
                             "` at " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base strbuf_append
-                            ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
+                            ":" strbuf_append d ll_def_line
                             strbuf_append_int drop
                         elif d 3 ll_def if
                             sb "\n\ndefined in " strbuf_append ll_paths @ d 3 ll_def strlist_get strbuf_append
-                            ":" strbuf_append d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 +
+                            ":" strbuf_append d ll_def_line
                             strbuf_append_int drop
                         end
                     end
@@ -5507,7 +5511,7 @@ word ll_print_defs
         let d in
             d ll_def_name " " str_cat d 2 ll_def int>str str_cat " " str_cat
             ll_paths @ d 3 ll_def strlist_get path_base str_cat ":" str_cat
-            d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 2 ll_tok 1 + int>str str_cat
+            d ll_def_line int>str str_cat
             " " str_cat d ll_effect str_cat puts
             d 1 +
         end

@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- format.sl: binary formats described once, in a block that reads like a struct: byte order, bit fields, magic values, lengths and counts from other fields, optional parts, variants by a tag, offsets, check sums. From it come `T.parse` (every length checked, no copies), `T.write` (lengths, offsets and sums filled in), the field words, `T.show` and errors that name the field and its place. A fixed format costs what a struct does.
+- `libs/formats.sl`: ELF files, PNG, gzip's header, ZIP and DNS messages described with format.sl.
+- Fixed: `-O3` programs that store an `f32` made each 0 with `mov` instead of `xor`: a flag of the compiler shared its place with a table's length.
 - `l2 merge`: a merge driver for git that merges L2 files by their definitions; `l2 merge --install` sets it up for a repository. Words both sides add at one place, changes to words beside each other and new entries of a long string's table no longer conflict.
 - `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.

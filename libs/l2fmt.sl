@@ -270,6 +270,13 @@ word __lf_pop_if
     __lf_stack @ __lf_depth 1 - da_get == if __lf_pop end
 end
 
+#__lf_in_fields? [*] -> [* | flag]
+# In a struct or a format.
+word __lf_in_fields?
+    __lf_depth for i in __lf_stack @ i da_get 'S' == if 1 ret end end
+    0
+end
+
 #__lf_opener? [*, addr | len] -> [* | flag]
 # A token opening a block that `end` (or `again`) closes.
 word __lf_opener?
@@ -383,6 +390,8 @@ word __lf_track
         a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
+        # (format.sl's block: lines of fields)
+        a n "format" streq __lf_top dup 0 == swap 'P' == or and if 'S' __lf_push 1 __lf_named! ret end
         # (template.sl's block: the same)
         a n "template" streq __lf_top dup 0 == swap 'P' == or and if 'P' __lf_push 1 __lf_named! ret end
         # (static-assert CODE "message" end, at the top level: after a
@@ -390,8 +399,9 @@ word __lf_track
         a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
         # (a begin's block closes with again: the compiler counts no `end` for it)
         a n "begin" streq if 'b' __lf_push ret end
-        # (in a struct a field may be called as anything)
-        a n "field" streq a n "cfield" streq or __lf_top 'S' == and if 1 __lf_named! ret end
+        # (in a struct a field may be called as anything, and in a format, its
+        # clauses and ifs too)
+        a n "field" streq a n "cfield" streq or if __lf_in_fields? else 0 end if 1 __lf_named! ret end
         a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 'S' __lf_push ret end
         a n __lf_opener? if 'e' __lf_push ret end
         a n "macro" streq if ';' __lf_push ret end

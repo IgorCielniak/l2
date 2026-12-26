@@ -1133,3 +1133,38 @@ end
     "\"label\":\"q.pos.x@\"" assert-not-contains
     8 result "Shape.tags.size [*] -> [* | bytes]" assert-contains
 end
+
+test "a format's words: the comments of its fields, and where they are"
+    begin-session
+    "ws/fmt.sl" "import stdlib.sl
+import format.sl
+# A packet.
+format Packet big
+    # How many bytes follow.
+    field size u16
+    field body bytes size
+end
+word main
+    0 0 Packet.parse let p:Packet in p.size@ p.body@ end
+    0 as Packet Packet.size@
+end
+" write-scratch 2drop
+    "fmt.sl" open-doc
+    2 "textDocument/codeAction" "{\"textDocument\":" "fmt.sl" doc str_cat
+    ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"context\":{\"diagnostics\":[]}}"
+    str_cat request
+    3 "textDocument/hover" "fmt.sl" 10 20 at request
+    4 "textDocument/hover" "fmt.sl" 9 12 at request
+    5 "textDocument/definition" "fmt.sl" 10 20 at request
+    6 "textDocument/completion" "fmt.sl" 10 23 at request
+    7 "textDocument/hover" "fmt.sl" 9 40 at request
+    end-session
+    3 result
+    2dup "Packet.size@ [* | v:Packet] -> [* | size:int]" assert-contains
+    2dup "\\n\\nHow many bytes follow.\\n\\n" assert-contains
+    "made by `format` at fmt.sl:4" assert-contains
+    4 result "Packet.free" assert-contains
+    5 result "\"line\":3,\"character\":0" assert-contains
+    6 result "\"label\":\"Packet.size!\"" assert-contains
+    7 result "stack after `p.size@`: `[size:int]`" assert-contains
+end

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- An `else` where `elsedef` was meant, in the text an `ifdef` or `ifndef` leaves out, is a warning with a fix (`warning-skipped-else`); neither branch was compiled, without a word.
+- `peg.sl`: a choice in a rule with a value left a cell too much or too few when one way ended in an action that leaves nothing and another in a repetition after a value with a name.
 - `field rows Row ...`, the last field of a `struct` (`cfield` of a `cstruct`): an array of open length, C's flexible array member. `S.size` is the size without it, `n S.size_for` with n elements (a `cstruct`'s COUNT of 0 and a cimported `T x[]` have it too). What would need to know how many there are (`.count`, `S.[]`, the struct as a field of another, `derive eq`) is an error that says so.
 - A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
 - `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.

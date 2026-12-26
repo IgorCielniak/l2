@@ -365,8 +365,8 @@ are its fields, as without this module.
 The value is computed once. The match is compiled as `VALUE let c in c match ... end end`,
 where the clauses with the name of the first one that has one use that local. Another
 name in a later clause is a second local, a copy, which `-O3` removes: use one name in all clauses
-where it matters. In compile-time code and macros, where `match` tests the tokens that follow,
-nothing changes.
+where it matters. In `immediate` and `compile-only` words, where `match` tests the tokens that
+follow, a clause cannot give the value a name: that is an error, as without the library.
 
 ## `match` in compile-time code
 

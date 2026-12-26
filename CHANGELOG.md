@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `path_base`, `path_dir`, `path_ext` and `path_stem` read a byte before or after an empty path.
 - Fixed: `tz_from_tzif` read outside a damaged zone file whose header has a count below 0.
 - `l2 fuzz FILE WORD`: finds inputs that make a word crash, leave the wrong number of cells, use memory wrongly, hang or end the program, from the kinds in its effect comment, thousands a second and led by the code they reach; the failure is made small and printed as a call, `--save` makes a test of it. `l2 fuzz --same OLD NEW FILE` finds inputs for which two words differ.
 - values.sl: values of any kinds as a library: drawn, changed, built in memory whose end is guarded, made smaller while something still fails, and written as L2 source.

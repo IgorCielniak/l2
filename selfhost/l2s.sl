@@ -40514,6 +40514,10 @@ word new-name-check
     end
 end
 
+# The eval library's (libl2s.sl): what gives a word whose code an earlier eval
+# placed its new name, [*, old, old-n, new | new-n] -> [*]
+global placed-renamed
+
 #b-clone [* | flag:flag] -> [*]
 # ct-definition-clone-by-name [*, name | new-name] -> [*, handle | found]
 word b-clone
@@ -40538,6 +40542,9 @@ word b-clone
             na nn reselect
             e.label@ 0 >= if
                 e na nn add-alias
+            elif e.label@ -2 == placed-renamed @ 0 != and if
+                c -2 Entry.label!
+                e.name@ e.name_len@ na nn placed-renamed @ call
             end
             # (its events)
             na nn find-name
@@ -40606,6 +40613,9 @@ word b-rename
                 e.flags@ 64 bor e.flags!
                 e wr-rename
                 e na nn add-alias
+            elif e.label@ -2 == placed-renamed @ 0 != and if
+                # (its code is there from an earlier eval)
+                oa on na nn placed-renamed @ call
             end
             # (its events)
             oa on find-name na nn find-name

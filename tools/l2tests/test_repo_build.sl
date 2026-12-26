@@ -46,6 +46,9 @@ echo \"[info] built $out\"
     "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core.sl stdlib/meta/default.sl" str_cat
     " && for f in l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev lev_debug lev_ctdebug lev_prof lev_live lev_extract lev_repeat lev_rewrite lev_hex l2db l2db_ct l2merge l2extract l2rewrite l2bisect l2upgrade l2 migrate asm_same matrix l2package gen_man testsuite bench_compile bench_runtime bench_history; do touch tools/$f.sl; done" str_cat
     " && for f in l2fmt l2cov l2prof elf l2lsp l2extract l2repeat l2rewrite lsp tui text tui_ev vt formats l2editor; do touch libs/$f.sl; done" str_cat
+    # (what a program imports is found: a library's library too)
+    " && echo 'import l2fmt.sl' > tools/l2fmt.sl && echo 'import  l2lsp.sl' > tools/l2lsp.sl && echo '    import l2fmt.sl as f' > libs/l2lsp.sl" str_cat
+    " && printf '# import l2fmt.sl\\nimport ./lev_hex.sl\\nimport nosuch.sl\\n' > tools/lev.sl && echo 'import \"l2lsp.sl\"' > tools/lev_hex.sl" str_cat
     " && find . -exec touch -h -d @1000 {} + && touch build.sl -d @1000" str_cat
     sh-ok
 end
@@ -95,7 +98,7 @@ test "a fresh tree, then only what changed"
     "t/log" scratch-path exists? assert-false
     # (a library file: the programs that import it, and lev's copy)
     "touch libs/l2fmt.sl && ./build.sh" in-tree
-    "l2fmt l2lsp lev l2extract l2rewrite bin/lev" built
+    "l2fmt l2lsp lev bin/lev" built
     "t/log" read-scratch "l2s l2fmt.sl" assert-contains
     "touch tools/matrix.sl && ./build.sh l2matrix l2fmt" in-tree
     ok out "[build] l2matrix\n[build] l2fmt is up to date\n" assert-str=

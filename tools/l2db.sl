@@ -38,7 +38,7 @@
 #   frame N [fr]                        the caller N of where: locals and print are its own
 #   threads [th], thread N [t]          the threads, each with its place; another one looked at
 #   record [rec]                        record from here on, to go back in it (l2db_record.sl);
-#                                       before run: from the start; record at WORD |
+#                                       before run: each run from its start; record at WORD |
 #                                       FILE:LINE: from the first time it comes there;
 #                                       record limit MB: how much memory it may take;
 #                                       record off: give it up
@@ -882,7 +882,7 @@ word start
         place-program
         look-at
         rsp g_main_rsp! rsp g_base_rsp!
-        g_rc_run @ if 0 g_rc_run! rc-start drop end
+        g_rc_run @ if rc-start drop end
         1
     end
 end
@@ -2862,7 +2862,7 @@ print EXPR (p)        a value: L2's words on the locals, the globals and the
                       data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
 watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
 frame N (fr)          the caller N of where: locals and print are its own
-record (rec)          record from here on (before run: from the start), to go back;
+record (rec)          record from here on (before run: each run from its start), to go back;
                       record at WORD | FILE:LINE, record limit MB, record off
 rstep (rs)            back to the line before; rnext (rn): over the words called;
                       rstepi (rsi): one instruction

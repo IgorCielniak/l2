@@ -701,7 +701,7 @@ word targets
     "l2docs" "tui" fast-tool
     # (its flags pragma links build/libl2.a, for its scripts)
     "lev" "text tui tui_ev vt l2lsp l2extract l2repeat l2rewrite lsp l2fmt l2prof l2cov elf formats" fast-tool "tools/lev_debug.sl" target-input "tools/lev_ctdebug.sl" target-input "tools/lev_prof.sl" target-input "tools/lev_live.sl" target-input "tools/lev_extract.sl" target-input "tools/lev_repeat.sl" target-input "tools/lev_rewrite.sl" target-input "tools/lev_hex.sl" target-input "libs" target-dep
-    "l2db" "elf" fast-tool "tools/l2db_ct.sl" target-input
+    "l2db" "elf" fast-tool "tools/l2db_ct.sl" target-input "tools/l2db_record.sl" target-input
     "l2merge" "" fast-tool
     "l2bisect" "" fast-tool
     "l2upgrade" "" fast-tool

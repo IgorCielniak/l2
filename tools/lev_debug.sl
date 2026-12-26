@@ -1702,6 +1702,8 @@ word ex-dbg
             "record rec" wa wn word-in? rn 0 == and if dbg-recording? not if dbg-record else "it is recorded already (:dbg record off ends it)" say end ret end
             dbg-live? not if "no debugger running (:debug starts one)" say-err ret end
             a n DK_SAY 0 dbg-send
+            # (the panel says whether it is recorded)
+            "record rec" wa wn word-in? g_dbg_state @ DS_STOP == and if "state" DK_QUIET 0 dbg-send end
         end
     end
 end command "dbg"

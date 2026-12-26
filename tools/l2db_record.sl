@@ -3588,11 +3588,30 @@ word rc-start-at?
     end
 end
 
+#record-bps-off [*] -> [* | were]
+# The breakpoints a recording starts at (record at) deleted.
+word record-bps-off
+    0
+    let were in
+        begin
+            bp-count 0
+            let c found in
+                c for i in i bp-num -1 == if i bp-remove 1 found! break end end
+                found not if break end
+                1 were!
+            end
+        again
+        were
+    end
+end
+
 #cmd-record [*, addr | len] -> [*]
 word cmd-record
     trim
     let a n in
-        a n "off" streq if g_rc @ if rc-off "the recording is given up" say else "nothing is recorded" say end ret end
+        a n "off" streq if
+            record-bps-off g_rc @ or g_rc_run @ or if g_rc @ if rc-off end 0 g_rc_run! "the recording is given up" else "nothing is recorded" end say ret
+        end
         a n "limit" starts_with? if
             a 5 + n 5 - trim parse_int not if drop "record limit MB (now " put g_rc_limit @ dup 0 == if drop 536870912 end 1048576 / say-int ")" say ret end
             16 max 1048576 * g_rc_limit! ret
@@ -3601,13 +3620,7 @@ word cmd-record
             a 3 + n 3 - trim 2dup spec-places
             let sa sn in
                 g_places @ da_len 0 == if "no code for " put sa sn say ret end
-                begin
-                    bp-count 0
-                    let c gone in
-                        c for i in i bp-num -1 == if i bp-remove 1 gone! break end end
-                        gone not if break end
-                    end
-                again
+                record-bps-off drop
                 g_places @ da_len 2 / for i in g_places @ i 2 * da_get -1 g_places @ i 2 * 1 + da_get bp-add end
                 "Recording starts at " put g_places @ 0 da_get g_places @ 1 da_get show-frame
             end
@@ -3620,7 +3633,7 @@ word cmd-record
     end
 end
 
-global g_rc_run                 # 1: the recording starts with the program
+global g_rc_run                 # 1: a recording starts with each run of the program
 
 #rc-say-state [*] -> [*]
 # info's line of the recording.

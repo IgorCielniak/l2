@@ -1287,6 +1287,33 @@ end
 immediate
 compile-only
 
+#_fail_code [* | err] -> [* | err]
+# What fail-ret returns: an error number (ENOENT) negated, a negative one as it is, and
+# for 0, which is none, EINVAL's.
+inline word _fail_code dup 0 > if neg end dup 0 == if drop -22 end end
+
+# After fail-ret's `?ret`, which always returns.
+#_fail-ret [*] -> [*]
+:asm _fail-ret [*] -> [*] { ud2 } ;
+noreturn
+
+# `ENOENT fail-ret`, [* | err] -> [*], leaves the word with the error -ENOENT: a `?ret` that
+# always returns, so the scopes left fail (on_failure.sl's `defer on-failure` runs), and
+# the stack check knows that no code follows.  `res fail-ret` returns a negative res as
+# it is.  As at a `?ret`, the stack holds what the word returns, the error on top.
+#fail-ret [*] -> [*]
+word fail-ret
+    ct-parser-current let at in
+        list-new
+        at "_fail_code" token-with-lexeme list-append
+        at "?ret" token-with-lexeme list-append
+        at "_fail-ret" token-with-lexeme list-append
+        ct-parser-inject
+    end
+end
+immediate
+compile-only
+
 # The chain of scopes with defers (thread block cell 24; except.sl's throw
 # runs it): a linked scope's frame (rbp) has the scope before it at
 # rbp - 8, the code running its defers at rbp - 16.

@@ -3,11 +3,10 @@
 #   import on_failure.sl
 #
 # A scope fails when a throw (`?fail` is one) leaves it or a `?ret` of a
-# negative value: return an error with `ENOENT neg ?ret`, for a plain `ret`
-# is a normal way out, whatever it returns, as are `end`, `break` and
-# `continue` (a negative number there may be an ordinary result).
-# (After a test: `if ENOENT neg ?ret drop end`; the drop is for the way on
-# after a value that is not negative.)
+# negative value: return an error with `ENOENT fail-ret` (core.sl's, a `?ret`
+# that always returns), for a plain `ret` is a normal way out, whatever it
+# returns, as are `end`, `break` and `continue` (a negative number there may
+# be an ordinary result).
 #
 #   #store_open [* | s:Store] -> [* | res:int]
 #   # Opens the data file and its index: 0, or a negative errno and

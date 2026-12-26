@@ -260,9 +260,16 @@ word http-keep
     let fd:Fd in
         8192 http_request_new let req in
             defer req http_request_free fd close ignore end
-            while req fd http_read_async do
+            req fd http_read_async
+            while do
                 fd "200 OK" "text/plain" req http_path 1 http_respond_async 0 <= if break end
                 started 1 +!
+                # (what comes behind a body is known once the body is read)
+                req fd 100 http_read_body_async let body:str ok in
+                    req http_path "/posted" streq if body "hello" assert-str= end
+                    ok if body str_free end
+                end
+                req fd http_read_next_async
             end
         end
     end
@@ -292,6 +299,28 @@ test-async "HTTP requests one after another"
             end
         end
         started @ 2 assert=
+        halloc_count blocks assert=
+    end
+end
+
+test-async "HTTP requests sent before the first is answered"
+    0 started!
+    halloc_count mem_pair let blocks a:Fd b:Fd in
+        task-group
+            q( a | a @ as Fd http-keep ) task_start
+            4096 alloc let buf in
+                defer buf 4096 free b close ignore end
+                b "GET /first HTTP/1.1\r\n\r\nPOST /posted HTTP/1.1\r\nContent-Length: 5\r\n\r\nhelloGET /third HTTP/1.1\r\n\r\nGET /fo" async_write_all ignore
+                b buf "/third" http-until
+                b "urth HTTP/1.1\r\n\r\n" async_write_all ignore
+                b buf "/fourth" http-until
+                # (where the next one starts is not known: the end)
+                b "POST /fifth HTTP/1.1\r\nContent-Length: x\r\n\r\n" async_write_all ignore
+                b buf "/fifth" http-until
+                0 while b buf 4096 async_read dup 0 > do + end drop 0 assert=
+            end
+        end
+        started @ 5 assert=
         halloc_count blocks assert=
     end
 end

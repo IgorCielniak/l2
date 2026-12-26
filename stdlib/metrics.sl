@@ -307,7 +307,7 @@ word counter_new __COUNTER METRIC_COUNT __new as Counter end
 word gauge_new __GAUGE swap __new as Gauge end
 
 #gauge_call [*, name:str, help:str, unit:int | q:Quot] -> [*]
-# A gauge whose number the quotation ([*] -> [* | x:int]) gives whenever it is
+# A gauge whose number the quotation q [*] -> [* | x:int] gives whenever it is
 # read, on the thread that reads: `"queue_length" "Jobs waiting."
 # METRIC_COUNT q( jobs chan_len ) gauge_call`.
 word gauge_call let q in __GAUGE swap __new let m:__Metric in q as ptr m.call! end end end
@@ -515,7 +515,7 @@ word histogram_sum as __Metric __Metric.at@ __sum end
 # ---------------------------------------------------------------------------
 
 #__series [*, m:__Metric | q:Quot] -> [*]
-# Calls the quotation [* | m:__Metric] -> [*] with the metric and each that has
+# Calls the quotation q [*, ... | m:__Metric] -> [*, ...] with the metric and each that has
 # labels, but not with one that was only a step to another's labels.
 word __series
     let m:__Metric q in
@@ -546,7 +546,7 @@ word __used?
 end
 
 #__each [* | q:Quot] -> [*]
-# Calls the quotation with each name's metric.
+# Calls the quotation q [*, ... | m:__Metric] -> [*, ...] with each name's metric.
 word __each
     __first atomic_load as __Metric
     let q m:__Metric in while m do m q qcall m.next.addr atomic_load as __Metric m! end end

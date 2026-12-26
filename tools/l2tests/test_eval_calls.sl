@@ -27,6 +27,8 @@ word main
     g_q @ qcall puti cr
     g_q @ qcall g_q @ qcall + puti cr
     \"5 6 * puti cr\" eval
+    # (one the text ends with stays on the stack: lev runs a script so)
+    \"q( 6 7 * puti cr )\" eval qcall
     0
 end
 "
@@ -46,7 +48,7 @@ test "a quotation eval made, called by the program between evals"
                 code 0 assert=
                 e en cmd_new "L2_ROOT" root cmd_env 20000 cmd_timeout run
                 code 0 assert=
-                out "0\n42\n84\n30\n" assert-str=
+                out "0\n42\n84\n30\n42\n" assert-str=
             end
         end
     end

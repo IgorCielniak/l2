@@ -18,6 +18,7 @@
 import stdlib.sl
 import hma.sl
 import str.sl
+import strs.sl
 import strbuf.sl
 import dyn_arr.sl
 import enum.sl
@@ -305,12 +306,8 @@ word mux_command_named
     end
 end
 
-#mux_words_free [* | words:ptr] -> [*]
-# A strlist and its strings.
-word mux_words_free let l in l strlist_len for i in l i strlist_get str_free end l strlist_free end end
-
 #mux_split_words [* | text:str] -> [*, words:ptr, rest:str | ok:flag]
-# The words of the text's first command (mux_words_free), and the text after it: a
+# The words of the text's first command (strs_free), and the text after it: a
 # `;`, a line's end or a comment ends one.  0: a quote is not closed.
 word mux_split_words
     let text:str in
@@ -446,7 +443,7 @@ word mux_run_in
                             k __options if k k.command@ as MuxCommand MuxCommand.code@ call end
                         end
                     end
-                    l mux_words_free
+                    l strs_free
                 end
             again
             words k.words! first k.first! command k.command!
@@ -626,19 +623,115 @@ M-o rotate-window -D
 *M-Left resize-pane -L 5
 *M-Right resize-pane -R 5"
 
-# In the copy mode.
+# In the copy mode: its commands (send-keys -X), and after a `=` other ones.
 const __COPY_KEYS "Up cursor-up
 Down cursor-down
 Left cursor-left
 Right cursor-right
 PPage page-up
 NPage page-down
+Home start-of-line
+End end-of-line
+C-Up scroll-up
+C-Down scroll-down
+C-c cancel
 q cancel
-Escape cancel
-C-c cancel"
+n search-again
+N search-reverse
+f =command-prompt -1 -p \"(jump forward)\" \"send-keys -X jump-forward '%%'\"
+F =command-prompt -1 -p \"(jump backward)\" \"send-keys -X jump-backward '%%'\"
+t =command-prompt -1 -p \"(jump to forward)\" \"send-keys -X jump-to-forward '%%'\"
+T =command-prompt -1 -p \"(jump to backward)\" \"send-keys -X jump-to-backward '%%'\"
+; jump-again
+, jump-reverse
+P toggle-position
+X set-mark
+M-x jump-to-mark"
+
+const __COPY_KEYS_VI "h cursor-left
+j cursor-down
+k cursor-up
+l cursor-right
+BSpace cursor-left
+C-h cursor-left
+w next-word
+W next-space
+e next-word-end
+E next-space-end
+b previous-word
+B previous-space
+0 start-of-line
+^ back-to-indentation
+$ end-of-line
+{ previous-paragraph
+} next-paragraph
+% next-matching-bracket
+g history-top
+G history-bottom
+H top-line
+M middle-line
+L bottom-line
+z scroll-middle
+J scroll-down
+K scroll-up
+C-e scroll-down
+C-y scroll-up
+C-d halfpage-down
+C-u halfpage-up
+C-f page-down
+C-b page-up
+/ =command-prompt -p \"(search down)\" \"send-keys -X search-forward '%%'\"
+? =command-prompt -p \"(search up)\" \"send-keys -X search-backward '%%'\"
+* search-word
+# search-word up
+: =command-prompt -p \"(goto line)\" \"send-keys -X goto-line '%%'\"
+Space begin-selection
+v rectangle-toggle
+C-v rectangle-toggle
+V select-line
+o other-end
+Escape clear-selection
+Enter copy-pipe-and-cancel
+C-j copy-pipe-and-cancel
+y copy-pipe-and-cancel
+D copy-pipe-end-of-line-and-cancel
+A append-selection-and-cancel"
+
+const __COPY_KEYS_EMACS "Space page-down
+C-Space begin-selection
+C-a start-of-line
+C-e end-of-line
+C-b cursor-left
+C-f cursor-right
+C-n cursor-down
+C-p cursor-up
+M-b previous-word
+M-f next-word-end
+C-v page-down
+M-v page-up
+M-Up halfpage-up
+M-Down halfpage-down
+M-< history-top
+M-> history-bottom
+M-m back-to-indentation
+M-r middle-line
+M-R top-line
+C-l scroll-middle
+M-{ previous-paragraph
+M-} next-paragraph
+C-s =command-prompt -i -p \"(search down)\" \"send-keys -X search-forward-incremental '%%'\"
+C-r =command-prompt -i -p \"(search up)\" \"send-keys -X search-backward-incremental '%%'\"
+g =command-prompt -p \"(goto line)\" \"send-keys -X goto-line '%%'\"
+C-g clear-selection
+R rectangle-toggle
+C-w copy-pipe-and-cancel
+M-w copy-pipe-and-cancel
+C-k copy-pipe-end-of-line-and-cancel
+Escape cancel"
 
 #__bind_lines [*, m:Mux, table:str, lines:str | before:str] -> [*]
-# Binds each line's key to what follows it, put after `before`.
+# Binds each line's key to what follows it, put after `before` unless it
+# starts with a `=`.
 word __bind_lines
     let m:Mux table:str text:str before:str in
         text '\n' split_char let l in
@@ -648,7 +741,7 @@ word __bind_lines
                         repeat if name.ptr 1 + name.len 1 - name! end
                         name mux_key_parse let key in
                             key 0 == if "mux: no key " name str_cat die end
-                            before command str_cat let full:str in m table key full repeat mux_bind full str_free end
+                            command "=" starts_with? if command.ptr 1 + command.len 1 - str_copy else before command str_cat end let full:str in m table key full repeat mux_bind full str_free end
                         end
                     end
                 end
@@ -708,7 +801,7 @@ word mux_ask
     let c_:MuxClient question:str first:str command:str yes_no in
         c_.text.addr question mux_reset_str c_.command.addr command mux_reset_str
         c_.input@ first tui_input_set
-        yes_no if MuxOver.confirm else MuxOver.prompt end c_.over!
+        yes_no if MuxOver.confirm else MuxOver.prompt end c_.over! MuxPrompt.plain c_.kind!
         c_.m@ mux_changed
     end
 end
@@ -717,7 +810,14 @@ end
 # The prompt's command run with what was typed.
 word __answered
     let c_:MuxClient in
-        c_ mux_over_end
+        c_ mux_over_end c_ __run_answer
+    end
+end
+
+#__run_answer [* | c:MuxClient] -> [*]
+# The command with what is typed so far.
+word __run_answer
+    let c_:MuxClient in
         c_.input@ tui_input_text str_copy let typed:str in
             typed.len if
                 # (a quote in it would end the one around %%)
@@ -739,14 +839,36 @@ word __joined
     let a:str b:str in a.len if a " " str_cat 2dup b str_cat 2swap str_free else b str_copy end end
 end
 
+#__typed [* | c:MuxClient] -> [*]
+# Another character in the prompt.
+word __typed
+    let c_:MuxClient in
+        c_.m@ mux_changed
+        c_.kind@ match
+            [MuxPrompt.one] =>
+                # (its first character, of a paste)
+                c_.input@ tui_input_text let t:str in
+                    t.len if t.ptr t.ptr t.len utf8_decode nip str_copy let one:str in c_.input@ one tui_input_set one str_free end c_ __answered end
+                end
+            [MuxPrompt.running] => c_ __run_answer
+            [MuxPrompt.plain] =>
+        end
+    end
+end
+
 #__key_prompt [*, c:MuxClient | key:int] -> [*]
 word __key_prompt
     let c_:MuxClient key in
         key 3 == key 7 == or if c_ mux_over_end ret end
+        # (Emacs's keys in a search: the next one)
+        c_.kind@ MuxPrompt.running == key 19 == key 18 == or and if
+            c_.m@ c_ key 19 == if "send-keys -X search-forward" else "send-keys -X search-backward" end mux_run ret
+        end
         c_.input@ key match [8] => TUI_KEY_BACKSPACE [10] => TUI_KEY_ENTER [_] => key end tui_input_key match
-            [TUI_INPUT_SUBMIT] => c_ __answered
+            # (one that ran all the while has nothing more to do)
+            [TUI_INPUT_SUBMIT] => c_.kind@ MuxPrompt.running == if c_ mux_over_end else c_ __answered end
             [TUI_INPUT_CANCEL] => c_ mux_over_end
-            [_] => c_.m@ mux_changed
+            [_] => c_ __typed
         end
     end
 end
@@ -783,8 +905,7 @@ end
 word __tree_clear
     let c_:MuxClient in
         c_.list@ 0 == if 16 da_new c_.list! ret end
-        c_.list@ strlist_len for i in c_.list@ i strlist_get str_free end
-        c_.list@ da_clear drop
+        c_.list@ strs_clear
     end
 end
 
@@ -934,6 +1055,7 @@ word mux_key
                             key m MuxOpt.prefix mux_number == if 1 c_.table! 0 c_.repeat_until! m mux_changed ret end
                             p.copy@ if m __copy_table table! m table key mux_binding 0 == if "root" table! end end
                         end
+                        p.copy@ key '0' - 10 u< and m MuxOpt.mode_keys mux_number and if p key '0' - mux_copy_digit if ret end end
                         m table key mux_binding let b:MuxBinding in
                             b if
                                 b.repeat@ table "prefix" streq and if
@@ -963,7 +1085,7 @@ word __pasted
                     s.ptr i + s.len i - utf8_decode let cp used in cp 32 >= if c_.input@ cp tui_input_key drop end i used + i! end
                 end
             end
-            c_.m@ mux_changed ret
+            c_ __typed ret
         end
         c_.over@ MuxOver.nothing == if c_ s 1 mux_to_panes end
     end
@@ -1077,6 +1199,15 @@ word __take_input
     end
 end
 
+#__seen_changes [* | c:MuxClient] -> [* | n:int]
+# Another number when something changed that the client shows.
+word __seen_changes
+    let c_:MuxClient in
+        c_.m@ Mux.changes@ 1000003 *
+        c_.s@ if c_ mux_window_of let w:MuxWindow in w if w.changes@ + w.id@ 40 shl + end end end
+    end
+end
+
 #mux_input [*, c:MuxClient | s:str] -> [*]
 # Bytes from the client's terminal.
 word mux_input
@@ -1086,9 +1217,13 @@ word mux_input
             c_.s@ if c_.s@ m mux_use MuxSession.used! end
             # (the window is as large as the one that is used wants)
             c_ mux_fit
+            c_.in@ s strbuf_append c_.in!
+            c_ __seen_changes let before in
+                c_ 0 __take_input
+                # (the picture that follows is not to wait, see mux_picture)
+                m.clients@ c_ da_find 0 >= if m.now@ c_.typed! c_ __seen_changes before != if 1 c_.at_once! end end
+            end
         end
-        c_.in@ s strbuf_append c_.in!
-        c_ 0 __take_input
     end
 end
 
@@ -1103,6 +1238,10 @@ word mux_client_tick
                 c_.in_since@ m MuxOpt.escape_time mux_number 1000000 * + m.now@ - let left in
                     left 0 <= c_.paste@ not and if c_ 1 __take_input else wait left __sooner wait! end
                 end
+            end
+            c_.select_until@ if
+                c_.select_until@ m.now@ <= if c_ __mouse_due end
+                c_.select_until@ if wait c_.select_until@ m.now@ - __sooner wait! end
             end
             c_.until@ if
                 c_.until@ m.now@ - let left in left 0 <= if c_ mux_over_end else wait left __sooner wait! end end
@@ -1134,6 +1273,9 @@ word __sooner let ms ns in ns 999999 + 1000000 / let other in ms 0 < other ms < 
 
 const __DRAG_BORDER 1
 const __DRAG_PANE 2             # a program gets all of it until the button is let go
+const __DRAG_WAIT 3             # pressed in a pane: a selection when the mouse moves
+const __DRAG_SELECT 4
+const __DRAG_NS 40000000        # outside the pane the view moves a line each time
 const __WHEEL_LINES 5
 const __CLICK_NS 400000000      # clicks closer than this are one double click
 
@@ -1171,7 +1313,8 @@ end
 word __mouse_drag
     let c_:MuxClient w:MuxWindow r k in
         c_.drag_node@ as MuxNode let n:MuxNode in
-            n w.root@ __node_in? c_.drag_kid@ n mux_kids 1 - < and w.zoom@ not and if
+            # (the layout may be another one since it was pressed)
+            n w.root@ __node_in? if c_.drag_kid@ n mux_kids 1 - < w.zoom@ not and else 0 end if
                 n c_.drag_kid@ mux_kid let kid:MuxNode in
                     n.kind@ MUX_ROWS == if r kid.row@ kid.rows@ + - else k kid.col@ kid.cols@ + - end let by in
                         by if n c_.drag_kid@ by mux_border_move if w mux_arrange end end
@@ -1188,6 +1331,68 @@ word __mouse_program
     let p:MuxPane r k button event in
         32 strbuf_new p.vt@ r p.row@ - 0 max p.rows@ 1 - min k p.col@ - 0 max p.cols@ 1 - min button event vt_append_mouse let sb in
             p sb strbuf_str mux_pane_write sb strbuf_free
+        end
+    end
+end
+
+#__mouse_press [*, c:MuxClient, p:MuxPane, row:int | col:int] -> [*]
+# The left button on a pane whose program does not want it: a selection may
+# begin, the second and the third time quickly at one place a word and a line.
+word __mouse_press
+    let c_:MuxClient p:MuxPane r k in
+        c_.m@ Mux.now@ let now in
+            r c_.click_row@ == k c_.click_col@ == and now c_.clicked@ - __CLICK_NS < and c_.clicks@ 3 < and if c_.clicks@ 1 + else 1 end c_.clicks!
+            now c_.clicked! r c_.click_row! k c_.click_col!
+        end
+        __DRAG_WAIT c_.drag! p.id@ as ptr c_.drag_node!
+        0 c_.select_until!
+        c_.clicks@ 1 > if p r p.row@ - k p.col@ - c_.clicks@ mux_copy_click
+        elif p.copy@ if p "clear-selection" "" mux_copy_do drop end
+    end
+end
+
+#__mouse_select [*, c:MuxClient, row:int, col:int | release:flag] -> [*]
+# The mouse moves with the button held, or the button is let go: then what is
+# selected is copied and the copy mode left.
+word __mouse_select
+    let c_:MuxClient r k release in
+        c_.m@ c_.drag_node@ as int mux_pane_id let p:MuxPane in
+            p 0 == if 0 c_.drag! ret end
+            r p.row@ - k p.col@ - let row col in
+                c_.drag@ __DRAG_WAIT == r c_.click_row@ == k c_.click_col@ == and not and if
+                    c_.clicks@ 1 == if p c_.click_row@ p.row@ - c_.click_col@ p.col@ - mux_copy_press end
+                    __DRAG_SELECT c_.drag!
+                end
+                c_.drag@ __DRAG_SELECT == release not and if
+                    p row col mux_copy_drag
+                    row c_.drag_row! col c_.drag_col! c_.m@ Mux.now@ __DRAG_NS + c_.select_until!
+                end
+            end
+            release if
+                0 c_.select_until!
+                c_.drag@ __DRAG_SELECT == if p "copy-pipe-and-cancel" "" mux_copy_do drop
+                elif c_.clicks@ 1 > p.copy@ and if
+                    # (seen for a moment, and a third click may come)
+                    p "copy-pipe-no-clear" "" mux_copy_do drop
+                    c_.m@ Mux.now@ __CLICK_NS + c_.select_until!
+                end
+            end
+        end
+    end
+end
+
+#__mouse_due [* | c:MuxClient] -> [*]
+# The time of select_until: the mouse is held above a pane or under it, or the
+# word that was clicked on has been seen.
+word __mouse_due
+    let c_:MuxClient in
+        0 c_.select_until!
+        c_.m@ c_.drag_node@ as int mux_pane_id let p:MuxPane in
+            p if
+                c_.drag@ __DRAG_SELECT == if
+                    c_.drag_row@ p.rows@ u>= if p c_.drag_row@ c_.drag_col@ mux_copy_drag c_.m@ Mux.now@ __DRAG_NS + c_.select_until! end
+                elif c_.drag@ 0 == if p "cancel" "" mux_copy_do drop end
+            end
         end
     end
 end
@@ -1255,6 +1460,7 @@ word __mouse_at
                 row c_ mux_view_row - c_.top@ + col c_.side@ + let r k in
                     c_.drag@ if
                         c_.drag@ __DRAG_BORDER == if c_ w r k __mouse_drag
+                        elif c_.drag@ __DRAG_WAIT >= if c_ r k event VT_MOUSE_RELEASE == __mouse_select
                         else
                             m c_.drag_node@ as int mux_pane_id let p:MuxPane in p if p r k button event __mouse_program else 0 c_.drag! end end
                         end
@@ -1275,7 +1481,9 @@ word __mouse_at
                                     press wheel not and if __DRAG_PANE c_.drag! p.id@ as ptr c_.drag_node! end
                                     ret
                                 end
-                                wheel press and if c_ p button 1 band 0 == __mouse_wheel end
+                                press not if ret end
+                                wheel if c_ p button 1 band 0 == __mouse_wheel
+                                elif button VT_MOUSE_LEFT == if c_ p r k __mouse_press end
                             end
                         end
                     end
@@ -1289,6 +1497,20 @@ end
 #  The commands: sessions and clients
 # ---------------------------------------------------------------------------
 
+#mux_config [*, m:Mux, path:str | needed:flag] -> [*]
+# The file of settings: its commands are run, before there is a session.  What
+# is wrong is told to the first client.
+word mux_config
+    let m:Mux path:str needed in
+        m Mux.config.addr path mux_reset_str
+        m 0 as MuxClient mux_call_new let k:MuxCall in
+            k path mux_source not needed and if k.out@ "cannot read " strbuf_append path strbuf_append k.out! end
+            m Mux.config_said.addr k.out@ strbuf_str rtrim mux_reset_str
+            k mux_call_free
+        end
+    end
+end
+
 #mux_show [*, c:MuxClient | s:MuxSession] -> [*]
 # The client shows another session.
 word mux_show
@@ -1296,7 +1518,10 @@ word mux_show
         c_.s@ s != if c_.s@ c_.before! s c_.s! end
         s.m@ mux_use s.used!
         c_ mux_fit
-        s.m@ mux_changed
+        s.m@ let m:Mux in
+            m mux_changed
+            m.config_said@ nip if c_ m.config_said@ mux_page m Mux.config_said.addr "" mux_reset_str end
+        end
     end
 end
 
@@ -2250,8 +2475,57 @@ word __do_list_buffers
     end
 end
 
+#__buffer_set [*, k:MuxCall | text:str] -> [*]
+# A text as if it had been copied; -w: for the terminals' clipboards too.
+word __buffer_set
+    let k:MuxCall text:str in
+        k.m@ text mux_buffer_add
+        k 'w' mux_opt? k.s@ and if k.s@ text mux_clipboard end
+    end
+end
+
 #__do_set_buffer [* | k:MuxCall] -> [*]
-word __do_set_buffer let k:MuxCall in k.m@ k 0 mux_word mux_buffer_add end end
+word __do_set_buffer let k:MuxCall in k k 0 mux_word __buffer_set end end
+
+#__file_named [*, k:MuxCall | given:str] -> [* | path:str]
+# ~/ is the user's directory; one without a / at the start is in the caller's
+# (a new string).
+word __file_named
+    let k:MuxCall given:str in
+        given "~/" starts_with? if "HOME" getenv drop given.ptr 2 + given.len 2 - path_join
+        elif given "/" starts_with? k.cwd@ nip 0 == or if given str_copy
+        else k.cwd@ given path_join end
+    end
+end
+
+#__do_load_buffer [* | k:MuxCall] -> [*]
+word __do_load_buffer
+    let k:MuxCall in
+        k k 0 mux_word __file_named let path:str in
+            path file_read let text:str ok in
+                ok if k text __buffer_set text str_free else "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
+            end
+            path str_free
+        end
+    end
+end
+
+#__do_save_buffer [* | k:MuxCall] -> [*]
+# -a: at the end of what the file has.  A new file is for its owner only.
+word __do_save_buffer
+    let k:MuxCall in
+        k.m@ Mux.buffers@ k 'b' 0 __number_opt let l n in
+            n l strlist_len u< not if k "nothing was copied" mux_fail ret end
+            k k 0 mux_word __file_named let path:str in
+                path O_WRONLY O_CREAT bor O_CLOEXEC bor k 'a' mux_opt? if O_APPEND else O_TRUNC end bor 384 open_file let fd in
+                    fd 0 < if -1 else fd as Fd l n strlist_get write_all fd as Fd close ignore end
+                    0 < if "cannot write " path str_cat let t:str in k t mux_fail t str_free end end
+                end
+                path str_free
+            end
+        end
+    end
+end
 
 #__do_show_buffer [* | k:MuxCall] -> [*]
 word __do_show_buffer
@@ -2294,6 +2568,7 @@ word __do_command_prompt
             c_ 0 == if k "needs a client" mux_fail ret end
             k k 'I' mux_opt mux_format_for k k 'p' mux_opt? if k 'p' mux_opt else ":" end mux_format_for let first:str question:str in
                 c_ question first k mux_words if k 0 mux_word else "" end 0 mux_ask
+                k '1' mux_opt? if MuxPrompt.one elif k 'i' mux_opt? if MuxPrompt.running else MuxPrompt.plain end c_.kind!
                 first str_free question str_free
             end
         end
@@ -2514,6 +2789,18 @@ word __do_list_commands
     end
 end
 
+#__append_short [*, sb:ptr | path:str] -> [* | sb:ptr]
+# A path with ~ for the user's directory.
+word __append_short
+    let sb path:str in
+        "HOME" getenv let home:str has in
+            has home.len 1 > and if path home starts_with? path.len home.len > and else 0 end if path.ptr home.len + c@ '/' == else 0 end if
+                sb '~' strbuf_append_char path.ptr home.len + path.len home.len - strbuf_append
+            else sb path strbuf_append end
+        end
+    end
+end
+
 #mux_source [*, k:MuxCall | path:str] -> [* | ok:flag]
 # Runs a file's commands: all of them, those that fail said with the line's
 # number.  0: it cannot be read.
@@ -2530,10 +2817,10 @@ word mux_source
                                 # (run as a text, so that it is the same as everywhere)
                                 l strlist_len if k rest.ptr rest.len more.len - mux_run_in end
                             else k "a quote is not closed" mux_fail end
-                            l mux_words_free
+                            l strs_free
                             k.failed@ if
                                 0 k.failed!
-                                64 strbuf_new path strbuf_append ':' strbuf_append_char line strbuf_append_int ": " strbuf_append k.out@ strbuf_str strbuf_append let sb in
+                                64 strbuf_new path __append_short ':' strbuf_append_char line strbuf_append_int ": " strbuf_append k.out@ strbuf_str strbuf_append let sb in
                                     k.errors@ sb strbuf_str strbuf_append k.errors! sb strbuf_free
                                 end
                             end
@@ -2554,11 +2841,16 @@ end
 #__do_source_file [* | k:MuxCall] -> [*]
 word __do_source_file
     let k:MuxCall in
+        k mux_words 0 == if
+            k.m@ Mux.config@ let path:str in
+                path.len 0 == if k "which file?" mux_fail ret end
+                k path mux_source not if "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
+            end
+            ret
+        end
         k mux_words for i in
             k i mux_word let given:str in
-                given "~/" starts_with? if "HOME" getenv drop given.ptr 2 + given.len 2 - path_join
-                elif given "/" starts_with? k.cwd@ nip 0 == or if given str_copy
-                else k.cwd@ given path_join end let path:str in
+                k given __file_named let path:str in
                     k path mux_source not k 'q' mux_opt? not and if "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
                     path str_free
                 end
@@ -2571,23 +2863,12 @@ end
 # A command of the shell, not waited for; what it writes is lost.
 word __do_run_shell
     let k:MuxCall in
-        k.m@ let m:Mux in
-            m.loop@ 0 == if ret end
-            k mux_rest let t:str in
-                k t mux_format_for let line:str in
-                    "/bin/sh" cmd_new "-c" cmd_arg line cmd_arg "L2MUX" m.socket@ cmd_env cmd_group let cmd in
-                        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
-                            cmd null null null cmd_spawn_fds let pid in
-                                pid 0 > if m.loop@ pid q( drop ) ev_child drop else k "cannot start it" mux_fail end
-                            end
-                            null 0 >= if null close ignore end
-                        end
-                        cmd cmd_free
-                    end
-                    line str_free
-                end
-                t str_free
+        k mux_rest let t:str in
+            k t mux_format_for let line:str in
+                k.m@ line k.cwd@ "" mux_shell not if k "cannot start it" mux_fail end
+                line str_free
             end
+            t str_free
         end
     end
 end
@@ -2640,12 +2921,14 @@ word mux_commands
             "copy-mode" "" "equt:" "[-qu] [-t pane]" 0 0 &__do_copy_mode mux_command
             "paste-buffer" "pasteb" "dpb:t:" "[-d] [-b number] [-t pane]" 0 0 &__do_paste_buffer mux_command
             "list-buffers" "lsb" "" "" 0 0 &__do_list_buffers mux_command
-            "set-buffer" "setb" "" "text" 1 1 &__do_set_buffer mux_command
+            "set-buffer" "setb" "w" "[-w] text" 1 1 &__do_set_buffer mux_command
             "show-buffer" "showb" "b:" "[-b number]" 0 0 &__do_show_buffer mux_command
             "delete-buffer" "deleteb" "b:" "[-b number]" 0 0 &__do_delete_buffer mux_command
+            "load-buffer" "loadb" "w" "[-w] file" 1 1 &__do_load_buffer mux_command
+            "save-buffer" "saveb" "ab:" "[-a] [-b number] file" 1 1 &__do_save_buffer mux_command
             "clear-history" "clearhist" "t:" "[-t pane]" 0 0 &__do_clear_history mux_command
             "display-message" "display" "pd:t:" "[-p] [-d ms] [-t pane] [format]" 0 -1 &__do_display_message mux_command
-            "command-prompt" "" "I:p:" "[-I text] [-p question] [command with %%]" 0 1 &__do_command_prompt mux_command
+            "command-prompt" "" "1iI:p:" "[-1i] [-I text] [-p question] [command with %%]" 0 1 &__do_command_prompt mux_command
             "confirm-before" "confirm" "p:" "[-p question] command" 1 -1 &__do_confirm_before mux_command
             "choose-tree" "" "sw" "[-sw]" 0 0 &__do_choose_tree mux_command
             "set-option" "set" "agopqsuwt:" "[-aou] option [value]" 1 2 &__do_set_option mux_command
@@ -2655,12 +2938,12 @@ word mux_commands
             "unbind-key" "unbind" "anT:" "[-an] [-T table] key" 0 1 &__do_unbind_key mux_command
             "list-keys" "lsk" "nNT:" "[-nN] [-T table]" 0 0 &__do_list_keys mux_command
             "list-commands" "lscm" "" "" 0 0 &__do_list_commands mux_command
-            "source-file" "source" "q" "[-q] file ..." 1 -1 &__do_source_file mux_command
+            "source-file" "source" "q" "[-q] [file ...]" 0 -1 &__do_source_file mux_command
             "run-shell" "run" "b" "[-b] command" 1 -1 &__do_run_shell mux_command
         end
         m "prefix" __PREFIX_KEYS "" __bind_lines
         10 for i in "select-window -t :" i int>str str_cat let t:str in m "prefix" '0' i + t 0 mux_bind t str_free end end
-        m "copy-mode" __COPY_KEYS "send-keys -X " __bind_lines
-        m "copy-mode-vi" __COPY_KEYS "send-keys -X " __bind_lines
+        m "copy-mode" __COPY_KEYS "send-keys -X " __bind_lines m "copy-mode" __COPY_KEYS_EMACS "send-keys -X " __bind_lines
+        m "copy-mode-vi" __COPY_KEYS "send-keys -X " __bind_lines m "copy-mode-vi" __COPY_KEYS_VI "send-keys -X " __bind_lines
     end
 end

@@ -79,6 +79,7 @@ global pi-line              # the second place's line,
 global pi-place             # the hash of that line's text (0: no such place),
 global pi-twice             # and whether the compile before chose it too
 global pi-raw-len           # the source's text up to that line's end,
+global pi-told-reading      # something was told before the source was read
 global pi-first?            # the cache has nothing of a compile before
 global pi-raw-len1          # and up to the first place,
 global pi-copy              # as it was read (the preprocessor changes it)
@@ -1196,6 +1197,7 @@ word pi-named
             pi-aside @ hfree
         else
             s pi-start! e pi-end! ains-n @ pi-ains!
+            told-n @ 0 != pi-told-reading!
             s pi-raw @ == if pi-raw-room @ else s e pi-room-after end pi-room!
         end
     end
@@ -1292,9 +1294,10 @@ word pi-save
     pi-amount pi-base @ == if ret end
     pi-amount pi-base @ - PI-MORE < if "less than 100 KB of text is between it and the last image" pi-no ret end
     pi-changed @ 0 >= if bc-deps @ List.count@ pi-changed @ > if "a file that is read before it changed" pi-no ret end end
-    # (nothing told, no effects, nothing half read, nothing of this process
-    # alone)
-    bc-notes @ dg-warns @ or dg-errs @ or dg-n @ or if "a warning or another message was told before it" pi-no ret end
+    # (no errors, no effects, nothing half read, nothing of this process alone;
+    # what was told is in the image, see pi-continue)
+    bc-notes @ dg-errs @ or if "a message was told before it that the cache does not keep" pi-no ret end
+    pi-told-reading @ if "reading the file told something before its first form" pi-no ret end
     bc-fx @ if "compile-time code before it did what an image does not have (files, the clock, processes)" pi-no ret end
     nseps @ 0 < mdepth @ 0 == and ct-pend-n @ 0 == and prio-set @ 0 == and md-pend-n @ 0 == and ctl-n @ 0 == and
     ns-popen @ 0 == and mem-fd @ -2 == and helper-in @ 0 == and map-next @ 0 != and
@@ -1396,7 +1399,8 @@ word pi-rest
                 h.rest@ ct-tb-n @ s - + h.bytes!
                 pi-s12 @ h.rsp12! pi-s13 @ h.rsp13! pi-zone @ h.zone!
                 fd h.rest@ 0 syscall.lseek drop
-                fd ct-tb s + ct-tb-n @ s - write-all
+                # (fd may be 2 here, all others are closed)
+                fd ct-tb s + ct-tb-n @ s - write-plain
                 fd h 4096 0 syscall.pwrite64 4096 == not if 0 ret end
                 0 h.bytes@ 1 1 fd 0 syscall.mmap
                 let all:PrefixHead in
@@ -1535,6 +1539,13 @@ word pi-renew-ids
     end
 end
 
+#told-again [*] -> [*]
+# Something is told.  While the source is read again, before pi-continue, what was
+# told for it at first is not known apart: from nothing then.
+word told-again
+    pi-on @ if pi-again end
+end
+
 #pi-continue [*] -> [*]
 # The new text is ready: the parser's state is the image's from here on.
 word pi-continue
@@ -1559,4 +1570,6 @@ word pi-continue
     # (the source read is this one)
     0 pi-dep-id
     pi-renew-ids
+    # (what was told before is told again)
+    told @ told-n @ told-out
 end

@@ -9,6 +9,8 @@ effect comment.
 | Module | What it has |
 |---|---|
 | `str.sl`, `strbuf.sl`, `fmt.sl` | string utilities: searching, splitting (`split_ws`, `str_cut`), `strip_prefix`, case-blind comparison, `edit_distance`, `nearest_in` and `did_you_mean` (for messages about a mistyped name), padding, `indent`/`dedent`, C escapes, UTF-8 offsets, `digit_value`; string lists (`strlist_sort`, `strlist_index_of`, ...); a growable string buffer with number, binary and editing words (`strbuf_append_uint`, `_hex`, `_fixed`, `_le`, `_be`, `strbuf_insert`, ...); printf-style formatting (`printf`, `sprintf`, `bprintf` into a buffer, `dief` to stop with a formatted error) |
+| `strs.sl` | a string list that owns its strings: `strs_push_copy`, `strs_push_own`, `strs_own` (makes the list of a `split` its own), `strs_set_copy`, `strs_remove`, `strs_take`, `strs_clear`, `strs_free`; read with the `strlist_` words; also in an allocator (`strs_new_in`) |
+| `scan.sl` | a text taken apart from its front, without copies: `scan_word`, `scan_int`, `scan_skip`, `scan_space`, `scan_line`, `scan_until` |
 | `unicode.sl` | beyond ASCII: `uc_width` and `str_width` (terminal columns), grapheme clusters (`grapheme_len`, `grapheme_next`, `grapheme_count`, `grapheme_width`, UAX #29), `uc_props`, `uc_gcb`, `uc_emoji?`, the simple case mappings `uc_upper`, `uc_lower`, `uc_fold` and on strings `utf8_upper`, `utf8_lower`, `utf8_fold`, `utf8_eq_ci`; tables from the Unicode Character Database, written by `tools/gen_unicode.sl` |
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
 | `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
@@ -17,6 +19,7 @@ effect comment.
 | `blk.sl` | the memory of the containers: `blk_alloc`, `blk_alloc0`, `blk_free`, `blk_realloc` (each given the block's size): hma's `halloc` up to `BLK_BIG` (256 KiB) bytes, a mapping of its own above, grown with `mremap` |
 | `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size] -> [* \| ptr]`, free `[*, ptr \| size] -> [*]` and realloc `[*, ptr, old \| new] -> [* \| ptr']`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue (`pq_pop` leaves the queue on the stack, as `da_pop` does), string interning; dyn_arr, hashmap, pq, deque and strbuf take their blocks from blk.sl |
+| `ring.sl` | the last N cells of a series (`ring_push`, `ring_last`: in one piece, for a chart or an average), nothing allocated after `ring_new` |
 | `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
@@ -25,6 +28,7 @@ effect comment.
 | `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
 | `max_stack.sl`, `stackdepth.sl` | promises about how much of the stacks a word takes: `max-stack N`, and `stack-need WORD` for a thread with stacks of that size (see [Promises about the stacks](modifiers.md#promises-about-the-stacks-max_stacksl)); what proves them, a reader of the assembly the compiler makes (`sd_new`, `sd_need`), for tools |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks (tens of nanoseconds a reading, without a system call where the kernel has a vDSO; `clock_read` for any of them), sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
+| `users.sl` | names of users and groups by number and back (`user_name`, `group_name`, `user_id`, `group_id`; `id_name` in a text read once) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
@@ -521,13 +525,13 @@ These fields take a quotation each, which stays the program's:
 
 | Field | Effect | |
 |---|---|---|
-| `t.keys` | `[* \| row] -> [* \| key]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
-| `t.values` | `[*, row \| col] -> [* \| n]` | what a column of numbers is sorted by; without it the number in the cell's text |
-| `t.where` | `[* \| row] -> [* \| flag]` | 0 leaves the row out |
-| `t.style` | `[*, row, col \| attr] -> [* \| attr]` | how a cell looks |
-| `t.more` | `[* \| n] -> [*, count \| more]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
-| `t.sorter` | `[*, col \| dir] -> [*]` | the program sorts its rows itself (a database): called when the user asks for another order |
-| `t.find` | `[* \| key] -> [* \| row]` | the row with that key, or -1, in place of a look at every row |
+| `t.keys` | `[* \| row:int] -> [* \| key]` | a number that is the row's own, as a process's: the selection stays on it when the rows change |
+| `t.values` | `[*, row:int \| col:int] -> [* \| n:int]` | what a column of numbers is sorted by; without it the number in the cell's text |
+| `t.where` | `[* \| row:int] -> [* \| flag]` | 0 leaves the row out |
+| `t.style` | `[*, row:int, col:int \| attr:int] -> [* \| attr:int]` | how a cell looks |
+| `t.more` | `[* \| n:int] -> [*, count:int \| more:flag]` | for rows that are read as they are needed: asked to know at least n, it leaves how many it knows and whether there are more |
+| `t.sorter` | `[*, col:int \| dir:int] -> [*]` | the program sorts its rows itself (a database): called when the user asks for another order |
+| `t.find` | `[* \| key] -> [* \| row:int]` | the row with that key, or -1, in place of a look at every row |
 
 - Sorting or filtering looks at every row. 100,000 rows take 20 ms to sort by `t.values`, 60 to
   80 ms by their text, and 12 ms to filter.
@@ -577,9 +581,9 @@ read error
 - `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
   first. Without one, a call before the first `is` ends the program with status 1 and
   `error: the hook on-error is called and has no handler (&WORD is on-error)`.
-- `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
-  the error `hook-effect`, a kind that does not fit the warning `hook-kinds` (which
-  `-W no-kinds` turns off with the others about kinds). An address that comes from elsewhere (a local, an `if`) is not checked.
+- What `is` is given is checked against the hook's effect, as the code given to any word is
+  ([kinds.md](kinds.md#code-given-to-a-word)): another number of cells is
+  `warning-stack-effect`, a kind that does not fit `warning-kinds`; `--check` makes both errors.
 - `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
   and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
 - A call is a load and a jump. The handler is one for the whole program: a thread that sets

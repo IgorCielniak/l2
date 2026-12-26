@@ -2084,6 +2084,11 @@ word __rg-utf8
 end
 compile-only
 
+#__rg-byte [*, addr:ptr | b:int] -> [* | n:int]
+# Writes a byte of a \xHH.
+word __rg-byte c! 1 end
+compile-only
+
 #__rg-read [* | tokens] -> [*, text:ptr, len:int | places]
 # The bytes of the literals, and for each the token and the place in it.
 word __rg-read
@@ -2098,13 +2103,24 @@ word __rg-read
                             c source-cursor-pos let from in
                                 c source-cursor-read nip let ch in
                                     ch '"' == if break end
+                                    0 let byte in
                                     ch '\\' == if
                                         c source-cursor-read nip ch!
-                                        ch 'n' == if 10 ch! elif ch 't' == if 9 ch! elif ch 'r' == if 13 ch! elif ch '0' == if 0 ch! elif ch 'e' == if 27 ch! end
+                                        ch 'n' == if 10 ch! elif ch 't' == if 9 ch! elif ch 'r' == if 13 ch! elif ch '0' == if 0 ch! elif ch 'e' == if 27 ch!
+                                        elif ch 'a' == if 7 ch! elif ch 'b' == if 8 ch! elif ch 'f' == if 12 ch! elif ch 'v' == if 11 ch!
+                                        elif ch 'x' == if
+                                            c source-cursor-read nip hex_digit_value 4 shl c source-cursor-read nip hex_digit_value bor ch! 1 byte!
+                                        elif ch 'u' == if
+                                            c source-cursor-read 2drop 0 ch!
+                                            begin
+                                                c source-cursor-read nip hex_digit_value let d in d 0 < if break end ch 4 shl d bor ch! end
+                                            again
+                                        end
                                     end
-                                    text at + ch __rg-utf8 let k in
+                                    text at + ch byte if __rg-byte else __rg-utf8 end let k in
                                         k for j in places list-new tok list-append from list-append c source-cursor-pos list-append list-append drop end
                                         at k + at!
+                                    end
                                     end
                                 end
                             end

@@ -474,7 +474,7 @@ word dbg-run-cmd
     g_dbg_state @ DS_STOP != if 2drop "the program is not stopped" say-err ret end
     DK_RUN 0 dbg-send
     DS_RUN g_dbg_state!
-    g_headless @ not if dbg-slow-end g_loop @ 200 0 q( 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer g_dbg_slow! end
+    g_headless @ not if dbg-slow-end g_loop @ 200 0 q( drop 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer g_dbg_slow! end
 end
 
 #dbg-past [*] -> [* | place]

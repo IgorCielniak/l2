@@ -101,6 +101,77 @@ no copy.
 
 </details>
 
+## Bytes you cannot type
+
+A backslash begins an escape: `\n` is a line break, `\t` a tab, `\"` a quote, `\\` a backslash.
+`\x` and two hexadecimal digits are any byte, `\u{...}` is any character by its number:
+
+```l2
+import stdlib.sl
+
+word main
+  "caf\u{e9} \u{2192} 3\x25" puts
+  "\u{e9}" puti cr drop         # two bytes: UTF-8
+  0
+end
+```
+
+```output
+café → 3%
+2
+```
+
+All escapes are in the [reference](../reference/lexical.md#string-literals).
+
+### Try it: a bold word
+
+<!-- exercise: bold -->
+
+A terminal writes bold after the bytes ESC `[1m` and stops at ESC `[0m`. ESC is the byte 27, 1b in
+hexadecimal. `bold` shall write the text between the two, without a line break.
+
+```l2 start
+import stdlib.sl
+
+#bold [* | s:str] -> [*]
+word bold
+  write_buf
+end
+```
+
+```l2 tests
+import test.sl
+
+test "the text between the two codes"
+  capture-stdout ( "hi" bold ) "\x1b[1mhi\x1b[0m" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `write_buf` writes a text without a line break. You need it three times.
+2. `"\x1b[1m"` is four bytes: after `\x` come exactly two digits, the rest is text.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#bold [* | s:str] -> [*]
+word bold
+  "\x1b[1m" write_buf write_buf "\x1b[0m" write_buf
+end
+```
+
+Worth keeping: An escape is one byte (or one character) of the string, however long it is in the
+source.
+
+</details>
+
 ## Who frees a string
 
 Some words give you a view and some give you a new string on the heap. You free
@@ -253,6 +324,38 @@ red+green++blue
 ```
 
 `split_ws` splits at runs of white space and gives no empty parts.
+
+A list of strings that were made for it has to free them too. That is `strs.sl`'s: `strs_push_copy`
+adds a copy of a string, `strs_push_own` a new string, which is the list's from then on, and
+`strs_free` frees the strings and the list. The `strlist_` words read it:
+
+```l2
+import stdlib.sl
+import str.sl
+import strs.sl
+
+word main
+  strs_new
+  "red" strs_push_copy
+  "light " "green" str_cat strs_push_own
+  let colours in
+    colours strlist_foreach puts end
+    colours 0 strs_remove
+    colours strlist_len puti cr
+    colours strs_free
+  end
+  0
+end
+```
+
+```output
+red
+light green
+1
+```
+
+`text ',' split_char strs_own` makes copies of the parts, for a list that is needed longer than
+its text.
 
 ### Try it: what is after the sign
 

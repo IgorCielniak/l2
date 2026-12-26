@@ -39,12 +39,10 @@ w_main:
     sub r12, 8
     lea rax, [rel w_quot_1]
     mov [r12], rax
-    call w_quot_1_qb
-    mov rax, [r12]
-    mov rbx, [r12 + 8]
-    mov [rax], rbx
-    mov [r12 + 8], rax
-    add r12, 8
+
+    mov [rel quot_1_qb_global], rax
+    lea rax, [rel quot_1_qb_global]
+    mov [r12], rax
     call w_twice_5bquot_1_5d
     call w_puti
     mov qword [r12 - 8], 10

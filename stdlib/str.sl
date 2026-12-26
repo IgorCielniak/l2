@@ -1297,11 +1297,29 @@ word str_escape
     end
 end
 
+#_str_code_point [*, addr:ptr | len:int] -> [*, cp:int | used:int]
+# The code point {H...} there, and its bytes (0: none is there).
+word _str_code_point
+    let a n in
+        n 3 < if 0 0 ret end
+        a c@ '{' != if 0 0 ret end
+        0 1
+        let v k in
+            while k n < k 7 < and if a k + c@ hex_digit_value 0 >= else 0 end do
+                v 4 shl a k + c@ hex_digit_value bor v! k 1 + k!
+            end
+            k 1 > k n < and if a k + c@ '}' == else 0 end
+            v 0x10ffff <= and v 11 shr 27 != and if v k 1 + ret end
+        end
+        0 0
+    end
+end
+
 #str_unescape [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
 # A new string (free it with str_free) with the C escapes of the string
-# read: \n \t \r \0 \a \b \f \v \e \\ \" \' and \xHH; ok is 0 (and the
-# string what was read before it) at a backslash followed by anything
-# else, or ending the string.
+# read: \n \t \r \0 \a \b \f \v \e \\ \" \', \xHH and \u{H...} (a code point,
+# UTF-8); ok is 0 (and the string what was read before it) at a backslash
+# followed by anything else, or ending the string.
 word str_unescape
     with a n in
         n @ 1 + strbuf_new 0 1
@@ -1329,6 +1347,11 @@ word str_unescape
                                 else
                                     -1
                                 end
+                            ['u'] =>
+                                a @ i @ + 2 + n @ i @ - 2 - _str_code_point let cp k in
+                                    k if sb @ cp strbuf_append_utf8 drop k 2 + i swap +! continue end
+                                end
+                                -1
                             [_] => -1
                         end
                         dup 0 < if drop ok 0 ! else sb @ swap strbuf_append_char drop i 2 +! end
@@ -1398,8 +1421,8 @@ _sl-register
 word strlist_has? strlist_index_of 0 >= end
 
 #strlist_each [*, sl:ptr | fn:Quot] -> [*]
-# Calls the quotation fn with each string of the list, first to last, on
-# top of the caller's stack (fn takes it).
+# Calls the quotation fn [*, ..., text:str] -> [*, ...] with each string of the
+# list, first to last, on top of the caller's stack.
 word strlist_each
     with sl fn in
         sl @ strlist_len upto sl @ swap strlist_get fn @ qcall end

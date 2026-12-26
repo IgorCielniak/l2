@@ -1559,14 +1559,72 @@ word ecap-end
     end
 end noinline
 
+# What a compile that may be cached told on stderr (bc-on): the cache keeps it
+# (bc-save) and it is told again with its result; in an image too.  A warning's
+# colours are in it as a 0 in place of the escape byte, for the terminal of then.
+global told
+global told-n
+global told-cap
+
+#told-add [*, addr:ptr | n:int] -> [*]
+word told-add
+    let a n in
+        told-n @ n + told-cap @ > if
+            told-cap @ 2 * told-n @ n + max 4096 max
+            let nc in
+                told @ if told @ nc hrealloc else nc halloc end told!
+                nc told-cap!
+            end
+        end
+        told @ told-n @ + a n memmove
+        told-n n +!
+    end
+end noinline
+
+#told-out [*, addr:ptr | n:int] -> [*]
+# Told text on stderr: with its colours when stderr takes them now.
+word told-out
+    let a n in
+        n 0 <= if ret end
+        a n 0 index_of_byte 0 < if 2 a n write-plain ret end
+        n halloc 2 color-on? 0 0
+        let b hued i k in
+            while i n < do
+                a i + c@
+                let x in
+                    x 0 != if b k + x c! k 1 + k! i 1 + i!
+                    elif hued if b k + 27 c! k 1 + k! i 1 + i!
+                    else while i n < if a i + c@ 'm' != else 0 end do i 1 + i! end i 1 + i! end
+                end
+            end
+            2 b k write-plain
+            b hfree
+        end
+    end
+end noinline
+
+#write-told [*, addr:ptr | n:int] -> [*]
+# Text for stderr: noted when it is the compile's.
+word write-told
+    let a n in
+        # (-v's lines are not a cached compile's: the first level's are
+        # nothing to note, with another's it is not kept)
+        n 4 > if a 2 "[v" s= a 3 + c@ ']' == and else 0 end if
+            a 2 + c@ '1' != if bc-notes 1 +! end
+        elif bc-on @ if
+            told-again
+            a n told-add
+        else
+            bc-notes 1 +!
+        end
+        a n told-out
+    end
+end noinline
+
 #write-all [*, fd:int, addr:ptr | n:int] -> [*]
 # All of it.
 word write-all
     let fd a n in
-        # (a compile that told anything is not cached; -v's lines aside)
-        fd 2 == n 0 > and if
-            n 4 >= if a 4 "[v1]" s= not else 1 end if bc-notes bc-notes @ 1 + ! end
-        end
         fd 2 == ecap-on @ and if
             ecap-n @ n + ecap-cap @ > if
                 ecap-cap @ 2 * ecap-n @ n + max 4096 max
@@ -1580,6 +1638,14 @@ word write-all
             ecap-n ecap-n @ n + !
             ret
         end
+        fd 2 == n 0 > and if a n write-told ret end
+        fd a n write-plain
+    end
+end
+
+#write-plain [*, fd:int, addr:ptr | n:int] -> [*]
+word write-plain
+    let fd a n in
         while n 0 > do
             fd a n syscall.write
             dup 1 < if
@@ -3100,8 +3166,12 @@ word dg-lines
 end
 
 #dg-esc [*, addr:ptr | n:int] -> [*]
-# An escape of the diagnostic's colours (nothing when they are off).
-word dg-esc dg-hue @ if type else 2drop end end
+# An escape of the diagnostic's colours (nothing when they are off; dg-hue 2: for
+# told-out, which decides).
+word dg-esc
+    dg-hue @ 2 == if 0 emit 1 - swap 1 + swap type ret end
+    dg-hue @ if type else 2drop end
+end
 
 #dg-level-color [*, level-a | level-n] -> [*, addr:ptr | n:int]
 # The level's colour: an error's red, a warning's yellow, another's blue.
@@ -7876,8 +7946,9 @@ word dg-render
     obuf @ on @
     let la ln ca cn ma mn pa pn line col len sb so in
         obuf dg-buf ! on dg-n @ !
-        # (in colours when stderr takes them)
-        dg-hue 2 color-on? !
+        # (in colours when stderr takes them: decided when it is told, for what the
+        # cache may keep)
+        dg-hue bc-on @ la ln "error" s= not and if 2 else 2 color-on? end !
         la ln dg-level-color dg-esc la ln type
         cn 0 > if
             "\e[2m" dg-esc "[" type ca cn type "]" type
@@ -84683,8 +84754,8 @@ end
 # same, every file the compile read is unchanged (its identity, else its
 # content), every import candidate it did not find still does not
 # exist and every variable of the environment its compile-time code asked
-# getenv for is as it was.  Not for a compile whose compile-time code had effects or that
-# told anything, nor for the modes whose by-products a cached assembly
+# getenv for is as it was.  What the compile told (warnings) is told again.  Not for a
+# compile whose compile-time code had effects, nor for the modes whose by-products a cached assembly
 # cannot give.  The .asm in the temp directory is rewritten only when its
 # text changes, nasm runs only when it did (or the object is older), and
 # the linker only when its inputs changed.
@@ -85280,7 +85351,7 @@ word bc-wanted?
     bc-off @ pi-out @ or if 0 ret end
     in-path @ 0 == if 0 ret end
     opt-leak @ opt-ctmain @ or opt-script @ or evs-pa @ 0 != or opt-mprev @ or opt-prev @ or opt-prev-asked @ or
-    mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or opt-chkref @ or ct-breaks @ 0 != or cd-on @ or
+    mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or ct-breaks @ 0 != or cd-on @ or
     opt-cabi @ or opt-ir @ or opt-irrep @ or opt-pgo @ 0 != or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or opt-eff @ or pm-path @ 0 != or not
 end
 
@@ -85370,6 +85441,7 @@ word bc-load
             ap 0 0 syscall.open
             dup 0 < if drop b hfree 0 ret end
             b n bc-pragmas
+            b n bc-tell
             b hfree
             dup statbuf syscall.fstat drop
             statbuf Stat.size@ 0
@@ -85386,6 +85458,42 @@ word bc-load
             -100 bc-man @ 0 0 syscall.utimensat drop
         end
         1
+    end
+end
+
+#tb-told [*] -> [*]
+# What the compile told, a line of the manifest each: "told TEXT", and "tole TEXT"
+# for one without a newline at its end.
+word tb-told
+    told @ told-n @
+    let a n in
+        while n 0 > do
+            a n '\n' index_of_byte dup 0 < if drop "tole " n else "told " rot end
+            let k in
+                tb-append a k tb-append '\n' tb-byte
+                a k 1 + + a! n k 1 + - n!
+            end
+        end
+    end
+end
+
+#bc-tell [*, addr:ptr | n:int] -> [*]
+# A valid manifest's told lines told.
+word bc-tell
+    ct-tb-n @
+    let b n s in
+        while n 0 > do
+            b n '\n' index_of_byte dup 0 < if drop n end
+            let k in
+                k 5 >= if
+                    b 4 "told" s= if b 5 + k 5 - tb-append '\n' tb-byte
+                    elif b 4 "tole" s= if b 5 + k 5 - tb-append end
+                end
+                b k 1 + + b! n k 1 + - n!
+            end
+        end
+        ct-tb s + ct-tb-n @ s - told-out
+        ct-tb-n s !
     end
 end
 
@@ -85481,6 +85589,7 @@ word bc-line-ok?
             end
             ret
         end
+        n 5 >= if a 5 "told " s= a 5 "tole " s= or else 0 end if 1 ret end
         # (for the images of the source's start, see pi-choose)
         n 6 > if a 6 "start " s= else 0 end if 1 ret end
         n 0 == if 1 ret end
@@ -85540,14 +85649,14 @@ end
 
 #bc-save [*] -> [*]
 # After a compile the cache takes (its compile-time code had no
-# effects, it told nothing): its assembly and what it read kept.
+# effects): its assembly, what it told and what it read kept.
 word bc-save
     bc-on @ 0 == if ret end
     # (nor one whose program.built handlers a cached build would not run)
     "program.built" ev-wanted? if ret end
     # (nor what a plugin asked for that bc-wanted? refuses as an option)
     opt-cfg @ if ret end
-    bc-fx @ bc-notes @ or dg-warns @ or dg-errs @ or dg-n @ 0 > or if ret end
+    bc-fx @ bc-notes @ or dg-warns @ or dg-errs @ or dg-n @ 0 > or ecap-n @ 0 > or if ret end
     bc-dir @ bc-mkdirs
     ct-tb-n @
     let s in
@@ -85578,6 +85687,7 @@ word bc-save
                 end
             end
         end
+        tb-told
         tb-start-line
         0 tb-dep-lines not if ct-tb-n s ! ret end
         ct-tb s + ct-tb-n @ s -

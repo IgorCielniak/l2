@@ -133,3 +133,42 @@ test "a value with a mark has its kind and its cells"
         err "'!' takes an address, but gets an int" assert-contains
     end
 end
+
+#library [*, own sb:ptr] -> [* | own sb:ptr]
+# An import of each module of the stdlib (not control.sl: it is other
+# spellings of the compiler's own words).
+word library
+    "stdlib" root-path listdir let sb dl in
+        dl dl_len for i in
+            dl i dl_name let a n in
+                a n ".sl" ends_with? a n "control.sl" streq not and if
+                    sb "import " strbuf_append a n strbuf_append "\n" strbuf_append sb!
+                end
+            end
+        end
+        dl dl_free sb
+    end
+end
+
+test "the stdlib says who frees it: no mark is missing, none is wrong"
+    "library.sl" 4096 strbuf_new library "word main end\n" strbuf_append strbuf_detach write-scratch 2drop
+    scratch l2s-in "library.sl --no-cache --check -W memory=marks" args run code 0 assert=
+    256 strbuf_new err lines let sb sl in
+        sl strlist_len for i in
+            sl i strlist_get let a n in
+                a n "[warning-memory-marks]: " index_of let k in
+                    k 0 >= if
+                        sl i 1 + strlist_get path_base let pa pn in
+                            # (not there yet: the sources of sqlite and async)
+                            pa pn "sqlite" starts_with? pa pn "async" starts_with? or pa pn "http_async" starts_with? or not if
+                                sb pa pn strbuf_append " " strbuf_append a k + 24 + n k - 24 - strbuf_append "\n" strbuf_append sb!
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        sb strbuf_detach
+    end
+    "" assert-str=
+end

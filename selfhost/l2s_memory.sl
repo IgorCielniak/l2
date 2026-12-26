@@ -76,9 +76,12 @@ struct MemFact
     field code int          # a word the walk knows (MC_...)
     field ends flag         # it does not return
     field walked flag
-    field own_in int        # bit i: its comment says own at input i
-    field own_out int
+    field own_in int        # what its effect says (mz-read-effect), bit i for cell i:
+    field own_out int       # own at an input or output, tmp at an output,
     field tmp_out int
+    field flag_out int      # a flag that says that it worked, an error;
+    field err_out int
+    field back int*         # each output's input whose memory it is again (-1: none), or 0
     field got_new int       # what its code shows: the outputs that are new memory, and
     field got_old int       # those that are an input's; the inputs that are freed, and
     field got_free int      # those that are only used
@@ -681,8 +684,9 @@ end
 
 # ---- What is known of a word
 
-global mz-text-a            # the side of the comment being read
-global mz-text-n
+# ---- What a word's effect says
+
+# (The form of the effect is known to this part only.)
 
 #mz-marks [*, text, text-n | mark | mark-n] -> [* | bits]
 # The cells of an effect's side whose item starts with the mark, a bit each.
@@ -700,54 +704,6 @@ word mz-marks
             end
         end
         bits
-    end
-end
-
-#mz-fact [* | entry:Entry] -> [* | fact:MemFact]
-# What is known of the word (0: nothing; its record is made the first time).
-word mz-fact
-    let e in
-        e entry-no let k in
-            k mz-tabn @ >= if 0 ret end
-            mz-tab @ k 8 * + @ dup if ret end drop
-            # (a word of the library that others are made of)
-            0 let f:MemFact in
-                e lw-rec Def.file@ own-file? not if
-                    mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_get rot drop if f! else drop end
-                end
-                f 0 == if
-                    MemFact.size halloc f! f MemFact.size 0 fill-bytes
-                else
-                    # (its own: who calls it is noted there)
-                    MemFact.size halloc let g in f g MemFact.size copy-bytes g f! end
-                end
-                mz-tab @ k 8 * + f !
-                f.walked@ if f ret end
-                -1 f.nin!
-                e fx-read
-                fx-ok @ if fx-in @ f.nin! end
-                fx-ok @ fx-in @ 0 >= and fx-out @ 0 >= and if
-                    fx-ina @ fx-inn @ "own " mz-marks f.own_in!
-                    fx-outa @ fx-outn @ "own " mz-marks f.own_out!
-                    fx-outa @ fx-outn @ "tmp " mz-marks f.tmp_out!
-                    # (until it is followed, if it is: what its comment says)
-                    f fx-in @ fx-out @ mz-room 1 f.known!
-                    e f mz-fact-marks
-                end
-                f
-            end
-        end
-    end
-end
-
-#mz-room [*, fact:MemFact, nin | nout] -> [*]
-# Room for its inputs (all kept) and outputs (nothing known).
-word mz-room
-    let f:MemFact nin nout in
-        nin f.nin! nout f.nout!
-        nin 8 * 8 + halloc f.ins! nout MemOut.size * 8 + halloc f.outs!
-        nin for i in f.ins@ i 8 * + MU_KEEP ! end
-        f.outs@ nout MemOut.size * 0 fill-bytes
     end
 end
 
@@ -774,23 +730,9 @@ end
 # Its name, without the kind.
 word mz-item-name mz-item 2dup ':' index_of_byte dup 0 < if drop else nip end end
 
-#mz-out-tells [*, text, text-n | cell] -> [* | kind]
-# The item of the cell is a flag that says that it worked (MV_NONZERO), an error
-# (MV_ERR), or another (0).
-word mz-out-tells
-    let a n cell in
-        a n cell mz-item ":flag" ends_with? if MV_NONZERO ret end
-        a n cell mz-item-name let xa xn in
-            xa xn "ok" s= xa xn "flag" s= or if MV_NONZERO ret end
-            xa xn "err" s= xa xn "error" s= or xa xn "res" s= or if MV_ERR ret end
-        end
-        0
-    end
-end
-
-#mz-same-name [*, fact:MemFact | out] -> [* | in]
+#mz-back [*, fact:MemFact | out] -> [* | in]
 # The input that is `own` and has the name of this output, as `arr` of da_push (-1: none).
-word mz-same-name
+word mz-back
     let f:MemFact i in
         fx-outa @ fx-outn @ i mz-item-name let a n in
             n if
@@ -800,6 +742,81 @@ word mz-same-name
             end
         end
         -1
+    end
+end
+
+#mz-read-effect [*, fact:MemFact, in | out] -> [*]
+# The marks, and what the outputs are, from the effect fx-read has just read.
+word mz-read-effect
+    let f:MemFact ni no in
+        ni f.nin!
+        fx-ina @ fx-inn @ "own " mz-marks f.own_in!
+        fx-outa @ fx-outn @ "own " mz-marks f.own_out!
+        fx-outa @ fx-outn @ "tmp " mz-marks f.tmp_out!
+        f.own_out@ 0 == if ret end
+        f.own_in@ if
+            no 60 min 8 * 8 + halloc f.back!
+            no 60 min for i in f.back@ i 8 * + f.own_out@ i shr 1 band if f i mz-back else -1 end ! end
+        end
+        no 60 min for i in
+            fx-outa @ fx-outn @ i mz-item-name let xa xn in
+                fx-outa @ fx-outn @ i mz-item ":flag" ends_with? xa xn "ok" s= or xa xn "flag" s= or if
+                    f.flag_out@ 1 i shl bor f.flag_out!
+                elif xa xn "err" s= xa xn "error" s= or xa xn "res" s= or if
+                    f.err_out@ 1 i shl bor f.err_out!
+                end
+            end
+        end
+    end
+end
+
+#mz-item-said [*, out:flag | cell] -> [*, addr | n]
+# How the effect fx-read has just read writes the cell, for a message.
+word mz-item-said swap if fx-outa @ fx-outn @ else fx-ina @ fx-inn @ end rot mz-item end
+
+#mz-fact [* | entry:Entry] -> [* | fact:MemFact]
+# What is known of the word (0: nothing; its record is made the first time).
+word mz-fact
+    let e in
+        e entry-no let k in
+            k mz-tabn @ >= if 0 ret end
+            mz-tab @ k 8 * + @ dup if ret end drop
+            # (a word of the library that others are made of)
+            0 let f:MemFact in
+                e lw-rec Def.file@ own-file? not if
+                    mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_get rot drop if f! else drop end
+                end
+                f 0 == if
+                    MemFact.size halloc f! f MemFact.size 0 fill-bytes
+                else
+                    # (its own: who calls it is noted there)
+                    MemFact.size halloc let g in f g MemFact.size copy-bytes g f! end
+                end
+                mz-tab @ k 8 * + f !
+                f.walked@ if f ret end
+                -1 f.nin!
+                e fx-read
+                fx-ok @ if fx-in @ f.nin! end
+                fx-ok @ fx-in @ 0 >= and fx-out @ 0 >= and if
+                    f fx-in @ fx-out @ mz-read-effect
+                    # (until it is followed, if it is: what its comment says)
+                    f fx-in @ fx-out @ mz-room 1 f.known!
+                    e f mz-fact-marks
+                end
+                f
+            end
+        end
+    end
+end
+
+#mz-room [*, fact:MemFact, nin | nout] -> [*]
+# Room for its inputs (all kept) and outputs (nothing known).
+word mz-room
+    let f:MemFact nin nout in
+        nin f.nin! nout f.nout!
+        nin 8 * 8 + halloc f.ins! nout MemOut.size * 8 + halloc f.outs!
+        nin for i in f.ins@ i 8 * + MU_KEEP ! end
+        f.outs@ nout MemOut.size * 0 fill-bytes
     end
 end
 
@@ -815,13 +832,16 @@ word mz-tell+
     end
 end
 
+#mz-given-back [*, fact:MemFact | out] -> [* | in]
+word mz-given-back let f:MemFact i in f.back@ if f.back@ i 8 * + @ else -1 end end end
+
 #mz-fact-marks [*, entry:Entry | fact:MemFact] -> [*]
-# What the names and the comment (fx-read's, just read) say, over what the code shows.
+# What the names and the effect say, over what the code shows.
 word mz-fact-marks
     let e f:MemFact in
         f.nout@ 60 min for i in
             f.own_out@ i shr 1 band if
-                f.outs@ i MemOut.[] f i mz-same-name let o:MemOut same in
+                f.outs@ i MemOut.[] f i mz-given-back let o:MemOut same in
                     same 0 >= if
                         # (given and given back, wherever it is then: the same memory)
                         o MemOut.size 0 fill-bytes MO_INPUT o.kind! same o.i!
@@ -829,7 +849,7 @@ word mz-fact-marks
                         # (what an input's memory became is the output's)
                         o MemOut.size 0 fill-bytes MO_NEW o.kind!
                         f.nout@ for j in
-                            j i != if fx-outa @ fx-outn @ j mz-out-tells let k in k if f j i k mz-tell+ end end end
+                            j i != if f.flag_out@ j shr 1 band if f j i MV_NONZERO mz-tell+ elif f.err_out@ j shr 1 band if f j i MV_ERR mz-tell+ end end
                         end
                     end
                 end
@@ -840,7 +860,7 @@ word mz-fact-marks
         end
         f.nout@ 60 min for i in
             f.own_out@ i shr 1 band if
-                f i mz-same-name let same in same 0 >= if f.ins@ same 8 * + MU_WRITE ! end end
+                f i mz-given-back let same in same 0 >= if f.ins@ same 8 * + MU_WRITE ! end end
             end
         end
         # (X_free frees, by whatever way)
@@ -1248,11 +1268,6 @@ word mz-loops
             end
         end
     end
-end
-
-struct MemRow
-    field pc int
-    field outs MemOut*
 end
 
 #mz-row [*, pc | outs:MemOut] -> [*]
@@ -1676,7 +1691,7 @@ word mz-mark-told
     let e out k ta tn in
         ct-tb-n @ let s in
             "'" tb-append e Entry.name@ e Entry.name_len@ fx-source-name tb-append "': `" tb-append
-            out if fx-outa @ fx-outn @ else fx-ina @ fx-inn @ end k mz-item tb-append
+            out k mz-item-said tb-append
             "` " tb-append ta tn tb-append
             "memory-marks" s tb-take str-text e lw-rec let r:Def in r.file@ r.line@ r lw-col 4 end lint-report
         end

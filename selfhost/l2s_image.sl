@@ -1477,6 +1477,7 @@ word im-strip-session
             end
         end
         r.editor@ str-text im-blank
+        r.note@ dup if str-text im-blank else drop end
         r.path@ dup strlen im-blank
         r.line@
         let le in

@@ -543,6 +543,29 @@ test "very many signals: the oldest part goes"
     7 answer "The start of the recording\n" assert-contains
 end
 
+test "signals from outside, also while a copy of the program is made"
+    ALARMS "--debug -O0" build
+    __db_tool "l2db" _sup_tool let tool in
+        "sh" cmd_new "-c" cmd_arg
+        "printf 'break main\nrun\nrecord\ndelete\ncontinue\nlast-write ticks\nprint ticks\n' >cmds
+        \"$L2DB\" p <cmds >said 2>&1 &
+        db=$!
+        while kill -0 $db 2>/dev/null; do
+            kid=$(cat /proc/$db/task/$db/children 2>/dev/null); kid=${kid%% *}
+            if [ -n \"$kid\" ]; then
+                k=0
+                while [ $k -lt 200 ] && kill -WINCH $kid 2>/dev/null; do
+                    k=$((k+1)); i=0; while [ $i -lt 300 ]; do i=$((i+1)); done
+                done
+            fi
+        done
+        cat said" cmd_arg
+        "L2DB" tool dup strlen cmd_env scratch cmd_cwd run
+    end
+    out "no copy of the program" contains? not 1 assert=
+    out "the oldest part of the recording is dropped" assert-contains
+end
+
 #copies [*] -> [* | n]
 # How many processes run the scratch directory's p.
 word copies
@@ -577,6 +600,14 @@ test "back from the program's end by lines: main's last one"
     4 answer "is about to end with exit code 7" assert-contains
     5 answer "    7\n" assert-contains
     6 answer "    one drop\n" assert-contains
+end
+
+test "back by lines out of a word: over the calls before it, not into them"
+    "import stdlib.sl\nword twice\n    2 *\nend noinline\nword main\n    0\n    5 twice +\n    6 twice +\n    7 twice +\nend\n" "--debug" build
+    "break twice\nrun\nrecord\ncontinue\ncontinue\nrnext\nrnext\nrnext\n" l2db
+    5 answer "    7 twice +\n" assert-contains
+    6 answer "    6 twice +\n" assert-contains
+    7 answer "The start of the recording\n" assert-contains
 end
 
 test "what is refused, and what the past does not let one do"

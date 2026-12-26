@@ -108,7 +108,8 @@ A field of a `struct` may also be
 - a kind of two cells K when there are words `K@` (`[* | p:ptr] -> [* | v:K]`) and `K!`
   (`[*, p:ptr | v:K] -> [*]`): 16 bytes, read and written by these. The vectors of
   `simd.sl` are such kinds (`field pos v4f`);
-- any of the types with a COUNT after it: that many of them, one after the other.
+- any of the types with a COUNT after it, a number or a `const`: that many of them, one after
+  the other.
 
 ```l2
 import stdlib.sl

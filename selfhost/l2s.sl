@@ -4973,8 +4973,8 @@ word fx-follow-ops
                 end
                 0 1 0
                 with nex nk need in
-                    0 0 0 0 0 0 0
-                    let nw note gave nn result nq mind in
+                    0 0 0 0 0 0 0 0
+                    let nw note gave nn result nq mind strs in
                         work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
                         while nw 0 > gave not and do
                             nw 1 - nw!
@@ -5007,7 +5007,10 @@ word fx-follow-ops
                                     let o:LogOp in
                                         o.kind@
                                         let k in
-                                            k 1 == k 12 == or k 16 == or if qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue end
+                                            k 1 == k 12 == or k 16 == or if
+                                                k 1 == ct and if o.n@ strs bor strs! end
+                                                qs depth 0 fxq! depth 1 + depth! pc 1 + pc! continue
+                                            end
                                             k 3 != if qs fxq-clear end
                                             # (a $( )'s code in a quotation: its value taken
                                             # at its end, for the quotation)
@@ -5100,6 +5103,9 @@ word fx-follow-ops
                                                         pc 1 + pc! continue
                                                     end
                                                     drop
+                                                    # (a string given to a word that works on its
+                                                    # cells counts as two there: not followed)
+                                                    strs if a an ct-takes-str? if 1 gave! break end end
                                                     ops pc a an fxq-made
                                                     qs a an depth fxq-step
                                                     a an fx-effect-of
@@ -50505,6 +50511,124 @@ word ctp-report
     end
 end
 
+#ct-str-kind? [*, item-addr:ptr, item-n:int, kind-addr:ptr | kind-n:int] -> [* | flag:flag]
+# An input of an effect comment ("addr:ptr") is of that kind.
+word ct-str-kind?
+    let a n ka kn in
+        a n fx-trim
+        let b m in
+            b m ':' index_of_byte
+            let c in
+                c 0 < if 0 else b c + 1 + m c - 1 - fx-trim ka kn s= end
+            end
+        end
+    end
+end
+
+#ct-str-pairs [* | entry:Entry] -> [* | pairs:int]
+# The inputs its comment gives as a string's two cells (addr:ptr, len:int):
+# bit i + 1 for the length being the i-th cell from the top; bit 0 is always
+# set (0 is: not read yet).
+word ct-str-pairs
+    # (a word of a struct's field made for it, no definition: none)
+    dup dict >= over nwords @ Entry.size * dict + < and not if drop 1 ret end
+    fx-read
+    fx-ok @ fx-ina @ 0 != and not if 1 ret end
+    fx-ina @ fx-inn @
+    # (from the last one back: the end of the item, whether the one above
+    # it is an int, its number)
+    let a n in
+        n n 0 0 1
+        let i e above k pairs in
+            while i 0 >= k 60 < and do
+                i 0 == if 1 else a i + 1 - c@ dup ',' == swap '|' == or end if
+                    a i + e i -
+                    let b m in
+                        above b m "ptr" ct-str-kind? and if pairs 1 k shl bor pairs! end
+                        b m "int" ct-str-kind? above!
+                    end
+                    i 1 - e! k 1 + k!
+                end
+                i 1 - i!
+            end
+            pairs
+        end
+    end
+end
+
+#ct-takes-str? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The word named, one of the program's or the library's, gets a string from
+# compile-time code as its two cells.
+word ct-takes-str?
+    fx-entry
+    let e:Entry in
+        e 0 == if 0 ret end
+        e.flags@ 5 band if 0 ret end
+        e ct-str-pairs 1 !=
+    end
+end
+
+#ct-asks-ct? [* | code:CgCode] -> [* | flag:flag]
+# The code has the word CT in it: it tells compile-time code from a program
+# itself (as meta.sl's meta-runtime-get-source, whose name is one value here).
+word ct-asks-ct?
+    let cd:CgCode in
+        cd.count@ for i in
+            i cd.ops[] CgOp.op@ 28 == if 1 ret end
+        end
+        0
+    end
+end
+
+#ct-str-args [*, entry:Entry | code:CgCode] -> [*]
+# A word of the program or the library is called from compile-time code:
+# a string where its comment has an address and a length is given as the two
+# (the word works on cells, as in a program).  The compiler's own words and
+# those for compile-time code only take values as they are, and so does one
+# that asks CT.
+word ct-str-args
+    let e:Entry cd in
+        e.flags@ 7 band e.kind@ 5 == or ct-rtstr @ or if ret end
+        e.ct@ CtBody.strs@ 1 == if ret end
+        ct-sp @ Value.size - 0
+        let v:Value k in
+            # (no string near the top: nothing to do)
+            while v ct-floor @ >= k 8 < and if v.kind@ 1 != else 0 end do
+                v Value.size - v! k 1 + k!
+            end
+            v ct-floor @ < k 8 == or if ret end
+        end
+        e.ct@ CtBody.strs@ 0 == if e.ct@ cd ct-asks-ct? if 1 else e ct-str-pairs end CtBody.strs! end
+        e.ct@ CtBody.strs@ 1 shr ct-sp @ Value.size -
+        let pairs v:Value in
+            while pairs v ct-floor @ >= and do
+                pairs 1 band v.kind@ 1 == and if
+                    v ct-str-spread
+                    pairs 2 shr pairs!
+                else
+                    pairs 1 shr pairs!
+                end
+                v Value.size - v!
+            end
+        end
+    end
+end
+
+#ct-str-spread [* | v:Value] -> [*]
+# The string at that place of the stack made its address and, above it,
+# its length.
+word ct-str-spread
+    0 0 cpush
+    let v:Value in
+        v Value.size + v Value.size 2 * + swap ct-sp @ v - Value.size 2 * - memmove
+        v.payload@ str-text
+        let a n in
+            v 0 a val!
+            v Value.size + 0 n val!
+        end
+    end
+end
+
 word ct-call-body
     kept-n kept-n @ 1 + ! ct-ran-n 1 +!
     let e:Entry in
@@ -50543,6 +50667,7 @@ word ct-call-body
         e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
         let cd fp rp bn sn in
+            e cd ct-str-args
             ct-lp fp cd CgCode.cells@ Value.size * + !
             cd fp 0 ct-run
             # (--check-rstack, a word run at compile time returns with the
@@ -50746,7 +50871,7 @@ word ct-record-at
     CtBody.size ct-alloc
     let e:Entry s l r:CtBody in
         rw-epoch @ r.epoch!
-        0 r.until!
+        0 r.until! 0 r.strs!
         s r.start!
         src-end @ r.end!
         l r.line!
@@ -54417,6 +54542,7 @@ struct ReplSession
     field path ptr          # file (C strings)
     field autostack int     # the stack is shown after each line
     field pid int           # the program the definitions go to (:attach; 0: none)
+    field note StrRec*      # comment lines just typed, for the definition after them (0: none)
 end
 
 # What a process of the session leaves to the one that goes on at a mark, or
@@ -55660,11 +55786,35 @@ word rp-wait
     end
 end
 
-#rp-compile [* | opts:List] -> [* | ok:flag]
+#rp-exec [*, file:ptr, args:ptr | quiet:int] -> [* | status:int]
+# The program run to its end: its wait status (-1: no process).  quiet: 1 its output to
+# /dev/null, 3 its messages too.
+word rp-exec
+    let file av quiet in
+        syscall.fork
+        dup 0 == if
+            drop
+            quiet if
+                "/dev/null" c-copy 1 0 syscall.open
+                dup 0 >= if
+                    dup 1 syscall.dup2 drop
+                    quiet 2 band if dup 2 syscall.dup2 drop end
+                end
+                drop
+            end
+            file av envp syscall.execve drop
+            127 exit
+        end
+        dup 0 < if drop -1 ret end
+        rp-wait 0xffff band
+    end
+end
+
+#rp-compile [*, opts:List | quiet:int] -> [* | ok:flag]
 # l2s (this one) run on the session's source with the options (a list),
-# its output to /dev/null.
+# its output, and its messages when quiet is 3, to /dev/null.
 word rp-compile
-    let opts:List in
+    let opts:List quiet in
         opts.count@ nincs @ 2 * + 4 + 8 * ct-alloc
         let av in
             av "l2s" c-copy !
@@ -55687,19 +55837,56 @@ word rp-compile
                 end
                 av k 8 * + 0 !
             end
-            syscall.fork
-            dup 0 == if
-                drop
-                "/dev/null" c-copy 1 0 syscall.open
-                dup 0 >= if 1 syscall.dup2 drop else drop end
-                l2s-exe av envp syscall.execve drop
-                127 exit
-            end
-            dup 0 < if drop 0 ret end
-            rp-wait 0xffff band 0 ==
+            l2s-exe av quiet rp-exec 0 ==
         end
     end
 end
+
+#rp-find [*, a:ptr | n:int] -> [*]
+# :find EXAMPLE: the words, the library's and the session's, that do what it
+# says (stdlib/plugins/find.sl, in a program built of them all).
+word rp-find
+    let ea en in
+        en 0 == if "\e[31m" "[repl] usage: :find 3 4 -> 7" rp-say ret end
+        rp-source ct-tb-n @
+        let a n s in
+            "import find_all.sl\n" tb-append a n tb-append
+            a n rp-defines-main? not if "\nword main 0 end\n" tb-append end
+            ct-tb s + ct-tb-n @ s -
+            let ta tn in
+                rp @ ReplSession.dir@ dup strlen tb-append "/session.sl" tb-append 0 tb-byte
+                ct-tb-n @
+                let t in
+                    rp @ ReplSession.dir@ dup strlen tb-append "/find" tb-append 0 tb-byte
+                    s tn + tb-text-at t tb-text-at
+                    let src prog in
+                        src oa-mkdirs
+                        src ta tn rp-write drop
+                        ct-tb-n s !
+                        list-make rp @ ReplSession.path@
+                        let opts was in
+                            opts "-p" rp-push opts "find" rp-push opts "-o" rp-push opts prog dup strlen rp-push
+                            opts "--temp-dir" rp-push opts rp @ ReplSession.dir@ dup strlen rp-push
+                            rp @ src ReplSession.path!
+                            opts 3 rp-compile
+                            rp @ was ReplSession.path!
+                            not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
+                        end
+                        32 ct-alloc
+                        let av in
+                            av prog ! av 8 + "--" c-copy ! av 16 + ea en c-copy ! av 24 + 0 !
+                            prog av 0 rp-exec drop
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#tb-text-at [* | at:int] -> [* | text:ptr]
+# A copy of the C string at a place in the text buffer.
+word tb-text-at ct-tb + dup strlen c-copy end
 
 #rp-asm [*, a:ptr | n:int] -> [*]
 # :asm: the code the word compiles to, from its label to the next word's
@@ -55717,7 +55904,7 @@ word rp-asm
         let ap opts in
             opts "--emit-asm" rp-push opts "--no-dce" rp-push opts "--no-cache" rp-push
             opts "-o" rp-push opts ap dup strlen rp-push
-            opts rp-compile not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
+            opts 1 rp-compile not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
             ap file-read
             ct-tb-n @
             let ta tn s in
@@ -56288,6 +56475,7 @@ word rp-help
     ":doc <word>" "the documentation comment above the word's definition" rp-help-line
     ":effect <word>" "the word's stack effect" rp-help-line
     ":asm <word>" "the assembly the word compiles to" rp-help-line
+    ":find <example>" "the words that do what it says: :find 3 4 -> 7" rp-help-line
     ":show" "display current session source" rp-help-line
     ":reset" "clear everything — fresh VM and dictionary" rp-help-line
     ":mark [name]" "remember the session as it is now" rp-help-line
@@ -56337,7 +56525,7 @@ end
 word rp-complete
     let le pa pn in
         pn 0 > if pa c@ ':' == else 0 end if
-            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :clear:autostack:attach :detach:mark:forget:marks:save :open :build "
+            ":help:show:reset:load :call :edit :seteditor :quit:q:stack:words :type :doc :effect :asm :find :clear:autostack:attach :detach:mark:forget:marks:save :open :build "
             let ca cn in
                 0
                 let i in
@@ -56418,7 +56606,7 @@ end
 #rp-init [*] -> [*]
 # The session's record (see rp).
 word rp-init
-    80 ct-alloc
+    ReplSession.size ct-alloc
     let r:ReplSession in
         rp r !
         list-make r.imports! list-make r.loads! list-make r.defs!
@@ -56429,7 +56617,7 @@ word rp-init
         ct-str r.editor!
         1 color-on? r.colors!
         "L2_REPL_STACK" rp-env-flag 1 == r.autostack!
-        0 r.pid!
+        0 r.pid! 0 r.note!
         le_new r.line!
         opt-tmp @ dup 0 == if drop "build" c-string drop end
         dup r.dir!
@@ -56534,6 +56722,7 @@ word rp-command
                     c n ":doc" s= if aa an 0 rp-doc ret end
                     c n ":effect" s= if aa an 1 rp-doc ret end
                     c n ":asm" s= if aa an rp-asm ret end
+                    c n ":find" s= if aa an rp-find ret end
                     c n ":show" s= if
                         rp-source
                         let sa sn in
@@ -56641,7 +56830,41 @@ word rp-record
                 rp @ new ReplSession.defs!
             end
         end
-        rp @ ReplSession.defs@ a n rp-push
+        ct-tb-n @
+        let s in
+            rp @ ReplSession.note@ dup if str-text tb-append else drop end
+            a n tb-append
+            rp @ ReplSession.defs@ ct-tb s + ct-tb-n @ s - rp-push
+            ct-tb-n s !
+        end
+    end
+end
+
+#rp-note-gone [*] -> [*]
+# The comment kept is used: nothing of its text stays (:build).
+word rp-note-gone
+    rp @ ReplSession.note@ dup if str-text 0 fill-bytes else drop end
+    rp @ 0 ReplSession.note!
+end
+
+#rp-note? [*, a:ptr | n:int] -> [* | flag:flag]
+# An input that is one line of comment: kept for the definition after it, as
+# its documentation.
+word rp-note?
+    rp-trim
+    let a n in
+        n 0 == if 0 ret end
+        a c@ '#' != if 0 ret end
+        n for i in a i + c@ '\n' == if 0 ret end end
+        ct-tb-n @
+        let s in
+            rp @ ReplSession.note@ dup if str-text tb-append else drop end
+            a n tb-append '\n' tb-byte
+            rp-note-gone
+            rp @ ct-tb s + ct-tb-n @ s - ct-str ReplSession.note!
+            ct-tb-n s !
+        end
+        1
     end
 end
 
@@ -56714,6 +56937,7 @@ word repl-loop
                     more if continue end
                 end
                 qa qn repl-depth 0 > if continue end
+                qa qn rp-note? if 0 qn! continue end
                 rp @ ReplSession.pid@ if qa qn rp-trim rp-first-token rp-def-keyword? else 0 end if
                     qa qn rp-send
                     0 qn! continue
@@ -56727,6 +56951,7 @@ word repl-loop
                         rp-fork if
                             nwords @ ba bn repl-eval
                             let from in ba bn from rp-record end
+                            rp-note-gone
                             ba bn rp-autostack
                             # (nothing points to it)
                             ba bn 0 fill-bytes
@@ -61993,7 +62218,8 @@ word pv-line-log
             a n unquote-mark if 0 a n lg-put-text else 0 0 0 lg-put end
             ret
         end
-        a c@ '"' == a c@ '\'' == or if 1 0 0 lg-put ret end
+        # (a string: one value, marked by its n)
+        a c@ '"' == a c@ '\'' == or if 1 0 1 lg-put ret end
         # (an integer's value in the record, as the parse logs it: the
         # stack checks read a constant branch's and a syscall's count)
         a n num-line? if
@@ -75204,6 +75430,10 @@ word oa-gsect
         dup oa-gend oa-gb OaBuf.n@ != if "section given again: " rot oa-gname oa-fail2 else drop end
         ret
     end
+    # (one that starts here is empty: not given, or it would have k's bytes)
+    5 for
+        5 r@ - dup oa-gstart oa-gb OaBuf.n@ == if 8 * oa-gsec + -1 ! else drop end
+    end
     8 * oa-gsec + oa-gb OaBuf.n@ !
 end
 
@@ -80218,6 +80448,37 @@ word oa-place-rodata
     4 oa-glen + oa-rend swap !
 end
 
+# ---- The build id
+#
+# A --debug program's note of what it is made of (NT_GNU_BUILD_ID, 16
+# bytes): a debugger tells by it whether a core file is this program's.
+
+const BUILD_NOTE 32         # the note's size
+
+#build-id! [*, image:ptr, n:int | at:ptr] -> [*]
+# The note written at at, a place in the image, which is else complete: the
+# id is computed from all its bytes (the id's own as 0).
+word build-id!
+    let p n at in
+        at 4 u32! at 4 + 16 u32! at 8 + 3 u32! at 12 + 0x554e47 u32!
+        at 16 + 0 ! at 24 + 0 !
+        n 0x9e3779b97f4a7c15 p p n -8 band +
+        let h k q e in
+            while q e < do
+                h q @ bxor 0xff51afd7ed558ccd * dup 32 shr bxor h!
+                k h + 0xc4ceb9fe1a85ec53 * dup 29 shr bxor k!
+                q 8 + q!
+            end
+            while q p n + < do
+                h q c@ bxor 0xff51afd7ed558ccd * dup 32 shr bxor h!
+                k h + 0xc4ceb9fe1a85ec53 * dup 29 shr bxor k!
+                q 1 + q!
+            end
+            at 16 + h ! at 24 + k !
+        end
+    end
+end
+
 #oa-write-exe [* | strip] -> [*]
 # The static executable in oa-img; .text and .data are laid out at oa-taddr
 # and oa-daddr.
@@ -80282,6 +80543,7 @@ word oa-write-exe
                     oa-img OaBuf.n@
                     oa-img "\0.text\0.data\0.bss\0.shstrtab\0.symtab\0.strtab\0" oa-put
                     4 oa-glen if oa-img ".rodata\0" oa-put end
+                    opt-debug @ if oa-img ".note.gnu.build-id\0" oa-put end
                     dbg if
                         4 for
                             4 r@ - dup oa-glen if oa-img swap oa-gname oa-put oa-img 0 1 oa-le-in else drop end
@@ -80319,7 +80581,7 @@ word oa-write-exe
                         36 3 0 0 stro oa-strtab OaBuf.n@ 0 0 1 0 oa-shdr
                     end
                     dbg if
-                        44 4 oa-glen if 8 + end
+                        44 4 oa-glen if 8 + end opt-debug @ if 19 + end
                         4 for
                             4 r@ -
                             dup oa-glen if
@@ -80332,13 +80594,17 @@ word oa-write-exe
                     4 oa-glen if
                         44 1 2 oa-raddr @ dup 0x400000 - 4 oa-glen 0 0 16 0 oa-shdr
                     end
+                    opt-debug @ if
+                        44 4 oa-glen if 8 + end 7 2 oa-taddr @ BUILD_NOTE - toff BUILD_NOTE - BUILD_NOTE 0 0 4 0 oa-shdr
+                    end
                     # (the header and program headers, over the image's start)
                     oa-img OaBuf.n@
                     let total in
                         oa-img 0 OaBuf.n!
                         oa-elf-ident
                         2 2 oa-le 0x3e 2 oa-le 1 4 oa-le start oa-addr 8 oa-le 64 8 oa-le sho 8 oa-le
-                        0 4 oa-le 64 2 oa-le 56 2 oa-le 3 2 oa-le 64 2 oa-le strip if 5 else 7 end dbg if 4 oa-grank + end 4 oa-glen if 1 + end 2 oa-le
+                        0 4 oa-le 64 2 oa-le 56 2 oa-le opt-debug @ if 4 else 3 end 2 oa-le 64 2 oa-le
+                        strip if 5 else 7 end dbg if 4 oa-grank + end 4 oa-glen if 1 + end opt-debug @ if 1 + end 2 oa-le
                         4 2 oa-le
                         1 4 oa-le 5 4 oa-le 0 8 oa-le 0x400000 8 oa-le 0x400000 8 oa-le
                         oa-rend @ 0x400000 - 8 oa-le oa-rend @ 0x400000 - 8 oa-le 0x1000 8 oa-le
@@ -80346,6 +80612,11 @@ word oa-write-exe
                         dlen 8 oa-le oa-baddr @ oa-bssn @ + oa-daddr @ - 8 oa-le 0x1000 8 oa-le
                         0x6474e551 4 oa-le 6 4 oa-le 0 8 oa-le 0 8 oa-le 0 8 oa-le
                         0 8 oa-le 0 8 oa-le 16 8 oa-le
+                        opt-debug @ if
+                            4 4 oa-le 4 4 oa-le toff BUILD_NOTE - 8 oa-le oa-taddr @ BUILD_NOTE - dup 8 oa-le 8 oa-le
+                            BUILD_NOTE 8 oa-le BUILD_NOTE 8 oa-le 4 8 oa-le
+                            oa-img OaBuf.a@ total over toff + BUILD_NOTE - build-id!
+                        end
                         oa-img total OaBuf.n!
                     end
                 end
@@ -80643,7 +80914,8 @@ word oa-assemble
         oa-times oa-now OaTimes.parsed!
         # (.text after the headers, at a 64-byte boundary: the code on the
         # cache lines as ld's page-aligned .text has it)
-        ob if 0 else 0x400100 end oa-taddr swap !
+        # (--debug: the build id's note and its header are there too)
+        ob if 0 else opt-debug @ if 0x400140 else 0x400100 end end oa-taddr swap !
         # (--small: after the headers, at the code's alignment)
         ob not opt-strip @ 2 == and if
             0x4000e8 oa-tal @ 16 max 1 - + oa-tal @ 16 max neg band oa-taddr swap !
@@ -86901,7 +87173,9 @@ word write-output
                 art-kind @ 1 == if
                     # (-z noexecstack: nasm's object has no .note.GNU-stack,
                     # and ld warns of an executable stack without it)
-                    "rm -f" tb-append oa on2 tb-quoted " && ld -z noexecstack --eh-frame-hdr -shared -o" tb-append oa on2 tb-quoted
+                    "rm -f" tb-append oa on2 tb-quoted " && ld -z noexecstack --eh-frame-hdr -shared" tb-append
+                    opt-debug @ if " --build-id" tb-append end
+                    " -o" tb-append oa on2 tb-quoted
                     op dup strlen tb-quoted
                     uses-eval? if tb-eval-lib end
                     uses-c? if
@@ -86914,7 +87188,8 @@ word write-output
                 art-kind @ 0 == if "rm -f" tb-append oa on2 tb-quoted " && " tb-append end
                 art-kind @ 0 == opt-libc @ and if
                     # (--libc: the C compiler links it, with libc's start)
-                    "cc -Wl,-z,noexecstack -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
+                    "cc -Wl,-z,noexecstack" tb-append opt-debug @ if " -Wl,--build-id" tb-append end
+                    " -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
                     opt-pie @ if " -pie" else " -no-pie" end tb-append
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -Wl,-z,noseparate-code" tb-append end
@@ -86922,7 +87197,8 @@ word write-output
                     tb-link-args
                     " -lm" tb-append
                 elif art-kind @ 0 == if
-                    "ld -z noexecstack --eh-frame-hdr -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
+                    "ld -z noexecstack --eh-frame-hdr" tb-append opt-debug @ if " --build-id" tb-append end
+                    " -o" tb-append oa on2 tb-quoted op dup strlen tb-quoted
                     opt-strip @ if " -s" tb-append end
                     opt-strip @ 2 == if " -z noseparate-code" tb-append end
                     opt-pie @ if " -pie" tb-append end

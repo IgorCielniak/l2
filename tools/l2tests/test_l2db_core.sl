@@ -54,6 +54,8 @@ test-each "a core file of its own: place, signal, stacks, locals, memory"
     "p a" "run\ngcore p.core\nq\n" db ok
     out "Program received SIGSEGV\nsum-list at p.sl:7\n" assert-contains
     out "Core file of " assert-contains out " written: p.core (" assert-contains
+    # (a small one's size, not rounded to MB)
+    out " KB)\n" assert-contains
     "--core p.core" "where\nstack\nlocals\nprint list 1 +\nx 16 1\nframe 1\nlocals\nprint name\nprint g_total\nthreads\nregs\nlist\nq\n" db ok
     out ": ./p a\nEnded by SIGSEGV: address 0x10, where nothing is mapped\nsum-list at p.sl:7\n7\t        list @ for i in\n" assert-contains
     out "#0  sum-list at p.sl:7\n#1  report at p.sl:16\n#2  main at p.sl:22\n#3  _start\n(l2db) <2> 77 16\n(l2db) sum = 0\nlist = 16\n(l2db) 17\n(l2db) 0x10: cannot be read\n" assert-contains
@@ -110,6 +112,23 @@ test "the program of a core file: another one, built again, gone"
     "p.sl --no-cache --debug -o p" comp ok
     "--core p.core" "" db
     code 1 assert= out ".  It was built again since.  Give the one that ran" assert-contains
+end
+
+# The code is the same and only its lines are not: the build id tells.
+test-each "a core file and a program changed since, by the build id" ( "--debug" ) ( "--debug --pie" ) ( "--debug --linker ld" )
+    let o on in
+        o on "--linker ld" ends_with? if "ld" which nip nip not if "ld is needed" skip-test end end
+        o on build
+        "p" "run\ngcore p.core\nq\n" db ok
+        # (built again from the same source: the same program)
+        o on build
+        "--core p.core" "where\nq\n" db ok
+        out "#0  sum-list at p.sl:7\n" assert-contains out "was built again since" assert-not-contains
+        "p.sl" "\n" CRASH str_cat write-scratch 2drop
+        "p.sl --no-cache -o p " o on str_cat comp ok
+        "--core p.core" "" db
+        code 1 assert= out "it was made of something else (its build id is another).  It was built again since." assert-contains
+    end
 end
 
 test "files that are no core file, or a part of one"

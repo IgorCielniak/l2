@@ -271,8 +271,23 @@ test-each "a field's type and count that are wrong" (
 ) ( "struct S field a S end" "invalid type 'S' of the field 'a' in struct 'S'"
 ) ( "struct S field a str end" "[parser-struct-invalid]: the field 'a' of 'S' cannot be a 'str': it takes 2 cells; use a ptr and an i64"
 ) ( "struct S field a 4 0 end" "[parser-struct-invalid]: the field 'a' of 'S' needs a positive count, got 0"
+) ( "const N 0\nstruct S field a 4 N end" "the field 'a' of 'S' needs a positive count, got N"
+) ( "const N N\nstruct S field a 4 N end" "the field 'a' of 'S' needs a positive count, got N"
+) ( "word N 3 end\nstruct S field a 4 N end" "expected field or end: N"
 ) ( "struct S field a 4 field b 1 field a 8 end" "[parser-struct-invalid]: the field 'a' is in struct 'S' twice" )
     let s sn m mn in s sn "\nword main 0 end\n" str_cat m mn fails end
+end
+
+test "a const is a field's count"
+    "counts" "const SIDE 3
+const ROOM SIDE
+struct Grid field cells u16 ROOM field pairs i32 0x2 field n i64 end
+word main
+    Grid.size puti cr Grid.cells.count puti cr Grid.pairs.offset puti cr
+    Grid.size alloc let g:Grid in g 2 7 Grid.cells![] g 2 Grid.cells@[] puti cr g Grid.size free end
+    0
+end
+" "" "22\n3\n6\n7\n" runs
 end
 
 test "the kinds of the words of a struct"

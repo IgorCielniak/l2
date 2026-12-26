@@ -411,6 +411,11 @@ the callers' frames) and C calls. Where the frame is not known the return addres
 undefined and the unwinder stops rather than guessing. The crash handler walks the
 same table. A default build has neither.
 
+A `--debug` program has a build id (the note `NT_GNU_BUILD_ID`, as `readelf -n` shows it), computed
+from its contents: the same source gives the same id, any change another one. By it gdb, `coredumpctl`
+and [l2db](tools.md#a-program-that-crashed) tell which program a core file belongs to. Other programs have
+none; `-Wl,--build-id` gives them one with `--linker ld` or `cc`.
+
 Its `--debug` and `--crash-handler` programs also carry `.debug_info`: each word is a
 function named as the word (-O3's register body and the plain one alike), so gdb's `bt`
 shows `sumsq () at prog.sl:6` and not an internal label, and `break sumsq` stops at the word.

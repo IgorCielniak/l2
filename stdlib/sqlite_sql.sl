@@ -261,6 +261,7 @@ struct SqTable
     field keyed i64             # 1: WITHOUT ROWID, the rows lie in the primary key's order
     field strict i64
     field auto i64              # AUTOINCREMENT
+    field counted i64           # (where its row in sqlite_sequence was last, 0: not known)
     field checks i64            # CHECK conditions it has
     field foreign i64           # REFERENCES and FOREIGN KEYs it has
     field conflicts i64         # ON CONFLICT clauses it has

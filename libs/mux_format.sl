@@ -239,6 +239,8 @@ word __in_braces
                     n parse_int if most! else drop end rest s!
                 end
             end
+            # (what a script gives has its styles)
+            who.m@ s mux_part let q:MuxPart in q if sb q.text@ strbuf_append ret end end
             who s mux_value let v:str in
                 v most mux_cut_width let t:str in
                     double if t "#" "##" replace let u:str in sb u strbuf_append u str_free end

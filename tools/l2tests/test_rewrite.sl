@@ -576,8 +576,8 @@ test "l2 find: where, with grep's exit status"
     out "one.sl:2:5: dup 0 == if drop end\none.sl:5:8: word b dup 0 == end\n" assert-str=
     "dup 0 ==" "--files ." find-it out "one.sl\n" assert-str=
     "swap" "one.sl" find-it code 1 assert= out "" assert-str=
-    "swap" "none.sl" find-it code 2 assert= err "l2rewrite: there is no none.sl\n" assert-str=
-    "dup" "--in c one.sl" find-it code 2 assert= err "l2rewrite: no definition of c\n" assert-str=
+    "swap" "none.sl" find-it code 2 assert= err "l2 find: there is no none.sl\n" assert-str=
+    "dup" "--in c one.sl" find-it code 2 assert= err "l2 find: no definition of c\n" assert-str=
     "$x:foo" "one.sl" find-it code 2 assert= err "there is no kind 'foo'" assert-contains
     "a" "--nope" find-it code 2 assert= err "there is no option --nope" assert-contains
 end
@@ -599,12 +599,12 @@ test "--check: other effects are told, and what does not compile stays out"
     "dup 0 ==" "0 over ==" "--check lib.sl" rw code 0 assert=
     err "1 place in 1 file; --write changes it\n" assert-str=
     "dup 0 ==" "0 ==" "--check lib.sl" rw code 0 assert=
-    err "l2rewrite: warning: the pattern takes 1 and leaves 2, the replacement takes 1 and leaves 1" assert-contains
+    err "l2 rewrite: warning: the pattern takes 1 and leaves 2, the replacement takes 1 and leaves 1" assert-contains
     err "lib.sl:4: warning: f takes 2 and leaves 1, before the change it takes 1 and leaves 1" assert-contains
     "dup 0 ==" "nope" "--check lib.sl" rw code 2 assert=
-    err "unknown word 'nope'" assert-contains err "l2rewrite: lib.sl does not compile any more" assert-contains
+    err "unknown word 'nope'" assert-contains err "l2 rewrite: lib.sl does not compile any more" assert-contains
     "dup 0 ==" "nope" "--check --write lib.sl" rw code 2 assert=
-    err "l2rewrite: nothing is changed" assert-contains
+    err "l2 rewrite: nothing is changed" assert-contains
     "lib.sl" read-scratch LIB assert-str=
     # (no copy stays)
     "test -z \"$(ls -A | grep l2rewrite)\"" sh-ok

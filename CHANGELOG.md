@@ -7,6 +7,22 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.
+- `errors.sl`: `exit_if_error`, from `import_data.sl`; `str@` and `str!`, a string kept in memory, in `strbuf.sl`.
+- The REPL waits for the `end` of a library's blocks (`grammar`, `format`, `foreach`).
+- `import_data.sl`: `import-json "config.json" as Config` (and `import-csv`, `import-ini`) makes struct types from a data file while compiling, and `Config.load`, `Config.parse`, `Config.save`, `Config.text`: files read into them, with errors that name the field, the line and what was expected, and written back. `with` corrects what the sample cannot say, `show` prints the structs, `data-words` makes the words for structs written by hand. See `docs/reference/stdlib.md`.
+- Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
+- Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
+- Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
+- `l2 learn`: the 24 tutorials as lessons with 133 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
+- lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
+- lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.
+- Fixed: once a program had an `enum` or `bits`, each `const` without a kind lost what a literal may be: `x F_INF ==` on a float was a warning, also inside float.sl.
+- `l2 COMMAND --help`, `-h` and `l2 help COMMAND` print the help of every command, also without a project (`l2 new --help` made a directory `--help`), and `l2 help options` the compiler's options. An option a command has not is an error that names the command.
+- `l2db`: `help` lists the commands in groups: running, looking, going back.
+- `l2 fuzz --same` and the laws compare what is left in the globals too, with the memory they lead to; each run starts from the same state. A global that changes by itself (the time) is left out, and named. `l2 extract` says so too.
+- `l2db` goes back: `record` (or `record at WORD|FILE:LINE`), and then `rstep`, `rnext`, `rfinish`, `rcontinue` and `goto N` to where the program was, with the memory, the stacks and the locals of then; `last-write EXPR` goes to the line that last wrote a local, a global, a field or an address. After a crash as well. One thread, 512 MB at most (`record limit MB`). See docs/tools.md.
+- lev: the same with Shift-F7 (record), F7, Ctrl-F10 to Ctrl-F12 and Shift-F8 (who wrote the name under the cursor); the line is marked `◀` in the past.
 - Fixed: format.sl: `T.fields` of a fixed format that ends in a short array read up to 15 bytes past the input; a length like `( n 4 * )` whose product is over 64 bits was taken for the small number it wraps to; one divided by a 0 of the input ended the program. All are errors of the input now, also with `--check-overflow`.
 - law.sl: rewrite rules that test themselves. `law $x 0 + => $x`: the compiler puts the right side in place of the left one in the program's own words, and `l2 test` and `l2 fuzz --laws` run both sides with the same random inputs. A law nothing can test is told and not used (`trusted-law` is), one that never ends is told and switched off. `-p law=show`, `-p law=cost`, `-p law=off`. See docs/reference/laws.md.
 - str_laws.sl: 21 laws for the words of texts (`strcmp 0 ==` is `streq`, `split strlist_len` makes no list), opt-in: `import str_laws.sl` or `-p ./stdlib/str_laws.sl`.
@@ -24,14 +40,13 @@ l2c's said `(l2c)`).
 - `l2 lsp -W NAME` turns a lint on; a diagnostic's other places are its `relatedInformation`, and repeated code has a quick fix that makes it a word.
 - Fixed: a private `callback` (`callback void __on_exit(int sig)`) in a file whose name begins with a dot or a digit (an editor's or a tool's copy, `.part.sl`) was refused with "callback expects a C signature".
 - Fixed: `str>float`, `dec_to_float` and float literals read 20 digits that are a multiple of 2^64 (`18446744073709551616`) as 0.
-- Fixed: `immediate`, `compile-only`, `runtime-only` and `noinline` on a line after an `:asm` changed the word before it, not the `:asm`; with a plugin (`-p`, `l2 fuzz`) `noinline` there was an error.
 - Fixed: chart.sl wrote numbers above 10^15 with all their digits (300 for a double), which made rows wider than the chart; they have an exponent now. A line chart of numbers far outside its axis took seconds.
 - Fixed: with modifiers_builtin.sl a new body given at the input's end (`ct-def-set-body`, a law) was the error "'priority' must be followed by a definition".
 - Fixed: `S.open` of relptr.sl says "Is a directory" for one, and `print_any` of a value of no type (`"Nope" type_find`) prints that instead of a memory fault.
 - format.sl: a number that does not fit in its field (`field k u8 = 256`) and a value a `match` has twice are errors.
 - taskgroup.sl: a task that takes values it was not given (`5 q( puti ) task_start`) ends the program with a message; it read a 0.
 - Fixed: an unknown word outside a definition, in a file with a law or a plugin that asks for `ct-def-callers`, was told as a memory fault of compile-time code.
-- Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group). `l2 COMMAND --help` tells what the usage has of the commands without a help of their own.
+- Fixed: `l2 stack-depth` and max-stack's messages never ended for a program where words call each other on the deepest way (any task-group).
 - Fixed: a program that imports typeinfo.sl and has type info of no type did not assemble with `--no-dce`, `--artifact obj` and `--artifact shared` ("symbol `l2_type_info' not defined").
 - `--leak-check` with `--profile` or `--coverage` is refused; it told their own file and memory as the program's leaks.
 - Messages: `ps.len` on a Soa says to write `ps Points.len`, a variant's `case rect w int h int` that a field's kind is written `h:int`.

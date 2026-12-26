@@ -9,6 +9,9 @@
 The tutorials build a small program each. Every command and program in them is run by
 the tests, so what you see is what you get.
 
+All have small exercises, marked "Try it". `l2 learn` opens them in the editor one after the
+other, with results as you type ([how it works](tools.md#learning-l2-step-by-step)).
+
 **First steps**
 
 - [Getting started](tutorials/getting_started.md): build the compiler, learn the stack,
@@ -17,9 +20,9 @@ the tests, so what you see is what you get.
 - [Strings](tutorials/strings.md)
 - [Memory](tutorials/memory.md): where it comes from, how to give it back, how to find
   what you forgot
-- [Errors](tutorials/errors.md): results below zero, `?ret`, `throw` and `catch`
-- [Containers](tutorials/containers.md): arrays, maps, sets, queues
 - [Structs, variants and `derive`](tutorials/structs.md)
+- [Containers](tutorials/containers.md): arrays, maps, sets, queues
+- [Errors](tutorials/errors.md): results below zero, `?ret`, `throw` and `catch`
 - [Kinds](tutorials/kinds.md): say what a value is, and let the compiler check it
 - [Regular expressions, quotations and JSON](tutorials/data.md)
 

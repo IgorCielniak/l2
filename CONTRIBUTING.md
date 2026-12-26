@@ -270,6 +270,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_fuzz`, `test_stdlib_fuzz` | `l2 fuzz`: planted bugs of every kind, what it refuses, `--same`, `--save`; the words of `fuzz_stdlib.sl` (the standard library's parsers, writers and containers) with a few hundred inputs each, `L2_STDLIB_FUZZ_SECONDS=N` for longer |
 | `test_law` | `law.sl`: where a law is used and where not, laws that never end or that nothing can test, `l2 fuzz --laws`, the laws of a project in `l2 test`, those of `str_laws.sl` |
 | `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
+| `test_learn`, `test_lev_learn` | `l2 learn`: how exercises are read and checked, `--plain`, and `:learn` in lev; the exercises of the tutorials themselves are checked by `test_tutorials` |
 | `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `libs/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
@@ -490,7 +491,8 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   `tools/l2tests` suite) that fails without it.
 - **Documentation.** New language behaviour goes into the
   [reference](docs/reference/README.md), an option into [docs/compiler.md](docs/compiler.md), a
-  tool into [docs/tools.md](docs/tools.md), and what one learns step by step into a tutorial
+  tool into [docs/tools.md](docs/tools.md), and what one learns step by step into a tutorial,
+  with exercises (the head of `libs/l2learn.sl` says how one is written)
   (`selfhost/README.md` for `l2s`'s insides), and the change into `CHANGELOG.md`'s top section. Every `l2`
   example in the README and `docs/` is compiled by `tools/l2test.sl`
   (`build/l2tests/l2test readme`). Give an example that prints an `output` block;

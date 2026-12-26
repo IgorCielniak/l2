@@ -46,7 +46,7 @@ test "a word's, a test's and an expression's result, and again as the text chang
     # (typed: the old result until the pause, then the new one)
     "f4r9" keys "word seven 3 9 + end  => 12" wait-screen
     "11Ggl" keys "word greet  => \"bob\" 1.5 -3  prints hello ..." wait-screen
-    "19Ggl" keys "assert= failed, expected: 7, actual: 6" wait-screen
+    "19Ggl" keys "=> expected: 7, actual: 6" wait-screen
     "f\"" keys "20G" keys "f7r6" keys "test \"adds\"  => passed" wait-screen
     "23Ggl" keys "assert= end  => passed" wait-screen
     # (main: under another name in the program built)
@@ -61,6 +61,13 @@ test "a word's, a test's and an expression's result, and again as the text chang
     "word greet  => " wait-screen "8Ggl" keys "=> 12" wait-gone
     ":live list\r" keys "p.sl:10:1: \"bob\" 1.5 -3" wait-screen
     ":cclose\r:live off\r" keys "=>" wait-gone
+    lev-quit
+end
+
+test "a test-each: all its rows passed, or the first that did not"
+    "import test.sl\n\ntest-each \"twice\" ( 1 2 ) ( 3 5 ) ( 4 9 ) swap 2 * swap assert= end\n" 20 120 opened
+    "3Ggl" keys "assert= end  => (3 5) expected: 5, actual: 6" wait-screen
+    ":s/5/6/|s/9/8/\r" keys "assert= end  => passed" wait-screen
     lev-quit
 end
 

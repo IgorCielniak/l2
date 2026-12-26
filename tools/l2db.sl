@@ -10,7 +10,7 @@
 # debugged.
 #
 # Commands (each one's short form in brackets; an empty line repeats step,
-# next, stepi, finish or continue):
+# next, stepi, finish or continue, forward or back):
 #   break WORD | FILE:LINE | LINE [b]   a breakpoint (LINE: in the file stopped in,
 #                                       or the one main is in; a macro's name or line:
 #                                       at each of its expansions); `if EXPR` after it: only
@@ -37,6 +37,20 @@
 #   watch EXPR [w], unwatch [N] [uw]    print it at each stop
 #   frame N [fr]                        the caller N of where: locals and print are its own
 #   threads [th], thread N [t]          the threads, each with its place; another one looked at
+#   record [rec]                        record from here on, to go back in it (l2db_record.sl);
+#                                       before run: each run from its start; record at WORD |
+#                                       FILE:LINE: from the first time it comes there;
+#                                       record limit MB: how much memory it may take;
+#                                       record off: give it up
+#   rstep [rs], rnext [rn]              back to the line before, into the words called or
+#                                       over them
+#   rstepi [rsi]                        one instruction back
+#   rfinish [rf]                        back to where the word was called
+#   rcontinue [rc]                      back to the last breakpoint, or the recording's start
+#   last-write EXPR [lw]                back to where the local, the global, the field or the
+#                                       memory at an address was written last
+#   goto N | start | end [g]            to place N of history, the recording's start, the present
+#   history [hist]                      the places shown since the recording started
 #   attach PID [at]                     a program that runs already
 #   detach [de]                         leave the program running
 #   kill [k]                            end the program
@@ -61,8 +75,11 @@
 #    "end": {"code": N} or {"signal": "SIGSEGV"}   it ended }
 # A command that runs the program is answered when it stops; {"running": PID}
 # comes when it starts.  state: reason (breakpoint, step, finish, until,
-# signal, pause, attach, thread, exec; none when the command did not run it),
-# breakpoint, signal,
+# signal, pause, attach, thread, exec, record, back, start, written, present;
+# none when the command did not run it),
+# breakpoint, signal, recording (true, while it is recorded: record is the
+# reason when the recording ends there), past (the place's number: the program
+# is looked at as it was then),
 # frame (the one looked at), frames [{word, file, line}], stack and rstack
 # {count, top: the first 64 cells from the top}, locals [{name, value}],
 # thread (its number) and threads [{n, word, file, line}] when there are more,
@@ -147,6 +164,8 @@ enum Stop
     signal      # another signal (g_sig, given to it when it goes on), or
                 # --control's pause
     asked       # --control has commands that came while it ran
+    quiet       # a signal that is only passed on
+    present     # going forward in the past came to the present
     other       # another thread stopped while the one looked at did a step
 end
 
@@ -302,6 +321,8 @@ struct Thr
     field at int                # where it was stopped for the user (0: it went on)
     field held int              # a stop signal holds it (SIGSTOP, Ctrl-Z)
 end
+
+import ./l2db_record.sl
 
 #thr-count [*] -> [* | n]
 word thr-count g_thrs @ da_len end
@@ -751,6 +772,7 @@ end
 
 #kill-it [*] -> [*]
 word kill-it
+    rc-gone
     g_pid @ not if ret end
     g_pid @ 9 kill ignore
     begin
@@ -764,6 +786,7 @@ end
 # The program is debugged no more: it goes on, as if it had never been
 # stopped.
 word leave-it
+    rc-off
     g_pid @ not if ret end
     thrs-stop bps-remove
     thr-count for i in
@@ -859,6 +882,7 @@ word start
         place-program
         look-at
         rsp g_main_rsp! rsp g_base_rsp!
+        g_rc_run @ if rc-start drop end
         1
     end
 end
@@ -1155,7 +1179,7 @@ end
 word bp-hit
     let a in
         bp-count for i in
-            i bp-addr a == i bp-num 0 != and if i cond-holds? if i ret end end
+            i bp-addr a == i bp-num 0 > and if i cond-holds? if i ret end end
         end
         -1
     end
@@ -1408,7 +1432,7 @@ end
 #show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
 word show-place
-    1 g_shown! thr-say
+    1 g_shown! past-mark thr-say
     dup g_hide @ frame-name put
     g_hide @ frame-line
     let f l in
@@ -1429,6 +1453,7 @@ end
 # go on meanwhile.
 word step-insn
     0 g_hide! frames-old
+    rc-on? if rc-step-insn ret end
     g_tid @
     let id in
         begin
@@ -1489,6 +1514,7 @@ end
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
 word go
+    rc-on? if rc-go ret end
     begin
         0 g_hide! frames-old
         g_ctl @ if ctl-later end
@@ -1506,6 +1532,7 @@ word go
         rip bp-at bp-hide g_hide!
         rip stops-at? if frames-old ret end
         drop
+        rc-start-at? if rc-go ret end
     again
 end
 
@@ -1516,6 +1543,7 @@ word report-bp
     dup 0 < if drop ret end
     thr-say
     dup bp-hide g_hide!
+    past-mark 1 g_rc_marked!
     bp-num dup g_hit! "breakpoint" reason
     "Breakpoint " put say-int ", " put
 end
@@ -1732,6 +1760,8 @@ global g_ev                     # its stack (a dyn_arr), and how many of the pro
 global g_ev_base
 global g_ev_type                # the type of the value on top (0: a number),
 global g_ev_mem                 # which is at the address on top
+global g_at                     # where the value on top was read (address, bytes; 0 bytes: nowhere)
+global g_atn
 
 #cannot [*, addr | len] -> [*]
 # The expression has no value: why (the first reason stays).
@@ -2098,7 +2128,7 @@ end
 # ---------------------------------------------------------------------------
 
 #ev-push [* | x] -> [*]
-word ev-push g_ev @ swap da_push g_ev! 0 g_ev_type! 0 g_ev_mem! end
+word ev-push g_ev @ swap da_push g_ev! 0 g_ev_type! 0 g_ev_mem! 0 g_atn! end
 
 #ev-pop [*] -> [* | x]
 word ev-pop
@@ -2114,6 +2144,7 @@ word ev-load
         let x ok in
             ok not if "cannot read 0x" a int>hex str_cat 2dup cannot str_free end
             s if x n sign else x end ev-push
+            a g_at! n g_atn!
         end
     end
 end
@@ -2255,7 +2286,7 @@ word ev-field
                             ev-pop t.size@ * at + at!
                         end
                         t.kind@ ELF_T_STRUCT == t.kind@ ELF_T_ARRAY == or if
-                            at ev-push ty g_ev_type! 1 g_ev_mem! ret
+                            at ev-push ty g_ev_type! 1 g_ev_mem! at g_at! t.size@ g_atn! ret
                         end
                         at t.size@ t.kind@ ELF_T_INT == ev-load
                         t.kind@ ELF_T_FLOAT == if
@@ -2697,7 +2728,7 @@ word cmd-info
         let i in
             i bp-num if
                 1 +
-                i bp-num say-int "  " put i bp-addr say-hex "  " put
+                i bp-num -1 == if "record" put else i bp-num say-int end "  " put i bp-addr say-hex "  " put
                 i bp-addr i bp-hide frame-name put
                 i bp-addr i bp-hide frame-line
                 let f l in
@@ -2709,6 +2740,7 @@ word cmd-info
         end
     end
     0 == if "no breakpoints" say end
+    rc-say-state
 end
 
 #show-cells [*, top | base] -> [*]
@@ -2808,35 +2840,48 @@ end
 
 #help-text [*] -> [*, addr | len]
 word help-text
-    "break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too); with
-                      if EXPR (see print) one that stops when it is not 0
-delete [N] (d)        remove one breakpoint, or all
-info (i)              the breakpoints
-run (r)               start the program (again)
-continue (c)          run to the next breakpoint
-step (s)              the next source line, into words that have lines and macros
-next (n)              the next source line, over the words called and the macros
-finish (f)            until the word returns, or the macro's code ends
-stepi (si)            one instruction
-where (bt)            the words being run
-stack (.s)            the data stack, its top last
-rstack (.r)           the return stack
-regs                  the registers
-x ADDR [N]            N cells from ADDR
-list [LINE] (l)       the source around the line
-until LINE (u)        run to the line (a breakpoint's place for one stop)
-locals (lo)           the locals the code sees
-print EXPR (p)        a value: L2's words on the locals, the globals and the
-                      data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
-watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
-frame N (fr)          the caller N of where: locals and print are its own
-threads (th)          the threads, each with its place
-thread N (t)          thread N is the one looked at
-attach PID (at)       debug a program that runs already
-detach (de)           leave the program running
-kill (k)              end the program
-quit (q)              end the program and l2db
-An empty line repeats step, next, stepi, finish or continue."
+    "Running
+  run (r)               start the program (again)
+  break WORD | FILE:LINE | LINE (b)  a breakpoint (a macro's too); with
+                        if EXPR (see print) one that stops when it is not 0
+  delete [N] (d)        remove one breakpoint, or all
+  info (i)              the breakpoints
+  continue (c)          run to the next breakpoint
+  until LINE (u)        run to the line (a breakpoint's place for one stop)
+  step (s)              the next source line, into words that have lines and macros
+  next (n)              the next source line, over the words called and the macros
+  finish (f)            until the word returns, or the macro's code ends
+  stepi (si)            one instruction
+  attach PID (at)       debug a program that runs already
+  detach (de)           leave the program running
+  kill (k)              end the program
+  quit (q)              end the program and l2db
+Looking
+  list [LINE] (l)       the source around the line
+  where (bt)            the words being run
+  frame N (fr)          the caller N of where: locals and print are its own
+  locals (lo)           the locals the code sees
+  print EXPR (p)        a value: L2's words on the locals, the globals and the
+                        data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
+  watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
+  stack (.s)            the data stack, its top last
+  rstack (.r)           the return stack
+  regs                  the registers
+  x ADDR [N]            N cells from ADDR
+  threads (th)          the threads, each with its place
+  thread N (t)          thread N is the one looked at
+Going back
+  record (rec)          record from here on (before run: each run from its start);
+                        record at WORD | FILE:LINE, record limit MB, record off
+  rstep (rs)            back to the line before
+  rnext (rn)            the same, over the words called
+  rstepi (rsi)          one instruction back
+  rfinish (rf)          back to where the word was called
+  rcontinue (rc)        back to the last breakpoint, or the recording's start
+  last-write EXPR (lw)  back to where a local, a global, p.x, @ of an address was written
+  history (hist)        the places shown since the recording started
+  goto N (g)            to place N of history, start, or end (the present)
+An empty line repeats step, next, stepi, finish or continue, forward or back."
 end
 
 #is? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
@@ -2915,6 +2960,15 @@ word command
             ca cn "thread" "t" is? if running? if aa an cmd-thread end 0 ret end
             ca cn "attach" "at" is? if aa an cmd-attach 0 ret end
             ca cn "detach" "de" is? if cmd-detach 0 ret end
+            ca cn "record" "rec" is? if aa an cmd-record 0 ret end
+            ca cn "history" "hist" is? if rc-any? if cmd-history look-end end 0 ret end
+            ca cn "rstep" "rs" is? if rc-any? if 0 cmd-rstep look-end end 0 ret end
+            ca cn "rnext" "rn" is? if rc-any? if 1 cmd-rstep look-end end 0 ret end
+            ca cn "rstepi" "rsi" is? if rc-any? if cmd-rstepi look-end end 0 ret end
+            ca cn "rfinish" "rf" is? if rc-any? if cmd-rfinish look-end end 0 ret end
+            ca cn "rcontinue" "rc" is? if rc-any? if cmd-rcontinue look-end end 0 ret end
+            ca cn "last-write" "lw" is? if rc-any? if aa an cmd-last-write look-end end 0 ret end
+            ca cn "goto" "g" is? if rc-any? if aa an cmd-goto look-end end 0 ret end
             ca cn "kill" "k" is? if kill-it 0 ret end
             ca cn "quit" "q" is? if 1 ret end
             ca cn "help" "h" is? if help-text say 0 ret end
@@ -3058,6 +3112,10 @@ word state-json
         g_hit @ if "breakpoint" g_hit @ json_new_int json_set end
         g_sig @ if "signal" g_sig @ signal_name json_new_str json_set end
     end
+    g_rc @ if
+        "recording" 1 json_new_bool json_set
+        g_rc_past @ if "past" g_rc_place @ json_new_int json_set end
+    end
     "frame" g_frame @ json_new_int json_set
     "frames" json_new_array frame-count for i in i frame-addr i frame-hide place-json json_push end json_set
     "stack" R_R12 reg g_dtop @ cells-json json_set
@@ -3176,7 +3234,7 @@ word ctl-while
                 f strlist_len 1 > if f 1 strlist_get else "" end
                 let ca cn in
                     ca cn "pause" streq if 1 g_ctl_pause! ctl-ask-stop f "" ctl-note
-                    elif "kill k" ca cn word-index 0 >= if g_pid @ 9 kill ignore f "" ctl-note
+                    elif "kill k" ca cn word-index 0 >= if rc-kill-now g_pid @ 9 kill ignore f "" ctl-note
                     elif "quit q" ca cn word-index 0 >= if ctl-gone
                     elif "break b delete d watch w unwatch uw info i" ca cn word-index 0 >= if
                         g_later @ a n str_copy strlist_push g_later! ctl-ask-stop
@@ -3221,7 +3279,7 @@ word wait-polled
                 [_] =>
                     # (SIGINT is taken; the others end l2db once the int3s are out)
                     begin g_intfd @ signalfd_read 0 <= if break end again
-                    1 g_ctl_pause! ctl-ask-stop
+                    int-ours? if 1 g_ctl_pause! ctl-ask-stop end
             end
         end
     again
@@ -3285,6 +3343,7 @@ word repeats?
         let a n in
             a n "step" "s" is? a n "next" "n" is? or a n "stepi" "si" is? or
             a n "finish" "f" is? or a n "continue" "c" is? or
+            "rstep rs rnext rn rstepi rsi rfinish rf rcontinue rc" a n word-index 0 >= or
         end
         f strlist_free
     end

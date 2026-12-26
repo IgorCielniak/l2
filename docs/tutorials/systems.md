@@ -55,6 +55,81 @@ Three things to know:
 For a call `linux.sl` does not name, push the arguments, their count and the number, and
 use `syscall`: `1 "hi\n" 3 1 syscall` is `write` too.
 
+### Try it: which error
+
+<!-- exercise: open-error -->
+
+`open-error` shall leave the name of the error that opening a file gives, such as "ENOENT",
+and "" when it can be opened. A file that is open has to be closed again. (`errno_name`
+takes the number, below or above 0, and leaves the name.)
+
+```l2 start
+import stdlib.sl
+import errno.sl
+import str.sl
+
+#open-error [* | path:str] -> [* | name:str]
+word open-error
+  drop O_RDONLY 0 syscall.open
+  # your code goes here
+end
+```
+
+```l2 tests
+import test.sl
+
+test "one that is not there"
+  "/no/such/file" open-error "ENOENT" assert-str=
+end
+
+test "a part of a file is no directory"
+  "/dev/null/x" open-error "ENOTDIR" assert-str=
+end
+
+test "one that is"
+  "/dev/null" open-error "" assert-str=
+end
+
+test "it is closed again"
+  "/dev/null" open-error 2drop
+  "/dev/null" drop O_RDONLY 0 syscall.open
+  "/dev/null" open-error 2drop
+  "/dev/null" drop O_RDONLY 0 syscall.open
+  over 1 + assert=
+  syscall.close drop
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The call leaves one cell: a descriptor, or a number below 0. `dup 0 <` asks which.
+2. Below 0, `errno_name` is all that is left to do. Else `syscall.close drop ""`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import errno.sl
+import str.sl
+
+#open-error [* | path:str] -> [* | name:str]
+word open-error
+  drop O_RDONLY 0 syscall.open
+  dup 0 < if errno_name
+  else syscall.close drop ""
+  end
+end
+```
+
+Worth keeping: one cell for the result and the error: below 0 it is an errno, else it is what you
+wanted.
+
+</details>
+
 ## Buffered output
 
 `puts`, `puti` and `write_buf` make a system call each. That keeps the output in order, but
@@ -89,6 +164,96 @@ the mistake to avoid: flush before you print with `puts`. A program that ends wi
 `bw_flush` or `bw_free` loses what is still in the buffer. `bw_printf` (`fmt.sl`) formats
 into a writer.
 
+### Try it: a buffered countdown
+
+<!-- exercise: countdown -->
+
+`3 countdown` shall print `3 2 1 go` in one line, with a writer of `bufio.sl`. There is only
+the comment yet. Write the whole word. The last test counts the system calls it makes.
+
+```l2 start
+import stdlib.sl
+import bufio.sl
+
+#countdown [* | n:int] -> [*]
+```
+
+```l2 tests
+import test.sl
+import process.sl
+
+test "from 3"
+  "3 2 1 go\n" assert-stdout ( 3 countdown )
+end
+
+test "from 0"
+  "go\n" assert-stdout ( 0 countdown )
+end
+
+#pieces [*] -> [* | n:int]
+# Into how many pieces 5 countdown goes: packets of a socket stay apart.
+word pieces
+  5 socketpair_packets let a b in
+    1 syscall.dup let old in
+      b 1 syscall.dup2 drop
+      5 countdown
+      old 1 syscall.dup2 drop old syscall.close drop
+    end
+    b syscall.close drop
+    256 alloc 0 let buf n in
+      while a buf 256 syscall.read 0 > do n 1 + n! end
+      buf 256 free a syscall.close drop
+      n
+    end
+  end
+end
+
+#socketpair_packets [* | type:int] -> [*, a | b]
+word socketpair_packets
+  8 alloc let type p in
+    1 type 0 p syscall.socketpair drop
+    p @ dup 0xffffffff band swap 32 shr
+    p 8 free
+  end
+end
+
+test "in one piece"
+  pieces 1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `1 4096 bw_new` makes a writer on the standard output. Every `bw_` word leaves it, so it
+   can stay on the stack: `n for i in n i - bw_int " " bw_write end`.
+2. After the loop come `"go" bw_line` and `bw_free`, which writes it all.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import bufio.sl
+
+#countdown [* | n:int] -> [*]
+word countdown
+  let n in
+    1 4096 bw_new
+    n for i in n i - bw_int " " bw_write end
+    "go" bw_line
+    bw_free
+  end
+end
+```
+
+Worth keeping: a writer collects the pieces, and `bw_free` or `bw_flush` sends them. Forget it, and the
+output is lost.
+
+</details>
+
 ## The environment
 
 `getenv` gives the value of a variable and a flag that tells whether it is set:
@@ -119,6 +284,66 @@ L2_TUTORIAL_UNSET is not set
 The value lies in the environment of the program: there is nothing to free. `envp` is C's
 `environ`, the array of all `NAME=value` strings with a 0 at the end. To start a program
 with other variables, use `cmd_env` and `cmd_unset_env` ([files.md](files.md#running-a-program)).
+
+### Try it: a setting from outside
+
+<!-- exercise: setting -->
+
+`setting` shall leave the value of an environment variable, and another text when the
+variable is not set or empty.
+
+```l2 start
+import stdlib.sl
+
+#setting [*, name:str | other:str] -> [* | value:str]
+word setting
+  let name:str other:str in
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+import process.sl
+
+test "a variable that is not set"
+  "L2_LEARN_NOT_SET" "blue" setting "blue" assert-str=
+end
+
+test "PATH is set"
+  "PATH" "nothing" setting "nothing" assert-str!=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `name getenv` leaves the value and a flag. The value is empty when the flag is 0, so it is
+   enough to look at its length.
+2. `getenv drop` leaves the string. `dup 0 ==` asks for its length. Then `2drop other`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+#setting [*, name:str | other:str] -> [* | value:str]
+word setting
+  let name:str other:str in
+    name getenv drop
+    dup 0 == if 2drop other end
+  end
+end
+```
+
+Worth keeping: `getenv drop dup 0 ==` treats "not set" and "empty" alike, which is mostly what one
+wants.
+
+</details>
 
 ## Pipes both ways
 
@@ -247,6 +472,81 @@ loop ([below](#an-event-loop)) gets signals without a handler at all.
   `SIGPIPE signal_ignore ignore` the write gives -32 (`EPIPE`) instead. The words of
   `net.sl` that send do that on their own.
 
+### Try it: count the signals
+
+<!-- exercise: count-signal -->
+
+`on-usr` is called for each signal `SIGUSR1`. It shall add 1 to the global `seen`. And
+`watch` shall install it. Both are empty.
+
+```l2 start
+import stdlib.sl
+import gvars.sl
+import process.sl
+
+global seen
+
+#on-usr [* | sig:int] -> [*]
+word on-usr
+  drop
+end
+callback void on-usr(int sig)
+
+#watch [*] -> [*]
+word watch
+end
+```
+
+```l2 tests
+import test.sl
+
+test "three signals"
+  watch
+  3 for SIGUSR1 raise ignore end
+  seen @ 3 assert=
+end
+
+test "none yet"
+  watch
+  seen @ 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `1 seen+!` adds to the global. That is safe in a handler, because it is one instruction.
+2. `signal_handle` takes the signal and `on-usr.cb`, the word as C sees it. It leaves a
+   result, which here you can `ignore`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import gvars.sl
+import process.sl
+
+global seen
+
+#on-usr [* | sig:int] -> [*]
+word on-usr
+  drop 1 seen+!
+end
+callback void on-usr(int sig)
+
+#watch [*] -> [*]
+word watch
+  SIGUSR1 on-usr.cb signal_handle ignore
+end
+```
+
+Worth keeping: a handler only makes a note in a global. The work is done where the program looks at it.
+
+</details>
+
 ## Time
 
 There are two clocks. Measure with the one that never jumps (`timer_start`, `elapsed_ms`,
@@ -319,8 +619,119 @@ that makes a system call that waits, stops all the others. Use the waiting words
 descriptors must be non-blocking (`set_nonblocking`). `examples/http_server_async.sl` is a
 web server with a task for each connection.
 
-`taskgroup.sl` starts tasks that belong together, waits for all of them, and ends the others
-when one fails: see [Task groups](../reference/stdlib.md#task-groups-taskgroupsl).
+### Tasks that belong together
+
+A task that nobody waits for is easily lost, and so is its error. A *task group* of
+`taskgroup.sl` keeps them together. Code after its `end` runs only when all its tasks have
+ended. `task_call` starts a task that leaves a result, and `task_result` waits for it:
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+
+#weather [* | town:int] -> [* | degrees:int]
+# As if a server was asked for it.
+word weather dup async_sleep_ms 10 / end
+
+word main
+    task-group
+        q( 30 weather ) task_call
+        q( 20 weather ) task_call
+        task_result puti " " write_buf task_result puti cr
+    end
+
+    try
+        50 task-group-ms
+            q( 60000 async_sleep_ms ) task_start      # a server that does not answer
+        end
+    catch err_msg puts end
+    0
+end
+```
+
+```output
+2 3
+Connection timed out
+```
+
+Both tasks wait at the same time, so the two answers take as long as the slower one.
+`task-group-ms` gives the group a time. When it is up, or when one of the tasks throws an error,
+the others are ended, and the error comes out at the group's `end`. In `main` a group needs no
+scheduler. [The reference](../reference/stdlib.md#task-groups-taskgroupsl) has all the words.
+
+### Try it: two at the same time
+
+<!-- exercise: together -->
+
+`price` asks a shop, which takes as many milliseconds as its number. `both-prices` shall ask two
+shops at the same time and leave the sum of both prices. Asked one after the other, they
+take too long for the last test.
+
+```l2 start
+import stdlib.sl
+import taskgroup.sl
+
+#price [* | shop:int] -> [* | cents:int]
+word price dup async_sleep_ms 10 * end
+
+#both-prices [*] -> [* | cents:int]
+# Of the shops 200 and 180.
+word both-prices
+  task-group
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+import time.sl
+
+test "2000 and 1800"
+  both-prices 3800 assert=
+end
+
+test "in the time of the slower one"
+  timer_start both-prices drop elapsed_ms 370 assert<
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `q( 200 price ) task_call` starts one, and leaves a call to ask for its result later.
+2. Start both. Then `task_result` takes the call on top and leaves the price. The other call
+   is below it: `task_result swap task_result +`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import taskgroup.sl
+
+#price [* | shop:int] -> [* | cents:int]
+word price dup async_sleep_ms 10 * end
+
+#both-prices [*] -> [* | cents:int]
+# Of the shops 200 and 180.
+word both-prices
+  task-group
+    q( 200 price ) task_call
+    q( 180 price ) task_call
+    task_result swap task_result +
+  end
+end
+```
+
+Worth keeping: start all calls first, then ask for the results. The group waits for all its tasks, on
+every way out.
+
+</details>
+
+### Generators: one value at a time
 
 A *generator* is a word that gives its values one at a time. `gen_yield` hands one over, and
 the word goes on when the next is wanted:
@@ -353,6 +764,76 @@ end
 
 A task and a generator have stacks of their own, but small ones (8 KiB for the data).
 Do not recurse deeply in them.
+
+### Try it: a generator of your own
+
+<!-- exercise: doubles -->
+
+`doubles` shall be a generator: for n it gives 1, 2, 4, 8 and so on, n numbers in all, each
+twice the one before.
+
+```l2 start
+import stdlib.sl
+import gen.sl
+
+#doubles [* | n:int] -> [*]
+word doubles
+  1 let n x in
+    n for
+      # your code goes here
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "the sum of the first five is 31"
+  0 let sum in
+    &doubles 5 gen_new_arg foreach_gen sum + sum! end gen_free
+    sum 31 assert=
+  end
+end
+
+test "the tenth is 512"
+  0 let last in
+    &doubles 10 gen_new_arg foreach_gen last! end gen_free
+    last 512 assert=
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `gen_yield` hands one value over. The word goes on after it when the next is wanted.
+2. Hand over `x`, then double it: `x gen_yield`, and `x 2 * x!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import gen.sl
+
+#doubles [* | n:int] -> [*]
+word doubles
+  1 let n x in
+    n for
+      x gen_yield
+      x 2 * x!
+    end
+  end
+end
+```
+
+Worth keeping: a generator keeps its place and its locals between two values, so the loop reads like
+one that prints them.
+
+</details>
 
 ## An event loop
 

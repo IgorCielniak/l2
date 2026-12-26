@@ -513,7 +513,7 @@ word main
                 elif a n "--to" streq if i value-of tn! t! i 1 + i!
                 elif a n "--from" streq if i value-of un! u! i 1 + i!
                 elif a n "--help" streq a n "-h" streq or if usage puts 0 ret
-                else "l2 upgrade: unknown argument " a n str_cat " (--help)" str_cat eputs 2 ret end
+                else "l2 upgrade: unknown argument " a n str_cat " (l2 upgrade --help)" str_cat eputs 2 ret end
             end
             i 1 + i!
         end

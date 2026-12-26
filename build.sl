@@ -32,7 +32,7 @@ targets (--list names them all):
   libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
-               l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2bisect l2upgrade
+               l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade
                l2 l2migrate asm_same l2matrix l2package gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
   bench        build/bench_compile, build/bench_runtime and build/bench_history
@@ -386,7 +386,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2bisect l2upgrade"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade"
 
 #git-line [*, args | args_len] -> [*, addr | len]
 # git's answer, "" when it has none.
@@ -721,7 +721,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2bisect l2upgrade l2 l2migrate asm_same l2matrix l2package gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2 l2migrate asm_same l2matrix l2package gen_man" deps
     "l2fmt" fast-tool
     "l2cov" fast-tool
     "l2prof" fast-tool
@@ -737,6 +737,7 @@ word targets
     "l2package" fast-tool
     "l2extract" fast-tool
     "l2rewrite" fast-tool
+    "l2learn" fast-tool
     "l2" tool
     "l2migrate" "tools/migrate.sl" "build/l2migrate" program
     "asm_same" tool

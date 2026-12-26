@@ -22,11 +22,13 @@ import stdlib.sl
 import json.sl
 import float.sl
 import typetable.sl
+import ../libs/l2learn.sl
 
 const LV_SEL 1                  # the text selected
 const LV_EXPR 2                 # an expression given (:live EXPR), shown at its line
 const LV_WORD 3                 # the word defined at its line
 const LV_TEST 4                 # the test at its line
+const LV_PROG 5                 # the word at its line (main) run as a program: whether it prints the text given
 
 const LS_NONE 0
 const LS_BUILD 1
@@ -44,7 +46,7 @@ struct Lv
     field mark 8                # where it starts (a mark in the text)
     field to 8                  # where the text selected ends
     field multi 8               # it has more than one line
-    field text 8                # the expression given (a string)
+    field text 8                # the expression given, or what is to be printed (a string)
     field textn 8
     field res 8                 # its last result (a string)
     field resn 8
@@ -88,6 +90,12 @@ global g_lv_leaves              # what each mark's expression leaves: a list of 
 global g_lv_mem                 # the memory a run left, and how much
 global g_lv_memn
 global g_lv_show                # how values are shown (a TypeShow)
+global g_lv_flags               # more options for the compiler, for a buffer (a string)
+global g_lv_flagsn
+global g_lv_flagsbuf
+global g_lv_nolimit             # its tests may take any memory
+global g_lv_first               # runs before marks are (a quotation, 0: none): it may set them
+global g_lv_then                # runs when a file's marks have their results (a quotation, 0: none)
 
 #lv-init [*] -> [*]
 word lv-init
@@ -280,6 +288,7 @@ end
 word lv-next
     0 g_lv_due!
     g_lv_step @ LS_NONE != if ret end
+    g_lv_first @ if g_lv_first @ qcall end
     lv-drop-empty
     g_lvs @ da_len for i in
         g_lvs @ i da_get let v:Lv in v.seq@ v.buf@ buf-chgs != if v.buf@ lv-build ret end end
@@ -369,7 +378,7 @@ word lv-read
             let n in
                 n 0 == w @ 0 != and if w @ ev_cancel w 0 ! end
                 n 0 <= if break end
-                sb strbuf_len 65536 < if sb buf n strbuf_append drop end
+                sb strbuf_len 1048576 < if sb buf n strbuf_append drop end
             end
         again
         buf hfree
@@ -442,7 +451,7 @@ end
 
 #lv-over [*] -> [*]
 # A program's marks have their results: the files removed, the next one.
-word lv-over g_lv_set @ da_clear drop lv-clean lv-next end
+word lv-over g_lv_set @ da_clear drop lv-clean g_lv_then @ if g_lv_then @ qcall end lv-next end
 
 # ---------------------------------------------------------------------------
 #  The program
@@ -637,16 +646,26 @@ end
 # The text between two positions (a new string).
 word tb-part over - 0 max tb_slice end
 
+#lv-def-line [*, addr | len] -> [*, name, name_len | kind]
+# def-line, and 4 for a test-each (its name as a test's, in its quotes).
+word lv-def-line
+    let a n in
+        a n "test-each \"" starts_with? not if a n def-line ret end
+        a 11 + n 11 - 34 index_of_byte
+        let k in k 0 < if "" 0 else a 10 + k 2 + 4 end end
+    end
+end
+
 #lv-def-name [* | lv] -> [*, name, name_len | kind]
 # The definition at its line now: its name (a new string), 1 or 2 for a
-# word, 3 for a test, 0 for none.
+# word, 3 for a test, 4 for a test-each, 0 for none.
 word lv-def-name
     let v:Lv in
         v.buf@ Buf.tb@ v lv-at
         let tb l in
             tb dup l tb_line_start tb l tb_line_end tb-part
             let a n in
-                a n def-line
+                a n lv-def-line
                 let na nn k in na nn str_copy k a n str_free end
             end
         end
@@ -751,6 +770,7 @@ word lv-build
                 g_compiler @ g_compiler_n @ cmd_new g_lv_copy @ g_lv_copyn @ cmd_arg "-o" cmd_arg g_lv_base @ g_lv_basen @ cmd_arg
                 "--temp-dir" cmd_arg ".d" lv-path let da dn in da dn cmd_arg da dn str_free end
                 "--emit-model" cmd_arg ".json" lv-path let ja jn in ja jn cmd_arg ja jn str_free end "--type-info" cmd_arg
+                g_lv_flagsbuf @ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl strlist_foreach cmd_arg end fl strlist_free end end
                 "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg pa pn path_dir cmd_cwd
                 pa pn str_free
                 LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
@@ -906,6 +926,23 @@ word lv-typed
     end
 end
 
+#lv-command [* | lesson:flag] -> [* | cmd]
+# The program, started by a shell that sets its limits.  A lesson's test that
+# prints without an end is stopped, and one that compiles does it with lev's
+# compiler.
+word lv-command
+    let lesson in
+        "sh" cmd_new "-c" cmd_arg
+        lesson if g_compiler @ g_compiler_n @ learn_compiler let c:str in "L2S" c cmd_env c str_free end end
+        64 strbuf_new lesson if "ulimit -f 1024; " strbuf_append end
+        "ulimit -c 0; ulimit -v " strbuf_append
+        lesson g_lv_nolimit @ and if "unlimited" strbuf_append else g_lv_mb @ 1024 * strbuf_append_int end "; ulimit -t " strbuf_append
+        g_lv_ms @ 999 + 1000 / 1 + strbuf_append_int "; exec \"$0\" \"$@\"" strbuf_append
+        let sb in sb strbuf_str cmd_arg sb strbuf_free end
+        g_lv_base @ g_lv_basen @ cmd_arg
+    end
+end
+
 #lv-run [*] -> [*]
 # The program run for the mark whose turn it is, or done.
 word lv-run
@@ -921,18 +958,14 @@ word lv-run
             which v.kind@ LV_TEST == if 255 else g_lv_i @ 1 + end c!
             ".sel" lv-path 2dup which 1 file_write ignore str_free which hfree
         end
-        "sh" cmd_new "-c" cmd_arg
-        64 strbuf_new "ulimit -c 0; ulimit -v " strbuf_append g_lv_mb @ 1024 * strbuf_append_int "; ulimit -t " strbuf_append
-        g_lv_ms @ 999 + 1000 / 1 + strbuf_append_int "; exec \"$0\" \"$@\"" strbuf_append
-        let sb in sb strbuf_str cmd_arg sb strbuf_free end
-        g_lv_base @ g_lv_basen @ cmd_arg
+        v.kind@ LV_TEST == g_lv_flagsbuf @ v.buf@ == and lv-command
         v.kind@ LV_TEST == if
             "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "-j" cmd_arg "1" cmd_arg
             "--timeout" cmd_arg g_lv_ms @ int>str cmd_arg
             # (its name without the quotes; [ would start a class)
-            v lv-def-name drop
-            let a n in
-                n 2 > if a 1 + n 2 - "[" "?" replace let pa pn in pa pn cmd_arg pa pn str_free end end
+            v lv-def-name
+            let a n k in
+                n 2 > if a 1 + n 2 - "[" "?" replace k 4 == if " (*" str_cat end let pa pn in pa pn cmd_arg pa pn str_free end end
                 a n str_free
             end
         end
@@ -949,6 +982,7 @@ word lv-result
             v 64 strbuf_new "stopped after " strbuf_append g_lv_ms @ strbuf_append_int " ms" strbuf_append strbuf_detach lv-fail ret
         end
         v.kind@ LV_TEST == if v lv-test-result ret end
+        v.kind@ LV_PROG == if v code lv-prog-result ret end
         ".res" lv-path 2dup file_read
         let pa pn ra rn ok in
             pa pn str_free
@@ -971,6 +1005,21 @@ word lv-result
                 v sb strbuf_str 0 lv-res! sb strbuf_free
             end
             ra rn str_free
+        end
+    end
+end
+
+#lv-prog-result [*, lv | code] -> [*]
+# Whether the program printed what it shall, else how it differs.
+word lv-prog-result
+    let v:Lv code in
+        g_lv_out @ strbuf_str v.text@ v.textn@ learn_compare
+        let a n in
+            n 0 == if v "it prints what it shall" 1 lv-res! a n str_free ret end
+            # (a program that crashed before it came to its end)
+            code 0 != if a n str_free v code lv-ran-off ret end
+            a n "\n        " ", " replace let ra rn in v ra rn 2 lv-res! ra rn str_free end
+            a n str_free
         end
     end
 end
@@ -1062,24 +1111,32 @@ word lv-number
 end
 
 #lv-test-result [* | lv] -> [*]
-# How the test ended, from the JSON report.
+# How the test ended, from the JSON report (a test-each: the first of its
+# rows that failed).
 word lv-test-result
     let v:Lv in
-        v lv-def-name drop
-        let na nn in
+        v lv-def-name
+        let na nn k in
             g_lv_out @ strbuf_str 2dup "{" starts_with? if json_parse else 2drop 0 end
             let r in
                 r if r "tests" json_get else 0 end
                 let ts in
-                    ts if
-                        ts json_len for i in
+                    ts nn 2 > and if
+                        0 ts json_len for i in
                             ts i json_at
                             let t in
-                                nn 2 > if t "name" jstr na 1 + nn 2 - ends_with? else 0 end if
-                                    v t lv-test-said r json_free na nn str_free ret
+                                t "name" jstr na 1 + nn 2 - k 4 == if last_index_of else ends_with? 1 - end
+                                let at in
+                                    at 0 >= if
+                                        1 +
+                                        k 3 == t "status" jstr 2dup "passed" streq -rot "xfailed" streq or not or if
+                                            drop v t at k 4 == if nn 1 - + end lv-test-said r json_free na nn str_free ret
+                                        end
+                                    end
                                 end
                             end
                         end
+                        if v "passed" 1 lv-res! r json_free na nn str_free ret end
                     end
                 end
                 r if r json_free end
@@ -1090,22 +1147,38 @@ word lv-test-result
     end
 end
 
-#lv-test-said [*, lv | record] -> [*]
+#lv-test-said [*, lv, record | row] -> [*]
+# (ROW: where the row of a test-each is in the test's name, 0: none.)
 word lv-test-said
-    let v t in
+    let v t row in
         t "status" jstr "passed" streq if v "passed" 1 lv-res! ret end
-        64 strbuf_new t "message" jstr lines
-        let sb ls in
+        t "status" jstr "xfailed" streq if v "fails, as it should" 1 lv-res! ret end
+        64 strbuf_new row if t "name" jstr row - swap row + swap strbuf_append " " strbuf_append end
+        # (of a crash what the crash handler said, and in which word)
+        t "message" jstr "the test crashed" contains? if t "stderr" jstr "error: " index_of else -1 end
+        let at in
+            at 0 >= if
+                t "stderr" jstr at - swap at + swap 7 - swap 7 + swap 10 str_cut drop 2drop
+                let xa xn in
+                    xa xn " in word __l2t" index_of dup 0 >= if xn! else drop end
+                    xa xn strbuf_append v over strbuf_str 3 lv-res! strbuf_free ret
+                end
+            end
+        end
+        t "message" jstr lines over strbuf_len
+        let sb ls n0 in
             ls strlist_len 0 == if sb t "status" jstr strbuf_append sb! end
             ls strlist_len for i in
                 ls i strlist_get trim
                 let a n in
+                    # (what was expected says it: "assert= failed" is left out)
+                    i 0 == if t "message" jstr "\n    expected" contains? if continue end end
                     i 0 == if
                         # (its place is this one)
                         a n ": " index_of dup 0 >= if 2 + dup a + swap n swap - else drop a n end
                         let xa xn in sb xa xn strbuf_append sb! end
                     elif a n "expected" starts_with? a n "actual" starts_with? or if
-                        sb ", " strbuf_append a n strbuf_append sb!
+                        sb strbuf_len n0 > if sb ", " strbuf_append sb! end sb a n strbuf_append sb!
                     end
                 end
             end
@@ -1196,7 +1269,7 @@ word lv-toggle
         let k in
             k if l k def-last cline < if 0 k! end end
             k 0 == if "live: no word or test here: mark an expression in visual mode, or :live EXPR" say-err ret end
-            k 3 == if cbuf LV_TEST ctb l tb_line_start 0 0 lv-new drop lv-go ret end
+            k 3 >= if cbuf LV_TEST ctb l tb_line_start 0 0 lv-new drop lv-go ret end
             l lv-takes? if
                 # (:live |NAME)
                 ctb dup l tb_line_start ctb l tb_line_end tb-part
@@ -1237,7 +1310,7 @@ end
 word line-def
     let l in
         ctb dup l tb_line_start ctb l tb_line_end tb-part
-        let a n in a n def-line nip nip a n str_free end
+        let a n in a n lv-def-line nip nip a n str_free end
     end
 end
 

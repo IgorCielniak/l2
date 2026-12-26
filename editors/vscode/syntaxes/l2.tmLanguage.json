@@ -670,8 +670,8 @@
           }
         },
         {
-          "comment": "format NAME (format.sl), in the first column",
-          "match": "^(format)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
+          "comment": "format NAME (format.sl), grammar NAME (peg.sl), in the first column",
+          "match": "^(format|grammar)\\s+([^\\s()\\[\\]{};,#\\\"'`]+)",
           "captures": {
             "1": {
               "name": "storage.type.struct.l2"

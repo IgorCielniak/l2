@@ -257,6 +257,10 @@ law str_copy =>
 law str_copy => str_copy str_copy
 law to_upper str_copy => to_upper
 law 1000 < => 1001 <
+global calls
+law count => count count
+#count [* | n:int] -> [* | n:int]
+word count 1 calls+! end
 trusted-law @ drop => drop
 trusted-law [* | b:byte] 255 band =>
 trusted-law [* | b:byte] 127 band =>
@@ -275,6 +279,8 @@ word main 1 throw end
     out "the right side: leak: a block of " assert-contains
     out "PASS law to_upper str_copy => to_upper" assert-contains
     out "\n      1000 1000 <\n" assert-contains
+    out "FAIL law count => count count" assert-contains
+    out "global calls = 2" assert-contains
     out "SKIP law @ drop => drop" assert-contains
     out "PASS law [* | b:byte] 255 band =>" assert-contains
     out "FAIL law [* | b:byte] 127 band =>" assert-contains

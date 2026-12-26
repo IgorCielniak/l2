@@ -104,6 +104,43 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     lev-quit
 end
 
+test "recorded: back by key, who wrote the value, the past shown as such, forward to the present"
+    PROG 44 130 debugged
+    "8Ggb:debug\r" keys "breakpoint: look  p.sl:8" wait-screen
+    # (nothing recorded yet)
+    "\e[18~" keys "nothing is recorded" wait-screen
+    # Shift-F7
+    "\e[18;2~" keys "recorded: C N S F back" wait-screen
+    "\e[15~" keys "i n +  i = 1  n = 40" wait-screen
+    "\e[15~" keys "i n +  i = 2  n = 40" wait-screen
+    screen "◀" assert-not-contains
+    # F7: the breakpoint before
+    "\e[18~" keys "◀ 8             i n +  i = 1  n = 40" wait-screen
+    screen "IN THE PAST" assert-contains
+    screen "p = Pt(x: 40, y: 0)" assert-contains
+    # Ctrl-F10: a line back
+    "\e[21;5~" keys "◀12" wait-screen
+    "\e[21;5~" keys "◀11" wait-screen
+    "\e[21;5~" keys "◀10" wait-screen
+    screen "sum = 40" assert-contains
+    # Shift-F8 on p.x@: who wrote it
+    "\e[15~" keys "◀ 8             i n +  i = 1" wait-screen
+    "13G$\e[19;2~" keys "p.x is written here: look  p.sl:10" wait-screen
+    screen "p = Pt(x: 0, y: 0)" assert-contains
+    # the panel's keys: C to the breakpoint before, c forward, to the present
+    "^Wl" ctl keys "C" keys "◀ 8             i n +  i = 0" wait-screen
+    ":nobreak!\rc" keys "The present" wait-screen
+    "IN THE PAST" wait-gone
+    screen "▶ 8             i n +  i = 2" assert-contains
+    # a watched expression's
+    ":dbg watch p.x@\r" keys "p.x@ = 41" wait-screen
+    "/  p.x@ =\rW" keys "◀10                 sum p.x!  sum = 41" wait-screen
+    ":dbg goto end\r" keys "▶ 8" wait-screen
+    ":dbg record off\r" keys "recorded: C N S F" wait-gone
+    ":dbg stop\r" keys "debugging ended" wait-screen
+    lev-quit
+end
+
 test "run to the cursor, the text edited while the program is stopped, built again"
     PROG 40 130 debugged
     # (F8 without a debugger: started, to the line)

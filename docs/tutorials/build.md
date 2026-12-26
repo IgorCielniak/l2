@@ -82,6 +82,92 @@ price: 615
 with an option leaves the compilation, so they follow each other. `2 compilation-opt` is
 `-O2`. `compilation-flags` takes any other options as text: `"-W all"`.
 
+### Try it: compile it
+
+<!-- exercise: compiled -->
+
+`compiled` shall compile the text of a program into the file `output`, with `-O2`, and leave the
+status of the compile. The compilation has to be freed. (`compilation-add-source` adds a text as
+`compilation-add-file` adds a file.)
+
+```l2 start
+import stdlib.sl
+import build.sl
+
+#compiled [*, source:str | output:str] -> [* | status:int]
+word compiled
+  let source:str output:str in
+    compilation-new
+    # your code goes here
+    drop 1
+  end
+end
+```
+
+```l2 tests
+import test.sl
+import fs.sl
+import str.sl
+import process.sl
+
+@timeout 10000
+test "a program that is right"
+  "l2-learn" mkdtemp ignore let dir:str in
+    dir "a" path_join let exe:str in
+      "import stdlib.sl\nword main 7 end\n" exe compiled 0 assert=
+      exe cmd_new let c in c cmd_run 7 assert= c cmd_free end
+      exe str_free
+    end
+    dir rm_tree ignore dir str_free
+  end
+end
+
+@timeout 10000
+test "one that is wrong"
+  "l2-learn" mkdtemp ignore let dir:str in
+    dir "a" path_join let exe:str in
+      "import stdlib.sl\nword main nosuch end\n" exe compiled 1 assert=
+      exe str_free
+    end
+    dir rm_tree ignore dir str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Every word with an option leaves the compilation: `source compilation-add-source output
+   compilation-output 2 compilation-opt`.
+2. Then name it: `let c in c compilation-run c compilation-free end`. The status stays on the
+   stack.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import build.sl
+
+#compiled [*, source:str | output:str] -> [* | status:int]
+word compiled
+  let source:str output:str in
+    compilation-new
+    source compilation-add-source output compilation-output 2 compilation-opt
+    let c in
+      c compilation-run
+      c compilation-free
+    end
+  end
+end
+```
+
+Worth keeping: a build script is an ordinary program, and a compilation is a value in it.
+
+</details>
+
 ## Targets
 
 A script like this compiles everything each time. A table of *targets* does only what is
@@ -150,6 +236,146 @@ tests passed
 When nothing has changed, nothing is compiled. `-f` makes the targets all the same, `-j N`
 limits how many compilers run, and `--list` prints the names.
 
+### Try it: what comes first
+
+<!-- exercise: steps -->
+
+Three targets write down when they run. `steps` shall make the table: "all" stands for "ship",
+"ship" needs "test", and "test" needs "code". So the order is code, test, ship. Only "code" is
+there yet.
+
+```l2 start
+import stdlib.sl
+import build.sl
+import gvars.sl
+
+global done
+
+#did [* | n:int] -> [* | zero:int]
+word did done @ 10 * + done! 0 end
+
+#steps [*] -> [* | targets]
+word steps
+  targets-new
+  "code" q( 1 did ) target-add
+end
+```
+
+```l2 tests
+import test.sl
+
+test "code, test, ship"
+  steps "all" targets-run 0 assert=
+  done @ 123 assert=
+end
+
+test "only what is needed"
+  steps "test" targets-run 0 assert=
+  done @ 12 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `"test" q( 2 did ) target-add "code" target-dep` is a target and what it needs. The table
+   stays on the stack.
+2. A target that only stands for others has 0 in the place of the quotation:
+   `"all" 0 target-add "ship" target-dep`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import build.sl
+import gvars.sl
+
+global done
+
+#did [* | n:int] -> [* | zero:int]
+word did done @ 10 * + done! 0 end
+
+#steps [*] -> [* | targets]
+word steps
+  targets-new
+  "all" 0 target-add "ship" target-dep
+  "ship" q( 3 did ) target-add "test" target-dep
+  "test" q( 2 did ) target-add "code" target-dep
+  "code" q( 1 did ) target-add
+end
+```
+
+Worth keeping: say what a target needs, not in which order to work. The order follows from it.
+
+</details>
+
+### Try it: is it old
+
+<!-- exercise: old -->
+
+`old?` shall tell whether a file has to be made again: when it is not there, or when it is
+older than the file it is made from. There is only the comment yet. Write the whole word.
+(`build-mtime` leaves the time a file was last written, and a number below 0 for none.)
+
+```l2 start
+import stdlib.sl
+import build.sl
+
+#old? [*, output:str | input:str] -> [* | flag:flag]
+```
+
+```l2 tests
+import test.sl
+import fs.sl
+import str.sl
+import time.sl
+
+test "old, new and not there"
+  "l2-learn" mkdtemp ignore let dir:str in
+    dir "a" path_join dir "b" path_join dir "none" path_join let a:str b:str none:str in
+      a "1" file_write ignore
+      20 sleep_ms
+      b "2" file_write ignore
+      a b old? 1 assert=            # a is older than b
+      b a old? 0 assert=
+      none a old? 1 assert=
+      a str_free b str_free none str_free
+    end
+    dir rm_tree ignore dir str_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Two times, and which is smaller. A file that is not there has a time below 0, so it is
+   smaller than every other one, and needs no case of its own.
+2. `output build-mtime input build-mtime <`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import build.sl
+
+#old? [*, output:str | input:str] -> [* | flag:flag]
+word old?
+  let output:str input:str in output build-mtime input build-mtime < end
+end
+```
+
+Worth keeping: all that a build tool knows is which file is newer. `target-compile` and `target-input`
+ask this for you.
+
+</details>
+
 ## When a compile fails
 
 The message is printed, and the build ends with a status that is not 0:
@@ -168,6 +394,75 @@ build: build/total failed (status 1)
 
 A script can also look at the messages itself. `compilation-diagnostic` gives each as a
 record: the code, the text, the file and the line.
+
+### Try it: what is wrong with it
+
+<!-- exercise: first-error -->
+
+`first-error` shall leave the line of the first thing the compiler says about a program, and 0
+when it says nothing. The compile is there. Look at its diagnostics.
+
+```l2 start
+import stdlib.sl
+import build.sl
+
+#first-error [* | source:str] -> [* | line:int]
+word first-error
+  let source:str in
+    compilation-new source compilation-add-source "--check" compilation-flags let c in
+      c compilation-run drop
+      # your code goes here
+      0
+      c compilation-free
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+@timeout 10000
+test "line 3"
+  "import stdlib.sl\nword main\n  nosuch\n  0\nend\n" first-error 3 assert=
+end
+
+@timeout 10000
+test "nothing"
+  "import stdlib.sl\nword main 0 end\n" first-error 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `c compilation-diagnostic-count` says how many there are. With none, the answer is 0.
+2. `c 0 compilation-diagnostic diagnostic-line` is the line of the first one.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import build.sl
+
+#first-error [* | source:str] -> [* | line:int]
+word first-error
+  let source:str in
+    compilation-new source compilation-add-source "--check" compilation-flags let c in
+      c compilation-run drop
+      c compilation-diagnostic-count if c 0 compilation-diagnostic diagnostic-line else 0 end
+      c compilation-free
+    end
+  end
+end
+```
+
+Worth keeping: a program that compiles others need not read their messages: each is a record.
+
+</details>
 
 ## Your own settings
 

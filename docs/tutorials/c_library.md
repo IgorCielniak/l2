@@ -77,6 +77,72 @@ does not need it.
 There is no start-up call. The L2 side sets itself up at the first call, for each thread that
 calls.
 
+### Try it: what C sees
+
+<!-- exercise: c-name -->
+
+In the header, the word `count-names` is `count_names`: every byte of a name that is not a
+letter, a digit or `_` becomes `_`. `c-name` shall do that with a name, as a new string. The
+loop over the bytes is there.
+
+```l2 start
+import stdlib.sl
+import str.sl
+
+#c-name [* | name:str] -> [* | c:str]
+word c-name
+  str_copy let copy:str in
+    copy.len for i in
+      copy.ptr i + c@ let b in
+        # your code goes here
+      end
+    end
+    copy
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test-each "c-name" ( "count-names" "count_names" ) ( "empty?" "empty_" ) ( "x2" "x2" ) ( "Tmpl.new" "Tmpl_new" ) ( "a_b" "a_b" )
+  let name:str want:str in name c-name let s:str in s want assert-str= s str_free end end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `b is_alnum?` is 1 for a letter or a digit. What is left to ask is whether b is '_' already,
+   and that makes no difference: '_' becomes '_'.
+2. Writing a byte takes the address first: `copy.ptr i + '_' c!`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+
+#c-name [* | name:str] -> [* | c:str]
+word c-name
+  str_copy let copy:str in
+    copy.len for i in
+      copy.ptr i + c@ let b in
+        b is_alnum? not if copy.ptr i + '_' c! end
+      end
+    end
+    copy
+  end
+end
+```
+
+Worth keeping: two names that differ only in such a byte are one name in C. Look at the header.
+
+</details>
+
 ## The comment is a promise
 
 The C compiler believes the header, and the header believes your comment. So here a wrong
@@ -196,6 +262,150 @@ Its name begins with `__`, so it is private to the file, and C does not see it.
 One more thing about errors: a `throw` that nothing in the library catches ends the whole program, C's part too. Catch it
 in the word that C calls, and return a status.
 
+### Try it: say what happened
+
+<!-- exercise: port-of -->
+
+A library does not print a message and does not end the program. `port-of` shall leave a number
+and a status: `PortStatus.ok` and the port, or 0 and why not. "80x" and "" are
+`PortStatus.not_a_number`, and what is not from 1 to 65535 is `PortStatus.out_of_range`. There
+is only the comment yet. Write the whole word.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import enum.sl
+
+enum PortStatus ok not_a_number out_of_range end
+
+#port-of [* | text:str] -> [*, port:int | status:PortStatus]
+```
+
+```l2 tests
+import test.sl
+
+test-each "port-of" ( "80" 80 PortStatus.ok ) ( "65535" 65535 PortStatus.ok )
+  ( "80x" 0 PortStatus.not_a_number ) ( "" 0 PortStatus.not_a_number )
+  ( "0" 0 PortStatus.out_of_range ) ( "65536" 0 PortStatus.out_of_range ) ( "-1" 0 PortStatus.out_of_range )
+  let text:str port status in
+    text port-of status assert= port assert=
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `parse_int` leaves a number and a flag. Say no first: when the flag is 0, drop the number,
+   and leave 0 and the status with `ret`.
+2. Then the range: `dup 1 < over 65535 > or if drop 0 PortStatus.out_of_range ret end`. What
+   is left is a good port.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import enum.sl
+
+enum PortStatus ok not_a_number out_of_range end
+
+#port-of [* | text:str] -> [*, port:int | status:PortStatus]
+word port-of
+  parse_int not if drop 0 PortStatus.not_a_number ret end
+  dup 1 < over 65535 > or if drop 0 PortStatus.out_of_range ret end
+  PortStatus.ok
+end
+```
+
+Worth keeping: the result on top is what the C function returns. So put the status there, and the rest
+below it.
+
+</details>
+
+### Try it: at the border
+
+<!-- exercise: root -->
+
+`checked` throws an error for a negative number. In C nobody catches it, and the whole program
+would end. `root` is what C calls: it shall leave the result and 1, or 0 and 0 when there was
+an error.
+
+```l2 start
+import stdlib.sl
+import except.sl
+
+#checked [* | n:int] -> [* | root:int]
+# The whole root of n.
+word checked
+  dup 0 < if "no root of a negative number" throw_msg end
+  0 let n r in
+    while r 1 + dup * n <= do r 1 + r! end
+    r
+  end
+end
+
+#root [* | n:int] -> [*, root:int | ok:flag]
+word root
+  checked 1
+end
+```
+
+```l2 tests
+import test.sl
+
+test "of 17"
+  17 root 1 assert= 4 assert=
+end
+
+test "of -1"
+  -1 root 0 assert= 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `try ... catch ... end`: the part after `catch` runs when something was thrown, with the
+   error on the stack. `err_free` takes it.
+2. In `try`, the stack is put back to what it was before. So name the number first, and both
+   parts leave two cells: `try n checked 1 catch err_free 0 0 end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import except.sl
+
+#checked [* | n:int] -> [* | root:int]
+# The whole root of n.
+word checked
+  dup 0 < if "no root of a negative number" throw_msg end
+  0 let n r in
+    while r 1 + dup * n <= do r 1 + r! end
+    r
+  end
+end
+
+#root [* | n:int] -> [*, root:int | ok:flag]
+word root
+  let n in
+    try n checked 1 catch err_free 0 0 end
+  end
+end
+```
+
+Worth keeping: no error crosses the border to C. The word that C calls catches it and says so in its
+result.
+
+</details>
+
 ## Who frees it?
 
 The result is a new string from L2's heap. C's `free` does not know that heap. So a library that
@@ -215,6 +425,90 @@ is easier. The text belongs to C, and L2 only reads it during the call. If you w
 (`str_copy`).
 
 `strbuf_detach` puts a zero byte after the string, so C can use it as an ordinary C string too.
+
+### Try it: whose text is it
+
+<!-- exercise: remember -->
+
+A program gives the library a name to keep, and asks for it later. In between, C uses its
+memory for something else, and then the name is wrong. Mend `remember`: the library needs a
+text of its own. What it kept before has to be freed.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import gvars.sl
+
+global kept
+global kept_len
+
+#remember [* | name:str] -> [*]
+word remember
+  let name:str in
+    name.ptr kept! name.len kept_len!
+  end
+end
+
+#remembered [*] -> [* | name:str]
+word remembered kept @ kept_len @ end
+```
+
+```l2 tests
+import test.sl
+
+test "C writes over its memory"
+  "Ann" str_copy let text:str in
+    text remember
+    text.ptr 'x' c!
+    remembered "Ann" assert-str=
+    text str_free
+  end
+end
+
+test "the name before is freed"
+  "Ann" remember
+  halloc_count
+  "Bo" remember
+  halloc_count assert=
+  remembered "Bo" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `str_copy` makes a text of your own. Keep the address and the length of that one.
+2. Before the new one is kept, the old one goes: `kept @ if remembered str_free end`. The first
+   time there is none, and `kept @` is 0.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import gvars.sl
+
+global kept
+global kept_len
+
+#remember [* | name:str] -> [*]
+word remember
+  str_copy let name:str in
+    kept @ if remembered str_free end
+    name.ptr kept! name.len kept_len!
+  end
+end
+
+#remembered [*] -> [* | name:str]
+word remembered kept @ kept_len @ end
+```
+
+Worth keeping: what C gives you is yours until the call ends. To keep it, copy it.
+
+</details>
 
 ## Calling back
 
@@ -240,6 +534,86 @@ arguments, and the address on top of them. In `tmpl-render` that is the line
 The result is what the C function returned, here an address that may be NULL.
 
 The callback may call the library again, for example to fill in a value that has names in it.
+
+### Try it: ask the program
+
+<!-- exercise: length-of -->
+
+The program gives us a C function, and only its address. `length-of` shall ask it for the value
+of a name, and leave how long the value is, or -1 when the function returned NULL. `ask` calls
+any function of this type, with its address on top of the arguments.
+
+```l2 start
+import stdlib.sl
+
+extern const char* (*ask)(const char* name, size_t len, void* user)
+
+#length-of [*, name:str, lookup:ptr | user:ptr] -> [* | n:int]
+word length-of
+  let name:str lookup user in
+    # your code goes here
+  end
+end
+```
+
+```l2 tests
+import test.sl
+import str.sl
+
+#find-value [*, name:ptr, len:int | user:ptr] -> [* | value:ptr]
+word find-value
+  let name:str user in
+    name "day" streq if "Monday" drop ret end
+    name "user" streq if user ret end
+    0
+  end
+end
+callback char* find-value(const char* name, size_t len, void* user)
+
+test "a value"
+  "day" find-value.cb 0 length-of 6 assert=
+end
+
+test "none"
+  "night" find-value.cb 0 length-of -1 assert=
+end
+
+test "user is handed on"
+  "user" find-value.cb "me" drop length-of 2 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The arguments as C has them, then the address: `name user lookup ask`. (`name` is the
+   address and the length already.)
+2. Name what comes back. 0 is NULL. Else `strlen` counts up to the 0 byte.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+extern const char* (*ask)(const char* name, size_t len, void* user)
+
+#length-of [*, name:str, lookup:ptr | user:ptr] -> [* | n:int]
+word length-of
+  let name:str lookup user in
+    name user lookup ask let value in
+      value if value strlen else -1 end
+    end
+  end
+end
+```
+
+Worth keeping: a callback comes with a `user` pointer that you hand on and never look at. It is how the
+program finds its own data again.
+
+</details>
 
 ## Building it
 

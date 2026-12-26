@@ -3457,7 +3457,8 @@ word lg-const
                 k v n l c lg-at
                 file f !
             end
-            kc-tabc @ if 2 e kc-get 0 0 0 kd-note end
+            # (one without a kind stays the literal it is)
+            2 e kc-get dup if 0 0 0 kd-note else 2drop end
         end
     end
 end
@@ -3486,9 +3487,10 @@ word last-def-elsewhere?
     bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
     last-def @ dup 0 == if ret end
     lw-rec Def.file@
-    # (both of what ct-parser-inject-as put in the input: the file they were written in)
-    xi-used @ if dup tok @ addr-place drop == if drop 0 ret end end
-    file @ !=
+    dup file @ == if drop 0 ret end
+    # (both of what an imported library's code put in the input: the file they
+    # were written in)
+    tok @ addr-place drop !=
 end
 
 #lw-note [* | entry] -> [*]
@@ -22220,10 +22222,10 @@ end
 # its word may be a local, is further in).
 word ns-form-place?
     let s lo col in
-        s
-        let q in
-            while q lo > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
-            s q - col > if 0 ret end
+        # (no further back than that: most tokens stand in a body)
+        s s col - lo max
+        let q from in
+            while q from > if q 1 - c@ dup ' ' == swap '\t' == or else 0 end do q 1 - q! end
             q lo == if 1 else q 1 - c@ '\n' == end
         end
     end
@@ -22294,7 +22296,8 @@ word ns-names-more
                     s t over - alias-definer? if
                         p e alias-next
                         let s2 t2 nm2 in
-                            nm2 if
+                            # (`word $(name)` in a quotation names none)
+                            nm2 s2 t2 over - "$" s= not and if
                                 s2 t2 over - s t over - alias-struct? add-aname
                                 open s2 t2 over - "__" starts? or ns-mark
                                 s t over - "global" s= s t over - "sized_global" s= or if
@@ -22350,7 +22353,7 @@ word ns-names-more
                         p e ns-decl-end p!
                     end
                 elif nm if
-                    s lo icol ns-form-place? if lo e s t open form-names end
+                    icol 0 == s lo > and if s 1 - c@ '\n' == else s lo icol ns-form-place? end if lo e s t open form-names end
                 end
             end
         again
@@ -45215,16 +45218,24 @@ word check-option-combinations
     end
 end
 
+#unknown-option [*, addr:ptr | n:int] -> [*]
+# Not one of the options (L2_COMMAND: the l2 command they were given to).
+word unknown-option
+    "L2_COMMAND" env-value ct-tb-n @
+    let a n cmd s in
+        cmd if "l2 " tb-append cmd dup strlen tb-append ": " tb-append end
+        "unknown option: " tb-append a n tb-append
+        cmd if " (l2 help options lists them)" else " (l2s --help lists them)" end tb-append
+        ct-tb s + ct-tb-n @ s - die-opt
+    end
+end
+
 #long-option [*, addr:ptr | n:int] -> [*]
 # An option starting with --.
 word long-option
     let a n in
         a n long-option? not if
-            ct-tb-n @
-            let s in
-                "unknown option: " tb-append a n tb-append " (l2s --help lists them)" tb-append
-                ct-tb s + ct-tb-n @ s - die-opt
-            end
+            a n unknown-option
         end
     end
 end
@@ -49467,7 +49478,9 @@ end
 # calls of it the walk is in).
 word tr-agg-node
     let nd:CallNode tab act in
-        nd.entry@
+        # (a struct's field word that only compile-time code runs is not in the
+        # dictionary: its time is its callers')
+        nd.entry@ dup dict < over dict nwords @ Entry.[] >= or if drop 0 end
         let e in
             e if
                 e dict - Entry.size /
@@ -54108,6 +54121,8 @@ word repl-depth-word
         ta tn "begin" s= or ta tn "with" s= or ta tn "match" s= or ta tn "{" s= or
         ta tn "let" s= or
         if depth 1 + ret end
+        # (a library's: foreach; one that makes a definition: repl-form?)
+        ta tn bo-find 0 >= if ta tn form-of nip 0 == else 0 end if depth 1 + ret end
         ta tn "end" s= ta tn "again" s= or ta tn "}" s= or ta tn "elif" s= or
         if depth 1 - else depth end
     end
@@ -54121,7 +54136,8 @@ word repl-form?
     let t e a n in
         a n "static-assert" s= not if
             a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "enum" s= or
-            a n "bits" s= or a n "variant" s= or a n "template" s= or a n "private" s= or not if 0 ret end
+            a n "bits" s= or a n "variant" s= or a n "template" s= or a n "private" s= or
+            a n bo-find 0 >= if a n form-of nip 0 != or end not if 0 ret end
             a n + e < if a n + c@ dup ' ' == swap '\t' == or a n "private" s= or else 0 end not if 0 ret end
         end
         while a t > if a 1 - c@ '\n' != else 0 end do
@@ -56299,6 +56315,15 @@ word embed-fail
     ct-tb-n @
     let a n s in
         "[embed-unresolved] cannot embed '" tb-append tok @ tok-len @ tb-append "'" tb-append a n tb-append
+        # (a token compile-time code took from the file: where it is there)
+        # (the quote is before the token)
+        tok @ 1 - dup ao-find if addr-place else drop 0 0 end
+        let f:File p in
+            f file @ == f 0 != and if
+                dg-col p col-of ! dg-len tok-len @ 2 + ! dg-line f p file-line-of !
+                s tb-take str-text 0 0 f f p file-line-of fail-at
+            end
+        end
         s tb-take str-text tok-fail
     end
 end noreturn
@@ -86495,11 +86520,7 @@ word l2s-main
                     opt-oset 1 !
                     opt-olev a 2 + c@ '0' - 1 + !
                 elif opt 0 != if
-                    ct-tb-n @
-                    let s in
-                        "unknown option: " tb-append a n tb-append " (l2s --help lists them)" tb-append
-                        ct-tb s + ct-tb-n @ s - die-opt
-                    end
+                    a n unknown-option
                 elif a n link-file? if
                     opt-linkf @ 0 == if opt-linkf a ! end
                 elif input 0 != if

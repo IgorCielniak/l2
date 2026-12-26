@@ -156,6 +156,9 @@
 # Search and replace by structure (lev_rewrite.sl): :rewrite 'PATTERN'
 # 'REPLACEMENT' over the project's files, as l2 rewrite.
 #
+# Lessons (lev_learn.sl): :learn shows the tutorials' exercises and what is
+# done; an exercise's tests run as you type.  `l2 learn` starts lev so.
+#
 # Scripting, in L2: lev is built with libl2s's eval and its word table, so
 # eval'd code calls the editor's own words.  At start (on a terminal) lev
 # evaluates ~/.config/lev/init.sl ($LEV_INIT, or $XDG_CONFIG_HOME/lev/),
@@ -9002,7 +9005,7 @@ word define-command-docs
     "expand" ":expand" "what the macros on the cursor's line expand to (the compiler's --macro-preview)" doc-cmd
     "fix" ":fix" "the compiler's fix for the diagnostic on the cursor's line (the name it suggests) applied" doc-cmd
     "rename" ":rename NEW" "the word at the cursor renamed: by its language server (in the buffers and the files on the disk), else in the L2 buffers open (its uses, &NAME, its definition, its effect comment), when the file defining it is one of them" doc-cmd
-    lx-cmd-docs rp-cmd-docs lw-cmd-docs hx-cmd-docs
+    lx-cmd-docs rp-cmd-docs lw-cmd-docs le-cmd-docs hx-cmd-docs
     "asm" ":asm [-ON] [WORD]" "the machine code of the word at the cursor (or WORD) in a pane at the right, built with -ON (-O2 at first): its size, each line's source line; the cursors there and in the source kept together, built again at :w" doc-cmd
     "effect" ":effect EFFECT" "the words whose stack effect has EFFECT's shape ([* | ptr, int] -> [* | int]: as many inputs and outputs, names ignored) in a picker: those the analysis read, or the L2 server's" doc-cmd
     "fmt" ":fmt" "format the buffer: by its language server (:'<,'>fmt the lines, when it can), else as l2 fmt does (one change, for u)" doc-cmd
@@ -9230,7 +9233,7 @@ word define-keys
     KM_NORMAL "<C-g>" &file-info quot key-map
     KM_NORMAL "<C-l>" q( g_headless @ not if g_scr @ tui_invalidate end ) key-map
     KM_NORMAL "<F1>" q( "" help-open ) key-map
-    dbg-keys lv-keys lx-keys rp-keys
+    dbg-keys lv-keys lx-keys rp-keys le-keys
     # visual mode
     KM_VISUAL "<Esc>" q( visual-end clamp-normal ) key-map
     KM_VISUAL "v" q( M_VISUAL c-visual ) key-map
@@ -9404,7 +9407,7 @@ word define-key-docs
     KM_NORMAL "ZZ" "write when it changed, then close (:x)" doc-key
     KM_NORMAL "ZQ" "close without writing (:q!)" doc-key
     KM_NORMAL "<F1>" "this help" doc-key
-    dbg-key-docs lv-key-docs lx-key-docs rp-key-docs
+    dbg-key-docs lv-key-docs lx-key-docs rp-key-docs le-key-docs
     # visual mode
     KM_VISUAL "THE SELECTION" doc-key-head
     KM_VISUAL "<Esc>" "back to normal mode" doc-key
@@ -9644,6 +9647,8 @@ word handle-one
         g_sc_re @ if k sc-key ret end
         g_lx @ if k lx-key ret end
         g_lw @ if k lw-key ret end
+        # (in the lessons' windows, and Enter in an exercise that is done)
+        g_mode @ M_NORMAL == g_le @ 0 != and if idle? if k le-key if ret end end end
         g_mode @ M_INSERT == cbuf term? and if k term-key ret end
         g_mode @ M_INSERT == if k rec-key k typed-key g_incmd @ idle? and if command-end end ret end
         # (in a terminal's buffer: i a I A o O type to its program, Enter
@@ -17903,8 +17908,8 @@ word gutter
     # (without numbers: the breakpoints' column alone, when there is one)
     g_number @ not if Win.buf@ dup dbg-signs? swap ms-signs? or if 2 else 0 end ret end
     # (a terminal's window: the program's columns, none for numbers; the
-    # help's, a directory's listing's and :hex's: none either)
-    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or if drop 0 ret end
+    # help's, a directory's listing's, :hex's and the lessons': none either)
+    Win.buf@ dup dup term? swap help? or over dir? or over dbg-panel? or over hex? or over le? or if drop 0 ret end
     # (a column for git's signs, when the file is in git's index, and for
     # the breakpoints)
     dup git-signs 0 != over dbg-signs? or swap ms-signs? or if 1 else 0 end
@@ -18089,6 +18094,7 @@ word draw-line
             dup if l hl-state-at a n rot hl-line drop end
             w.buf@ help? if drop a n help-hl 1 end
             w.buf@ hex? if drop w.buf@ l n hx-hl 1 end
+            w.buf@ le? if drop a n l w.buf@ g_le_list @ == le-hl 1 end
             w.buf@ l term-row
             w.buf@ l n lsp-sem-line
             let hl tr sm in
@@ -20733,6 +20739,7 @@ word define-help-topics
     "extract" "the code selected made a word of its own: gx, :extract" &help-extract help-topic-add
     "repeated" "code that is there several times made a word, and shown to do the same: :repeated, gX" &help-repeated help-topic-add
     "rewrite" "search and replace by structure over the project: :rewrite" &help-rewrite help-topic-add
+    "learn" "the lessons with exercises: :learn" &help-learn help-topic-add
     "scripting" "init.sl, :source, :l2, maps, commands, hooks, modes" &help-scripting help-topic-add
     "api" "the words a script calls" &help-api help-topic-add
 end
@@ -21827,6 +21834,12 @@ import lev_repeat.sl
 # ---------------------------------------------------------------------------
 
 import lev_rewrite.sl
+
+# ---------------------------------------------------------------------------
+#  Lessons with exercises: lev_learn.sl
+# ---------------------------------------------------------------------------
+
+import lev_learn.sl
 
 # ---------------------------------------------------------------------------
 #  Running

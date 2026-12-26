@@ -1456,6 +1456,25 @@ word _mc_run_end
     _mc_st 64 + @
 end
 
+#_mc_block [* | addr:ptr] -> [* | rec:ptr]
+# The record of the block the address is in, live or freed, or 0.  (One inside it, not at
+# its start, is looked for among the last 4096 made.)
+word _mc_block
+    let a in
+        _mc_enter
+        a _mc_find dup not if
+            drop _mc_st 184 + @ 0 let r i in
+                while r 0 != i 4096 < and do
+                    r _mc_run_mark @ != a r @ >= and a r @ r 8 + @ + < and if r _mc_leave ret end
+                    r 224 + @ r! i 1 + i!
+                end
+            end
+            0
+        end
+        _mc_leave
+    end
+end
+
 #_mc_run_held? [*, rec:ptr, p:ptr | n:int] -> [* | flag:flag]
 # Whether one of the n cells at p is an address in the block.
 word _mc_run_held?

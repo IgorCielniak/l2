@@ -1,0 +1,16 @@
+15.5
+500.0
+line 1:10: expected '-' or a number, got the end of the text
+line 1:11: division by zero
+  debug: yes
+section net
+  port: 8080
+  host: example.org
+section paths
+  log: /var/log
+2 sections, 4 keys
+section net
+line 2:6: expected '=', got '8080'
+(object (member (string "a") (array (number "1") (number "2.5") (object (member (string "b") (word "null"))))) (member (string "c") (string "x \" y")))
+sum of the numbers: 3.5
+line 1:13: expected a value, got ']'

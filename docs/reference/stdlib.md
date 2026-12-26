@@ -688,6 +688,7 @@ to match it.
 | | |
 |---|---|
 | `"text"`, `'c'` | these bytes |
+| `~"text"` | these bytes, `a` to `z` in either case; in a token, which also says where the word ends: `token select = ~"select" ![a-zA-Z0-9_]` does not take the start of `selection` |
 | `[a-z0-9_]`, `[^...]`, `.` | a byte of the class, one not in it, any. `\n \t \r \\ \- \xNN` as in a string; a blank, a quote and `#` stand in quotes: `[' '\t'#']`, `["\"#"]` |
 | `NAME` | a token or a rule |
 | `( E )`, `E E`, `E / E` | a group; one after the other; the first that matches |

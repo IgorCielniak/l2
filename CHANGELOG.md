@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
 - `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
 - A `const` can be the count of a struct's array field: `field cells u16 ROOM`.

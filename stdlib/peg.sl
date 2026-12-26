@@ -39,6 +39,8 @@
 #   [a-z0-9_]         one byte of the class, [^...] one not in it; \n \t \r \\ \]
 #                     \- \xNN as in a string; what the language reads in another
 #                     way (a blank, a quote, #) in quotes: ['"'' '#], ["\"#"]
+#   ~"text"           these bytes, a letter of a-z in either case (in a token):
+#                     `token select = ~"select" ![a-z0-9_]`
 #   .                 any byte
 #   NAME              a token or a rule
 #   ( E )
@@ -299,7 +301,7 @@ word __pg-split
                             i 1 + j!
                             s i i 2 + string-slice "->" string-equal? if j 1 + j! end
                             s i j string-slice let x in
-                                "()<>/*+?!&.=:->" x string-contains? not if
+                                "()<>/*+?!&.=:->~" x string-contains? not if
                                     nil "'" x "' has no meaning in a grammar" __pg-join tok i j token-slice __pg-fail
                                 end
                                 out x x tok i j token-slice __pg-atom
@@ -473,6 +475,22 @@ word __pg-stop?
 end
 compile-only
 
+#__pg-any-case [*, bytes | tok] -> [* | e]
+# The bytes one after the other, each letter in either case.
+word __pg-any-case
+    list-new let bs tok parts in
+        bs list-length for i in
+            __pg-set-new bs i list-get let set b in
+                set b __pg-set-add
+                b 32 bor dup 'a' >= swap 'z' <= and if set b 32 bxor __pg-set-add end
+                parts "set" tok __pg-node "set" set map-set "show" tok token-lexeme map-set __pg-add
+            end
+        end
+        "alt" tok __pg-node "kids" list-new dup "seq" tok __pg-node "kids" parts map-set __pg-add map-set
+    end
+end
+compile-only
+
 #__pg-primary [* | m] -> [* | e]
 word __pg-primary
     let m in
@@ -482,6 +500,13 @@ word __pg-primary
                 x __pg-inner let s in
                     s "" string-equal? if "an empty string matches nothing" tok __pg-fail end
                     "lit" tok __pg-node "bytes" s tok 0 __pg-bytes map-set "show" nil "'" s "'" __pg-join map-set
+                end
+            elif m 0 "~" __pg-is? if
+                m __pg-next drop
+                m "form" __pg-get dup "token" string-equal? swap "skip" string-equal? or not if "~ stands in a token only" tok __pg-fail end
+                m "str" "a string" __pg-want dup "tok" __pg-get swap "x" __pg-get __pg-inner let t s in
+                    s "" string-equal? if "an empty string matches nothing" t __pg-fail end
+                    s t 0 __pg-bytes t __pg-any-case
                 end
             elif m 0 "cls" __pg-is? if
                 "set" tok __pg-node "set" m __pg-next "set" __pg-get map-set "show" x map-set
@@ -629,6 +654,7 @@ word __pg-definitions
             end
             m __pg-next let form in
                 form "x" __pg-get let f in
+                    m "form" f map-set drop
                     f "skip" string-equal? if
                         m "skip" __pg-get nil? not if "a grammar has one skip" form "tok" __pg-get __pg-fail end
                         m 0 "=" __pg-is? if m __pg-next drop end

@@ -39,6 +39,8 @@ test-each "the errors of a grammar"
     ( "rule a = (\"x\"" "this ( has no )" "4:10" )
     ( "rule a = \"x\" )" "')' does not fit here" "4:14" )
     ( "rule a = \"x\" { ret }" "an action cannot leave with `ret`" "4:16" )
+    ( "rule a = ~\"x\"" "~ stands in a token only" "4:10" )
+    ( "token a = ~b\nrule b = a" "a string expected, not 'b'" "4:12" )
     ( "rul a = \"x\"" "skip, token, rule, node or operators expected, not 'rul'" "4:1" )
     ( "rule a = \"x\"\nrule a = \"y\"" "'a' is defined already" "5:6" )
     ( "token a = \"x\"" "a grammar needs a rule" "3:9" )
@@ -73,6 +75,29 @@ test "a library's grammars, imported as something, one private"
     out "31\n" assert-str=
     "p" "import ./lib.sl\nword main \"\" Own.parse 2drop drop 0 end\n" "--check" compile-src
     code 1 assert=
+end
+
+test "~: a text in either case, in ASCII, and no longer word"
+    "p" "grammar G
+    skip [' ']*
+    rule all = (select / name)+
+    rule select = w:<select_> { \"<\" write_buf w write_buf \">\" write_buf }
+    rule name = n:<[A-Za-z0-9_'[']+> { n write_buf \" \" write_buf }
+    token select_ \"SELECT\" = ~\"sel[1\" ![a-zA-Z0-9_]
+end
+word main
+    \"sel[1 SEL[1 sEl[1 sel[1a xsel[1 SEL{1\" G.parse 2drop cr
+    \"selection SELECTION\" G.parse 2drop cr
+    \"sel;1\" G.parse 2dup puts str_free
+    \"sel{1\" G.parse 2dup puts str_free
+    0
+end
+" "-o p" compile-src
+    err "" assert-str=
+    code 0 assert=
+    "p" scratch-path cmd_new run
+    out "<sel[1><SEL[1><sEl[1>sel[1a xsel[1 SEL \nselection SELECTION \n" assert-contains
+    out "line 1:4: " assert-contains
 end
 
 const NEST "grammar N

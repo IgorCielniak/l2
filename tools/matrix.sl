@@ -336,7 +336,7 @@ end
 word tier-paths
     let na nn in
         na nn "L2: tools/l2tests/test_lev.sl" streq if
-            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/lev_debug.sl tools/lev_ctdebug.sl tools/lev_prof.sl tools/lev_live.sl tools/lev_extract.sl tools/l2db.sl tools/l2db_ct.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
+            "selfhost/*.sl stdlib libs l2 tools/lev.sl tools/lev_debug.sl tools/lev_ctdebug.sl tools/lev_prof.sl tools/lev_live.sl tools/lev_extract.sl tools/lev_rewrite.sl tools/l2db.sl tools/l2db_ct.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh tools/l2tests/support.sl tools/l2tests/tools_support.sl tools/l2tests/test_lev.sl tools/l2tests/lev_fake_lsp.sl"
             ret
         end
         na nn "L2: tools/l2tests/test_seed.sl" streq if

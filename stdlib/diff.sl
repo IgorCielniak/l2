@@ -356,6 +356,8 @@ end
 # place of the rest (a negative context keeps them all).
 word diff_write
     let sb a b edits ctx in
+        # (a longer context is all of them, and twice it stays a number)
+        edits diff_len ctx min ctx!
         edits diff_len 0
         with total i in
             while i @ total @ < do
@@ -401,6 +403,112 @@ word diff_text
             end
             rot diff_free
             a strlist_free b strlist_free
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Unified diffs
+# ---------------------------------------------------------------------------
+
+#diff_keep_lines [*, addr:ptr | len:int] -> [* | sl:ptr]
+# The text's lines, each with its newline (the last one without, when the
+# text does not end with one), as parts of the text: what diff_unified
+# writes.  Free the list with strlist_free.
+word diff_keep_lines
+    let a n in
+        strlist_new
+        while n do
+            a n 10 index_of_byte 1 +
+            dup 0 == if drop n end
+            let l in
+                a l strlist_push
+                a l + a! n l - n!
+            end
+        end
+    end
+end
+
+#__diff_range [*, sb:ptr, start:int | count:int] -> [* | sb:ptr]
+# A hunk's range as diff -u writes it: START+1 for one line, START,0 for
+# none, else START+1,COUNT.
+word __diff_range
+    let sb start n in
+        n 1 == if sb start 1 + strbuf_append_int ret end
+        n 0 == if sb start strbuf_append_int ",0" strbuf_append ret end
+        sb start 1 + strbuf_append_int "," strbuf_append n strbuf_append_int
+    end
+end
+
+#__diff_kept [*, sb:ptr, mark:int, addr:ptr | len:int] -> [* | sb:ptr]
+# A line of a hunk after its mark, with "\ No newline at end of file" after
+# a line without one.
+word __diff_kept
+    let sb mark a n in
+        sb mark strbuf_append_char a n strbuf_append
+        n if a n + 1 - c@ 10 == else 0 end not if "\n\\ No newline at end of file\n" strbuf_append end
+    end
+end
+
+#__diff_hunk [*, sb:ptr, a:ptr, b:ptr, edits:ptr, from:int, to:int, la:int | lb:int] -> [* | sb:ptr]
+# The edits from up to to as a hunk, which starts at line la of a and lb
+# of b.
+word __diff_hunk
+    let sb a b edits from to la lb in
+        0 0
+        let na nb in
+            to from - for i in
+                edits from i + diff_kind
+                dup DIFF_ADD != if na 1 + na! end
+                DIFF_DEL != if nb 1 + nb! end
+            end
+            sb "@@ -" strbuf_append la na __diff_range " +" strbuf_append lb nb __diff_range " @@\n" strbuf_append drop
+        end
+        to from - for i in
+            edits from i + diff_kind edits from i + diff_index
+            let kind line in
+                kind DIFF_SAME == if sb 32 a line strlist_get __diff_kept drop end
+                kind DIFF_DEL == if sb '-' a line strlist_get __diff_kept drop end
+                kind DIFF_ADD == if sb '+' b line strlist_get __diff_kept drop end
+            end
+        end
+        sb
+    end
+end
+
+#diff_unified [*, sb:ptr, a:ptr, b:ptr, edits:ptr | context:int] -> [* | sb:ptr]
+# Appends the edits between two lists of lines (diff_keep_lines') as the
+# hunks of a unified diff, as diff -u and patch know them: each change with
+# context kept lines around it, those that touch in one hunk.  The lines
+# that name the files ("--- A", "+++ B") are not written.
+word diff_unified
+    let sb a b edits ctx in
+        # (a hunk from edit HS on, its last change before HE; -1: none)
+        edits diff_len -1 0 0 0 0 0
+        let total hs he la lb ha hb in
+            total for i in
+                edits i diff_kind
+                let kind in
+                    kind DIFF_SAME != if
+                        hs 0 >= if
+                            i he - ctx 2 * > if
+                                sb a b edits hs he ctx + ha hb __diff_hunk drop
+                                -1 hs!
+                            end
+                        end
+                        hs 0 < if
+                            # (the kept lines before it: as many of a as of b)
+                            ctx i min
+                            let k in i k - hs! la k - ha! lb k - hb! end
+                        end
+                        i 1 + he!
+                    end
+                    kind DIFF_ADD != if la 1 + la! end
+                    kind DIFF_DEL != if lb 1 + lb! end
+                end
+            end
+            hs 0 >= if sb a b edits hs he ctx + total min ha hb __diff_hunk drop end
+            sb
         end
     end
 end

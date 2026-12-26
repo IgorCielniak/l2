@@ -22,5 +22,17 @@ word main
     "UTC0" tz_parse show
     "XYZ" tz_parse show
     "" tz_parse show
+    # a damaged zone file: a header whose counts are below 0, or more than the
+    # file holds
+    100 halloc let f in
+        f "TZif2" memcpy 2drop
+        f 5 + 95 0 memset_bytes
+        f 100 tz_from_tzif show
+        f 28 + -0x7fffffff be32!
+        f 100 tz_from_tzif show
+        f 28 + 0 be32! f 44 + "TZif2" memcpy 2drop f 80 + 1 be32! f 72 + -0x7fffffff be32!
+        f 100 tz_from_tzif show
+        f hfree
+    end
     0
 end

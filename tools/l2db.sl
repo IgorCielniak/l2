@@ -1,6 +1,12 @@
 # l2db - a debugger for L2 programs (x86-64 Linux, through ptrace)
 #
 #   l2db PROGRAM [ARGS...]        (l2 db FILE.sl builds with --debug and runs it)
+#   l2db --attach PID             a program that runs already: stopped where it is
+#
+# Every thread stops when one does, and all go on together; step, next and
+# finish follow one thread.  A program attached to goes on when l2db ends,
+# as if it had never been stopped; processes a program makes are not
+# debugged.
 #
 # Commands (each one's short form in brackets; an empty line repeats step,
 # next, stepi, finish or continue):
@@ -29,8 +35,11 @@
 #   print EXPR [p]                      a value (see "Expressions" below)
 #   watch EXPR [w], unwatch [N] [uw]    print it at each stop
 #   frame N [fr]                        the caller N of where: locals and print are its own
+#   threads [th], thread N [t]          the threads, each with its place; another one looked at
+#   attach PID [at]                     a program that runs already
+#   detach [de]                         leave the program running
 #   kill [k]                            end the program
-#   quit [q]                            end the program and l2db
+#   quit [q]                            end the program and l2db; one attached to is left running
 #   help [h]
 #
 # Expressions (print, watch, a breakpoint's if) are L2's words, on a copy of
@@ -41,7 +50,7 @@
 # and or not band bor bxor shl shr, f+ f- f* f/ f< f>, dup drop swap over nip
 # rot, streq.  `print n 3 > s "x" streq and`.  Nothing is written.
 #
-# l2db --control IN,OUT PROGRAM [ARGS...] is for an editor: the commands come
+# l2db --control IN,OUT [PROGRAM [ARGS...]] is for an editor: the commands come
 # on the descriptor IN, a line "ID COMMAND" each (ID a number), and each has
 # an answer on OUT, a line of JSON (the program has the terminal, l2db writes
 # nothing there):
@@ -51,13 +60,16 @@
 #    "end": {"code": N} or {"signal": "SIGSEGV"}   it ended }
 # A command that runs the program is answered when it stops; {"running": PID}
 # comes when it starts.  state: reason (breakpoint, step, finish, until,
-# signal, pause; none when the command did not run it), breakpoint, signal,
+# signal, pause, attach, thread, exec; none when the command did not run it),
+# breakpoint, signal,
 # frame (the one looked at), frames [{word, file, line}], stack and rstack
 # {count, top: the first 64 cells from the top}, locals [{name, value}],
+# thread (its number) and threads [{n, word, file, line}] when there are more,
 # watches [{expr, value} or {expr, error}].  While the program runs, pause and
 # kill act at once, break, delete, watch and unwatch as soon as it can be
 # stopped for them (it goes on then); others are refused.  OUT's or IN's
-# end ends l2db and the program.
+# end ends l2db and the program (one attached to goes on).  detach's answer
+# has "detached": true.
 #
 # In a window of lev (LEV_TERM set: its :db) each stop is shown in lev's
 # file window too, by an OSC 51 request.
@@ -85,17 +97,31 @@ import process.sl
 import linedit.sl
 import ../libs/elf.sl
 import enum.sl
+import typetable.sl
 
-const PT_TRACEME 0
 const PT_PEEKDATA 2
 const PT_POKEDATA 5
 const PT_CONT 7
-const PT_KILL 8
 const PT_SINGLESTEP 9
 const PT_GETREGS 12
 const PT_SETREGS 13
-const PT_SETOPTIONS 0x4200
+const PT_DETACH 17
+const PT_GETEVENTMSG 0x4201
+const PT_SEIZE 0x4206
+const PT_INTERRUPT 0x4207
+const PT_LISTEN 0x4208
+const PT_PEEKSIGINFO 0x4209
+const PT_OPTIONS 30             # TRACEFORK, TRACEVFORK, TRACECLONE, TRACEEXEC
 const PT_O_EXITKILL 0x100000
+
+# The events of a stop (its status >> 16)
+const PT_EV_FORK 1
+const PT_EV_VFORK 2
+const PT_EV_CLONE 3
+const PT_EV_EXEC 4
+const PT_EV_STOP 128            # PT_INTERRUPT's, a new thread's first, SIGSTOP's
+
+const WAIT_ALL 0x40000000       # __WALL: threads too
 
 # user_regs_struct's offsets
 const R_R13 16
@@ -107,8 +133,10 @@ const R_RCX 88
 const R_RDX 96
 const R_RSI 104
 const R_RDI 112
+const R_ORIG 120                # the system call's number
 const R_RIP 128
 const R_RSP 152
+const R_GS 176
 
 # Why the program stopped
 enum Stop
@@ -117,7 +145,7 @@ enum Stop
     signal      # another signal (g_sig, given to it when it goes on), or
                 # --control's pause
     asked       # --control has commands that came while it ran
-    quiet       # a signal that is only passed on
+    other       # another thread stopped while the one looked at did a step
 end
 
 global g_prog                   # the program and its arguments (a cmd)
@@ -131,10 +159,26 @@ global g_text_lo                # its code's addresses
 global g_text_hi
 global g_dtop                   # dstack_top, rstack_top
 global g_rtop
+global g_main_dtop              # the main thread's (g_dtop, g_rtop, g_base_rsp: of the one looked at)
+global g_main_rtop
+global g_main_rsp
+global g_bias                   # how far the program is from where its file says (--pie)
 global g_pid                    # the program, or 0
+global g_tid                    # the thread looked at (stopped, but while a word waits)
+global g_thrs                   # its threads (a dyn_arr of Thr), and the last one's number
+global g_thr_n
+global g_said                   # the thread last said to be looked at
+global g_attached               # it was running before l2db (attach): it goes on after it
+global g_left                   # the command left the program running (detach)
+global g_sigs                   # room for a thread's signals
+global g_kids                   # processes it made, stopped at their start (a dyn_arr)
+global g_int3                   # the thread stopped at a breakpoint's int3
+global g_free                   # the others run while a thread does a step (a system call)
+global g_quick                  # the step is an instruction that does not wait
 global g_resumed                # how it was made to go on last (PT_CONT, PT_SINGLESTEP; 0: not yet)
 global g_sig                    # the signal it gets when it goes on
-global g_regs                   # its registers at the stop
+global g_regs                   # its registers at the stop, and room for another thread's
+global g_regs2
 global g_cell                   # PEEKDATA's cell
 global g_base_rsp               # the native stack at its start
 # The breakpoints: 4 cells each, the address, the number (0: a temporary
@@ -162,11 +206,12 @@ global g_out
 global g_text                   # what the command said (a strbuf)
 global g_inbuf                  # the input read and not yet used (a strbuf)
 global g_later                  # the commands that wait for the program to stop (a strlist)
-global g_poll                   # a poller of the input and SIGCHLD's descriptor, and room for its events
+global g_poll                   # a poller of the input and the signals' descriptors, and room for its events
 global g_events
-global g_sigfd
+global g_sigfd                  # SIGCHLD's, and with attach SIGINT's
+global g_intfd
 global g_steps                  # instructions stepped (the input is looked at now and then)
-global g_ctl_stop               # a SIGSTOP was sent to the program,
+global g_ctl_stop               # the program was asked to stop,
 global g_ctl_pause              # to stop it (not only for the commands that wait)
 global g_ran                    # the command ran the program
 global g_why                    # why it stopped (address, length)
@@ -205,37 +250,32 @@ word pt syscall.ptrace end
 # The cell at the address in the program (0 when it cannot be read).
 word peek
     g_cell @ 0 !
-    PT_PEEKDATA g_pid @ rot g_cell @ pt drop g_cell @ @
+    PT_PEEKDATA g_tid @ rot g_cell @ pt drop g_cell @ @
 end
 
 #poke [*, addr | cell] -> [*]
-word poke let a v in PT_POKEDATA g_pid @ a v pt drop end end
+word poke let a v in PT_POKEDATA g_tid @ a v pt drop end end
 
 #reg [* | offset] -> [* | value]
 word reg g_regs @ + @ end
 
 #reg! [*, offset | value] -> [*]
-# Sets the register in the program.
+# Sets the register in the thread looked at.
 word reg!
     let o v in
         g_regs @ o + v !
-        PT_SETREGS g_pid @ 0 g_regs @ pt drop
+        PT_SETREGS g_tid @ 0 g_regs @ pt drop
     end
 end
 
 #get-regs [*] -> [*]
-word get-regs PT_GETREGS g_pid @ 0 g_regs @ pt drop end
+word get-regs PT_GETREGS g_tid @ 0 g_regs @ pt drop end
 
 #rip [*] -> [* | address]
 word rip R_RIP reg end
 
 #rsp [*] -> [* | address]
 word rsp R_RSP reg end
-
-#resume [* | request] -> [*]
-# The program goes on (PT_CONT, or an instruction), with the signal it
-# stopped at.
-word resume dup g_resumed! g_pid @ 0 g_sig @ pt drop 0 g_sig! end
 
 #quiet-signal? [* | sig] -> [* | flag]
 # A signal that says nothing is wrong (SIGALRM, SIGCHLD, SIGURG, SIGVTALRM,
@@ -244,82 +284,798 @@ word quiet-signal?
     let s in s 14 == s 17 == or s 23 == or s 26 == or s 27 == or s 28 == or s 29 == or end
 end
 
-#wait-stop [*] -> [* | why]
-# Waits for the program to stop or end; an end and a signal are said (but
-# for the quiet ones, which do not stop it).
-word wait-stop
-    begin wait-any dup Stop.quiet != if ret end drop g_resumed @ resume again
+# ---------------------------------------------------------------------------
+#  Its threads
+# ---------------------------------------------------------------------------
+# All of them are traced; one that stops stops the others, and the program
+# goes on with all.  A step is the thread's alone, but for a system call,
+# which may wait for another.
+
+struct Thr
+    field tid int
+    field num int               # its number (thread N)
+    field run int               # it runs (2: the main thread ended before the others)
+    field sig int               # the signal it gets when it goes on
+    field pend int              # what waitpid said of it, not handled yet (-1: nothing)
+    field at int                # where it was stopped for the user (0: it went on)
+    field held int              # a stop signal holds it (SIGSTOP, Ctrl-Z)
 end
 
-#wait-any [*] -> [* | why]
-# wait-stop, a quiet signal a stop too.
-word wait-any
-    g_ctl @ if ctl-wait else g_pid @ 0 waitpid nip end
+#thr-count [*] -> [* | n]
+word thr-count g_thrs @ da_len end
+
+#thr-at [* | i] -> [* | thr]
+word thr-at g_thrs @ swap da_get end
+
+#thr-find [* | tid] -> [* | thr]
+# The thread, or 0.
+word thr-find
+    let id in
+        thr-count for i in i thr-at Thr.tid@ id == if i thr-at ret end end
+        0
+    end
+end
+
+#thr-new [* | tid] -> [* | thr]
+# A thread (stopped) more.
+word thr-new
+    Thr.size halloc
+    let id t:Thr in
+        id t.tid! 1 g_thr_n+! g_thr_n @ t.num!
+        0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held!
+        g_thrs @ t da_push g_thrs!
+        t
+    end
+end
+
+#thr-drop [* | thr] -> [*]
+# It ended.
+word thr-drop
+    let t in
+        thr-count for i in i thr-at t == if g_thrs @ i da_remove 2drop break end end
+        t hfree
+    end
+end
+
+#thrs-clear [*] -> [*]
+word thrs-clear
+    thr-count for i in i thr-at hfree end
+    g_thrs @ da_clear g_thrs! 0 g_thr_n!
+end
+
+#proc-path [*, pid, name | name_len] -> [*, addr | len]
+# "/proc/PID/NAME".
+word proc-path let pid a n in "/proc/" pid int>str str_cat "/" str_cat a n str_cat end end
+
+#task? [* | tid] -> [* | flag]
+# A thread of the program has the id.
+word task? int>str "task/" 2swap str_cat g_pid @ -rot proc-path exists? end
+
+#thr-gone? [* | tid] -> [* | flag]
+# The main thread ended (a zombie until the others have).
+word thr-gone?
+    int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 1 ret end
+    let a n in
+        # (PID (NAME) STATE: a name may have a parenthesis)
+        a n ")" last_index_of
+        let k in k 0 < if 1 else a k + 2 + c@ 'Z' == end end
+        a n str_free
+    end
+end
+
+#in-call? [*] -> [* | flag]
+# The thread looked at is at a system call, or was stopped in one that goes
+# on: its next instruction may wait.
+word in-call?
+    rip peek 0xffff band 0x050f == if 1 ret end
+    R_ORIG reg 0 >= R_RAX reg -516 >= and R_RAX reg -512 <= and
+end
+
+#thr-go [* | thr] -> [*]
+# The thread goes on, as the program was made to last.
+word thr-go
+    let t:Thr in
+        g_resumed @ PT_SINGLESTEP == if t.tid@ g_tid @ == else 0 end if PT_SINGLESTEP
+        elif t.held@ if PT_LISTEN
+        else PT_CONT end
+        t.tid@ 0 t.sig@ pt drop
+        0 t.sig! 0 t.at! 1 t.run!
+    end
+end
+
+#resume [* | request] -> [*]
+# The program goes on (PT_CONT: each thread with nothing left to say), or
+# the thread looked at does an instruction; with the signals they stopped at.
+word resume
+    dup g_resumed! 0 g_sig!
+    PT_SINGLESTEP == if
+        g_tid @ thr-find dup if dup Thr.pend@ 0 < if thr-go else drop end else drop end
+    else
+        thr-count for i in
+            i thr-at let t:Thr in t.run@ 0 == t.pend@ 0 < and if t thr-go end end
+        end
+    end
+end
+
+#look-at [* | thr] -> [*]
+# The thread is the one looked at: its registers and the tops of its stacks.
+word look-at
+    let t:Thr in
+        t.tid@ g_tid! get-regs
+        g_main_dtop @ g_dtop! g_main_rtop @ g_rtop! g_main_rsp @ g_base_rsp!
+        t.tid@ g_pid @ == if ret end
+        0 g_dtop! 0 g_rtop! rsp 0x100000 + g_base_rsp!
+        # (its header, see threads.sl: itself, then the data stack's top; the
+        # thread's own block is before it.  One C made has none at first)
+        R_GS reg
+        let gs in
+            gs 0 == if ret end
+            gs peek gs != if ret end
+            gs 24 + peek g_dtop!
+            gs 20480 -
+            let b in
+                b 64 + peek t.tid@ == if
+                    b 40 + peek g_dtop! b 48 + peek g_rtop! b 56 + peek g_base_rsp!
+                end
+            end
+        end
+    end
+end
+
+#thr-say [*] -> [*]
+# "[thread N] ", when a stop is told of another thread than before.
+word thr-say
+    g_tid @ g_said @ != g_said @ 0 != and if "[thread " put g_tid @ thr-find Thr.num@ say-int "] " put end
+    g_tid @ g_said!
+end
+
+#bp-back [* | tid] -> [* | flag]
+# The thread, stopped by a trap, is at a breakpoint's int3: back at its
+# address.
+word bp-back
+    let id in
+        PT_GETREGS id 0 g_regs2 @ pt drop
+        g_regs2 @ R_RIP + @ 1 -
+        let a in
+            bp-count for i in
+                i bp-addr a == g_bps @ i 4 * 2 + da_get -1 != and if
+                    g_regs2 @ R_RIP + a !
+                    PT_SETREGS id 0 g_regs2 @ pt drop
+                    1 ret
+                end
+            end
+        end
+        0
+    end
+end
+
+#child-off [*, pid | own] -> [*]
+# A process the program made goes its way (own: with a memory of its own,
+# from which the breakpoints are taken).
+word child-off
+    let id own in
+        # (it stops at its start: waited for, when that was not yet)
+        0
+        g_kids @ da_len for i in g_kids @ i da_get id == if g_kids @ i da_remove 2drop drop 1 break end end
+        not if id WAIT_ALL waitpid ignore drop end
+        own if
+            bp-count for i in
+                g_bps @ i 4 * 2 + da_get
+                let b in
+                    b 0 >= if
+                        g_cell @ 0 ! PT_PEEKDATA id i bp-addr g_cell @ pt drop
+                        PT_POKEDATA id i bp-addr g_cell @ @ -256 band b bor pt drop
+                    end
+                end
+            end
+        end
+        PT_DETACH id 0 0 pt drop
+    end
+end
+
+#made-one [*, event | id] -> [*]
+# What the thread that stopped made: a process goes its way, a thread is one of the program's.
+word made-one
+    let ev id in
+        ev PT_EV_CLONE == if id task? if ret end end
+        id ev PT_EV_FORK == child-off
+    end
+end
+
+#thr-event [*, thr | status] -> [* | event]
+# The ptrace event of the stop (0: none), what was made by one seen to.
+word thr-event
+    16 shr
+    let t:Thr ev in
+        ev PT_EV_FORK >= ev PT_EV_CLONE <= and if
+            g_cell @ 0 ! PT_GETEVENTMSG t.tid@ 0 g_cell @ pt drop
+            ev g_cell @ @ made-one
+        end
+        ev
+    end
+end
+
+#hold-signal? [* | sig] -> [* | flag]
+# SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU.
+word hold-signal? let s in s 19 >= s 22 <= and end end
+
+#call-again [* | tid] -> [*]
+# A wait for descriptors or a semaphore ends with EINTR when its thread is
+# only stopped: it is made again, so that the program knows nothing of it.
+word call-again
+    let id in
+        PT_GETREGS id 0 g_regs2 @ pt drop
+        g_regs2 @ R_RAX + @ -4 != if ret end
+        g_regs2 @ R_ORIG + @
+        let c in
+            # (epoll_wait, epoll_pwait, epoll_pwait2, semop, semtimedop, io_getevents, rt_sigtimedwait)
+            c 232 == c 281 == or c 441 == or c 65 == or c 220 == or c 208 == or c 128 == or not if ret end
+            g_regs2 @ R_RAX + c ! g_regs2 @ R_ORIG + -1 !
+            g_regs2 @ R_RIP + -2 +!
+            PT_SETREGS id 0 g_regs2 @ pt drop
+        end
+    end
+end
+
+#trap-waits? [* | tid] -> [* | flag]
+# The thread was stopped as it came to an int3 (or ended a step), whose
+# SIGTRAP is still to come: it is to be taken first.
+word trap-waits?
+    let id in
+        # (from the first of its signals on, 8 at most, 128 bytes each)
+        g_sigs @ 0 ! g_sigs @ 8 + 8 32 shl !
+        PT_PEEKSIGINFO id g_sigs @ g_sigs @ 16 + pt
+        for i in g_sigs @ 16 + i 128 * + u32@ 5 == if 1 ret end end
+        0
+    end
+end
+
+#thr-wait [* | thr] -> [*]
+# Waits until the thread, told to, has stopped.  What stopped it instead is
+# kept for later, a breakpoint left to be come to again.
+word thr-wait
+    let t:Thr in
+        0
+        let st in
+            begin
+                t.tid@ WAIT_ALL t.tid@ g_pid @ == if WNOHANG bor end waitpid
+                let r s in
+                    r 0 < if 2 t.run! ret end
+                    r if s st! break end
+                    # (the main thread may have ended: it says nothing until the others have)
+                    t.tid@ thr-gone? if t.tid@ WAIT_ALL WNOHANG bor waitpid st! if break end 2 t.run! ret end
+                    50 sleep_us
+                end
+            again
+            0 t.run!
+            st 255 band 127 != if
+                t.tid@ g_pid @ == if st t.pend! else t thr-drop end ret
+            end
+            t st thr-event
+            let ev in
+                ev PT_EV_EXEC == if st t.pend! ret end
+                ev PT_EV_STOP == if
+                    st 8 shr 255 band hold-signal? t.held!
+                    t.tid@ trap-waits? if PT_CONT t.tid@ 0 0 pt drop t thr-wait ret end
+                    t.tid@ call-again ret
+                end
+                ev if ret end
+            end
+            st 8 shr 255 band
+            let s in
+                s 5 == if
+                    t.tid@ bp-back not g_resumed @ PT_SINGLESTEP == t.tid@ g_tid @ == and and if st t.pend! end
+                elif s quiet-signal? if s t.sig!
+                else st t.pend! end
+            end
+        end
+    end
+end
+
+#thrs-stop [*] -> [*]
+# Every thread stopped, and those made meanwhile known.
+word thrs-stop
+    thr-count for i in i thr-at let t:Thr in t.run@ 1 == if PT_INTERRUPT t.tid@ 0 0 pt drop end end end
+    # (from the last: one that ended is dropped)
+    thr-count
+    while dup 0 > do
+        1 -
+        dup thr-at let t:Thr in t.run@ 1 == if t thr-wait end end
+    end
+    drop
+    g_pid @ "task" proc-path listdir
+    let d in
+        d 0 < if ret end
+        d dl_len for i in
+            d i dl_name parse_int drop
+            let id in
+                id thr-find not if
+                    id WAIT_ALL waitpid
+                    let r s in r 0 > if s 255 band 127 == if id thr-new drop end end end
+                end
+            end
+        end
+        d dl_free
+    end
+end
+
+#thrs-look [* | thr] -> [*]
+# A thread stopped: so do the others, and it is the one looked at.
+word thrs-look
+    let t:Thr in
+        # (a step was the thread's alone)
+        g_resumed @ PT_SINGLESTEP != g_free @ or if thrs-stop end
+        # (one is stopped: who asked for it need not wait)
+        0 g_ctl_stop!
+        t look-at
+        rip t.at!
+    end
+end
+
+#the-end [* | status] -> [*]
+# The program ended: said, and kept.
+word the-end
     let s in
         s wifexited if
             "[exited with code " put s wexitstatus say-int "]" say
             0 g_end_sig! s wexitstatus g_end_code!
-            0 g_pid! Stop.ended ret
-        end
-        s wifsignaled if
+        else
             "[ended by " put s 127 band signal_name put "]" say
-            s 127 band g_end_sig! 0 g_pid! Stop.ended ret
+            s 127 band g_end_sig!
         end
-        get-regs
-        s 8 shr 255 band
-        dup 5 == if drop Stop.trap ret end
-        dup 19 == g_ctl_stop @ and if
-            # (the SIGSTOP --control sent)
-            drop 0 g_ctl_stop!
-            g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal else Stop.asked end
-            ret
-        end
-        g_sig over !
-        dup quiet-signal? g_resumed @ 0 != and if drop Stop.quiet ret end
-        # (a fault's report made: the crash handler gives the signal again)
-        rip 0 frame-name "__l2_crash" streq if drop Stop.quiet ret end
-        "Program received " put signal_name say
-        "signal" reason
-        Stop.signal
     end
+    it-is-gone
+end
+
+#it-is-gone [*] -> [*]
+# No program is there any more.
+word it-is-gone
+    0 g_pid! 0 g_tid! 0 g_said! 0 g_attached! thrs-clear bps-forget
+end
+
+#thr-report [* | thr] -> [* | why]
+# What waitpid said of the thread: why the program stopped, or -1 when it
+# goes on.
+word thr-report
+    let t:Thr in
+        t.pend@ -1 t.pend!
+        let st in
+            st 255 band 127 != if
+                t.tid@ g_pid @ == if st the-end Stop.ended ret end
+                # (stepped to its end: another one is looked at)
+                g_resumed @ PT_SINGLESTEP == t.tid@ g_tid @ == and
+                let stepped in
+                    t thr-drop
+                    stepped if
+                        "[the thread ended]" say
+                        thr-count for i in
+                            i thr-at let o:Thr in o.run@ 2 != if o thrs-look "thread" reason Stop.other ret end end
+                        end
+                    end
+                end
+                -1 ret
+            end
+            t st thr-event
+            let ev in
+                ev PT_EV_EXEC == if
+                    # (the other threads are gone, the memory is another program's)
+                    thr-count for i in i thr-at let o:Thr in o t != if 2 o.run! end end end
+                    bps-forget g_bps @ da_clear g_bps!
+                    t thrs-look
+                    "[the program became " put g_pid @ exe-of put " (exec): its words are not known, continue lets it run]" say
+                    "exec" reason Stop.signal ret
+                end
+                ev PT_EV_STOP == if
+                    st 8 shr 255 band hold-signal? t.held!
+                    g_ctl_stop @ if t.tid@ trap-waits? not else 0 end if
+                        0 g_ctl_stop!
+                        g_ctl_pause @ if
+                            0 g_ctl_pause!
+                            # (in the thread looked at before, when it is still there)
+                            g_tid @ thr-find dup 0 == if drop t end thrs-look
+                            "pause" reason g_ctl @ not if "Interrupted" say end Stop.signal ret
+                        end
+                        t.tid@ call-again
+                        g_tid @ thr-find dup 0 == if drop t end thrs-look
+                        Stop.asked ret
+                    end
+                    t thr-go -1 ret
+                end
+                ev if t thr-go -1 ret end
+            end
+            st 8 shr 255 band
+            let s in
+                s 5 == if t.tid@ bp-back g_int3! t thrs-look Stop.trap ret end
+                s quiet-signal? if s t.sig! t thr-go -1 ret end
+                # (a fault's report made: the crash handler gives the signal again)
+                PT_GETREGS t.tid@ 0 g_regs2 @ pt drop
+                g_regs2 @ R_RIP + @ 0 frame-name "__l2_crash" streq if s t.sig! t thr-go -1 ret end
+                t thrs-look s t.sig! s g_sig! thr-say
+                "Program received " put s signal_name say
+                "signal" reason
+                Stop.signal
+            end
+        end
+    end
+end
+
+#wait-child [*] -> [*, tid | status]
+# waitpid for the program's threads.  An instruction that is no system call
+# is waited for as it is.
+word wait-child
+    g_quick @ if g_tid @ WAIT_ALL waitpid ret end
+    g_poll @ if wait-polled else -1 WAIT_ALL waitpid end
+end
+
+#wait-stop [*] -> [* | why]
+# Waits for the program to stop or end; an end and a signal are said (but
+# for the quiet ones, which do not stop it).
+word wait-stop
+    0 g_int3!
+    begin
+        0
+        # (what another thread has to say waits while this one alone does a step)
+        thr-count for i in
+            i thr-at
+            let t:Thr in
+                t.pend@ 0 >= t.tid@ g_tid @ == g_resumed @ PT_SINGLESTEP != or g_free @ or and if drop t break end
+            end
+        end
+        let t:Thr in
+            t 0 == if
+                wait-child
+                let id st in
+                    id 0 < if "[the program is gone]" say 0 g_end_sig! 0 g_end_code! it-is-gone Stop.ended ret end
+                    id thr-find t!
+                    t if 0 t.run! st t.pend!
+                    elif st 255 band 127 == if
+                        # (a thread the program made; or a process, told of by its maker)
+                        id task? if id thr-new g_resumed @ PT_SINGLESTEP == g_free @ not and if drop else thr-go end
+                        else g_kids @ id da_push g_kids! end
+                    end
+                end
+            end
+            t if t thr-report dup 0 >= if ret end drop end
+        end
+    again
 end
 
 #running? [*] -> [* | flag]
 # Says so when the program is not running.
 word running?
     g_pid @ if 1 ret end
-    "the program is not running (run starts it)" say 0
+    g_elf @ if "the program is not running (run starts it)" else "no program (attach PID debugs one that runs)" end say 0
 end
 
 #kill-it [*] -> [*]
 word kill-it
     g_pid @ not if ret end
     g_pid @ 9 kill ignore
-    g_pid @ 0 waitpid ignore drop
-    0 g_pid!
+    begin
+        -1 WAIT_ALL waitpid
+        let id st in id 0 < id g_pid @ == st 255 band 127 != and or if break end end
+    again
+    it-is-gone
+end
+
+#leave-it [*] -> [*]
+# The program is debugged no more: it goes on, as if it had never been
+# stopped.
+word leave-it
+    g_pid @ not if ret end
+    thrs-stop bps-remove
+    thr-count for i in
+        i thr-at
+        let t:Thr in
+            # (a signal not given yet is given now)
+            t.pend@ 0 >= if t.pend@ 16 shr 0 == if t.pend@ 8 shr 255 band dup 5 != if t.sig! else drop end end end
+            t.run@ 2 != if PT_DETACH t.tid@ 0 t.sig@ pt drop end
+        end
+    end
+    it-is-gone
+end
+
+#end-it [*] -> [*]
+# l2db ends: so does the program it started, one attached to goes on.
+word end-it g_attached @ if leave-it else kill-it end end
+
+#exe-of [* | pid] -> [*, addr | len]
+# The path of the file the process runs (" (deleted)" after it when it is
+# no more there), "" when that cannot be known.
+word exe-of
+    "exe" proc-path 4096 halloc
+    let a n b in
+        n drop a b 4095 syscall.readlink
+        let k in k 0 < if "" else b k end end
+    end
+end
+
+#base-of [* | pid] -> [* | address]
+# Where the process has the start of the file it runs.
+word base-of
+    let pid in
+        pid exe-of pid "maps" proc-path file_read not if 2drop 2drop 0 ret end
+        lines
+        let xa xn ls in
+            ls strlist_len for i in
+                ls i strlist_get
+                let a n in
+                    a n xa xn ends_with? if a n '-' index_of_byte a swap parse_hex drop ret end
+                end
+            end
+        end
+        0
+    end
+end
+
+#place-program [*] -> [*]
+# The addresses known are the program's: one that is position independent
+# (--pie) is where the kernel put it.
+word place-program
+    g_elf @ Elf.data@ 16 + u16@ 3 != if ret end
+    g_pid @ base-of g_bias @ -
+    let d in
+        d 0 == if ret end
+        g_elf @ g_lines @ g_inl @ d elf_move
+        d g_bias+! d g_text_lo+! d g_text_hi+! d g_main_dtop+! d g_main_rtop+!
+        bp-count for i in g_bps @ i bp-addr d + i 4 * da_set end
+    end
 end
 
 #start [*] -> [* | ok]
 # Starts the program, stopped at its first instruction.
 word start
-    kill-it
-    fork
-    dup 0 == if
-        drop
-        # (what --control blocks and ignores is l2db's own)
-        g_ctl @ if SIGCHLD sig_unblock ignore SIGINT signal_default ignore SIGPIPE signal_default ignore end
-        PT_TRACEME 0 0 0 pt drop
-        g_prog @ cmd_exec ignore
-        "l2db: cannot run the program" eputs 127 exit
+    end-it
+    open_pipe fork
+    let r w pid in
+        pid 0 == if
+            # (what --control blocks and ignores is l2db's own)
+            g_ctl @ if SIGCHLD sig_unblock ignore SIGPIPE signal_default ignore end SIGINT signal_default ignore
+            # (once it is traced)
+            w close ignore
+            r g_cell @ 1 read 1 != if 127 exit end
+            g_prog @ cmd_exec ignore
+            "l2db: cannot run the program" eputs 127 exit
+        end
+        r close ignore
+        pid 0 < if w close ignore "l2db: fork failed" say 0 ret end
+        pid g_pid! pid g_tid! pid g_said!
+        PT_SEIZE pid 0 PT_OPTIONS PT_O_EXITKILL bor pt
+        0 < if "l2db: the program cannot be traced" say w close ignore pid 0 waitpid ignore drop it-is-gone 0 ret end
+        0 g_sig! 0 g_resumed! 0 g_ctl_stop! 0 g_ctl_pause! frames-old
+        g_ctl @ if ctl-started end
+        w "x" write_all ignore w close ignore
+        begin
+            pid WAIT_ALL waitpid nip
+            let st in
+                st 255 band 127 != if st the-end 0 ret end
+                st 16 shr PT_EV_EXEC == if break end
+                PT_CONT pid 0 st 16 shr if 0 else st 8 shr 255 band end pt drop
+            end
+        again
+        pid thr-new
+        place-program
+        look-at
+        rsp g_main_rsp! rsp g_base_rsp!
+        1
     end
-    dup 0 < if drop "l2db: fork failed" say 0 ret end
-    g_pid!
-    0 g_sig! 0 g_resumed! 0 g_ctl_stop! 0 g_ctl_pause! frames-old
-    g_ctl @ if ctl-started end
-    wait-stop Stop.trap != if 0 ret end
-    PT_SETOPTIONS g_pid @ 0 PT_O_EXITKILL pt drop
-    g_base_rsp rsp !
-    1
+end
+
+#l2-elf? [* | elf] -> [* | flag]
+# An L2 program's: it has the stacks' symbols (elf freed).
+word l2-elf? dup "dstack_top" elf_sym_find nip swap elf_free end
+
+#unload [*] -> [*]
+# Another program is to be debugged.
+word unload g_bps @ da_clear g_bps! g_conds @ da_clear g_conds! 0 g_bias! 0 g_cur_file! end
+
+#cannot-attach [*, pid | error] -> [*]
+# Why the kernel does not let l2db trace the process.
+word cannot-attach
+    let pid e in
+        "cannot attach to " put pid say-int ": " put
+        e -3 == if "it ended" say ret end
+        e -1 != if e strerror say ret end
+        pid "status" proc-path file_read not if 2drop "" str_copy end
+        let a n in
+            a n "State:" status-field "Z" streq if "it ended (its parent has not taken note yet)" say ret end
+            a n "TracerPid:" status-field parse_int drop
+            let tr in tr if "it is debugged already, by process " put tr say-int " (" put tr exe-of put ")" say ret end end
+            a n "Uid:" status-field parse_int drop syscall.geteuid
+            let owner me in
+                owner me != me 0 != and if "it belongs to another user (" put owner say-int "): run l2db as that user or as root" say ret end
+            end
+        end
+        "/proc/sys/kernel/yama/ptrace_scope" file_read not if 2drop "0" end trim parse_int drop
+        let scope in
+            scope 1 == if
+                "the kernel lets a program be debugged only by the one that started it
+(kernel.yama.ptrace_scope is 1).  Either run l2db as root, or allow it until the next boot:
+    sudo sysctl kernel.yama.ptrace_scope=0" say
+            elif scope 2 == if "only root may (kernel.yama.ptrace_scope is 2): run l2db as root" say
+            elif scope 3 == if "the kernel allows it to no one until the next boot (kernel.yama.ptrace_scope is 3)" say
+            else "the kernel does not allow it (it may be a setuid program, or in a container without CAP_SYS_PTRACE)" say end
+        end
+    end
+end
+
+#status-field [*, text, text_len, name | name_len] -> [*, addr | len]
+# The first value of a line of /proc/PID/status ("0": there is none).
+word status-field
+    let a n na nn in
+        a n na nn index_of
+        let k in
+            k 0 < if "0" ret end
+            a k + nn + n k - nn -
+            let p pn in
+                while pn if p c@ 33 < else 0 end do p 1 + p! pn 1 - pn! end
+                0
+                while dup pn < if p over + c@ 33 >= else 0 end do 1 + end
+                p swap
+            end
+        end
+    end
+end
+
+#thrs-seize [* | pid] -> [* | error]
+# Every thread of the process traced, and stopped.
+word thrs-seize
+    let pid in
+        PT_SEIZE pid 0 PT_OPTIONS pt dup 0 < if ret end drop
+        pid g_pid! pid g_tid!
+        pid thr-new let t:Thr in 1 t.run! end
+        begin
+            0
+            pid "task" proc-path listdir
+            let d in
+                d 0 < if drop -3 ret end
+                d dl_len for i in
+                    d i dl_name parse_int drop
+                    let id in
+                        id thr-find not if
+                            # (refused: made by a traced one, and so traced already)
+                            PT_SEIZE id 0 PT_OPTIONS pt 0 == if id thr-new let t:Thr in 1 t.run! end drop 1 end
+                        end
+                    end
+                end
+                d dl_free
+            end
+            # (until no new one is found: those there are may make more)
+            0 == if break end
+        again
+        thrs-stop
+        0
+    end
+end
+
+#start-stack [* | pid] -> [* | address]
+# Where the process's native stack started.
+word start-stack
+    "stat" proc-path file_read not if 2drop 0 ret end
+    let a n in
+        a n ")" last_index_of 2 +
+        let k in a k + n k - trim split_ws end
+        # (the 28th field, the third after the name)
+        let f in f strlist_len 25 > if f 25 strlist_get parse_int drop else 0 end end
+    end
+end
+
+#said-changes [*] -> [*]
+# Says so when the program's file is another now, or sources are newer
+# than it.
+word said-changes
+    g_pid @ exe-of
+    let xa xn in
+        xa xn " (deleted)" ends_with? if
+            xa xn 10 - 2dup exists? if put " was built again since the program started: it is debugged as it was" say
+            else put " is there no more: the program is debugged as it was" say end
+        end
+    end
+    g_lines @ not if ret end
+    g_pid @ "exe" proc-path file_mtime_ns
+    let built in
+        g_lines @ elf_line_files for i in
+            g_lines @ i 1 + elf_line_file
+            let a n in
+                a n file_mtime_ns built > if
+                    i 1 + file-shown put " was changed since the program was built: its lines may be others now" say ret
+                end
+            end
+        end
+    end
+end
+
+#cmd-attach [*, addr | len] -> [*]
+# attach PID: a program that runs, stopped where it is.
+word cmd-attach
+    trim parse_int
+    let pid ok in
+        ok pid 0 > and not if "attach PID: the number of a process (pgrep NAME, l2 live)" say ret end
+        g_pid @ if "a program is debugged already (detach or kill ends that)" say ret end
+        pid "status" proc-path file_read not if 2drop "no process " put pid say-int "" say ret end
+        "Tgid:" status-field parse_int drop
+        let main_ in main_ pid != if pid say-int " is a thread of process " put main_ say-int ": attach " put main_ say-int "" say ret end end
+        pid getpid == if "that is l2db itself" say ret end
+        pid exe-of 2dup " (deleted)" ends_with? if 10 - end
+        let xa xn in
+            xn 0 == if pid -1 cannot-attach ret end
+            pid "exe" proc-path elf_open dup if l2-elf? else drop 0 end not if
+                "process " put pid say-int " runs " put xa xn put ", which is not an L2 program l2db knows: it has no symbols of one (or was built with --strip)" say ret
+            end
+            unload pid "exe" proc-path load not if ret end
+            pid thrs-seize
+            dup 0 < if thrs-clear 0 g_pid! 0 g_tid! pid swap cannot-attach ret end drop
+            1 g_attached! signals-open 0 g_sig! 0 g_resumed! 0 g_ctl_stop! 0 g_ctl_pause!
+            place-program frames-old
+            pid start-stack g_main_rsp!
+            said-changes
+            # (the main thread, unless it ended)
+            0
+            let t:Thr in
+                thr-count for i in i thr-at Thr.run@ 2 != if i thr-at t! break end end
+                0 g_said! t look-at t.tid@ g_said!
+            end
+            1 g_ran! "attach" reason 0 g_hide!
+            "Attached to " put pid say-int ", " put xa xn put
+            thr-count 1 > if " (" put thr-count say-int " threads)" put end ", stopped in" say
+            cmd-where
+            # (list's place: the innermost line of the program)
+            frame-count for i in
+                i frame-addr i frame-hide frame-line
+                let f l in l if f g_cur_file! l g_cur_line! f l show-line 1 g_shown! break end end
+            end
+        end
+    end
+end
+
+#cmd-detach [*] -> [*]
+word cmd-detach
+    running? not if ret end
+    g_pid @ leave-it
+    "Detached from " put say-int ": it runs on" say
+    1 g_left!
+end
+
+#cmd-threads [*] -> [*]
+# The threads, each with where it is.
+word cmd-threads
+    g_tid @ g_hide @
+    let was hide in
+        thr-count for i in
+            i thr-at
+            let t:Thr in
+                t.tid@ was == if "* " else "  " end put
+                t.num@ say-int "  " put t.tid@ say-int "  " put
+                t.run@ 2 == if "(ended)" say
+                else
+                    t look-at
+                    t.tid@ was == if hide else 0 end g_hide!
+                    # (the innermost word that has a line, else the innermost)
+                    rip g_hide @ show-frame
+                end
+            end
+        end
+        was thr-find look-at hide g_hide!
+    end
+end
+
+#cmd-thread [*, addr | len] -> [*]
+# thread N: the one looked at from now on.
+word cmd-thread
+    trim dup 0 == if 2drop cmd-threads ret end
+    parse_int not if drop "thread N (threads lists them)" say ret end
+    let n in
+        thr-count for i in
+            i thr-at
+            let t:Thr in
+                t.num@ n == t.run@ 2 != and if
+                    t look-at rip t.at! t.sig@ g_sig!
+                    0 g_hide! frames-old rip show-place ret
+                end
+            end
+        end
+        "no thread " put n say-int " (threads lists them)" say
+    end
 end
 
 # ---------------------------------------------------------------------------
@@ -414,9 +1170,21 @@ word stops-at?
     end
 end
 
+#bps-forget [*] -> [*]
+# The program is gone, and its int3s with it.
+word bps-forget bp-count for i in g_bps @ -1 i 4 * 2 + da_set end end
+
+#leave-signals [*, sig-word] -> [*]
+# SIGINT, SIGTERM and SIGHUP blocked (or no more): with the int3s in a
+# program that is to live on, l2db does not end before they are out.
+word leave-signals
+    let w in g_attached @ g_intfd @ and if SIGINT w call ignore SIGTERM w call ignore SIGHUP w call ignore end end
+end
+
 #bps-insert [*] -> [*]
 # The int3s in, at each breakpoint (one per address).
 word bps-insert
+    &sig_block leave-signals
     bp-count upto
         let i in
             g_bps @ i 4 * 2 + da_get 0 < if
@@ -455,25 +1223,12 @@ word bps-remove
         end
     end
     drop
+    &sig_unblock leave-signals
 end
 
 # ---------------------------------------------------------------------------
 #  Symbols and lines
 # ---------------------------------------------------------------------------
-
-#keep-symbol? [*, addr | len] -> [* | flag]
-# A code symbol that names a word or a routine: not a local label, a
-# branch's or a string's.
-word keep-symbol?
-    let a n in
-        n 0 == if 0 ret end
-        a n 46 index_of_byte 0 >= if 0 ret end
-        a n "L_" starts_with? if 0 ret end
-        a n "L2DS" starts_with? if 0 ret end
-        a n "syscall_" starts_with? a n "_skip_r" index_of 0 >= and if 0 ret end
-        a n "l2cb_" starts_with? not
-    end
-end
 
 #sym-before? [*, i | j] -> [* | order]
 # sort_by's order of two symbols (by address).
@@ -485,7 +1240,7 @@ word load-symbols
     g_elf @ elf_sym_count upto
         let i in
             g_elf @ i elf_sym_code? if
-                g_elf @ i elf_sym_name keep-symbol? if g_syms @ i da_push g_syms! end
+                g_elf @ i elf_sym_name elf_word_symbol? if g_syms @ i da_push g_syms! end
             end
         end
     end
@@ -651,7 +1406,7 @@ end
 #show-place [* | address] -> [*]
 # "WORD at FILE:LINE" and the line (list's place from then on).
 word show-place
-    1 g_shown!
+    1 g_shown! thr-say
     dup g_hide @ frame-name put
     g_hide @ frame-line
     let f l in
@@ -668,16 +1423,64 @@ end
 # ---------------------------------------------------------------------------
 
 #step-insn [*] -> [* | why]
-# One instruction.
+# One instruction, of the thread looked at.  Where it may wait the others
+# go on meanwhile.
 word step-insn
     0 g_hide! frames-old
-    begin
-        g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
-        PT_SINGLESTEP resume
-        wait-stop
-        dup Stop.asked != if ret end
-        drop ctl-later
-    again
+    g_tid @
+    let id in
+        begin
+            g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
+            in-call? not g_quick!
+            g_quick @ not thr-count 1 > and rip bp-at 0 < and g_free!
+            g_free @ if
+                PT_CONT g_resumed!
+                thrs-past-bps bps-insert
+                thr-count for i in
+                    i thr-at let t:Thr in t.tid@ id != t.run@ 0 == and t.pend@ 0 < and if t thr-go end end
+                end
+            end
+            PT_SINGLESTEP resume
+            wait-stop
+            0 g_quick!
+            g_free @ if 0 g_free! g_pid @ if bps-remove end end
+            let why in
+                why Stop.asked == if ctl-later
+                elif why Stop.trap == g_tid @ id != and if
+                    rip stops-at? if frames-old id step-over-with Stop.other ret end
+                    # (a breakpoint not for it: on with the step)
+                    id thr-find dup 0 == if drop Stop.other ret end look-at
+                else id step-over-with why ret end
+            end
+        again
+    end
+end
+
+#step-over-with [* | tid] -> [*]
+# The thread's step is not waited for any more: its end, when another one
+# stopped first, is no news.
+word step-over-with
+    thr-find
+    let t:Thr in t if t.pend@ 0x57f == t.tid@ g_tid @ != and if -1 t.pend! end end end
+end
+
+#thrs-past-bps [*] -> [*]
+# Threads that stopped at a breakpoint before, and now go on, are to be
+# off its address: that instruction run.
+word thrs-past-bps
+    thr-count for i in
+        i thr-at
+        let t:Thr in
+            t.tid@ g_tid @ != t.at@ 0 != and t.run@ 0 == and t.pend@ 0 < and if
+                PT_GETREGS t.tid@ 0 g_regs2 @ pt drop
+                t.at@ g_regs2 @ R_RIP + @ == t.at@ bp-at 0 >= and if
+                    PT_SINGLESTEP t.tid@ 0 0 pt drop
+                    t.tid@ WAIT_ALL waitpid nip
+                    let st in st 0xffff band 0x57f == st 16 shr 0 == and not if st t.pend! end end
+                end
+            end
+        end
+    end
 end
 
 #go [*] -> [* | why]
@@ -686,19 +1489,19 @@ end
 word go
     begin
         0 g_hide! frames-old
+        g_ctl @ if ctl-later end
+        # (asked to stop as a breakpoint not for it was come to)
+        g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal ret end
         # (off a breakpoint's address: its instruction run first, without the int3)
         rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
+        thrs-past-bps
         bps-insert
         PT_CONT resume
         wait-stop
         g_pid @ if bps-remove end
-        dup Stop.asked == if drop ctl-later continue end
-        dup Stop.trap != if ret end
-        rip 1 - bp-at
-        let b in
-            b 0 < if ret end
-            R_RIP rip 1 - reg! b bp-hide g_hide!
-        end
+        dup Stop.asked == if drop continue end
+        dup Stop.trap != g_int3 @ not or if ret end
+        rip bp-at bp-hide g_hide!
         rip stops-at? if frames-old ret end
         drop
     again
@@ -709,23 +1512,25 @@ end
 word report-bp
     rip bp-hit
     dup 0 < if drop ret end
+    thr-say
     dup bp-hide g_hide!
     bp-num dup g_hit! "breakpoint" reason
     "Breakpoint " put say-int ", " put
 end
 
 #run-until [*, address | rsp] -> [* | done]
-# Runs to the address with the native stack at rsp or above (a word
-# returning there); 0 when something else stopped it first (a breakpoint,
-# a signal, the end: said).
+# Runs until the thread is at the address with the native stack at rsp or
+# above (a word returning there); 0 when something else stopped it first (a
+# breakpoint, a signal, the end: said).
 word run-until
-    let a s in
+    g_tid @
+    let a s id in
         a 0 0 bp-add
         0
         with done in
             begin
                 go Stop.trap != if break end
-                rip a == rsp s >= and if done 1 ! 0 g_hide! break end
+                rip a == rsp s >= and g_tid @ id == and if done 1 ! 0 g_hide! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
                 rip bp-hit 0 >= if break end
             again
@@ -803,7 +1608,13 @@ word stepper
             begin
                 rip rsp
                 let r1 s1 in
-                    step-insn Stop.trap != if g_pid @ if rip show-place end ret end
+                    step-insn
+                    dup Stop.trap != if
+                        # (another thread is at a breakpoint)
+                        Stop.other == if report-bp end
+                        g_pid @ if rip show-place end ret
+                    end
+                    drop
                     r1 s1 call-taken? if
                         mode Mode.step != rip line-of nip 0 == or if
                             rsp peek s1 run-until not if ret end
@@ -935,7 +1746,7 @@ word cell-at
             g_lits @ strbuf_data a LITERALS - + @ 1 ret
         end
         g_cell @ 0 !
-        PT_PEEKDATA g_pid @ a g_cell @ pt 0 == g_cell @ @ swap
+        PT_PEEKDATA g_tid @ a g_cell @ pt 0 == g_cell @ @ swap
     end
 end
 
@@ -977,71 +1788,181 @@ word read-text
     end
 end
 
-#quoted-to [*, sb, addr | len] -> [* | sb]
-# The text as L2 writes it (another byte as \xNN), 60 bytes at most (then ...).
-word quoted-to
-    let sb a n in
-        sb 34 strbuf_append_char sb!
+#hex-to [*, sb | x] -> [* | sb]
+word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
+
+# How values are shown: structs three deep, ten of a list, a line's length.
+global g_show                   # (a TypeShow)
+global g_types                  # the types shown so far: each one's type and its table (3
+                                # cells: the type, the table, and the record in it)
+global g_added                  # while a table is made: its types, and where they are in it
+
+#show-start [*] -> [*]
+word show-start
+    TypeShow.size alloc as TypeShow dup g_show!
+    let h:TypeShow in &mem-load h.read! 3 h.depth! 10 h.items! 400 h.width! 1 h.text! end
+    16 da_new g_types! 16 da_new g_added!
+end
+
+#members-of [* | first] -> [* | n]
+# How many members there are from the first on.
+word members-of
+    ElfType.size alloc
+    let at f in
         0
-        let i in
-            while i n 60 min < do
-                a i + c@
-                let c in
-                    c 128 >= if a i + n i - utf8_decode nip else 1 end
-                    let k in
-                        k 1 > if sb a i + k strbuf_append
-                        elif c 10 == if sb "\\n" strbuf_append
-                        elif c 9 == if sb "\\t" strbuf_append
-                        elif c 34 == c 92 == or if sb 92 strbuf_append_char c strbuf_append_char
-                        elif c 32 < c 126 > or if
-                            sb "\\x" strbuf_append c 4 shr hex_char strbuf_append_char c 15 band hex_char strbuf_append_char
-                        else sb c strbuf_append_char end
-                        sb! i k + i!
+        begin g_inl @ f at elf_field at! at 0 == if break end 1 + again
+        f ElfType.size free
+    end
+end
+
+#shown-form [* | kind] -> [* | form]
+# typetable.sl's form of a type of this kind (0: none).
+word shown-form
+    match
+        [ELF_T_STRUCT] => TF_STRUCT [ELF_T_ENUM] => TF_ENUM [ELF_T_BITS] => TF_BITS [ELF_T_VARIANT] => TF_VARIANT
+        [_] => 0
+    end
+end
+
+#type-add [*, b:TypeBuilder, type | case] -> [* | t]
+# The struct, enum, set of bits or variant in the table, with the types its
+# members hold (case: it is a variant's case).
+word type-add
+    ElfType.size alloc ElfType.size alloc
+    let b ty case t:ElfType f:ElfType in
+        defer t ElfType.size free f ElfType.size free end
+        g_added @ da_len 2 / for i in
+            g_added @ i 2 * da_get ty == if g_added @ i 2 * 1 + da_get ret end
+        end
+        g_inl @ t ty elf_type drop
+        b t.name@ t.name_len@ case if TF_CASE else t.kind@ shown-form end t.size@ 8 t.first@ members-of tt_add
+        let r in
+            g_added @ ty da_push r da_push g_added!
+            t.first@ 0
+            let at i in
+                begin
+                    g_inl @ f at elf_field at!
+                    at 0 == if break end
+                    t.kind@ ELF_T_STRUCT == if b r i f case field-add else
+                        t.kind@ ELF_T_VARIANT == if f.of@ case-of else 0 end
+                        let c in
+                            b r i f.name@ f.name_len@ "" TM_NONE c if b c 1 type-add else 0 end -1 0 f.offset@ tt_member!
+                        end
+                    end
+                    i 1 + i!
+                again
+            end
+            r
+        end
+    end
+end
+
+#case-of [* | type] -> [* | type]
+# The struct of a case; 0 when it has no fields.
+word case-of
+    ElfType.size alloc
+    let ty t:ElfType in
+        g_inl @ t ty elf_type drop
+        t.first@ members-of if ty else 0 end
+        t ElfType.size free
+    end
+end
+
+#field-add [*, b, r, i, f:ElfType | case] -> [*]
+# A struct's field in the table, the i-th of the type r.
+word field-add
+    ElfType.size alloc ElfType.size alloc
+    let b r i f:ElfType case e:ElfType to_:ElfType in
+        defer e ElfType.size free to_ ElfType.size free end
+        g_inl @ e f.of@ elf_type drop
+        # (what it, or an array's element, is: its type, name and what it holds)
+        f.of@ -1 0 e.size@
+        let ty n of bytes in
+            e.kind@ ELF_T_ARRAY == if
+                e.count@ n! e.of@ ty! g_inl @ e ty elf_type drop e.size@ bytes!
+                e.name@ e.name_len@ "byte" streq if
+                    b r i f.name@ f.name_len@ "" TM_BYTES 0 -1 n f.offset@ tt_member! ret
+                end
+            end
+            "" let suffix sn in
+                e.kind@ match
+                    [ELF_T_STRUCT] => ty of! TM_STRUCT
+                    [ELF_T_ENUM] => ty of! TM_TYPE
+                    [ELF_T_BITS] => ty of! TM_TYPE
+                    [ELF_T_FLOAT] => TM_FLOAT
+                    [ELF_T_INT] => TM_INT
+                    [ELF_T_PTR] =>
+                        g_inl @ to_ e.of@ elf_type drop
+                        to_.kind@ ELF_T_VARIANT == to_.kind@ ELF_T_STRUCT == case and or if e.of@ of! TM_TYPE
+                        else to_.name@ if "*" sn! suffix! end TM_PTR end
+                        to_.name@ to_.name_len@ e.name_len! e.name!
+                    [_] => TM_UINT
+                end
+                let what in
+                    of if b of 0 type-add of! end
+                    e.name@ e.name_len@ suffix sn str_cat
+                    let ka kn in
+                        b r i f.name@ f.name_len@ ka kn what of n bytes f.offset@ tt_member!
+                        ka kn str_free
                     end
                 end
             end
         end
-        sb 34 strbuf_append_char
-        n 60 > if "..." strbuf_append end
     end
 end
 
-#hex-to [*, sb | x] -> [* | sb]
-word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
+#typed-to [*, sb, v | type] -> [* | sb]
+# A struct's or a variant's address, an enum's or a set of bits' number, as
+# typetable.sl writes it: Point(x: 1, y: 2), Color.red.
+word typed-to
+    let sb v ty in
+        g_types @ da_len 3 / for i in
+            g_types @ i 3 * da_get ty == if sb v g_types @ i 3 * 2 + da_get g_show @ type_show ret end
+        end
+        g_added @ da_clear g_added!
+        tt_new
+        let b in
+            b ty 0 type-add drop
+            b tt_done
+            let table in g_types @ ty da_push table da_push table 0 tt_at da_push g_types! end
+        end
+        sb v g_types @ da_last g_show @ type_show
+    end
+end
 
 #text-at-to [*, sb, address | len] -> [* | sb]
 # The program's text there, quoted.
 word text-at-to
     let sb a n in
         n 0 < n 0x7fffffff > or if sb "<" strbuf_append n strbuf_append_int " bytes at " strbuf_append a hex-to ">" strbuf_append ret end
-        a n 64 min read-text
-        let ta tn in
-            tn n 64 min < if sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ta tn str_free ret end
-            sb ta tn quoted-to
-            ta tn str_free
-        end
+        sb a n g_show @ type_show_text not if "<cannot read " strbuf_append a hex-to ">" strbuf_append end
     end
 end
 
-#cell-to [*, sb, x, type | deep] -> [* | sb]
-# A value as text: a number, an address (deep: with what a struct has that
-# is there), a float.
+#cell-to [*, sb, x | type] -> [* | sb]
+# A value as text: a number, an address, a float, what the address of a
+# struct or a variant has, an enum's name.
 word cell-to
-    let sb x ty deep in
+    let sb x ty in
         ElfType.size alloc
         let t:ElfType in
             defer t ElfType.size free end
             g_inl @ t ty elf_type not if sb x strbuf_append_int ret end
-            t.kind@ ELF_T_FLOAT == if sb x f>str_short strbuf_append ret end
-            t.kind@ ELF_T_CHAR == if sb x strbuf_append_int ret end
-            t.kind@ ELF_T_PTR != if sb x strbuf_append_int ret end
-            sb x hex-to
-            t.of@
-            let of in
-                of 0 == x 0 == or deep not or if ret end
-                g_inl @ t of elf_type t.kind@ ELF_T_STRUCT == and not if ret end
-                x 1 mem-load nip not if ret end
-                " " strbuf_append x of 1 value-at-to
+            t.kind@ match
+                [ELF_T_FLOAT] => sb x f>str_short strbuf_append
+                [ELF_T_ENUM] => sb x ty typed-to
+                [ELF_T_BITS] => sb x ty typed-to
+                [ELF_T_PTR] =>
+                    t.of@
+                    let of in
+                        g_inl @ t of elf_type drop
+                        t.kind@ ELF_T_VARIANT == t.kind@ ELF_T_STRUCT == or if sb x of typed-to
+                        else
+                            t.kind@ ELF_T_CHAR == x 0 != and if sb x -1 g_show @ type_show_text if ret end drop end
+                            sb x hex-to
+                        end
+                    end
+                [_] => sb x strbuf_append_int
             end
         end
     end
@@ -1049,12 +1970,8 @@ end
 
 #field-to [*, sb, address | type] -> [* | sb]
 # A value of the type at the address, as text.
-word field-to 2 value-at-to end
-
-#value-at-to [*, sb, address, type | level] -> [* | sb]
-# field-to; level: how many structs it is in.
-word value-at-to
-    let sb a ty level in
+word field-to
+    let sb a ty in
         ElfType.size alloc ElfType.size alloc
         let t:ElfType f:ElfType in
             defer t ElfType.size free f ElfType.size free end
@@ -1063,39 +1980,24 @@ word value-at-to
                 a 8 mem-load a 8 + 8 mem-load
                 let n k1 p k2 in k1 k2 and if sb p n text-at-to else sb "?" strbuf_append end end ret
             end
-            t.kind@ ELF_T_STRUCT == if
-                level 3 > if sb "{...}" strbuf_append ret end
-                sb "{" strbuf_append t.first@ 0
-                let at n in
-                    begin
-                        g_inl @ f at elf_field at!
-                        at 0 == if break end
-                        n if ", " strbuf_append end
-                        n 1 + n!
-                        n 12 > if "..." strbuf_append break end
-                        f.name@ f.name_len@ strbuf_append " " strbuf_append
-                        f.of@ f.offset@
-                        let of off in a off + of level 1 + value-at-to end
-                    again
-                end
-                "}" strbuf_append ret
-            end
+            t.kind@ ELF_T_STRUCT == if sb a ty typed-to ret end
             t.kind@ ELF_T_ARRAY == if
-                t.count@ t.of@ g_inl @ f t.of@ elf_type drop f.size@ f.kind@ ELF_T_STRUCT ==
-                let n of size st in
+                t.count@ t.of@ g_inl @ f t.of@ elf_type drop f.size@
+                let n of size in
+                    f.name@ f.name_len@ "byte" streq if sb "<" strbuf_append n strbuf_append_int " bytes>" strbuf_append ret end
                     sb "[" strbuf_append
-                    n 8 min for i in
-                        i if " " strbuf_append end
-                        a i size * + of level 1 + value-at-to
+                    n 0 max g_show @ as TypeShow TypeShow.items@ min for i in
+                        i if ", " strbuf_append end
+                        a i size * + of field-to
                     end
-                    n 8 > if " ..." strbuf_append end
+                    n g_show @ as TypeShow TypeShow.items@ > if ", ..." strbuf_append end
                     "]" strbuf_append ret
                 end
             end
             a t.size@ 1 max 8 min mem-load not if drop sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ret end
             t.kind@ ELF_T_INT == if t.size@ sign end
             t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over u32! f32@ end
-            let x in sb x ty 0 cell-to end
+            let x in sb x ty cell-to end
         end
     end
 end
@@ -1168,7 +2070,7 @@ word local-to
                     g_inl @ t ty elf_type drop
                     t.kind@ ELF_T_PTR == if
                         x 8 mem-load not if drop sb "?" strbuf_append ret end
-                        let v in sb v ty 1 cell-to end ret
+                        let v in sb v ty cell-to end ret
                     end
                     sb x ty field-to
                 end
@@ -1499,7 +2401,7 @@ word top-to
     let sb x ty in
         ty -1 == if sb x f>str_short strbuf_append ret end
         g_ev_mem @ if sb x ty field-to ret end
-        sb x ty 1 cell-to
+        sb x ty cell-to
     end
 end
 
@@ -1926,6 +2828,10 @@ print EXPR (p)        a value: L2's words on the locals, the globals and the
                       data stack (`s`  `p.x@`  `n 3 >`  `dup 5 ==`)
 watch EXPR (w)        print it at each stop; unwatch [N] (uw) takes it back
 frame N (fr)          the caller N of where: locals and print are its own
+threads (th)          the threads, each with its place
+thread N (t)          thread N is the one looked at
+attach PID (at)       debug a program that runs already
+detach (de)           leave the program running
 kill (k)              end the program
 quit (q)              end the program and l2db
 An empty line repeats step, next, stepi, finish or continue."
@@ -1940,6 +2846,8 @@ end
 
 #cmd-run [*] -> [*]
 word cmd-run
+    g_prog @ not if "run starts the program l2db was given: none was" say ret end
+    g_attached @ if "the program was attached to (detach leaves it running, kill ends it)" say ret end
     1 g_ran!
     start not if ret end
     go
@@ -1969,12 +2877,17 @@ end
 word command
     trim
     dup 0 == if 2drop 0 ret end
+    0 g_ctl_pause!
     let a n in
         a n " " index_of
         let sp in
             sp 0 < if a n a n + 0 else a sp a sp + 1 + n sp - 1 - end
         end
         let ca cn aa an in
+            # (no program yet: only what needs none)
+            g_elf @ not if
+                "attach at quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
+            end
             ca cn "break" "b" is? if aa an cmd-break 0 ret end
             ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
             ca cn "info" "i" is? if cmd-info 0 ret end
@@ -1996,6 +2909,10 @@ word command
             ca cn "print" "p" is? if running? if aa an cmd-print end 0 ret end
             ca cn "watch" "w" is? if aa an cmd-watch 0 ret end
             ca cn "unwatch" "uw" is? if aa an cmd-unwatch 0 ret end
+            ca cn "threads" "th" is? if running? if cmd-threads end 0 ret end
+            ca cn "thread" "t" is? if running? if aa an cmd-thread end 0 ret end
+            ca cn "attach" "at" is? if aa an cmd-attach 0 ret end
+            ca cn "detach" "de" is? if cmd-detach 0 ret end
             ca cn "kill" "k" is? if kill-it 0 ret end
             ca cn "quit" "q" is? if 1 ret end
             ca cn "help" "h" is? if help-text say 0 ret end
@@ -2029,7 +2946,7 @@ word ctl-open
     g_in @ F_SETFD FD_CLOEXEC syscall.fcntl drop g_out @ F_SETFD FD_CLOEXEC syscall.fcntl drop
     # (Ctrl-C in the terminal is for the program)
     SIGINT signal_ignore ignore SIGPIPE signal_ignore ignore
-    SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 2 * alloc g_events!
+    SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
     g_poll @ g_in @ POLLIN 0 poller_add ignore
     g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
     1 g_ctl!
@@ -2037,8 +2954,8 @@ word ctl-open
 end
 
 #ctl-gone [*] -> [*]
-# The editor is gone: the program and l2db end.
-word ctl-gone kill-it 0 exit end
+# The editor is gone: the program and l2db end (one attached to goes on).
+word ctl-gone end-it 0 exit end
 
 #ctl-send [* | node] -> [*]
 # A line of JSON written.
@@ -2111,6 +3028,24 @@ word watches-json
     end
 end
 
+#threads-json [*] -> [* | node]
+word threads-json
+    g_tid @ g_hide @
+    let was hide in
+        json_new_array
+        thr-count for i in
+            i thr-at
+            let t:Thr in
+                t.run@ 2 != if
+                    t look-at
+                    t.tid@ was == if hide else 0 end rip swap place-json "n" t.num@ json_new_int json_set json_push
+                end
+            end
+        end
+        was thr-find look-at
+    end
+end
+
 #state-json [*] -> [* | node]
 # The program where it is stopped.
 word state-json
@@ -2127,6 +3062,7 @@ word state-json
     "rstack" R_R13 reg g_rtop @ cells-json json_set
     "locals" locals-json json_set
     "watches" watches-json json_set
+    thr-count 1 > if "thread" g_tid @ thr-find Thr.num@ json_new_int json_set "threads" threads-json json_set end
 end
 
 #ctl-answer [*, id, looks | later] -> [*]
@@ -2145,6 +3081,7 @@ word ctl-answer
                 end
             end
         end
+        g_left @ if 0 g_left! "detached" 1 json_new_bool json_set end
         later not if
             g_ran @ g_pid @ not and if
                 "end" json_new_object
@@ -2173,7 +3110,7 @@ word ctl-run
                 ca cn split_ws dup strlist_len if dup 0 strlist_get str_copy else "" str_copy end rot strlist_free
                 let wa wn in
                     ca cn "pause" streq if "the program is not running" say 0 else ca cn command end
-                    id "state frame fr watch w unwatch uw locals lo" wa wn word-index 0 >= later ctl-answer
+                    id "state frame fr thread t watch w unwatch uw locals lo" wa wn word-index 0 >= later ctl-answer
                     wa wn str_free
                 end
             end
@@ -2209,7 +3146,11 @@ end
 
 #ctl-ask-stop [*] -> [*]
 # The program is to stop, wherever it is.
-word ctl-ask-stop g_ctl_stop @ not if 1 g_ctl_stop! g_pid @ SIGSTOP kill ignore end end
+word ctl-ask-stop
+    g_ctl_stop @ if ret end
+    1 g_ctl_stop!
+    thr-count for i in i thr-at let t:Thr in t.run@ 1 == if PT_INTERRUPT t.tid@ 0 0 pt drop end end end
+end
 
 #ctl-note [*, line, addr | len] -> [*]
 # A command that came while the program runs answered (nothing more is to
@@ -2262,20 +3203,42 @@ word ctl-later
     again
 end
 
-#ctl-wait [*] -> [* | status]
-# waitpid for the program, the commands that come meanwhile taken.
-word ctl-wait
-    ctl-while
+#wait-polled [*] -> [*, tid | status]
+# waitpid for the program's threads, the commands that come meanwhile
+# taken, and Ctrl-C.
+word wait-polled
+    g_ctl @ if ctl-while end
     begin
-        g_pid @ WNOHANG waitpid
-        let pid status in pid g_pid @ == if status ret end end
-        g_poll @ g_events @ 2 -1 poller_wait
+        -1 WNOHANG WAIT_ALL bor waitpid
+        let id status in id if id status ret end end
+        g_poll @ g_events @ 4 -1 poller_wait
         for i in
-            g_events @ i poll_event nip if
-                begin g_sigfd @ signalfd_read 0 <= if break end again
-            else ctl-read ctl-while end
+            g_events @ i poll_event nip match
+                [0] => ctl-read ctl-while
+                [1] => begin g_sigfd @ signalfd_read 0 <= if break end again
+                [_] =>
+                    # (SIGINT is taken; the others end l2db once the int3s are out)
+                    begin g_intfd @ signalfd_read 0 <= if break end again
+                    1 g_ctl_pause! ctl-ask-stop
+            end
         end
     again
+end
+
+#signals-open [*] -> [*]
+# For a program attached to: SIGINT stops it, and SIGTERM and SIGHUP too,
+# before they end l2db.
+word signals-open
+    g_poll @ 0 == if
+        SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
+        g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
+        SIGINT signal_default ignore
+    end
+    g_intfd @ if ret end
+    SIGINT signalfd_new g_intfd! g_poll @ g_intfd @ POLLIN 2 poller_add ignore
+    g_poll @ SIGTERM signalfd_new POLLIN 3 poller_add ignore
+    g_poll @ SIGHUP signalfd_new POLLIN 3 poller_add ignore
+    &sig_unblock leave-signals
 end
 
 #ctl-loop [*] -> [*]
@@ -2328,6 +3291,7 @@ end
 #usage [*] -> [*, addr | len]
 word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
+       l2db --attach PID
 A debugger for L2 programs (built with --debug for source lines); help at
 its prompt lists the commands."
 end
@@ -2343,8 +3307,8 @@ word load
     let off size addr in
         g_text_lo addr ! g_text_hi addr size + !
     end
-    g_elf @ "dstack_top" elf_sym_find drop g_dtop!
-    g_elf @ "rstack_top" elf_sym_find drop g_rtop!
+    g_elf @ "dstack_top" elf_sym_find drop g_main_dtop!
+    g_elf @ "rstack_top" elf_sym_find drop g_main_rtop!
     g_elf @ elf_lines g_lines!
     g_elf @ g_lines @ elf_inlines g_inl!
     16 da_new
@@ -2358,14 +3322,27 @@ end
 word main
     argc 2 < if usage eputs 2 ret end
     16 da_new g_conds! 64 da_new g_frames! strlist_new g_watches! 256 strbuf_new g_text! 64 strbuf_new g_why_not!
-    64 strbuf_new g_lits! 64 da_new g_ev!
+    64 strbuf_new g_lits! 64 da_new g_ev! show-start
     # (first: how many arguments are before the program)
+    64 da_new g_bps! 16 da_new g_places! 16 da_new g_thrs! 16 da_new g_kids!
+    216 alloc g_regs! 216 alloc g_regs2! 8 alloc g_cell! 1040 alloc g_sigs!
+    getcwd g_cwdn! g_cwd!
     1
-    1 arg "--control" streq argc 3 > and if
+    1 arg "--control" streq argc 2 > and if
         drop 2 arg ctl-open not if usage eputs 2 ret end
         3
     end
     let first in
+    first argc >= if
+        # (--control alone: attach comes)
+        g_ctl @ not if usage eputs 2 ret end
+    elif first arg "--attach" streq if
+        first 1 + arg
+        let a n in
+            n 0 == g_ctl @ not and if usage eputs 2 ret end
+            n if a n cmd-attach g_pid @ not if 1 ret end end
+        end
+    else
     first arg
     let a n in
         a n "--help" streq a n "-h" streq or if usage say 0 ret end
@@ -2376,12 +3353,12 @@ word main
     end
     argc first - 1 - upto first + 1 + arg cmd_arg end
     g_prog!
+    # (Ctrl-C in the terminal is for the program)
+    SIGINT signal_ignore ignore
     end
-    216 alloc g_regs! 8 alloc g_cell!
-    getcwd g_cwdn! g_cwd!
+    end
     "LEV_TERM" getenv nip nip g_ctl @ not and g_lev!
-    64 da_new g_bps! 16 da_new g_places!
-    g_ctl @ if ctl-loop kill-it 0 ret end
+    g_ctl @ if ctl-loop end-it 0 ret end
     le_new
     "" str_copy
     with le la ln in
@@ -2397,6 +3374,6 @@ word main
         la @ ln @ str_free
         le @ le_free
     end
-    kill-it
+    end-it
     0
 end

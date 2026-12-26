@@ -22,12 +22,14 @@ effect comment.
 | `gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
 | `enum.sl` | `enum` (see [Enums](types.md#enums-enumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-enumsl)) and `variant` (see [Variants](types.md#variants-variant-enumsl)) |
 | `modifiers.sl`, `modifiers_builtin.sl` | modifiers of your own made easy: `tag`, `hot`, `traced`, `timed`, `leaf`, `nosys`, `flags-modifier`, `wrap-modifier`, `check-modifier` (see [modifiers.sl](modifiers.md#modifierssl)); the built-in modifiers written with the API (opt-in) |
+| `never.sl` | promises about what a word calls, checked at compile time: `no-alloc`, `never WORD`, `never syscall`, and `trust` for what cannot be followed (see [Promises](modifiers.md#promises-neversl)) |
 | `fs.sl`, `bufio.sl`, `process.sl`, `time.sl`, `tz.sl` | paths (`path_normalize`, `path_relative`, `realpath`, `getcwd`), files and directories (`open_file` with open(2) flags, `copy_file`, `chmod`, `walk`, `rm_tree`, `mkdtemp`, `temp_file`, `file_write_atomic`), reading a descriptor to its end (`fd_read_all`, `read_stdin`); buffered reads and writes; the environment, `which`, child processes (with environment changes, a working directory, stdin text and a time limit; `shell_quote`), signals and their names; clocks, sleeping and calendar dates, `strftime`-style formatting (`strbuf_append_time`, `time_format`), RFC 3339 text written and read (`rfc3339`, `iso8601>unix`); time zones from TZif files and POSIX TZ strings (`tz_load`, `tz_parse`, `tz_offset`), the local time (`unix>local`) |
 | `net.sl`, `dns.sl`, `tls.sl`, `poll.sl`, `url.sl`, `http.sl`, `http_async.sl` | TCP and UDP sockets over IPv4 and IPv6, Unix sockets (`unix_listen`, `unix_connect`, `socketpair`), `sock_set_timeout`, `tcp_nodelay`, `sock_shutdown`, with whole sends and reads (`sock_send_all`, `sock_recv_exact`); a DNS resolver; TLS through OpenSSL; epoll sets (`poller_new`, `poller_wait`), timerfd and eventfd, `wait_fd`; URLs and query strings (`url_parse`, `query_get`); an HTTP/1.1 server toolkit (requests read with their headers and bodies, responses written) and a client (`http_get`, `http_fetch`: chunked bodies, no TLS), the server words also for `async.sl`'s tasks |
 | `fault.sl` | stack overflows a program can handle: `stack_guard`, `signal_handle_fault`, `fault_stack` (see [Cells and stacks](machine.md#cells-and-stacks)) |
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
@@ -43,11 +45,112 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
+| `typeinfo.sl`, `typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)); the table's format, for tools |
+| `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
+| `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
+| `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
+| `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
+| `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
+| `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
+
+## Task groups: `taskgroup.sl`
+
+```
+task-group BODY end
+MS task-group-ms BODY end
+```
+
+A group is left only when all the tasks started in it have ended. No task outlives its
+group, and no error of a task is lost.
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+
+#price [* | n] -> [* | price]
+# As if a server was asked for it.
+word price dup async_sleep_ms 100 * end
+
+word main
+    task-group
+        q( 20 price ) task_call
+        q( 10 price ) task_call
+        task_result swap task_result +
+    end
+    puti cr
+
+    try
+        50 task-group-ms
+            q( defer "closed" puts end 60000 async_sleep_ms ) task_start
+        end
+    catch err_msg puts end
+    0
+end
+```
+
+```output
+3000
+closed
+Connection timed out
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `task_start` | `[* \| q] -> [*]` | starts a task that runs the quotation |
+| `task_call` | `[* \| q] -> [* \| call]` | the same for a quotation that leaves a result |
+| `task_result` | `[* \| call] -> [* \| value]` | waits for the result; throws `-ECANCELED` when the task ended without one |
+| `task_done?` | `[* \| call] -> [* \| flag]` | 1 when its task has ended |
+| `task_cancel` | `[* \| call] -> [*]` | cancels this task alone |
+| `task_group_current` | `[*] -> [* \| group]` | the innermost group here, 0 for none: hand it to other code |
+| `task_group_start` | `[*, group \| q] -> [*]` | `task_start` in that group |
+| `task_group_cancel` | `[* \| group] -> [*]` | cancels its tasks, and its BODY |
+| `task_group_count` | `[* \| group] -> [* \| n]` | how many of its tasks have not ended |
+
+**Quotations.** `q( fd | fd @ client ) task_start` gives the task a copy of `fd`. The group
+frees the quotation. A new task first runs when the code that started it waits.
+
+**Without a scheduler.** In `main`, or anywhere outside a task, a group brings its own
+scheduler, and its BODY may wait as a task does. In a task (of `sched_run`, `ev_sched_run`
+or another group) it uses that task's scheduler.
+
+**Errors.** When a task throws an error it does not catch, or BODY does, the other tasks are
+cancelled. When all have ended, the error is thrown at the group's `end`. Only the first
+error counts. `task-group-ms` throws `-ETIMEDOUT` when the time is up. In a server, put a
+`try` in each connection's task, or one bad connection ends them all.
+
+**Cancelling.** A cancelled task is thrown out of what it waits for: `yield`, `await_fd`,
+`async_read`, `async_write_all`, `async_accept`, `async_sleep_ms`, `task_result`,
+`task_park` or the end of a group. Its open `defer`s, `finally` parts and `arena-scope`s
+run. Its `catch` parts do not, so a loop that catches every error ends too.
+
+- A task that does not wait is not stopped: it goes on until it waits or returns, and the
+  group waits for it. Give a long computation a `yield` now and then.
+- A task cancelled before it first ran still starts, and ends where it first waits. So what
+  it was given (a socket) is closed by its `defer`.
+- Clean-up code may wait, and is not cancelled again. Use `task-group-ms` around what might
+  wait for ever.
+- When a `defer` throws an error while the task ends, and a `catch` of the task takes it, the
+  task goes on from there.
+- The words of `threads.sl` (`chan_get`, `mutex_lock`) stop the whole thread, not one task:
+  no cancelling reaches them.
+
+`task_group_cancel` is no error: the code after `end` goes on. It is for the first answer
+of several, or for a server that stops. Only when BODY itself was cut off does `end` throw
+`-ECANCELED`.
+
+**What tasks share.** A `defer` or `let` in BODY ends with BODY, before the group waits.
+Make what the tasks use before the group, and free it after.
+
+`ret` and `break` out of BODY wait for the tasks too. Groups nest: an inner one ends before
+the outer one goes on. A group is not for compile-time code.
+
+`task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
+between tasks can be made of them. Test the condition in a loop around `task_park`.
 
 ## The larger libraries: `libs/`
 
@@ -62,5 +165,398 @@ Import them with their directory: `import libs/tui.sl`.
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Hooks (`hook.sl`)
+
+`hook NAME` defines a word that calls its handler, a word set while the program runs
+(Forth's `DEFER`). `&WORD is NAME` sets it.
+
+```l2
+import stdlib.sl
+import hook.sl
+
+#on-error [*, code:int, msg:ptr | len:int] -> [*]
+# Called for each request that fails.
+hook on-error
+
+#log_error [*, code:int, msg:ptr | len:int] -> [*]
+word log_error puts puti cr end
+#quiet [*, code:int, msg:ptr | len:int] -> [*]
+word quiet 2drop drop end
+
+word main
+  &log_error is on-error
+  -2 "no such file" on-error
+  on-error.handler@ let old in     # another one for a while
+    &quiet is on-error
+    -13 "not shown" on-error
+    old is on-error
+  end
+  -5 "read error" on-error
+  0
+end
+```
+
+```output
+no such file
+-2
+read error
+-5
+```
+
+- A hook needs its effect: in the comment above it, or after its name,
+  `hook on-error [*, code:int] -> [*]`.
+- `hook on-error &log_error` (the effect may stand between) gives it the handler it has at
+  first. Without one, a call before the first `is` ends the program with status 1 and
+  `error: the hook on-error is called and has no handler (&WORD is on-error)`.
+- `&WORD is NAME` is checked when WORD has an effect comment: another number of cells is
+  the error `hook-effect`, a kind that does not fit the warning `hook-kinds`. An address that
+  comes from elsewhere (a local, an `if`) is not checked.
+- `NAME.handler@` leaves the handler set now, `NAME.handler!` takes one (`is` compiles to it),
+  and `NAME.default` is the first one: `&on-error.default is on-error` puts it back.
+- A call is a load and a jump. The handler is one for the whole program: a thread that sets
+  it sets it for all.
+
+## Stacks of your own (`stack.sl`)
+
+`stack NAME N`, at the top level, defines a stack of N cells beside the data stack. N is a
+number or a `const`. `stack NAME:KIND N` gives its cells a kind of one cell: another kind
+put on it is a warning.
+
+```l2
+import stdlib.sl
+import stack.sl
+
+stack todo 64
+
+#count_down [* | n:int] -> [*]
+word count_down for i in i >todo end end
+
+word main
+  5 count_down
+  todo.depth puti cr
+  todo@ puti cr                    # the top one, left there
+  0 while todo.depth do todo> + end puti cr
+  0
+end
+```
+
+```output
+5
+4
+10
+```
+
+| Word | Effect | |
+|---|---|---|
+| `>NAME` | `[* \| x] -> [*]` | puts x on it |
+| `NAME>` | `[*] -> [* \| x]` | takes the top one off |
+| `NAME@` | `[*] -> [* \| x]` | the top one, left there |
+| `NAME.depth` | `[*] -> [* \| n]` | how many are on it |
+| `NAME.clear` | `[*] -> [*]` | takes them all off |
+| `NAME.data` | `[*] -> [* \| cells]` | where its cells are, the bottom one first |
+
+- The words are a few instructions and look at no limit. A program built with `--debug`,
+  `--check-memory` or `-D L2_CHECK_STACKS` checks each: it stops (SIGABRT, status 134) with
+  `error: the stack todo is full (size 64) at >todo` or
+  `error: the stack todo is empty at todo>`; with `--debug` the line also names the word
+  that did it. `--check-dstack` checks the data stack only.
+- A stack is one for the whole program, as a `global` is. Threads that share one need a
+  mutex round it, and tasks and generators find on it what the others left.
+
+## Decimals (`decimal.sl`)
+
+A `Dec` is an exact decimal number, a whole number and how many of its digits stand after
+the point (its scale). Sums, differences and products are exact; a division and a rounding
+are told how many digits to leave and how to round.
+
+```l2
+import stdlib.sl
+import decimal.sl
+
+#show [* | d:Dec] -> [*]
+word show dup dec_to_str 2dup puts str_free dec_free end
+
+word main
+  "19.99" dec_parse drop let price:Dec in
+    3 dec_from_int let n:Dec in
+      price n dec_mul show
+      price n 2 ROUND_HALF_EVEN dec_div show
+      n dec_free
+    end
+    price 1 ROUND_HALF_UP dec_round show
+    price dec_free
+  end
+  0
+end
+```
+
+```output
+59.97
+6.66
+20.0
+```
+
+| Word | Effect | |
+|---|---|---|
+| `dec_parse` | `[*, addr \| len] -> [*, d \| ok]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
+| `dec_new` | `[*, n \| scale] -> [* \| d]` | `1999 2` is 19.99 |
+| `dec_from_int`, `dec_from_float`, `dec_from_big` | | from a cell, a double (its shortest text: 0.1 is 0.1; leaves `d ok`), a big and a scale |
+| `dec_to_str` | `[* \| d] -> [*, addr \| len]` | a new string, all digits: `1000.00` |
+| `dec_to_int` | `[*, d \| mode] -> [*, n \| ok]` | rounded to a whole number; `0 0` when no cell holds it |
+| `dec_to_float`, `dec_to_big` | | the nearest double; the number without its point |
+| `dec_add`, `dec_sub`, `dec_mul` | `[*, a \| b] -> [* \| d]` | the larger scale of the two; for a product the sum of both |
+| `dec_div` | `[*, a, b, places \| mode] -> [* \| d]` | 0, no Dec, when b is zero |
+| `dec_round` | `[*, d, places \| mode] -> [* \| d]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
+| `dec_trim` | `[* \| d] -> [* \| d]` | without the zeros at its end: 2.500 is 2.5 |
+| `dec_cmp` | `[*, a \| b] -> [* \| c]` | -1, 0, 1; 1.0 and 1.00 are equal |
+| `dec_neg`, `dec_abs`, `dec_copy`, `dec_sign`, `dec_zero?`, `dec_scale`, `dec_free` | | |
+
+- The modes: `ROUND_HALF_EVEN`, `ROUND_HALF_UP`, `ROUND_HALF_DOWN`, `ROUND_UP` (away from
+  zero), `ROUND_DOWN` (toward zero), `ROUND_CEILING`, `ROUND_FLOOR`.
+- No word changes a Dec: each returns a new one, and every one is freed with `dec_free`. A
+  Dec of up to 16 digits is held in the cell and allocates nothing; freeing it does nothing.
+
+## Secrets (`secret.sl`)
+
+`streq` stops at the first byte that differs, so the time it takes tells someone who sends
+guesses how much of one is right. For passwords, tokens and keys:
+
+```l2
+import stdlib.sl
+import hma.sl
+import hash.sl
+import secret.sl
+
+#signed? [*, msg:ptr, msg_len:int, mac:ptr | mac_len:int] -> [* | flag:flag]
+# Whether the mac is the message's.
+word signed?
+  let msg:str mac:str in
+    32 halloc let buf in
+      "the server's key" msg buf hmac_sha256
+      buf 32 mac secret_eq?
+      buf 32 secret_wipe buf hfree
+    end
+  end
+end
+
+word main
+  "hello" "no such mac" signed? puti cr
+  0
+end
+```
+
+```output
+0
+```
+
+- `secret_eq?` `[*, a, a_len, b | b_len] -> [* | flag]` reads every byte of two strings of
+  the same length and jumps on none: the time depends on the length alone. Of two lengths
+  it is 0 at once, so whether the lengths are equal shows. When that must not show, compare
+  digests, which all have the same.
+- `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
+  also when the memory is freed or left right after. Copies made before stay where they are.
+- `hmac_sha256` wipes the key's copy with it.
+
+## Structs of arrays (`soa.sl`)
+
+`make Points Soa(Point)` keeps many `Point` with all their x together, then all their y,
+and so on. A loop over one or two fields then reads only these from memory, and the words of
+`simd.sl` take several at once. It is the neighbour of `make Points Vec(Point)`
+(`containers.sl`), which keeps the address of each struct.
+
+```l2
+import stdlib.sl
+import float.sl
+import simd.sl
+import soa.sl
+
+struct Point field x f32 field y f32 field id i32 end
+make Points Soa(Point)
+
+#shift [*, ps:Points | dx:float] -> [*]
+# Adds dx to every x, four at a time.
+word shift
+  v4f_splat let ps d:v4f in
+    ps Points.x.column let a n in
+      n 3 + 4 / for i in a i 16 * + dup v4f_aligned@ d v4f+ v4f_aligned! end
+    end
+  end
+end
+
+word main
+  4 Points.new let ps in
+    3 for i in
+      ps Points.add let grown k in
+        grown k i int>float Points.x!  grown k 2.0 Points.y!  grown k i Points.id!
+        grown ps!
+      end
+    end
+    ps 0.5 shift
+    ps Points.len for i in ps i Points.x@ ps i Points.y@ f* f>str puts end
+    ps Points.free
+  end
+  0
+end
+```
+
+```output
+1.000000
+3.000000
+5.000000
+```
+
+A field `f` has these words, which take and leave the kinds of `Point.f@` and `Point.f!`:
+
+| Word | Effect | |
+|---|---|---|
+| `Points.f@`, `Points.f!` | `[*, ps \| i] -> [* \| v]`, `[*, ps, i \| v] -> [*]` | the field of element i |
+| `Points.f.addr` | `[*, ps \| i] -> [* \| addr]` | its address |
+| `Points.f.column` | `[* \| ps] -> [*, addr \| n]` | the column as an array |
+| `Points.f.data`, `Points.f.size` | `[* \| ps] -> [* \| addr]`, `[*] -> [* \| bytes]` | its address, and the step from one to the next |
+| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps, i \| k] -> [* \| v]`, `[*, ps, i, k \| v] -> [*]`, `[*, ps, i \| k] -> [* \| addr]` | element k of a field that is an array |
+| `Points.pos.x@`, `Points.pos.x!`, ... | as `Points.f@` | a field of a struct in the struct |
+
+and the whole has
+
+| Word | Effect | |
+|---|---|---|
+| `Points.new`, `Points.new_in` | `[* \| cap] -> [* \| ps]`, `[*, cap \| A] -> [* \| ps]` | empty; `_in` with an allocator of `blk.sl` |
+| `Points.push` | `[*, ps \| p:Point] -> [* \| ps]` | adds a copy of the struct at p |
+| `Points.add` | `[* \| ps] -> [*, ps \| i]` | adds an element whose fields are not set yet |
+| `Points.get`, `Points.set` | `[*, ps, i \| p] -> [* \| p]`, `[*, ps, p \| i] -> [*]` | element i copied to the struct at p, and from it |
+| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps] -> [* \| ps]`, `[*, ps \| i] -> [* \| ps]` | takes one out |
+| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps \| n] -> [* \| ps]` | new elements of `resize` are zero |
+| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps, a \| n] -> [* \| ps]`, `[*, ps \| a] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
+| `Points.len`, `Points.cap`, `Points.empty?`, `Points.clone`, `Points.free` | | |
+
+- A word that gives `ps` back may have moved it, as with a `Vec`: use that one. No index is
+  checked.
+- A struct in the struct is one field. Its column holds whole structs, and `Points.pos.addr`
+  is a pointer to one. For a column of each of its fields, make them fields of the struct.
+- Each column starts at a multiple of 64. The memory after its last element goes on to a
+  multiple of 64, so a loop over vectors of 16 bytes needs no loop for the rest; what it
+  writes past the length is not seen.
+- A `cunion`, and a struct with relative pointers (below), cannot be in one.
+
+A field costs the instructions of `column i SIZE * + f32@` written by hand. Nanoseconds for
+one element, of structs of 64 bytes (moving x, y and z by a speed) and 128 bytes (the sum of
+one field), on an i5-8600T:
+
+| | 1000 elements | 1000000 elements |
+|---|---|---|
+| move: structs in a row / `Vec` / `Soa` | 4.3 / 5.3 / 5.8 | 7.3 / 23 / 4.9 |
+| move with `simd.sl`: structs in a row / `Soa` | 1.2 / 0.6 | 5.6 / 1.6 |
+| sum of an i64: structs in a row / `Vec` / `Soa` / `Soa` with `simd.sl` | 0.8 / 0.9 / 0.4 / 0.3 | 5.4 / 6.4 / 0.6 / 0.5 |
+| 9 fields of one element, elements in random order: structs in a row / `Soa` | 6.0 / 9.5 | 48 / 92 |
+
+So a Soa is the slower one where the data fits the cache and a loop uses many fields one
+value at a time, and takes twice the time where elements are picked in no order. For that
+keep structs in a row (`S.[]`).
+
+## Relative pointers (`relptr.sl`)
+
+A relative pointer is kept as the distance from its own place. A block of memory with a tree,
+a list or a table in it then means the same at any address: it can be written to a file as it
+is, and mapped and used without reading or building anything.
+
+```l2
+import stdlib.sl
+import fs.sl
+import relptr.sl
+
+relative struct Node
+  field key i64
+  field name rel str
+  field left rel Node
+  field right rel Node
+end
+
+#find [*, n:Node | key:int] -> [* | n:Node]
+word find
+  let n:Node key in
+    while n do
+      n.key@ key == if break end
+      key n.key@ < if n.left@ else n.right@ end n!
+    end
+    n
+  end
+end
+
+word main
+  1 20 shl rel_new let b in                      # a block of at most 1 MiB
+    b Node.new_in b Node.new_in let root:Node n:Node in
+      5 root.key!  b "five" rel_str root.name!
+      3 n.key!  b "three" rel_str n.name!
+      n root.left!
+      b root 1 "/tmp/nodes.rel" Node.save puti cr    # 1: the version of the program's data
+    end
+    b rel_free
+  end
+  "/tmp/nodes.rel" 1 Node.open let m in
+    m 0 < if m rel_error eputs 1 ret end
+    m Node.root 3 find Node.name@ puts
+    m rel_close
+  end
+  "/tmp/nodes.rel" 2 Node.open rel_error puts
+  "/tmp/nodes.rel" unlink drop
+  0
+end
+```
+
+```output
+0
+three
+a file of another version
+```
+
+In a `relative struct` a field may have a type of `struct`, or
+
+| Type | Bytes | `S.f@` leaves |
+|---|---|---|
+| `rel T` | 4 | a T's address, or 0; the two are less than 2 GiB apart |
+| `rel64 T` | 8 | the same, at any distance |
+| `rels T` | 16 | the address of T one after the other, and how many |
+| `rel str` | 16 | a string, address and length |
+
+T is a relative struct (the same one, or one defined later), a struct defined before that has
+no addresses in it, or a type of numbers (`i8` ... `f64`). `field kids rel Node 4` is an array of
+four: `S.kids@[]`, `S.kids![]`. `S.f@` and `S.f!` take and leave addresses and kinds, as those
+of a field `Node*` do, also through a `let` name (`n.left@`); 0 is nil, and so is memory of
+zeros. A field that is an address itself (`ptr`, `Node*`) is an error. `rel@`, `rel!`, `rel64@`
+and `rel64!` read and write one relative pointer at an address.
+
+| Word | Effect | |
+|---|---|---|
+| `rel_new`, `rel_free` | `[* \| max] -> [* \| b]`, `[* \| b] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
+| `rel_alloc`, `rel_str` | `[*, b \| n] -> [* \| p]`, `[*, b, addr \| len] -> [*, addr \| len]` | zeroed bytes in it, a copy of a string in it |
+| `S.new_in`, `S.array_in` | `[* \| b] -> [* \| s]`, `[*, b \| n] -> [* \| s]` | a zeroed S in the block, n of them |
+| `S.save` | `[*, b, root, version, path \| len] -> [* \| err]` | writes the file, whole or not at all: 0, or a negative errno |
+| `S.seal` | `[*, b, root \| version] -> [*, addr \| len]` | the same bytes, in place |
+| `S.open` | `[*, path, len \| version] -> [* \| m]` | the file mapped to read, or an error below 0 |
+| `S.open_checked` | the same | with the checksum and every pointer checked |
+| `S.at` | `[*, addr, len \| version] -> [* \| m]` | the same for bytes in memory (an `embed`), not to be closed |
+| `S.root`, `S.verify` | `[* \| m] -> [* \| s]`, `[* \| m] -> [* \| flag]` | the root; whether every pointer stays inside |
+| `rel_sum_ok?`, `rel_error`, `rel_close` | | the checksum is right; an error in words; the file given back |
+| `S.layout` | `[*] -> [* \| hash]` | what the file's structs are compared by |
+
+- The file starts with 64 bytes: a magic number, the version given, a hash of the layout, the
+  size, the root and a checksum. The hash is of the names, types and places of all fields of S
+  and of the structs its pointers lead to. When one of these changes, `S.open` refuses the older
+  files (`REL_LAYOUT`). It does not see what a number means: give another version when that
+  changes.
+- `S.open` reads these 64 bytes and no more. It is for the program's own files. For a file that
+  may be damaged, or made to do harm, use `S.open_checked`: no pointer, array or string that
+  can be reached from the root leads out of the file then. The time grows with the file,
+  whatever is in it. The check says nothing about circles in a list or about other fields,
+  and nothing about changes made to the file while it is mapped.
+- A relative pointer is good only where it was written. Do not copy a struct that has one with
+  `memcpy`; the block as a whole may be anywhere.
+- Reading one takes four more instructions than an address: a search in a tree takes 10 to
+  20 % longer.
+
+[`examples/mapped_dict.sl`](../../examples/mapped_dict.sl) saves a tree of 100000 words. Opening the
+file and finding a word takes 0.05 ms; reading the same words from text and building the tree
+takes 24 ms, checking every pointer of the file 9 ms.

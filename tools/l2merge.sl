@@ -8,22 +8,23 @@
 #   l2merge --install                     used for *.sl in the current repository
 #
 # git's own merge is made first, and taken when it has no conflict and
-# defines no word twice and has no line twice that was moved.  Else the three files are cut into items: each
-# definition with the comment above it, each other comment, each other line
-# (read-items).  The items of OURS and of THEIRS are compared with BASE's by
-# name (align), and the merge is made item by item (merge-items):
+# defines no word twice and has no comment twice that was moved.  Else the
+# three files are cut into items: each definition with the comment above it,
+# each other comment, each other line (read-items).  The items of OURS and of
+# THEIRS are compared with BASE's by name (align), and the merge is made item
+# by item (merge-items):
 #
 #   - a definition changed on one side is that side's; changed on both, its
 #     comment and its code are merged by git, each on its own
-#   - what both sides add at one place is there twice, ours first, when it is
+#   - what both sides add at one place is there, ours first, when it is
 #     definitions; other text is a conflict
-#   - a definition one side moved goes where it moved it
+#   - a definition one side moved or renamed keeps the other's changes
 #   - one removed on one side and changed on the other is a conflict
 #
 # Every line of the result is a line of one of the files.  The merge is
-# git's when an item is not understood (a word without its end, a name
-# defined several times), when the merge by items has more conflicts, or
-# when a line would be lost or there twice (kept?).
+# git's when an item is not understood (a word without its end), when the
+# merge by items has more conflicts, or when a line would be lost or there
+# twice (kept?, text-doubled?).
 #
 # What is allocated stays until the end: a run merges one file.
 

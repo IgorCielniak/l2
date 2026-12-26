@@ -319,6 +319,9 @@ that makes a system call that waits, stops all the others. Use the waiting words
 descriptors must be non-blocking (`set_nonblocking`). `examples/http_server_async.sl` is a
 web server with a task for each connection.
 
+`taskgroup.sl` starts tasks that belong together, waits for all of them, and ends the others
+when one fails: see [Task groups](../reference/stdlib.md#task-groups-taskgroupsl).
+
 A *generator* is a word that gives its values one at a time. `gen_yield` hands one over, and
 the word goes on when the next is wanted:
 

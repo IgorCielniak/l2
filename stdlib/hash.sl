@@ -38,6 +38,7 @@
 import stdlib.sl
 import encoding.sl
 import arr.sl
+import secret.sl
 
 const FNV1A64_INIT 0xcbf29ce484222325
 const SHA256_CTX_SIZE 112
@@ -1063,7 +1064,7 @@ word hmac_sha256
             buf sha256_init buf 112 + 64 sha256_update buf 176 + 32 sha256_update
             out sha256_final
             # (nothing of the key stays in the heap)
-            buf 256 memzero buf hfree
+            buf 256 secret_wipe buf hfree
         end
     end
 end

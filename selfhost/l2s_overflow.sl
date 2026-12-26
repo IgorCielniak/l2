@@ -88,9 +88,9 @@ end
 #ov-place [*] -> [* | place]
 # An op's place (cfg-place), for an expansion's the line of its call: that
 # of the first text under it which is a file's (the options that read the
-# places too keep theirs).
+# places too keep theirs).  (ct-program-call-lines' places are these.)
 word ov-place
-    cfg-at @ opt-cov @ or opt-annot @ or opt-pgo @ or if cfg-place ret end
+    cfg-at @ opt-cov @ or opt-annot @ 3 band or opt-pgo @ or if cfg-place ret end
     tok @ addr-file if cfg-place ret end
     mdepth @ 0x7fffffffffff band as InputFrame
     let m:InputFrame in

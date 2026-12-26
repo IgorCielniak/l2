@@ -1,0 +1,4 @@
+{
+  "description": "a struct field type (f64), which is no kind, in a variant is an error",
+  "expect_compile_error": true
+}

@@ -59,6 +59,9 @@ end
 #slab_alloc [* | n:int] -> [* | p:ptr]
 # n bytes (n >= 0), 16-byte aligned; 0 when the memory cannot be had.
 word slab_alloc
+ifdef __L2_HEAP_PROFILE
+    dup 5 _hp_count
+endif
     _threads_on? if __slab_alloc_locked else __slab_alloc end
 end noinline
 must-use

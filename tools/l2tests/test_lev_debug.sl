@@ -3,6 +3,7 @@
 # each test waits for what the screen shows.
 
 import ./lev_screen.sl
+import ./db_target.sl
 
 const PROG "import stdlib.sl
 
@@ -67,7 +68,7 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "breakpoint: look  p.sl:8" wait-screen
     screen "▶ 8             i n +" assert-contains
     screen "i n +  i = 0  n = 40" assert-contains
-    screen "let p:Pt n in  p = {x 0, y 0}" assert-contains
+    screen "let p:Pt n in  p = Pt(x: 0, y: 0)" assert-contains
     screen "> look  p.sl:8" assert-contains
     screen "  main  p.sl:21" assert-contains
     screen "BREAKPOINTS" assert-contains
@@ -77,7 +78,7 @@ test "a stop: the line, the values, the panel; next, step, finish, the callers, 
     "\e[21~" keys "▶10                 sum p.x!  sum = 40" wait-screen
     # F5: the next stop
     "\e[15~" keys "i n +  i = 1  n = 40" wait-screen
-    screen "p = {x 40, y 0}" assert-contains
+    screen "p = Pt(x: 40, y: 0)" assert-contains
     # an expression watched, and one printed
     ":dbg watch p.x@ i +\r" keys "p.x@ i + = 41" wait-screen
     ":dbg print n 2 *\r" keys "80" wait-screen
@@ -223,5 +224,39 @@ test "the file read again and a buffer deleted keep and drop the breakpoints; :h
     ":b p.sl\r:only\r:bd\r" keys settle
     ":e p.sl\r" keys "word look" wait-screen
     "●" screen-count 0 assert=
+    lev-quit
+end
+
+test ":debug --attach: a program that runs stopped, its threads, and left running"
+    "--debug" target-build
+    target-start
+    "t.sl" 44 130 lev-start "t.sl" wait-screen
+    "9Ggb" keys "● 9" wait-screen
+    ":debug --attach " g_target @ int>str str_cat "\r" str_cat keys
+    "attached to " g_target @ int>str str_cat ": serve  t.sl:2" str_cat wait-screen
+    screen "THREADS" assert-contains
+    "> serve" wait-screen
+    screen "> 1  syscall3" assert-contains
+    screen "(S-F5 leaves it)" assert-contains
+    # F5: a thread's breakpoint
+    "\e[15~" keys "breakpoint: tick  t.sl:9" wait-screen
+    "▶ 9" wait-screen
+    "\e[21~" keys "▶10" wait-screen
+    ":dbg thread 1\r" keys "> 1  syscall3" wait-screen
+    ":dbg restart\r" keys "is not started again" wait-screen
+    ":dbg stop\r" keys "it runs on" wait-screen
+    "THREADS" wait-gone
+    # (once more, and lev ended while it is stopped)
+    ":debug --attach " g_target @ int>str str_cat "\r" str_cat keys "THREADS" wait-screen
+    lev-quit
+    target-ends
+end
+
+test ":debug --attach: what cannot be"
+    "t.sl" TARGET write-scratch 2drop
+    "t.sl" 30 120 lev-start "t.sl" wait-screen
+    ":debug --attach zz\r" keys "debug --attach: the number of a process" wait-screen
+    ":debug --attach 999999999\r" keys "no process 999999999" wait-screen
+    ":dbg stack\r" keys "no debugger running" wait-screen
     lev-quit
 end

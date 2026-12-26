@@ -504,6 +504,79 @@ test "diagnostics and their quick fixes"
     "{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}},\"newText\":\"puti\"}" assert-contains
 end
 
+#selected [*, name, name_len, line1, char1, line2, char2, context | context_len] -> [*, addr | len]
+# A code action's params: the range, and what its context has besides the
+# diagnostics.
+word selected
+    let na nn l1 c1 l2 c2 xa xn in
+        "{\"textDocument\":" na nn doc str_cat
+        ",\"range\":{\"start\":{\"line\":" str_cat l1 int>s str_cat ",\"character\":" str_cat c1 int>s str_cat
+        "},\"end\":{\"line\":" str_cat l2 int>s str_cat ",\"character\":" str_cat c2 int>s str_cat
+        "}},\"context\":{\"diagnostics\":[]" str_cat xa xn str_cat "}}" str_cat
+    end
+end
+
+test "refactor.extract: the selection a word of its own"
+    begin-session
+    "ws/ex.sl" "import stdlib.sl
+
+#f [*, a:int | b:int] -> [* | c:int]
+word f
+    let a b in
+        \"é\" 2drop a b * 1 + dup *
+        a b * 1 + dup * +
+    end
+end
+word g if 1 end end
+" write-scratch 2drop
+    "ex.sl" open-doc
+    2 "textDocument/codeAction" "ex.sl" 5 17 5 34 "" selected request
+    3 "textDocument/codeAction" "ex.sl" 5 17 5 17 "" selected request
+    4 "textDocument/codeAction" "ex.sl" 5 17 5 34 ",\"only\":[\"quickfix\"]" selected request
+    5 "textDocument/codeAction" "ex.sl" 5 17 5 34 ",\"only\":[\"refactor\"]" selected request
+    6 "textDocument/codeAction" "ex.sl" 9 7 9 11 ",\"only\":[\"refactor.extract\"]" selected request
+    end-session
+    1 reply json_to_str "\"codeActionKinds\":[\"quickfix\",\"refactor.extract\"]" assert-contains
+    2 result
+    2dup "\"title\":\"extract to a new word 'extracted'\",\"kind\":\"refactor.extract\"" assert-contains
+    2dup "\"title\":\"extract to a new word 'extracted', in 2 places\"" assert-contains
+    # (the new word goes above f's comment)
+    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"#extracted [*, a:int | b:int] -> [* | x:int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
+    "\"newText\":\"a b extracted\"" assert-contains
+    3 result "[]" assert-str=
+    4 result "[]" assert-str=
+    5 result "extracted" assert-contains
+    # (a client that does not say it shows them gets none that cannot be done)
+    6 result "[]" assert-str=
+end
+
+test "the analysis: a local named kind, a field named struct, a str's two cells"
+    "a.sl" "import stdlib.sl
+struct Tok
+    field kind int
+    field struct int
+    field next int
+end
+word f 3 let kind in
+    kind 2
+    kind Tok.size == if 1 else 0 end
+end end
+#g [* | s:str] -> [* | n:int]
+word g nip end
+word h \"ab\" g end
+" write-scratch 2drop
+    l2lsp-cmd "--defs" cmd_arg "a.sl" scratch-path cmd_arg run
+    code 0 assert=
+    out
+    2dup "Tok.struct@" assert-contains
+    2dup "Tok.next@" assert-contains
+    2dup "Tok.size 7 a.sl:2" assert-contains
+    2dup "\nint " assert-not-contains
+    "\nTok.size 5" assert-not-contains
+    "a.sl" "h" stack-of
+    out "g     [n:int]" assert-contains
+end
+
 test "words compile-time code made: hover, definition and completion"
     begin-session
     "ws/made.sl" "import stdlib.sl
@@ -760,6 +833,9 @@ word main \"test/heap\" &heap lsp_on_request ls_serve 0 end
         18 "workspace/symbol" "{\"query\":\"s\"}" request
         19 "textDocument/inlayHint" "{\"textDocument\":" "leak.sl" doc str_cat
         ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":20,\"character\":0}}}" str_cat request
+        # (an extraction, and one that cannot be done)
+        20 "textDocument/codeAction" "leak.sl" 17 17 17 38 ",\"only\":[\"refactor\"]" selected request
+        21 "textDocument/codeAction" "leak.sl" 17 17 17 28 ",\"only\":[\"refactor\"]" selected request
         # (the first rounds fill what is kept for good)
         round 20 == if 2 "test/heap" "null" request end
     end
@@ -773,6 +849,7 @@ word main \"test/heap\" &heap lsp_on_request ls_serve 0 end
     out messages __lt_msgs!
     # (the requests did find something)
     10 result "The square of n." assert-contains 13 result "lib.sl" assert-contains
+    20 result "extract to a new word" assert-contains
     2 reply "result" json_get 3 reply "result" json_get
     let a b in
         b 0 json_at json_int a 0 json_at json_int - 10 assert<

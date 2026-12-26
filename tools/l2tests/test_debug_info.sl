@@ -690,3 +690,36 @@ test-each "gdb prints a struct a local has the address of" ( "" ) ( "--backend n
         end
     end
 end
+
+const TYPED "import stdlib.sl
+import enum.sl
+enum Color red green 5 blue end
+bits Perm r w x end
+variant Shape case dot case rect w:int h:float c:Color end
+struct T field c Color field pay 5 field q char* end
+word f
+    let c:Color m:Perm s:Shape t:T in
+        c drop
+    end
+end
+word main
+    T.size alloc as T let t:T in
+        t T.size memzero Color.blue t.c! \"zero\" drop t.q!
+        Color.green Perm.r Perm.x bor as Perm 2 2.5 Color.red Shape.rect t f
+    end
+    0
+end
+"
+
+test-each "gdb has the names of enums and bits, and a variant's case" ( "" ) ( "-O3" ) ( "--backend nasm" )
+    require-gdb
+    let fl fn in
+        "typed.sl" TYPED write-scratch 2drop
+        compiler-path "typed.sl" scratch-path "typed" scratch-path "--debug " fl fn str_cat build-in
+        "typed" scratch-path "break 9\nrun\nprint c\nprint m\nprint *s\nprint t->c\nprint sizeof(t->pay)\nprint t->q\n" gdb-out
+        let o on in
+            o on "$1 = green\n$2 = (r | x)\n$3 = {tag = 1, rect = {w = 2, h = 2.5, c = red}}\n$4 = blue\n$5 = 5\n$6 = 0x" assert-contains
+            o on " \"zero\"\n" assert-contains
+        end
+    end
+end

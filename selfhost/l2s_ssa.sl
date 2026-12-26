@@ -2308,6 +2308,12 @@ word ssa-annot-text
         f 0 == ln 0 == or if 0 ret end
         # (--profile's: the line's key, see frame-table)
         tx-begin
+        # (ct-program-call-lines': the file's number and the line)
+        opt-annot @ 4 band if
+            "    ;@ " tx-append f files - File.size / 32 shl ln bor tx-int
+            opt-annot @ 1 band not if tx-string g_ir_last_loc pl -8 band ! ret end
+            '\n' tx-char
+        end
         opt-annot @ 2 band if
             "    ;@ " tx-append pl place-key tx-int
             opt-annot @ 2 == if tx-string g_ir_last_loc pl -8 band ! ret end
@@ -2338,6 +2344,7 @@ word ssa-annot-rc
         pl 47 shr pl 1 47 shl 1 - band -8 band
         let ln f in
             f an-file @ == ln an-line @ == and if ret end
+            c-world
             pl ssa-annot-text
             dup 0 == if drop ret end
             an-file f ! an-line ln !
@@ -2554,7 +2561,10 @@ word ssa-def-make
             # label's after it, those of a match's skipped tests and of the
             # copy of its cell once they are past)
             cv-n @ opt-cov @ if e ssa-cov-plan else 0 end cv-n @ 0 0
-            opt-annot @ opt-pgo @ or if e rc-dl-slot @ else 0 end 0
+            # (ct-program-call-lines: an inline word's ops are at its call's)
+            opt-annot @ opt-pgo @ or if
+                opt-annot @ 7 band 4 == e.kind@ 2 == and if 0 else e rc-dl-slot @ end
+            else 0 end 0
             let c0 ct c1 cd i pl pi in 0 with sn in
                 while i n < if d.l2s_refused@ not else 0 end do
                     # (--annotate-asm: the ops made for the last op its place)
@@ -3509,7 +3519,8 @@ word ssa-setup
     FunctionEmitter.size c-zalloc ssa-builder swap !
     ssa-builder @ 24 c-zalloc FunctionEmitter.text!
     emit_inline_ops rc-inline-ops !
-    emit_tail_calls opt-leak @ not !
+    # (nor with ct-program-call-lines: a caller left by a jump is on no stack)
+    emit_tail_calls opt-leak @ opt-prof @ 2 band or not !
     emit_no_string_dedup opt-nodedup @ !
     emit_ct_run_main ct-main? !
     g_ir_enabled 1 !

@@ -1,0 +1,9 @@
+error[ct-parser-error-raised]: variant Sized: 'f64' is a type of a struct's field, not a kind; a variant's field is a cell: write h:float
+  --> variant_field_type.sl:4:30
+    |
+  4 | variant Sized case box w:int h:f64 end
+    |                              ^^^^^
+    | = note: compile-time stack: variant -> enum.sl:__en-cases -> enum.sl:__en-field -> enum.sl:__en-verr -> enum.sl:__en-err -> ct-parser-error-at
+    | = note: raised by compile-time code at: stdlib/enum.sl:56:38
+
+1 error(s) emitted

@@ -11,6 +11,36 @@ l2c's said `(l2c)`).
 - `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
 - Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
+- soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
+- relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
+- `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.
+- `--heap-profile`: the program counts what it allocates by the calls that led there, in `l2heap.out`; `l2 prof --heap` (`l2prof --heap PROGRAM`) shows for each source line the bytes and blocks, the peak and what was never freed, `--paths` the ways there, `--leaks` only what stayed. `l2 prof --heap --attach PID` shows what has grown in a program that runs since the last look.
+- lev: `:heap` shows what each line allocated and did not free beside it, `:heap leaks` lists the lines with blocks never freed.
+- `l2 db --attach PID`: the debugger on a program that runs: where it is, breakpoints, steps, and `detach` leaves it running unharmed; without `--debug` by its words' names. It says why when it cannot (another user's, `ptrace_scope`, not an L2 program) and when the file was built again since.
+- `l2db`: programs with threads: a stop is of the whole program, `threads` lists them, `thread N` looks at one, a step moves only one. `--pie` programs can be debugged.
+- lev: `:debug --attach PID` debugs a program that runs; the panel lists the threads, Shift-F5 leaves it running.
+- `ct-program-call-lines`: for a plugin, the frame table with return addresses that tell the word and line of their calls at every `-O`.
+- Fixed: a plugin that listens to events (`--coverage`) took the notes and hints from the compiler's error messages.
+- lev: `gx` on a selection (or `:extract NAME`) makes it a word of its own before the one it is in, with its stack effect and the locals it needs; other places with the same code can be replaced too, and what cannot be a word says why.
+- `l2 lsp`: the code action `refactor.extract` does the same in other editors (`libs/l2extract.sl`).
+- Fixed: `l2 lsp`, `l2 stack` and lev: an effect's `NAME:str` is two cells, a local named `kind` compared at a line's start and a field named `struct` start no definition.
+- Fixed: `l2 fmt`: a struct's field may be called `word`, `if` or as any other word that opens a block.
+- typeinfo.sl: types a program can read while it runs, only those asked for: `type-info Point`, or `--type-info` for all of the program's own; `print_any` prints a value of any of them (`Point(x: 1, y: 2)`), and a struct's fields, an enum's names and a variant's cases are data (`type-of Point`, `type_find`). Without either the program is the same byte for byte. The table's format is documented for other tools (typetable.sl).
+- The REPL's `:stack` and lev's `:live` write values by their kinds too: `<2> Point(x: 1, y: 2) Color.red`. `--emit-model`: `leaves`, the kinds of what each of the program's own words leaves.
+- l2db and lev's debugger write values by their types, as `derive show` does: `Point(x: 1, y: 2)`, `Color.red`, `Perm.r|Perm.x`, `Shape.rect(w: 2, h: 0.5)`, a `char*` or a pointer with its length as text. `--debug` describes enums, bits and variants, so gdb prints them by name too.
+- `ct-program-types` and `--emit-model`: `own?` of a type, whether it is one of the program's own files.
+- Fixed: a variant's field of a struct field's type (`case box h:f64`) ended the compiler with a memory fault; it is an error that names the kind to write, and an unknown kind in an effect compile-time code gives a word is the usual warning, at the word.
+- Fixed: after `import control.sl` a `for NAME in` failed (`unknown word 'in'`), also in the libraries read after it (never.sl, template.sl): a for with a name is the compiler's own, whatever replaces `for`.
+- taskgroup.sl: groups of async.sl's tasks: `task-group ... end` is left when all tasks started in it have ended; when one fails the others are cancelled and its error is thrown at the `end`. `task-group-ms` has a time limit, `task_call` and `task_result` give results, `task_group_cancel` ends a group from anywhere. In `main` a group needs no scheduler.
+- except.sl: any number of tasks and generators can each have a `try` open (the 257th ended the program). In each other 256 can be open, as before.
+- async.sl: `task_park` and `task_wake`, for tasks that wait for each other; tasks that all do so end the program with a message. A task's `yield` takes 0.8 to 0.9 of the time without `-O3`.
+- The REPL: `:mark [NAME]` remembers the session, `:forget [NAME]` goes back to it: definitions, imports, kinds, the stack and the values of globals are as they were; `:marks` lists the marks.
+- The REPL: `global`, `enum`, `bits`, `variant`, `kind`, `derive` and `priority` lines are in `:show` and `:edit`'s source, and go to the program after `:attach`, as other definitions; they were left out.
+- secret.sl: `secret_eq?` compares tokens and passwords in a time that does not show where they differ, `secret_wipe` clears memory and is never optimized away; `hmac_sha256` uses it.
+- decimal.sl: exact decimal numbers for amounts: `dec_parse`, `dec_add`, `dec_mul`, ...; `dec_div` and `dec_round` take the number of digits and one of seven rounding modes. Up to 16 digits need no allocation.
+- stack.sl: stacks of the program's own: `stack points 64` gives `>points`, `points>`, `points@`, `points.depth` and `points.clear`, `stack points:Point 64` with a kind; `--debug`, `--check-memory` and `-D L2_CHECK_STACKS` check for full and empty.
+- hook.sl: words whose meaning is set while the program runs: `hook on-error` and `&log_error is on-error`; the handler's effect is checked against the hook's.
+- never.sl: promises about what a word calls, checked at compile time at no cost in the program: `word mix ... end no-alloc`, `never WORD`, `never syscall`; an error shows the way (`mix -> push_sample -> da_push -> ...`), and `trust NAME no-alloc` vouches for what cannot be followed (a call of an address, a C function).
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.
 - lev: results as you type: `gl` on a word, a test or a selected expression (or `:live EXPR`) shows its stack, its output's first line or why it fails beside it, run again after each pause in typing, in a process with a time and a memory limit.
@@ -2531,6 +2561,10 @@ l2c's said `(l2c)`).
 
 ### Fixes
 
+- evloop.sl: `ev_sched_run` ended the program with a signal when a waiting task was freed by
+  another one and a new task took its place at once.
+- async.sl: `task_free` (and `sched_free`) of a waiting task ended the program with a signal
+  when the task caught what one of its own defers threw and its word then returned.
 - libl2: `eval_program` gives the program's exit status, as documented: main's value or
   `exit`'s (it gave 0), 70 after an uncaught error, 128 and the signal's number when a signal
   ended it (it gave 1), and -1, not 4294967295, without a text. The program

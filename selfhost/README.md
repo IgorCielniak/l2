@@ -18,7 +18,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 
 | File | What it is |
 |---|---|
-| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl`, `l2s_dwarf.sl` and `l2s_fmt.sl`. |
+| `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl`, `l2s_dwarf.sl`, `l2s_fmt.sl` and `l2s_show.sl`. |
 | `l2s_ssa.sl` | The memory and the C library functions that `l2s_ssa_c.sl` calls, and the structures it works on (words, definitions, ops), made from l2s's dictionary and ops. |
 | `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen_x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
 | `l2s_elf.sl` | The own linker: executables, shared libraries and archives from ELF objects. |
@@ -29,6 +29,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |
 | `l2s_expand.sl` | What `template.sl` needs of the compiler: a block's definitions and the comments above them, tokens put in the input as an expansion of a name, a made word's documentation. |
+| `l2s_show.sl` | The kinds of what a definition leaves (the REPL's stack, `--emit-model`'s `leaves`), and a value written by its type: `Point(x: 1, y: 2)`. |
 | `l2s_fmt.sl` | `%v` in a literal format before a word marked `takes-format` (`printf`): the word that prints each value, picked by its kind. |
 | `libl2s.sl` | `l2s.sl` as a library, with the C API of libl2 (`libs/l2.h`) and the words of `stdlib/eval.sl` ([As a library](#as-a-library-eval)). |
 | `libl2s_build.sl` | In `libl2s.so` and `libl2s-full.a`: l2s's command line and builds from texts in memory (`l2_cli`, `l2_build_*`), each in a child process. |

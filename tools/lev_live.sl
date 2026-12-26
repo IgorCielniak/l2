@@ -13,11 +13,15 @@
 # The program leaves the expression's stack in a file (__lev_done below):
 # how many cells there are, the cells, the top first, and for each pair that
 # may be a text's address and length its bytes, which the kernel copies, or
-# not when there is no such memory.
+# not when there is no such memory.  After them comes the memory the cells
+# are the addresses of (__lev_done's .dump), so a struct can be shown as
+# Point(x: 1, y: 2): the compiler says what kinds of values each expression
+# leaves (--emit-model), and has the types in the program (--type-info).
 
 import stdlib.sl
 import json.sl
 import float.sl
+import typetable.sl
 
 const LV_SEL 1                  # the text selected
 const LV_EXPR 2                 # an expression given (:live EXPR), shown at its line
@@ -31,6 +35,7 @@ const LS_RUN 2
 const LV_PAUSE 300              # the pause in typing before anything runs, in milliseconds
 const LV_CELLS 32               # the cells of a stack that are kept
 const LV_TEXT 200               # and the bytes of a text
+const LV_MEM 16384              # where the memory is in a run's file (after 33 texts' places)
 const LV_BUILD_MS 20000         # a build's time
 
 struct Lv
@@ -77,11 +82,19 @@ global g_lv_mb
 global g_lv_base                # the program's path (its other files' names start with it)
 global g_lv_basen
 global g_lv_sb                  # a note's text
+global g_lv_tt                  # the program's types (typetable.sl's table, a copy), 0: none
+global g_lv_ttn
+global g_lv_leaves              # what each mark's expression leaves: a list of kinds (JSON), or 0
+global g_lv_mem                 # the memory a run left, and how much
+global g_lv_memn
+global g_lv_show                # how values are shown (a TypeShow)
 
 #lv-init [*] -> [*]
 word lv-init
     8 da_new g_lvs! 8 da_new g_lv_set! 256 strbuf_new g_lv_out! 256 strbuf_new g_lv_err! 64 strbuf_new g_lv_sb!
-    2000 g_lv_ms! 1024 g_lv_mb!
+    2000 g_lv_ms! 1024 g_lv_mb! 8 da_new g_lv_leaves!
+    TypeShow.size halloc as TypeShow dup g_lv_show!
+    let h:TypeShow in &lv-mem h.read! 3 h.depth! 8 h.items! 200 h.width! 1 h.text! end
 end
 
 # ---------------------------------------------------------------------------
@@ -309,7 +322,7 @@ word lv-unlink lv-path 2dup unlink ignore str_free end
 word lv-clean
     g_lv_copy @ if g_lv_copy @ g_lv_copyn @ 2dup unlink ignore str_free 0 g_lv_copy! end
     g_lv_base @ 0 == if ret end
-    "" lv-unlink ".sel" lv-unlink ".res" lv-unlink
+    "" lv-unlink ".sel" lv-unlink ".res" lv-unlink ".json" lv-unlink
     ".d" lv-path 2dup rm_tree ignore str_free
 end
 
@@ -417,6 +430,7 @@ word lv-ended
         LS_BUILD == if
             g_lv_copy @ g_lv_copyn @ unlink ignore
             code if lv-build-failed lv-over ret end
+            lv-types
             0 g_lv_i!
         else
             g_lv_set @ g_lv_i @ da_get code lv-result
@@ -508,6 +522,30 @@ section .text
     syscall
     jmp .pair
 .close:
+    mov rbx, [rel __lev_base]
+    sub rbx, r12
+    sar rbx, 3
+    mov eax, 32
+    cmp rbx, rax
+    cmovg rbx, rax
+    push r13
+    push r14
+    push r15
+    mov r13d, 16384
+    mov r15d, 20000
+    xor r14d, r14d
+.cell:
+    cmp r14, rbx
+    jge .dumped
+    mov rdi, [r12 + r14*8]
+    mov esi, 2
+    call .dump
+    inc r14
+    jmp .cell
+.dumped:
+    pop r15
+    pop r14
+    pop r13
     mov edi, ebp
     mov eax, 3
     syscall
@@ -515,6 +553,59 @@ section .text
     pop rbx
     mov r12, [rel __lev_base]
     jmp .end
+.dump:
+    lea rax, [rdi - 65536]
+    mov rdx, 0x7ffffffe0000
+    cmp rax, rdx
+    jae .none
+    cmp r13d, 1048576
+    ja .none
+    dec r15
+    js .none
+    push rbx
+    push r14
+    push rsi
+    push rdi
+    mov rsi, rdi
+    mov edx, 1024
+    lea r10, [r13 + 16]
+    mov edi, ebp
+    mov eax, 18
+    syscall
+    test rax, rax
+    jle .out
+    mov rbx, rax
+    push rbx
+    push qword [rsp + 8]
+    mov edi, ebp
+    mov rsi, rsp
+    mov edx, 16
+    mov r10, r13
+    mov eax, 18
+    syscall
+    add rsp, 16
+    lea r13, [r13 + rbx + 16]
+    xor r14d, r14d
+.scan:
+    cmp dword [rsp + 8], 0
+    je .out
+    lea rax, [r14 + 8]
+    cmp rax, rbx
+    jg .out
+    mov rax, [rsp]
+    mov rdi, [rax + r14]
+    mov esi, [rsp + 8]
+    dec esi
+    call .dump
+    inc r14
+    jmp .scan
+.out:
+    pop rdi
+    pop rsi
+    pop r14
+    pop rbx
+.none:
+    ret
 .path: db \"%R\", 0
 .end:
 }
@@ -522,7 +613,9 @@ section .text
 "
 
 #lv-runtime [* | sb] -> [* | sb]
-# LV_RUNTIME with the files' names.
+# LV_RUNTIME with the files' names.  __lev_done's .dump copies 1 KB from the address rdi
+# and then what its cells, at any byte, are the addresses of, esi deep, 1 MB
+# in all, to the file from LV_MEM on: the address, how many bytes, the bytes.
 word lv-runtime
     let sb in
         LV_RUNTIME
@@ -657,6 +750,7 @@ word lv-build
                 end
                 g_compiler @ g_compiler_n @ cmd_new g_lv_copy @ g_lv_copyn @ cmd_arg "-o" cmd_arg g_lv_base @ g_lv_basen @ cmd_arg
                 "--temp-dir" cmd_arg ".d" lv-path let da dn in da dn cmd_arg da dn str_free end
+                "--emit-model" cmd_arg ".json" lv-path let ja jn in ja jn cmd_arg ja jn str_free end "--type-info" cmd_arg
                 "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg pa pn path_dir cmd_cwd
                 pa pn str_free
                 LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
@@ -727,6 +821,91 @@ end
 #  The runs and their results
 # ---------------------------------------------------------------------------
 
+#lv-types [*] -> [*]
+# What the program built says of its types and of what the expressions leave.
+word lv-types
+    g_lv_tt @ if g_lv_tt @ g_lv_ttn @ str_free 0 g_lv_tt! end
+    "" lv-path 2dup file_read
+    let pa pn a n ok in
+        pa pn str_free
+        a n tt_in_bytes let t in t if t t TypeTable.bytes@ str_copy g_lv_ttn! g_lv_tt! end end
+        a n str_free
+    end
+    g_lv_leaves @ da_len for i in g_lv_leaves @ i da_get dup if json_free else drop end end
+    g_lv_leaves @ da_clear g_lv_leaves!
+    g_lv_set @ da_len for i in g_lv_leaves 0 push end
+    ".json" lv-path 2dup file_read
+    let pa pn a n ok in
+        pa pn str_free
+        # (a definition's record is a line)
+        a n "\"name\":\"__lev_x" index_of
+        let k in
+            while k 0 >= do
+                k a k lv-line-from a n k lv-line-to
+                let k0 from to in
+                    a from + to from - "," strip_suffix drop json_parse
+                    let r in
+                        r if
+                            r "name" jstr 7 - swap 7 + swap parse_int if
+                                let i in i g_lv_set @ da_len < if r "leaves" json_get if g_lv_leaves @ r i da_set 0 r! end end end
+                            else drop end
+                            r if r json_free end
+                        end
+                    end
+                    a to + n to - "\"name\":\"__lev_x" index_of dup 0 >= if to + end k!
+                end
+            end
+        end
+        a n str_free
+    end
+end
+
+#lv-line-from [*, addr | at] -> [* | at]
+word lv-line-from let a k in while k 0 > if a k + 1 - c@ 10 != else 0 end do k 1 - k! end k end end
+
+#lv-line-to [*, addr, len | at] -> [* | at]
+word lv-line-to let a n k in while k n < if a k + c@ 10 != else 0 end do k 1 + k! end k end end
+
+#lv-mem [*, address | len] -> [*, x | ok]
+# The bytes there, from what the run left of its memory.
+word lv-mem
+    let p len in
+        g_lv_mem @ g_lv_memn @
+        let a n in
+            while n 16 > do
+                a @ a 8 + @
+                let from k in
+                    k 1 < k 16 + n > or if break end
+                    p from >= p len + from k + <= and if
+                        0 len for i in p from - i + a + 16 + c@ i 8 * shl bor end 1 ret
+                    end
+                    a k + 16 + a! n k - 16 - n!
+                end
+            end
+        end
+        0 0
+    end
+end
+
+#lv-typed [*, sb, x, i | cells] -> [*, sb | was]
+# The cell i from the top of that many as its kind has it, when the kind is
+# one of the program's types or a float.
+word lv-typed
+    let sb x i c in
+        g_lv_leaves @ g_lv_i @ da_get dup if "leaves" json_get end
+        let ls in
+            ls if ls json_len c == else 0 end not if sb 0 ret end
+            ls c 1 - i - json_at json_str
+            let ka kn in
+                ka kn "float" streq if sb x f>str_short strbuf_append 1 ret end
+                g_lv_tt @ 0 == kn 0 == or if sb 0 ret end
+                g_lv_tt @ ka kn tt_find
+                let t in t if sb x t g_lv_show @ type_show 1 else sb 0 end end
+            end
+        end
+    end
+end
+
 #lv-run [*] -> [*]
 # The program run for the mark whose turn it is, or done.
 word lv-run
@@ -774,6 +953,7 @@ word lv-result
         let pa pn ra rn ok in
             pa pn str_free
             ok not rn 8 < or if ra rn str_free v code lv-ran-off ret end
+            ra LV_MEM + g_lv_mem! rn LV_MEM - 0 max g_lv_memn!
             64 strbuf_new ra rn lv-cells
             let sb in
                 g_lv_out @ strbuf_str
@@ -824,7 +1004,8 @@ word lv-ran-off
 end
 
 #lv-cells [*, sb, res | res_len] -> [* | sb]
-# The stack the program left, the deepest first: numbers, texts, floats.
+# The stack the program left, the deepest first: numbers, texts, floats, and
+# structs, enums, bits and variants by their types.
 word lv-cells
     let sb a n in
         a @
@@ -836,7 +1017,7 @@ word lv-cells
                 while i 0 >= do
                     i c 1 - < if sb 32 strbuf_append_char sb! end
                     sb a n i lv-text-at
-                    if i 2 - else a 8 + i 8 * + @ lv-number i 1 - end i! sb!
+                    if i 2 - else a 8 + i 8 * + @ let x in x i c lv-typed not if x lv-number end end i 1 - end i! sb!
                 end
             end
             sb

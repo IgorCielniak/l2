@@ -1,6 +1,7 @@
 # Optional control-structure overrides for L2 parser defaults.
 # Import this file when you want custom compile-time implementations of
 # if/else/for/while/do instead of the compiler's built-in ones.
+# A for with a name, `for NAME in`, stays the compiler's own.
 
 #ct-if-open [*] -> [*]
 # Compile time: opens an if frame (a branch on zero to a new label).

@@ -845,16 +845,6 @@ word line-names?
     end
 end
 
-#short-value [*, addr | len] -> [*, addr | len]
-# A value for a line's end: what a struct has without its address.
-word short-value
-    let a n in
-        a n " {" index_of
-        let k in k 0 > if a c@ 48 == if a k + 1 + n k - 1 - ret end end end
-        a n
-    end
-end
-
 #dbg-notes-make [*] -> [*]
 # The values at the lines' ends of the current buffer, which has the
 # program's line: each local at the nearest line at or above it, in the
@@ -868,7 +858,7 @@ word dbg-notes-make
     let ls cl in
         ls 0 == if ret end
         ls json_len for i in
-            ls i json_at "name" json-text ls i json_at "value" json-text short-value
+            ls i json_at "name" json-text ls i json_at "value" json-text
             let na nn va vn in
                 cl
                 begin

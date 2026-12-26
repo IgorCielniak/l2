@@ -85,6 +85,7 @@ import process.sl
 import linedit.sl
 import ../libs/elf.sl
 import enum.sl
+import typetable.sl
 
 const PT_TRACEME 0
 const PT_PEEKDATA 2
@@ -977,71 +978,181 @@ word read-text
     end
 end
 
-#quoted-to [*, sb, addr | len] -> [* | sb]
-# The text as L2 writes it (another byte as \xNN), 60 bytes at most (then ...).
-word quoted-to
-    let sb a n in
-        sb 34 strbuf_append_char sb!
+#hex-to [*, sb | x] -> [* | sb]
+word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
+
+# How values are shown: structs three deep, ten of a list, a line's length.
+global g_show                   # (a TypeShow)
+global g_types                  # the types shown so far: each one's type and its table (3
+                                # cells: the type, the table, and the record in it)
+global g_added                  # while a table is made: its types, and where they are in it
+
+#show-start [*] -> [*]
+word show-start
+    TypeShow.size alloc as TypeShow dup g_show!
+    let h:TypeShow in &mem-load h.read! 3 h.depth! 10 h.items! 400 h.width! 1 h.text! end
+    16 da_new g_types! 16 da_new g_added!
+end
+
+#members-of [* | first] -> [* | n]
+# How many members there are from the first on.
+word members-of
+    ElfType.size alloc
+    let at f in
         0
-        let i in
-            while i n 60 min < do
-                a i + c@
-                let c in
-                    c 128 >= if a i + n i - utf8_decode nip else 1 end
-                    let k in
-                        k 1 > if sb a i + k strbuf_append
-                        elif c 10 == if sb "\\n" strbuf_append
-                        elif c 9 == if sb "\\t" strbuf_append
-                        elif c 34 == c 92 == or if sb 92 strbuf_append_char c strbuf_append_char
-                        elif c 32 < c 126 > or if
-                            sb "\\x" strbuf_append c 4 shr hex_char strbuf_append_char c 15 band hex_char strbuf_append_char
-                        else sb c strbuf_append_char end
-                        sb! i k + i!
+        begin g_inl @ f at elf_field at! at 0 == if break end 1 + again
+        f ElfType.size free
+    end
+end
+
+#shown-form [* | kind] -> [* | form]
+# typetable.sl's form of a type of this kind (0: none).
+word shown-form
+    match
+        [ELF_T_STRUCT] => TF_STRUCT [ELF_T_ENUM] => TF_ENUM [ELF_T_BITS] => TF_BITS [ELF_T_VARIANT] => TF_VARIANT
+        [_] => 0
+    end
+end
+
+#type-add [*, b:TypeBuilder, type | case] -> [* | t]
+# The struct, enum, set of bits or variant in the table, with the types its
+# members hold (case: it is a variant's case).
+word type-add
+    ElfType.size alloc ElfType.size alloc
+    let b ty case t:ElfType f:ElfType in
+        defer t ElfType.size free f ElfType.size free end
+        g_added @ da_len 2 / for i in
+            g_added @ i 2 * da_get ty == if g_added @ i 2 * 1 + da_get ret end
+        end
+        g_inl @ t ty elf_type drop
+        b t.name@ t.name_len@ case if TF_CASE else t.kind@ shown-form end t.size@ 8 t.first@ members-of tt_add
+        let r in
+            g_added @ ty da_push r da_push g_added!
+            t.first@ 0
+            let at i in
+                begin
+                    g_inl @ f at elf_field at!
+                    at 0 == if break end
+                    t.kind@ ELF_T_STRUCT == if b r i f case field-add else
+                        t.kind@ ELF_T_VARIANT == if f.of@ case-of else 0 end
+                        let c in
+                            b r i f.name@ f.name_len@ "" TM_NONE c if b c 1 type-add else 0 end -1 0 f.offset@ tt_member!
+                        end
+                    end
+                    i 1 + i!
+                again
+            end
+            r
+        end
+    end
+end
+
+#case-of [* | type] -> [* | type]
+# The struct of a case; 0 when it has no fields.
+word case-of
+    ElfType.size alloc
+    let ty t:ElfType in
+        g_inl @ t ty elf_type drop
+        t.first@ members-of if ty else 0 end
+        t ElfType.size free
+    end
+end
+
+#field-add [*, b, r, i, f:ElfType | case] -> [*]
+# A struct's field in the table, the i-th of the type r.
+word field-add
+    ElfType.size alloc ElfType.size alloc
+    let b r i f:ElfType case e:ElfType to_:ElfType in
+        defer e ElfType.size free to_ ElfType.size free end
+        g_inl @ e f.of@ elf_type drop
+        # (what it, or an array's element, is: its type, name and what it holds)
+        f.of@ -1 0 e.size@
+        let ty n of bytes in
+            e.kind@ ELF_T_ARRAY == if
+                e.count@ n! e.of@ ty! g_inl @ e ty elf_type drop e.size@ bytes!
+                e.name@ e.name_len@ "byte" streq if
+                    b r i f.name@ f.name_len@ "" TM_BYTES 0 -1 n f.offset@ tt_member! ret
+                end
+            end
+            "" let suffix sn in
+                e.kind@ match
+                    [ELF_T_STRUCT] => ty of! TM_STRUCT
+                    [ELF_T_ENUM] => ty of! TM_TYPE
+                    [ELF_T_BITS] => ty of! TM_TYPE
+                    [ELF_T_FLOAT] => TM_FLOAT
+                    [ELF_T_INT] => TM_INT
+                    [ELF_T_PTR] =>
+                        g_inl @ to_ e.of@ elf_type drop
+                        to_.kind@ ELF_T_VARIANT == to_.kind@ ELF_T_STRUCT == case and or if e.of@ of! TM_TYPE
+                        else to_.name@ if "*" sn! suffix! end TM_PTR end
+                        to_.name@ to_.name_len@ e.name_len! e.name!
+                    [_] => TM_UINT
+                end
+                let what in
+                    of if b of 0 type-add of! end
+                    e.name@ e.name_len@ suffix sn str_cat
+                    let ka kn in
+                        b r i f.name@ f.name_len@ ka kn what of n bytes f.offset@ tt_member!
+                        ka kn str_free
                     end
                 end
             end
         end
-        sb 34 strbuf_append_char
-        n 60 > if "..." strbuf_append end
     end
 end
 
-#hex-to [*, sb | x] -> [* | sb]
-word hex-to swap "0x" strbuf_append swap int>hex strbuf_append end
+#typed-to [*, sb, v | type] -> [* | sb]
+# A struct's or a variant's address, an enum's or a set of bits' number, as
+# typetable.sl writes it: Point(x: 1, y: 2), Color.red.
+word typed-to
+    let sb v ty in
+        g_types @ da_len 3 / for i in
+            g_types @ i 3 * da_get ty == if sb v g_types @ i 3 * 2 + da_get g_show @ type_show ret end
+        end
+        g_added @ da_clear g_added!
+        tt_new
+        let b in
+            b ty 0 type-add drop
+            b tt_done
+            let table in g_types @ ty da_push table da_push table 0 tt_at da_push g_types! end
+        end
+        sb v g_types @ da_last g_show @ type_show
+    end
+end
 
 #text-at-to [*, sb, address | len] -> [* | sb]
 # The program's text there, quoted.
 word text-at-to
     let sb a n in
         n 0 < n 0x7fffffff > or if sb "<" strbuf_append n strbuf_append_int " bytes at " strbuf_append a hex-to ">" strbuf_append ret end
-        a n 64 min read-text
-        let ta tn in
-            tn n 64 min < if sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ta tn str_free ret end
-            sb ta tn quoted-to
-            ta tn str_free
-        end
+        sb a n g_show @ type_show_text not if "<cannot read " strbuf_append a hex-to ">" strbuf_append end
     end
 end
 
-#cell-to [*, sb, x, type | deep] -> [* | sb]
-# A value as text: a number, an address (deep: with what a struct has that
-# is there), a float.
+#cell-to [*, sb, x | type] -> [* | sb]
+# A value as text: a number, an address, a float, what the address of a
+# struct or a variant has, an enum's name.
 word cell-to
-    let sb x ty deep in
+    let sb x ty in
         ElfType.size alloc
         let t:ElfType in
             defer t ElfType.size free end
             g_inl @ t ty elf_type not if sb x strbuf_append_int ret end
-            t.kind@ ELF_T_FLOAT == if sb x f>str_short strbuf_append ret end
-            t.kind@ ELF_T_CHAR == if sb x strbuf_append_int ret end
-            t.kind@ ELF_T_PTR != if sb x strbuf_append_int ret end
-            sb x hex-to
-            t.of@
-            let of in
-                of 0 == x 0 == or deep not or if ret end
-                g_inl @ t of elf_type t.kind@ ELF_T_STRUCT == and not if ret end
-                x 1 mem-load nip not if ret end
-                " " strbuf_append x of 1 value-at-to
+            t.kind@ match
+                [ELF_T_FLOAT] => sb x f>str_short strbuf_append
+                [ELF_T_ENUM] => sb x ty typed-to
+                [ELF_T_BITS] => sb x ty typed-to
+                [ELF_T_PTR] =>
+                    t.of@
+                    let of in
+                        g_inl @ t of elf_type drop
+                        t.kind@ ELF_T_VARIANT == t.kind@ ELF_T_STRUCT == or if sb x of typed-to
+                        else
+                            t.kind@ ELF_T_CHAR == x 0 != and if sb x -1 g_show @ type_show_text if ret end drop end
+                            sb x hex-to
+                        end
+                    end
+                [_] => sb x strbuf_append_int
             end
         end
     end
@@ -1049,12 +1160,8 @@ end
 
 #field-to [*, sb, address | type] -> [* | sb]
 # A value of the type at the address, as text.
-word field-to 2 value-at-to end
-
-#value-at-to [*, sb, address, type | level] -> [* | sb]
-# field-to; level: how many structs it is in.
-word value-at-to
-    let sb a ty level in
+word field-to
+    let sb a ty in
         ElfType.size alloc ElfType.size alloc
         let t:ElfType f:ElfType in
             defer t ElfType.size free f ElfType.size free end
@@ -1063,39 +1170,24 @@ word value-at-to
                 a 8 mem-load a 8 + 8 mem-load
                 let n k1 p k2 in k1 k2 and if sb p n text-at-to else sb "?" strbuf_append end end ret
             end
-            t.kind@ ELF_T_STRUCT == if
-                level 3 > if sb "{...}" strbuf_append ret end
-                sb "{" strbuf_append t.first@ 0
-                let at n in
-                    begin
-                        g_inl @ f at elf_field at!
-                        at 0 == if break end
-                        n if ", " strbuf_append end
-                        n 1 + n!
-                        n 12 > if "..." strbuf_append break end
-                        f.name@ f.name_len@ strbuf_append " " strbuf_append
-                        f.of@ f.offset@
-                        let of off in a off + of level 1 + value-at-to end
-                    again
-                end
-                "}" strbuf_append ret
-            end
+            t.kind@ ELF_T_STRUCT == if sb a ty typed-to ret end
             t.kind@ ELF_T_ARRAY == if
-                t.count@ t.of@ g_inl @ f t.of@ elf_type drop f.size@ f.kind@ ELF_T_STRUCT ==
-                let n of size st in
+                t.count@ t.of@ g_inl @ f t.of@ elf_type drop f.size@
+                let n of size in
+                    f.name@ f.name_len@ "byte" streq if sb "<" strbuf_append n strbuf_append_int " bytes>" strbuf_append ret end
                     sb "[" strbuf_append
-                    n 8 min for i in
-                        i if " " strbuf_append end
-                        a i size * + of level 1 + value-at-to
+                    n 0 max g_show @ as TypeShow TypeShow.items@ min for i in
+                        i if ", " strbuf_append end
+                        a i size * + of field-to
                     end
-                    n 8 > if " ..." strbuf_append end
+                    n g_show @ as TypeShow TypeShow.items@ > if ", ..." strbuf_append end
                     "]" strbuf_append ret
                 end
             end
             a t.size@ 1 max 8 min mem-load not if drop sb "<cannot read " strbuf_append a hex-to ">" strbuf_append ret end
             t.kind@ ELF_T_INT == if t.size@ sign end
             t.kind@ ELF_T_FLOAT == t.size@ 4 == and if g_cell @ swap over u32! f32@ end
-            let x in sb x ty 0 cell-to end
+            let x in sb x ty cell-to end
         end
     end
 end
@@ -1168,7 +1260,7 @@ word local-to
                     g_inl @ t ty elf_type drop
                     t.kind@ ELF_T_PTR == if
                         x 8 mem-load not if drop sb "?" strbuf_append ret end
-                        let v in sb v ty 1 cell-to end ret
+                        let v in sb v ty cell-to end ret
                     end
                     sb x ty field-to
                 end
@@ -1499,7 +1591,7 @@ word top-to
     let sb x ty in
         ty -1 == if sb x f>str_short strbuf_append ret end
         g_ev_mem @ if sb x ty field-to ret end
-        sb x ty 1 cell-to
+        sb x ty cell-to
     end
 end
 
@@ -2358,7 +2450,7 @@ end
 word main
     argc 2 < if usage eputs 2 ret end
     16 da_new g_conds! 64 da_new g_frames! strlist_new g_watches! 256 strbuf_new g_text! 64 strbuf_new g_why_not!
-    64 strbuf_new g_lits! 64 da_new g_ev!
+    64 strbuf_new g_lits! 64 da_new g_ev! show-start
     # (first: how many arguments are before the program)
     1
     1 arg "--control" streq argc 3 > and if

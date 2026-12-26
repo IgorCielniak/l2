@@ -392,8 +392,8 @@ struct ElfType
     field of int                # the type of what a pointer points to, of an array's elements
                                 # or of a field (0: none)
     field count int             # an array's elements
-    field first int             # a struct's first field (for elf_field; 0: none)
-    field offset int            # a field's
+    field first int             # the first member (for elf_field; 0: none)
+    field offset int            # a field's; the value of an enum's name, a case's tag
 end
 
 const ELF_T_INT 1
@@ -403,6 +403,10 @@ const ELF_T_CHAR 4
 const ELF_T_PTR 5
 const ELF_T_STRUCT 6
 const ELF_T_ARRAY 7
+const ELF_T_ENUM 8              # its members are its names
+const ELF_T_BITS 9              # a set of bits, the same
+const ELF_T_VARIANT 10          # a variant's record: its members are the cases, each of a
+                                # struct's type (its fields are where they are in the record)
 
 # What was read of an entry of .debug_info.
 struct __ElfDie
@@ -424,6 +428,9 @@ struct __ElfDie
     field enc 8
     field offset 8
     field count 8
+    field value 8               # DW_AT_const_value or discr_value
+    field own 8                 # l2s's 0x2c33: of an enumeration a set of bits, of a
+                                # structure a variant
 end
 
 #__elf_abbrev [*, p | code] -> [* | p]
@@ -468,6 +475,7 @@ word __elf_die
                         [8] => p p __elf_skip_str p!
                         [11] => p c@ p 1 + p!
                         [5] => p u16@ p 2 + p!
+                        [13] => p __elf_sleb p!
                         [15] => p __elf_uleb p!
                         [19] => p u32@ p 4 + p!
                         [23] => p u32@ p 4 + p!
@@ -490,7 +498,9 @@ word __elf_die
                         at 0x3e == if d v __ElfDie.enc! end
                         at 0x38 == if d v __ElfDie.offset! end
                         at 0x37 == if d v __ElfDie.count! end
+                        at 0x1c == at 0x16 == or if d v __ElfDie.value! end
                         at 0x2c32 == if d v __ElfDie.frames! end
+                        at 0x2c33 == if d v __ElfDie.own! end
                     end
                 end
             again
@@ -692,7 +702,8 @@ end
 #elf_type [*, inlines, out:ElfType | type] -> [* | ok]
 # The type read into out: 0 when it is none this knows.  l2s's: int (a
 # number), cell (a with block's), f64, u8 ... f32, char, a pointer, an
-# array, a str (a struct of its len and ptr) and the program's structs.
+# array, a str (a struct of its len and ptr) and the program's structs, enums,
+# sets of bits and variants.
 word elf_type
     let t out:ElfType ty in
         out ElfType.size 0 memset_bytes
@@ -712,7 +723,14 @@ word elf_type
                         d __ElfDie.enc@ match [4] => ELF_T_FLOAT [6] => ELF_T_CHAR [7] => ELF_T_UINT [_] => ELF_T_INT end
                         out.kind!
                     [0x0f] => ELF_T_PTR out.kind!
-                    [0x13] => ELF_T_STRUCT out.kind! d __ElfDie.children@ if next out.first! end
+                    [0x13] =>
+                        d __ElfDie.own@ if ELF_T_VARIANT else ELF_T_STRUCT end out.kind!
+                        # (a variant's cases: after its tag, in one entry of their own)
+                        d __ElfDie.own@ if t d t d next __elf_unit_die nip __elf_unit_die nip next! end
+                        d __ElfDie.children@ if next out.first! end
+                    [0x04] =>
+                        d __ElfDie.own@ if ELF_T_BITS else ELF_T_ENUM end out.kind!
+                        d __ElfDie.children@ if next out.first! end
                     [0x01] =>
                         ELF_T_ARRAY out.kind!
                         t d next __elf_unit_die 2drop d __ElfDie.count@ out.count!
@@ -725,7 +743,8 @@ word elf_type
 end
 
 #elf_field [*, inlines, out:ElfType | at] -> [* | next]
-# A struct's field read into out (its name, offset and, in of, its type)
+# A struct's field read into out (its name, offset and, in of, its type), or
+# an enum's name (in offset its value), a variant's case (the same, and of)
 # and the next one's place, or 0 at the end; the first is at the struct's
 # ElfType.first.
 word elf_field
@@ -737,7 +756,18 @@ word elf_field
             defer d __ElfDie.size free end
             t d at __elf_unit_die
             let u next in
-                next 0 == d __ElfDie.tag@ 0x0d != or if 0 ret end
+                next 0 == if 0 ret end
+                d __ElfDie.value@ out.offset!
+                d __ElfDie.tag@ 0x28 == if d __ElfDie.name@ __elf_text out.name_len! out.name! next ret end
+                d __ElfDie.tag@ 0x19 == if
+                    # (the case's one field, and the end of its list)
+                    out.offset@
+                    let tag in
+                        t out next elf_field next! tag out.offset!
+                        t d next __elf_unit_die nip ret
+                    end
+                end
+                d __ElfDie.tag@ 0x0d != if 0 ret end
                 d __ElfDie.name@ __elf_text out.name_len! out.name!
                 d __ElfDie.offset@ out.offset!
                 d __ElfDie.type@ dup if u + end out.of!

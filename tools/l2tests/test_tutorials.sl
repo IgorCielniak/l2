@@ -260,7 +260,7 @@ end
 
 test-each "projects"
     ( "wordfreq" ) ( "mandelbrot" ) ( "game_of_life" ) ( "minigrep" ) ( "calc" ) ( "bf" ) ( "json_query" )
-    ( "kvstore" )
+    ( "snake" ) ( "kvstore" )
     let name:str in
         name verify-page
         "../projects/" name str_cat ".md" str_cat run-transcripts

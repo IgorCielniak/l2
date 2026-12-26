@@ -68,6 +68,7 @@ and every step goes on with what you wrote in the step before.
 - [Search as grep does](projects/minigrep.md): options, files and an exit status: how a good command behaves
 - [What comes first, times or plus?](projects/calc.md): a parser written by hand, precedence, errors with their place
 - [Run another language](projects/bf.md): an interpreter: operations and a jump table
+- [Nothing gets lost](projects/kvstore.md): a small database: a file that is always whole, and a journal
 
 The [examples](../examples/README.md) are larger programs to read and change.
 

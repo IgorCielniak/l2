@@ -2602,19 +2602,31 @@ word __sd_put_step
     end
 end
 
+#__sd_way_on [*, f:SdFun | s:int] -> [*, to:SdFun | adds:int]
+# The word called at the deepest place of f's stack s, and the bytes f adds to
+# it.  It is 0, and the bytes are all, when that is f's own code, or a word
+# the way (Sd.mark) went through before: words that call each other.
+word __sd_way_on
+    let f:SdFun s in
+        __sd Sd.mark@ f.mark!
+        f SdFun.via.addr s 8 * + @ f SdFun.depth.addr s 8 * + @ let to:SdFun depth in
+            to if to.mark@ __sd Sd.mark@ == else 1 end if 0 depth else to depth to SdFun.depth.addr s 8 * + @ - end
+        end
+    end
+end
+
 #sd_say_way [*, need:SdNeed | s:int] -> [*]
 # The deepest way of stack s (0 data, 1 return, 2 native): the words, each with
 # the bytes it adds.
 word sd_say_way
     let need:SdNeed s in
-        need.fun@ 1 0 s 2 == if 8 else 0 end let f:SdFun first same own in
+        __sd Sd.mark.addr 1 +!
+        need.fun@ 1 s 2 == if 8 else 0 end let f:SdFun first own in
             begin
-                f SdFun.via.addr s 8 * + @ f SdFun.depth.addr s 8 * + @ let to:SdFun depth in
-                    to 0 == if f depth own + first __sd_put_step break end
-                    # (a word that calls itself: once, with all of them)
-                    depth to f == if 0 else to SdFun.depth.addr s 8 * + @ end - own + own!
-                    to f == if f own first __sd_put_step break end
-                    f.label@ to.label@ __sd_same? not if f own first __sd_put_step 0 first! 0 own! end
+                f s __sd_way_on let to:SdFun adds in
+                    adds own + own!
+                    to if f.label@ to.label@ __sd_same? else 0 end not if f own first __sd_put_step 0 first! 0 own! end
+                    to 0 == if break end
                     to f!
                 end
             again
@@ -2735,14 +2747,12 @@ word sd_say_biggest
         n for i in
             # the next one: the biggest of those not said yet
             0 0 0 let best bestf:SdFun bestk in
+                __sd Sd.mark.addr 1 +!
                 need.fun@ 1 let f:SdFun k in
                     while f do
-                        f SdFun.via.addr s 8 * + @ let to:SdFun in
-                            f SdFun.depth.addr s 8 * + @ to if to f != if to SdFun.depth.addr s 8 * + @ - end end
-                            let own in
-                                own best > own last < own last == k lastk > and or and if own best! f bestf! k bestk! end
-                            end
-                            to f == if 0 else to end f! k 1 + k!
+                        f s __sd_way_on let to:SdFun own in
+                            own best > own last < own last == k lastk > and or and if own best! f bestf! k bestk! end
+                            to f! k 1 + k!
                         end
                     end
                 end

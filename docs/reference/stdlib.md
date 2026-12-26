@@ -38,6 +38,7 @@ effect comment.
 | `live.sl`, `live_client.sl` | `--live` (a program that takes new definitions while it runs): the program's side, which `--live` imports itself, and the client's: `live_send` sends a text to the program of a PID, `live_connect` and `live_answer` do so without waiting |
 | `build.sl` | build scripts: compilations run by l2s in child processes (`compilation-new`, `compilation-add-file`, `compilation-run`) with their results as records (the status, the artifact, `Diagnostic`s, the times), `compilation-run-all` (at once, printed in a fixed order), `build-glob`, `build-stale?`, `build-copy` and a target table (`target-add`, `target-compile`, `targets-main`); `l2 build` runs a `build.sl` (see [tutorials/build.md](../tutorials/build.md)) |
 | `argparse.sl`, `test.sl`, `debug.sl` | command line options (every value of a repeated one with `ap_get_all`); unit tests (see [tutorials/testing.md](../tutorials/testing.md)); `dump` and other debugging aids (`catch_runtime_error`, `try_call`: a word run in a child process) |
+| `values.sl`, `fuzz.sl`, `plugins/fuzz.sl` | values of the kinds, made at random, changed, made smaller and written as source (`values ( n:int s:str p:Point )`), and what `l2 fuzz` puts into the program it runs (see [Fuzzing](fuzz.md)) |
 | `quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals: `with`, `let` or a loop's index; `a @` in the body), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
@@ -151,6 +152,63 @@ the outer one goes on. A group is not for compile-time code.
 
 `task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
 between tasks can be made of them. Test the condition in a loop around `task_park`.
+
+## Telling `--check-threads` what orders what
+
+[`--check-threads`](../compiler.md#data-races-and-the-order-of-locks) knows the words of
+`threads.sl`, the `atomic_` words and the system calls. `:asm` code that orders threads in
+its own way says so with these words of `threads.sl`. In a build without the option they do
+nothing.
+
+| Word | Effect | It says |
+|---|---|---|
+| `thread_note_release` | `[* \| addr] -> [*]` | what this thread did so far is before what a thread does after its `thread_note_acquire` of `addr`; written before the instruction the other waits for |
+| `thread_note_acquire` | `[* \| addr] -> [*]` | this thread is after each such release; written after the wait |
+| `thread_note_locked` | `[* \| lock] -> [*]` | this thread has the lock at that address now |
+| `thread_note_unlocked` | `[* \| lock] -> [*]` | it is about to give it back |
+| `thread_note_read` | `[*, addr \| len] -> [*]` | `:asm` code here reads these bytes |
+| `thread_note_write` | `[*, addr \| len] -> [*]` | `:asm` code here writes them |
+| `thread_note_races` | `[*, addr, len, why \| whylen] -> [*]` | threads use these bytes with no order, on purpose, and why that is right |
+
+A spin lock:
+
+```l2
+import stdlib.sl
+import threads.sl
+global gate
+global count
+global lost
+
+#spin_take [* | p] -> [*]
+:asm spin_take [* | p:rdi] -> [*] {
+.again:
+    mov eax, 1
+    xchg [rdi], eax
+    test eax, eax
+    jz .done
+    pause
+    jmp .again
+.done:
+}
+;
+#spin_give [* | p] -> [*]
+:asm spin_give [* | p:rdi] -> [*] { mov dword [rdi], 0 } ;
+
+word take gate spin_take gate thread_note_locked end
+word give gate thread_note_unlocked gate spin_give end
+
+word work
+    drop 1000 for take 1 count+! give 1 lost+! end 0
+end
+
+word main
+    lost 8 "a count that may miss some" thread_note_races
+    &work 0 thread_spawn &work 0 thread_spawn
+    thread_free thread_free
+    count @ puti cr     # 2000
+    0
+end
+```
 
 ## The larger libraries: `libs/`
 

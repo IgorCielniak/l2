@@ -204,6 +204,10 @@ FAIL the middle does not depend on the order (middle_test.sl:8)
 0 passed, 1 failed (seed 3)
 ```
 
+To try a single word with inputs of every kind its effect comment names, without writing
+a rule, use [`l2 fuzz`](../reference/fuzz.md): it finds inputs that make the word crash, and
+`--save` makes a test of one.
+
 When an input fails, the runner tries smaller ones, and reports the smallest it finds that
 still fails. Here the reason is easy to see: half of 1 is no whole number, and the result is always
 rounded towards the first number. `--seed` gives the same inputs again; without it they are

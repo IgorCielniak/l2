@@ -114,6 +114,8 @@ word main
     "1\n2\n3\n4\n5\n6\n7\n8\n" "1\n2\n3\nX\n5\n6\n7\n8\n" -1 written
     "1\n2\n3\n4\n5\n6\n7\n8\n" "1\n2\n3\nX\n5\n6\n7\n8\n" 0 written
     "1\n2\n3\n4\n5\n6\n7\n8\n" "1\n2\n3\nX\n5\n6\n7\n8\n" 1 written
+    # a context whose double is no number: all lines
+    "1\n2\n" "1\nX\n" 1 62 shl written
     # the same lines: only the kept ones, each written
     "a\nb\n" "a\nb\n" -1 written
     # long texts with a few lines changed far apart: only those

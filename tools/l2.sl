@@ -47,6 +47,8 @@ word usage
     l2 ir [OPTIONS] [FILE]             print the program's op lists (--emit-ir)
     l2 tokens FILE                     print the file's tokens (--emit-tokens)
     l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected)
+    l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the kinds in its effect
+                                       comment; --same OLD NEW compares two words (--help)
     l2 new NAME                        create a project in the directory NAME
     l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
                                        (import NAME/FILE.sl), its commit kept in l2.lock
@@ -1171,6 +1173,19 @@ word cmd-build
         args strlist_new cmd-compile
     end
 end command "build"
+
+#cmd-fuzz [* | args] -> [* | code]
+# The fuzzer (tools/l2fuzz.sl), with the compiler this driver would take.
+word cmd-fuzz
+    let args in
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            args "--compiler" strlist_push ca cn strlist_push
+            g_compiler @ strlist_len 1 > if "-O3" strlist_push end
+            "l2fuzz" cmd-tool
+        end
+    end
+end command "fuzz"
 
 #words [*, addr | len] -> [* | sl]
 # The text's words (split at spaces), a new list.

@@ -30,8 +30,9 @@ targets (--list names them all):
   l2s          selfhost/l2s, from the seed to its fixed point
   libs         build/libl2.a and build/libl2.so (l2s's library: build/libl2s.*)
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
-  tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2lsp
-               l2docs lev l2db l2merge l2rewrite l2 l2migrate asm_same l2matrix gen_man
+  tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
+               l2lsp l2docs lev l2db l2merge l2rewrite l2 l2migrate asm_same
+               l2matrix gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
   bench        build/bench_compile, build/bench_runtime and build/bench_history
   man          build/man/man1/l2s.1 and l2.1
@@ -372,7 +373,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2lsp l2docs lev l2db l2merge l2rewrite"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2rewrite"
 
 #install [*] -> [* | code]
 word install
@@ -530,10 +531,11 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2lsp l2docs lev l2db l2merge l2rewrite l2 l2migrate asm_same l2matrix gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2rewrite l2 l2migrate asm_same l2matrix gen_man" deps
     "l2fmt" "l2fmt" fast-tool
     "l2cov" "l2cov" fast-tool
     "l2prof" "l2prof elf" fast-tool
+    "l2fuzz" "" fast-tool
     "l2lsp" "l2lsp l2extract lsp l2fmt" fast-tool
     "l2docs" "tui" fast-tool
     # (its flags pragma links build/libl2.a, for its scripts)

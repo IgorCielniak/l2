@@ -1061,6 +1061,7 @@ word snippets-31
         "dd" snip
     "ct-definition-set-doc" "# Old.\nword two 1 2 end" "\"two\" \"New.\" ct-definition-set-doc \"two\" ct-definition-doc puts cr" snip
     "ct-parser-definition" "word pd ct-parser-definition dup nil? if drop \"top\" end puts cr end\nimmediate compile-only\npd" "pd" snip
+    "token-comment: of an origin" "word tco \"new\" ct-parser-consume token-origin token-from-origin token-comment dup nil? if drop \"none\" end puts end\nimmediate compile-only\n# One.\ntco a\n\ntco b" "1 puti cr" snip
     "token-comment" "word tc ct-parser-consume token-comment dup nil? if drop \"none\" end puts cr end\nimmediate compile-only\n    # One,\n      # two.\ntc a\n\ntc b" "1 puti cr" snip
     "ct-parser-register-definition-form" "word rf \"form\" ct-parser-register-definition-form end\ncompile-only\ncompile-time rf
 word cd ct-parser-collect-definitions puti list-length puti cr end\nimmediate compile-only\ncd form a word b end end" "1 puti cr" snip
@@ -1083,6 +1084,7 @@ kind Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-program-add-source" "word pa drop \"pw\" ct-definition-exists? not if \"word pw 9 end\" ct-program-add-source end end on-event \"program.parsed\"" "1 puti cr" snip
     "ct-program-at-start" "word pas \"started\" puts end\nword pat \"pas\" ct-program-at-start end\nimmediate compile-only" "pat 1 puti cr" snip
     "ct-program-point-code" "word ppc \"nop\" 0 ct-program-point-code end\nimmediate compile-only" "ppc" snip
+    "ct-program-point-blocks" "word ppb ct-program-point-blocks \"asked\" puts end\nimmediate compile-only" "ppb" snip
     "ct-file-write" "word fw \"/nonexistent/x\" \"t\" ct-file-write int>string puts end\nimmediate compile-only" "fw 1 puti cr" snip
     "ct-program-points" "word pps ct-program-points drop end\nimmediate compile-only" "pps" snip
     "ct-program-frame-table" "word pf ct-program-frame-table \"asked\" puts end\nimmediate compile-only" "pf" snip

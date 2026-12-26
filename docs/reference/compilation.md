@@ -455,7 +455,10 @@ the program is optimized as without them. In CODE, one instruction a line, `%` i
 point's number, from 0. SIZE is the bytes of room each point has at the label
 `__l2_points` (page-aligned, `__l2_points_size` bytes in all, zero at the start). The
 code must leave every register, the flags and the stacks as they were, and define no
-label. It is called in a plugin's `plugin-init`, by one plugin of a build. In a
+label. It is called in a plugin's `plugin-init`, by one plugin of a build. With
+`ct-program-point-blocks [*] -> [*]` in the same place there is also a point at the start
+of each block of the code: after a branch and where one goes to (`l2 fuzz` counts which
+ways through a word were taken: `stdlib/plugins/fuzz.sl`). In a
 `program.emitted` or `program.built` handler `ct-program-points [*] -> [* | text]`
 gives the points of the words the program reaches, by number: a line
 `PATH<tab>LINE<tab>WORD` each. `--coverage` is `stdlib/plugins/coverage.sl`: its point

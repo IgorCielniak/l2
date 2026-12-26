@@ -1,3 +1,4 @@
 {
-  "description": "OS threads made with clone(2) on stacks of their own, futex mutexes, condition variables and semaphores, atomics (natively, and at compile time, where the VM runs one thread's words at a time and native code in parallel)"
+  "description": "OS threads made with clone(2) on stacks of their own, futex mutexes, condition variables and semaphores, atomics (natively, and at compile time, where the VM runs one thread's words at a time and native code in parallel)",
+  "skip_flags": {"--check-threads": "main unlocks a mutex that another thread took, which that option reports"}
 }

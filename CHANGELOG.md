@@ -66,6 +66,7 @@ l2c's said `(l2c)`).
 - `l2 learn`: a solution with a `main` of its own is told that its tests did not run, and why.
 - `l2 db`: `rnext` from the end of a recorded program goes to the last line of main, not back to the start.
 - No warnings about hidden library files when an installed l2s compiles in a checkout of L2 (28 for a small program); `./l2` run in such a directory builds its driver with its own stdlib.
+- `l2 --version`; `l2 upgrade` cuts commit subjects that are long texts.
 - decimal.sl: a 0 in place of a Dec (what `dec_parse` leaves for another text, and `dec_div` by zero) ends the program with a message, not a memory fault.
 - Fixed: lev's quickfix window did not follow the entry `:cn` went to when that was below its last line.
 - metrics.sl: counters, gauges and histograms with labels, counted by any thread at once without a lock (about 2 ns), percentiles within 3.2 %, `q( ... ) timed`; `metrics_text` for Prometheus, `metrics_report` for a terminal. metrics_http.sl answers a server's `/metrics`. examples/serve shows its own at `/_metrics`.

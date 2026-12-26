@@ -713,6 +713,7 @@ test "the l2 entry point's compiler"
         "pick" "" "run" l2-env-in code 0 assert=
     end
     "pick" "" "version --compiler " "selfhost/l2s" root-path str_cat l2-env-in out "(l2s)" assert-contains
+    "pick" "" "--version" l2-env-in out "(l2s)" assert-contains
     # (no such compiler; the Python compiler is not run)
     "pick" "" "version --compiler /nonexistent/l2x" l2-env-in
     code 1 assert= err "/nonexistent/l2x does not exist" assert-contains

@@ -199,14 +199,22 @@ end
 #  What changes
 # ---------------------------------------------------------------------------
 
+#cut [*, subject | len] -> [*, addr | len]
+# A commit's subject so long that it is a text is cut.
+word cut
+    let a n in
+        n 100 <= if a n else a n 97 utf8_truncate "..." str_cat end
+    end
+end
+
 #dated [*, commit | commit_len] -> [*, addr | len]
-word dated "log -1 --date=short --format=%h%x20%x20%ad%x20%x20%s " 2swap str_cat ask-git end
+word dated "log -1 --date=short --format=%h%x20%x20%ad%x20%x20%s " 2swap str_cat ask-git cut end
 
 #show-lines [*, sl, max, rest | rest_len] -> [*]
 # At most max lines of the list, and how many there are more.
 word show-lines
     let sl m r rn in
-        sl strlist_len m min for i in "  " sl i strlist_get str_cat puts end
+        sl strlist_len m min for i in "  " sl i strlist_get r rn "" streq if cut end str_cat puts end
         sl strlist_len m > if "  ... and " sl strlist_len m - int>str str_cat " more" str_cat r rn str_cat puts end
     end
 end

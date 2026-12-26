@@ -2106,6 +2106,8 @@ word main
                 args 2 arg say-help ret
             end
         end
+        # (what every other program calls it)
+        ca cn "--version" streq if strlist_new "version" dispatch ret end
         strlist_new 2
         with args i in
             while i @ argc < do

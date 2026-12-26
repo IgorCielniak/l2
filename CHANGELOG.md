@@ -18,6 +18,7 @@ l2c's said `(l2c)`).
 - Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
 - Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
 - Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
+- `ct-lang-set-token-hook-words`: a language pack's token hook can name the tokens it waits for, and is not run for the others. `enum.sl` does: every program with an enum, a variant or a library that has one compiles faster, `l2db` by 13 %, an import of `sqlite.sl` by 12 %.
 - `sqlite_write.sl`: writes SQLite database files without SQLite: `sq_create`, `sq_define` (`CREATE TABLE`, `CREATE INDEX`), `db "users" sq-insert name:str age:int in "Ann" 30 end`, `sq-update`, `sq_delete`, and `db sq-transaction ... end`, whose changes are in the file together or not at all, also after a crash. sqlite3 can use the file at the same time. Tables with triggers, `CHECK` or `REFERENCES` are refused, not written wrongly. See [Writing](docs/reference/stdlib.md#writing-sqlite_writesl) and the new tutorial [A database file](docs/tutorials/database.md).
 - `sqlite.sl`: reads SQLite database files without SQLite: tables in order, a row by its rowid, rows by an index, in all page sizes and encodings, with WAL files and SQLite's locks. `db "users" sq_rows sq-each name:str age:int in ... end` runs its body for each row. A damaged file gives an error that says where. See [SQLite files](docs/reference/stdlib.md#sqlite-files-sqlitesl) and `examples/dbview.sl`.
 - `err_copy` (`except.sl`): an error record with a copy of its text.
@@ -27,7 +28,7 @@ l2c's said `(l2c)`).
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
-  nothing. See "The cache" in docs/compiler.md.
+  nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
 - `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.

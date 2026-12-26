@@ -132,7 +132,8 @@
 # stop the program's line is marked, the locals' values are beside the
 # text and a panel has the calls, the locals, the watched expressions and
 # the stacks.  F10 F11 F12 next, step, finish, F8 to the cursor, F6 pause;
-# :dbg CMD, :breaks, :nobreak.
+# :dbg CMD, :breaks, :nobreak.  :debug --ct (lev_ctdebug.sl) does the same
+# for the file's macros and compile-time words, as the compiler runs them.
 #
 # Speed beside the code (lev_prof.sl): :profile [ARGS] builds the L2 file
 # with -O3 --profile and runs it, and each hot line and word has its share
@@ -21693,6 +21694,7 @@ end
 # ---------------------------------------------------------------------------
 
 import lev_debug.sl
+import lev_ctdebug.sl
 
 # ---------------------------------------------------------------------------
 #  What a run cost, beside the text: lev_prof.sl

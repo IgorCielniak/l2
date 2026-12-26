@@ -312,7 +312,8 @@ a task (async.sl) have a fixed size, which `max-stack data 8192 return 4096 nati
 **What is not counted.** A signal handler that runs on the same stack, and the defers of the words outside of the promise
 that a `throw` runs. Nothing is looked at with `--check` or `--no-events`, in an eval and in the REPL,
 nor with `--check-memory`, `--check-threads`, `--leak-check`, `--heap-profile` and `--live`, which add
-code of their own (`stack-need` gives 256 KB more there). The other checks (`--check-rstack`,
+code of their own (`stack-need` gives 256 KB more there). In an eval and in the REPL `stack-need` gives
+1 MB, 1 MB and 8 MB, more than a program's own stacks have; with `--no-events` it is an error. The other checks (`--check-rstack`,
 `--check-overflow`, `--debug`) are counted.
 
 ## Worked examples

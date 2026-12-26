@@ -204,6 +204,11 @@ test "in the REPL and without events a promise is not looked at"
         o on "3\n" assert-contains
         o on "error" assert-not-contains
     end
+    l2s "--repl" cmd_arg "import max_stack.sl\nword a 1 2 + end max-stack 4\nstack-need a puti cr puti cr puti cr\nstack-need b\n" cmd_stdin "NO_COLOR" "1" cmd_env 60000 cmd_timeout run
+    out err str_cat let o on in
+        o on "8388608\n1048576\n1048576\n" assert-contains
+        o on "stack-need: there is no word 'b' above here" assert-contains
+    end
     "p" "word a 1 2 + end max-stack 4\nword main a 0 end\n" "--no-events -o p" compile-src
     code 0 assert=
     err "warning[warning-modifier]: max-stack: no code is looked at here" assert-contains

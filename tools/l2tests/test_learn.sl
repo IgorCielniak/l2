@@ -635,6 +635,7 @@ test-each "what differs between two programs"
     ( "word a 1 end\n\nword b 2 end" "# head\n\nword b 2 end\n\nword a 1 end\n" "" )
     ( "word a 1 end" "word a 2 end" "only in the first: word a\nonly in the second: word a\n" )
     ( "word a 1 end\n\nconst X 1" "word a 1 end" "only in the first: const X\n" )
+    ( "relative struct A\n    field x i64\nend\n\ninline word b 1 end" "relative struct B\n    field x i64\nend\n\nword b 1 end" "only in the first: struct A\nonly in the first: word b\nonly in the second: struct B\nonly in the second: word b\n" )
     let a:str b:str want:str in
         a b learn_differs let got:str in got want assert-str= got str_free end
     end
@@ -701,6 +702,14 @@ test "a program that reads and has arguments"
     "--check sum/read" learn ok
 end
 
+test "a program that writes a file does not write it here"
+    project-docs
+    "xdg/l2-learn/sum" scratch-path mkdir_p drop
+    "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nimport fs.sl\nword main \"made.txt\" \"x\" file_write puti cr 0 end\n" write-scratch 2drop
+    "--check sum/read" learn out "shall be: 20\n" assert-contains out "but it is: 1\n" assert-contains
+    "made.txt" scratch-path exists? assert-false
+end
+
 test "a project's --list, --verify and --plain"
     project-docs
     "--list" learn ok
@@ -712,6 +721,14 @@ test "a project's --list, --verify and --plain"
     "examples/sum.sl" "word twice 2 * end\n" write-scratch 2drop
     "--verify sum" learn code 1 assert=
     out "sum/read: the last program and " assert-contains out "only in the second: word twice\n" assert-contains
+    # (or prints the same, where the page says so)
+    "pages/projects/sum.md" STEPS "\n<!-- example: the same output -->\n" str_cat write-scratch 2drop
+    "examples/sum.expected" "20\n4\n" write-scratch 2drop
+    "--verify sum" learn code 1 assert=
+    out "sum/read: the last program's output and " assert-contains out "sum.expected differ\n" assert-contains
+    "examples/sum.expected" "20\n40\n" write-scratch 2drop
+    "--verify sum" learn ok out "" assert-str=
+    "pages/projects/sum.md" STEPS write-scratch 2drop
     "--plain sum/read" "s\np\n" learn-typing ok
     out "sum: add numbers, 2 of 2: Step 2: read them\n\nIt reads numbers.\n\nYour task\n\nPrint twice" assert-contains
     out "It is started with the arguments: 10 x\n\nIt reads\n\n    1\n    2\n\nIt shall print\n\n    20\n    40\n" assert-contains

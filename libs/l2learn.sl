@@ -50,7 +50,10 @@
 #   <!-- args: 5 -->               and its arguments
 #
 # So the page's program grows step by step, and after the last one it has the
-# definitions of examples/NAME.sl (`l2 learn --verify` checks that).
+# definitions of examples/NAME.sl (`l2 learn --verify` checks that).  When the
+# example does the same in another way, the page has a line
+#   <!-- example: the same output -->
+# and the last step's ```output is what examples/NAME.expected has.
 #
 # What one writes is in a file of its own for each exercise, and what is done
 # in the file `progress`, in the folder learn_dir names.
@@ -491,7 +494,7 @@ word __learn_line
 end
 
 # (what begins a definition, and which of them go on to an `end`)
-const __LEARN_BLOCKS " word struct enum union variant macro inline extend test test-each "
+const __LEARN_BLOCKS " word struct enum union variant macro inline relative grammar bits extend test test-each "
 const __LEARN_LINES " import const global sized_global extern callback "
 
 #__learn_first [*, line:ptr | len:int] -> [*, word:ptr | len:int]
@@ -577,6 +580,9 @@ word __learn_key
         10 str_cut drop 2drop
         let l:str in
             l.len not if p ret end
+            # (`inline word NAME` is a word, `relative struct NAME` a struct)
+            l "inline " starts_with? if l.ptr 7 + l.len 7 - l.len! l.ptr! end
+            l "relative " starts_with? if l.ptr 9 + l.len 9 - l.len! l.ptr! end
             l "import" starts_with? l "callback " starts_with? or l "extern " starts_with? or if l ret end
             l l.ptr l.len ' ' index_of_byte
             let k in
@@ -1055,11 +1061,16 @@ const __LEARN_MEM "1048576"     # and its memory (KB)
 
 #learn_compiles? [* | exercise] -> [* | flag:flag]
 # The program runs the compiler (build.sl) or has it in it (eval.sl,
-# l2build.sl).  It reserves more addresses than a lesson's program may have
-# otherwise, so there is no limit then.
+# l2build.sl), or makes large blocks that it saves (relptr.sl).  It reserves
+# more addresses than a lesson's program may have otherwise, so there is no
+# limit then, and its files may be larger.
 word learn_compiles?
     let e:LearnExercise in
-        e.start@ e.startn@ let s:str in s "import build.sl" contains? s "import eval.sl" contains? or s "import l2build.sl" contains? or end
+        e.start@ e.startn@
+        let s:str in
+            s "import build.sl" contains? s "import eval.sl" contains? or
+            s "import l2build.sl" contains? or s "import relptr.sl" contains? or
+        end
     end
 end
 
@@ -1180,6 +1191,8 @@ word __learn_run
         let s:str in s cmd_arg s str_free end
         exe cmd_arg e.args@ e.argsn@ __learn_args e.input@ if e.input@ e.inputn@ "\n" str_cat let s:str in s cmd_stdin s str_free end else "" cmd_stdin end __LEARN_TESTS_MS cmd_timeout cmd_group
         compiler learn_compiler let c:str in "L2S" c cmd_env c str_free end
+        # (a file it writes goes away with the program)
+        exe path_dir cmd_cwd
         e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg __LEARN_RUN_S 1000 * int>str cmd_arg "--cpu-time" cmd_arg end
         let cmd in e.tests@ if cmd cmd_capture else exe cmd __learn_wait end cmd cmd_free end
         let o:str err:str code in

@@ -985,9 +985,11 @@ word lv-command
 end
 
 #lv-program [*, cmd | lv] -> [* | cmd]
-# What the run reads, nothing but for a program that is given something.
+# What the run reads, nothing but for a program that is given something.  A
+# lesson's runs in a directory that goes away with it: it may write files.
 word lv-program
     let cmd v:Lv in
+        g_lv_flagsbuf @ v.buf@ == if ".d" lv-path let d:str in d mkdir_p ignore cmd d cmd_cwd drop d str_free end end
         v.kind@ LV_PROG == g_lv_flagsbuf @ v.buf@ == and not if cmd "" cmd_stdin ret end
         g_lv_args @ g_lv_argsn @ split_ws let ls in cmd ls strlist_foreach cmd_arg end cmd! ls strlist_free end
         g_lv_inputn @ if g_lv_input @ g_lv_inputn @ "\n" str_cat let s:str in cmd s cmd_stdin s str_free end else cmd "" cmd_stdin end

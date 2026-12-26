@@ -249,8 +249,31 @@ word take-one
     end
 end
 
+#same-output [*, exercise, name | len] -> [* | flag]
+# Whether the project's page says that the example does the same in another way;
+# then the last step's output is compared with the example's.
+word same-output
+    let e:LearnExercise name:str in
+        g_docs @ g_docs_n @ name "%s/projects/%s.md" sprintf let p:str in p file_read ignore p str_free end
+        let page:str in page "\n<!-- example: the same output -->\n" contains? page str_free end
+        not if 0 ret end
+        g_docs @ g_docs_n @ name "%s/../examples/%s.expected" sprintf
+        let p:str in
+            p file_read ignore
+            let t:str in
+                e.out@ e.outn@ t learn_compare let why:str in t.len 0 == why.len 0 != or why str_free end
+                if e full-name p ": the last program's output and %s differ\n" printf 1 g_bad! end
+                t str_free
+            end
+            p str_free
+        end
+        1
+    end
+end
+
 #verify-example [*, exercise, name | len] -> [*]
 word verify-example
+    2 pick 2 pick 2 pick same-output if 2drop drop ret end
     g_docs @ g_docs_n @ 2swap "%s/../examples/%s.sl" sprintf
     let e:LearnExercise p:str in
         p file_read not if 2drop ""  end

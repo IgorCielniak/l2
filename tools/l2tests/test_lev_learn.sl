@@ -340,3 +340,10 @@ test "a project: a step goes on with one's own program, and is given what it rea
     "sum/read" ":%d\riimport stdlib.sl\rimport str.sl\rimport bufio.sl\rword main\r0 64 br_new let r in\rwhile r br_line do\rparse_int drop 2 * 1 arg parse_int drop * puti cr\rend\r2drop r br_free end 0\rend\e\n" lev-on
     out "=> it prints what it shall" assert-contains out "sum 2 of 2: done" assert-contains
 end
+
+test "a program that writes a file does not write it here"
+    1 g_project!
+    "sum/read" ":%d\riimport stdlib.sl\rimport fs.sl\rword main\r\"made.txt\" \"x\" file_write puti cr 0\rend\e\n" lev-on
+    out "but it is: 1" assert-contains
+    "made.txt" scratch-path exists? assert-false
+end

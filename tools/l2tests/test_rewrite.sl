@@ -256,7 +256,7 @@ word in-asm
     end
 end
 
-const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer upto range try catch finally foreach foreachwith foreach_gen da_foreach strlist_foreach task-group-ms test test-each property before-each before-all after-each after-all arena-scope task-group derive format static-assert const global field cfield ; ( ) [ ] { } , block-opener"
+const PARTS "if else elif end while do begin again for in let with match => when word macro struct cstruct cunion enum bits variant private template defer upto range try catch finally foreach foreachwith foreach_gen da_foreach strlist_foreach task-group-ms test test-each property before-each before-all after-each after-all arena-scope task-group derive format grammar static-assert const global field cfield ; ( ) [ ] { } , block-opener"
 
 #plain? [*, toks, i, text | len] -> [* | flag]
 # Whether token i can be a hole.
@@ -543,7 +543,7 @@ end
 test "a replacement forgotten: the file is not taken for it"
     "one.sl" ONE write-scratch 2drop
     "dup 0 ==" "one.sl" "" rw
-    code 2 assert= err "l2rewrite: the replacement is missing (one.sl is a file)" assert-starts-with
+    code 2 assert= err "l2 rewrite: the replacement is missing (one.sl is a file)" assert-starts-with
     "dup 0 ==" "none.sl" "" rw
     code 0 assert= out "+word b none.sl end\n" assert-contains
 end

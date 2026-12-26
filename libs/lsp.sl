@@ -108,7 +108,7 @@ word __lsp_init
     1 __lsp_next_id!
 end
 
-#lsp_on_request [*, method, method_len | handler] -> [*]
+#lsp_on_request [*, method, method_len | handler:WordAddr] -> [*]
 # HANDLER [* | params] -> [* | result] answers requests of the method.
 word lsp_on_request
     __lsp_init
@@ -117,7 +117,7 @@ word lsp_on_request
     end
 end
 
-#lsp_on_notify [*, method, method_len | handler] -> [*]
+#lsp_on_notify [*, method, method_len | handler:WordAddr] -> [*]
 # HANDLER [* | params] -> [*] takes notifications of the method.
 word lsp_on_notify
     __lsp_init
@@ -126,7 +126,7 @@ word lsp_on_notify
     end
 end
 
-#lsp_on_idle [* | handler] -> [*]
+#lsp_on_idle [* | handler:WordAddr] -> [*]
 # HANDLER [*] -> [*] runs whenever no message is waiting (before the
 # server waits for the next) and before shutdown is answered: work put
 # off until the client stops sending, such as diagnostics after a burst
@@ -138,7 +138,7 @@ word lsp_on_idle __lsp_idle! end
 # after it (what it would put off or leave to lsp_on_wait is done now).
 word lsp_ending? __lsp_ending @ end
 
-#lsp_on_wait [*, fd, ms | handler] -> [*]
+#lsp_on_wait [*, fd, ms | handler:WordAddr] -> [*]
 # While the server waits for the next message, HANDLER [* | ready] -> [*]
 # is called once: with 1 when the descriptor has input or has ended, with
 # 0 when ms milliseconds from now have passed before that (fd -1: only the

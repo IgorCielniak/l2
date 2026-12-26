@@ -159,7 +159,10 @@ end
 # A word's signature, its cells' SigCells after it (the inputs', then the
 # outputs').
 struct Sig
-    field ins int           # how many; bit 32: an extern of C's with `...`
+    field ins int           # how many; bit 32: an extern of C's with `...`, bit
+                            # 33: a word's whose effect varies (these are the
+                            # ones after its `...`), from bit 40 on a rule of
+                            # kf-rule's it has besides
     field outs int
 end
 

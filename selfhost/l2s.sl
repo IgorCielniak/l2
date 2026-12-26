@@ -5107,6 +5107,8 @@ word fx-follow-ops
                             gave note or ct or nex @ 1 > or e 0 == or kd-off @ cp-n @ 0 == and or
                         end not if
                             e ops n sdep seen tgt heads nex @ if ex @ else 0 end mind 0 need @ - min kd-walk
+                        elif gave ct not and e 0 != and kd-off @ fv-seeing @ or not and if
+                            e ops n kw-beside
                         end
                         base fx-room-to
                         e if e fx-rec 0 mind - FxRec.drops! end

@@ -774,7 +774,7 @@ word rm_tree
 end
 must-use
 
-#walk [*, addr:ptr, len:int | fn:ptr] -> [* | res:int]
+#walk [*, addr:ptr, len:int | fn:Quot] -> [* | res:int]
 # Calls the quotation fn [*, path_addr, path_len | type] -> [*] for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,

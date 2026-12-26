@@ -868,7 +868,7 @@ __fw-register
 # element value you need to do @ but this also
 # allows you to modify the original list
 # in place from within the callback
-#map [*, list_ptr:ptr | callback:ptr] -> [*]
+#map [*, list_ptr:ptr | callback:Quot] -> [*]
 word map
     let p:ptr f:ptr in
         p @ for
@@ -906,7 +906,7 @@ word arr_bsearch
     swap dup 8 + swap @ rot bsearch
 end
 
-#__sort_ins [*, first:ptr, end:ptr | f:ptr] -> [*]
+#__sort_ins [*, first:ptr, end:ptr | f:Quot] -> [*]
 # Insertion sort of the cells from first to end by the comparator f
 # (stable).
 word __sort_ins
@@ -926,7 +926,7 @@ word __sort_ins
     end
 end
 
-#__sort_merge [*, k:ptr, i:ptr, mid:ptr, end:ptr | f:ptr] -> [*]
+#__sort_merge [*, k:ptr, i:ptr, mid:ptr, end:ptr | f:Quot] -> [*]
 # Merges the sorted runs of cells from i to mid and from mid to end into
 # those at k, the left run's cell first among equals.
 word __sort_merge
@@ -956,7 +956,7 @@ word __sort_merge
     end
 end
 
-#sort_by [*, addr:ptr, n:int | cmp:ptr] -> [*]
+#sort_by [*, addr:ptr, n:int | cmp:Quot] -> [*]
 # Sorts the n cells at addr in place by the comparator cmp
 # [*, a | b] -> [* | order] (negative when a goes first, 0 when either
 # order will do, positive when b goes first; math.sl's cmp is one).  The
@@ -1026,7 +1026,7 @@ word upper_bound
     end
 end
 
-#sort_records [*, addr:ptr, n:int, size:int | cmp:ptr] -> [*]
+#sort_records [*, addr:ptr, n:int, size:int | cmp:Quot] -> [*]
 # Sorts the n records of size bytes at addr in place by the comparator
 # cmp [*, a | b] -> [* | order], which gets the addresses of two records
 # (see sort_by; stable too).

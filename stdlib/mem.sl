@@ -13,7 +13,7 @@ __oom_data
 :asm oom_handler [*] -> [* | addr:ptr:rax] { lea rax, [rel oom_handler_global] }
 ;
 
-#oom_handler! [* | handler:ptr] -> [*]
+#oom_handler! [* | handler:WordAddr] -> [*]
 # Sets the handler (a word pointer, or 0 for none).
 :asm oom_handler! [* | handler:ptr:rax] -> [*] { mov [rel oom_handler_global], rax }
 ;
@@ -141,13 +141,13 @@ end
 # cell 32 is the innermost arena-scope's record, whose cells 16, 24 and 32 are then the
 # words that do (0: not taken).
 
-#__redirect_alloc [*, size:int | w:ptr] -> [* | addr:ptr]
+#__redirect_alloc [*, size:int | w:WordAddr] -> [* | addr:ptr]
 # An arena-scope's word called (each a word of its own, not inlined: alloc, free and realloc
 # keep to registers at -O3, which a call of an address inside them would not let them).
 word __redirect_alloc call end noinline
-#__redirect_free [*, addr:ptr, size:int | w:ptr] -> [*]
+#__redirect_free [*, addr:ptr, size:int | w:WordAddr] -> [*]
 word __redirect_free call end noinline
-#__redirect_realloc [*, addr:ptr, old_len:int, new_len:int | w:ptr] -> [* | new_addr:ptr]
+#__redirect_realloc [*, addr:ptr, old_len:int, new_len:int | w:WordAddr] -> [* | new_addr:ptr]
 word __redirect_realloc call end noinline
 
 #alloc [* | size:int] -> [* | addr:ptr]

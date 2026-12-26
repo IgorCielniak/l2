@@ -211,7 +211,7 @@ word smap_remove
     end
 end
 
-#smap_each [*, sm:ptr | fn:ptr] -> [*]
+#smap_each [*, sm:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each entry: the key (addr len) and the value
 # on top of the caller's stack, which fn takes (so it can accumulate below
 # them).  fn may remove entries but must not add any.

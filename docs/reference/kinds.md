@@ -15,7 +15,7 @@ let p:Point n:int in ... end
 ```
 
 The built-in kinds are `int`, `ptr`, `flag`, `float`, `byte`, `str` (the tuple `(ptr int)`:
-an address and a length) and `any`. The name of a `struct`, `cstruct`, `cunion` or
+an address and a length), `WordAddr` (a word's address) and `any`. The name of a `struct`, `cstruct`, `cunion` or
 `variant` is the kind of a pointer to one, and an `enum`'s or `bits` type's name is a kind
 of its own over `int`.
 
@@ -38,7 +38,8 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 | no kind, `any` | everything (and a value whose kind is not known fits everywhere) |
 | `int`, `byte`, `flag` | each other, a number literal |
 | `ptr` | an address of any kind, the literal 0 |
-| a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's |
+| a struct's or variant's name | that one, `ptr`, the literal 0; not another struct's, nor a word's address (`&NAME`) |
+| `WordAddr` | a word's address (`&NAME`), `ptr`, the literal 0; not a struct's |
 | `float` | `float`, the literal 0, a literal as large as a float's bits (`0x3ff0000000000000`) |
 | `kind Fd int` | `Fd`, a number literal; not an `int` (`n as Fd` says it is one) |
 | a kind others are made over (`kind Socket Fd`) | those too, through any number of steps; not the other way round, and `kind File Fd` does not fit `Socket`. (`int` and the other built-in kinds still need `as`.) |
@@ -65,8 +66,16 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 - `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
   `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
   made over it: `kind Socket Fd`.
-- Compile-time words, words whose effect varies (`...`) and those the stack check gives up
-  on are not checked.
+- A quotation is a `Quot` (quot.sl's struct), a word's address a `WordAddr`, and neither
+  fits the other. `q( ... )`, `quot`, `curry` and `compose` make a `Quot`;
+  `qcall`, `task_start`, `sort_by`, `da_each` and the others that take a quotation ask for one.
+  `call`, `quot`, `thread_spawn`, `sched_spawn` and `gen_new` ask for a `WordAddr`. So
+  `&fetch task_start` warns and says to write `q( fetch )` or `&fetch quot`. A word of your own says
+  it the same way: `[*, list | f:Quot]`.
+- A call of a word whose effect varies (`[*, ... | q:Quot]`) has the inputs after its `...` checked.
+- Compile-time words and those the stack check gives up on are not checked, but for a number,
+  a word's address or a quotation given right before a word that asks for a `Quot` or a `WordAddr`
+  (`&w qcall`).
 
 `-W no-kinds` turns the warnings off (a library's about kinds too, as hook.sl's), `--check` makes them errors, and they go with the
 stack check (`--no-stack-check`).

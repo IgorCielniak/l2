@@ -78,7 +78,7 @@ word iset_remove hm_remove end
 # Removes every member, keeping the memory.
 word iset_clear hm_clear end
 
-#iset_each [*, set:ptr | fn:ptr] -> [*]
+#iset_each [*, set:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each member on top of the caller's stack; fn
 # takes the member.  fn may remove members but must not add any.
 word iset_each
@@ -308,7 +308,7 @@ word sset_free
     hfree
 end
 
-#sset_each [*, set:ptr | fn:ptr] -> [*]
+#sset_each [*, set:ptr | fn:Quot] -> [*]
 # Calls the quotation fn with each member (addr len) on top of the caller's
 # stack; fn takes the two cells.  fn may remove members but must not add
 # any.

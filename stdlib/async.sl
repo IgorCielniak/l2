@@ -213,7 +213,7 @@ end
 
 # ── Task creation ─────────────────────────────────────────────
 
-#__task_init [*, task:ptr, fn:ptr | base:ptr] -> [*]
+#__task_init [*, task:ptr, fn:WordAddr | base:ptr] -> [*]
 # Fills in the zeroed record of a task that will run fn on the stacks at
 # base.
 word __task_init
@@ -232,7 +232,7 @@ word __task_init
     end
 end
 
-#task_new [* | fn_ptr:ptr] -> [* | task:ptr]
+#task_new [* | fn_ptr:WordAddr] -> [* | task:ptr]
 # A ready task that will run the given word.
 word task_new
     TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
@@ -474,7 +474,7 @@ word sched_add
     end
 end
 
-#_sched_task [*, sched:ptr | fn_ptr:ptr] -> [* | task:ptr]
+#_sched_task [*, sched:ptr | fn_ptr:WordAddr] -> [* | task:ptr]
 # A new task in the scheduler that will run the given word: on the stacks
 # and in the record of a finished one when there is one.
 word _sched_task
@@ -496,13 +496,13 @@ word _sched_task
     end
 end
 
-#sched_spawn [*, sched:ptr | fn_ptr:ptr] -> [* | sched:ptr]
+#sched_spawn [*, sched:ptr | fn_ptr:WordAddr] -> [* | sched:ptr]
 # Spawns a task running the given word.
 word sched_spawn
     over swap _sched_task drop
 end
 
-#sched_spawn_arg [*, sched:ptr, fn_ptr:ptr | arg] -> [* | sched:ptr]
+#sched_spawn_arg [*, sched:ptr, fn_ptr:WordAddr | arg] -> [* | sched:ptr]
 # Spawns a task running the given word with `arg` on its data stack.
 word sched_spawn_arg
     -rot over swap _sched_task

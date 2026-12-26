@@ -67,6 +67,7 @@ module.exports = grammar({
       $.static_assert,
       $.private_block,
       $.template_block,
+      $.format_definition,
       $.modifier,
       $._atom,
       ']',
@@ -242,6 +243,14 @@ module.exports = grammar({
 
     // private ... end: definitions of the file's own
     private_block: $ => seq('private', repeat($._top_level_item), $._closing_end),
+
+    // format NAME [big] field x u8 ... end (format.sl)
+    format_definition: $ => seq(
+      'format',
+      field('name', $.word),
+      repeat($._item),
+      $._closing_end,
+    ),
 
     // template NAME(T) needs T.eq ... end (template.sl)
     template_block: $ => seq(

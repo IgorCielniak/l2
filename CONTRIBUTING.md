@@ -268,6 +268,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_seed` | the seed, as its executable and as its assembly through nasm and ld, builds `l2s.sl` to `selfhost/l2s` |
 | `test_l2fmt`, `test_editors`, `test_examples_run`, `test_serve`, `test_tutorials`, `test_docs_links` | `l2 fmt`, the editor support, the interactive examples, examples/serve over sockets, the tutorials' commands and the examples the corpus only compiles, and the documents' links |
 | `test_fuzz`, `test_stdlib_fuzz` | `l2 fuzz`: planted bugs of every kind, what it refuses, `--same`, `--save`; the words of `fuzz_stdlib.sl` (the standard library's parsers, writers and containers) with a few hundred inputs each, `L2_STDLIB_FUZZ_SECONDS=N` for longer |
+| `test_law` | `law.sl`: where a law is used and where not, laws that never end or that nothing can test, `l2 fuzz --laws`, the laws of a project in `l2 test`, those of `str_laws.sl` |
 | `test_nasm_cache` | the tests' nasm cache: what it takes from its store, and what makes it run nasm |
 | `test_matrix` | `tools/matrix.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |

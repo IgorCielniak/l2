@@ -117,6 +117,12 @@ test "upto and range blocks"
     "word upto 0 end\nword main\n    3 upto\n    drop 0\nend\n" assert-str=
 end
 
+# (format.sl's at the top level: lines of fields, which may be called anything)
+test "a format block"
+    "format A big\nfield if u8\nmatch x\n[1] => field   word u16\n[_] =>\nfield b u8\nif b\nfield c u8\nend\nend\nend\nword f\n0\nend\n" format
+    "format A big\n    field if u8\n    match x\n        [1] => field word u16\n        [_] =>\n            field b u8\n            if b\n                field c u8\n            end\n    end\nend\nword f\n    0\nend\n" assert-str=
+end
+
 # (enum.sl's forms at the top level: what they list opens nothing, a word
 # of their name neither)
 test "tokens end where the compiler ends them"

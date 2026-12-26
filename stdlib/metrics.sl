@@ -203,90 +203,9 @@ word histogram_observe
     end
 end
 
-# A timer reads the clock twice, which as a system call takes longer than
-# what it often measures.  The kernel puts a clock_gettime for that into
-# every program's memory (the vDSO, a small ELF file): it is looked for once.
-global __clock                  # its address; 1: there is none; 0: not looked yet
-
-#__clock_find [*] -> [* | addr:int]
-word __clock_find
-    # (the auxiliary vector follows the environment)
-    envp while dup @ do 8 + end 8 +
-    let aux in
-        while aux @ if aux @ 33 != else 0 end do aux 16 + aux! end
-        aux @ 0 == if 1 ret end
-        aux 8 + @ 0 0 0 0
-        let file dynamic slide names symbols in
-            file 56 + u16@ for i in
-                file file 32 + @ + i 56 * +
-                let part in
-                    part u32@ 2 == if file part 8 + @ + dynamic! end
-                    part u32@ 1 == if file part 8 + @ + part 16 + @ - slide! end
-                end
-            end
-            dynamic 0 == if 1 ret end
-            while dynamic @ do
-                dynamic @ 5 == if dynamic 8 + @ slide + names! end
-                dynamic @ 6 == if dynamic 8 + @ slide + symbols! end
-                dynamic 16 + dynamic!
-            end
-            names 0 == symbols 0 == or if 1 ret end
-            # (its names come right after its symbols)
-            while symbols names < do
-                names symbols u32@ + dup strlen "__vdso_clock_gettime" streq symbols 8 + @ 0 != and if
-                    symbols 8 + @ slide + ret
-                end
-                symbols 24 + symbols!
-            end
-            1
-        end
-    end
-end
-
-#__clock_call [* | addr:ptr] -> [* | ns:int]
-:asm __clock_call [* | addr:ptr:rax] -> [* | ns:int:rax] {
-    push rbp
-    push rcx
-    push rdx
-    push rsi
-    push rdi
-    push r8
-    push r9
-    push r10
-    push r11
-    mov rbp, rsp
-    sub rsp, 32
-    and rsp, -16
-    mov rsi, rsp
-    mov edi, 1                  ; CLOCK_MONOTONIC
-    call rax
-    imul rax, [rsp], 1000000000
-    add rax, [rsp + 8]
-    mov rsp, rbp
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rdi
-    pop rsi
-    pop rdx
-    pop rcx
-    pop rbp
-}
-;
-
-#metric_now [*] -> [* | ns:int]
-# monotonic_ns, without the system call where the kernel offers that.
-word metric_now
-    __clock atomic_load let clock in
-        clock 0 == if __clock_find dup clock! __clock swap atomic_store end
-        clock 1 == if monotonic_ns else clock __clock_call end
-    end
-end
-
 #histogram_since [*, h:Histogram | start:int] -> [*]
-# The time since then (a metric_now or monotonic_ns) as one more number.
-word histogram_since metric_now swap - histogram_observe end
+# The time since then (a monotonic_ns) as one more number.
+word histogram_since monotonic_ns swap - histogram_observe end
 
 #timed [*, h:Histogram | q:Quot] -> [*]
 # Calls the quotation, which has the stack below for itself, and counts how
@@ -294,7 +213,7 @@ word histogram_since metric_now swap - histogram_observe end
 # not counted.)
 word timed
     let h:Histogram q in
-        metric_now let start in q qcall h start histogram_since end
+        monotonic_ns let start in q qcall h start histogram_since end
     end
 end
 

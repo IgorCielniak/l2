@@ -573,6 +573,9 @@ test "vim's : commands: maps (:map :nmap :noremap :imap :cmap :omap :xmap, :unma
     "abc def\nxyz\n" ":nnoremap j k\r:nnoremap k j\rkx" "abc def\nyz\n" edits
     # (<Leader>, keys that start a map and turn out not to be one)
     "abc def\nxyz\n" ":nmap <leader>w wD\r\\w" "abc \nxyz\n" edits
+    # (Alt and a key: the map's, else Esc and the key)
+    "abc def\nxyz\n" ":nmap <M-h> x\r\eh\el\eh" "b def\nxyz\n" edits
+    "abc def\nxyz\n" ":nmap <M-h>g dd\rl\ex\ehg" "xyz\n" edits
     "abc def\nxyz\n" ":nmap gx wD\rggdw" "def\nxyz\n" edits
     "abc def\nxyz\n" ":nmap gx wD\rjgg$x" "abc de\nxyz\n" edits
     # insert mode, the command line, after an operator, visual mode
@@ -1402,6 +1405,10 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "s.txt" "abc\n" ":e o.txt\r" "6x40" lev last-row "opened o.txt" assert-str=
     "s.txt" "abc\n" ":note\r" "10x40" lev out " 1 one\n 2 two\n~\n [notes] " assert-contains
     "s.txt" "abc\n" ":echo2\r" "10x40" lev out "from-run\n[exited 0]\n" assert-contains
+    # (without a terminal run-out waits for the command, and every runs once)
+    "\"count\" q( \"seq 5000; exit 2\" q( let out:str code in code out '\\n' count_byte \"%d lines %d\" sprintf message end ) run-out ) command\n1 q( \"[again]\" message ) every\n" init
+    "s.txt" "abc\n" ":count\r" "6x40" lev last-row "2 lines 5000" assert-str=
+    "s.txt" "abc\n" "" "6x40" lev last-row "[again]" assert-str=
     # :source FILE
     "NONE" drop __lev_init!
     "more.sl" "\"hey\" q( \"hey there\" message ) command\n" write-scratch 2drop

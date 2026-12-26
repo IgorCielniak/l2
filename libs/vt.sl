@@ -57,6 +57,7 @@
 # A pool and its screens belong to one thread.
 
 import stdlib.sl
+import match_name.sl
 import arr.sl
 import str.sl
 import strbuf.sl
@@ -276,6 +277,7 @@ struct __VtChunk
     field cap i64               # all its bytes
     field used i64
     field count i64             # how many of its rows are still there
+    field rows u8 ...
 end
 
 struct __VtHist
@@ -548,10 +550,10 @@ word __vt_hist_room
     let h:__VtHist n in
         h.tail@ let k:__VtChunk in
             k if k.used@ n + k.cap@ <= if k k.used@ + ret end end
-            h.spare@ n __VtChunk.size + __VT_CHUNK <= and if
+            h.spare@ n __VtChunk.size_for __VT_CHUNK <= and if
                 h.spare@ 0 as __VtChunk h.spare!
             else
-                n __VtChunk.size + __VT_CHUNK max dup alloc as __VtChunk let cap new:__VtChunk in cap new.cap! new end
+                n __VtChunk.size_for __VT_CHUNK max dup alloc as __VtChunk let cap new:__VtChunk in cap new.cap! new end
             end
             as __VtChunk let new:__VtChunk in
                 __VtChunk.size new.used! 0 new.count!
@@ -1461,46 +1463,44 @@ end
 #__vt_line_char [* | cp:int] -> [* | cp:int]
 # The line drawing set's character for an ASCII one.
 word __vt_line_char
-    let c in
-        c match
-            ['j'] => 0x2518
-            ['k'] => 0x2510
-            ['l'] => 0x250c
-            ['m'] => 0x2514
-            ['n'] => 0x253c
-            ['o'] => 0x23ba
-            ['p'] => 0x23bb
-            ['q'] => 0x2500
-            ['r'] => 0x23bc
-            ['s'] => 0x23bd
-            ['t'] => 0x251c
-            ['u'] => 0x2524
-            ['v'] => 0x2534
-            ['w'] => 0x252c
-            ['x'] => 0x2502
-            ['y'] => 0x2264
-            ['z'] => 0x2265
-            ['{'] => 0x3c0
-            ['|'] => 0x2260
-            ['}'] => 0xa3
-            ['a'] => 0x2592
-            ['b'] => 0x2409
-            ['c'] => 0x240c
-            ['d'] => 0x240d
-            ['e'] => 0x240a
-            ['h'] => 0x2424
-            ['i'] => 0x240b
-            ['`'] => 0x25c6
-            ['~'] => 0xb7
-            ['f'] => 0xb0
-            ['g'] => 0xb1
-            ['+'] => 0x2192
-            [','] => 0x2190
-            ['-'] => 0x2191
-            ['.'] => 0x2193
-            ['0'] => 0x2588
-            [_] => c
-        end
+    match
+        ['j'] => 0x2518
+        ['k'] => 0x2510
+        ['l'] => 0x250c
+        ['m'] => 0x2514
+        ['n'] => 0x253c
+        ['o'] => 0x23ba
+        ['p'] => 0x23bb
+        ['q'] => 0x2500
+        ['r'] => 0x23bc
+        ['s'] => 0x23bd
+        ['t'] => 0x251c
+        ['u'] => 0x2524
+        ['v'] => 0x2534
+        ['w'] => 0x252c
+        ['x'] => 0x2502
+        ['y'] => 0x2264
+        ['z'] => 0x2265
+        ['{'] => 0x3c0
+        ['|'] => 0x2260
+        ['}'] => 0xa3
+        ['a'] => 0x2592
+        ['b'] => 0x2409
+        ['c'] => 0x240c
+        ['d'] => 0x240d
+        ['e'] => 0x240a
+        ['h'] => 0x2424
+        ['i'] => 0x240b
+        ['`'] => 0x25c6
+        ['~'] => 0xb7
+        ['f'] => 0xb0
+        ['g'] => 0xb1
+        ['+'] => 0x2192
+        [','] => 0x2190
+        ['-'] => 0x2191
+        ['.'] => 0x2193
+        ['0'] => 0x2588
+        [_ c] => c
     end
 end
 

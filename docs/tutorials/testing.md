@@ -462,10 +462,10 @@ l2 fuzz initials.sl initials --seed 1 | head -6
 ```
 
 ```text
-initials: segmentation fault in word memcpy
+initials: segmentation fault in word memcpy at stdlib/mem.sl:245
   it reads 1 byte past the end of text
-  called from strbuf_append
-  called from initials
+  called from strbuf_append at stdlib/strbuf.sl:173
+  called from initials at initials.sl:9
 
     " " edge_copy initials
 ```

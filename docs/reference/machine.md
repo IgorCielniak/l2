@@ -30,6 +30,9 @@ before it writes over anything, with a line that names the stack, and ends by th
 
     error: return stack overflow (a recursion without an end? --rstack-size makes the stack larger, --crash-handler names the words)
 
+With `--crash-handler` the line has the word and its place, and the callers follow
+([what a crash says](../compiler.md#what-a-crash-says)).
+
 It says so for the native stack too, for a data stack a program took far more from than
 there was, and for the stacks of threads, generators and tasks. The page costs a running
 program nothing: no call checks anything. Two cases end by the signal without the line:

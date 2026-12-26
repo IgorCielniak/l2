@@ -10,6 +10,7 @@ Decisions, loops and `match`. (Part of the [language reference](README.md).)
 - [`begin ... again`](#begin--again)
 - [`break` and `continue`](#break-and-continue)
 - [`match` in runtime code](#match-in-runtime-code)
+- [Naming the value of a `match`](#naming-the-value-of-a-match)
 - [`match` in compile-time code](#match-in-compile-time-code)
 
 Every block is closed by `end`, except `begin ... again`. Blocks nest freely.
@@ -103,6 +104,12 @@ made is that of `A if B else 0 end` and `A if 1 else B end`. They work in compil
 and in the REPL too. When the `end` is forgotten, the definition has one too few, which is
 an error at the next `word`; where it can tell, the compiler notes the `and-if` it
 may belong to.
+
+An `and` or `or` with a pointer that one side tests and the other reads
+(`p 0 != p Node.next@ 0 != and`) reads it also when it is 0: that is the warning
+`warning-null-read`, whose fix writes the `and-if` (`-W no-null-read` turns it off). It is told of
+`let` names, globals and copies on the stack (`dup 0 != over @ and`), when both sides are code without
+branches.
 
 ## `for`
 
@@ -313,6 +320,59 @@ goodbye!
 hello!
 ?
 ```
+
+## Naming the value of a `match`
+
+With `match_name.sl` a clause of a `match` in runtime code can give the value a name, after its
+pattern:
+
+```l2
+import stdlib.sl
+import match_name.sl
+
+word digit
+  match
+    ['0'..'9' c] => c '0' -
+    ['a'..'f' c] => c 'a' - 10 +
+    [* c] when c 127 > => 0 c -
+    [_] => -1
+  end
+end
+
+word greet
+  match
+    ["hi" | "hello" s] => s puts
+    [* s] when s.len 5 > => "long:" puts s puts
+    [_] => "?" puts
+  end
+end
+
+word main
+  '7' digit puti ' ' putc 'c' digit puti ' ' putc 200 digit puti ' ' putc 'z' digit puti cr
+  "hello" greet "good morning" greet "ho" greet
+  0
+end
+```
+
+```output
+7 12 -200 -1
+hello
+long:
+good morning
+?
+```
+
+The name is a local, as one of a `let`, in the clause's body and in its guard. A guard with a
+name finds no copy of the value on the stack. In a match on strings it is a `str` (`s`,
+`s.ptr`, `s.len`). `[_ c:KIND]` gives it a kind. All patterns can have a name, an enum's
+members too (`[Color.red c]`); in a match on a [variant](types.md#variants-variant-enumsl) the names after a case
+are its fields, as without this module.
+
+The value is computed once. The match is compiled as `VALUE let c in c match ... end end`,
+where the clauses with the name of the first one that has one use that local. Another
+name in a later clause is a second local, a copy, which `-O3` removes: use one name in all clauses
+where it matters. In `immediate` and `compile-only` words, where `match` tests the tokens that
+follow, a clause cannot give the value a name: that is an error, as without the library.
 
 ## `match` in compile-time code
 

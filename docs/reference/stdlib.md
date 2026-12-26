@@ -63,6 +63,7 @@ effect comment.
 | `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
+| `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
 | `short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
@@ -393,9 +394,10 @@ Import them with their directory: `import libs/tui.sl`.
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `formats.sl` | ELF, PNG, gzip, ZIP and DNS described with `format.sl` |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `l2top_history.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
 | `dbview.sl` | the rows of a SQLite file's tables a window at a time, sorted, filtered, counted in steps, for programs that show them (`l2 dbview`) |
 | `dbview_sql.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers; `dbview_out.sl` writes them as columns, CSV or JSON, `dbview_complete.sl` completes names in a statement |
+| `dbview_edit.sl` | changes to rows of a SQLite file, collected and then written all at once, or not at all when another program changed one of the rows |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Searching a help text (`libs/search.sl`)
@@ -987,7 +989,9 @@ or `ret`, it is kept. `sq_begin`, `sq_commit` and `sq_rollback` do it by hand. W
 killed or the power fails, the file has the state before or after the transaction, never one
 between: a journal is written first, as SQLite does. `db sq_no_sync` does not wait for the disk:
 many small transactions are then much faster, a killed program still leaves the file whole, but
-a power cut can damage it.
+a power cut can damage it. `db sq_full_sync` is between the two, and what SQLite does by default:
+each commit waits for the disk once less, for the removal of the journal. After a power cut the
+file is whole, but the last commit can be undone, though the program was told that it was done.
 
 A walk can go over the table that is being changed: the next row is looked for in what is there
 then. Take the values of a row before you change it. Do not drop a table that a walk is on.
@@ -998,11 +1002,31 @@ transaction is still open, to try again or to roll back.
 
 **What is refused**, with `SQ_UNSUPPORTED` and before anything is written: tables with triggers,
 `CHECK`, `ON CONFLICT` or computed columns, with an index on an expression or with a `WHERE`, or
-with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`. `REFERENCES` are not
-checked: SQLite does that only for a program that asks for it (`PRAGMA foreign_keys`).
+with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`.
 `db "users" sq_refusal` gives the reason as a text (`has triggers`), or `""` for a table that can be
 written to, also for a file that is open for reading only. There is no `ALTER TABLE` and no view. Other tables of the same file can be
 written. A file never gets smaller: free pages are used again.
+
+**Foreign keys.** `REFERENCES` are checked after `1 db.foreign_keys!`, for this `Sqlite` only. Without
+it they are not, as in SQLite without `PRAGMA foreign_keys=ON`. Then a row that names a row that is
+not there throws `SQ_CONSTRAINT`, and so does a change that takes a row away, or its key, while
+others name it:
+
+```
+1 db.foreign_keys!
+db "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT)" sq_define drop
+db "CREATE TABLE posts(author INT REFERENCES users, title TEXT)" sq_define drop
+db "posts" sq-insert author:int title:str in 1 "Hello" end drop    # throws: there is no user 1
+```
+
+- Each change is looked at by itself, also for a key that is `DEFERRABLE`: insert the named row first.
+- `ON DELETE CASCADE`, `SET NULL` and `SET DEFAULT` are not done (nor `ON UPDATE`): a change that they
+  would follow throws `SQ_UNSUPPORTED`. Change the other rows first, by hand.
+- A table that rows of another name is not dropped.
+- To delete a row, all rows of the tables that can name it are read when they have no index that begins
+  with that column.
+- As with SQLite, a column without a type can name the text `"4"` by the number 4, and does not keep
+  that row from being deleted. Give both columns the same type.
 
 Before the first table `512 db.page_size!` sets the size of the pages (4096), and
 `2 db.encoding!` UTF-16 (3: big-endian).
@@ -1013,7 +1037,7 @@ table `sqlite_sequence`, which is made with the first such table.
 Reading and writing take no more of the processor's time than with SQLite's own library:
 `build/bench_sqlite` measures both on the same work. The one exception is a row in a transaction
 of its own, whose commit waits for the disk once more than SQLite's (as SQLite's does with
-`PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it.
+`PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it; `sq_full_sync` leaves that out.
 An index made for rows that are there already is sorted first, in parts of
 `db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name
 beside the database. The index itself is in memory until the commit. A row in a transaction

@@ -509,7 +509,7 @@ LEV_TERM|what lev takes the terminal for|
 NO_COLOR|messages are without colour|"
 
 # Those that L2's programs and test runs set for each other, in what they start.
-const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2MUX_SCRIPT L2MUX_FILES L2_TEST_REBUILT L2TEST_OPTS L2_REQUIRE_TARGET L2_CORPUS_JOBS L2_NASM_CACHE_DIR"
+const INNER_VARIABLES "L2_COMMAND L2_REPL_RESET L2_REPL_RELOAD L2_REPL_OPEN L2S_WATCH_FD L2MUX L2MUX_PANE L2MUX_SCRIPT L2MUX_FILES L2MUX_ONCE L2_TEST_REBUILT L2TEST_OPTS L2_REQUIRE_TARGET L2_CORPUS_JOBS L2_NASM_CACHE_DIR"
 
 #value-fault [*, value:str | rule:str] -> [* | fault:str]
 # What is wrong with a variable's value, "" when it will do.
@@ -910,6 +910,7 @@ end
 # What the tools keep; 1: under the limit that is for all of them.
 const CACHES "l2/run|1|the programs of l2 run
 l2/find|1|the programs of l2 find
+l2/mux|1|the scripts of l2 mux
 l2s|1|build scripts and what compile-time C functions need
 l2/bisect|0|the versions that l2 bisect built
 l2/upgrade|0|the source that l2 upgrade builds from

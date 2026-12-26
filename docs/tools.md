@@ -47,7 +47,7 @@ compiler):
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
-| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
+| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries; changes to rows ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
@@ -217,7 +217,7 @@ and `fix`), and `--root DIR` looks at another installation.
 
 ### What L2 keeps in your home folder
 
-`l2 run`, `l2 find`, build scripts and C functions called at compile time keep what they built in
+`l2 run`, `l2 find`, the scripts of `l2 mux`, build scripts and C functions called at compile time keep what they built in
 `~/.cache/l2` and `~/.cache/l2s` (in `$XDG_CACHE_HOME` when that is set), so that the next time is
 faster. All of it together takes at most 512 MB, or `L2_CACHE_MAX_MB` megabytes: the variable that
 also limits the build cache of a project. 0 is no limit. A program and its build cache take
@@ -1218,10 +1218,13 @@ the last minutes, `3` the disks, `4` the network (Tab goes on to the next one).
 | `P` `M` `T` `N` | sort by processor, memory, time, number |
 | `u`, `K` | only your own processes; the kernel's own too, or not |
 | `p`, `+` `-` | pause; read more often, less often |
+| `[`, `@` | go back in time, when it was recorded (below) |
 | `?`, Ctrl-Z, `q` | help, suspend, quit |
 
 A signal goes to the process that was selected and to no other: when it has ended and its number
 belongs to another process by now, nothing is sent. 100 in the column CPU% is one core at work.
+READ/s and WRITE/s, on a wide screen, are what it has the disks do; `?` means not known, for Linux
+tells that of your own processes only, or to root.
 
 `--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
 do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
@@ -1238,16 +1241,97 @@ it; the title then says so, and a memory limit of the container counts as its me
 a disk are always those of the whole device. Linux keeps no rates of its own: the first look
 shows none.
 
+### What it did last night
+
+`l2 top --record` has no screen: it writes what the machine does to a file, until Ctrl-C or SIGTERM.
+Nothing is recorded unless you start it, and it needs no root.
+
+| | |
+|---|---|
+| `--history FILE` | the file; else `$XDG_STATE_HOME/l2/top.db`, or `~/.local/state/l2/top.db` |
+| `--interval SECONDS` | how often, 1 to 600 (5) |
+| `--limit MB` | how large the file may get (32) |
+| `--arguments` | the programs' arguments too |
+
+A sample has the machine's numbers and the programs that mattered: the first 8 by processor, the
+first 5 by memory, and the first 3 each by reading from and writing to disks. Of a program its name,
+user, number and start are kept. Its arguments are not, because they can hold passwords. Only you can
+read the file.
+
+The samples are written once a minute, all or nothing. After a crash, a power cut or `kill -9` the file
+is whole, and the last minute is missing. After a day the samples are joined to minutes, after two weeks to hours:
+a row is then the average of that time. When the file reaches its limit this happens earlier, and in the
+end the oldest rows go. A program that lives for less than one interval may not be seen.
+
+With two hundred processes it used 4 seconds of one core an hour (0.12 percent), wrote 6 MB an hour
+to the disk, and had 2 MB of memory. A day of samples is about 10 MB of the file.
+
+In `l2 top` these keys show the past, with the same tables and charts. The title has the time.
+
+| Key | |
+|---|---|
+| `[`, `]` | the sample before, the next one; the first `[` leaves the present |
+| `{`, `}` | back and forth by as much as the charts show |
+| `@` | go to a time: `3:00` (the last one there was), `yesterday 3:00`, `2026-12-26 3:00`, `-2h` |
+| `+`, `-` | longer or shorter charts: 10 minutes, 1 hour, 6 hours, a day, a week, 30 days |
+| `w` | the programs of all the time in the charts together, or of the sample |
+| `l` | back to now |
+
+`l2 top --at "3:00"` begins there; with `--once` or `--json` it prints that time. A gap in a chart is a time that
+was not recorded. The past has no cores or interfaces of their own, only all of them together, and no
+signal can be sent from there.
+
+The file is a SQLite database; `l2 dbview` and `sqlite3` read it, also while it is written:
+
+```sh
+# which programs used the processor between 3 and 4 at night, and how many seconds of it
+l2 dbview ~/.local/state/l2/top.db -q "
+  select p.name, sum(u.cpu * s.span) / 1000 as cpu_seconds, max(u.memory) / 1048576 as mb
+  from used u join samples s on s.time = u.time join programs p on p.id = u.program
+  where u.time >= $(date -d 3:00 +%s) and u.time < $(date -d 4:00 +%s)
+  group by p.name order by cpu_seconds desc limit 10"
+```
+
+| Table | |
+|---|---|
+| `samples` | `time` (Unix seconds), `span` (the seconds the row stands for), `seconds` (those that were seen), `cpu`, `cpu_most` (thousandths of all cores), `load` (times 100), `memory`, `swap` (bytes used), `disk_read`, `disk_write`, `net_in`, `net_out` (bytes a second), `processes`, `running`, `threads` |
+| `used` | `time`, `program`, `cpu` (thousandths of one core), `memory`, `disk_read`, `disk_write` (`NULL`: not known) |
+| `programs` | `id`, `pid`, `started`, `user`, `name`, `command` (`NULL` without `--arguments`) |
+| `disks` | `time`, `path`, `size`, `used`, `available`, once an hour |
+| `machine` | `time`, `booted`, `host`, `cores`, `memory`, `swap`: a row when one of them changes |
+
+To have it always on, make it a service of your user. L2 does not do that by itself. Put this in
+`~/.config/systemd/user/l2top.service`, with the path that `which l2` prints:
+
+```ini
+[Unit]
+Description=what the machine does, for l2 top
+
+[Service]
+ExecStart=/usr/local/bin/l2 top --record
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
+```
+
+Then `systemctl --user enable --now l2top`. It runs while you are logged in; `loginctl enable-linger`
+makes it run without that too. `systemctl --user disable --now l2top` ends it, and the file stays until
+you delete it.
+
 `--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
-each source of numbers is one entry in a list there (`top_source`).
+each source of numbers is one entry in a list there (`top_source`). `libs/l2top_history.sl` writes
+and reads the history.
 
 ## A SQLite file, `l2 dbview`
 
 `l2 dbview FILE [TABLE]` (`build/l2dbview`, `tools/l2dbview.sl`) shows a SQLite database file in
 the terminal: `1` its tables, views and indexes with their columns and numbers of rows, `2` the rows
-of one, `3` the answer to a query. It reads the file itself (`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing.
+of one, `3` the answer to a query, `4` the changes that are not written yet. It reads the file itself
+(`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing before you say so ([Changes](#changes)).
 
 Only the rows near those shown are read, so a table of a million rows opens at once, and its last
 row or a rowid is there as fast as the first. A line at the bottom has the value the cursor is on.
@@ -1269,6 +1353,7 @@ row or a rowid is there as fast as the first. A line at the bottom has the value
 | `w` | wide columns, or not |
 | `r` | read again |
 | Esc | stop what is being done |
+| `e`, `a`, `d`, `u`, `W` | [changes](#changes) |
 | `?`, Tab, `q` | help, the next view, quit |
 
 `=` and `s` use an index when there is one with the column's order; the title names it. Else
@@ -1282,6 +1367,48 @@ Other programs can write to the file meanwhile. It is locked only while somethin
 some hundredths of a second at most. What they wrote is shown within a second; sorted rows stay as
 they were, with a note, until `r`. When the file is replaced by another one, `r` opens that. A
 damaged file gives a message with the page that is wrong; the other tables can still be read.
+
+### Changes
+
+| Key | |
+|---|---|
+| `e` | change the value: its line begins with what is there |
+| `a` | add a row: a window with the columns; Enter gives one a value, Esc is the end |
+| `d` | delete the row; once more: do not |
+| `u` | the row as it was |
+| `4` | the list of all changes: each value as it was and as it will be |
+| Enter, `x`, `X` in the list | change it again, throw one away, throw all away |
+| `W` | try the changes, then ask whether to write them; `y` does |
+
+Changes are collected first. The rows show them in yellow, deleted rows in red, and the top line says
+how many are not written. `q` asks once more when there are some.
+
+`W` shows the list and tries all of it: the changes are made in one transaction and undone. So a
+value that is not unique, or one that is wanted and missing, is known before the question. After `y`
+they are made again and written, all or none. The file is open for reading only until `W`, so
+there is no option for writing.
+
+Each row that is changed or deleted must be as it was when you changed it, in all its columns. This
+is looked at in the try and again when it is written. If another program changed the row or deleted
+it, that is said and nothing is written; `x` throws your change away, and you can make it again. The
+same goes for a table that has other columns now, and for another file of that name.
+
+What you type is a text, and the column makes of it what it makes in SQLite: `7` is a number in an
+`INT` column and a text in a `TEXT` column. In a column without a type a number is a number. An
+empty line is `NULL` in a column of numbers, and an empty text elsewhere. After a `=` it is an
+expression of a query: `=NULL`, `='7'`, `=x'00ff'`, `=upper('a') || char(10)`. A value of more than
+4000 bytes is not changed here, but its row can be deleted. A row's `rowid` stays; an `INTEGER
+PRIMARY KEY` can be changed.
+
+`FOREIGN KEY`s are treated as SQLite does it when a program does not turn them on: they stop
+nothing, and nothing else is changed or deleted with a row. But the list says before the question
+which of your rows will refer to nothing, and how many rows refer to one that you delete or give
+another key. Without an index that can take long, so it looks for one second and says when it did
+not see everything.
+
+Not written to are tables with triggers, `CHECK`, `ON CONFLICT`, computed columns, an index with a
+`WHERE`, on an expression or with an unknown collation, and files in WAL mode or with `auto_vacuum`.
+`e`, `a` and `d` say why.
 
 ### Queries
 
@@ -1299,13 +1426,14 @@ damaged file gives a message with the page that is wrong; the other tables can s
 | Esc | stop it; the rows found so far stay |
 
 The queries are kept in `$XDG_STATE_HOME/l2/dbview_history` (else `~/.local/state/l2/`), which only
-you can read. The file keeps the newest thousand or two.
+you can read. The file keeps the newest thousand or two. With `--no-history` it is neither read nor
+written. Delete the file to forget them. `--query` keeps nothing.
 
 A query is a `SELECT`: expressions, `WHERE`, `JOIN`, `LEFT JOIN`, `GROUP BY`, `HAVING`, `ORDER BY`,
 `LIMIT`, `OFFSET`, `DISTINCT`, `CASE`, `CAST`, `LIKE`, `GLOB`, `IN` with a list, `COLLATE`; `count`,
-`sum`, `total`, `avg`, `min`, `max` and `group_concat`; and `abs`, `coalesce`, `hex`, `ifnull`,
+`sum`, `total`, `avg`, `min`, `max` and `group_concat`; and `abs`, `char`, `coalesce`, `hex`, `ifnull`,
 `iif`, `instr`, `length`, `lower`, `ltrim`, `nullif`, `replace`, `round`, `rtrim`, `sign`, `substr`,
-`trim`, `typeof` and `upper`. Values, their comparison and collation, and the order of rows that are
+`trim`, `typeof`, `unicode` and `upper`. Values, their comparison and collation, and the order of rows that are
 grouped are as in SQLite. `sqlite_schema` is a table too.
 
 What it does not have is an error that says so, never another answer: a `SELECT` in a `SELECT`,
@@ -1313,8 +1441,10 @@ What it does not have is an error that says so, never another answer: a `SELECT`
 `REGEXP`, functions of dates and of JSON. A blob is `LIKE` nothing; some builds of SQLite take it for
 a text.
 
-A comparison with a rowid or with an index's first column uses it. Two tables joined on equality
-without an index are joined by a table in memory. An answer that is sorted or grouped is kept in
+A comparison with a rowid or with an index's first column uses it (for `<`, `>` and `BETWEEN` only
+when the index has all the columns asked for, or few of the rows are between the ends). Two tables joined on equality
+are joined by a table in memory; when the conditions leave few rows of one of them, the other's are looked
+up by its index. An answer that is sorted or grouped is kept in
 memory, up to two gigabytes; more is an error. The viewer keeps the first 100,000 rows of an answer.
 When the file changes while a query runs, the query begins again; after the third time it holds the
 file until it has read all of it. An answer that is there stays, with a note, until `r`.
@@ -1335,8 +1465,8 @@ written as they are found, and the file is locked meanwhile as `sqlite3` does it
 when there is no answer or not all of it, 2 for wrong options; the reason is on the error output.
 
 `--screen ROWSxCOLS --keys TEXT` draws one screen as text without a terminal, after these keys; the
-tests use it. `libs/dbview.sl` reads the rows and `libs/dbview_sql.sl` answers the queries (their
-headers say how to use them).
+tests use it. `libs/dbview.sl` reads the rows, `libs/dbview_sql.sl` answers the queries and
+`libs/dbview_edit.sl` has the changes (their headers say how to use them).
 
 ## Several terminals in one, `l2 mux`
 
@@ -1425,45 +1555,116 @@ A program in a pane can set the clipboard only after `set set-clipboard on`: any
 `cat` could do it. `set copy-command 'xclip -sel c'` gives the text to a command as well.
 `list-buffers`, `load-buffer FILE` and `save-buffer FILE` are for what was copied before.
 
-### Settings
+### Settings and scripts
 
-`~/.config/l2/mux.conf` (or `$XDG_CONFIG_HOME/l2/mux.conf`) is read when the server starts, `-f
-FILE` names another one, `-f NONE` none. It has the same commands as `:` and the shell, one in a
-line, `#` begins a comment, a `\` at the end goes on in the next line:
+`~/.config/l2/mux.sl` (or `$XDG_CONFIG_HOME/l2/mux.sl`) is the configuration. It is an L2 program:
+what stands outside of its words runs from top to bottom when the server starts, then the files
+`~/.config/l2/plugins/*.sl`, by their names.
 
 ```
-set prefix C-a
-unbind C-b
-bind C-a send-prefix
-bind | split-window -h
-bind r source-file \; display-message "settings read"
-bind -n M-Left select-pane -L
+import libs/mux_api.sl
 
-set mode-keys vi
-set history-limit 20000
-set base-index 1
+"prefix" "C-a" set
+"C-a" q( "send-prefix" mux ) bind
+"|" q( "split-window -h" mux ) bind                   # Ctrl-a |
+"M-Left" q( "select-pane -L" mux ) bind-root          # without the prefix
+"MouseDown3Pane" q( "resize-pane -Z" mux ) bind-root
 
-set status-style "bg=colour235,fg=white"
-set window-status-current-style "bg=blue,bold"
-set pane-active-border-style "fg=#5fafff"
-set status-right "#(cut -d' ' -f1 /proc/loadavg) #[fg=yellow]%H:%M"
+"mode-keys" "vi" set
+"history-limit" "20000" set
+"status-style" "bg=colour235,fg=white" set
+"window-status-current-style" "bg=blue,bold" set
+
+"load" 5000 q( "/proc/loadavg" file_read ignore ' ' str_cut drop 2drop ) status-part
+"status-right" "#{load} #[fg=yellow]%H:%M" set
+
+"hello" q( "hello " cmd-arg str_cat message ) command   # :hello YOU, l2 mux hello YOU
+"bell" q( this-window "#W wants something" window-format message ) on
 ```
 
-Much of a `tmux.conf` works as it is. A line that is wrong is told to the first terminal, with its
-number, and the others count.
+`"COMMAND" mux` runs a command as `:` does; an error of it is thrown. `l2 mux source-file` reads
+the files again: what a file had made (options, keys, commands, clocks, parts of the status line)
+is taken back first, so what is no longer in it is gone. `-f FILE` reads another file, `-f NONE`
+none.
 
-An option has a value for all, and a session or a window may have one of its own that goes before
-it. In a file `set` is for all, with or without `-g`; typed at `:` or in the shell it is for the
-session you are in (`setw`, and `set` of a window's option such as `mode-keys`: for the window),
-with `-g` for all, with `-t work` or `-t work:2` for another one. `set -u NAME` takes the own value
-away again. `show-options NAME` shows what counts, `-g` that of all.
+**With a tmux.conf.** `"~/.tmux.conf" source-tmux` in mux.sl reads it. Much of one works as it is;
+a line that is wrong is told with its number, and the others count. `source-file FILE` at `:` does
+that once, and `-f FILE` takes such a file as well. (`~/.config/l2/mux.conf` is not read any more:
+`"~/.config/l2/mux.conf" source-tmux`.)
 
-`l2 mux source-file` reads the file again. It runs its commands once more and does not undo what
-is no longer in it: `set -gu NAME` gives an option its first value back, `unbind` ends a key.
-`show-options` and `list-keys` show how things are.
+| Word | |
+|---|---|
+| `"NAME" "VALUE" set` | an option, for all sessions and windows |
+| `"KEY" q( ... ) bind` | a key after the prefix; `bind-repeat`: again without it for a while; `bind-root`: without it; `bind-copy`: while looking back |
+| `"NAME" q( ... ) command` | a command for `:` and the shell; `cmd-arg` is what follows its name, what it prints is its answer |
+| `"KEY" "TEXT" key-doc`, `"NAME" "TEXT" command-doc` | what `C-b ?` and `list-commands` say of it |
+| `"EVENT" q( ... ) on` | whenever that happens |
+| `MS q( ... ) after`, `every` | once in so many milliseconds; again and again |
+| `"NAME" MS q( ... ) status-part` | `#{NAME}` in the status line and other formats: the text the quotation gives, every MS |
+| `"TEXT" message`, `error` | in the status line; for a command from a shell on its output, and `error` ends that with exit code 1 |
+| `"C-b %" keys` | keys as if you typed them |
+| `PANE "make\r" type-text` | text for the program in a pane |
+| `"make" run` | a command of the shell in a new pane |
+| `"date" q( let out:str code in ... end ) run-out` | what it writes, when it has ended |
+| `this-session`, `this-window`, `this-pane` | where the key was pressed, or what the event is about |
+| `sessions`, `SESSION windows`, `WINDOW panes` | all of them, each a dyn_arr |
+| `PANE "#{pane_current_path}" pane-format` | what is known of it, in the words of the status line; `window-format`, `session-format` |
+| `PANE pane-text`, `pane-history` | what is on its screen; with all lines before |
+| `"NAME" "DIR" new-session` | a session; it is not shown yet (`switch-client -t NAME`) |
+| `SESSION "-n logs -c /var/log" "COMMAND" new-window` | a window, with the options of `new-window` (`""`: the shell) |
+| `PANE "-h -l 30%" "COMMAND" new-pane` | the pane split, with the options of `split-window` |
+| `"COMMAND" mux-out` | what a command answers |
+
+`Session`, `Window` and `Pane` are kinds: the compiler warns when one is given for the other. The
+events are `session-created` `session-closed` `session-renamed` `window-created` `window-closed`
+`window-renamed` `window-selected` `pane-created` `pane-closed` `pane-selected` `client-attached`
+`client-detached` `client-resized` `activity` (once a second for a pane) `bell` `copied`;
+`cmd-arg` has the name or the text. All other words of the standard library can be imported.
+
+`l2 check ~/.config/l2/mux.sl`, lev, the language server and `l2fmt` know the file as any other
+program. `:l2 CODE` (or `l2 mux l2 'CODE'`) runs a line and shows what it leaves:
+`:l2 this-pane pane-text lines strlist_len`.
+
+The tutorial [Your own terminal multiplexer](tutorials/mux.md) goes through it step by step.
+[examples/mux](../examples/mux) has files to begin with: a configuration with a menu for the right
+mouse button (`mux.sl`), a session for a project (`project.sl`), the load, the memory and the
+battery (`status.sl`), Alt-h j k l through panes and lev's windows alike (`lev_move.sl`), and
+sessions that are there again after a restart (`keep.sl`).
+
+A script works in the folder of its file: `"notes.txt" file_read` is the one beside it.
+
+**What can go wrong.** Each file is a process of its own, so no script can take the shells
+along, and the picture and the keys never wait for a quotation:
+
+- An error that is thrown is a message, with the line when it is in the file's own code
+  (`mux.sl:12: there is no option x`).
+- A file that cannot be compiled, or fails before its end, leaves nothing behind: the version
+  before goes on, and that is said. After a crash later on what the file had made is taken back.
+  It is started again with `source-file`, not by itself.
+- What runs longer than 5 seconds is ended with its script. `run-out` is for what takes longer.
+- Keys that follow one bound to a quotation wait for it, 100 ms at most, so that they come after
+  what it does; then they go on.
+- `list-scripts` shows the files and how they are, `unload FILE` ends one and takes back what it
+  made, `show-messages` has the last messages.
+
+The first start after a change compiles the file, which takes a second or less, and the first window
+waits for it, two seconds at most. The programs are kept in `~/.cache/l2/mux`, under the
+[limit of L2's caches](#what-l2-keeps-in-your-home-folder). The compiler is the one beside `l2`, or
+`L2_COMPILER` or `L2_ROOT` says where; when there is none, the last program is used.
+
+### Options, keys and formats
+
+In a file `set` is for all; typed at `:` or in the shell it is for the session you are in (`setw`,
+and `set` of a window's option such as `mode-keys`: for the window), with `-g` for all, with
+`-t work` or `-t work:2` for another one. A value of its own goes before the one for all. `set -u
+NAME` takes the own value away again, `set -gu NAME` gives the first value back. `show-options NAME`
+shows what counts, `-g` that of all. `show-options` and `list-keys` show how things are.
 
 - Keys: `C-` `M-` `S-` before a letter or a name (`Up`, `F5`, `Enter`, `Space`). `bind -n` needs
   no prefix, `bind -r` may be repeated without it, `bind -T copy-mode-vi` is for looking back.
+  The mouse has names too: `MouseDown1`, `MouseUp1` (to 3), `WheelUp` or `WheelDown`, then `Pane`,
+  `Status` or `Border`, as in `bind -n MouseDown3Pane`. What is bound replaces what the mouse
+  does there, and is about the pane or window that the mouse is on.
 - Colours: `black` to `white`, `brightred`, `colour0` to `colour255`, `#rrggbb`, `default`; with
   `bold`, `dim`, `italics`, `underscore`, `reverse`.
 - The status line: `status-left`, `status-right`, `window-status-format`,
@@ -1482,6 +1683,14 @@ later. What was started with `nohup` in the background stays.
 
 `:` takes the same commands as the shell: `split-window -h -l 30%`, `resize-pane -x 80`,
 `join-pane -s :2`, `select-layout tiled`.
+
+A layout can be a text. `display-message -p '#{window_layout}'` writes the one there is as tmux
+does, and `select-layout` takes it back. By hand it is shorter, as only the sizes beside each other
+count: `select-layout '3x1{2x1,1x2[1x1,1x1]}'` is one pane of two thirds and beside it two, one
+below the other (`{}` side by side, `[]` one below the other).
+
+`display-menu -T TITLE NAME KEY COMMAND ...` shows a menu; arrows and Enter, a key of its own or
+the mouse choose, `''` for a name is a line between.
 
 Several terminals can show one session. A window is as large as the terminal that was used last
 wants it; a smaller one shows a part, a larger one dots around it.
@@ -1843,7 +2052,8 @@ replaced come back), and so does an error in the script, a throw at its top leve
 "<C-t>" q( "TODO: " insert ) nmap                 # nmap vmap omap (a motion: leaves a position)
 "wrap" q( 0 cursor! "(" insert buf-text nip 1 - cursor! ")" insert ) command
 "hello" q( cmd-arg message ) command              # :hello ARG
-500 q( "half a second later" message ) after
+500 q( "half a second later" message ) after      # every: again and again
+"date" q( let out:str code in out message end ) run-out  # what a command writes, when it has ended
 "write" q( "saved " buf-path str_cat message ) on # hooks: "write", "open" (a file first shown)
 "notes" q( "[notes]" "a\nb\n" pane ) command      # a window of text
 "make" q( "make -j8" run ) command               # a program in a terminal window
@@ -1854,7 +2064,7 @@ replaced come back), and so does an error in the script, a throw at its top leve
 
 The script API includes `cursor`, `cursor!`, `insert`, `delete`, `buf-text`,
 `line-text`, `line-count`, `cur-line`, `buf-path`, `message`, `error`, `popup`,
-`pane`, `run`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
+`pane`, `run`, `run-out`, `after`, `every`, `keys` (typed as if by the user), `mode-define`, `mode-map`, `mode-enter`,
 `mode-leave`, `mode`, `key-doc` and `command-doc` (what `:help` says of a script's keys
 and commands), and every other word of the editor's is callable too. What a script prints shows as
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is

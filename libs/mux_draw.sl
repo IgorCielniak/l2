@@ -154,7 +154,7 @@ end
 word mux_client_new
     let m:Mux rows cols colors name:str in
         MuxClient.size halloc dup MuxClient.size memzero as MuxClient let c_:MuxClient in
-            m c_.m! m mux_use dup c_.id! c_.used!
+            m c_.m! m mux_use dup c_.id! c_.used! -1 c_.menu_row!
             colors c_.colors! -1 as Fd c_.tty! name str_copy c_.name! "" str_copy c_.left! "" str_copy c_.text! "" str_copy c_.command! "" str_copy c_.title!
             4096 strbuf_new c_.out! 256 strbuf_new c_.in!
             tui_input_new c_.input! 8 da_new c_.tabs!
@@ -369,6 +369,7 @@ word __draw_pane
                     c_.m@ let m:Mux in
                         p.copy@ if p.cols@ cells halloc m p.w@ MuxOpt.mode_style mux_w_text 0 mux_attr m p.w@ MuxOpt.copy_mode_match_style mux_w_text 0 mux_attr else 0 0 0 end
                     end let line marked found in
+                        p.copy@ if p mux_copy_hits end
                         p.rows@ for r in
                             row0 r + let row in
                                 row c_ mux_view_row >= row c_ mux_view_row c_ mux_view_rows + < and if
@@ -664,6 +665,65 @@ word __draw_lines
                     end
                 end
                 l strlist_free
+            end
+        end
+    end
+end
+
+#mux_menu_place [* | c:MuxClient] -> [*, row:int, col:int, rows:int | cols:int]
+# Where the menu is, with the lines around it.
+word mux_menu_place
+    let c_:MuxClient in
+        c_.list@ strlist_len 3 / 2 + c_.text@ str_width 2 + let rows cols in
+            rows 2 - for i in
+                c_.list@ i 3 * strlist_get let name:str in 0 as MuxClient 0 0 10000 0 name mux_put_styled end
+                c_.list@ i 3 * 1 + strlist_get str_width let k in k if k 3 + + end end
+                cols max cols!
+            end
+            cols 4 + c_.cols@ min cols!
+            c_.menu_row@ 0 < if c_.rows@ rows - 2 / c_.cols@ cols - 2 / else c_.menu_row@ c_.menu_col@ end let row col in
+                row c_.rows@ rows - min 0 max col c_.cols@ cols - min 0 max rows cols
+            end
+        end
+    end
+end
+
+#__draw_menu [* | c:MuxClient] -> [*]
+word __draw_menu
+    let c_:MuxClient in
+        c_ mux_menu_place c_.m@ c_ mux_window_of MuxOpt.mode_style mux_w_text 0 mux_attr let row col rows cols marked in
+            col cols + let end_ in
+                rows for i in
+                    row i + let r in
+                        c_ r col end_ 0 mux_fill
+                        0 let line in
+                            i 0 == i rows 1 - == or if 1 line! else c_.list@ i 1 - 3 * strlist_get nip 0 == line! end
+                            line if
+                                cols for k in
+                                    c_ r col k + end_ 0
+                                    k 0 == if i 0 == if "┌" elif i rows 1 - == if "└" else "├" end
+                                    elif k cols 1 - == if i 0 == if "┐" elif i rows 1 - == if "┘" else "┤" end
+                                    else "─" end mux_put drop
+                                end
+                                i 0 == c_.text@ nip 0 != and if c_ r col 2 + end_ 1 - 0 c_.text@ mux_put_styled drop end
+                            else
+                                c_ r col end_ 0 "│" mux_put drop
+                                i 1 - c_.at@ == if marked else 0 end let attr in
+                                    c_ r col 1 + end_ 1 - attr mux_fill
+                                    c_ r col 2 + end_ 1 - attr c_.list@ i 1 - 3 * strlist_get mux_put_styled drop
+                                    c_.list@ i 1 - 3 * 1 + strlist_get let key:str in
+                                        key.len if
+                                            end_ 4 - key str_width - let at in
+                                                c_ r c_ r at end_ 1 - attr "(" mux_put end_ 1 - attr key mux_put let at in c_ r at end_ 1 - attr ")" mux_put drop end
+                                            end
+                                        end
+                                    end
+                                end
+                                c_ r end_ 1 - end_ 0 "│" mux_put drop
+                            end
+                        end
+                    end
+                end
             end
         end
     end
@@ -971,6 +1031,7 @@ word mux_compose
                             c_ mux_status_row let row in c_ row __draw_input k! row r! 0 shape! end
                         [MuxOver.numbers] => c_ w __draw_numbers
                         [MuxOver.tree | MuxOver.help] => c_ rows __draw_lines -1 r!
+                        [MuxOver.menu] => c_ __draw_menu -1 r!
                         [MuxOver.nothing] =>
                     end
                     r k shape

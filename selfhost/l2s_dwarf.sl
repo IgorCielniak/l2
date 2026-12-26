@@ -891,7 +891,7 @@ word dw-struct-out
             r.count@ for k in
                 r.first@ k + sf-ent
                 let f:FieldRec in
-                    f.count@ 0 > f dw-field-bytes or if
+                    f.count@ 0 >= f dw-field-bytes or if
                         "..@l2dw_a" type r.first@ k + put-dec ":" say
                         "    db 15" say
                         f dw-field-bytes dup if DW_T_BYTE else drop f.count@ f dw-field-type end dw-type-ref
@@ -907,7 +907,7 @@ word dw-struct-out
                 r.first@ k + sf-ent
                 let f:FieldRec in
                     18 pf-cfi-byte f.name@ f.name_len@ dw-name-out pf-cfi-flush
-                    f.count@ 0 > f dw-field-bytes or if
+                    f.count@ 0 >= f dw-field-bytes or if
                         "    dd ..@l2dw_a" type r.first@ k + put-dec " - ..@l2dw_info" say
                     else f dw-field-type dw-type-ref end
                     f.off@ pf-cfi-uleb pf-cfi-flush

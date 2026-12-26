@@ -951,3 +951,27 @@ end
 test "l2s_min's source has no findings"
     scratch " selfhost/l2s_min.sl" str_cat clean
 end
+
+test-each "an else in the text an ifdef leaves out" (
+    "ifdef FAST\nword a 1 end\nelse\nword a 2 end\nendif\nword main 0 end\n" 1 "4:1" "at line 2 leaves out"
+) ( "word main\n  ifdef FAST\n    1\n  else\n    2\n  endif\n  drop 0\nend\n" 1 "5:3" "at line 3 leaves out"
+) ( "word b if 1 else 2 end end\nifdef FAST\nword a if 1 else 2 end end\nelse\nword a 2 end\nendif\nword main 0 end\n" 1 "5:1" ""
+) ( "# (the else of an if around it, and of one in the text)\nword main\n  1 if\n    3\n  ifdef FAST\n    4 +\n  else\n    5 +\n  endif\n  end drop 0\nend\n" 0 "" ""
+) ( "ifdef FAST\nword a\n  if\n    1\n  else\n    2\n  end\nend\nendif\nword main 0 end\n" 0 "" ""
+) ( "ifdef FAST\nword a 1 end\nelsedef\nword a 2 end\nendif\nword main 0 end\n" 0 "" ""
+) ( "ifdef FAST\nifdef OTHER\nword a 1 end\nelsedef\nword a 3 end\nendif\nelse   \nword a 2 end\nendif\nword main 0 end\n" 1 "8:1" "" )
+    let s sn n at at_len m mn in
+        "other.sl" "import stdlib.sl\n" s sn str_cat write-scratch 2drop
+        scratch "--check --no-cache other.sl" lint-in
+        code 0 assert=
+        out err str_cat "[warning-skipped-else]" count_of n assert=
+        n if
+            out err str_cat 2dup "other.sl:" at at_len str_cat "\n" str_cat assert-contains
+            m mn assert-contains
+            scratch "--check --no-cache --diagnostics-format json other.sl" lint-in
+            out err str_cat "\"replacement\":\"elsedef\",\"certain\":true" assert-contains
+            scratch "--check --no-cache -W no-skipped-else other.sl" lint-in
+            out err str_cat "skipped-else" index_of 0 < assert-true
+        end
+    end
+end

@@ -31,7 +31,8 @@
 # its type's word (Vec.show), made by derive or written by hand; one of a
 # `kind` its word when there is one, else it is the number the kind is over;
 # a pointer `T*` is an address for show, eq and hash, and nothing json takes.
-# Arrays are written [1, 2, 3].  The address 0 is a value too: Point(nil),
+# Arrays are written [1, 2, 3], one of open length (`field rows Row ...`) as
+# [...]: nothing says how many there are, so only show takes it.  The address 0 is a value too: Point(nil),
 # null in JSON.
 #
 # The words are made when the whole program is read, so a word the program
@@ -241,6 +242,20 @@ word __dv-fill
 end
 compile-only
 
+#__dv-open? [* | field] -> [* | flag]
+# An array of open length: how many it has is not known.
+word __dv-open? "open?" map-get not if drop 0 end end
+compile-only
+
+#__dv-closed [* | fields] -> [* | fields]
+# An error for a field of open length.
+word __dv-closed
+    dup list-length for i in
+        dup i list-get dup __dv-open? if "is an array of open length: nothing says how many there are; write the word yourself" __dv-cannot else drop end
+    end
+end
+compile-only
+
 #__dv-1 [*, text | a] -> [* | text]
 word __dv-1 list-new swap list-append __dv-fill end
 compile-only
@@ -385,7 +400,8 @@ word __dv-show-fields
         fs list-length for i in
             fs i list-get let f in
                 out "\"$1$2: \" strbuf_append " i if ", " else "" end f "name" __dv-get __dv-2 string-append
-                f __dv-class "bytes" string-equal? if
+                f __dv-open? if "\"[...]\" strbuf_append "
+                elif f __dv-class "bytes" string-equal? if
                     "\"<$1 bytes>\" strbuf_append " f "size" __dv-get int>string __dv-1
                 else
                     f __dv-array 0 < if "_v $1 $2 " f "get" __dv-get f __dv-show-value __dv-2 else
@@ -487,7 +503,7 @@ compile-only
 
 #__dv-eq-fields [* | fields] -> [* | text]
 word __dv-eq-fields
-    "" let fs out in
+    __dv-closed "" let fs out in
         fs list-length for i in out fs i list-get __dv-eq-field string-append out! end
         out
     end
@@ -549,7 +565,7 @@ compile-only
 
 #__dv-hash-fields [* | fields] -> [* | text]
 word __dv-hash-fields
-    "" let fs out in
+    __dv-closed "" let fs out in
         fs list-length for i in
             fs i list-get let f in
                 f __dv-class "bytes" string-equal? if
@@ -635,7 +651,7 @@ compile-only
 #__dv-json-fields [* | fields] -> [* | text]
 # Each field set in the object on the stack.
 word __dv-json-fields
-    "" let fs out in
+    __dv-closed "" let fs out in
         fs list-length for i in
             fs i list-get let f in
                 out "\"$1\" " f "name" __dv-get __dv-1
@@ -712,7 +728,7 @@ compile-only
 # Each field of the object _j written at _v; the word left with 0 when one
 # is not there or not of its type.
 word __dv-from-fields
-    "" let fs out in
+    __dv-closed "" let fs out in
         fs list-length for i in
             fs i list-get let f in
                 f "at" __dv-get f "get" __dv-get f __dv-from-value

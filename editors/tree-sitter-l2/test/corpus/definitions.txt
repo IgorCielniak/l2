@@ -235,6 +235,9 @@ end
 cunion U
     cfield i i32
 end
+struct Table
+    field rows Row ...
+end
 
 --------------------------------------------------------------------------------
 
@@ -252,6 +255,12 @@ end
     name: (word)
     (field_declaration
       name: (word)
+      (word)))
+  (struct_definition
+    name: (word)
+    (field_declaration
+      name: (word)
+      (word)
       (word))))
 
 ================================================================================

@@ -61,7 +61,9 @@
 # code of an action finds the values before it that have no name on the stack,
 # in order; what it leaves is the rule's value when it is the last part.  A rule
 # whose last part is no action has the value of its only part with one:
-# `"(" sum ")"`.
+# `"(" sum ")"`.  A choice has one when some way has a value and each other way
+# has one or ends in an action, which leaves it then (`{ 0 }`); not when every
+# way gives its value a name.
 # An action runs when the parser comes to it, also when what follows it does not
 # match and another way is tried then: what must not happen twice belongs at the
 # end of a rule, or in a tree.  In it `peg` is the parser: `"the month is 1 to 12"
@@ -1232,8 +1234,9 @@ word __pg-plan-seq
                                     # (used by an action after it, or the way's own)
                                     0 ks list-length i - 1 - for j in ks i j + 1 + list-get dup "act" __pg-is swap "pred" __pg-is or if drop 1 end end
                                     m e __pg-named? if drop 0 end
+                                    # (the way's own only when no action is its last part)
                                     let used in
-                                        used want "" string-equal? not or if
+                                        used if 1 else want "" string-equal? if 0 else ks list-last "act" __pg-is not end end if
                                             m k e "tok" __pg-get __pg-hidden let n in
                                                 e "dest" n map-set drop
                                                 used if pending n __pg-add end

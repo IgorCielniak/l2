@@ -352,7 +352,7 @@ end
 test "an empty .rodata before other sections"
     require-binutils
     "id.sl" ID_C write-scratch 2drop
-    "id.sl --no-cache --debug -o id" comp ok
+    "id.sl --no-cache --profile -o id" comp ok
     "readelf -SW id" sh-ok out let a n in a n ".debug_frame" assert-contains a n ".rodata" assert-not-contains end
 end
 

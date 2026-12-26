@@ -2883,6 +2883,15 @@ word ir_flatten
                             end
                             drop
                         end
+                        crl-on? if
+                            outer
+                            while dup out_.len@ u< do
+                                out_.data@ over Op.[]
+                                dup Op.loc@ word_.definition@ Definition.l2s_entry@ fr.op.loc@ crl-nest Op.loc!
+                                1 +
+                            end
+                            drop
+                        end
                         has_ret if
                             fr.end_.addr Op.size 0 fill-bytes
                             4 fr.end_.kind!

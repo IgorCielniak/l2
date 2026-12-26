@@ -538,7 +538,7 @@ end
 #__ll_field_type [*, prefix, prefix_len, file | at] -> [*, struct, scalar | array]
 # The type after a field's name at token `at`: the definition of the struct
 # it is (-1: none), whether @ and ! read and set it, and whether it is an
-# array.
+# array (2: one of open length, `...`).
 word __ll_field_type
     let pa pn f at in
         f at _ll_next
@@ -560,6 +560,7 @@ word __ll_field_type
                         let xa xn in
                             xa xn "field" streq xa xn "cfield" streq or xa xn "end" streq or if 0 ret end
                             xa xn _ll_number? if 1 ret end
+                            xa xn "..." streq if 2 ret end
                         end
                         t f t @ _ll_next !
                     end
@@ -581,10 +582,10 @@ word __ll_field_words
             pa pn f fl __ll_field_type
             let inner scalar array in
                 pa pn ba bn f at kw ".offset" "[*] -> [* | bytes]" __ll_field_word
-                pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word
+                array 2 != if pa pn ba bn f at kw ".size" "[*] -> [* | bytes]" __ll_field_word end
                 pa pn ba bn f at kw ".addr" "[* | ptr] -> [* | addr]" __ll_field_word
                 array if
-                    pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word
+                    array 2 != if pa pn ba bn f at kw ".count" "[*] -> [* | n]" __ll_field_word end
                     pa pn ba bn f at kw "[]" "[*, ptr | i] -> [* | addr]" __ll_field_word
                 end
                 inner 0 >= if
@@ -644,6 +645,21 @@ word __ll_template_def?
     end
 end
 
+#__ll_open? [*, file | i] -> [* | flag]
+# Whether the struct with its name at token i ends in an array of open length.
+word __ll_open?
+    0 let f i was in
+        while i f _ll_ftoks ll_ntoks < do
+            f i _ll_tok_text let a n in
+                a n "end" streq if was ret end
+                a n "..." streq was!
+            end
+            f i _ll_next i!
+        end
+        0
+    end
+end
+
 #__ll_struct [*, prefix, prefix_len, file, i | keyword] -> [* | j]
 # A struct's definitions, from its keyword at token i: the struct, its
 # size (and align), and its fields' words; the token after its end.
@@ -665,8 +681,12 @@ word __ll_struct
                     pa pn na nn ".align" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                     f _ll_ftoks i 0 ll_tok "[*] -> [* | bytes]" _ll_add_def
                 end
-                pa pn na nn ".[]" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
-                f _ll_ftoks i 0 ll_tok "[*, base | i] -> [* | ptr]" _ll_add_def
+                # (one that ends in an array of open length: no array of them has
+                # a step, but its size with room for n)
+                f s __ll_open? let open in
+                    pa pn na nn open if ".size_for" else ".[]" end __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
+                    f _ll_ftoks i 0 ll_tok open if "[* | n] -> [* | bytes]" else "[*, base | i] -> [* | ptr]" end _ll_add_def
+                end
             end
             f s _ll_next
             with j in
@@ -2334,6 +2354,21 @@ word _ll_clause_end
     end
 end
 
+#_ll_clause_name [*, file, i | to] -> [* | k]
+# The name that the match clause whose [ is token i gives the value
+# (match_name.sl: `[30..37 c]`, `[* n]`; NAME or NAME:KIND), or -1.
+word _ll_clause_name
+    2 pick 2 pick rot _ll_clause_end
+    let f i e in
+        # (an element before it, that no | or .. joins to it)
+        e i 3 + < if -1 ret end
+        f e 1 - _ll_tok_kind LK_WORD != if -1 ret end
+        f e 1 - _ll_tok_text 58 _ll_cut 2dup __ll_ident? -rot "_" streq not and not if -1 ret end
+        f e 2 - _ll_tok_text 2dup "|" streq -rot ".." streq or if -1 ret end
+        e 1 -
+    end
+end
+
 #__ll_walk_match [*, w:StackWalk, i | to] -> [*]
 # The match at token i: its value (two cells when its patterns are
 # strings) taken by the first clause.
@@ -2348,11 +2383,26 @@ word __ll_walk_match
     end
 end
 
+#__ll_walk_named [*, w:StackWalk, b:StackBlock | k] -> [*]
+# The name the match b gives its value (the token k,
+# NAME or NAME:KIND), in scope: a str's when the match takes two cells.
+word __ll_walk_named
+    let w:StackWalk b:StackBlock k in
+        w.file@ k _ll_tok_text 58 _ll_cut let a n in
+            w.locals@ a n strlist_push
+            b.before@ b.saved@ let was now in was 0 > now 0 > and if was strlist_len now strlist_len - 2 == else 0 end end if
+                a n ":str" __ll_name2 strlist_push a n ".ptr" __ll_name2 strlist_push a n ".len" __ll_name2 strlist_push
+            end
+            w.locals!
+        end
+    end
+end
+
 #__ll_walk_clause [*, w:StackWalk, i | j] -> [* | next]
 # The match clause whose pattern is the tokens i to j: the clause before it
 # ends, a case's fields are named, and its guard or its body begins.
 word __ll_walk_clause
-    let w:StackWalk i j in
+    0 let w:StackWalk i j name in
         w.block@
         let b:StackBlock in
             w b __ll_walk_way w b __ll_walk_scope
@@ -2363,8 +2413,12 @@ word __ll_walk_clause
                 j i - 2 - 0 max for k in
                     w.locals@ w.file@ i 2 + k + _ll_tok_text strlist_push w.locals!
                 end
+            else
+                w.file@ i j 2 + _ll_clause_name name!
+                name 0 > if w b name __ll_walk_named end
             end
-            w.file@ j 1 + "when" _ll_tok_is? if b.before@ else b.saved@ end __ll_st_copy w __ll_walk_st!
+            # (a guard has the value on the stack, when it has no name)
+            w.file@ j 1 + "when" _ll_tok_is? name 0 <= and if b.before@ else b.saved@ end __ll_st_copy w __ll_walk_st!
         end
         j 2 +
     end

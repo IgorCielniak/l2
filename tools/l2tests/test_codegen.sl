@@ -116,6 +116,22 @@ test "-O2 inlines larger words"
     "call w_kept" assert-contains
 end
 
+#code-of [*, asm | len] -> [*, asm | len]
+# The program without what the crash handler (--check-memory's) knows of it:
+# the notes of the lines, and the table, which names the word `total@`.
+word code-of
+    lines strlist_new
+    let all kept in
+        all strlist_len for i in
+            all i strlist_get let a n in
+                a n "__l2_lines:" streq if break end
+                a n "l2ln" contains? not if kept a n strlist_push kept! end
+            end
+        end
+        kept "\n" join
+    end
+end
+
 test-each "a global's NAME@ is NAME @" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" ) ( "--check-memory" ) ( "--small" )
     let f fn in
         "import stdlib.sl
@@ -128,9 +144,9 @@ word main 7 total! 3 buf! 2 below upto + puti cr 0 end
 "
         let s sn in
             "g.sl" s sn " VAL" " @" replace write-scratch "g.asm" scratch-path "--emit-asm " f fn str_cat compile
-            "g.asm" read-scratch
+            "g.asm" read-scratch code-of
             "g.sl" s sn " VAL" "@" replace write-scratch "g.asm" scratch-path "--emit-asm " f fn str_cat compile
-            "g.asm" read-scratch assert-str=
+            "g.asm" read-scratch code-of assert-str=
         end
     end
 end

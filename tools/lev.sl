@@ -178,7 +178,8 @@
 #
 #   "<C-t>" q( "now" message ) nmap        # nmap vmap omap: normal, visual, motion
 #   "hello" q( cmd-arg message ) command   # :hello ARG
-#   500 q( ... ) after                     # once, in 500 ms (on a terminal)
+#   500 q( ... ) after                     # once, in 500 ms (on a terminal); every: again and again
+#   "date" q( let out:str code in ... end ) run-out  # what a command writes
 #
 #   "write" q( ... ) on                    # after a write; "open": a file first shown
 #   "win" mode-define                      # a mode: its keys first, then normal mode's
@@ -1912,6 +1913,8 @@ const OW_HOOK 3
 # (the words a script defined: from the mark in the keymap's cell to the
 # one in the timer's)
 const OW_WORDS 4
+# (a command of run-out: a cell to be set to 0)
+const OW_RUN 5
 
 #own [*, kind, keymap, key, key_len, prev | new] -> [* | rec]
 # A registration recorded as the script's being sourced.
@@ -1959,6 +1962,7 @@ end
 word rec-undo
     let r in
         r 16 + @ OW_TIMER == if r 64 + @ dup if ev_cancel else drop end ret end
+        r 16 + @ OW_RUN == if r 64 + @ dup if 0 ! else drop end ret end
         r 16 + @ OW_HOOK == if r 56 + @ hook-remove ret end
         r 16 + @ OW_WORDS == if r 24 + @ r 64 + @ l2_words_forget drop ret end
         r 56 + @
@@ -9689,6 +9693,25 @@ word ex-open
     ex-edit
 end command "open"
 
+#key-mapped? [* | key] -> [* | flag]
+# In normal or visual mode: whether a map has the key, or begins with it.
+word key-mapped?
+    let k in
+        g_mode @ M_INSERT == g_mode @ M_CMD == or if 0 ret end
+        2 da_new k da_push
+        let ks in
+            ks keys-enc
+            let ea en in
+                g_mode @ M_NORMAL == if KM_NORMAL else KM_VISUAL end
+                let km in km ea en km-get nip km ea en km-prefix? or KM_MOTION ea en km-get nip or end
+                g_mode @ M_NORMAL == if XM_N else XM_V end ks xmap-find nip 0 != or
+                ea en str_free
+            end
+            ks da_free
+        end
+    end
+end
+
 #handle-one [* | key] -> [*]
 # A key at the main cursor.
 word handle-one
@@ -9702,9 +9725,9 @@ word handle-one
         g_hf @ if k hf-key ret end
         k mouse-key? if k mouse-event ret end
         # (Alt and a key: Esc, then the key, as a terminal sends them; to
-        # a terminal's program as it is)
+        # a terminal's program as it is, and to a map)
         k TUI_MOD_ALT band k TUI_MOD_ALT bnot band 1114112 < and
-        g_mode @ M_INSERT == cbuf term? and not and if
+        g_mode @ M_INSERT == cbuf term? and not and if k key-mapped? not else 0 end if
             TUI_KEY_ESC handle k TUI_MOD_ALT bnot band handle ret
         end
         g_macro @ g_mc_play @ not and g_maprun @ not and if g_macro_keys k push end
@@ -20155,6 +20178,70 @@ word after
     end
 end
 
+#every [*, ms | q] -> [*]
+# Runs the quotation again and again, the first time after as long (without a
+# terminal once, at once).
+word every
+    script-q
+    let ms sq in
+        g_headless @ if sq qcall ret end
+        g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
+        let r in
+            g_loop @ ms 1 max ms 1 max q( sq | drop sq @ qcall draw g_scr @ tui_render ) ev_timer
+            r if r 64 + swap ! else drop end
+        end
+    end
+end
+
+#run-out-end [*, code, out:Fd | sq] -> [*]
+# The command has ended: its output and its exit code for the quotation.
+word run-out-end
+    let code out:Fd sq in
+        out 0 0 syscall.lseek drop
+        out fd_read_all ignore out close ignore
+        let a n in
+            a n code sq qcall
+            a n str_free
+        end
+    end
+end
+
+#run-out [*, cmd, cmd_len | q] -> [*]
+# Runs the shell's command and, when it has ended, the quotation with what it
+# wrote to stdout and its exit code: "date" q( let out:str code in ... end ) run-out.
+# Nothing waits for it (without a terminal: lev does).
+word run-out
+    script-q
+    let a n sq in
+        "lev" drop 1 syscall.memfd_create as Fd let out in
+            "sh" cmd_new "-c" cmd_arg a n cmd_arg let cmd in
+                "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
+                    cmd null out null cmd_spawn_fds
+                    null close ignore
+                end
+                cmd cmd_free
+                let pid in
+                    pid 0 < if out close ignore "run-out: cannot run sh" say-err ret end
+                    g_headless @ if pid wait_code out sq run-out-end ret end
+                    # (a cell of its own says whether the script still has it)
+                    1 cells halloc g_owner @ if OW_RUN 0 "" 0 0 own else 0 end
+                    let has r in
+                        has 1 !
+                        r if r 64 + has ! end
+                        g_loop @ pid q( has r out sq |
+                            has @ @ if
+                                r @ if r @ 64 + 0 ! end
+                                out @ as Fd sq @ run-out-end draw g_scr @ tui_render
+                            else drop out @ as Fd close ignore end
+                            has @ hfree
+                        ) ev_child drop
+                    end
+                end
+            end
+        end
+    end
+end
+
 #message [*, addr | len] -> [*]
 # Shows the text under the windows.
 word message say end
@@ -21466,6 +21553,8 @@ A script maps keys and defines commands with quotations:
     \"Q\" q( 0 ) omap                          # a motion: leaves a position
     \"hello\" q( cmd-arg message ) command     # :hello ARG
     500 q( \"later\" message ) after           # once, 500 ms from now
+    60000 q( save-notes ) every               # again and again
+    \"date\" q( let out:str code in out message end ) run-out  # a command's output
     \"write\" q( \"saved\" message ) on          # hooks: \"write\", \"open\"
     \"notes\" q( \"[notes]\" \"a\\nb\\n\" pane ) command
     \"make\" q( \"make -j8\" run ) command       # a program in a window

@@ -60,6 +60,10 @@ global __window
 global __pane
 global __text                   # its text (a str's cells)
 global __text_len
+global __file                   # where the file's own code is: a str
+global __file_len
+global __line
+global __whole                  # the last line that began with an empty stack
 global __bottom                 # how deep the stack is where the file begins
 global __clocks                 # how many timers and programs there are to wait for
 global __depth                  # a handler runs
@@ -203,6 +207,9 @@ end
 #bind [*, key:str | q:Quot] -> [*]
 # The key after the prefix: `"|" q( "split-window -h" mux ) bind`.  Its name
 # is as in list-keys: a character, `C-x`, `M-x`, `S-Left`, `F5`, `Space`.
+# What the mouse does has a name too, for bind-root: MouseDown, MouseUp, each
+# with the button 1 to 3, WheelUp or WheelDown, then Pane, Status or Border:
+# `"MouseDown3Pane"`; this-pane is then the one that the mouse is on.
 word bind let key:str q in "prefix" 0 key q __bind end end
 
 #bind-repeat [*, key:str | q:Quot] -> [*]
@@ -421,24 +428,34 @@ word new-session
     end
 end
 
-#new-window [*, s:Session, name:str | command:str] -> [* | w:Window]
+#__options [* | how:str] -> [* | how:str]
+# As they are: a name alone would be taken for the command.
+word __options
+    let how:str in
+        how trim let t:str in t.len 0 != if t.ptr c@ '-' != if how "%s: options are wanted here, -n gives a window its name" sprintf throw_msg end end end
+        how
+    end
+end
+
+#new-window [*, s:Session, how:str | command:str] -> [* | w:Window]
 # Another window of it, with the shell or that command; it is not shown yet.
+# how are the options of the command new-window, `"-n logs -c /var/log"`.
 word new-window
-    let s name:str command:str in
-        name mux-quoted command.len if command mux-quoted else "" str_copy end let n:str c_:str in
-            s as int n c_ "new-window -d -P -F #{window_id} -t $%d: -n %s %s" sprintf __made as Window
-            n str_free c_ str_free
+    let s how:str command:str in
+        command.len if command mux-quoted else "" str_copy end let c_:str in
+            s as int how __options c_ "new-window -d -P -F #{window_id} -t $%d: %s %s" sprintf __made as Window
+            c_ str_free
         end
     end
 end
 
 #new-pane [*, beside:Pane, how:str | command:str] -> [* | p:Pane]
 # The pane split: how are the options of split-window, `"-h -l 30%"` (beside
-# it, that wide), `"-d"` (the other one stays the active one).
+# it, that wide), `"-d"` (the other one stays the active one), `"-c /tmp"`.
 word new-pane
     let beside how:str command:str in
         command.len if command mux-quoted else "" str_copy end let c_:str in
-            beside as int how c_ "split-window -P -F #{pane_id} -t %%%d %s %s" sprintf __made as Pane
+            beside as int how __options c_ "split-window -P -F #{pane_id} -t %%%d %s %s" sprintf __made as Pane
             c_ str_free
         end
     end
@@ -592,26 +609,41 @@ word mux-begin
     depth __bottom!
 end
 
-#_mux_piece [*, ... | text:str] -> [*]
-# After each piece of the file's own code, which begins like this: it takes
-# nothing that is not there, and leaves nothing.
+#_mux_at [*, file:str | line:int] -> [*]
+# Before each line of the file's own code: where it is.
+word _mux_at
+    __line! __file_len! __file!
+    depth __bottom @ == if __line @ __whole! end
+end
+
+#_mux_piece [*] -> [*]
+# After it: it has taken nothing that is not there.
 word _mux_piece
-    let text:str in
-        depth __bottom @ - let n in
-            n 0 == if ret end
-            n 0 > "L2MUX_ONCE" getenv nip nip and if
-                # (`l2 CODE` shows what it leaves)
-                n for i in n 1 - i - pick puti i 1 + n < if " " write_buf end end
-                n for drop end "" puts ret
-            end
-            n 0 < if "something here takes more than there is: " else "something here leaves what nobody takes: " end text str_cat throw_msg
-        end
-    end
+    depth __bottom @ < if "a word gets less than it takes" throw_msg end
 end
 
 #mux-failed [* | err] -> [*]
 # An error in the file's own code.
-word mux-failed err_msg eputs 1 exit end
+word mux-failed
+    err_msg let why:str in
+        "L2MUX_ONCE" getenv nip nip if why eputs else __file @ __file_len @ __line @ why "%s:%d: %s\n" eprintf end
+    end
+    1 exit
+end
+
+#mux-check [*] -> [*]
+# When the file's own code is over: nothing is left of it.
+word mux-check
+    depth __bottom @ - let n in
+        n 0 > "L2MUX_ONCE" getenv nip nip and if
+            # (`l2 CODE` shows what it leaves)
+            n for i in n 1 - i - pick puti i 1 + n < if " " write_buf end end "" puts
+            n for drop end 0 n!
+        end
+        # (from the last line on that began with nothing left)
+        n if __whole @ __line! "this leaves something that nobody takes" throw_msg end
+    end
+end
 
 #mux-end [*] -> [*]
 # After it: the calls and clocks, for as long as there may be any.
@@ -643,10 +675,14 @@ word __mux_tokens
 end
 compile-only
 
-#__mux_said [* | name] -> [* | text]
-# How the code begins, as a literal.
-word __mux_said
-    ct-definition-source-by-name if string-strip "\n" string-split 0 list-get string-strip else drop "" end repr
+#__mux_place [* | name] -> [* | text]
+# Where the code is: the file and the line, two literals; "" when it is in no
+# file (this word's own call).
+word __mux_place
+    ct-definition-candidates 0 list-get "source-origin" map-get drop let o in
+        o nil? if "" ret end
+        o source-origin-path "/" string-split list-last repr " " string-append o source-origin-start-line int>string string-append
+    end
 end
 compile-only
 
@@ -654,17 +690,19 @@ compile-only
 # At the end of the program: main, made of the code outside of its words.
 word _mux_main
     "main" ct-definition-get-by-name if
-        "error" "script-main" "parser_error" nil "a script of l2 mux has no main: its code outside of words is what runs"
+        "error" "script-main" "parser_error" nil "what imports mux_api.sl is a script of l2 mux and has no main: its code outside of words is what runs"
         5 pick "source-origin" map-get drop list-new diagnostic-new ct-diagnostic-raise
     end drop
     list-new ct-parser-current let l at in
         l at "word main mux-begin try" __mux_tokens
         ct-parser-top-code dup list-length for i in
             dup i list-get let name in
-                l at name " " string-append name __mux_said string-append " _mux_piece" string-append __mux_tokens drop
+                name __mux_place let place in
+                    place "" string-equal? not if l at place " _mux_at " string-append name string-append " _mux_piece" string-append __mux_tokens drop end
+                end
             end
         end drop
-        at "catch mux-failed end mux-end 0 end" __mux_tokens
+        at "mux-check catch mux-failed end mux-end 0 end" __mux_tokens
         ct-parser-inject
     end
 end

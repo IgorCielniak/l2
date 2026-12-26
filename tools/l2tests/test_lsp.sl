@@ -1226,6 +1226,47 @@ end
 " assert-str=
 end
 
+test "a match clause's name for the value: l2 stack and the tokens"
+    "named.sl" "import stdlib.sl
+import match_name.sl
+#f [* | n:int] -> [* | r:int]
+word f
+    match
+        [30..37 c] => c 29 -
+        [* n:int] when n 900 >= => n
+        [_] => 3
+    end
+end
+#g [* | s:str] -> [* | r:int]
+word g match [\"a\" s] => s.len [_ s] => s puts 0 end end
+" write-scratch 2drop
+    "named.sl" "f" stack-of
+    out "f [* | n:int] -> [* | r:int]
+     6:23  c     [c]
+     6:25  29    [c 29]
+     6:28  -     [x3]
+     7:24  n     [n]
+     7:26  900   [n 900]
+     7:30  >=    [flag:flag]
+     7:36  n     [n]
+     8:16  3     [3]
+" assert-str=
+    "named.sl" "g" stack-of
+    out "g [* | s:str] -> [* | r:int]
+    12:25  s.len  [s.len]
+    12:40  s      [s.ptr s.len]
+    12:42  puts   []
+    12:47  0      [0]
+" assert-str=
+    begin-session
+    "ws/named.sl" "word f\n    match [1 c] => c [_ d:int] => d c end\nend\n" write-scratch 2drop
+    "named.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "named.sl" doc str_cat "}" str_cat request
+    end-session
+    # (c and d:int, and their uses, are locals: 11)
+    2 result "{\"data\":[0,0,4,0,0,0,5,1,1,0,1,4,5,0,0,0,7,1,4,0,0,2,1,11,0,0,6,1,11,0,0,5,5,11,0,0,10,1,11,0,0,2,1,11,0,0,2,3,0,0,1,0,3,0,0]}" assert-str=
+end
+
 test "l2 stack in an and-if"
     "short.sl" "import stdlib.sl
 import short_circuit.sl
@@ -1290,6 +1331,31 @@ end
     2dup "\"label\":\"p.size\"" assert-not-contains
     "\"label\":\"q.pos.x@\"" assert-not-contains
     8 result "Shape.tags.size [*] -> [* | bytes]" assert-contains
+end
+
+test "the words of a struct that ends in an array of open length"
+    begin-session
+    "ws/open.sl" "import stdlib.sl
+struct Row field a i32 end
+struct Msg field n int field rows Row ... end
+word main
+    2 Msg.size_for alloc as Msg let m:Msg in 1 m.rows[] Row.a@ end
+    drop 0
+end
+" write-scratch 2drop
+    "open.sl" open-doc
+    2 "textDocument/hover" "open.sl" 4 10 at request
+    3 "textDocument/hover" "open.sl" 4 49 at request
+    4 "textDocument/completion" "open.sl" 4 6 at request
+    end-session
+    2 result "Msg.size_for [* | n] -> [* | bytes]" assert-contains
+    3 result "Msg.rows[] [*, ptr | i] -> [* | addr]" assert-contains
+    4 result
+    2dup "\"label\":\"Msg.rows.addr\"" assert-contains
+    2dup "\"label\":\"Row.[]\"" assert-contains
+    2dup "\"label\":\"Msg.[]\"" assert-not-contains
+    2dup "\"label\":\"Msg.rows.count\"" assert-not-contains
+    "\"label\":\"Msg.rows.size\"" assert-not-contains
 end
 
 test "a format's words: the comments of its fields, and where they are"

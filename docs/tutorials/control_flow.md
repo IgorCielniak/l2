@@ -224,6 +224,9 @@ is not 0 gives 1 at once, and only a 0 runs the code.
 The `end` closes the condition, so it comes before the `if` that tests it:
 `a and-if b end if ... end`.
 
+A pointer that is 0 is the same trap: `n 0 != n.value@ 2 == and` reads through `n` even when
+it is 0. The compiler sees that one and warns (`warning-null-read`), with `and-if` as the fix.
+
 ### Try it: safe to divide
 
 <!-- exercise: fits -->
@@ -387,6 +390,108 @@ end
 ```
 
 Worth keeping: `[4 | 6 | 9 | 11] => 30` is one clause for several values.
+
+</details>
+
+A clause often needs the value itself. `match` has dropped it, but with `match_name.sl` a clause
+can give it a name, after the pattern:
+
+```l2
+import stdlib.sl
+import match_name.sl
+
+#fee [* | amount:int] -> [* | fee:int]
+word fee
+  match
+    [0..99 n] => n 10 /
+    [* n] when n 1000 > => 50
+    [_ n] => n 20 /
+  end
+end
+
+word main
+  50 fee puti cr
+  400 fee puti cr
+  5000 fee puti cr
+  0
+end
+```
+
+```output
+5
+20
+50
+```
+
+`n` is the value in the clause's code and in its guard. A guard with a name takes nothing from
+the stack.
+
+### Try it: one hex digit
+
+<!-- exercise: hex-value -->
+
+`hex-value` gets a character and shall leave what it is worth as a hex digit: 0 to 9 for
+`'0'` to `'9'`, 10 to 15 for `'a'` to `'f'`, and -1 for all others. The letters are missing.
+
+```l2 start
+import stdlib.sl
+import match_name.sl
+
+#hex-value [* | c:int] -> [* | n:int]
+word hex-value
+  match
+    ['0'..'9' c] => c '0' -
+    [_] => -1
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "digits"
+  '0' hex-value 0 assert=
+  '9' hex-value 9 assert=
+end
+
+test "letters"
+  'a' hex-value 10 assert=
+  'f' hex-value 15 assert=
+end
+
+test "no digit"
+  'g' hex-value -1 assert=
+  '-' hex-value -1 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The new clause is like the first one, with the range `'a'..'f'`. It goes before `[_]`.
+2. `c 'a' -` is 0 for `'a'`. It shall be 10.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import match_name.sl
+
+#hex-value [* | c:int] -> [* | n:int]
+word hex-value
+  match
+    ['0'..'9' c] => c '0' -
+    ['a'..'f' c] => c 'a' - 10 +
+    [_] => -1
+  end
+end
+```
+
+Worth keeping: A name after the pattern saves the `dup` before the `match` and the `drop` in the
+other clauses.
 
 </details>
 

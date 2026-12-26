@@ -466,6 +466,18 @@ test "sorting: by an index, by reading all, both ways, and the own order"
     "shop.db word" "lsj" " n int  1" shows
 end
 
+test "a key whose column is not there has no value to go to"
+    books
+    # (a file that is damaged so that its statement says something else)
+    "books.db" scratch-path let path:str in
+        path file_read assert-true let text:str in
+            text "KEY(tag" index_of let at in at 0 > assert-true text.ptr at + 4 + 'x' c! end
+            path text file_write 0 > assert-true
+        end
+    end
+    "books.db tag" "g" "g cannot go to a value in this order" shows
+end
+
 test "only some rows: a value, a typed one, a text, and back"
     shop
     "shop.db user" "ll=" "user where city = 1 (by the index user_city)" shows
@@ -568,6 +580,97 @@ word prints
         ended if err want assert-contains out "" assert-str= else out want assert-str= end
         code ended assert=
     end
+end
+
+# ---------------------------------------------------------------------------
+#  Changes
+# ---------------------------------------------------------------------------
+
+test "changes are collected and shown, not written"
+    books
+    "books.db" scratch-path file_read drop let before:str in
+        "books.db author" "le^UStan\rje\x15=NULL\r" "name TEXT  Tokarczuk  will be NULL" shows
+        "books.db author" "le^UStan\r" "1 change not written" shows
+        # its line begins with the value
+        "books.db author" "leisław\r" "Lem  will be Lemisław" shows
+        "books.db author" "le^U7\ree" "=1+2): 7e" shows
+        # as it was: no change
+        "books.db author" "20x100" "leX\re\x7f\r" dbview "not written" contains? assert-false
+        "books.db author" "d" "row 2 of 2" shows
+        "books.db author" "djk" "(the row is to be deleted)" shows
+        "books.db author" "20x100" "dkd" dbview "not written" contains? assert-false
+        "books.db author" "20x100" "dku" dbview "not written" contains? assert-false
+        "books.db author" "dke" "the row is to be deleted: u undoes that" shows
+        # one that is wrong is asked for again
+        "books.db author" "le^U=foo\r" "there is no column foo" shows
+        "books.db author" "le^U=foo\r" "=1+2): =foo" shows
+        # in the card, and in the list
+        "books.db author" "le^UStan\r\r" "will be Stan" shows
+        "books.db author" "20x100" "le^UStan\rjd4" dbview let text:str in
+            text 2 line "WHAT    TABLE   ROW   COLUMN   WAS                 WILL BE" assert-str=
+            text 3 line "change  author  1     name     Lem                 Stan" assert-str=
+            text 4 line "delete  author  2              2, Tokarczuk, 1962" assert-str=
+        end
+        "books.db author" "le^UStan\rl4x" "Nothing is to be written." shows
+        "books.db author" "le^UStan\r4\r^ULem S.\r" "Lem S." shows
+        "books.db author" "jd4X" "y throws away 1 change, any other key keeps them" shows
+        "books.db author" "jd4Xy" "Nothing is to be written." shows
+        "books.db author" "jd4Xn" "delete  author  2" shows
+        "books.db author" "dq" "1 change not written: W writes, q once more throws away" shows
+        # it is only tried before the y
+        "books.db author" "dW" "y writes 1 change to books.db, any other key does not" shows
+        "books.db author" "dWn" "nothing is written" shows
+        "books.db" scratch-path file_read drop before assert-str=
+    end
+end
+
+test "a new row"
+    books
+    "books.db author" "a" "name      TEXT     (is wanted: NOT NULL)" shows
+    "books.db author" "a" "id        INTEGER  (the next number)" shows
+    "books.db author" "a\e" "no value was given: no row is added" shows
+    "books.db author" "aj\rNew\rx\e" "no value was given: no row is added" shows
+    "books.db author" "aj\rNew\r\e\n4" "add     author  new   name                 New" shows
+    # it is opened again in the list
+    "books.db author" "aj\rNew\r\e\n4\r" "name      TEXT     New" shows
+    # one that lacks a value is not written, and stays
+    "books.db author" "ajj\r1999\r\e\nW" "author.name must have a value (NOT NULL)" shows
+end
+
+test "changes are written after W and y"
+    books
+    "books.db author" "20x100" "le^UStan\rjdaj\rNew\r\e\nWy" dbview let text:str in
+        text "3 changes written" assert-contains
+        text 4 line "  1  Stan        1921" assert-str=
+        text 5 line "  2  New         NULL" assert-str=
+        text "not written" contains? assert-false
+    end
+    "books.db" scratch-path db-problems "" assert-str=
+    # the key of a table WITHOUT ROWID, an index's order
+    "books.db tag" "aj\r7\rk\rsf\r\e\nWy" "1 change written" shows
+    "books.db book" "lsje^UZ\rWy" "1 change written" shows
+    "books.db" scratch-path db-problems "" assert-str=
+    "books.db" scratch-path 0 db-text "|Z|" assert-contains
+end
+
+test "tables that are not written to say why"
+    "refused.db" "create table t(a check(a > 0)); insert into t values(1); create table n(i integer primary key autoincrement, a); insert into n values(1, 2);" made
+    "refused.db t" "le" "t is not written to here: it has CHECK conditions" shows
+    "refused.db t" "a" "t gets no new rows here: it has CHECK conditions" shows
+    "refused.db t" "d" "t is not written to here: it has CHECK conditions" shows
+    "refused.db t" "e" "t is not written to here" shows
+    "refused.db n" "a" "n gets no new rows here: it has AUTOINCREMENT" shows
+    "refused.db n" "le^U5\rWy" "1 change written" shows
+end
+
+test "what refers to what is said before it is written"
+    "keys.db" "create table a(id integer primary key, n); create table b(id integer primary key, a references a); insert into a values(1,1),(2,2); insert into b values(1,1),(2,1);" made
+    "keys.db a" "20x100" "dW" dbview let text:str in
+        text "a 1: 2 rows of b refer to it (a)" assert-contains
+        text "(read the lines above)" assert-contains
+    end
+    "keys.db b" "le^U9\rW" "b 1: refers to no row of a" shows
+    "keys.db b" "20x100" "le^U2\rW" dbview "above" contains? assert-false
 end
 
 test "what it prints for scripts"
@@ -753,6 +856,66 @@ test "a query is told that the file changed, and the queries are kept"
     "SQL select count(*) from user" wait-screen
     "\e" keys "e edit the query" wait-screen
     quit
+end
+
+test "the queries are not kept with --no-history"
+    books
+    "books.db --no-history" "id, name, born" on-screen
+    "3" keys "Enter run" wait-screen
+    "^Uselect 1\r" ctl keys
+    "1 row" wait-screen
+    # (they are there until the end)
+    "e" keys "Enter run" wait-screen
+    "^Uselect 2\r" ctl keys
+    "e edit the query" wait-screen
+    "e" keys "Enter run" wait-screen
+    "\e[A\e[A" keys "SQL select 1" wait-screen
+    "\e" keys "e edit the query" wait-screen
+    quit
+    "state/l2/dbview_history" scratch-path exists? assert-false
+end
+
+test "another program changes a row before the y"
+    "two.db" "create table user(id integer primary key, name text); insert into user values(1, 'one'), (2, 'two');" made
+    "two.db user" "row 1 of 2" on-screen
+    "l" keys " name text " wait-screen
+    "e^Unew name\r" ctl keys
+    "will be new name" wait-screen
+    "W" keys
+    "y writes 1 change" wait-screen
+    "two.db" "update user set name = 'other' where id = 1;" made
+    "y" keys
+    "user 1 was changed by another program (name): nothing is written" wait-screen
+    "two.db" scratch-path "select name from user where id = 1;" sqlite3 "other\n" assert-str=
+    # thrown away and made again
+    "x" keys "Nothing is to be written" wait-screen
+    "2" keys "other" wait-screen
+    "e^Unew name\r" ctl keys
+    "will be new name" wait-screen
+    "Wy" keys
+    "1 change written" wait-screen
+    "two.db" scratch-path "select name from user where id = 1;" sqlite3 "new name\n" assert-str=
+    # what is not written is not left by accident
+    "d" keys "1 change not written" wait-screen
+    "\x03" keys "once more throws away" wait-screen
+    "\x03" keys
+    begin 5000 lev-take 0 == if break end again
+    g_lev_pid @ wait_code 0 assert=
+    g_lev_fd @ close ignore
+    "two.db" scratch-path "select count(*) from user;" sqlite3 "2\n" assert-str=
+end
+
+test "the table goes while its card or a question is there"
+    books
+    "books.db" scratch-path file_read drop let before:str in
+        "books.db author" "Tokarczuk" on-screen
+        "\r" keys "] next" wait-screen
+        "books.db" "drop table author;" made
+        "another program changed the tables" wait-screen
+        "]" keys "[" keys "j" keys
+        "1" keys "book" wait-screen
+        quit
+    end
 end
 
 test "Esc stops a search, a sort and a query"

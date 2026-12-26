@@ -7,7 +7,6 @@ import never.sl
 
 extern long labs(long n)
 trust labs no-alloc never puts
-trust each_sample no-alloc never puts
 
 const SAMPLES 8
 
@@ -31,6 +30,7 @@ word each_sample
         n for i in buf i 8 * + dup @ f call ! end
     end
 end
+trust each_sample no-alloc never puts
 
 #loud [* | s:int] -> [* | s:int]
 word loud labs 2 * clamp16 end no-alloc

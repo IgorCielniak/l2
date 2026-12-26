@@ -340,7 +340,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 }
 ;
 
-#_thread_spawn_flags [*, fn:ptr, arg, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#_thread_spawn_flags [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn_sized with clone(2)'s flags: __THREAD_CLONE_FLAGS, or these
 # without CLONE_FS and CLONE_FILES (0x600) for a thread that begins with
 # copies of the directory and the descriptors, its own from then on
@@ -401,18 +401,18 @@ word _thread_spawn_flags
 end
 must-use
 
-#thread_spawn_sized [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#thread_spawn_sized [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn with stacks of the given sizes (rounded up to whole pages).
 word thread_spawn_sized __THREAD_CLONE_FLAGS _thread_spawn_flags end
 must-use
 
-#_thread_spawn_own_files [*, fn:ptr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
+#_thread_spawn_own_files [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
 # thread_spawn_sized for a thread with a directory and descriptors of its
 # own, copies of the program's as it starts.
 word _thread_spawn_own_files __THREAD_CLONE_FLAGS 0x600 bnot band _thread_spawn_flags end
 must-use
 
-#thread_spawn [*, fn:ptr | arg] -> [* | handle:ptr] || [* | neg_errno:int]
+#thread_spawn [*, fn:WordAddr | arg] -> [* | handle:ptr] || [* | neg_errno:int]
 # Runs the word at fn (a word pointer, &name) in a new thread, with arg on
 # its data stack.  A handle for thread_join and thread_free, or a negative
 # errno when the thread could not be made.
@@ -1010,7 +1010,7 @@ end
 
 #chan_len [* | ch:ptr] -> [* | n:int]
 # The number of cells waiting in the queue.
-word chan_len 48 + atomic_load end
+word chan_len dup @ mutex_lock dup 48 + @ swap @ mutex_unlock end
 
 #chan_close [* | ch:ptr] -> [*]
 # Closes the channel: waiting puts fail, gets drain the queue and then
@@ -1074,7 +1074,7 @@ end
 # Frees the wait group.
 word wg_free 32 map_free end
 
-#once [*, flag:ptr | fn:ptr] -> [*]
+#once [*, flag:ptr | fn:Quot] -> [*]
 # Calls the quotation fn the first time any thread gets here with this flag
 # (a cell holding 0 to start); later and concurrent callers wait until that
 # call has returned.
@@ -1143,3 +1143,50 @@ end
 #rw_free [* | rw:ptr] -> [*]
 # Frees the lock.
 word rw_free 32 map_free end
+
+# ---------------------------------------------------------------------------
+#  What --check-threads is told
+# ---------------------------------------------------------------------------
+#
+# l2s --check-threads (threadcheck.sl) knows what the words above and system
+# calls order.  Code that orders threads in a way of its own (:asm with a
+# locked instruction, a futex) says so with these.  They do nothing in
+# another build.
+
+#thread_note_release [* | addr:ptr] -> [*]
+# What this thread did up to here is before what a thread does after its
+# thread_note_acquire of the same address.  (Written before the instruction
+# the other one waits for.)
+word thread_note_release drop end
+
+#thread_note_acquire [* | addr:ptr] -> [*]
+# Follows the thread_note_release calls of addr made so far.  (Written after the
+# wait.)
+word thread_note_acquire drop end
+
+#thread_note_locked [* | lock:ptr] -> [*]
+# This thread now holds the lock at that address, one of the program's own
+# making: it orders as a mutex does, and is named in the reports.
+word thread_note_locked drop end
+
+#thread_note_unlocked [* | lock:ptr] -> [*]
+# It is about to give that lock back.
+word thread_note_unlocked drop end
+
+#thread_note_read [*, addr:ptr | len:int] -> [*]
+# :asm code here reads the len bytes at addr.
+word thread_note_read 2drop end
+
+#thread_note_write [*, addr:ptr | len:int] -> [*]
+# :asm code here writes the len bytes at addr.
+word thread_note_write 2drop end
+
+#thread_note_races [*, addr:ptr, len:int, why:ptr | whylen:int] -> [*]
+# Threads access the len bytes at addr with nothing that orders them, on
+# purpose: races there are not reported, until the memory is freed.  why
+# says why that is right ("a counter that may miss some").
+word thread_note_races 2drop 2drop end
+
+ifdef __L2_CHECK_THREADS
+import threadcheck.sl
+endif

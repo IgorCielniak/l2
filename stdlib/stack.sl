@@ -24,8 +24,9 @@
 #
 # The words are a few instructions where they stand, and look at no limit: more
 # than N on it writes over other data, and taking from an empty one gives a
-# cell that is not its own.  A program built with --debug, --check-memory or
-# `-D L2_CHECK_STACKS` checks each: it ends there (SIGABRT, status 134) with
+# cell that is not its own.  A program built with --debug, --check-dstack,
+# --check-memory or `-D L2_CHECK_STACKS` checks each: it ends there (SIGABRT,
+# status 134) with
 #   error: the stack points is full (size 64) at >points
 #   error: the stack points is empty at points>
 # (--debug: "in word WORD" after it), and so does code in the REPL and in an eval.
@@ -57,6 +58,42 @@ word __st-join
 end
 compile-only
 
+#__st-shown [* | name] -> [* | name]
+# A name as its file has it: the compiler puts FILE: before a private one.
+word __st-shown ":" string-split list-last end
+compile-only
+
+#__st-name? [* | name] -> [* | flag]
+# Identifiers with a dot between them: ALIAS.NAME.
+word __st-name?
+    "." string-split let parts in
+        parts list-length for i in parts i list-get identifier? not if 0 ret end end
+    end
+    1
+end
+compile-only
+
+#__st-parts [* | token] -> [*, file, name | kind]
+# A stack's NAME or NAME:KIND: what the compiler puts before a private name
+# (FILE:, else ""), its name and its kind (nil: none), name nil when it is
+# neither.
+word __st-parts
+    let tok in
+        tok token-lexeme ":" string-split "" let parts file in
+            # (FILE is the file's name, ALIAS. before it and ~2, ~3 after it)
+            parts list-length 1 > if
+                parts 0 list-get "~" string-split 0 list-get tok token-origin source-origin-path "/" string-split list-last string-ends-with?
+            else 0 end if
+                parts 0 list-get ":" string-append file! parts 1 parts list-length list-slice parts!
+            end
+            file
+            parts list-length 2 > if nil else parts 0 list-get dup __st-name? not if drop nil end end
+            parts list-length 1 > if parts 1 list-get else nil end
+        end
+    end
+end
+compile-only
+
 #__st-checked? [*] -> [* | flag]
 # The words check the stack's limits: see the top.
 word __st-checked?
@@ -66,10 +103,14 @@ elsedef
 ifdef __L2_CHECK_MEMORY
     1
 elsedef
+ifdef __L2_CHECK_DSTACK
+    1
+elsedef
 ifdef L2_CHECK_STACKS
     1
 elsedef
     ct-program-events? not
+endif
 endif
 endif
 endif
@@ -202,8 +243,8 @@ word __st-define
                     } ;`
                     syntax-concat
                     __st-checked? if
-                        name nil "\"" n "\"" __st-join token-with-lexeme name cells token-with-lexeme
-                        name nil "\"" n ">\"" __st-join token-with-lexeme name nil "\"" n "@\"" __st-join token-with-lexeme
+                        name nil "\"" n __st-shown "\"" __st-join token-with-lexeme name cells token-with-lexeme
+                        name nil "\"" n __st-shown ">\"" __st-join token-with-lexeme name nil "\"" n __st-shown "@\"" __st-join token-with-lexeme
                         let text limit taking looking in
                             `word $(push) $(depth) $(limit) >= if $(text) $(limit) _stack_full end $(put) end
                             word $(pop) $(depth) 0 == if $(text) $(taking) _stack_empty end $(take) end
@@ -230,11 +271,11 @@ word stack
             i ct-parser-peek dup nil? if drop 1 else token-line at token-line == not end if usage at __st-fail end
         end
         ct-parser-consume ct-parser-consume let name number in
-            name token-lexeme ":" string-split let parts in
-                parts 0 list-get parts list-length 1 > if parts 1 list-get else nil end let n kind in
-                    n identifier? not parts list-length 2 > or if
-                        nil "a stack's name is NAME or NAME:KIND, not '" name token-lexeme "'" __st-join name __st-fail
-                    end
+            name __st-parts let file own kind in
+                own nil? if
+                    nil "a stack's name is NAME or NAME:KIND, not '" name token-lexeme "'" __st-join name __st-fail
+                end
+                file own string-append let n in
                     kind nil? not if
                         kind ct-kind-info let k in
                             k nil? if nil "stack " n ": there is no kind '" kind "' before it" __st-join name __st-fail end
@@ -266,3 +307,9 @@ word stack
 end
 immediate
 compile-only
+
+#__st-forms [*] -> [*]
+# `stack` defines the name after it, and words of it.
+word __st-forms "stack NAME:KIND >NAME NAME> NAME@" ct-parser-register-definition-form end
+compile-only
+compile-time __st-forms

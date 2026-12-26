@@ -1074,6 +1074,9 @@ word copied ct-parser-current let at in list-new ct-parser-consume list-append \
         "3 as Vm let v:Vm in v puti cr end" snip
     "ct-kind-info" "word ki \"str\" ct-kind-info \"parts\" map-get drop dup list-length puti 1 list-get puts \"nokind\" ct-kind-info nil? puti cr end\nimmediate compile-only"
         "ki" snip
+    "ct-kind-fields" "word fw let name kind rest in kind puts rest puts list-new ct-parser-current name token-with-lexeme list-append ct-parser-inject end end\nimmediate compile-only
+kind Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-time kf"
+        "3 as Kf let v:Kf in v.x puti cr end" snip
     "ct-struct-record" "word rc \"Rc\" 16 list-new map-new \"name\" \"b\" map-set \"offset\" 8 map-set \"type\" \"u16\" map-set list-append ct-struct-record end\ncompile-only\ncompile-time rc"
         "16 alloc let r:Rc in 70001 r.b! r.b@ puti r Rc.b.addr r - puti cr r 16 free end" snip
     "ct-event-current" "word he drop ct-event-current \"event\" map-get drop puts end\nword nc ct-event-current repr puts \"x.y\" \"he\" nil ct-event-subscribe drop \"x.y\" nil ct-event-emit drop end\nimmediate compile-only" "nc 1 puti cr" snip

@@ -103,6 +103,7 @@ flag int int 1 -
 float float float 1 -
 byte int int 1 -
 str tuple str 2 ptr,int
+WordAddr pointer ptr 1 -
 Fd distinct int 1 -
 Span tuple Span 2 ptr,int
 Both tuple Both 3 ptr,int,Fd
@@ -911,4 +912,62 @@ word main three num LIMIT num 3.0 half fputln 0 end
     err "'num' takes n:int, but gets a Fd" assert-contains
     kinds-told 2 assert=
     out "1\n1\n1\n0\n[*, path:str, n | fd:Fd] -> [* | n]\n[*, p:ptr | scale:float] -> [* | x:int]\n[*] -> [* | fd:Fd]\n[*] -> [* | x:Fd]\n1\n" assert-contains
+end
+
+#quot-body [*, body | body_len] -> [*]
+# The body in a word of a program with quotations.
+word quot-body
+    let b bn in
+        "qk" "import quot.sl
+import taskgroup.sl
+import threads.sl
+struct Opts
+    field cb ptr
+    field own Quot*
+end
+word w 1 puti end
+#apply [* | f:Quot] -> [*]
+word apply drop end
+#store [*, x | f:Quot] -> [*]
+word store 2drop end
+#raw [* | x] -> [*]
+word raw drop end
+#made [*] -> [* | q]
+word made q( w ) end
+word t " b bn str_cat "\nend\nword main 0 end\n" str_cat "-O0" build
+        code 0 assert=
+    end
+end
+
+test-each "what fits where a quotation or a word's address is asked"
+    ( "q( w ) apply" ) ( "&w quot apply" ) ( "1 q( drop w ) curry apply" ) ( "q( w ) q( w ) compose dup apply qfree" )
+    ( "&w quot dup qcall qfree" ) ( "1 q( drop w ) curry qcall" ) ( "q( w ) task_start" ) ( "3 q( w ) store" )
+    ( "0 apply" ) ( "made apply" ) ( "made qcall" ) ( "&w raw" ) ( "5 raw" ) ( "&w call" ) ( "0 dup if qcall else drop end" )
+    ( "&w 0 thread_spawn ignore" ) ( "Opts.size alloc let o:Opts in &w o.cb! o.cb@ call q( w ) o.cb! o.cb@ qcall q( w ) o.own! o.own@ apply end" )
+    ( "1 if &w quot else q( w ) end apply" ) ( "\"w\" word_addr dup 0 != if call else drop end" )
+    let b bn in
+        b bn quot-body
+        err "" assert-str=
+    end
+end
+
+test-each "a word's address or a number is no quotation, nor the other way round"
+    ( "&w task_start" "'task_start' takes q:Quot, but gets the address of the word 'w'; write `q( w )` or `&w quot`" )
+    ( "&w task_call drop" "'task_call' takes q:Quot, but gets the address of the word 'w'" )
+    ( "5 task_start" "'task_start' takes q:Quot, but gets an int; a quotation is `q( CODE )` or `&WORD quot`" )
+    ( "3 &w store" "'store' takes f:Quot, but gets the address of the word 'w'" )
+    ( "&w dup drop apply" "'apply' takes f:Quot, but gets the address of the word 'w'" )
+    ( "&w qcall" "'qcall' takes q:Quot, but gets the address of the word 'w'; write `q( w )` or `&w quot`" )
+    ( "7 qcall" "'qcall' takes q:Quot, but gets an int" ) ( "&w qfree" "'qfree' takes q:Quot, but gets the address" )
+    ( "1 &w curry drop" "'curry' takes q:Quot, but gets the address" ) ( "q( w ) quot drop" "'quot' takes word_ptr:WordAddr, but gets a Quot" )
+    ( "&w let f:Quot in f apply end" "'f' is a Quot; a word's address is stored in it; a quotation is" )
+    ( "q( w ) call" "'call' takes addr:WordAddr, but gets a Quot; it wants a word's address (`&WORD`), and qcall runs a quotation" )
+    ( "9 call" "'call' takes addr:WordAddr, but gets an int" )
+    ( "q( w ) 0 thread_spawn ignore" "'thread_spawn' takes fn:WordAddr, but gets a Quot" )
+    ( "&w quot 0 thread_spawn ignore" "'thread_spawn' takes fn:WordAddr, but gets a Quot" )
+    let b bn m mn in
+        b bn quot-body
+        err m mn assert-contains
+        kinds-told 1 assert=
+    end
 end

@@ -40,6 +40,8 @@ script, `import build.sl` is the library's too, and `./build.sl` names the scrip
 
 `import PATH as P` puts the names the file defines under the prefix `P.`: its words,
 `:asm` words, macros, constants, externs and structs (with their generated words),
+what a library's defining word makes (`enum`, `hook`, `stack`: `P.` stands right before
+the name written, so the word `>todo` of `stack todo 64` is `>P.todo`),
 and the file's own references to them, `&name` included. Words it uses from
 elsewhere, strings and comments are left alone, and the files it imports are
 imported as usual. A file may be imported plainly and under one or more prefixes.
@@ -49,7 +51,8 @@ An aliased extern still calls its C function, under the name after the last dot.
 then `P.A`, `P.B`) brings in only the public names listed, to the end of the line:
 the file is included once more under a hidden prefix, and in the importing file
 alone those names stand for its. Its other names stay hidden, so the importing
-file may define them itself. Listing a name the file does not define publicly, or
+file may define them itself. The words made with a name (a struct's `NAME.FIELD`, a
+global's `NAME!`, a stack's `>NAME`) come with it. Listing a name the file does not define publicly, or
 one the importing file defines too, is an error.
 
 ## `flags`

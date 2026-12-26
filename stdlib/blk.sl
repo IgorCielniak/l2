@@ -120,7 +120,7 @@ end
 must-use
 endif
 
-#allocator_new [*, alloc_q:ptr, free_q:ptr | realloc_q:ptr] -> [* | A:ptr]
+#allocator_new [*, alloc_q:Quot, free_q:Quot | realloc_q:Quot] -> [* | A:ptr]
 # An allocator of the three quotations (see above); free it with
 # allocator_free.
 word allocator_new

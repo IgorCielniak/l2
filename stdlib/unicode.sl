@@ -291,7 +291,7 @@ end
 #  Case on strings
 # ---------------------------------------------------------------------------
 
-#__utf8_map [*, addr:ptr, len:int | fn:ptr] -> [*, addr:ptr | len:int]
+#__utf8_map [*, addr:ptr, len:int | fn:Quot] -> [*, addr:ptr | len:int]
 # A new string of each code point mapped by the quotation ([* | cp] -> [* | cp]).
 word __utf8_map
     over 8 + strbuf_new

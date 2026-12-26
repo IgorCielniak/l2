@@ -7,10 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- `l2 merge`: a merge driver for git that merges L2 files by their definitions; `l2 merge --install` sets it up for a repository. Words both sides add at one place, changes to words beside each other and new entries of a long string's table no longer conflict.
-- `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
-- `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
-- Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
+- Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
 - Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.
 - Fixed: `pad_left` and `pad_right` with the smallest width ended the program for lack of memory.
@@ -23,13 +20,19 @@ l2c's said `(l2c)`).
 - `ct-program-point-blocks`: a plugin's points (`ct-program-point-code`) also at the start of each block of the code, so the ways through one line are told apart.
 - `token-comment` also takes a token of `token-from-origin`: the comment above any definition is `NAME handle ct-def-place token-from-origin token-comment`.
 - Fixed: `flags "--check-memory"` in a file did not link (`__l2_crash_word not defined`), and `=full` there did not check the accesses.
+- `--check-threads`: reports data races (two threads use the same memory with nothing that orders them) and locks taken in different orders, also when the run went well, with both places, their threads and the locks held; a mutex locked twice or unlocked by another thread too. The `thread_note_` words of threads.sl tell it about locks of the program's own.
+- `l2 merge`: a merge driver for git that merges L2 files by their definitions; `l2 merge --install` sets it up for a repository. Words both sides add at one place, changes to words beside each other and new entries of a long string's table no longer conflict.
+- `-W repeated`: a lint for code that is there several times and could be a word (or is one): the places, the stack effect the word would have and the tokens it saves. Asked for by name, not in `-W all`.
+- `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
+- Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
 - `l2 db --ct FILE.sl` and lev's `:debug --ct`: macros, compile-time words, event handlers and rewrites debugged like a program: breakpoints with conditions, `step`, `next`, `finish`, the stacks, locals and callers, expressions, and at each stop the line of the source the compiler is reading, a text macro's expansion and the text emitted. An error in compile-time code stops there, before it is reported.
 - never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
 - The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
 - Fixed: after `import control.sl` in an eval, a word using an immediate word whose body has an `if` failed (`is compile-time only and cannot be used at runtime`).
 - soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
+- soa.sl: on a `let ps:Points` the fields are the name's: `i ps.x@`, `v i ps.x!`, `ps.x.column`. `ct-kind-fields` lets any library say what `name.field` is on a `let` name of its kind.
 - relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
-- `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.
+- `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time. `int>float` neither, where it does not go through the SSA form (which knew): a loop with two of them takes a third of the time at `-O1`.
 - `--heap-profile`: the program counts what it allocates by the calls that led there, in `l2heap.out`; `l2 prof --heap` (`l2prof --heap PROGRAM`) shows for each source line the bytes and blocks, the peak and what was never freed, `--paths` the ways there, `--leaks` only what stayed. `l2 prof --heap --attach PID` shows what has grown in a program that runs since the last look.
 - lev: `:heap` shows what each line allocated and did not free beside it, `:heap leaks` lists the lines with blocks never freed.
 - `l2 db --attach PID`: the debugger on a program that runs: where it is, breakpoints, steps, and `detach` leaves it running unharmed; without `--debug` by its words' names. It says why when it cannot (another user's, `ptrace_scope`, not an L2 program) and when the file was built again since.
@@ -56,6 +59,11 @@ l2c's said `(l2c)`).
 - decimal.sl: exact decimal numbers for amounts: `dec_parse`, `dec_add`, `dec_mul`, ...; `dec_div` and `dec_round` take the number of digits and one of seven rounding modes. Up to 16 digits need no allocation.
 - stack.sl: stacks of the program's own: `stack points 64` gives `>points`, `points>`, `points@`, `points.depth` and `points.clear`, `stack points:Point 64` with a kind; `--debug`, `--check-memory` and `-D L2_CHECK_STACKS` check for full and empty.
 - hook.sl: words whose meaning is set while the program runs: `hook on-error` and `&log_error is on-error`; the handler's effect is checked against the hook's.
+- `import ... as`, `import ... only`, `private` and `__NAME` hold for the names a library's defining words make: `stack points 64` in a file imported `as m` is `m.points`, `>m.points`, `m.points>`. A library declares them, `"stack NAME >NAME NAME>" ct-parser-register-definition-form`; hook.sl, stack.sl, enum.sl, template.sl and libs/fn.sl do. `import ... only NAME` also brings a global's `NAME!` and `NAME+!`.
+- `--check-dstack` (and `--debug`) defines `__L2_CHECK_DSTACK`, for a library's checks; stack.sl's are on with it.
+- `-W no-GROUP` and `-W no-CODE` turn a library's warnings off: a warning's category (`diagnostic-new`) is its group. `-W no-kinds` silences hook.sl's `hook-kinds`.
+- Fixed: `q( ... )` failed in the REPL and in a word compile-time code runs (`unknown word 'quot_1_qb'`).
+- Quotations have a kind, `Quot`, and words' addresses one, `WordAddr`: `&fetch task_start`, `5 qcall` and `q( fetch ) call` are kind warnings that say what to write (they crashed, with nothing said). The inputs after an effect's `...` are checked too.
 - never.sl: promises about what a word calls, checked at compile time at no cost in the program: `word mix ... end no-alloc`, `never WORD`, `never syscall`; an error shows the way (`mix -> push_sample -> da_push -> ...`), and `trust NAME no-alloc` vouches for what cannot be followed (a call of an address, a C function).
 - Without an `-O` the words with loops are compiled through `-O3`'s SSA form, so a program that spends its time in them runs about as fast as at `-O3` (nbody takes a tenth of the time it took, sorting a fifth); the compiler itself builds 7 % slower, a program of some hundred lines up to 40 ms. `-O2` does the same with twice as many words. `-O1` compiles as the default did.
 - Fixed: `--word-table` with `-O2` or `-O3` listed the copies of words made for a word's address (`sort_by[cmp]`), and eval failed in the program.

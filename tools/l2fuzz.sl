@@ -163,7 +163,7 @@ word build-program
     let oa on ca cn in
         g_compiler @ g_compilern @ cmd_new
         g_file @ g_filen @ path_abs cmd_arg
-        "-p" cmd_arg "fuzz=" g_word @ g_wordn @ own-names str_cat cmd_arg
+        "-p" cmd_arg "fuzz=" g_word @ g_wordn @ str_cat cmd_arg
         g_fast @ if "--check-memory" else "--check-memory=full" end cmd_arg "--check-dstack" cmd_arg
         g_build @ strlist_len for i in g_build @ i strlist_get cmd_arg end
         "-o" cmd_arg oa on cmd_arg
@@ -200,6 +200,7 @@ word main
             2dup g_filen! g_file! path_dir cn! ca!
         end
         g_file @ g_filen @ is_file? not if g_file @ g_filen @ " is not a file" str_cat fail end
+        g_word @ g_wordn @ own-names g_wordn! g_word!
         "l2fuzz" mkdtemp 0 < if "cannot make a temporary directory" fail end
         let da dn in
             da dn "fuzz" path_join let pa pn in

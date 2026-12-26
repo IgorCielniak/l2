@@ -128,6 +128,9 @@ word either let a b in a b > if a end end end
 #blind [* | p:ptr] -> [* | n:int]
 word blind @ end
 
+#each_of [*, n:int | fn:WordAddr] -> [*]
+word each_of 2drop end
+
 #untyped [*, buf | n] -> [* | n]
 word untyped nip end
 
@@ -242,6 +245,7 @@ end
 test-each "what cannot be fuzzed"
     ( "blind" "cannot make values for `p` of blind: it is a plain ptr, and nobody knows how many bytes are there. Write `p:str` for a text or a buffer with its length, a struct's name (`p:Point`)" )
     ( "untyped" "cannot make values for `buf` of untyped: it is a cell without a kind that is named as an address" )
+    ( "each_of" "cannot make values for `fn` of each_of: it is a word to call. Write a word that takes the rest, gives a word of yours for `fn` and calls this one" )
     ( "varies" "`varies` takes no fixed number of values: [*, args ... | n:int] -> [*]" )
     ( "bare" "`bare` has no effect comment, so nothing tells what it takes: #bare [* | s:str] -> [* | n:int]" )
     ( "nowhere" "the program has no word `nowhere`" )

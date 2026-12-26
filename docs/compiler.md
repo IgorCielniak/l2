@@ -231,8 +231,12 @@ echo $?                              # 1 when something leaked
 | `--check-rstack` | a word leaves the return stack otherwise than its comment says |
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
 | `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
+| `--check-threads` | two threads touch the same memory with nothing that orders them, or take locks in different orders ([below](#data-races-and-the-order-of-locks)) |
 | `--crash-handler` | it crashes: the word and its callers are printed |
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
+
+A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
+and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does.
 
 A program without these options has no such code in it. A stack that runs over its end
 stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));
@@ -266,6 +270,84 @@ changing its command lines (`L2_CHECK_RSTACK=1 build/l2tests/l2test`). While it 
 check, a word that leaves cells on the return stack still returns to its caller (return
 addresses are on the native stack, `rsp`, not on the return stack); the stray cells
 stay behind and upset the caller's `r@`, `r>` or `for` counter instead.
+
+### Data races and the order of locks
+
+`--check-threads` is for programs that use `threads.sl`:
+
+```l2
+import stdlib.sl
+import threads.sl
+global hits
+
+word add
+    drop 1000 for 1 hits+! end 0
+end
+
+word main
+    &add 0 thread_spawn &add 0 thread_spawn
+    thread_free thread_free
+    hits @ puti cr
+    0
+end
+```
+
+```
+$ l2s hits.sl --check-threads --run
+threadcheck: data race on the global 'hits'
+  thread 1 (started in main (hits.sl:10)) wrote it in add (hits.sl:6), holding no lock
+  thread 2 (started in main (hits.sl:10)) wrote it in add (hits.sl:6), holding no lock
+  (nothing makes one of them wait for the other)
+2000
+threadcheck: 1 data race
+```
+
+The sum was right this time. The race is reported all the same: what counts is that
+nothing makes one thread wait for the other, not that they met. Each pair of places is
+reported once, on standard error, and a program that ends with 0 ends with 1 instead.
+
+A race is two accesses of the same bytes by two threads, at least one of them a write,
+with no order between them. Orders are made by everything in `threads.sl` (starting and
+joining a thread, mutexes, condition variables, semaphores, channels, wait groups,
+`once`, read-write locks), by the `atomic_` words, and by system calls: what a thread did
+before a `write` to a pipe is before what follows a `read`. An atomic access and a plain
+one of the same cell with no order between them are a race too. A `free` counts as a
+write of the whole block.
+
+Locks taken in different orders are reported even when no thread got stuck:
+
+```
+threadcheck: locks taken in different orders: 2 threads can each wait for the next for ever
+  thread 1 (started in main (pay.sl:15)) took the lock 'from' in move (pay.sl:7),
+    then the lock 'to' in move (pay.sl:7)
+  thread 2 (started in main (pay.sl:16)) took the lock 'to' in back (pay.sl:11),
+    then the lock 'from' in back (pay.sl:11)
+```
+
+There is no report when the two cannot happen at once: a third lock is held both times, or
+one thread ended before the other started. Reported too: a mutex locked twice by its
+thread (the program would wait for ever, so it ends there), unlocked by a thread that
+does not hold it, or not locked at all.
+
+`:asm` code is not looked into. Code with a lock or a wait of its own says what it does with
+the `thread_note_` words of `threads.sl` ([stdlib.md](reference/stdlib.md#telling---check-threads-what-orders-what)),
+and `thread_note_races` marks memory where races are on purpose. Those words do nothing
+in other builds.
+
+Good to know:
+
+- Only code that ran is checked. Use it with the tests.
+- One lock for a flag that another thread asks for again and again orders the memory, but not
+  the locks: `thread_note_release` and `thread_note_acquire` say so when that gives a
+  wrong report.
+- C functions' accesses are not seen, nor are those of `libl2`'s `eval`.
+- The four newest accesses of each 8 bytes are kept, so a race of accesses far apart, with
+  many others between, can be missed.
+- Work on shared memory runs about 15 times slower, locks and the heap about 6 times, and
+  arithmetic on the stack as before. Each 8 bytes that threads touch take 64 bytes more.
+- It works at each `-O` level and with `--check-memory`. For a library, or a program that does
+  not import `threads.sl`, it does nothing. A program built without it has the same code as
+  ever.
 
 ## Looking into a compile
 

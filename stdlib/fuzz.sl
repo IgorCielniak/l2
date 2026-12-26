@@ -710,7 +710,15 @@ word _fz_child
                             # (one that is slow is not gone on from: it would take the time of many)
                             ns 20000000 < if f _fz_keep end
                             # (after it: what runs here depends on the time, and has counters too)
-                            ns sh.slowest@ > if ns sh.slowest! f.vs@ f.slow@ f.cur@ vals_copy end
+                            ns 20000000 > if
+                                # (twice more: a machine that is busy with other programs is slow too)
+                                2 for j in
+                                    monotonic_ns f f.cur@ _fz_run if drop FUZZ_NOTED _fz_exit end
+                                    monotonic_ns swap - ns min ns!
+                                end
+                                monotonic_ns t0!
+                                ns sh.slowest@ > if ns sh.slowest! f.vs@ f.slow@ f.cur@ vals_copy end
+                            end
                         end
                     end
                 again

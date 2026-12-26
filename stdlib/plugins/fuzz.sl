@@ -72,7 +72,7 @@ end
 compile-only
 
 #_fuzz-words [*, d | seen] -> [* | seen]
-# The word and those it calls, name -> def.
+# The word and those it calls, name -> def (not what checks the memory).
 word _fuzz-words
     let d seen in
         list-new d list-append 0 let todo i in
@@ -81,7 +81,7 @@ word _fuzz-words
                 todo i list-get ct-def-callees let names in
                     names nil? not if names list-length for k in
                         names k list-get let c in
-                            seen c ct-def-name map-has? not if
+                            c ct-def-place dup nil? if drop "" else "path" map-get drop end "memcheck.sl" string-ends-with? not seen c ct-def-name map-has? not and if
                                 seen c ct-def-name c map-set seen!
                                 todo c list-append todo!
                             end

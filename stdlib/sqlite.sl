@@ -2454,6 +2454,17 @@ end
 # The same as _sq_get_to; 0 when it is to be asked instead.
 word _sq_slot_to
     let c:SqRows slot to:SqValue in
+        slot 0 == c.have@ 2 >= and if
+            # (most often the first column is an integer, whose place is known)
+            c.rec@ be16@ let first in
+                first 255 band first 8 shr let t at in
+                    t 1 - 6 u< at 128 < and if t _sq_size_of at + c.have@ <= else 0 end if
+                        to c.rec@ at + t _sq_value_read  0 to.n!
+                        1 ret
+                    end
+                end
+            end
+        end
         c.db@ Sqlite.encoding@ 1 == if
             c slot 1 shr to _sq_field_to not if 0 ret end
             to.kind@ SqKind.text < if 0 to.n! to.kind@ SqKind.null == if 0 to.v! end end

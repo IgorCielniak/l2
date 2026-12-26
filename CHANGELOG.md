@@ -49,10 +49,11 @@ l2c's said `(l2c)`).
 - Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
 - Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
 - Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
-- `sqlite.sl` and `sqlite_write.sl` are faster, and take no more of the processor's time than SQLite's own library (`build/bench_sqlite` measures both): scans and lookups 1.2 to 3 times, changes and new indexes 1.1 to 2.6 times. A row in a transaction of its own still waits for the disk once more than SQLite's.
-- `l2 dbview`: queries over a million rows are up to 14 times faster (`count(*)`, `DISTINCT`, `ORDER BY`, `LIKE`, joins, sums). An index is used that has the order or all the columns asked for.
+- `sqlite.sl` and `sqlite_write.sl` are faster, and take no more of the processor's time than SQLite's own library (`build/bench_sqlite` measures both): scans and lookups 1.2 to 3 times, changes and new indexes 1.1 to 2.6 times. A row in a transaction of its own still waits for the disk once more than SQLite's; `sq_full_sync` leaves that wait out, and then a power cut can undo the last commit, as with SQLite's default.
+- `l2 dbview`: queries over a million rows are up to 14 times faster (`count(*)`, `DISTINCT`, `ORDER BY`, `LIKE`, joins, sums). An index is used that has the order or all the columns asked for, that has the groups of a `GROUP BY` one after the other, or that has the few rows between two ends (`a > 5`, `a BETWEEN 1 AND 9`).
 - `sqlite_write.sl`: tables with `AUTOINCREMENT` can be made and take new rows; `sqlite_sequence` is kept as SQLite does. `sq_refusal` says why a table is not written to (`has triggers`), or gives `""`.
 - Fixed: `sqlite_write.sl` gave an index that names the `INTEGER PRIMARY KEY` a NULL for a rowid that the library had chosen. `REINDEX` in sqlite3 repairs such an index.
+- Fixed: `sqlite.sl` could not read or write a table with `REFERENCES ... ON DELETE NO ACTION` or `ON UPDATE NO ACTION` ("the statement is not understood").
 - Fixed: `sqlite.sl` printed some reals with another last digit than sqlite3 (137.25 / 62).
 - `sqlite.sl`: `sq_start` gives the first bytes of a value without reading the rest of it, `sq_skip` goes many rows on at once; a row's long values are read only as far as they are asked for.
 - `ct-lang-set-token-hook-words`: a language pack's token hook can name the tokens it waits for, and is not run for the others. `enum.sl` does: every program with an enum, a variant or a library that has one compiles faster, `l2db` by 13 %, an import of `sqlite.sl` by 12 %.

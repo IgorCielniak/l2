@@ -36,7 +36,7 @@ test-each "the errors of a grammar"
     ( "rule a = x:b*\nrule b -> int = \"x\" { 1 }" "'x' has no value here: a repetition's values are collected by an action in it" "4:10" )
     ( "rule a = [z-a]" "a range of a class goes from the smaller byte to the larger" "4:11" )
     ( "rule a = [ \\t]" "a blank in a class: write it as ' ', and the rest without blanks between" "4:12" )
-    ( "rule a = [\\f]" "no such escape: \\n \\t \\r \\0 \\e \\xNN, or \\ before a sign" "4:11" )
+    ( "rule a = [\\q]" "no such escape: \\n \\t \\r \\0 \\e \\a \\b \\f \\v \\xNN \\u{N...}, or \\ before a sign" "4:11" )
     ( "rule a = (\"x\"" "this ( has no )" "4:10" )
     ( "rule a = \"x\" )" "')' does not fit here" "4:14" )
     ( "rule a = \"x\" { ret }" "an action cannot leave with `ret`" "4:16" )

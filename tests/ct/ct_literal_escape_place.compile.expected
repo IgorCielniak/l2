@@ -4,5 +4,8 @@ error[lexer-invalid-escape]: unsupported escape sequence '\q' in string literal 
   6 |   "a\qb" puts
     |   ^^^^^^
     | = note: while parsing definition 'w1'
+    |
+    = help: the escapes are \n \t \r \0 \e \a \b \f \v \\ \", \xHH (a byte) and \u{H...} (a character)
+    = help: for a backslash itself (a regex) write two: `\\d`
 
 1 error(s) emitted

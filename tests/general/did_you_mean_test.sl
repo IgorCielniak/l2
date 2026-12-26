@@ -21,6 +21,7 @@ word main
         24 alloc let av in
             av "--outptu=x" drop ! ap av 1 ap_parse_args puti cr
             av "--zork" drop ! ap av 1 ap_parse_args puti cr
+            av 24 free
         end
         ap ap_free
     end

@@ -174,7 +174,7 @@ test "warnings are reported again"
     err "redefining word twice" assert-contains
     "w.sl" "-W redefine" build-of
     err "redefining word twice" assert-contains
-    v1-hit? assert-false
+    v1-hit? assert-true
 end
 
 test "--force keeps no cache"

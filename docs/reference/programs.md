@@ -20,7 +20,8 @@ there while the file is parsed.
 top of the data stack as its status (0 when the stack is empty). `exit` ends the
 program at once with the status on top of the stack. A program without `main`
 is an error (`emission-main-missing`) unless it is built as a library
-(`--artifact shared`, `static`, `obj` or `module`).
+(`--artifact shared`, `static`, `obj` or `module`). `--check` takes such a file as a
+library too: it checks all its words and says `[note] no 'main': checked as a library`.
 
 Only the words `main` reaches are emitted; `--no-dce` emits every word, and
 `preserve` keeps one. The data nothing names is left out with them: the globals and

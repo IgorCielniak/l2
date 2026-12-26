@@ -1081,7 +1081,7 @@ end
 word wg_free 32 map_free end
 
 #once [*, flag:ptr | fn:Quot] -> [*]
-# Calls the quotation fn the first time any thread gets here with this flag
+# Calls the quotation fn [*] -> [*] the first time any thread gets here with this flag
 # (a cell holding 0 to start); later and concurrent callers wait until that
 # call has returned.
 word once

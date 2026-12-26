@@ -25,7 +25,7 @@ global place_len
 # `^B` is a 2.
 word ctl
     let text:str in
-        text str_copy "BHOUVZ" let s:str of:str in
+        text str_copy "@BEHORSUVZ" let s:str of:str in
             of.len for i in
                 of.ptr i + c@ "^%c" sprintf let name:str in
                     1 halloc dup of.ptr i + c@ 64 - c! let one in
@@ -66,17 +66,22 @@ end
 
 # ---- Screens without programs --------------------------------------------------------
 
+global clip                     # what the terminal was told to have in its clipboard
+global clip_len
+
 #session [* | script:str] -> [* | screen:str]
 # What a client of 10 rows and 40 columns shows in the end.  Lines of the
 # script: `k` keys, `:` a command, `f` output of the active pane's program,
-# `s` another size, `w` milliseconds that pass, `p` what the program was sent
-# (at the end, in place of the screen).
+# `s` another size, `w` milliseconds that pass; at the end, in place of the
+# screen, `c` what the clipboard was given (base64), `p` what the program was sent, `b` the text copied last, `x` the row
+# and the column of the copy mode's cursor, `m` the screen with # for what is
+# selected and = for what was found.
 word session
     let script:str in
         0 mux_new let m:Mux in
             m mux_commands
             m Mux.host.addr "box" mux_reset_str
-            m 0 as MuxClient "set status-right '' ; set default-shell /bin/sh" mux_run
+            m 0 as MuxClient "set status-right '' ; set default-shell /bin/sh ; set mode-keys vi" mux_run
             m 10 40 256 "tty" mux_client_new let c_:MuxClient in
                 m "work" "/tmp" mux_session_new let s:MuxSession in
                     c_ s mux_show
@@ -98,10 +103,21 @@ word session
                                                 ['s'] => rest 'x' str_cut drop let r:str k:str in c_ r parse_int drop k parse_int drop mux_client_resize c_ mux_fit end
                                                 ['w'] => m.now@ rest parse_int drop 1000000 * + m.now!
                                                 ['p'] => sent str_free p.out@ strbuf_str str_escape sent!
+                                                ['b'] => sent str_free m.buffers@ da_len if m.buffers@ 0 strlist_get str_escape else "none" str_copy end sent!
+                                                ['c'] => sent str_free clip_len @ if clip @ clip_len @ else "none" end str_copy sent!
+                                                ['x'] => sent str_free p mux_copy_cursor "%d %d" sprintf sent!
+                                                ['m'] => c_ mux_draw sent str_free c_ marked sent!
                                             end
                                         end
                                         m mux_tick drop c_ mux_client_tick drop
-                                        c_ mux_draw c_.out@ strbuf_reset drop
+                                        c_ mux_draw
+                                        c_.out@ strbuf_str "\e]52;c;" index_of let at in
+                                            at 0 >= if
+                                                clip_len @ if clip @ clip_len @ str_free end
+                                                c_.out@ strbuf_str drop at + 7 + c_.out@ strbuf_len at - 7 - 27 str_cut drop 2drop str_copy clip_len! clip!
+                                            end
+                                        end
+                                        c_.out@ strbuf_reset drop
                                     end
                                 end
                             end
@@ -115,6 +131,33 @@ word session
                 c_ mux_client_free
             end
             m mux_free_commands m mux_free
+        end
+    end
+end
+
+#marked [* | c:MuxClient] -> [* | s:str]
+word marked
+    let c_:MuxClient in
+        c_.m@ 256 strbuf_new let m:Mux sb in
+            m m MuxOpt.mode_style mux_text 0 mux_attr m m MuxOpt.copy_mode_match_style mux_text 0 mux_attr let selected found in
+                c_.rows@ for r in
+                    c_.cols@ for k in
+                        c_.back@ r c_.cols@ * k + cells + @ let cell in
+                            cell 32 shr selected == if sb '#' strbuf_append_char
+                            elif cell 32 shr found == if sb '=' strbuf_append_char
+                            else sb m.pool@ cell vt_append_char end sb!
+                        end
+                    end
+                    sb '\n' strbuf_append_char sb!
+                end
+            end
+            sb strbuf_str '\n' split_char let l in
+                256 strbuf_new let out in
+                    l strlist_len for i in i if out '\n' strbuf_append_char out! end out l i strlist_get rtrim strbuf_append out! end
+                    l strlist_free sb strbuf_free
+                    out strbuf_str rtrim str_copy out strbuf_free
+                end
+            end
         end
     end
 end
@@ -792,7 +835,7 @@ end
 test "copy mode looks back"
 "f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12
 k ^B[\\e[A\\e[A
-k \\e[5~" session "1
+k \\e[5~" session "1                                  [3/3]
 2
 3
 4
@@ -905,6 +948,16 @@ last
 " assert-screen
 end
 
+test-each "a style's text"
+    ( "fg=red,bold" 1 ) ( "fg=red,,bold" 1 ) ( "" 1 ) ( "red" 0 ) ( "fg=red,bald" 0 )
+    let a n ok in
+        VtStyle.size halloc dup VtStyle.size memzero as VtStyle let s:VtStyle in
+            a n s mux_style ok assert=
+            s hfree
+        end
+    end
+end
+
 test "a title with a style in it stays text"
 ": set status-right \"#{=12:pane_title}\"
 f \\e]2;#[fg=red]##evil\\e\\" session "
@@ -972,7 +1025,7 @@ end
 
 test "the wheel looks back, and leaves at the end"
 "f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13
-k \\e[<64;3;3M" session "1
+k \\e[<64;3;3M" session "1                                  [4/4]
 2
 3
 4
@@ -1073,6 +1126,645 @@ test "an answer is a text, whatever is in it"
 [work] 0:it's \"a\" $x;b*
 " assert-screen
 end
+
+test "copy mode: words and what is selected"
+"f one two-three  four\\nfive six
+k ^B[
+k g www
+k e
+m" session "#############  four                #####
+five six
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: the corner says where one is, a count goes before a command"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n14\\n15\\n16\\n17\\n18\\n19\\n20
+k ^B[
+k 12k3" session "8                               3 [4/11]
+9
+10
+11
+12
+13
+14
+15
+16
+[work] 0:sh*
+" assert-screen
+end
+
+test "copy mode: vi's words, forward and back"
+"f one two-three  four\\nfive six
+k ^B[g0
+k 3w ejb
+x" session "1 5" assert-screen
+end
+
+test "copy mode: a line, with a newline at its end"
+"f one\\ntwo\\nthree
+k ^B[gjV\\r
+b" session "two\\n" assert-screen
+end
+
+test "copy mode: lines from below to above"
+"f one\\ntwo\\nthree
+k ^B[Vk
+m" session "one                                #####
+########################################
+########################################
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: a rectangle"
+"f abcdef\\nghijkl\\nmnopqr
+k ^B[gl vjjll
+m" session "a###ef                             #####
+g###kl
+m###qr
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: a rectangle copied"
+"f abcdef\\nghijkl\\nmnopqr
+k ^B[gl vjjlly
+b" session "bcd\\nhij\\nnop" assert-screen
+end
+
+test "copy mode: a line over several rows is one"
+"f 0123456789012345678901234567890123456789abcdefghij\\nend
+k ^B[gV\\r
+b" session "0123456789012345678901234567890123456789abcdefghij\\n" assert-screen
+end
+
+test "copy mode: from one line into the next, and the other end"
+"f one two\\nthree four
+k ^B[gw jow
+m" session "one two                            #####
+##### four
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: wide characters are whole"
+"f a日本b\\nx
+k ^B[gl ly
+b" session "日本" assert-screen
+end
+
+test "copy mode: a character in the line, again and back"
+"f a,b,c,d,e
+k ^B[g0f,;;,
+x" session "0 3" assert-screen
+end
+
+test "copy mode: to just before one, again"
+"f a,b,c,d,e
+k ^B[g0t,;;
+x" session "0 4" assert-screen
+end
+
+test "copy mode: T and F"
+"f a,b,c,d,e
+k ^B[g$F,;T,
+x" session "0 4" assert-screen
+end
+
+test "copy mode: from the shell's prompt to the one before"
+"f \\e]133;A\\e\\$ ls\\na\\n\\e]133;A\\e\\$ x\\nb
+k ^B[
+: send-keys -X previous-prompt ; send-keys -X previous-prompt
+x" session "0 0" assert-screen
+end
+
+test "copy mode: words of anything but blanks"
+"f a.b/c d,e f
+k ^B[g0WEx
+x" session "0 8" assert-screen
+end
+
+test "copy mode: back over blanks and lines"
+"f one two\\n\\n  three
+k ^B[$bb
+x" session "0 4" assert-screen
+end
+
+test "copy mode: the bracket that belongs"
+"f if (a[1] + (b)) {\\n  x\\n}
+k ^B[g%
+x" session "0 14" assert-screen
+end
+
+test "copy mode: the bracket over lines and back"
+"f f(x) {\\n  y\\n}
+k ^B[g$%%
+x" session "0 5" assert-screen
+end
+
+test "copy mode: paragraphs"
+"f a\\nb\\n\\nc\\nd\\n\\ne
+k ^B[g}}{
+x" session "2 0" assert-screen
+end
+
+test "copy mode: search up, again, the other way"
+"f foo 1\\nbar\\nfoo 2\\nfoo 3\\nbar
+k ^B[
+k ?foo\\r
+k nN
+x" session "3 0" assert-screen
+end
+
+test "copy mode: what was found is shown"
+"f foo 1\\nbar Foo\\nfoo 2\\nxfoofoo
+k ^B[?foo\\r
+m" session "=== 1                              #####
+bar ===
+=== 2
+x======
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: capital letters count when there are any"
+"f foo 1\\nbar Foo\\nfoo 2
+k ^B[/Foo\\r
+m" session "foo 1                              #####
+bar ===
+foo 2
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: search down goes round the end, over the end of a row"
+"f x\\n012345678901234567890123456789012345678NEEDLE\\ny
+k ^B[/needle\\r
+m" session "x                                  #####
+012345678901234567890123456789012345678=
+=====
+y
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: search for the word under the cursor"
+"f cat dog\\ncats\\ncat
+k ^B[g*
+m" session "=== dog                            #####
+===s
+===
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: nothing found, the cursor stays"
+"f cat dog
+k ^B[g/bird\\r
+x" session "0 0" assert-screen
+end
+
+test "copy mode: a search finds wide characters"
+"f a日本b日
+k ^B[g0/本b\\r
+m" session "a日===日                           #####
+
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: a quote and a dollar in what is searched"
+"f it's $x
+k ^B[g/'s $\\r
+m" session "it====x                            #####
+
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: goto line and the end of the history"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n14\\n15\\n16\\n17\\n18\\n19\\n20
+k ^B[:5\\r" session "7                                 [5/11]
+8
+9
+10
+11
+12
+13
+14
+15
+[work] 0:sh*
+" assert-screen
+end
+
+test "copy mode: H M L z"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n14\\n15\\n16\\n17\\n18\\n19\\n20
+k ^B[g10jz
+x" session "4 0" assert-screen
+end
+
+test "copy mode: append to what was copied"
+"f one\\ntwo
+k ^B[gV\\r
+k ^B[gjVA
+b" session "one\\ntwo\\n" assert-screen
+end
+
+test "copy mode: to the end of the line"
+"f one two three
+k ^B[g0wD
+b" session "two three" assert-screen
+end
+
+test "copy mode: a mark"
+"f one two\\nthree
+k ^B[g0wXj$\\ex
+x" session "0 4" assert-screen
+end
+
+test "copy mode: the program goes on, the view stays"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10
+k ^B[kk
+f \\nmore\\nand more" session "2                                  [2/3]
+3
+4
+5
+6
+7
+8
+9
+10
+[work] 0:sh*
+" assert-screen
+end
+
+test "copy mode: another width"
+"f 0123456789012345678901234567890123456789abcdefghij\\nend\\n1\\n2\\n3\\n4\\n5\\n6\\n7\\n8
+k ^B[g V
+s 10x20
+m" session "012345678901234#####
+abcdefghij
+end
+1
+2
+3
+4
+5
+6
+[work] 0:sh*" assert-screen
+end
+
+test "copy mode: copied and pasted"
+"f one two
+k ^B[g0 e\\r
+k ^B]
+p" session "one" assert-screen
+end
+
+test "copy mode with Emacs's keys: marked, copied"
+": set mode-keys emacs
+f one two
+k ^B[\\e<^@\\ef\\ew
+b" session "one" assert-screen
+end
+
+test "copy mode with Emacs's keys: a search as it is typed"
+": set mode-keys emacs
+f one two\\nto the\\nthe tree
+k ^B[\\e<^Sth
+m" session "one two                            #####
+to ==e
+==e tree
+
+
+
+
+
+
+########################################" assert-screen
+end
+
+test "copy mode with Emacs's keys: the next one"
+": set mode-keys emacs
+f one two\\nto the\\nthe tree
+k ^B[\\e<^Sth^S\\r
+x" session "2 0" assert-screen
+end
+
+test "copy mode: no such command"
+"k ^B[
+: send-keys -X nonsense" session "                                   [0/0]
+
+
+
+
+
+
+
+
+the copy mode has no command nonsense
+" assert-screen
+end
+
+test "the mouse selects and copies"
+"f one two\\nthree four
+k \\e[<0;5;1M\\e[<32;6;2M
+m" session "one ####################################
+######four
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "the mouse selects and copies, let go"
+"f one two\\nthree four
+k \\e[<0;5;1M\\e[<32;6;2M\\e[<0;6;2m
+b" session "two\\nthree" assert-screen
+end
+
+test "the mouse upwards"
+"f one two\\nthree four
+k \\e[<0;6;2M\\e[<32;5;1M\\e[<0;5;1m
+b" session "two\\nthree" assert-screen
+end
+
+test "a click alone selects nothing"
+"f one two\\nthree four
+k \\e[<0;5;1M\\e[<0;5;1m" session "one two
+three four
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "a double click: the word"
+"f one two-three four
+k \\e[<0;6;1M\\e[<0;6;1m\\e[<0;6;1M\\e[<0;6;1m
+m" session "one ###-three four                 #####
+
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "after a while it is over"
+"f one two-three four
+k \\e[<0;6;1M\\e[<0;6;1m\\e[<0;6;1M\\e[<0;6;1m
+w 500
+k x
+b" session "two" assert-screen
+end
+
+test "a third click: the line"
+"f one two-three four\\nx
+k \\e[<0;6;1M\\e[<0;6;1m\\e[<0;6;1M\\e[<0;6;1m\\e[<0;6;1M\\e[<0;6;1m
+b" session "one two-three four\\n" assert-screen
+end
+
+test "the mouse above the pane: the view goes on"
+"f 1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\\n11\\n12\\n13\\n14\\n15\\n16\\n17\\n18\\n19\\n20
+k ^B\"
+f a\\nb\\nc\\nd\\ne\\nf\\ng\\nh
+k \\e[<0;2;8M\\e[<32;1;3M
+w 100
+w 100
+k \\e[<0;1;3m
+b" session "b\\nc\\nd\\ne\\nf\\ng" assert-screen
+end
+
+test "a pane that is closed while the mouse selects in it"
+"f one two
+k ^B%
+f three
+k \\e[<0;22;1M\\e[<32;25;1M
+: kill-pane
+k \\e[<32;26;1M\\e[<0;26;1m" session "one two
+
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
+
+test "copy mode with Emacs's keys: words, the end of the line"
+": set mode-keys emacs
+f a b-c dd\\nx
+k ^B[\\e<\\ef\\ef\\ef
+x" session "0 4" assert-screen
+end
+
+test "copy mode with Emacs's keys: down to a shorter line and on"
+": set mode-keys emacs
+f one two\\nx\\nthree four
+k ^B[\\e<^E\\e[B
+x" session "1 1" assert-screen
+end
+
+test "copy mode: down over a shorter line"
+"f one two\\nx\\nthree four
+k ^B[g$jj
+x" session "2 6" assert-screen
+end
+
+test "copy mode: the last line of the screen, a line that goes on"
+"f 0123456789012345678901234567890123456789abcdefghij
+k ^B[g0$
+x" session "1 9" assert-screen
+end
+
+test "copy mode: the mouse in a pane with its own program"
+"f \\e[?1000h\\e[?1006habc
+k ^B[\\e[<0;1;1M\\e[<32;2;1M
+m" session "##c                                #####
+
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "what is copied goes to the terminal's clipboard"
+"f one two
+k ^B[g0 e\\r
+c" session "b25l" assert-screen
+end
+
+test "not with set-clipboard off"
+": set set-clipboard off
+f one two
+k ^B[g0 e\\r
+c" session "none" assert-screen
+end
+
+test "a program's text for the clipboard is not taken"
+"f \\e]52;c;cm0gLXJmIC8=\\e\\
+c" session "none" assert-screen
+end
+
+test "a program's text for the clipboard with set-clipboard on"
+": set set-clipboard on
+f \\e]52;c;aGVsbG8=\\e\\
+c" session "aGVsbG8=" assert-screen
+end
+
+test "a program's text for the clipboard: what is no base64 is not passed on"
+": set set-clipboard on
+f \\e]52;c;aGVs\\nbG8;=\\e\\
+c" session "none" assert-screen
+end
+
+test "a program's text for the clipboard is a buffer too"
+": set set-clipboard on
+f \\e]52;c;aGVsbG8=\\e\\
+b" session "hello" assert-screen
+end
+
+test "set-buffer with -w"
+": set-buffer -w 'some text'
+c" session "c29tZSB0ZXh0" assert-screen
+end
+
+test "a title is not taken for a command or a style"
+": set status-left '#(echo x)[#{=3:pane_title}] '
+f \\e]2;#(id)\\e\\" session "
+
+
+
+
+
+
+
+
+[#(i] 0:sh*
+" assert-screen
+end
+
+test "colours of what is selected can be chosen"
+": set mode-style bg=red ; set copy-mode-match-style bg=green
+f one two one
+k ^B[g0*
+m" session "=== two ===                        #####
+
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "a bound key of the copy mode"
+": bind -T copy-mode-vi x send-keys -X select-line
+f one\\ntwo
+k ^B[gx
+m" session "########################################
+two
+
+
+
+
+
+
+
+[work] 0:sh*" assert-screen
+end
+
+test "the layout changes while a border is held"
+"k ^B%
+k \\e[<0;21;1M
+: select-layout even-vertical
+k \\e[<32;25;1M\\e[<0;25;1m" session "
+
+
+
+────────────────────────────────────────
+
+
+
+
+[work] 0:sh*
+" assert-screen
+end
 #</screens>
 
 # ---- What is written for a change ------------------------------------------------------
@@ -1138,6 +1830,54 @@ test-each "random keys, commands, output and sizes: the terminal shows what it s
         out+err "ok\n" assert-str= code 0 assert=
     end
 end
+
+# ---- When a picture is drawn ---------------------------------------------------------------
+
+#told [*, p:MuxPane | bytes:str] -> [*]
+# The pane's program writes that, a millisecond after what was before.
+word told let p:MuxPane s:str in p.w@ mux_mux let m:Mux in m.now@ 1000000 + m.now! end p.vt@ s vt_feed p mux_pane_fed end end
+
+#draws? [* | c:MuxClient] -> [* | flag:flag]
+# Whether the client gets a picture now, and does not have to wait.
+word draws? let c_:MuxClient in c_ mux_picture drop c_ mux_stale? not c_.out@ strbuf_reset drop end end
+
+test "a picture waits in a flood, not after a key and not when it is small"
+    1000 strbuf_new 1100 for 'a' strbuf_append_char end let much in
+        0 mux_new let m:Mux in
+            m mux_commands
+            1000000000 m.now!
+            m 30 100 256 "tty" mux_client_new let c_:MuxClient in
+                m "work" "/tmp" mux_session_new let s:MuxSession in c_ s mux_show s "" "sh" "/tmp" 0 mux_window_new drop c_ mux_fit end
+                c_ mux_window_of MuxWindow.active@ as MuxPane let p:MuxPane in
+                    c_ draws? assert-true
+                    # a flood: one, and then none for 16 ms
+                    m.now@ 50000000 + m.now!
+                    p much strbuf_str told c_ draws? assert-true
+                    p "\e[H\e[2Jbb" told p much strbuf_str told c_ draws? 0 assert=
+                    # the echo of a key is shown at once; the key alone changes nothing
+                    c_ "x" mux_input c_ draws? 0 assert=
+                    p "x" told c_ draws? assert-true
+                    p "y" told c_ draws? 0 assert=
+                    # so is what a key of the multiplexer's own does
+                    c_ ctl-b mux_input c_ "[" mux_input c_ draws? assert-true
+                    c_ "q" mux_input c_ draws? assert-true
+                    m.now@ 16000000 + m.now!
+                    p "z" told c_ draws? assert-true
+                    # small ones: four in that time
+                    m.now@ 50000000 + m.now!
+                    4 for p "." told c_ draws? assert-true end
+                    p "." told c_ draws? 0 assert=
+                end
+                c_ mux_client_free
+            end
+            m mux_free_commands m mux_free
+        end
+        much strbuf_free
+    end
+end
+
+#ctl-b [*] -> [* | s:str]
+word ctl-b "\x02" end
 
 # ---- Nothing is left over ----------------------------------------------------------------
 
@@ -1362,7 +2102,7 @@ end
 word mux-cmd
     let given:str in
         __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args
-        "L2MUX_TMPDIR" place @ place_len @ cmd_env "L2MUX" cmd_unset_env "L2MUX_PANE" cmd_unset_env "TMUX" cmd_unset_env
+        "L2MUX_TMPDIR" place @ place_len @ cmd_env "L2MUX" cmd_unset_env "L2MUX_PANE" cmd_unset_env "TMUX" cmd_unset_env "XDG_CONFIG_HOME" cmd_unset_env
         "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd
     end
 end
@@ -1779,4 +2519,108 @@ test "a test that is killed leaves no server and no program"
                 end
             end
         end
+end
+
+# ---- The configuration -------------------------------------------------------------------
+
+#config [* | text:str] -> [*]
+# The user's file of settings (HOME is the scratch directory).
+word config
+    let text:str in
+        ".config/l2" scratch-path mkdir_p ignore
+        ".config/l2/mux.conf" text write-scratch 2drop
+    end
+end
+
+test "the configuration: read when the server starts, again when asked"
+    "# mine
+set -g status-left 'one '   # a comment
+bind -n M-x display-message pressed
+
+set -g base-index 4" config
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "show-options -v status-left" mux-ok "one \n" assert-str=
+        "list-windows" mux-ok "4: " assert-contains
+        "list-keys -T root" mux-ok "M-x         display-message pressed" assert-contains
+        "set -g status-left two" config
+        "source-file" mux-ok "" assert-str=
+        "show-options -v status-left" mux-ok "two\n" assert-str=
+    ) with-server
+end
+
+test "the configuration: what is wrong is told to the first who looks, the rest counts"
+    "set -g status-left good
+nonsense
+set -g no-such 1
+bind 'x
+set -g base-index 3" config
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        "show-options -v status-left" mux-ok "good\n" assert-str=
+        "attach" 12 70 q( let vt:VT master:Fd pid in
+            vt master "~/.config/l2/mux.conf:2: there is no command nonsense" shows? drop
+            vt master "mux.conf:3: there is no option no-such" shows? drop
+            vt master "mux.conf:4: a quote is not closed" shows? drop
+            master "q" types vt master "shell>" shows? drop
+            master "^Bd" types pid wait_code 0 assert=
+        end ) attached
+        "attach" 12 70 q( let vt:VT master:Fd pid in
+            vt master "shell>" shows? drop
+            vt vt_text drop "mux.conf" contains? 0 assert=
+            master "^Bd" types pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "the configuration: another file, none, one that is missing"
+    "set -g status-left usual" config
+    "other" "set -g status-left other" write-scratch 2drop
+    q(
+        "-f other new -d -s one" mux-ok "" assert-str=
+        "show-options -v status-left" mux-ok "other\n" assert-str=
+        "-L two -f NONE new -d" mux-ok "" assert-str=
+        "-L two show-options -v status-left" mux-ok "[#S] \n" assert-str=
+        "-L two kill-server" mux-ok "" assert-str=
+        "-L three -f missing new -d" mux-ok "" assert-str=
+        "-L three attach" 12 70 q( let vt:VT master:Fd pid in
+            vt master "cannot read " shows? drop
+            master "q^Bd" types pid wait_code 0 assert=
+        end ) attached
+        "-L three kill-server" mux-ok "" assert-str=
+    ) with-server
+end
+
+test "a command in the status line: its last line, again after the interval"
+    "set -g status-interval 1
+set -g status-right '#(echo no; echo n >> count; echo \"<$(grep -c n count)>\")'" config
+    q(
+        "new -s one" 8 60 q( let vt:VT master:Fd pid in
+            vt master "<1>" shows? drop
+            vt master "<2>" shows? drop
+            vt vt_text drop "no" contains? 0 assert=
+            master "^Bd" types pid wait_code 0 assert=
+        end ) attached
+    ) with-server
+end
+
+test "what is copied is a command's input, buffers are read from files and written"
+    q(
+        "copied" scratch-path "set -g copy-command 'cat > %s'" sprintf config
+        "in" "from a file" write-scratch 2drop
+        "new -d -s one" mux-ok "" assert-str=
+        "capture-pane -p" "shell>" until-out
+        "copy-mode ; send-keys -X select-line ; send-keys -X copy-pipe-and-cancel" mux-ok "" assert-str=
+        "copied" scratch-path let path:str in
+            500 for path file_read ignore "shell>" contains? if break end 20 sleep_ms end
+            path file_read ignore "shell>\n" assert-str=
+        end
+        "load-buffer in" mux-ok "" assert-str=
+        "show-buffer" mux-ok "from a file" assert-str=
+        "save-buffer out" mux-ok "" assert-str=
+        "save-buffer -a out" mux-ok "" assert-str=
+        "out" scratch-path file_read ignore "from a filefrom a file" assert-str=
+        "load-buffer missing" mux code 1 assert= err "cannot read" assert-contains
+        "save-buffer -b 9 out" mux code 1 assert= err "nothing was copied" assert-contains
+    ) with-server
 end

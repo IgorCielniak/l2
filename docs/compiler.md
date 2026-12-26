@@ -35,7 +35,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `-O0` to `-O3`, `--fast-build` | how much to [optimize](#optimization-levels); the last one counts |
 | `--run` | runs the program when it is built; its arguments come after `--` |
 | `--script` | runs it without leaving an executable |
-| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror` |
+| `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror`. A file without `main` is checked as a library, all its words, and a line says so |
 | `-W NAME`, `--lint` | more warnings: one lint, or all |
 | `-l LIB`, `-L DIR` | links a library. `-l "libssl.so.3\|libssl.so.4"` takes the first that is installed |
 | `-I DIR` | another directory for `import` |
@@ -569,8 +569,7 @@ Only the contents of the files count: one that is written again with the text it
 changes nothing. An image takes 15 to 30 MB in the cache's directory, 110 for a program as
 large as lev; all images together take at most half of what the cache may hold
 (`L2_CACHE_MAX_MB`, 512 when not set, 0 for no limit), and those used longest ago go first. There is none
-for a compile that reports warnings before the place, nor when compile-time code there
-looks at the text that follows (`ct-parser-remaining`, say; `ct-parser-inject-end` does
+when compile-time code before the place looks at the text that follows (`ct-parser-remaining`, say; `ct-parser-inject-end` does
 not). After an edit of a line for the preprocessor (`flags`, `define`, `ifdef`...) the
 program is compiled from nothing. The variable `L2_PREFIX_IMAGE` changes it: `off` uses
 and writes no images, `check` compiles from nothing too and stops with an error if the
@@ -578,9 +577,17 @@ assembly is another, `wait` has `l2s` end after the image is written, `why` tell
 standard error which image is used or written, or why there is none. `-v 1` tells that
 too, but uses and writes none itself.
 
-`--clean [SOURCE]` removes the compiler's files from its directory for temporary files. A
-compile that reports warnings is not kept, nor one whose compile-time code reads or changes
-something the cache does not follow (files, the clock, processes: see
+`--clean [SOURCE]` removes the compiler's files from its directory for temporary files.
+
+Warnings are told for every file of a program, the ones it imports too, each once. Those
+in l2's own `stdlib/` and `libs/`, the directories beside the compiler (`L2_ROOT`), are left
+out: they are nothing a program can mend. A program that is itself below that
+directory, as those of l2's repository, is told them all.
+
+The warnings of a compile are kept with its result and shown again each time, in colours
+when the terminal takes them (with `--diagnostics-format json`: the same records). A result
+of `--check` is kept too. A compile with errors is not kept, nor one whose compile-time
+code reads or changes something the cache does not follow (files, the clock, processes: see
 [Compile-time API](reference/compile_time_api.md)).
 
 ## The assembler

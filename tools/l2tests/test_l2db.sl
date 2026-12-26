@@ -39,7 +39,7 @@ const CRASH "import stdlib.sl
 
 word bad
     5 >r
-    0 @
+    0 as ptr @
     rdrop
 end
 noinline
@@ -178,7 +178,7 @@ test "a signal, stepi, regs and x"
     out "rip  0x" assert-contains
     out "r12  0x" assert-contains
     out "0x0: cannot be read\n" assert-contains
-    out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 @\n" assert-contains
+    out "Program received SIGSEGV\nbad at p.sl:5\n5\t    0 as ptr @\n" assert-contains
     out "#0  bad at p.sl:5\n#1  main at p.sl:12\n" assert-contains
     # (the crash handler's report, then the signal again)
     out "[ended by SIGSEGV]" assert-contains
@@ -591,6 +591,64 @@ test "--attach: a --pie program, one without --debug, one built again since"
     out "main\n" assert-contains
     out "\n  3  " assert-contains
     target-ends
+end
+
+test "--attach: a program that cannot stop (its child has not left vfork): the signal ends l2db, not the program"
+    "import stdlib.sl
+import linux.sl
+import mem.sl
+:asm vfork_sleep [* | ts:ptr:rdi] -> [* | pid:int:rax] {
+    mov eax, 58
+    syscall
+    test eax, eax
+    jnz .parent
+    xor esi, esi
+    mov eax, 35
+    syscall
+    xor edi, edi
+    mov eax, 60
+    syscall
+.parent:
+} ;
+word busy \"busy\\n\" write_buf end
+noinline
+word main
+    # (any process may attach to it)
+    0x59616d61 -1 0 0 0 syscall.prctl drop
+    \"up\\n\" write_buf
+    32 alloc let t in
+        0 t 1 syscall.read drop
+        t 600 ! t 8 + 0 !
+        t vfork_sleep drop
+        t 1 !
+        begin busy t 0 syscall.nanosleep drop again
+    end
+end
+" "--debug" build
+    __db_tool "l2db" _sup_tool let tool in
+        "sh" cmd_new "-c" cmd_arg
+        "till() { i=0; while [ $i -lt 3000 ]; do if eval \"$1\"; then return; fi; i=$((i+1)); sleep 0.02; done; echo \"never: $1\"; }
+        mkfifo go in
+        ./p <go >log & v=$!; exec 7>go
+        till 'grep -q up log'
+        \"$L2DB\" --attach $v <in >said 2>&1 & db=$!; exec 8>in
+        printf 'break busy\\ncontinue\\n' >&8
+        till 'grep -q \"Breakpoint 1 at\" said'
+        sleep 0.2; echo x >&7
+        till 'grep -q \"State:.*D\" /proc/$v/status'
+        kill -$SIG $db; sleep 1.2; kill -$SIG $db 2>/dev/null
+        wait $db; echo \"ended $?\"
+        cat said
+        kill $(cat /proc/$v/task/$v/children)
+        till 'grep -q busy log'
+        kill -0 $v && echo lives
+        kill -9 $v" cmd_arg
+        "L2DB" tool dup strlen cmd_env "SIG" "TERM" cmd_env scratch cmd_cwd 200000 cmd_timeout run
+    end
+    out "ended 143\n" starts_with? 1 assert=
+    out "l2db: the program does not answer\n" assert-contains
+    out "never" contains? 0 assert=
+    out "lives\n" ends_with? 1 assert=
 end
 
 test "--attach: what cannot be attached to"

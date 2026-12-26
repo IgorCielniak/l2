@@ -219,9 +219,8 @@ word pq_clear
 end
 
 #pq_each [*, pq:ptr | fn:Quot] -> [*]
-# Calls the quotation fn (q( word )) with each entry's priority and value on top
-# of the caller's stack ([* | priority, value] -> [*]), in no particular
-# order (the heap's), leaving the queue as it is: fn must not push, pop or
+# Calls the quotation fn [*, ..., priority | value] -> [*, ...] with each entry
+# on top of the caller's stack, in no particular order (the heap's), leaving the queue as it is: fn must not push, pop or
 # clear it.
 word pq_each
     with q fn in

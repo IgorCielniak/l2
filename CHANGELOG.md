@@ -7,16 +7,25 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 doctor [--json]` checks an installation and says what is wrong and how to mend it: missing or mixed parts, an older `l2` that comes first in `PATH`, `L2_...` variables and what they change, programs of the system, whether small programs compile and run, what the kernel allows, caches, and what the tools left behind. It only looks.
+- Fixed: when the build cache had an assembly that was not written to its end (a full disk, a crash), each build used it, and the program crashed or did not link. Now its size is checked, and the source is compiled again.
+- Fixed: l2db waited for ever when a SIGCONT came to a program it records (`timeout` sends one with its SIGTERM), and a recorded program with a timer faster than the debugger never got on. A second signal that came while a copy was made is no longer lost.
+- l2db ends with SIGTERM and SIGHUP in every wait, and the program it started and its copies end with it; a program attached to goes on without the breakpoints, also when it cannot stop. A SIGINT sent to l2db alone stops the program that runs, as Ctrl-C does.
+- `--check` (and `l2 check`) checks a file without `main` as a library, all its words, and says so in one line; it stopped with "missing 'main' definition". A `main` written wrongly (`Main`, `mian`) is named, in the error of the other modes too.
+- Warnings are told in every file of a program, imported ones too, but no longer in the installed `stdlib/` and `libs/`, unless the program is itself below that install. A directory of your own called `stdlib` counts as yours for the lints.
+- `match` in a word of the program tests its value also when compile-time code runs the word (it tested the input's tokens there, and took the `[_]` clause without a word); a match on a variant works there too. `ct-control-depth` and `ct-control-peek` count the compiler's own blocks in compile-time code as in a program's words.
 - `l2 find` tries what it found with other values too: words that do not agree on them are shown in groups, each with an example of what only it does, and the line to type for one more example. What is probably an accident comes last and says why; a word whose result depends on addresses or on the room of a list is left out (`[1 2 3] -> 6` gave `da_cap`).
 - Fixed: `l2 find` said nothing when it could not run the compiler.
+- String and character literals have the escapes `\xHH` (any byte), `\u{H...}` (a character by its code point), `\a`, `\b`, `\f` and `\v`; the error for another one lists them. The patterns of `regex_words.sl`, `peg.sl` and `format.sl` read them too, `str_unescape` has `\u{H...}`, and `vals_quote` writes any text as one literal.
 - Messages say what to write where a word of Forth or C is unknown here: `=` (`==`), `<>`, `&&`, `||`, `>>`, `<<`, `&`, `|`, `^`, `~`, `0=`, `1+`, `mod`, `return`, `.`, `emit`, `type`, `." text"`, `: NAME ... ;`, `variable`, `5 constant five`, `begin ... while ... repeat`, `do ... loop`. `then` for `end` is told at the `then`, not at the end of the file. A program's own words of these names are called as before.
 - `3 for i ... end` without `in`: "the `for` at 2:13 has no counter: write `for i in`". `NAME@` and `NAME!` of a local, a const or a word that has none say what to write.
 - An `import` that is not found is shown where it stands, with the file whose name is nearest (`import jsn.sl`: "did you mean 'json.sl'?"). Mistyped options and commands are answered the same way by l2s, `l2`, its tools, lev and programs that use `argparse.sl`.
 - The messages that know the right text carry it as a fix (`--diagnostics-format json` and `sarif`, the language server's quick fixes, `g.` in lev). `"certain":true` marks the ones that can be made without asking; the language server calls these preferred. A name and its import are one fix now, and its title says what it does ("write `puti`").
+- An unknown word's message no longer repeats itself in a note, and names the definition being emitted only where the line shown does not: for code that a macro, compile-time code or another file made.
 - `nearest_in` and `did_you_mean` (`str.sl`): the name nearest to a mistyped one, for messages.
 - `global total` and `sized_global` (`import gvars.sl`) also give `total@`, the value: the same code as `total @`, in the program, in compile-time code, in eval and in the REPL. A word `total@` of your own is the one that is called. It is made only when it is used, so a global costs no more to compile.
 - The language server and lev know a global's `total@`, `total!` and `total+!`: hover, definition, references and completion, and renaming the global renames them (it left them as they were).
-- `l2 mux`: several terminals in one, with the keys and commands of tmux: panes, windows, layouts, zoom, a status line, a history for each pane, the mouse. A server keeps the shells when the terminal is closed (`l2 mux attach`); several terminals can show one session. See "Several terminals in one" in `docs/tools.md`.
+- `l2 mux`: several terminals in one, with the keys and commands of tmux: panes, windows, layouts, zoom, a status line, a history for each pane that is searched and copied from with vi's or Emacs's keys or the mouse, also into the terminal's clipboard. Settings are in `~/.config/l2/mux.conf`, whose lines are tmux's commands. A server keeps the shells when the terminal is closed (`l2 mux attach`); several terminals can show one session. See "Several terminals in one" in `docs/tools.md`.
 - `ev_events` (`evloop.sl`): what a descriptor's watcher waits for, changed.
 - `libs/vt.sl`, the terminal emulation under lev's `:term`, is written anew and does what programs expect of an xterm: 24-bit colours, all kinds of underline, combining marks and joined emoji, links (OSC 8), the clipboard (OSC 52), tab stops, origin mode, `CSI b`, the mouse in all its encodings, focus events, cursor shapes, synchronized output, colour and mode queries. `vt_resize` wraps long lines again at the new width, `vt_history_limit` keeps a history with its colours, and screens can share a pool of styles (`vt_new_in`). What a program sends has limits everywhere, and no answer has text of the program's in it. It reads about 180 MB of text a second.
 - lev: `:term` shows crossed-out text, wavy and double underlines, and wraps long lines again when the window's width changes.
@@ -32,11 +41,14 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one
+  warning made every compile a full one.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
   after the program's first imports, kept in the build cache. This holds for an edit in an imported file too: lev, after an edit in
   one of its own files, takes 950 ms of processor time instead of 1180. A program of 366 lines with `process.sl`, `json.sl` and `libs/tui.sl` takes 26 ms of processor time
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
+- Fixed: with `async_uring.sl`, `--debug` or `--check-rstack`, a read given up just as its bytes came lost them; `--check-threads` reported the rings of two threads as a race.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).
 - `import async_uring.sl`: the tasks of `async.sl` run on the kernel's io_uring. Their words stay the same; a server with 100 connections takes a third less processor time for a request, one with 5000 of which few are busy an eighth. Where the kernel forbids it they run as before.
@@ -55,9 +67,33 @@ l2c's said `(l2c)`).
 - The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
 - Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
 - A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
+- Code given to a word is checked against what the word calls it with. The comment says it, after the name of the input:
+  `# Sorts by cmp [*, a | b] -> [* | order:int]`, or behind a struct's field: `field cells Quot*  # [*, row:int | col:int] -> [* | n:int]`.
+  `xs n q( drop drop ) sort_by` warns that the quotation leaves no cell where one is asked, and `&WORD` is checked with its kinds. The
+  words of the library say it. See "Code given to a word" in docs/reference/kinds.md.
+- `hook.sl`: `is` is checked in the same way, also for a handler without a comment. A handler with another number of cells is a warning
+  (`warning-stack-effect`, an error under `--check`) in place of the error `hook-effect`, and `hook-kinds` is `warning-kinds`.
+- A warning about a word's cells or kinds says when a store in it sets a local that hides a word: "line 3: `c!` sets the local `c` here".
+- Fixed, found by it: five timers of lev left a cell on the stack each time they ran.
 - Fixed: `-O3 --check-rstack` unrolled a loop whose body calls a word that reads the loop's counter with `r@`: the word read 0.
 - `test.sl`: a failed check on a line with a macro shows the line as it is written, not what the macro made too.
 - Fixed: `import core.sl as c` did not compile since `fail-ret`.
+- New `ring.sl`: the last N cells of a series, for charts and averages. New `strs.sl`: a string list that owns its strings, so that
+  one word frees them all. New `scan.sl`: words, numbers and lines taken from the front of a text. New `users.sl`: the names of users
+  and groups by number. `fs.sl`: `strbuf_read_fd` reads a descriptor to its end into a buffer that is there.
+- `http.sl`: `http_read_next` (and `http_read_next_async`) reads the next request of a connection, also one the client sent before
+  the last was answered: `http_read` begins anew and drops it. `http_async.sl`: `http_read_body_async`.
+- Fixed: an eval of a text that ends in `q( ... )` left no quotation (lev's `:l2` then missed a script's fault).
+- An address that is certainly 0 is told where a word reads or writes there (`0 @`, `0 let p:Point in p.x@ end`, `memcpy`): `warning-address-zero`.
+  `7 0 /` is told too: `warning-divide-by-zero`. `0 as ptr` and `0 as int` are not checked, for where it is meant.
+- `0 total !` says that address and value are swapped, and what to write: `total 0 !` or `0 total!`. The same for `c!`, `+!` and the like.
+- `"text" puti` says that the word takes a number and the text's address stays on the stack; `"a" "b" ==` says to use `streq`.
+- A `main` that takes a cell nobody has put there is told also where a `let`, a `with`, a `for` or an `if` takes it.
+- A word or a quotation that should leave nothing and leaves a cell, or a loop that leaves one a round: the message says which line leaves it, where that is certain.
+- `q( ... )` is the quotation also where a local is called `q` (it was the error "unknown word '('"); the language server and lev colour it so.
+- `-W elif-condition` also tells an elif whose `if` stands at the very end (`elif A B if end`), so that its body is part of the condition.
+- Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
+- Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

@@ -26,7 +26,7 @@ test "a word"
 end
 
 test "crashes"
-    0 @ drop
+    0 as ptr @ drop
 end
 
 test "exits"

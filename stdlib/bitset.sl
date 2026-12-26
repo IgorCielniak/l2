@@ -102,7 +102,7 @@ word bitset_next
 end
 
 #__bitset_op [*, a:ptr, b:ptr | op:Quot] -> [* | a:ptr]
-# Combines b into a cell by cell with the quotation op [*, x | y] -> [* | z]
+# Combines b into a cell by cell with the quotation op [*, x:int | y:int] -> [* | z:int]
 # (over the cells both have).
 word __bitset_op
     let a b op in

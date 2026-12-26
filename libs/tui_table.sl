@@ -81,14 +81,14 @@ struct TuiCol
 end
 
 struct TuiTable
-    field cells Quot*
-    field values Quot*
-    field keys Quot*
-    field where Quot*
-    field style Quot*
-    field more Quot*
-    field sorter Quot*
-    field find Quot*
+    field cells Quot*           # [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
+    field values Quot*          # [*, row:int | col:int] -> [* | n:int]
+    field keys Quot*            # [* | row:int] -> [* | key]
+    field where Quot*           # [* | row:int] -> [* | flag]
+    field style Quot*           # [*, row:int, col:int | attr:int] -> [* | attr:int]
+    field more Quot*            # [* | n:int] -> [*, count:int | more:flag]
+    field sorter Quot*          # [*, col:int | dir:int] -> [*]
+    field find Quot*            # [* | key] -> [* | row:int]
     field title_attr i64
     field sel_attr i64
     field gap i64
@@ -115,7 +115,7 @@ struct TuiTable
 end
 
 #tui_table_new [* | cells:Quot] -> [* | t:TuiTable]
-# A table of no columns and no rows; cells [*, sb, row | col] -> [* | sb]
+# A table of no columns and no rows; cells [*, sb:ptr, row:int | col:int] -> [* | sb:ptr]
 # appends the text of a cell.  Free it with tui_table_free.
 word tui_table_new
     TuiTable.size alloc as TuiTable let cells:Quot t:TuiTable in

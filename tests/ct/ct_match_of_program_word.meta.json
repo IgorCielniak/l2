@@ -1,0 +1,4 @@
+{
+  "ct_run_main": false,
+  "description": "a match in a word of the program gives at compile time what it gives at run time (it prints while compiling, so not with main at compile time)"
+}

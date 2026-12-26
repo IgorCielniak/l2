@@ -132,8 +132,8 @@ end
 
 test "tokens end where the compiler ends them"
     # (a vertical tab and a form feed are whitespace, \x1c is not)
-    "word main\n5 upto\\x0b\nputi\nend\\x0c\n0 a\\x1c\nend\n" str_unescape drop format
-    "word main\n    5 upto\n        puti\n    end\n    0 a\\x1c\nend\n" str_unescape drop assert-str=
+    "word main\n5 upto\x0b\nputi\nend\x0c\n0 a\x1c\nend\n" format
+    "word main\n    5 upto\n        puti\n    end\n    0 a\x1c\nend\n" assert-str=
 end
 
 test "enum, bits and variant blocks"
@@ -273,6 +273,9 @@ end
 test "character literals and the spaces in a string"
     "word f\ndup '\"' == if\n1\nend\nend\n" format
     "word f\n    dup '\"' == if\n        1\n    end\nend\n" assert-str=
+    # (their braces open no block)
+    "word f\nif '\\u{7b}' '\\x7b' '\\u{10FFFF}'\n1\nend\nend\n" format
+    "word f\n    if '\\u{7b}' '\\x7b' '\\u{10FFFF}'\n        1\n    end\nend\n" assert-str=
     "word f\n\"a  \nb \n\" puts  \nend\n" format
     "word f\n    \"a  \nb \n\" puts\nend\n" assert-str=
 end

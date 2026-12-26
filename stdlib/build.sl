@@ -82,6 +82,7 @@
 
 import stdlib.sl
 import str.sl
+import strs.sl
 import strbuf.sl
 import dyn_arr.sl
 import fs.sl
@@ -198,27 +199,9 @@ end
 # Adds a copy of the string to the string list at the offset.
 word __build_add
     let c off a n in
-        c off + @ a n str_copy strlist_push
+        c off + @ a n strs_push_copy
         c off + swap !
         c
-    end
-end
-
-#__build_sl_free [* | sl:ptr] -> [*]
-# Frees a string list and its strings.
-word __build_sl_free
-    let sl in
-        sl strlist_len for i in sl i strlist_get str_free end
-        sl strlist_free
-    end
-end
-
-#__build_sl_copy [* | sl:ptr] -> [* | copy:ptr]
-# A string list of copies of the list's strings.
-word __build_sl_copy
-    let sl in
-        strlist_new
-        sl strlist_len for i in sl i strlist_get str_copy strlist_push end
     end
 end
 
@@ -231,7 +214,7 @@ end
 word __build_json_strs
     let j in
         strlist_new
-        j json_len for i in j i json_at json_str str_copy strlist_push end
+        j json_len for i in j i json_at json_str strs_push_copy end
     end
 end
 
@@ -264,8 +247,8 @@ word diagnostic-free
         d Diagnostic.code.offset + __build_drop_str
         d Diagnostic.message.offset + __build_drop_str
         d Diagnostic.path.offset + __build_drop_str
-        d Diagnostic.notes@ __build_sl_free
-        d Diagnostic.helps@ __build_sl_free
+        d Diagnostic.notes@ strs_free
+        d Diagnostic.helps@ strs_free
         d hfree
     end
 end
@@ -571,16 +554,16 @@ end
 word compilation-free
     __build_reset
     let c in
-        c Compilation.files@ __build_sl_free
-        c Compilation.includes@ __build_sl_free
-        c Compilation.defines@ __build_sl_free
-        c Compilation.libs@ __build_sl_free
-        c Compilation.link@ __build_sl_free
-        c Compilation.flags@ __build_sl_free
-        c Compilation.plugins@ __build_sl_free
-        c Compilation.texts@ __build_sl_free
+        c Compilation.files@ strs_free
+        c Compilation.includes@ strs_free
+        c Compilation.defines@ strs_free
+        c Compilation.libs@ strs_free
+        c Compilation.link@ strs_free
+        c Compilation.flags@ strs_free
+        c Compilation.plugins@ strs_free
+        c Compilation.texts@ strs_free
         c Compilation.mems@ da_free
-        c Compilation.expected@ __build_sl_free
+        c Compilation.expected@ strs_free
         c Compilation.diags@ da_free
         c Compilation.compiler.offset + __build_drop_str
         c Compilation.output.offset + __build_drop_str
@@ -1344,7 +1327,7 @@ word build-sh run_shell end
 
 #build-list-free [* | sl:ptr] -> [*]
 # Frees a string list and its strings (build-glob's, a target's).
-word build-list-free __build_sl_free end
+word build-list-free strs_free end
 
 #build-mtime [*, addr:ptr | len:int] -> [* | ns:int]
 # The file's modification time in nanoseconds since 1970, or -1 when it
@@ -1481,7 +1464,7 @@ word __build_glob_step
                     end
                 end
             end
-            paths __build_sl_free
+            paths strs_free
             out
         end
     end
@@ -1519,7 +1502,7 @@ word build-glob
                     end
                 end
             end
-            paths __build_sl_free
+            paths strs_free
             out strlist_sort
         end
     end
@@ -1587,7 +1570,7 @@ end
 word targets-new 16 da_new end
 
 #target-add [*, t:ptr, name_addr:ptr, name_len:int | fn:Quot] -> [* | t:ptr]
-# Adds a target named name, made by the quotation fn [*] -> [* | code]
+# Adds a target named name, made by the quotation fn [*] -> [* | code:int]
 # (0: nothing to run but its dependencies).
 word target-add
     let t na nn fn in
@@ -1945,9 +1928,9 @@ word targets-free
             t i da_get
             let g in
                 g BuildTarget.name.offset + __build_drop_str
-                g BuildTarget.deps@ __build_sl_free
-                g BuildTarget.inputs@ __build_sl_free
-                g BuildTarget.outputs@ __build_sl_free
+                g BuildTarget.deps@ strs_free
+                g BuildTarget.inputs@ strs_free
+                g BuildTarget.outputs@ strs_free
                 g BuildTarget.compilation@ dup if compilation-free else drop end
                 g hfree
             end

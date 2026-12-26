@@ -85373,8 +85373,8 @@ end
 word bc-load
     opt-force @ if 0 ret end
     bc-man @ bc-read
-    0 0
-    let b n aa an in
+    0 0 0
+    let b n aa an size in
         b 0 == if 0 ret end
         b 0 1
         let p ln first in
@@ -85382,11 +85382,19 @@ word bc-load
                 0 ln!
                 while p ln + b n + < if p ln + c@ '\n' != else 0 end do ln 1 + ln! end
                 first if
-                    p ln "l2s-build-cache 2" s=
+                    p ln "l2s-build-cache 3" s=
                     0 first!
                 else
                     p ln bc-line-ok?
-                    dup 2 == if drop p 4 + aa! ln 4 - an! 1 end
+                    dup 2 == if
+                        # (asm HASH SIZE)
+                        drop p 4 + aa!
+                        while an 4 + ln < if aa an + c@ ' ' != else 0 end do an 1 + an! end
+                        0 an 1 + while dup 4 + ln < do
+                            aa over + c@ '0' - rot 10 * + swap 1 +
+                        end
+                        drop size! 1
+                    end
                 end
                 0 == if b hfree 0 ret end
                 p ln + 1 + p!
@@ -85401,11 +85409,14 @@ word bc-load
         let ap in
             ap 0 0 syscall.open
             dup 0 < if drop b hfree 0 ret end
+            # (one that was not written to its end, as on a full disk: compiled
+            # again)
+            dup statbuf syscall.fstat drop
+            statbuf Stat.size@ size != if syscall.close drop b hfree 0 ret end
             b n bc-pragmas
             b hfree
-            dup statbuf syscall.fstat drop
-            statbuf Stat.size@ 0
-            let fd size got in
+            0
+            let fd got in
                 while got size < do
                     fd code got + size got - syscall.read
                     dup 1 < if drop got size! else got + got! end
@@ -85583,7 +85594,7 @@ word bc-save
     bc-dir @ bc-mkdirs
     ct-tb-n @
     let s in
-        "l2s-build-cache 2\nkey " tb-append bc-key @ str-text tb-append
+        "l2s-build-cache 3\nkey " tb-append bc-key @ str-text tb-append
         "\nasm " tb-append
         ct-tb-n @
         let ah in
@@ -85599,7 +85610,7 @@ word bc-save
                 end
             end
         end
-        '\n' tb-byte
+        ' ' tb-byte on @ tb-dec '\n' tb-byte
         # (the flags pragmas' words for the linker and output)
         prag-list @ if
             0

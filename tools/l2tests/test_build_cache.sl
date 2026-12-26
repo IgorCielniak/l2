@@ -65,6 +65,16 @@ test "a shared cache directory"
     "b/.l2cache" scratch-path exists? assert-false
 end
 
+test "an entry that was not written to its end is not taken"
+    program
+    "--temp-dir t -v 1 -o x" build hit? assert-false
+    "--temp-dir t -v 1 -o x" build hit? assert-true
+    # (as a full disk or a crash leaves it)
+    "f=$(ls t/.l2cache/l2s/*.asm) && head -c 300 $f > g && cat g > $f" sh-ok
+    "--temp-dir t -v 1 -o x" build hit? assert-false
+    "--temp-dir t -v 1 -o x" build hit? assert-true
+end
+
 test "the size limit drops the least recently used first"
     program
     # three old 1 MB entries in the target's directory of the cache

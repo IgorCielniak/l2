@@ -151,6 +151,12 @@ test "the report"
     "p --by nothing" heap-report code 2 assert= err "--by is allocated" assert-contains
     "p nope.out" heap-report code 1 assert= err "no heap profile nope.out" assert-contains
     "p p.sl" heap-report code 1 assert= err "is no heap profile" assert-contains
+    # (a file cut or changed: its first record says it has 16 million calls)
+    "l2heap.out" read-scratch let a n in
+        a 266 + 0xff c! "cut.out" a n write-scratch 2drop
+    end
+    "p --paths cut.out" heap-report "a changed file" ok
+    out "blocks allocated" assert-contains out "> p.sl" assert-not-contains
     # (the profile of the build before)
     PATHS "" build-heap
     "p" heap-report code 1 assert= err "is of another build of p" assert-contains

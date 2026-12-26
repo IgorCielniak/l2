@@ -265,7 +265,9 @@ word __heap_read_paths
         64 da_new h.paths!
         256 h 16 __heap_cell h.len@ min h 64 __heap_cell
         let at end_ epoch in
-            while at 64 + end_ <= do
+            # (a record that ends after them, of a file that was cut or
+            # changed: no more is read)
+            while at 64 + end_ <= if at 64 + h at 8 + __heap_cell 0xffffffff band 8 * + end_ <= else 0 end do
                 h at 16 + __heap_cell if
                     HeapPath.size halloc
                     let p:HeapPath in

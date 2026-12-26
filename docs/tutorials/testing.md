@@ -215,7 +215,7 @@ test "prints"
 end
 
 test "crashes"
-    assert-raises ( 0 @ drop )
+    assert-raises ( 0 as ptr @ drop )
 end
 
 test "part of the output"

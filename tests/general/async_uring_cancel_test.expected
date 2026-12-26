@@ -1,0 +1,6 @@
+ok    the read is done, the task has not run yet
+ok    the read is done, nobody has seen it
+ok    given up, then the bytes come
+ok    the limit was over before the read
+ok    no time at all
+ok    the limit ends as the bytes come

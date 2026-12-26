@@ -724,8 +724,9 @@ from the crash. `core FILE [PROGRAM]` does the same at the prompt.
 A core file has the memory, not the code or the lines: those come from the program. Without
 PROGRAM it is the one the core file names. l2db compares where it starts, its parts and the first page of
 its code with what the core file has of them, and refuses another program or one that was built
-differently since. A change that leaves all of those as they were is not seen; when the program is
-newer than the core file, l2db says that. So keep the program with its core file, or build it
+differently since. A program built with `--debug` has a [build id](compiler.md#debug-information), which
+tells every change. In one without it a change that leaves all of those as they were is not seen; when the
+program is newer than the core file, l2db says that. So keep the program with its core file, or build it
 from the same source. Build with `--debug` for lines and locals; without it there are the words' names.
 
 **Getting a core file.** Most shells turn them off: `ulimit -c unlimited` turns them on for what is

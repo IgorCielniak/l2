@@ -76,6 +76,7 @@ import pty.sl
 import quot.sl
 import rand.sl
 import regex.sl
+import regex_words.sl
 import relptr.sl
 import scopes_builtin.sl
 import secret.sl

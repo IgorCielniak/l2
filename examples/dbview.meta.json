@@ -1,0 +1,4 @@
+{
+  "description": "what is in a SQLite file (sqlite.sl): the tables of books.db, rows found by an index and by reading all",
+  "run_example": true
+}

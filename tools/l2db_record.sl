@@ -476,6 +476,8 @@ end
 
 #rip-peek [*] -> [* | rip]
 word rip-peek g_cell @ 0 ! PT_PEEKUSER g_pid @ R_RIP g_cell @ pt drop g_cell @ @ end
+#rax-peek [*] -> [* | rax]
+word rax-peek g_cell @ 0 ! PT_PEEKUSER g_pid @ R_RAX g_cell @ pt drop g_cell @ @ end
 
 #rc-call-run [*] -> [* | status]
 # The system call done; a signal that comes meanwhile is sent again after it.
@@ -490,6 +492,9 @@ word rc-call-run
             let s in
                 s 255 band 127 == s 8 shr 255 band 5 != and if s 8 shr 255 band late!
                 # (after a system call not done the first stop is still at its end)
+                # (a signal that comes while a copy is made: the kernel breaks off, and
+                # makes it again once the signal is taken)
+                elif s 0x57f == rip-peek g_rc_sys @ != and rax-peek dup -516 >= swap -512 <= and and if
                 elif s 0x57f != rip-peek g_rc_sys @ != or if
                     late if g_pid @ late kill ignore end
                     s ret

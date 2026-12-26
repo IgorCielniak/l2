@@ -195,6 +195,8 @@ word l2s-page
         "L2_CACHE_DIR" "a build cache shared between build directories and checkouts." env-entry
         "L2_CACHE_MAX_MB"
         "the build cache's size limit in MB (default 512, 0: none); least recently used entries go first." env-entry
+        "L2_PREFIX_IMAGE"
+        "off: no images of a program's imports in the build cache; check: each compile that uses one is compared with a compile from nothing; wait: l2s ends after its image is written." env-entry
         "L2_ROOT" "the directory holding stdlib/ (default: where the compiler was built or installed)." env-entry
         "NO_COLOR" "diagnostics without colour." env-entry
         ".SH EXIT STATUS" line

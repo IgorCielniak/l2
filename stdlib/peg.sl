@@ -39,6 +39,8 @@
 #   [a-z0-9_]         one byte of the class, [^...] one not in it; \n \t \r \\ \]
 #                     \- \xNN as in a string; what the language reads in another
 #                     way (a blank, a quote, #) in quotes: ['"'' '#], ["\"#"]
+#   ~"text"           these bytes, a letter of a-z in either case (in a token):
+#                     `token select = ~"select" ![a-z0-9_]`
 #   .                 any byte
 #   NAME              a token or a rule
 #   ( E )
@@ -185,7 +187,10 @@ word __pg-bytes
                                     hi 16 * lo +
                                 end
                                 i 2 + i!
-                            else e end
+                            else
+                                e 32 bor dup 'a' >= swap 'z' <= and if "no such escape: \\n \\t \\r \\0 \\e \\xNN, or \\ before a sign" tok __pg-fail end
+                                e
+                            end
                         end
                     elif ch '-' == raw and if -1
                     else
@@ -223,6 +228,32 @@ compile-only
 word __pg-set-add let s b in s b 3 shr + dup c@ 1 b 7 band shl bor c! end end
 compile-only
 
+#__pg-set-range [*, set:ptr, lo:int | hi:int] -> [*]
+# The bytes from lo to hi, a cell of the set at a time.
+word __pg-set-range
+    let s lo hi in
+        4 for i in
+            lo i 64 * - 0 max hi i 64 * - 63 min let from to in
+                from to <= if s i 8 * + dup @ -1 from shl -1 63 to - shr band bor ! end
+            end
+        end
+    end
+end
+compile-only
+
+#__pg-low-bit [* | x] -> [* | n:int]
+# The place of the lowest 1 bit of x, which is not 0.
+word __pg-low-bit
+    0 32 let x n step in
+        while step do
+            x 1 step shl 1 - band 0 == if x step shr x!  n step + n! end
+            step 2 / step!
+        end
+        n
+    end
+end
+compile-only
+
 #__pg-set-or [*, set:ptr | other:ptr] -> [* | changed:flag]
 word __pg-set-or
     0 let s o new in
@@ -244,10 +275,21 @@ compile-only
 # The first and last byte of a set that is one range, else -1 -1.
 word __pg-set-one
     -1 -1 let s lo hi in
-        256 for b in
-            s b __pg-set-in? if
-                lo 0 < if b lo! elif hi b 1 - != if -1 -1 ret end
-                b hi!
+        4 for i in
+            s i 8 * + @ let x in
+                x if
+                    x __pg-low-bit let l in
+                        # (the 1 bits are one run when what is over them is all 0)
+                        x l shr -1 bxor dup if __pg-low-bit else drop 64 end let n in
+                            n 64 l - min n!
+                            l n + 64 < if x l n + shr if -1 -1 ret end end
+                            i 64 * l + let at in
+                                lo 0 < if at lo! elif hi at 1 - != if -1 -1 ret end
+                                at n + 1 - hi!
+                            end
+                        end
+                    end
+                end
             end
         end
         lo hi
@@ -299,7 +341,7 @@ word __pg-split
                             i 1 + j!
                             s i i 2 + string-slice "->" string-equal? if j 1 + j! end
                             s i j string-slice let x in
-                                "()<>/*+?!&.=:->" x string-contains? not if
+                                "()<>/*+?!&.=:->~" x string-contains? not if
                                     nil "'" x "' has no meaning in a grammar" __pg-join tok i j token-slice __pg-fail
                                 end
                                 out x x tok i j token-slice __pg-atom
@@ -346,7 +388,7 @@ word __pg-class
                                             i 2 + n < if bs i 1 + list-get 0 < else 0 end if
                                                 bs i 2 + list-get let hi in
                                                     hi lo < if "a range of a class goes from the smaller byte to the larger" tok __pg-fail end
-                                                    hi lo - 1 + for k in set lo k + __pg-set-add end
+                                                    set lo hi __pg-set-range
                                                 end
                                                 i 3 + i!
                                             else set lo __pg-set-add i 1 + i! end
@@ -473,6 +515,22 @@ word __pg-stop?
 end
 compile-only
 
+#__pg-any-case [*, bytes | tok] -> [* | e]
+# The bytes one after the other, each letter in either case.
+word __pg-any-case
+    list-new let bs tok parts in
+        bs list-length for i in
+            __pg-set-new bs i list-get let set b in
+                set b __pg-set-add
+                b 32 bor dup 'a' >= swap 'z' <= and if set b 32 bxor __pg-set-add end
+                parts "set" tok __pg-node "set" set map-set "show" tok token-lexeme map-set __pg-add
+            end
+        end
+        "alt" tok __pg-node "kids" list-new dup "seq" tok __pg-node "kids" parts map-set __pg-add map-set
+    end
+end
+compile-only
+
 #__pg-primary [* | m] -> [* | e]
 word __pg-primary
     let m in
@@ -482,6 +540,13 @@ word __pg-primary
                 x __pg-inner let s in
                     s "" string-equal? if "an empty string matches nothing" tok __pg-fail end
                     "lit" tok __pg-node "bytes" s tok 0 __pg-bytes map-set "show" nil "'" s "'" __pg-join map-set
+                end
+            elif m 0 "~" __pg-is? if
+                m __pg-next drop
+                m "form" __pg-get dup "token" string-equal? swap "skip" string-equal? or not if "~ stands in a token only" tok __pg-fail end
+                m "str" "a string" __pg-want dup "tok" __pg-get swap "x" __pg-get __pg-inner let t s in
+                    s "" string-equal? if "an empty string matches nothing" t __pg-fail end
+                    s t 0 __pg-bytes t __pg-any-case
                 end
             elif m 0 "cls" __pg-is? if
                 "set" tok __pg-node "set" m __pg-next "set" __pg-get map-set "show" x map-set
@@ -629,6 +694,7 @@ word __pg-definitions
             end
             m __pg-next let form in
                 form "x" __pg-get let f in
+                    m "form" f map-set drop
                     f "skip" string-equal? if
                         m "skip" __pg-get nil? not if "a grammar has one skip" form "tok" __pg-get __pg-fail end
                         m 0 "=" __pg-is? if m __pg-next drop end
@@ -1098,6 +1164,30 @@ word __pg-hidden
 end
 compile-only
 
+#__pg-named? [*, m | e] -> [* | flag]
+# Whether the value of a group has a name in it: an action after the group
+# has it by that name, not on the stack as well.
+word __pg-named?
+    let m e in
+        e "rep" __pg-is if m e "kid" __pg-get __pg-named? ret end
+        e "alt" __pg-is not if 0 ret end
+        e "kids" __pg-get let ks in
+            ks list-length for i in
+                ks i list-get "kids" __pg-get 0 let ps named in
+                    ps list-length for j in
+                        ps j list-get let p in
+                            m p __pg-kind nil? not if p "named" map-has? if 1 else m p __pg-named? end named! end
+                        end
+                    end
+                    named not if 0 ret end
+                end
+            end
+        end
+        1
+    end
+end
+compile-only
+
 #__pg-plan-seq [*, m, seq | want] -> [*]
 # Where the values of a way go.  want: "" nowhere, "=" the stack, else a
 # local.
@@ -1124,6 +1214,7 @@ word __pg-plan-seq
                                 k nil? if 0 else k "?" string-equal? not end if
                                     # (used by an action after it, or the way's own)
                                     0 ks list-length i - 1 - for j in ks i j + 1 + list-get dup "act" __pg-is swap "pred" __pg-is or if drop 1 end end
+                                    m e __pg-named? if drop 0 end
                                     let used in
                                         used want "" string-equal? not or if
                                             m k e "tok" __pg-get __pg-hidden let n in
@@ -1512,15 +1603,16 @@ compile-only
 # The word that gives the grammar's data: the classes' rows, then the sets of
 # names, then the nodes' names (`offset NAMES` in m).
 word __pg-data
-    list-new let m out in
+    list-new "0,0,0,0 1,0,0,0 0,1,0,0 1,1,0,0 0,0,1,0 1,0,1,0 0,1,1,0 1,1,1,0 0,0,0,1 1,0,0,1 0,1,0,1 1,1,0,1 0,0,1,1 1,0,1,1 0,1,1,1 1,1,1,1" " " string-split let m out fours in
         out "\n    lea rax, [rel .t]\n    jmp .out\n.t:" __pg-add
         m "row-sets" __pg-get let rs in
             rs list-length for i in
                 rs i list-get let set in
-                    257 for b in
-                        out b 32 % if ", " else "\n    db " end __pg-add
-                        out b 256 < if set b __pg-set-in? else 0 end if "1" else "0" end __pg-add
+                    64 for k in
+                        out k 8 % if "," else "\n    db " end __pg-add
+                        out fours set k 2 / + c@ k 1 band 4 * shr 15 band list-get __pg-add
                     end
+                    out "\n    db 0" __pg-add
                 end
             end
         end

@@ -103,6 +103,9 @@ word main
     "a" 200 "b" "(?:(?=a*b)a)*b" many
     "ab" 200 "" "(ab)(?:\\1)*$" many
     "word " 2000 "x9" "\\b\\w\\d\\b" many
+    # look-arounds without a choice in them: noted as any other, no search gives up
+    "a" 5000 "!" "(?:(?=a)(?:a|aa))+$|!" many
+    "ab" 3000 "!" "(?:(?<!c)(?:ab|(a)b)+)*c|!" many
     # patterns that are long, and nested
     "20000 atoms" "" "x?" "" 20000 "xxa" nested
     "20000 ways" "" "b|" "" 20000 "xa" nested

@@ -396,10 +396,30 @@ word core-read
     end
 end
 
+#core-build-id [* | elf] -> [* | same]
+# The program's build id is the core's: 1; it is another: 0; one has none: -1.
+word core-build-id
+    elf_build_id let a n at found in
+        found not if -1 ret end
+        at g_core_bias @ + let from in
+            from core-seg let i in
+                i 0 < if -1 ret end
+                from g_core_segs @ i da_get - let o in
+                    g_core_segs @ i 3 + da_get o + let there in
+                        # (not all of a part is in the file)
+                        o n + g_core_segs @ i 2 + da_get > there n + g_core_n @ > or if -1 ret end
+                        a g_core @ there + n memeq
+                    end
+                end
+            end
+        end
+    end
+end
+
 #core-misfit [* | elf] -> [*, addr | len]
 # Why the program is not the core's (""): it is).  The kernel wrote where the
 # program started and the first page of its code, which begins with the sizes
-# of all its parts.
+# of all its parts; a build id is there too, when it has one.
 word core-misfit
     let e:Elf in
         e 24 elf-u64 AT_ENTRY core-aux let own was in
@@ -408,6 +428,8 @@ word core-misfit
             own g_core_bias @ + was != g_core_bias @ 4095 band 0 != or if "it starts at another address" ret end
         end
         e 56 elf-u16 AT_PHNUM core-aux != if "it has other parts" ret end
+        e core-build-id dup 0 == if drop "it was made of something else (its build id is another)" ret end
+        1 == if e g_core_prog! "" ret end
         e g_core_prog!
         g_core_segs @ da_len 4 / for i in
             g_core_segs @ i 4 * da_get g_core_segs @ i 4 * 2 + da_get g_core_segs @ i 4 * 3 + da_get let a n at in
@@ -528,7 +550,7 @@ word core-open
         g_core_ps @ if ": " put g_core_ps @ 56 + 80 0 index_of_byte dup 0 < if drop 80 end g_core_ps @ 56 + swap trim put end
         thr-count 1 > if " (" put thr-count say-int " threads)" put end "" say
         a n file_mtime_ns let made in
-            pa pn file_mtime_ns made > if pa pn put " was built again since: if it changed, what follows is wrong" say
+            pa pn file_mtime_ns made > g_elf @ core-build-id 1 != and if pa pn put " was built again since: if it changed, what follows is wrong" say
             else made said-sources end
         end
         g_core_threads @ 0 da_get 12 + u16@ dup g_sig! core-why

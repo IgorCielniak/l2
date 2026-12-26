@@ -271,9 +271,9 @@ test "an example in the explorer: Enter finds the words"
     out "Enter: the words that do this" assert-contains
 end
 
-# The modules whose words are not tried: they change the program they are in, or
-# belong to one of its kinds.
-const NOT_SEARCHED "async_test async_uring build control debug eval fault find find_all fuzz fuzz_state gvars l2build live live_client macro_switch macro_variadic max_stack memcheck metaprogram rewrite_trace stackdepth stdlib template test threadcheck typetable uring"
+# The modules whose words are not tried: they change the program they are in,
+# belong to one of its kinds, or are for files.
+const NOT_SEARCHED "async_test async_uring build control debug eval fault find find_all fuzz fuzz_state gvars l2build live live_client macro_switch macro_variadic max_stack memcheck metaprogram rewrite_trace sqlite sqlite_sql stackdepth stdlib template test threadcheck typetable uring"
 
 test "each module of the library is searched, or known not to be"
     "stdlib/find_all.sl" root-path file_read assert-true NOT_SEARCHED split_ws 256 strbuf_new let all:str out_ left in

@@ -55,6 +55,7 @@ Other targets:
 | `./l2 bisect --bench FILE.sl GOOD`, `--test PATTERN GOOD` | the commit that made FILE's program slower, or broke a test ([docs/tools.md](docs/tools.md#the-commit-that-broke-it)) |
 | `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` (`SHARE=`) |
 | `./build.sh deb`, `./build.sh arch` (`MAINTAINER=`, `URL=`) | a Debian package, a `PKGBUILD` with its source, in `build/pkg` (`tools/l2package.sl`) |
+| `tools/try_packages.sh [deb] [arch]` | both packages installed, used, upgraded and removed by `apt-get` and `pacman` in roots that are thrown away ([docs/tools.md](docs/tools.md#trying-the-packages)) |
 
 ## The seed
 

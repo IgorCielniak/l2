@@ -1,5 +1,6 @@
 import stdlib.sl
 import errno.sl
+import str.sl
 import except.sl
 
 # except.sl's try ... catch ... end: a throw ends the innermost try's body
@@ -57,6 +58,9 @@ word main
     ENOENT neg ENOENT neg err_is? puti cr err_msg puts
     ENOENT neg ENOENT err_is? puti cr drop
     42 "custom" err_new dup err_code puti cr dup err_msg puts err_free
+    # a record with a copy of its text
+    "made " "here" str_cat let s:str in 43 s err_copy s str_free end
+    dup err_code puti cr dup err_msg puts err_free
     exc_depth puti cr
     try exc_depth puti cr 2 throw catch drop exc_depth puti cr end
     0

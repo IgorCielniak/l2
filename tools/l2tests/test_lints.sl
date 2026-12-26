@@ -654,6 +654,20 @@ word main 1 2 3 f 4 5 g drop 2drop 0 end
     err "1 warning(s) emitted" assert-contains
 end
 
+# `?ret` in a compile-time word goes on when the value is not negative: the
+# code after it runs.  After fail-ret none does.
+test "-W unreachable: ?ret and fail-ret in compile-time words"
+    "q.sl" "import stdlib.sl
+word goes-on dup 2 % if ?ret drop 0 end 2 / end
+compile-only
+word stops dup 2 % if fail-ret 1 drop end 2 / end
+compile-only
+word main 0 end
+" "-W unreachable" check-scratch
+    err "1 warning(s) emitted" assert-contains
+    err "q.sl:4:" assert-contains
+end
+
 test "-W else-if"
     "e.sl" "import stdlib.sl
 word f
@@ -673,6 +687,34 @@ word main 1 f puti cr 0 end
     err "`else ... if ... end end` is `elif ... if ... end`" count_of 2 assert=
     err "e.sl:4:22" assert-contains
     err "e.sl:4:40" assert-contains
+end
+
+# The first `if` after an elif is its own: one more on the line, after the
+# chain's end, was meant to be it.  A chain that is a value is none of those.
+test "-W elif-condition"
+    "c.sl" "import stdlib.sl
+#f [*, a:ptr | n:int] -> [*]
+word f
+    let a n in
+        n 7 == if 1
+        elif n 0 > if a c@ '#' == else 0 end if drop else drop end
+        n 7 == if 1
+        elif n 8 == if 5
+        elif n 0 > if a c@ '#' == else 0 end if drop else drop end
+        n 7 == if 1 elif n 0 > if 4 else 0 end if a puti end
+        n 7 == if 1
+        elif n 0 > if 4
+        else 0 end if a puti end
+        n 7 == if 1
+        elif n 0 > if 4 else 0 end
+        if a puti end
+    end
+end
+word main 0 end
+" "-W elif-condition --no-stack-check" check-scratch
+    err "2 warning(s) emitted" assert-contains
+    err "c.sl:6:46" assert-contains
+    err "c.sl:9:46" assert-contains
 end
 
 # What is there several times is told once, with its other places, the word it

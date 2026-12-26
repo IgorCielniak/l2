@@ -116,7 +116,7 @@ word report_write
             defer fd close ignore end
             rows for i in
                 # (the fourth row cannot be written, as on a full disk)
-                i 3 == if ENOSPC neg ?ret drop end
+                i 3 == if ENOSPC fail-ret end
                 fd "a row\n" write_all ?ret drop
             end
             0

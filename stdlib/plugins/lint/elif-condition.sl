@@ -1,0 +1,77 @@
+# elif-condition - a lint: an `if` meant to stand in an elif's condition
+#
+#   l2s -W elif-condition app.sl
+#
+#   x 0 == if ...
+#   elif n 0 > if a c@ '#' == else 0 end if ...     # wrong
+#   elif a n first-is-hash? if ...                  # right: a word has the test
+#
+# The first `if` after an `elif` is the elif's own, so `end` closes the whole
+# chain and the last `if` takes a cell that only the elif and the else left: in
+# the branches before them it takes one of the caller's.
+#
+# Told is a chain that ends on the line of its last elif, with an else there
+# and an `if` right after it, when the chain began on another line.  One
+# written in one line is a value (`x if 1 elif y if 2 else 0 end if ...`).
+
+import ../../core.sl
+import ../../tree.sl
+
+#run [* | defs] -> [*]
+word run
+    let defs in
+        defs list-length for i in
+            defs i list-get ct-def-tree let tree in
+                tree nil? not if
+                    tree tree-lists let lists in
+                        lists list-length for k in lists k list-get check end
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+
+#check [* | nodes] -> [*]
+# A list of nodes: each if after a chain.
+word check
+    let nodes in
+        nodes list-length 1 - 0 max for i in
+            nodes i list-get nodes i 1 + list-get let chain next in
+                chain node-op "if" string-equal? if next node-op "if" string-equal? else 0 end if chain next pair end
+            end
+        end
+    end
+end
+compile-only
+
+#pair [*, chain | next] -> [*]
+word pair
+    let chain next in
+        next "line" map-get drop chain "line" map-get drop let at from in
+            at from == if ret end
+            chain "parts" map-get not if drop ret end
+            0 let parts elifs in
+                parts list-length for i in
+                    parts i list-get let p in
+                        # (an elif at the line starts the count anew)
+                        p "line" map-get drop at == if
+                            p node-op "elif" string-equal? if 1 elifs! end
+                            elifs p node-op "else" string-equal? and if 2 elifs! end
+                        end
+                    end
+                end
+                elifs 2 == if
+                    "elif-condition"
+                    "this `if` is after the chain, not the elif's: an elif's condition ends at its first `if`; give the condition a word of its own, or write it with `and`"
+                    next ct-lint-warn
+                end
+            end
+        end
+    end
+end
+compile-only
+
+word plugin-init "elif-condition" "run" ct-lint-define end
+compile-only

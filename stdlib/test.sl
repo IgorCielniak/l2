@@ -268,12 +268,7 @@ compile-only
 #__l2t-at-end [* | tokens] -> [*]
 # Appends the tokens at the end of the input (as lambda.sl does), so they
 # are compiled after the rest of the file.
-word __l2t-at-end
-    ct-parser-get-pos ct-parser-remaining + ct-parser-set-pos
-    >r
-    ct-parser-inject
-    r> ct-parser-set-pos drop
-end
+word __l2t-at-end ct-parser-inject-end end
 compile-only
 
 #__l2t-block [*] -> [* | name]

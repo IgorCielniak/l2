@@ -460,10 +460,10 @@ quit
 l2 db crash.sl < session.txt; echo
 ```
 
-<!-- varies: (l2db) <3> -->
+<!-- varies: (l2db) <3> | Breakpoint 1 at -->
 
 ```text
-(l2db) Breakpoint 1 at 0x40045a: report, crash.sl:16
+(l2db) Breakpoint 1 at 0x40049a: report, crash.sl:16
 (l2db) Breakpoint 1, report at crash.sl:16
 16	    let name:str list in
 (l2db) <3> 4197347 5 136931438415872

@@ -49,6 +49,54 @@ l2s square.sl --macro-preview --no-artifact 2>&1 | grep -A 1 'sq at' | tail -1
   expand: 9 9 *
 ```
 
+### Try it: the third power
+
+<!-- exercise: cube -->
+
+`cube 3` shall become `3 3 * 3 *`. Write what the macro emits.
+
+```l2 start
+import stdlib.sl
+
+macro cube (x) `$x` emit ;
+```
+
+```l2 tests
+import test.sl
+
+test "of 3 and of 10"
+  cube 3 27 assert=
+  cube 10 1000 assert=
+end
+
+test "of a name"
+  5 let n in cube n 125 assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The quotation is the code as you would write it by hand, with `$x` in the place of the
+   number. `x` stands in it three times.
+2. By hand it is `3 3 * 3 *`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+macro cube (x) `$x $x * $x *` emit ;
+```
+
+Worth keeping: a macro's argument comes after its name, and is put in as it was written. Nothing is
+computed before that.
+
+</details>
+
 ## Arguments are tokens
 
 The arguments come *after* the name of a macro: `sq 9`, not `9 sq`. Each is one token, just
@@ -69,6 +117,59 @@ end
 ```output
 heyhey
 ```
+
+### Try it: only when
+
+<!-- exercise: when -->
+
+`when` takes two pieces of code. It runs the second one when the first leaves something else
+than 0: ``when `n 5 >` `"large" puts` ``. There is only the comment yet. Write the whole macro.
+
+```l2 start
+import stdlib.sl
+
+# when `CONDITION` `BODY`: BODY runs when CONDITION leaves a flag that is not 0
+```
+
+```l2 tests
+import test.sl
+
+#size [* | n:int] -> [* | s:int]
+word size
+  0 let n s in
+    when `n 5 >` `1 s!`
+    when `n 100 >` `2 s!`
+    s
+  end
+end
+
+test-each "size" ( 3 0 ) ( 7 1 ) ( 500 2 )
+  let n want in n size want assert= end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. Two arguments: `macro when (cond body) ... ;`. An argument in backticks is more than one
+   token.
+2. By hand you would write the condition, `if`, the body and `end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+# when `CONDITION` `BODY`: BODY runs when CONDITION leaves a flag that is not 0
+macro when (cond body) `$cond if $body end` emit ;
+```
+
+Worth keeping: a word gets values. A macro gets code, so it can decide whether the code runs.
+
+</details>
 
 ## Computing while compiling
 
@@ -133,6 +234,63 @@ l2s wrong.sl --no-artifact 2>&1 | grep '^error'
 ```text
 error[ct-parser-error-raised]: percent: write a number, as in percent 20
 ```
+
+### Try it: minutes in the source
+
+<!-- exercise: minutes -->
+
+`minutes 5` shall be the number 300, computed by the compiler. The argument is a token, and
+its number is there already, as n.
+
+```l2 start
+import stdlib.sl
+
+macro minutes (m)
+  $m token-lexeme try-string>int let n ok in
+    ok not if "minutes: write a number, as in minutes 5" ct-parser-error end
+    `0` emit
+  end
+;
+```
+
+```l2 tests
+import test.sl
+
+test "5 and 90"
+  minutes 5 300 assert=
+  minutes 90 5400 assert=
+end
+
+test "after a number"
+  1000 minutes 10 - 400 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `$( ... )` in a quotation runs code in the compiler, and puts the value there.
+2. The code is `n 60 *`, so the quotation is `` `$( n 60 * )` ``.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+macro minutes (m)
+  $m token-lexeme try-string>int let n ok in
+    ok not if "minutes: write a number, as in minutes 5" ct-parser-error end
+    `$( n 60 * )` emit
+  end
+;
+```
+
+Worth keeping: what stands in `$( )` runs once, in the compiler. The program only has the result.
+
+</details>
 
 ## Code as text
 
@@ -225,6 +383,67 @@ end
 `char`, `literal`, `syntax` and `any`. `$( ... ),+` fits one or more, with commas between
 them. In the quotation `$( ... )*` repeats its code for each of them.
 
+### Try it: words between
+
+<!-- exercise: clip -->
+
+`clip to 10` shall limit the number on the stack to 10 at most, and `clip from 3 to 10` to 3 at
+least as well. The first pattern is there. Add the second one.
+
+```l2 start
+import stdlib.sl
+
+macro clip
+  match
+    [to, $high:int] => `$high min` emit
+    [_] => "clip: write to N, or from N to N" ct-parser-error
+  end
+;
+```
+
+```l2 tests
+import test.sl
+
+test "to"
+  50 clip to 10 10 assert=
+  5 clip to 10 5 assert=
+end
+
+test "from and to"
+  50 clip from 3 to 10 10 assert=
+  1 clip from 3 to 10 3 assert=
+  5 clip from 3 to 10 5 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. A pattern is a list of tokens with commas between them. A word stands for itself, and
+   `$low:int` catches a number.
+2. `[from, $low:int, to, $high:int] =>`, and what it emits has both `min` and `max`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+macro clip
+  match
+    [from, $low:int, to, $high:int] => `$high min $low max` emit
+    [to, $high:int] => `$high min` emit
+    [_] => "clip: write to N, or from N to N" ct-parser-error
+  end
+;
+```
+
+Worth keeping: the first pattern that fits is taken, and the last one, `[_]`, says what is right.
+
+</details>
+
 ## Reading the tokens yourself
 
 When no pattern does, take the tokens one at a time. `ct-parser-consume` gives the next one
@@ -300,6 +519,76 @@ end
 1
 1
 ```
+
+### Try it: a word from a name
+
+<!-- exercise: switch -->
+
+`switch light` shall define three words: `light-on` and `light-off`, which set it, and `light?`,
+which leaves 1 or 0. Two of them are missing.
+
+```l2 start
+import stdlib.sl
+import gvars.sl
+
+# switch NAME: NAME-on, NAME-off and NAME?
+macro switch (name)
+  "switch" gensym let var in
+    `global $( var )
+     word $( $name )-on $( var ) 1 ! end` emit
+  end
+;
+```
+
+```l2 tests
+import test.sl
+
+switch light
+switch radio
+
+test "on and off"
+  light? 0 assert=
+  light-on light? 1 assert=
+  light-off light? 0 assert=
+end
+
+test "each has its own"
+  radio-on
+  radio? 1 assert=
+  light? 0 assert=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `$( $name )-on` makes one name of the argument and `-on`. In the same way you make
+   `$( $name )-off` and `$( $name )?`.
+2. The last one reads the global: `word $( $name )? $( var ) @ end`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import gvars.sl
+
+# switch NAME: NAME-on, NAME-off and NAME?
+macro switch (name)
+  "switch" gensym let var in
+    `global $( var )
+     word $( $name )-on $( var ) 1 ! end
+     word $( $name )-off $( var ) 0 ! end
+     word $( $name )? $( var ) @ end` emit
+  end
+;
+```
+
+Worth keeping: when you write the same three words for the third time, let a macro write them.
+
+</details>
 
 ## When something goes wrong
 

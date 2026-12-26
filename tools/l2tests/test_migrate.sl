@@ -574,7 +574,7 @@ test "a file with nothing to change"
     "plain.sl" "import stdlib.sl\n\nword main 1 if 2 else 3 end puti cr 0 end\n" migrated
     "import stdlib.sl\n\nword main 1 if 2 else 3 end puti cr 0 end\n" assert-str=
     code 0 assert=
-    out "l2migrate: nothing to change in 1 file\n" assert-str=
+    out "l2 migrate: nothing to change in 1 file\n" assert-str=
 end
 
 test "a directory: its .sl files"
@@ -653,7 +653,7 @@ test "an unknown rule is an error"
     "rule.sl" chain write-scratch 2drop
     "--rule nope rule.sl" migrate
     code 3 assert=
-    err "l2migrate: no rule nope" assert-contains
+    err "l2 migrate: no rule nope" assert-contains
     "rule.sl" read-scratch chain assert-str=
 end
 
@@ -952,7 +952,7 @@ test-each "c@ and c! by what they are where they stand"
             # (a second run changes nothing)
             scratch "--rule bytes --write b.sl" gv-tool-in
             code 0 assert=
-            out "l2migrate: nothing to change in 1 file\n" assert-str=
+            out "l2 migrate: nothing to change in 1 file\n" assert-str=
         end
     end
 end
@@ -986,7 +986,7 @@ word fill
 end
 
 #count [* | n:int] -> [* | n:int]
-word count let c in c 1 + c! c end end
+word count let c in c 1 + c! c 1 + c! c 1 + c! c 1 + c! c end end
 
 word main 8 alloc 8 fill 1 count puti cr 0 end
 " let t tn in

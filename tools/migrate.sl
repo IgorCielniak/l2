@@ -141,10 +141,10 @@ word flush
 end
 
 #error [*, addr | len] -> [*]
-# "l2migrate: MESSAGE" on stderr; the exit status will be 3.
+# "l2 migrate: MESSAGE" on stderr; the exit status will be 3.
 word error
     flush
-    "l2migrate: " ewrite_buf eputs
+    "l2 migrate: " ewrite_buf eputs
     1 t_error!
 end
 
@@ -3010,6 +3010,62 @@ word bt-markdown
     end
 end
 
+global bt_said      # the first run's lines of the reports: a da of line numbers
+
+#bt-said-numbers [*, addr, len, mark, mark_len | lines] -> [* | lines]
+# The numbers after each MARK in the text added to the list.
+word bt-said-numbers
+    let a n m mn said in
+        while a n m mn index_of dup 0 >= do
+            mn + let k in a k + a! n k - n! end
+            0 while n 0 > if a c@ '0' - 10 u< else 0 end do 10 * a c@ '0' - + a 1 + a! n 1 - n! end
+            said swap da_push said!
+        end
+        drop said
+    end
+end
+
+#bt-said-lines [*, addr | len] -> [* | lines]
+# The lines (in the copy that was compiled) the compiler's reports name.
+word bt-said-lines
+    let a n in
+        ".l2migrate-" getpid int>str str_cat ".sl:" str_cat let m mn in
+            a n "line " a n m mn 8 da_new bt-said-numbers bt-said-numbers
+            m mn str_free
+        end
+    end
+end
+
+#bt-top-line? [* | off] -> [* | flag]
+# A definition may start at the line's start off.
+word bt-top-line?
+    dup cur_text_n @ >= if drop 0 ret end
+    cur_text @ over + cur_text_n @ rot - let p n in
+        p c@ is_alpha? p c@ ':' == or if p n "end" starts_with? not else 0 end
+    end
+end
+
+#bt-suspect? [* | off] -> [* | flag]
+# The compiler complained of the definition the place is in.
+word bt-suspect?
+    let o in
+        cur_text @ o "\n" count_of let line in
+            line line let from to in
+                o while dup 0 > if dup cur_text @ + 1 - c@ '\n' == if dup bt-top-line? not else 1 end else 0 end do
+                    1 - dup cur_text @ + c@ '\n' == if from 1 - from! end
+                end drop
+                o while dup cur_text_n @ < if dup cur_text @ + 1 - c@ '\n' == if dup bt-top-line? not else 1 end else 0 end do
+                    dup cur_text @ + c@ '\n' == if to 1 + to! end 1 +
+                end drop
+                bt_said @ da_len for k in
+                    bt_said @ k da_get 1 - dup from >= swap to <= and if 1 ret end
+                end
+                0
+            end
+        end
+    end
+end
+
 #bt-compiled [* | order] -> [* | reports]
 # The warnings and errors the compiler has for the file with the edits
 # made (-1: it could not be asked).
@@ -3024,6 +3080,7 @@ word bt-compiled
             o_timeout @ 1000 * cmd_timeout
             dup cmd_capture let cmd oa on ea en code in
                 cmd cmd_free p pn unlink drop
+                bt_said @ 0 == if ea en bt-said-lines bt_said! end
                 ea en "\nwarning" count_of ea en "warning" starts_with? + ea en "\nerror" count_of + ea en "error" starts_with? +
                 oa on str_free ea en str_free t tn str_free p pn str_free
             end
@@ -3033,14 +3090,16 @@ end
 
 #bt-meant [*] -> [*]
 # Each c! that stays tried as a byte store: said when the compiler has
-# less to say then.
+# less to say then. (Of many only those in a definition it complains of.)
 word bt-meant
     bt_kept @ da_len 0 == o_l2s @ 0 == or if ret end
+    0 bt_said!
     cur_edits @ 7 by-offset let ord in ord bt-compiled ord da_free end
     let was in
         was 1 < if ret end
         bt_kept @ da_len for k in
             bt_kept @ k da_get let o in
+                bt_kept @ da_len 4 > if o bt-suspect? not if continue end end
                 o 1 "u8" "" edit
                 cur_edits @ 7 by-offset let ord in ord bt-compiled ord da_free end
                 let now in
@@ -3128,7 +3187,7 @@ end
 
 #usage-text [*] -> [*, addr | len]
 word usage-text
-    "l2migrate: rewrite L2 source for a change of the syntax, token by token.
+    "l2 migrate: rewrite L2 source for a change of the syntax, token by token.
 
   l2 migrate [--check | --write | --diff] [OPTIONS] FILE|DIR...
 
@@ -3330,7 +3389,7 @@ end
 word summary
     notes-buf
     let sb in
-        sb "l2migrate: " strbuf_append
+        sb "l2 migrate: " strbuf_append
         t_changed @ 0 == if
             "nothing to change in " strbuf_append in_reals @ strlist_len strbuf_append_int
             in_reals @ strlist_len 1 == if " file" else " files" end strbuf_append

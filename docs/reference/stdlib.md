@@ -911,8 +911,10 @@ Before the first table `512 db.page_size!` sets the size of the pages (4096), an
 `2 db.encoding!` UTF-16 (3: big-endian).
 
 100,000 rows in one transaction take about as long as with SQLite, also with an index on the
-table. Slower than SQLite: updates of 100,000 rows, up to 1.5 times as long, and above all an index
-made for rows that are there already, 3 to 4 times (SQLite sorts them first). A row in a transaction
+table. Slower than SQLite: updates of 100,000 rows, up to 1.5 times as long, and an index made for
+rows that are there already, 1.3 to 2 times. Such an index is sorted first, in parts of
+`db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name
+beside the database. The index itself is in memory until the commit. A row in a transaction
 of its own waits for the disk several times (7 ms where this was measured).
 
 ## Patterns as words (`regex_words.sl`)

@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `tools/try_packages.sh` installs, uses, upgrades and removes the Debian and the Arch package with `apt-get` and `pacman`, in roots that are thrown away.
+- Fixed: an installed `lev` had the path of the directory it was built in, and an install took Python's `__pycache__` along.
+- Fixed: the Arch package had no static library (makepkg takes `.a` files out), so programs with `eval.sl` could not be linked.
+- Fixed: `l2s --script` and `--ct-run-main` could not link a program that uses `eval.sl` (`undefined reference to l2s_eval`).
 - `l2 find '3 4 -> 7'`: the words that do what an example says, of the library and of your program: `'"hello" -> "HELLO"'`, `'[3 1 2] -> [1 2 3]'`; short programs when no word does it (`3 4 -> 14` is `+ 2 *`); several examples with `;` between them. Words that touch files, processes or anything else outside are not tried, and the tries run where the kernel lets them do nothing. Also `:find` in the REPL, and in `l2 docs`. See `docs/reference/find.md`.
 - The REPL: a line of comment belongs to the definition typed after it, so `:doc` and `:effect` show it.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

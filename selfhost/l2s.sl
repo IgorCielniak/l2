@@ -47739,7 +47739,7 @@ word build-program
             ct-tb-n @
             let s in
                 "ld -z noexecstack --eh-frame-hdr -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
-                ".o'" tb-append tb-link-args
+                ".o'" tb-append uses-eval? if tb-eval-lib end tb-link-args
                 " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
                 1 asm-tmp tb-append ".o'; exit $s" tb-append
                 ct-tb s + ct-tb-n @ s - sh-run
@@ -47768,7 +47768,7 @@ word build-program
             # warns of an executable stack when it links libraries with one)
             "' && ld -z noexecstack --eh-frame-hdr -o '" tb-append 1 asm-tmp tb-append "' '" tb-append 1 asm-tmp tb-append
             # (linked as the program is: its -l libraries, archives and objects)
-            ".o'" tb-append tb-link-args
+            ".o'" tb-append uses-eval? if tb-eval-lib end tb-link-args
             " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2; s=$?; rm -f '" tb-append
             1 asm-tmp tb-append ".o' '" tb-append 0 asm-tmp tb-append "'; exit $s" tb-append
         end

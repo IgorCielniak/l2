@@ -4721,8 +4721,8 @@ end
 
 #lk-ct-link [*] -> [* | done:flag]
 # The program --ct-run-main and --leak-check run (1 asm-tmp, linked from
-# the object beside it, as ld links it: the command line's -l libraries,
-# archives and objects, libc and libm) linked by the own linker: 1, the
+# the object beside it, as ld links it: l2s's library for eval, the command
+# line's -l libraries, archives and objects, libc and libm) linked by the own linker: 1, the
 # object removed; 0 with --linker ld or cc.  What the own linker cannot
 # link goes to ld, unless --linker own was asked for.
 word lk-ct-link
@@ -4736,7 +4736,7 @@ word lk-ct-link
             0 lk-kind! 0 lk-pie! 0 lk-strip! 0 lk-libc! pa lk-out!
             ct-tb-n @
             let s in
-                ob dup strlen tb-quoted 1 lk-tbmode! tb-link-args 0 lk-tbmode! " -lc -lm" tb-append
+                ob dup strlen tb-quoted uses-eval? if tb-eval-lib end 1 lk-tbmode! tb-link-args 0 lk-tbmode! " -lc -lm" tb-append
                 ct-tb s + ct-tb-n @ s - elf-link
                 ct-tb-n s !
             end
@@ -4745,7 +4745,7 @@ word lk-ct-link
                 ct-tb-n @
                 let s in
                     "ld -z noexecstack --eh-frame-hdr -o '" tb-append pa pn tb-append "' '" tb-append ob dup strlen tb-append
-                    "'" tb-append 2 lk-tbmode! tb-link-args 0 lk-tbmode! " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2" tb-append
+                    "'" tb-append uses-eval? if tb-eval-lib end 2 lk-tbmode! tb-link-args 0 lk-tbmode! " -dynamic-linker /lib64/ld-linux-x86-64.so.2 -lc -lm >&2" tb-append
                     ct-tb s + ct-tb-n @ s - sh-run
                     ct-tb-n s !
                 end

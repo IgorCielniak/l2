@@ -168,6 +168,35 @@ tool of the system they are for is needed, and the same commit gives the same `.
 A package keeps the tree in `/usr/lib/l2`; `apt remove l2` or `pacman -R l2` removes it, and
 `l2 upgrade` leaves it to them. The version is `0.r` with the number of commits, and the commit.
 
+### Trying the packages
+
+`tools/try_packages.sh` tries both packages with the real package managers in roots that are thrown
+away: it installs the package, uses it as a user without rights (programs built and run, the tools,
+lev and `l2 docs` on a terminal, the manual, a C program with `libl2`), upgrades it to a newer
+version with a file more and one less, uses that, removes it, and compares the files with those from
+before. It stops at the first thing that is wrong.
+
+```sh
+tools/try_packages.sh          # both
+tools/try_packages.sh deb      # on Debian and its relatives
+tools/try_packages.sh arch     # on any system, with the network
+```
+
+| | `deb` | `arch` |
+|---|---|---|
+| the root | this system's files under an overlay whose changes are in memory | Arch's official bootstrap image, unpacked; its signature is checked |
+| the tools | `apt-get`, `dpkg` | `makepkg` (a user's), `pacman` |
+| needs | `sudo` | `sudo`, `curl`, `zstd`, `sqv` or `gpg`; 150 MB to download, 1.5 GB of disk while it runs |
+
+Nothing is installed on the machine itself. `sudo` is for the mounts and `chroot`; the mounts are in
+a mount namespace of their own and end with it. The files are in `~/.cache/l2/try-packages`
+(`--dir DIR` for another place) and are removed at the end, all but the image's archive, which the
+next run takes again; delete the directory for a newer one, or when you are done. `--keep` leaves
+everything, to look at. If this system has the package `l2` already, `deb` refuses.
+
+What needs neither root nor the network is in the suite: `tools/l2tests/run.sh tools/l2tests/test_install.sl` has `dpkg`
+install, check, upgrade and purge the package in a root of its own.
+
 ## Dependencies
 
 A project's dependencies are git repositories. `l2 add URL` clones one into the

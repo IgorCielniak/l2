@@ -916,6 +916,23 @@ word _fz_start
     end
 end
 
+#_fz_no_address [* | f:Fuzz] -> [*]
+# The crash handler's first line without what it says of the address.
+word _fz_no_address
+    let f:Fuzz in
+        f.err_text@ f.err_len@ let a n in
+            a n '\n' index_of_byte dup 0 < if drop n end
+            a over " address " index_of let line at in
+                a n "error: " starts_with? not at 0 < or if ret end
+                a at 16 - 0 max + line at 16 - 0 max - ": " index_of at 16 - 0 max + let from in
+                    a from + a line + n line - memmove
+                    n line from - - f.err_len!
+                end
+            end
+        end
+    end
+end
+
 #_fz_failed [*, f:Fuzz | status:int] -> [* | sig:int]
 # What made the child end that way, in the shared part: 0 when nothing did,
 # or a number that is the same for the same failure of another input.
@@ -923,6 +940,8 @@ word _fz_failed
     let f:Fuzz status in
         f.sh@ let sh:FuzzShared in
             f.errs@ f.err_text@ FUZZ_TEXT 0 syscall.pread64 0 max f.err_len!
+            # (the address is told by the report, and is another each time)
+            f _fz_no_address
             status wifexited if
                 status wexitstatus let code in
                     code FUZZ_NOTED == sh.kind@ 0 != and if

@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A crash in a program built with `--crash-handler` or `--debug` is reported with the file and line, of each caller too, and with the address: `segmentation fault in word get at a.sl:4: reading address 8 (a null pointer?)`. It says whether the address was read, written or executed, and what it may be; a division by zero (`arithmetic error` before), a quotient that does not fit, a stack that ran over and an illegal instruction are called that. Words copied into their callers and, with `--debug`, macros are named. A word that calls itself is one line with a count. The report goes on when the stack or the tables are damaged. `_start` is no longer in it. See [what a crash says](docs/compiler.md#what-a-crash-says).
+- `crash_brief` (`process.sl`): of such a report, what happened and in which word.
+- Fixed: `l2 fuzz` said nothing when it could not run the compiler.
+- An effect written after a word's name (`word get [* | p] -> [* | n] ...`) is answered with where it goes, a comment before the word; the message for its `|` said to write `bor`.
 - A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
 - `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.
 - What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.

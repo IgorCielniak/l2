@@ -849,6 +849,140 @@ test "the journal of another program is undone, one of a program at work is not"
     end
 end
 
+#long-text [*, id | round] -> [*, addr | len]
+# The text of row id: up to 5000 bytes that begin with its number.
+word long-text
+    let id round in
+        id 1009 * round 731 * + 5000 % 64 strbuf_new let n sb in
+            sb id strbuf_append_int drop
+            while sb strbuf_len n < do sb 'a' id sb strbuf_len + 26 % + strbuf_append_char drop end
+            sb strbuf_detach
+        end
+    end
+end
+
+test "walks and long values whose pages are all over the file, with little memory and much"
+    "a.db" made let db:Sqlite in
+        512 db.page_size!
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, n INT, s TEXT)" sq_define drop
+        db "CREATE INDEX ts ON t(n, s)" sq_define drop
+        # (what is deleted leaves its pages to others: no value's follow each other for long)
+        3 for round in
+            db sq-transaction
+                90 for i in
+                    i round + 3 % 0 == round 0 == or if
+                        db "t" i sq_delete drop
+                        i round long-text let s:str in db "t" sq-insert id:int n:int s:str in i i 7 * 90 % s end drop s str_free end
+                    end
+                end
+            end
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+    "a.db" scratch-path sq_open let db:Sqlite in
+        [ 1 3000 40000 10000000 ] let sizes in
+            4 for k in
+                sizes k arr_get db.cache!
+                2 for back in
+                    0 db "t" sq_rows back if sq_reverse end let count c:SqRows in
+                        while c sq_next do
+                            c sq_rowid let i in
+                                back if 89 count - else count end i assert=
+                                i 1 + 3 % 0 == if 1 elif i 2 + 3 % 0 == if 2 else 0 end i swap long-text let want:str in
+                                    c 2 sq_text want assert-str=  want str_free
+                                end
+                            end
+                            count 1 + count!
+                        end
+                        c sq_rows_free  count 90 assert=
+                    end
+                end
+                0 db "ts" sq_rows_by let count c:SqRows in
+                    while c sq_next do c 1 sq_int count assert=  count 1 + count! end
+                    c sq_rows_free  count 90 assert=
+                end
+                db "ts" sq_rows_by let c:SqRows in c sq_count 90 assert= c sq_rows_free end
+            end
+            sizes arr_free
+        end
+        db sq_close
+    end
+end
+
+test "integers of every size are found in an index, and the rows on both sides"
+    "a.db" made let db:Sqlite in
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, a)" sq_define drop
+        db "CREATE INDEX up ON t(a)" sq_define drop
+        db "CREATE INDEX down ON t(a DESC)" sq_define drop
+        64 da_new let all in
+            [ 0 0x7fffffffffffffff 0x8000000000000000 ] let ends in 3 for i in all ends i arr_get da_push all! end ends arr_free end
+            62 for k in 3 for d in 2 for sign in
+                1 k shl d 1 - + sign if neg end let n in
+                    0 all da_len for i in all i da_get n == or end not if all n da_push all! end
+                end
+            end end end
+            db sq-transaction
+                all da_len for i in db "t" sq-insert id:int a:int in i all i da_get end drop end
+                # others that sort before and after them
+                db "t" sq-insert id:int in 1000 end drop
+                db "t" sq-insert id:int a:str in 1001 "text" end drop
+            end
+            all da_len for i in
+                all i da_get 0 0 let n less more in
+                    all da_len for j in
+                        all j da_get let m in m n < if less 1 + less! end m n > if more 1 + more! end end
+                    end
+                    2 for down in
+                        down if "down" else "up" end let ix:str in
+                            db ix n sq_where_int let c:SqRows in
+                                c sq_next assert-true  c sq_rowid i assert=  c sq_next assert-false
+                                c sq_rows_free
+                            end
+                            sq_values_new let key:SqValues in
+                                key n sq_add_int
+                                # (NULL is before all integers, a text after them)
+                                db ix sq_rows_by key sq_from let c:SqRows in c sq_count down if less else more end 2 + assert= c sq_rows_free end
+                                db ix sq_rows_by key sq_to let c:SqRows in
+                                    0 while c sq_next do 1 + end down if more else less end 2 + assert=
+                                    c sq_rows_free
+                                end
+                                db ix sq_rows_by key sq_from sq_reverse let c:SqRows in
+                                    0 while c sq_next do 1 + end down if less else more end 2 + assert=
+                                    c sq_rows_free
+                                end
+                                key sq_values_free
+                            end
+                        end
+                    end
+                end
+            end
+            all da_free
+        end
+        db sq_close
+    end
+end
+
+test "gaps in a page are used again, and the page is put together when none is long enough"
+    "a.db" made let db:Sqlite in
+        512 db.page_size!
+        db "CREATE TABLE t(id INTEGER PRIMARY KEY, s TEXT)" sq_define drop
+        db sq-transaction 8 for i in "x" 40 str_repeat let s:str in db "t" sq-insert id:int s:str in i s end drop s str_free end end end
+        "a.db" scratch-path file_size let before in
+            400 for k in
+                k 5 * 8 % k 13 * 50 % let i n in
+                    db "t" i sq_delete 1 assert=
+                    "y" n str_repeat let s:str in db "t" sq-insert id:int s:str in i s end drop s str_free end
+                end
+                k 40 % 0 == if "a.db" scratch-path db-problems "" assert-str= end
+            end
+            "a.db" scratch-path file_size before assert=
+        end
+        db sq_close
+    end
+    "a.db" scratch-path holds-together
+end
+
 # ---------------------------------------------------------------------------
 #  Beside sqlite3
 # ---------------------------------------------------------------------------

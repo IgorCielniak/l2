@@ -151,6 +151,8 @@ struct Sqlite
     field spare_keys SqValues* 4 # keys that are not used now
     field spare_count i64
     field near SqIndex*         # the index looked for last
+    field parts u8 512          # where several pages are read to at once (iovecs)
+    field run ptr               # room for a stretch of a long value, or 0
     field text ptr              # a strbuf and a value for what is made on the way
     field one SqValue
     field lock_cells i64 4
@@ -192,6 +194,7 @@ struct SqRows
     field depth i64             # the level it is on, -1: nowhere
     field page SqPage* 20
     field at i64 20
+    field ahead i64             # how many pages the next look ahead reads
     field visits i64            # the pages it went down to
     field writes i64            # db.writes when it did
     # the row it is on
@@ -585,6 +588,7 @@ word _sq_page_new
         db _sq_room_take let p:SqPage in
             p.piece@ let m in p SqPage.size memzero m p.piece! end
             p SqPage.size + p.data!  n p.number!  1 p.refs!
+            # (all but the zeros after it is the caller's to fill)
             p.data@ db.page_size@ + 32 memzero
             db.buckets@ n db.bucket_count@ 1 - band 8 * + let at in at @ p.chain!  at p ! end
             db.kept@ 1 + db.kept!
@@ -604,20 +608,23 @@ word _sq_page_drop
     end
 end
 
+#__sq_page_look [*, db:Sqlite | n:int] -> [* | p:SqPage]
+# The page when it is in memory, else 0.
+word __sq_page_look
+    let db:Sqlite n in
+        db.buckets@ n db.bucket_count@ 1 - band 8 * + @ as SqPage let p:SqPage in
+            while p if p.number@ n != else 0 end do p.chain@ p! end
+            p
+        end
+    end
+end
+
 #_sq_page_known [*, db:Sqlite | n:int] -> [* | p:SqPage]
 # The page when it is in memory (one more uses it), else 0.
 word _sq_page_known
-    let db:Sqlite n in
-        db.buckets@ n db.bucket_count@ 1 - band 8 * + @ as SqPage let p:SqPage in
-            while p do
-                p.number@ n == if
-                    p.refs@ 1 + p.refs!  1 p.again!
-                    p ret
-                end
-                p.chain@ p!
-            end
-            0 as SqPage
-        end
+    __sq_page_look let p:SqPage in
+        p if p.refs@ 1 + p.refs!  1 p.again! end
+        p
     end
 end
 
@@ -655,6 +662,45 @@ word _sq_page
             defer on-failure db p _sq_page_drop db p _sq_page_forget end
             db n p.data@ __sq_page_read
             p
+        end
+    end
+end
+
+#__sq_run_of [*, db:Sqlite, n:int | most:int] -> [* | count:int]
+# How many of the pages n, n + 1, ... can be read at once: they are in the
+# file (not in a WAL) and not in memory.
+word __sq_run_of
+    let db:Sqlite n most in
+        db.wal@ n 1 < or if 0 ret end
+        _SQ_PENDING db.page_size@ / 1 + n - 0 let locks k in
+            while k most < n k + db.pages@ <= and k locks != and do
+                db n k + __sq_page_look if break end
+                k 1 + k!
+            end
+            k
+        end
+    end
+end
+
+const _SQ_AHEAD 32              # so many pages at most
+
+#__sq_pages_ahead [*, db:Sqlite, n:int | count:int] -> [*]
+# Reads the pages from n on, which nobody uses yet, in one go.  When that
+# fails they are not in memory: who needs one reads it, and gets the error.
+word __sq_pages_ahead
+    let db:Sqlite n count in
+        count for i in
+            db n i + _sq_page_new let p:SqPage in
+                db.parts.addr i 16 * + let v in v p.data@ !  v 8 + db.page_size@ ! end
+            end
+        end
+        db.fd@ db.parts.addr count n 1 - db.page_size@ * syscall.preadv let got in
+            count for i in
+                db n i + __sq_page_look let p:SqPage in
+                    db p _sq_page_drop
+                    i 1 + db.page_size@ * got > if db p _sq_page_forget end
+                end
+            end
         end
     end
 end
@@ -1222,6 +1268,28 @@ word _sq_child
     end
 end
 
+#__sq_look_ahead [*, c:SqRows, p:SqPage | i:int] -> [*]
+# The walk goes from child to child of an inner page, and child i is next:
+# when it and those after it follow each other in the file they are read
+# together, twice as many each time.
+word __sq_look_ahead
+    let c:SqRows p:SqPage i in
+        c p i _sq_child let n in
+            c.db@ let db:Sqlite in
+                db n __sq_page_look if ret end
+                c.ahead@ 2 * 2 max _SQ_AHEAD min db.cache@ db.page_size@ 4 * / min c.ahead!
+                c.ahead@ p.cells@ 1 + i - min let most in
+                    1 let k in
+                        while k most < do c p i k + _sq_child n k + != if break end k 1 + k! end
+                        db n k __sq_run_of k!
+                        k 1 > if db n k __sq_pages_ahead end
+                    end
+                end
+            end
+        end
+    end
+end
+
 #_sq_leftmost [* | c:SqRows] -> [*]
 # Down to the first leaf under the page and cell it is at.
 word _sq_leftmost
@@ -1229,7 +1297,10 @@ word _sq_leftmost
         begin
             c _sq_top let p:SqPage in
                 p.kind@ 8 >= if ret end
-                c c p c.depth@ c.at@[] _sq_child _sq_down
+                c.depth@ c.at@[] let i in
+                    i if c p i __sq_look_ahead end
+                    c c p i _sq_child _sq_down
+                end
             end
         again
     end
@@ -1363,6 +1434,37 @@ word __sq_not_changed
     end
 end
 
+const _SQ_RUN 131072
+
+#__sq_load_run [*, c:SqRows | need:int] -> [* | done:flag]
+# The next pages of a long record, when there are several: they mostly
+# follow each other in the file, so a stretch of it is read, and used as far
+# as that is so.
+word __sq_load_run
+    let c:SqRows need in
+        c.db@ c.more@ let db:Sqlite n in
+            db.usable@ 4 - db.page_size@ let each size in
+                db n need c.have@ - each 1 - + each / _SQ_RUN size / min __sq_run_of let k in
+                    k 2 < if 0 ret end
+                    db.run@ 0 == if _SQ_RUN blk_alloc db.run! end
+                    db.fd@ db.run@ k size * n 1 - size * _sq_pread k size * < if 0 ret end
+                    k for i in
+                        db.run@ i size * + let p in
+                            c.total@ c.have@ - each min let m in
+                                c.big@ c.have@ + p 4 + m memcpy 2drop
+                                c.have@ m + c.have!
+                            end
+                            p be32@ c.more!
+                        end
+                        c.more@ n i + 1 + != if break end
+                    end
+                end
+            end
+            1
+        end
+    end
+end
+
 #_sq_load [*, c:SqRows | n:int] -> [*]
 # Gets at least the first n bytes of a record that goes on on other pages.
 word _sq_load
@@ -1383,6 +1485,7 @@ word _sq_load
                 c.big@ c.rec!
             end
             while c.have@ need < do
+                c need __sq_load_run if continue end
                 db c.more@ _sq_page let p:SqPage in
                     c.total@ c.have@ - db.usable@ 4 - min let k in
                         c.big@ c.have@ + p.data@ 4 + k memcpy 2drop
@@ -1593,7 +1696,7 @@ end
 # To the root of its tree.
 word _sq_start
     let c:SqRows in
-        c _sq_leave  0 c.visits!  0 c.own_on!
+        c _sq_leave  0 c.visits!  0 c.ahead!  0 c.own_on!
         c.db@ Sqlite.writes@ c.writes!
         c c.root@ _sq_down
     end
@@ -2615,6 +2718,7 @@ word sq_close
         while db.spare@ do db.spare@ let c:SqRows in c.own@ db.spare!  c __sq_rows_drop end end
         db.spare_count@ for i in i db.spare_keys@[] as SqValues sq_values_free end
         db.text@ strbuf_free
+        db.run@ if db.run@ _SQ_RUN blk_free end
         while db.pieces@ do db.pieces@ let m:SqPiece in db m __sq_piece_out m m.bytes@ map_free end end
         db _sq_unlock
         db.wal_fd@ 0 >= if db.wal_fd@ close ignore end

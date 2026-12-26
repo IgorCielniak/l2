@@ -20,6 +20,9 @@
 # its start fails and its solution passes; from control_flow on one of a page
 # has only the comment of the word to write.
 #
+# "projects" does both for the pages of docs/projects; the last step's program
+# has the definitions of examples/NAME.sl (`--verify` compares them).
+#
 # "parts" checks that each block marked "docs:skip-check (a part of FILE)"
 # is text of that file.
 #
@@ -245,15 +248,34 @@ end
 
 global g_learn_tool         # tools/l2learn.sl as this test built it (a path), or 0
 
+#verify-page [*, page | len] -> [*]
+# `l2 learn --verify` of the page finds nothing wrong.
+word verify-page
+    let page:str in
+        g_learn_tool "l2learn" _sup_tool dup strlen cmd_new "--verify" cmd_arg page cmd_arg
+        "--compiler" cmd_arg compiler-path cmd_arg "--docs" cmd_arg "docs" root-path cmd_arg "XDG_DATA_HOME" "data" scratch-path cmd_env run
+        code 0 != if report fail-test end
+    end
+end
+
+test-each "projects"
+    ( "wordfreq" ) ( "state_machine" ) ( "mandelbrot" ) ( "game_of_life" ) ( "minigrep" ) ( "calc" ) ( "bf" )
+    ( "json_query" ) ( "snake" ) ( "kvstore" ) ( "primes" ) ( "grammars" ) ( "mapped_dict" ) ( "http_server" )
+    let name:str in
+        name verify-page
+        "../projects/" name str_cat ".md" str_cat run-transcripts
+        "examples/" name str_cat ".sl" str_cat root-path file_read assert-true
+        let example:str in example "docs/projects/" name str_cat ".md builds" str_cat assert-contains end
+    end
+end
+
 test-each "exercises"
     ( "getting_started" ) ( "control_flow" ) ( "strings" ) ( "memory" ) ( "structs" ) ( "containers" ) ( "errors" )
     ( "kinds" ) ( "data" ) ( "files" ) ( "threads" ) ( "systems" ) ( "networking" ) ( "terminal_app" ) ( "testing" )
     ( "debugging" ) ( "performance" ) ( "build" ) ( "calling_c" ) ( "c_library" ) ( "embedding" )
     ( "macros" ) ( "ct_dsl" ) ( "modifiers_and_plugins" )
     let page:str in
-        g_learn_tool "l2learn" _sup_tool dup strlen cmd_new "--verify" cmd_arg page cmd_arg
-        "--compiler" cmd_arg compiler-path cmd_arg "--docs" cmd_arg "docs" root-path cmd_arg "XDG_DATA_HOME" "data" scratch-path cmd_env run
-        code 0 != if report fail-test end
+        page verify-page
         # (in one of them a word is written from nothing: its comment is the start's last line)
         page "getting_started" streq "docs/tutorials/" page str_cat ".md" str_cat root-path file_read ignore "```l2 start\n" split
         let first starts in

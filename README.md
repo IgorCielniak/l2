@@ -68,7 +68,7 @@ Some things need more: `cimport` reads C headers with a C compiler, and
 
 **[Getting started](docs/tutorials/getting_started.md)** goes on from here. It teaches the
 stack from the beginning. `./l2 learn` teaches the same with exercises, in the editor, with
-results as you type.
+results as you type, and then builds whole programs with you, a step at a time.
 
 ## A look at the language
 

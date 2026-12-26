@@ -1,6 +1,6 @@
 # minigrep - search lines for a regular expression, a small grep
 #
-#   l2s examples/minigrep.sl -o minigrep
+#   l2 build examples/minigrep.sl -o minigrep
 #   ./minigrep [-i] [-n] [-c] [-v] [-o] PATTERN [FILE...]
 #   ./minigrep -n 'ERROR|WARN' app.log
 #   dmesg | ./minigrep -i -c usb
@@ -16,115 +16,120 @@
 #
 # Run without any argument, it runs a few sample command lines over its
 # standard input instead: each one is an array of C strings handed to
-# argparse.sl's ap_parse_args, as the real command line would be by
-# ap_parse.
+# argparse.sl's ap_parse_args, as the real command line would be.
+#
+# docs/projects/minigrep.md builds this program step by step.
 
 import stdlib.sl
-import regex.sl
 import argparse.sl
-import fs.sl
-import process.sl
-import strbuf.sl
-import str.sl
 import fmt.sl
+import fs.sl
 import gvars.sl
+import process.sl
+import regex.sl
+import str.sl
 
-global re                   # the compiled pattern
-global opt_count            # the options given
-global opt_number
-global opt_invert
-global opt_only
-global show_name            # print "FILE:" before each line (several files)
-global selected             # lines selected in all the inputs
+# What to look for, how to show it, and what was found.
+struct Grep
+    field re ptr            # the compiled pattern
+    field count? flag       # -c
+    field number? flag      # -n
+    field invert? flag      # -v
+    field only? flag        # -o
+    field name? flag        # "FILE:" before each line (several files)
+    field selected int      # lines selected in all the inputs
+end
+
 global stdin_addr           # standard input, read once (a str_free string)
 global stdin_len
 
 # ── Searching one text ────────────────────────────────────────
 
-#selected? [*, addr | len] -> [* | flag]
+#selected? [*, g:Grep, line:ptr | len:int] -> [* | flag:flag]
 # Whether the line is selected: it matches, or with -v it does not.
 word selected?
-    re @ -rot regex_search 0 != opt_invert @ !=
+    let g:Grep line:str in g.re@ line regex_search 0 != g.invert?@ 0 != != end
 end
 
-#prefix [*, name_addr, name_len | lineno] -> [*]
+#prefix [*, g:Grep, name:ptr, name_len:int | lineno:int] -> [*]
 # "NAME:" and "LINENO:" as the options ask.
 word prefix
-    -rot show_name @ if write_buf ':' putc else 2drop end
-    opt_number @ if puti ':' putc else drop end
+    let g:Grep name:str lineno in
+        g.name?@ if name write_buf ':' putc end
+        g.number?@ if lineno puti ':' putc end
+    end
 end
 
-#print_matches [*, addr | len] -> [*]
+#print_matches [*, g:Grep, line:ptr | len:int] -> [*]
 # -o: each match in the line on a line of its own.
 word print_matches
-    0 with line n from in
-        while re @ line @ n @ from @ regex_search_from do
-            re @ 0 regex_group                   # start end
-            2dup == if nip 1 + from swap ! continue end   # empty: move on
-            dup from swap !
-            over - swap line @ + swap puts
+    0
+    let g:Grep line:str at in
+        while g.re@ line at regex_search_from do
+            g.re@ 0 regex_group
+            let from to in
+                # (a match of nothing, as x* has: one further, or it is found again)
+                to from == if to 1 + at!
+                else line.ptr from + to from - puts to at!
+                end
+            end
         end
     end
 end
 
-#grep_text [*, name_addr, name_len, addr | len] -> [*]
+#grep_text [*, g:Grep, name:ptr, name_len:int, text:ptr | len:int] -> [*]
 # Prints the selected lines of the text (or their count with -c).
 word grep_text
-    0 1 0
-    with name nlen text tlen start lineno count in
-        while start @ tlen @ < do
-            text @ start @ + tlen @ start @ -    # rest
-            2dup 10 index_of_byte dup 0 < if drop dup end
-            nip                                  # line_addr line_len
-            2dup selected? if
-                count 1 +!
-                opt_count @ not if
-                    name @ nlen @ lineno @ prefix
-                    opt_only @ opt_invert @ not and if
-                        2dup print_matches
-                    else
-                        2dup puts
+    1 0
+    let g:Grep name:str text:str lineno count in
+        while text.len do
+            text 10 str_cut drop
+            let line:str rest:str in
+                g line selected? if
+                    count 1 + count!
+                    g.count?@ not if
+                        g name lineno prefix
+                        g.only?@ g.invert?@ not and if g line print_matches else line puts end
                     end
                 end
+                rest text.len! text.ptr!
             end
-            nip start @ + 1 + start swap !
-            lineno 1 +!
+            lineno 1 + lineno!
         end
-        opt_count @ if
-            show_name @ if name @ nlen @ write_buf ':' putc end
-            count @ puti cr
+        g.count?@ if
+            g.name?@ if name write_buf ':' putc end
+            count puti cr
         end
-        selected selected @ count @ + !
+        g.selected@ count + g.selected!
     end
 end
 
 # ── Inputs ────────────────────────────────────────────────────
 
-#stdin_text [*] -> [*, addr | len]
+#stdin_text [*] -> [*, text:ptr | len:int]
 # Standard input, read to its end the first time.
 word stdin_text
-    stdin_addr @ 0 == if
-        read_stdin drop stdin_len! stdin_addr!
-    end
+    stdin_addr @ 0 == if read_stdin drop stdin_len! stdin_addr! end
     stdin_addr @ stdin_len @
 end
 
-#grep_file [*, addr | len] -> [* | ok]
+#grep_file [*, g:Grep, name:ptr | len:int] -> [* | ok:flag]
 # Searches the file; 0 (after a message) when it cannot be read.
 word grep_file
-    2dup file_read not if
-        2drop "minigrep: %s: cannot read the file\n" eprintf 0 ret
+    let g name:str in
+        name file_read
+        let text:str ok in
+            ok if g name text grep_text text str_free
+            else name "minigrep: %s: cannot read the file\n" eprintf
+            end
+            ok
+        end
     end
-    let name nlen text tlen in
-        name nlen text tlen grep_text
-        text tlen str_free
-    end
-    1
 end
 
 # ── The command ───────────────────────────────────────────────
 
-#declare [*] -> [* | ap]
+#declare [*] -> [* | ap:ptr]
 word declare
     "minigrep" "Prints the lines that match a regular expression." ap_new
     "ignore-case" 'i' "ignore case" ap_flag
@@ -135,60 +140,67 @@ word declare
     "pattern" "the regular expression" ap_positional
 end
 
-#minigrep [*, argv | argc] -> [* | status]
+#grep_all [*, g:Grep | ap:ptr] -> [* | status:int]
+# Searches the files that were named, or standard input: the exit status.
+word grep_all
+    1
+    let g:Grep ap ok in
+        ap ap_pos_len 1 -                        # (the first is the pattern)
+        let files in
+            files 1 > g.name?!
+            files 0 == if g "(standard input)" stdin_text grep_text end
+            files for i in
+                g ap i 1 + ap_pos grep_file not if 0 ok! end
+            end
+        end
+        ok not if 2 elif g.selected@ if 0 else 1 end
+    end
+end
+
+#minigrep [*, argv:ptr | argc:int] -> [* | status:int]
 # The whole command, on the arguments (C strings, without the program
 # name): the exit status.
 word minigrep
-    declare dup 2swap ap_parse_args              # ap status
-    dup AP_HELP == if drop ap_free 0 ret end
-    AP_OK != if ap_free 2 ret end
-    let ap in
-        ap "count" ap_flag? opt_count!
-        ap "line-number" ap_flag? opt_number!
-        ap "invert-match" ap_flag? opt_invert!
-        ap "only-matching" ap_flag? opt_only!
-        0 selected!
+    declare Grep.size halloc
+    let argv argc ap g:Grep in
+        defer g hfree end
+        defer ap ap_free end
+        ap argv argc ap_parse_args
+        match
+            [AP_HELP] => 0 ret
+            [AP_OK] =>
+            [_] => 2 ret
+        end
+        ap "count" ap_flag? g.count?!
+        ap "line-number" ap_flag? g.number?!
+        ap "invert-match" ap_flag? g.invert?!
+        ap "only-matching" ap_flag? g.only?!
+        0 g.selected!
 
         ap "pattern" ap_get drop
         ap "ignore-case" ap_flag? if REGEX_ICASE else 0 end
-        regex_compile dup re!
-        0 == if
-            regex_error "minigrep: bad pattern: %s\n" eprintf
-            ap ap_free 2 ret
-        end
-
-        ap ap_pos_len 1 -                    # the files
-        dup 1 > show_name!
-        dup 0 == if
-            drop "(standard input)" stdin_text grep_text 1
-        else
-            1                                    # files ok
-            swap for
-                ap dup ap_pos_len r@ - ap_pos grep_file and
-            end
-        end
-        re @ regex_free
-        ap ap_free
-        not if 2 ret end
-        selected @ 0 > if 0 else 1 end
+        regex_compile g.re!
+        g.re@ 0 == if regex_error "minigrep: bad pattern: %s\n" eprintf 2 ret end
+        g ap grep_all
+        g.re@ regex_free
     end
 end
 
 # ── The demo ──────────────────────────────────────────────────
 
-#demo [* | cmd] -> [*]
+#demo [* | cmd:ptr] -> [*]
 # Runs one sample command line: a list (a count, then C strings).
 word demo
-    "$ minigrep" write_buf
-    dup @ for
-        dup over @ r@ - 1 + 8 * + @          # the next argument
-        dup strlen shell_quote
-        space 2dup write_buf str_free
+    let cmd in
+        "$ minigrep" write_buf
+        cmd @ for i in
+            cmd i 1 + 8 * + @ dup strlen shell_quote
+            let quoted:str in ' ' putc quoted write_buf quoted str_free end
+        end
+        cr
+        cmd 8 + cmd @ minigrep "(exit status %d)\n\n" printf
+        cmd cmd @ 1 + 8 * free
     end
-    cr
-    dup 8 + over @ minigrep
-    "(exit status %d)\n\n" printf
-    dup @ 1 + 8 * free
 end
 
 #run_demo [*] -> [*]
@@ -205,10 +217,6 @@ word run_demo
 end
 
 word main
-    active_argc 1 == if
-        run_demo 0
-    else
-        argv 8 + argc 1 - minigrep
-    end
-    stdin_addr @ dup if stdin_len @ str_free else drop end
+    argc 1 == if run_demo 0 else argv 8 + argc 1 - minigrep end
+    stdin_addr @ if stdin_addr @ stdin_len @ str_free end
 end

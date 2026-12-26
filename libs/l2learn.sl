@@ -34,6 +34,27 @@
 #   Worth keeping: `swap -` ...    a line to remember, shown when it is solved
 #   </details>
 #
+# A project is a page of docs/projects, listed in docs/README.md after the
+# tutorials: a program built in steps.  Its exercises are the steps:
+#
+#   ## Step 2: count them          its title, and what it is about
+#   ### To do
+#   <!-- exercise: count -->       (then as above)
+#
+#   ```l2 start                    the first step: the program.  A later one:
+#                                  what is new at the start (comments, stubs),
+#                                  put into the program of the step before, the
+#                                  one that one wrote or the page's
+#   ```l2 solution                 the definitions that are new or changed
+#   ```input                       before ```output: what the program reads
+#   <!-- args: 5 -->               and its arguments
+#
+# So the page's program grows step by step, and after the last one it has the
+# definitions of examples/NAME.sl (`l2 learn --verify` checks that).  When the
+# example does the same in another way, the page has a line
+#   <!-- example: the same output -->
+# and the last step's ```output is what examples/NAME.expected has.
+#
 # What one writes is in a file of its own for each exercise, and what is done
 # in the file `progress`, in the folder learn_dir names.
 
@@ -76,6 +97,11 @@ struct LearnLesson
     field pathn int
     field exercises ptr     # a dyn_arr of LearnExercise*
     field at int            # its number, from 0
+    field project int       # a program built in steps
+    field end_title ptr     # what a project's page says after the last step:
+    field end_titlen int    # its heading
+    field end_text ptr      # and its text
+    field end_textn int
 end
 
 struct LearnExercise
@@ -97,11 +123,19 @@ struct LearnExercise
     field testsn int
     field out ptr           # what it shall print
     field outn int
+    field input ptr         # what the program reads
+    field inputn int
+    field args ptr          # and its arguments ("-n 5")
+    field argsn int
     field flags ptr         # options for the compiler ("--Werror")
     field flagsn int
     field hints ptr         # a strlist (Markdown)
     field solution ptr
     field solutionn int
+    field part ptr          # what the page shows of it: a step's is what is
+    field partn int         # new or changed
+    field add ptr           # what a step's start adds to the program before
+    field addn int
     field keep ptr          # what is worth keeping (Markdown)
     field keepn int
     field more ptr          # the page's sections since the exercise before
@@ -192,6 +226,7 @@ word __lp_leave
         e.tests@ e.out@ or not if "no ```l2 tests and no ```output" __lp_wrong end
         e.hints@ strlist_len 2 < if "fewer than two hints" __lp_wrong end
         e.solution@ not if "no ```l2 solution" __lp_wrong end
+        e.input@ e.args@ or e.tests@ and if "```input and args are for ```output" __lp_wrong end
         e.solution@ e.keep@ not and if "no `Worth keeping: ` after its solution" __lp_wrong end
     end
     __LP_PAGE __lp_state! 0 __lp_ex!
@@ -210,6 +245,9 @@ word __lp_fence
             end
             __lp_state @ __LP_CHECK == tag "l2 tests" streq and if
                 text __lp_keep e.testsn! e.tests! -1 __lp_part! __LP_HINTS __lp_state! ret
+            end
+            __lp_state @ __LP_CHECK == tag "input" streq and if
+                text __lp_keep e.inputn! e.input! ret
             end
             __lp_state @ __LP_CHECK == tag "output" streq and if
                 text __lp_keep e.outn! e.out! -1 __lp_part! __LP_HINTS __lp_state! ret
@@ -298,12 +336,17 @@ word __lp_text
             __lp_leave
             page at next line.ptr 15 + line.len 19 - __lp_new ret
         end
+        __lp_state @ __LP_CHECK == line "<!-- args: " starts_with? and line " -->" ends_with? and if
+            line.ptr 11 + line.len 15 - __lp_keep
+            __lp_ex @ let e:LearnExercise in e.argsn! e.args! end ret
+        end
         __lp_state @ __LP_PAGE == if
             line "# " starts_with? if
                 __lp_lesson @
                 let s:LearnLesson in s.title@ not if line.ptr 2 + line.len 2 - __lp_keep s.titlen! s.title! end end
             end
             line "### Try it: " starts_with? if line.ptr 12 + line.len 12 - __lp_tryn! __lp_try! at __lp_tryat! end
+            line "### To do" streq if __lp_section @ __lp_sectionn @ __lp_tryn! __lp_try! at __lp_tryat! end
         end
         line "## " starts_with? if
             __lp_leave
@@ -366,25 +409,320 @@ word __lp_page
     end
 end
 
-#__learn_lesson [*, learn, name:ptr | len:int] -> [*]
-# The tutorial of the name read, a lesson if it has exercises.
+#__learn_end [*, lesson, page:ptr | len:int] -> [*]
+# What the page says after its last step.
+word __learn_end
+    let s:LearnLesson page:str in
+        page "\n</details>\n\n## " last_index_of
+        let at in
+            at 0 < if ret end
+            page.ptr at + 16 + page.len at - 16 - 10 str_cut drop
+            let head:str text:str in
+                __lp_learn @ Learn.ar@ let ar in
+                    ar head arena_strdup s.end_titlen! s.end_title!
+                    ar text trim arena_strdup s.end_textn! s.end_text!
+                end
+            end
+        end
+    end
+end
+
+#learn_end [* | exercise] -> [*, title:ptr, title_len:int, text:ptr | len:int]
+# What the page says when the last step is done, empty at the others.
+word learn_end
+    let e:LearnExercise in
+        e.lesson@ let s:LearnLesson in
+            s.end_title@ e.at@ 1 + s.exercises@ da_len == and not if "" "" ret end
+            s.end_title@ s.end_titlen@ s.end_text@ s.end_textn@
+        end
+    end
+end
+
+#__learn_lesson [*, learn, project:flag, name:ptr | len:int] -> [*]
+# The tutorial or project of the name read, a lesson if it has exercises.
 word __learn_lesson
-    let l:Learn name:str in
+    let l:Learn project name:str in
         l.ar@ LearnLesson.size arena_zalloc
         let s:LearnLesson in
             l.ar@ name arena_strdup s.namen! s.name!
-            l.docs@ l.docsn@ name "%s/tutorials/%s.md" sprintf
+            project s.project!
+            l.docs@ l.docsn@ project if "projects" else "tutorials" end name "%s/%s/%s.md" sprintf
             let path:str in l.ar@ path arena_strdup s.pathn! s.path! path str_free end
             l.lessons@ da_len s.at!
             8 da_new s.exercises!
             s.path@ s.pathn@ __learn_read
             let page:str ok in
-                ok if l __lp_learn! s __lp_lesson! page __lp_page end
+                ok if l __lp_learn! s __lp_lesson! page __lp_page project if s page __learn_end end end
                 page str_free
             end
             s.title@ not if s.name@ s.namen@ s.titlen! s.title! end
+            l s __learn_steps
             s.exercises@ da_len if l.lessons@ s da_push l.lessons! else s.exercises@ da_free end
         end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A program put together from its definitions
+# ---------------------------------------------------------------------------
+
+#__learn_line [*, text:ptr, len:int | at:int] -> [* | next:int]
+# Where the line at AT ends, its newline included; a string goes on over it.
+word __learn_line
+    0
+    let t:str at quoted in
+        while at t.len < do
+            t.ptr at + c@
+            let c in
+                at 1 + at!
+                quoted if
+                    c '\\' == if at 1 + at! end
+                    c '"' == if 0 quoted! end
+                elif c 10 == if break
+                elif c '"' == if 1 quoted!
+                elif c '#' == if
+                    while at t.len < if t.ptr at + c@ 10 != else 0 end do at 1 + at! end
+                elif c '\'' == if
+                    # (a character: '"', '\'')
+                    at t.len < if t.ptr at + c@ '\\' == if 3 else 2 end else 0 end
+                    let n in at n + t.len <= if t.ptr at + n + 1 - c@ '\'' == if at n + at! end end end
+                end
+            end
+        end
+        at t.len min
+    end
+end
+
+# (what begins a definition, and which of them go on to an `end`)
+const __LEARN_BLOCKS " word struct enum union variant macro inline relative grammar bits extend test test-each "
+const __LEARN_LINES " import const global sized_global extern callback "
+
+#__learn_first [*, line:ptr | len:int] -> [*, word:ptr | len:int]
+# Its first word (a view).
+word __learn_first
+    let l:str in
+        l ' ' index_of_byte let k in l.ptr k 0 < if l.len else k end end
+    end
+end
+
+#__learn_is? [*, line:ptr, len:int, words:ptr | words_len:int] -> [* | flag]
+# Its first word is one of those.
+word __learn_is?
+    let l:str words:str in
+        l __learn_first " %s " sprintf
+        let w:str in words w contains? w str_free end
+    end
+end
+
+#__learn_ended? [*, line:ptr | len:int] -> [* | flag]
+# Its last word, a comment after it left out, is `end`.
+word __learn_ended?
+    let l:str in
+        l " #" last_index_of let k in l.ptr k 0 < if l.len else k end rtrim end
+        let t:str in t "end" streq t " end" ends_with? or end
+    end
+end
+
+#__learn_pieces [*, program:ptr | len:int] -> [* | list]
+# Its imports and definitions (views), each with the comment right above it.  A
+# comment with an empty line after it is one too.  A definition goes on with
+# lines that are not indented when its `end` has not come.
+word __learn_pieces
+    strlist_new 0 -1 -1 0 0
+    let t:str list at from note open ended in
+        while at t.len < do
+            t at __learn_line
+            let next in
+                t.ptr at + next at - rtrim
+                let l:str in
+                    l.len 0 == if
+                        note 0 >= if list t.ptr note + at note - rtrim strlist_push list! -1 note! end
+                    elif l.ptr c@ '#' == open ended not and not and if
+                        from 0 >= if list t.ptr from + at from - rtrim strlist_push list! -1 from! end
+                        note 0 < if at note! end 0 open!
+                    elif l __learn_goes_on? if
+                        l "end" starts_with? if 0 open! end
+                        l __learn_ended? ended!
+                    elif open l __LEARN_BLOCKS __learn_is? l __LEARN_LINES __learn_is? or not and if
+                        l __learn_ended? ended!
+                    else
+                        from 0 >= if list t.ptr from + at from - rtrim strlist_push list! end
+                        note 0 >= if note else at end from! -1 note!
+                        l __learn_ended? ended!
+                        l __LEARN_BLOCKS __learn_is? ended not and open!
+                    end
+                end
+                next at!
+            end
+        end
+        from 0 < if note from! end
+        from 0 >= if list t.ptr from + t.len from - rtrim strlist_push list! end
+        list
+    end
+end
+
+#__learn_goes_on? [*, line:ptr | len:int] -> [* | flag]
+# The line belongs to the definition before it.
+word __learn_goes_on?
+    let l:str in
+        l.ptr c@ let c in c ' ' == c 9 == or c '}' == or c ';' == or c ')' == or end
+        l "end" starts_with? l.len 3 == if 1 else l.ptr 3 + c@ ' ' == end and or
+    end
+end
+
+#__learn_key [*, piece:ptr | len:int] -> [*, key:ptr | len:int]
+# What it defines (a view): `word NAME`, `const NAME`, a whole import; a
+# comment alone is its own key.
+word __learn_key
+    let p:str in
+        p
+        while dup if over c@ '#' == else 0 end do 10 str_cut drop 2swap 2drop end
+        10 str_cut drop 2drop
+        let l:str in
+            l.len not if p ret end
+            # (`inline word NAME` is a word, `relative struct NAME` a struct)
+            l "inline " starts_with? if l.ptr 7 + l.len 7 - l.len! l.ptr! end
+            l "relative " starts_with? if l.ptr 9 + l.len 9 - l.len! l.ptr! end
+            l "import" starts_with? l "callback " starts_with? or l "extern " starts_with? or if l ret end
+            l l.ptr l.len ' ' index_of_byte
+            let k in
+                k 0 < if ret end
+                l.ptr k 1 + + l.len k 1 + - 2dup ' ' index_of_byte
+                let r:str n in 2drop l.ptr n 0 < if l.len else k 1 + n + end end
+            end
+        end
+    end
+end
+
+#learn_merge [*, program:ptr, len:int, new:ptr, new_len:int | keep:flag] -> [*, text:ptr | len:int]
+# The program with the definitions of NEW put in (a new string), those it has
+# already in their place, or left as they are with KEEP.
+word learn_merge
+    let p:str n:str keep in p __learn_pieces n __learn_pieces keep end
+    let have new keep in
+        new strlist_foreach i in
+            let w:str in
+                have w __learn_key __learn_at
+                let at in
+                    at 0 < if have new i __learn_place at! have at w __learn_insert have!
+                    elif keep not if have at w __learn_put end
+                end
+            end
+        end
+        have __learn_join
+        have strlist_free new strlist_free
+    end
+end
+
+#__learn_at [*, list, key:ptr | len:int] -> [* | at:int]
+# The definition's place in the list, -1 for none.
+word __learn_at
+    let list k:str in
+        list strlist_foreach i in __learn_key k streq if i ret end end
+        -1
+    end
+end
+
+#__learn_place [*, have, new | i:int] -> [* | at:int]
+# Where the new definition I goes: an import after the imports, data before the
+# words, a word before the next one of NEW that is there, else before main.
+word __learn_place
+    let have new i in
+        new i strlist_get __learn_key
+        let k:str in
+            k "import" starts_with? if
+                0 let last in have strlist_foreach j in "import" __learn_kind? if j 1 + last! end end last end ret
+            end
+            k "const " starts_with? k "global " starts_with? or k "sized_global " starts_with? or k "struct " starts_with? or k "enum " starts_with? or if
+                have strlist_foreach j in "word " __learn_kind? if j ret end end
+                have strlist_len ret
+            end
+        end
+        new strlist_len i - for j in
+            have new i j + strlist_get __learn_key __learn_at
+            dup 0 >= if ret end drop
+        end
+        have "word main" __learn_at dup 0 < if drop have strlist_len end
+    end
+end
+
+#__learn_kind? [*, piece:ptr, len:int, kind:ptr | kind_len:int] -> [* | flag]
+word __learn_kind? 2swap __learn_key 2swap starts_with? end
+
+#__learn_insert [*, list, at:int, piece:ptr | len:int] -> [* | list]
+# (a strlist is an array with two cells for each)
+word __learn_insert let list at p:str in list at 2 * p.len da_insert at 2 * p.ptr da_insert end end
+
+#__learn_put [*, list, at:int, piece:ptr | len:int] -> [*]
+word __learn_put let list at p:str in list p.ptr at 2 * da_set list p.len at 2 * 1 + da_set end end
+
+#__learn_join [* | list] -> [*, text:ptr | len:int]
+# The definitions with an empty line between them, but not between two imports,
+# constants or the like of a line each.
+word __learn_join
+    1024 strbuf_new "" 0
+    let list sb before:str lines in
+        list strlist_foreach
+            let p:str in
+                p 10 index_of_byte 0 < if p ' ' str_cut drop 2drop else "" end
+                let kind:str in
+                    sb strbuf_len if sb "\n" strbuf_append kind before streq kind.len and kind "word" streq not and not if "\n" strbuf_append end sb! end
+                    kind before.len! before.ptr!
+                end
+                sb p strbuf_append sb!
+            end
+        end
+        sb "\n" strbuf_append strbuf_detach
+    end
+end
+
+#__learn_steps [*, learn | lesson] -> [*]
+# Each exercise's whole program: a tutorial's is the page's, a project's grows
+# from step to step.
+word __learn_steps
+    let l:Learn s:LearnLesson in
+        s.exercises@ da_foreach i in
+            let e:LearnExercise in
+                e.solution@ e.solutionn@ e.partn! e.part!
+                s.project@ if
+                    e.start@ e.startn@ e.addn! e.add!
+                    i if
+                        s.exercises@ i 1 - da_get let b:LearnExercise in b.solution@ b.solutionn@ end e.add@ e.addn@ 1 learn_merge
+                        let t:str in l.ar@ t arena_strdup e.startn! e.start! t str_free end
+                    end
+                    e.start@ e.startn@ e.part@ e.partn@ 0 learn_merge
+                    let t:str in l.ar@ t arena_strdup e.solutionn! e.solution! t str_free end
+                end
+            end
+        end
+    end
+end
+
+#learn_differs [*, program:ptr, len:int, other:ptr | other_len:int] -> [*, text:ptr | len:int]
+# The definitions one of the programs has and the other has not, or has
+# otherwise (a new string, "" for none).  Their order and comments that stand
+# alone make no difference.
+word learn_differs
+    let a:str b:str in a __learn_pieces b __learn_pieces end
+    64 strbuf_new
+    let one two sb in
+        2 for turn in
+            turn if two one else one two end
+            let these those in
+                these strlist_foreach
+                    let p:str in
+                        p __learn_key p streq p "import" starts_with? not and not if
+                            0 let there in
+                                those strlist_foreach p streq if 1 there! end end
+                                there not if sb turn if "only in the second: " else "only in the first: " end strbuf_append p __learn_key strbuf_append "\n" strbuf_append sb! end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        one strlist_free two strlist_free
+        sb strbuf_detach
     end
 end
 
@@ -403,8 +741,9 @@ word learn_dir
 end
 
 #learn_open [*, docs:ptr, docs_len:int, dir:ptr | dir_len:int] -> [* | learn]
-# The lessons of the folder DOCS, with what is done in the folder DIR; free it
-# with learn_free.  Without a README.md there it has no lessons.
+# The lessons of the folder DOCS, the tutorials and then the projects, with
+# what is done in the folder DIR; free it with learn_free.  Without a README.md
+# there it has no lessons.
 word learn_open
     let docs:str dir:str in
         65536 arena_new
@@ -417,15 +756,17 @@ word learn_open
                 docs "README.md" path_join
                 let p:str in p __learn_read p str_free end
                 let page:str ok in
-                    page "(tutorials/" split
-                    let parts in
-                        parts strlist_foreach i in
-                            let t:str in
-                                t ".md)" index_of
-                                let k in i 0 > k 0 > and if l t.ptr k __learn_lesson end end
+                    2 for project in
+                        page project if "(projects/" else "(tutorials/" end split
+                        let parts in
+                            parts strlist_foreach i in
+                                let t:str in
+                                    t ".md)" index_of
+                                    let k in i 0 > k 0 > and if l project t.ptr k __learn_lesson end end
+                                end
                             end
+                            parts strlist_free
                         end
-                        parts strlist_free
                     end
                     page str_free
                 end
@@ -603,10 +944,34 @@ end
 # ---------------------------------------------------------------------------
 
 #learn_text [* | exercise] -> [*, text:ptr | len:int]
-# The program one starts with and its tests: the file at the start (a new
-# string).
+# The program the page starts with and its tests (a new string).
 word learn_text
     let e:LearnExercise in e e.start@ e.startn@ __learn_with_tests end
+end
+
+#learn_start [*, learn | exercise] -> [*, text:ptr | len:int]
+# The file at the start (a new string): learn_text's, but a project's step
+# goes on with one's own program when one solved the step before.
+word learn_start
+    let l:Learn e:LearnExercise in
+        e.lesson@ LearnLesson.project@ e.at@ and if
+            e.lesson@ LearnLesson.exercises@ e.at@ 1 - da_get
+            let b:LearnExercise in
+                b.state@ LEARN_DONE == if
+                    l b learn_path let p:str in p __learn_read p str_free end
+                    let t:str ok in
+                        ok if
+                            b t __learn_own e.add@ e.addn@ 1 learn_merge
+                            let now:str in e now __learn_with_tests now str_free end
+                            t str_free ret
+                        end
+                        t str_free
+                    end
+                end
+            end
+        end
+        e learn_text
+    end
 end
 
 #__learn_with_tests [*, exercise, program:ptr | len:int] -> [*, text:ptr | len:int]
@@ -643,9 +1008,17 @@ end
 
 #learn_reset [*, learn | exercise] -> [* | res:int]
 # The file as it was at the start: 0, or a negative errno.
-word learn_reset
-    let l:Learn e:LearnExercise in
-        l e learn_path e learn_text
+word learn_reset let l e in l e l e learn_start end learn_write end
+
+#learn_take [*, learn | exercise] -> [* | res:int]
+# The page's program of the step before in place of one's own.
+word learn_take dup learn_text learn_write end
+
+#learn_write [*, learn, exercise, text:ptr | len:int] -> [* | res:int]
+# The exercise's file with the text (taken): 0, or a negative errno.
+word learn_write
+    let l:Learn e:LearnExercise t:str in
+        l e learn_path t
         let p:str t:str in
             p path_dir mkdir_p dup 0 < not if drop p t file_write 0 min end
             p str_free t str_free
@@ -688,11 +1061,16 @@ const __LEARN_MEM "1048576"     # and its memory (KB)
 
 #learn_compiles? [* | exercise] -> [* | flag:flag]
 # The program runs the compiler (build.sl) or has it in it (eval.sl,
-# l2build.sl).  It reserves more addresses than a lesson's program may have
-# otherwise, so there is no limit then.
+# l2build.sl), or makes large blocks that it saves (relptr.sl).  It reserves
+# more addresses than a lesson's program may have otherwise, so there is no
+# limit then, and its files may be larger.
 word learn_compiles?
     let e:LearnExercise in
-        e.start@ e.startn@ let s:str in s "import build.sl" contains? s "import eval.sl" contains? or s "import l2build.sl" contains? or end
+        e.start@ e.startn@
+        let s:str in
+            s "import build.sl" contains? s "import eval.sl" contains? or
+            s "import l2build.sl" contains? or s "import relptr.sl" contains? or
+        end
     end
 end
 
@@ -729,6 +1107,7 @@ word learn_check
             tmp "program" path_join
             let copy:str exe:str in
                 e e text __learn_own __learn_with_tests
+                e __learn_unmain
                 let t:str in copy t file_write ignore t str_free end
                 "sh" cmd_new "-c" cmd_arg __LEARN_BUILD_S "ulimit -c 0; ulimit -S -t %d; exec \"$0\" \"$@\"" sprintf let s:str in s cmd_arg s str_free end
                 compiler cmd_arg copy cmd_arg "-o" cmd_arg exe cmd_arg "--temp-dir" cmd_arg tmp cmd_arg "--no-cache" cmd_arg
@@ -754,6 +1133,18 @@ word learn_check
         r.tests@ da_foreach LearnTest.ok@ and end
         r.tests@ da_len 0 > and r.ok!
         r
+    end
+end
+
+#__learn_unmain [*, text:ptr, len:int | exercise] -> [*, text:ptr | len:int]
+# A step's program has a main and its tests need the place: it gets another
+# name (the text taken).
+word __learn_unmain
+    let e:LearnExercise in
+        e.tests@ e.lesson@ LearnLesson.project@ and if
+            let t:str in t "\nword main\n" "\nword mai_\n" replace t str_free end
+            let t:str in t "\nword main " "\nword mai_ " replace t str_free end
+        end
     end
 end
 
@@ -798,8 +1189,10 @@ word __learn_run
         learn_can_stop
         "sh" cmd_new "-c" cmd_arg e learn_compiles? learn_file_limit e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\" 2> \"$0.err\"; " end "ulimit -c 0; ulimit -f %d; ulimit -t 600; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
-        exe cmd_arg "" cmd_stdin __LEARN_TESTS_MS cmd_timeout cmd_group
+        exe cmd_arg e.args@ e.argsn@ __learn_args e.input@ if e.input@ e.inputn@ "\n" str_cat let s:str in s cmd_stdin s str_free end else "" cmd_stdin end __LEARN_TESTS_MS cmd_timeout cmd_group
         compiler learn_compiler let c:str in "L2S" c cmd_env c str_free end
+        # (a file it writes goes away with the program)
+        exe path_dir cmd_cwd
         e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg __LEARN_RUN_S 1000 * int>str cmd_arg "--cpu-time" cmd_arg end
         let cmd in e.tests@ if cmd cmd_capture else exe cmd __learn_wait end cmd cmd_free end
         let o:str err:str code in
@@ -1028,8 +1421,10 @@ end
 word learn_other_way
     let e:LearnExercise text:str in e e text __learn_own end
     let e:LearnExercise own:str in
-        own __learn_words e.solution@ e.solutionn@ __learn_words 256 strbuf_new 0 0
+        own __learn_words e.part@ e.partn@ __learn_words 256 strbuf_new 0 0
         let mine theirs sb a b in
+            # (of a step's program the words that are the step's)
+            e.lesson@ LearnLesson.project@ if mine theirs __learn_named mine! end
             theirs strlist_foreach
                 let w:str in
                     w __learn_same let ws:str n in
@@ -1051,6 +1446,20 @@ word learn_other_way
             a b < if "" str_copy sb strbuf_free else sb strbuf_detach end
             b a <
         end
+    end
+end
+
+#__learn_named [*, list | like] -> [* | list]
+# The definitions of the list (taken) that have the name of one in the other.
+word __learn_named
+    strlist_new
+    let all like some in
+        all strlist_foreach
+            let w:str in
+                like strlist_foreach __learn_key w __learn_key streq if some w strlist_push some! end end
+            end
+        end
+        all strlist_free some
     end
 end
 

@@ -1,8 +1,7 @@
-# A small HTTP/1.1 server written in plain L2 on raw Linux syscalls.
+# http_server - a small HTTP/1.1 server on raw Linux syscalls
 #
-#   l2s examples/http_server.sl -o http_server
-#   ./http_server            # listens on 127.0.0.1:8080
-#   ./http_server 9000       # or on another port
+#   l2 run examples/http_server.sl             # listens on 127.0.0.1:8080
+#   l2 run examples/http_server.sl 9000        # or on another port
 #
 # Routes:
 #   GET /          an HTML page linking the other routes
@@ -14,60 +13,54 @@
 #
 # HEAD gets the same headers as GET without the body; other methods get 405.
 #
-# One connection is handled at a time; every response closes the connection.
-# This is the short version, to read first: http_server_async.sl answers many
-# clients at once, and serve/ is a server to use.
-# Sockets come from stdlib/net.sl, requests and responses from stdlib/http.sl.
+# `page` finds the answer for a path, `handle` reads a request from a
+# connection and writes the answer, `serve` takes one connection after the
+# other; every response closes the connection.  This is the short version, to
+# read first: http_server_async.sl answers many clients at once, and serve/ is
+# a server to use.  Sockets come from stdlib/net.sl, requests and responses
+# from stdlib/http.sl.
+#
+# docs/projects/http_server.md builds this program step by step.
 
 import stdlib.sl
-import gvars.sl
+import http.sl
+import process.sl
 import str.sl
 import strbuf.sl
-import http.sl
 
 const DEFAULT_PORT 8080
 const BACKLOG 16
 const REQ_CAP 8192
+const SILENCE_MS 5000       # a client that sends nothing is given up
 
-global client_fd
-global request
-global running
-global send_body
-global served
-
-# ---------------------------------------------------------------------------
-#  Responses
-# ---------------------------------------------------------------------------
-
-#respond [*, status_addr, status_len, type_addr, type_len, body_addr | body_len] -> [*]
-# The body is left out for a HEAD request.
-word respond
-    >r >r >r >r >r >r client_fd @ r> r> r> r> r> r>
-    send_body @ http_respond drop
+struct Server
+    field request ptr       # the request it is at (http_request_new)
+    field text ptr          # a strbuf for a page made at runtime
+    field served int        # how many requests it has answered
+    field running int       # 0 once it shall stop
 end
 
-word method_not_allowed
-    "only GET and HEAD are supported\n"
-    let body body_len in
-        256 strbuf_new
-        "405 Method Not Allowed" "text/plain" body_len http_response_head
-        "Allow: GET, HEAD\r\n\r\n" strbuf_append
-        body body_len strbuf_append
-        client_fd @ swap http_send drop
+#server_new [*] -> [* | s:Server]
+word server_new
+    Server.size halloc
+    let s:Server in
+        REQ_CAP http_request_new s.request!
+        64 strbuf_new s.text!
+        0 s.served! 1 s.running!
+        s
     end
 end
 
-# ---------------------------------------------------------------------------
-#  Routes
-# ---------------------------------------------------------------------------
-
-#path= [*, addr | len] -> [* | flag]
-word path=
-    request @ http_path streq
+#server_free [* | s:Server] -> [*]
+word server_free
+    let s:Server in s.request@ http_request_free s.text@ strbuf_free s hfree end
 end
 
+# ── Pages ─────────────────────────────────────────────────────
+
+#index_page [*] -> [* | html:str]
 word index_page
-"<!doctype html>
+    "<!doctype html>
 <html><head><title>L2 HTTP server</title></head>
 <body style=\"font-family: sans-serif; max-width: 40em; margin: 3em auto\">
 <h1>Hello from L2</h1>
@@ -83,92 +76,116 @@ talking to the kernel through raw syscalls: no libc, no runtime.</p>
 "
 end
 
+#stats_page [* | s:Server] -> [* | text:str]
+# Good until the next request.
 word stats_page
-    64 strbuf_new
-    "requests served: " strbuf_append served @ strbuf_append_int "\n" strbuf_append
-    dup >r
-    "200 OK" "text/plain" r@ strbuf_str respond
-    r> strbuf_free
-    drop
-end
-
-word route
-    "/" path= if
-        "200 OK" "text/html; charset=utf-8" index_page respond
-    elif "/hello" path= if
-        "200 OK" "text/plain" "Hello from L2!\n" respond
-    elif "/stats" path= if
-        stats_page
-    elif "/echo" path= if
-        "200 OK" "text/plain" request @ http_raw respond
-    elif "/shutdown" path= if
-        "200 OK" "text/plain" "bye\n" respond
-        send_body @ if 0 running! end          # HEAD changes nothing
-    else
-        "404 Not Found" "text/plain" "not found\n" respond
+    let s:Server in
+        s.text@ strbuf_reset "requests served: " strbuf_append s.served@ strbuf_append_int "\n" strbuf_append
+        dup s.text! strbuf_str
     end
 end
 
-# ---------------------------------------------------------------------------
-#  Request handling
-# ---------------------------------------------------------------------------
-
-#handle_client [*] -> [*]
-# Reads one request and answers it.
-word handle_client
-    request @ client_fd @ http_read
-    0 == if
-        request @ http_raw nip 0 > if
-            1 send_body!
-            "400 Bad Request" "text/plain" "bad request\n" respond
-        end
-    else
-        1 served+!
-        request @ http_method
-        2dup write_buf " " write_buf request @ http_path puts
-        2dup "GET" streq if
-            2drop 1 send_body! route
-        elif "HEAD" streq if
-            0 send_body! route
-        else
-            1 send_body! method_not_allowed
+#page [*, s:Server | path:str] -> [*, status:str, kind:str | body:str]
+# The answer for a path.
+word page
+    let s:Server path:str in
+        path
+        match
+            ["/"] => "200 OK" "text/html; charset=utf-8" index_page
+            ["/hello"] => "200 OK" "text/plain" "Hello from L2!\n"
+            ["/stats"] => "200 OK" "text/plain" s stats_page
+            ["/echo"] => "200 OK" "text/plain" s.request@ http_raw
+            ["/shutdown"] => "200 OK" "text/plain" "bye\n"
+            [_] => "404 Not Found" "text/plain" "not found\n"
         end
     end
 end
 
-# ---------------------------------------------------------------------------
-#  Startup
-# ---------------------------------------------------------------------------
+# ── A request ─────────────────────────────────────────────────
 
-#parse_port [*] -> [* | port]
-word parse_port
-    active_argc 2 >= if
-        1 active_arg parse_int drop          # value is 0 when invalid
-    else
-        DEFAULT_PORT
+#refuse_method [* | fd:Fd] -> [*]
+# The answer to other methods than GET and HEAD, with the header that names
+# these.
+word refuse_method
+    let fd in
+        "only GET and HEAD are supported\n"
+        let body:str in
+            fd
+            256 strbuf_new "405 Method Not Allowed" "text/plain" body.len http_response_head
+            "Allow: GET, HEAD\r\n\r\n" strbuf_append body strbuf_append
+            http_send ignore
+        end
     end
-    dup 1 < over 65535 > or if drop "invalid port (expected 1-65535)" die end
+end
+
+#handle [*, s:Server | fd:Fd] -> [*]
+# Reads a request from the connection, prints its first words, and answers.
+word handle
+    let s:Server fd in
+        s.request@ fd http_read not if
+            # (one that sent nothing gets no answer)
+            s.request@ http_raw nip if fd "400 Bad Request" "text/plain" "bad request\n" 1 http_respond ignore end
+            ret
+        end
+        s.served@ 1 + s.served!
+        s.request@ http_method write_buf " " write_buf s.request@ http_path puts
+        s.request@ http_path
+        let path:str in
+            s.request@ http_method
+            match
+                ["GET"] =>
+                    fd s path page 1 http_respond ignore
+                    path "/shutdown" streq if 0 s.running! end
+                ["HEAD"] => fd s path page 0 http_respond ignore
+                [_] => fd refuse_method
+            end
+        end
+    end
+end
+
+# ── The server ────────────────────────────────────────────────
+
+#serve [*, s:Server | listener:Fd] -> [*]
+# Answers one client after the other until it shall stop.
+word serve
+    let s:Server listener in
+        while s.running@ do
+            listener tcp_accept
+            let fd in
+                fd 0 < if continue end
+                fd SILENCE_MS sock_set_timeout ignore
+                s fd handle
+                fd sock_close
+            end
+        end
+    end
+end
+
+#port_number [* | text:str] -> [* | port:int]
+# The port that is meant, 0 when the text is none.
+word port_number
+    parse_int
+    let n number in number n 1 >= and n 65535 <= and if n else 0 end end
 end
 
 word main
-    parse_port
-    dup INADDR_LOOPBACK swap BACKLOG tcp_listen
-    dup 0 < if drop "could not listen (port already in use?)" die end
-    let port server_fd in
-        "listening on http://127.0.0.1:" write_buf port puti cr
-        REQ_CAP http_request_new request!
-        1 running!
-        while running @ do
-            server_fd tcp_accept
-            dup 0 < if drop else
-                client_fd!
-                handle_client
-                client_fd @ sock_close
+    # (a client that goes away early shall not end the server)
+    SIGPIPE signal_ignore ignore
+    argc 1 > if 1 arg port_number else DEFAULT_PORT end
+    let port in
+        port 0 == if "invalid port (expected 1-65535)" die end
+        INADDR_LOOPBACK port BACKLOG tcp_listen
+        let listener in
+            listener 0 < if "could not listen (port already in use?)" die end
+            "listening on http://127.0.0.1:" write_buf port puti cr
+            server_new
+            let s:Server in
+                s listener serve
+                listener sock_close
+                "served " write_buf s.served@ puti " requests, shutting down" puts
+                s server_free
             end
         end
-        server_fd sock_close
-        request @ http_request_free
-        "served " write_buf served @ putu " requests, shutting down\n" write_buf
     end
     0
 end

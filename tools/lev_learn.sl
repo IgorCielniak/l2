@@ -1,6 +1,6 @@
 # lev_learn - the lessons with exercises (a part of tools/lev.sl): :learn
 #
-# The lessons are the tutorials (libs/l2learn.sl reads them).  The list of
+# The lessons are the tutorials and the projects (libs/l2learn.sl reads them).  The list of
 # them is one buffer; an exercise is two windows: the page's text with the
 # task, and the file one writes, a file of its own in the user's folder.  Its
 # tests are marked as :live marks them (lev_live.sl), or its main, whose
@@ -150,7 +150,8 @@ word le-page-make
             g_le_sb @ strbuf_reset g_le_sb! g_le_lines @ da_clear g_le_lines!
             e.lesson@ let s:LearnLesson in s.title@ s.titlen@ LE_HEAD le-put end
             e.title@ e.titlen@ LE_HEAD le-put
-            e.section@ e.sectionn@ le-put-head
+            # (a step's section is its title)
+            e.lesson@ LearnLesson.project@ if "" LE_TEXT le-put else e.section@ e.sectionn@ le-put-head end
             e.text@ e.textn@ wd le-put-md
             e.moren@ if
                 e.more@ e.moren@ "The page has more before this: %s (:learn page)." sprintf
@@ -159,6 +160,11 @@ word le-page-make
             g_le_lines @ da_len 1 + g_le_task!
             "Your task" le-put-head
             e.task@ e.taskn@ wd le-put-md
+            e.args@ if e.args@ e.argsn@ "It is started with the arguments: %s" sprintf let o:str in "" LE_TEXT le-put o LE_TEXT le-put o str_free end end
+            e.input@ if
+                "" LE_TEXT le-put "It reads" LE_TEXT le-put "" LE_TEXT le-put
+                e.input@ e.inputn@ 4 indent let o:str in o LE_CODE le-put o str_free end
+            end
             e.tests@ not if
                 "" LE_TEXT le-put "It shall print" LE_TEXT le-put "" LE_TEXT le-put
                 e.out@ e.outn@ 4 indent let o:str in o LE_CODE le-put o str_free end
@@ -171,8 +177,8 @@ word le-page-make
             end
             g_le_hints @ e.hints@ strlist_len > if
                 g_le_lines @ da_len 1 + g_le_last!
-                "A solution" le-put-head
-                e.solution@ e.solutionn@ 4 indent let o:str in o LE_CODE le-put o str_free end
+                e.lesson@ LearnLesson.project@ if "A solution: what is new or changed" else "A solution" end le-put-head
+                e.part@ e.partn@ 4 indent let o:str in o LE_CODE le-put o str_free end
             end
             "" LE_TEXT le-put
             g_le_whyn @ if
@@ -185,7 +191,7 @@ word le-page-make
                 "All green. Enter opens the next one." LE_GOOD le-put
             else
                 "gh a hint   ]e the next one   [e the one before" LE_TEXT le-put
-                ":learn list, solution, reset, page, try" LE_TEXT le-put
+                e.lesson@ LearnLesson.project@ if ":learn list, solution, reset, take, page, try" else ":learn list, solution, reset, page, try" end LE_TEXT le-put
             end
         end
     end
@@ -208,6 +214,10 @@ word le-put-done
                 way str_free
             end
             t str_free
+        end
+        e learn_end
+        let head:str text:str in
+            head.len if head le-put-head text wd le-put-md end
         end
         "" LE_TEXT le-put
     end
@@ -260,6 +270,7 @@ end
 # The file's tests (its main, for one that prints) marked and run.
 word le-marks
     g_le_buf @ g_lv_flagsbuf! g_le_ex @ LearnExercise.flags@ g_lv_flags! g_le_ex @ LearnExercise.flagsn@ g_lv_flagsn! g_le_ex @ learn_compiles? g_lv_nolimit!
+    g_le_ex @ let e:LearnExercise in e.input@ e.inputn@ g_lv_inputn! g_lv_input! e.args@ e.argsn@ g_lv_argsn! g_lv_args! end
     g_le_buf @ lv-drop-buf 0 g_le_all! 0 g_le_good!
     le-remark g_le_buf @ le-marked dup da_len g_le_all! da_free
     1 lv-arm
@@ -456,14 +467,28 @@ end
 # The file as it was at the start (u takes it back).
 word le-reset
     g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
-    g_le_ex @ learn_text
+    g_le @ g_le_ex @ learn_start le-retext
+    "The file is as it was at the start (u: what you had)" say
+end
+
+#le-take [*] -> [*]
+# The file with the page's program of the step before, not one's own.
+word le-take
+    g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
+    g_le_ex @ LearnExercise.lesson@ LearnLesson.project@ not if "learn: only a project's step has a program to take" say-err ret end
+    g_le_ex @ learn_text le-retext
+    "The page's program of the step before (u: what you had)" say
+end
+
+#le-retext [*, text | len] -> [*]
+# The file with another text (taken).
+word le-retext
     let t:str in
         g_le_buf @ Buf.tb@ dup tb_group_begin dup 0 over tb_len t tb_replace tb_group_end
         t str_free
     end
     g_win @ Win.buf@ g_le_buf @ == if le-to-start end
     le-save le-marks le-page-make
-    "The file is as it was at the start (u: what you had)" say
 end
 
 # ---------------------------------------------------------------------------
@@ -484,10 +509,14 @@ end
 word le-list-make
     g_le_sb @ strbuf_reset g_le_sb! g_le_rows @ da_clear g_le_rows! g_le_kinds @ da_clear g_le_kinds!
     "L2, step by step" str_copy 0 0 le-row "" str_copy 0 0 le-row
-    0 0
-    let done all in
+    0 0 0
+    let done all part in
         g_le @ Learn.lessons@ da_foreach
             let s:LearnLesson in
+                s.project@ part != if
+                    s.project@ part!
+                    "" str_copy 0 0 le-row "Projects: a program each, built in steps" str_copy 0 0 le-row "" str_copy 0 0 le-row
+                end
                 s learn_done s.exercises@ da_len
                 let d n in
                     done d + done! all n + all!
@@ -672,6 +701,7 @@ word ex-learn
             ["hint"] => g_le_hints @ 1 + le-hint
             ["solution"] => 1000 le-hint
             ["reset"] => le-reset
+            ["take"] => le-take
             ["try"] => le-try
             ["page"] =>
                 g_le_ex @ 0 == if "learn: no exercise is open (:learn)" say-err ret end
@@ -711,7 +741,7 @@ end
 
 #le-cmd-docs [*] -> [*]
 word le-cmd-docs
-    "learn" ":learn [LESSON[/EXERCISE]|next|prev|hint|solution|reset|page|try]" "the lessons with exercises: the list, or the exercise named; next: the next one (Enter when all is green), hint and solution, reset: the file as at the start, page: the tutorial itself, try: a file to try things out in" doc-cmd
+    "learn" ":learn [LESSON[/EXERCISE]|next|prev|hint|solution|reset|take|page|try]" "the lessons with exercises: the list, or the exercise named; next: the next one (Enter when all is green), hint and solution, reset: the file as at the start, take: a project's step begun with the page's program, page: the tutorial itself, try: a file to try things out in" doc-cmd
 end
 
 #help-learn [* | sb] -> [* | sb]
@@ -733,6 +763,11 @@ gh shows a hint, again a better one, and at last a solution.  :learn reset
 puts the file back as it was, ]e goes on without solving it (it stays open in
 the list as skipped), :learn page shows the whole tutorial, :learn try opens a
 file to try things out in.
+
+The projects are at the end of the list.  A project is one program that you
+build in steps.  Each step goes on with the program you wrote in the step
+before.  When you skipped that one, or would rather have the page's program,
+:learn take puts it into the file.
 
 Your files and what is done are in ~/.local/share/l2-learn.
 

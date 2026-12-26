@@ -21,6 +21,9 @@ l2c's said `(l2c)`).
 - lev's results as you type and `l2 learn` count the CPU time of a program, not the time on the clock: a right solution on a slow or busy machine is not stopped any more. Compiling has a limit of its own, a test's `@timeout` counts, a run that waits is told from one that works, one that prints without an end is stopped also when `l2 learn` or lev was started by a Python script (which ignores SIGXFSZ), and after a second the line says `still compiling ...` or `still running ...`.
 - Fixed: with a limit for files (`ulimit -f`) `l2s` ended with SIGXFSZ on kernels before Linux 6.7, and an exercise that compiles did so in `l2 learn`.
 - `test.sl`: `--cpu-time`, the time limits count the CPU time a test uses. `process.sl`: `process_cpu_ns`, `process_waits?` (it waits, with all its threads and children) and `process_late` (it has had its time, on a machine as busy as it may be).
+- Fixed: `"text" assert-stderr ( 3 assert-exits ( CODE ) )` failed: what the code wrote was lost to the check around it (`test.sl`; also for `assert-raises`, `assert-signal`, and in `assert-stdout`, `capture-stdout` and `capture-stderr`).
+- A program of an exercise runs in a directory of its own, in `l2 learn` and in lev's lessons: a file it writes is gone with it.
+- Fixed: on a busy machine lev's results as you type could leave out that a program is still compiling or running.
 - Fixed: `l2 learn` and lev's `:learn` said path and reason in the wrong order when a file could not be written.
 - `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.
 - `errors.sl`: `exit_if_error`, from `import_data.sl`; `str@` and `str!`, a string kept in memory, in `strbuf.sl`.
@@ -29,6 +32,7 @@ l2c's said `(l2c)`).
 - Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
 - Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
 - Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
+- `l2 learn` builds programs too: a project is one of the examples in small steps, each with tests, hints and a solution, and each goes on with what one wrote in the step before (`:learn take`, `--take`: with the page's program). There are 14, from `l2 learn wordfreq` to a web server; the examples they build are written anew where they were in an old style, and take odd input better.
 - `l2 learn`: the 24 tutorials as lessons with 135 exercises, in lev, with the tests' results as you type, hints, solutions, what went wrong in plain words, and what is done kept; `l2 learn --plain` does the same with any other editor. Page and lesson are one file: an exercise is a "Try it" section of the tutorial.
 - lev: `:learn` lists and opens the lessons; `gh` a hint, `]e` and `[e` the next exercise and the one before.
 - lev: `:live` on a `test-each` shows the first row that failed, and a failed test only what was expected and what came.

@@ -83,6 +83,7 @@ global g_lv_out
 global g_lv_err
 global g_lv_late                # its time ran out: process_late's why
 global g_lv_from                # when it began (monotonic_ns)
+global g_lv_told                # it takes long, and the marks said so
 global g_lv_cpu                 # its limit of CPU time, in milliseconds
 global g_lv_ms                  # the limits: milliseconds, and MB
 global g_lv_mb
@@ -99,6 +100,10 @@ global g_lv_flags               # more options for the compiler, for a buffer (a
 global g_lv_flagsn
 global g_lv_flagsbuf
 global g_lv_nolimit             # its tests may take any memory
+global g_lv_input               # what its main reads and its arguments, when it is run as a program (views)
+global g_lv_inputn
+global g_lv_args
+global g_lv_argsn
 global g_lv_first               # runs before marks are (a quotation, 0: none): it may set them
 global g_lv_then                # runs when a file's marks have their results (a quotation, 0: none)
 
@@ -366,7 +371,8 @@ word lv-watch
     g_loop @ swap 1 max 0 q(
         0 g_lv_tw!
         lv-look dup if lv-watch else drop end
-        g_lv_from @ lv-passed LV_SLOW 2 * < if draw g_scr @ tui_render end
+        # (however late this comes: until they were drawn with it)
+        g_lv_told @ not if g_lv_from @ lv-passed LV_SLOW >= g_lv_told! draw g_scr @ tui_render end
     ) ev_timer g_lv_tw!
 end
 
@@ -376,13 +382,13 @@ end
 word lv-spawn
     let cmd cpu step in
         cpu g_lv_cpu! monotonic_ns g_lv_from!
-        cmd "" cmd_stdin cmd_group cmd_tied cmd!
+        cmd cmd_group cmd_tied cmd!
         open_pipe open_pipe
         let r1 w1 r2 w2 in
             cmd -1 w1 w2 cmd_spawn_fds cmd cmd_free w1 close ignore w2 close ignore
             let pid in
                 pid 0 <= if r1 close ignore r2 close ignore 0 ret end
-                pid g_lv_pid! r1 g_lv_o! r2 g_lv_e! step g_lv_step! 0 g_lv_late!
+                pid g_lv_pid! r1 g_lv_o! r2 g_lv_e! step g_lv_step! 0 g_lv_late! 0 g_lv_told!
             end
             g_lv_out @ strbuf_reset drop g_lv_err @ strbuf_reset drop
             r1 fd-nonblock r2 fd-nonblock
@@ -802,7 +808,7 @@ word lv-build
                 "--temp-dir" cmd_arg ".d" lv-path let da dn in da dn cmd_arg da dn str_free end
                 "--emit-model" cmd_arg ".json" lv-path let ja jn in ja jn cmd_arg ja jn str_free end "--type-info" cmd_arg
                 g_lv_flagsbuf @ b == if g_lv_flags @ g_lv_flagsn @ split_ws let fl in fl strlist_foreach cmd_arg end fl strlist_free end end
-                "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg pa pn path_dir cmd_cwd
+                "--crash-handler" cmd_arg "--no-cache" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg "" cmd_stdin pa pn path_dir cmd_cwd
                 pa pn str_free
                 LV_BUILD_MS LS_BUILD lv-spawn not if "the compiler does not start" lv-all-fail g_lv_set @ da_clear drop lv-clean end
             end
@@ -978,6 +984,18 @@ word lv-command
     end
 end
 
+#lv-program [*, cmd | lv] -> [* | cmd]
+# What the run reads, nothing but for a program that is given something.  A
+# lesson's runs in a directory that goes away with it: it may write files.
+word lv-program
+    let cmd v:Lv in
+        g_lv_flagsbuf @ v.buf@ == if ".d" lv-path let d:str in d mkdir_p ignore cmd d cmd_cwd drop d str_free end end
+        v.kind@ LV_PROG == g_lv_flagsbuf @ v.buf@ == and not if cmd "" cmd_stdin ret end
+        g_lv_args @ g_lv_argsn @ split_ws let ls in cmd ls strlist_foreach cmd_arg end cmd! ls strlist_free end
+        g_lv_inputn @ if g_lv_input @ g_lv_inputn @ "\n" str_cat let s:str in cmd s cmd_stdin s str_free end else cmd "" cmd_stdin end
+    end
+end
+
 #lv-run [*] -> [*]
 # The program run for the mark whose turn it is, or done.
 word lv-run
@@ -1004,6 +1022,7 @@ word lv-run
                 a n str_free
             end
         end
+        v lv-program
         # (a test's own @timeout is the runner's to keep)
         v.kind@ LV_TEST == if LV_TEST_MS else g_lv_ms @ end LS_RUN lv-spawn not if v "it does not start" 3 lv-res! g_lv_i @ 1 + g_lv_i! lv-run end
     end

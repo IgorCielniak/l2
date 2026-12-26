@@ -1,47 +1,72 @@
 # bf - a Brainfuck interpreter
 #
-#   l2s examples/bf.sl -o bf
-#   ./bf                        # runs the two bundled programs
-#   ./bf prog.b < input.txt     # runs the program in prog.b
+#   l2 run examples/bf.sl                        # the two bundled programs
+#   l2 run examples/bf.sl prog.b < input.txt     # the program in prog.b
 #
-# The program is first translated into a list of operations, two cells each
-# (a kind and an argument), which the interpreter then runs:
+# The program is first translated into a list of operations, each a kind and an
+# argument, which the interpreter then runs:
 #
 #   +++++   one ADD 5       (runs of + and - fold into one signed add)
 #   >>><    one MOVE 2      (runs of > and < likewise)
 #   [-]     one CLEAR       (the usual idiom to zero a cell)
 #   [ ]     JZ / JNZ with the index of the matching bracket as argument,
-#           found once with a stack of open brackets (a dyn_arr.sl array)
+#           found once with a stack of open brackets
 #
-# The tape is 30000 cells of one byte, wrapping at 0 and 255 (moving off
-# either end of it is not checked); `,` stores 0 at the end of the input.
+# The tape is 30000 cells of one byte, wrapping at 0 and 255, and goes on at its
+# other end when one moves off it; `,` stores 0 at the end of the input.
+#
+# docs/projects/bf.md builds this program step by step.
 
 import stdlib.sl
 import dyn_arr.sl
-import fs.sl
-import fmt.sl
 import enum.sl
+import fmt.sl
+import fs.sl
+import math.sl
 
 const TAPE_SIZE 30000
 
-# Operation kinds
+# The kinds of operations, and what the argument is.
 enum Op
-    add 1       # (0: no operation)
-    move
-    out
-    in
-    jz          # jump past the matching jnz when the cell is 0
-    jnz         # jump back past the matching jz when the cell is not 0
-    clear
+    add                     # to add to the cell
+    move                    # how many cells to go to the right
+    out                     # (none)
+    in                      # (none)
+    jz                      # when the cell is 0: go on after this operation
+    jnz                     # when it is not: go on after this one
+    clear                   # (none)
 end
 
-#op@ [*, ops | i] -> [*, kind | arg]
-word op@ 16 * + dup @ swap 8 + @ end
+# A translated program: operation I is kinds[I] with args[I].
+struct Code
+    field kinds ptr         # a dyn_arr
+    field args ptr          # and another
+end
 
-#op! [*, ops, i, kind | arg] -> [*]
-word op! 2swap 16 * + tuck 8 + swap ! swap ! end
+#code_new [*] -> [* | code:Code]
+word code_new
+    Code.size halloc
+    let code:Code in 64 da_new code.kinds! 64 da_new code.args! code end
+end
 
-#command? [* | byte] -> [* | flag]
+#code_free [* | code:Code] -> [*]
+word code_free
+    let code:Code in code.kinds@ da_free code.args@ da_free code hfree end
+end
+
+#code_len [* | code:Code] -> [* | n:int]
+word code_len Code.kinds@ da_len end
+
+#add_op [*, code:Code, kind:Op | arg:int] -> [*]
+# One more operation at the end.
+word add_op
+    let code:Code kind arg in
+        code.kinds@ kind da_push code.kinds!
+        code.args@ arg da_push code.args!
+    end
+end
+
+#command? [* | c:byte] -> [* | flag:flag]
 # Whether the byte is one of the eight commands (the rest is comment).
 word command?
     match
@@ -50,121 +75,137 @@ word command?
     end
 end
 
-#delta [* | byte] -> [* | n]
-# +1 for + and >, -1 for - and <.
-word delta dup '+' == swap '>' == or if 1 else -1 end end
-
-#compile [*, addr | len] -> [*, ops | count]
-# Translates the source into operations (an array of len entries at most,
-# freed with `len 16 * free`).  An unbalanced bracket ends the program.
-word compile
-    dup 16 * 16 + alloc 0 8 da_new                 # src len ops n open
-    with src len ops n open in
-        0 while dup len @ < do
-            src @ over + c@                         # i byte
-            dup command? not if drop 1 + continue end
-            dup '+' == over '-' == or over '<' == or over '>' == or if
-                dup '+' == over '-' == or if Op.add else Op.move end
-                swap delta                          # i kind d
-                # fold the run of the same pair of commands into one add
-                2 pick 1 +
-                while dup len @ < do
-                    src @ over + c@
-                    dup command? not if drop 1 + continue end
-                    dup '+' == over '-' == or if Op.add else
-                        dup '<' == over '>' == or if Op.move else 0 end
-                    end
-                    4 pick != if drop break end
-                    delta rot + swap 1 +
-                end                                 # i kind d next
-                -rot ops @ n @ 2swap op!            # i next
-                nip 1 -
-                n 1 +!
-            elif dup '[' == if
-                drop
-                # [-] and [+] become CLEAR
-                dup 3 + len @ <= if
-                    src @ over + 1 + c@ dup '-' == swap '+' == or
-                    src @ 2 pick + 2 + c@ ']' == and
-                else 0 end
-                if
-                    ops @ n @ Op.clear 0 op!
-                    2 +
-                else
-                    open @ n @ da_push open swap !
-                    ops @ n @ Op.jz 0 op!           # its target comes with ]
+#fold [*, src:ptr, len:int, at:int, up:byte | down:byte] -> [*, sum:int | next:int]
+# The commands UP and DOWN from AT on as one number, up to another command:
+# the UPs less the DOWNs, and where the other one is.
+word fold
+    0
+    let src:str at up down sum in
+        while at src.len < do
+            src.ptr at + c@
+            let c in
+                c up == if sum 1 + sum!
+                elif c down == if sum 1 - sum!
+                elif c command? if break
                 end
-                n 1 +!
-            elif dup ']' == if
-                drop
-                open @ da_len 0 == if "unmatched ']'" die end
-                open @ da_pop nip                  # i jz
-                ops @ n @ Op.jnz 3 pick op!
-                ops @ over Op.jz n @ op!
-                drop
-                n 1 +!
-            else
-                '.' == if Op.out else Op.in end
-                ops @ n @ rot 0 op!
-                n 1 +!
             end
-            1 +
-        end drop
-        open @ da_len 0 != if "unmatched '['" die end
-        open @ da_free
-        ops @ n @
+            at 1 + at!
+        end
+        sum at
     end
 end
 
-#run [*, ops | count] -> [* | steps]
+#clear? [*, src:ptr, len:int | at:int] -> [* | flag:flag]
+# Whether the bracket at AT is a loop that only counts its cell down (or up,
+# until it wraps), so the cell is 0 after it.
+word clear?
+    let src:str at in
+        src.ptr at + src.len at -
+        let rest:str in rest "[-]" starts_with? rest "[+]" starts_with? or end
+    end
+end
+
+#close_loop [*, code:Code | open:ptr] -> [*]
+# A `]`: it and the last open `[` get each other's index.
+word close_loop
+    let code:Code open in
+        open da_len 0 == if "unmatched ']'" die end
+        open da_pop nip
+        let start in
+            code.args@ code code_len start da_set
+            code Op.jnz start add_op
+        end
+    end
+end
+
+#compile [*, src:ptr | len:int] -> [* | code:Code]
+# Translates the source (free the code with code_free).  A bracket without its
+# partner ends the program.
+word compile
+    code_new 8 da_new 0
+    let src:str code:Code open at in
+        while at src.len < do
+            src.ptr at + c@
+            match
+                ['+' | '-'] => src at '+' '-' fold at! code Op.add rot add_op
+                ['>' | '<'] => src at '>' '<' fold at! code Op.move rot add_op
+                ['.'] => code Op.out 0 add_op at 1 + at!
+                [','] => code Op.in 0 add_op at 1 + at!
+                ['['] =>
+                    src at clear? if
+                        code Op.clear 0 add_op
+                        at 3 + at!
+                    else
+                        open code code_len da_push open!
+                        code Op.jz 0 add_op           # (its target comes with the `]`)
+                        at 1 + at!
+                    end
+                [']'] => code open close_loop at 1 + at!
+                [_] => at 1 + at!
+            end
+        end
+        open da_len if "unmatched '['" die end
+        open da_free
+        code
+    end
+end
+
+#run [* | code:Code] -> [* | steps:int]
 # Runs the operations on a fresh tape; the result is how many operations
 # ran.
 word run
     TAPE_SIZE alloc 0 0 0
-    with ops count tape ptr pc steps in
-        while pc @ count @ < do
-            steps 1 +!
-            ops @ pc @ op@ swap
-            match
-                [Op.add] => tape @ ptr @ + dup c@ rot + 255 band c!
-                [Op.move] => ptr ptr @ rot + !
-                [Op.out] => drop tape @ ptr @ + c@ putc
-                [Op.in] => drop tape @ ptr @ + getc dup 0 < if drop 0 end c!
-                [Op.clear] => drop tape @ ptr @ + 0 c!
-                [Op.jz] => tape @ ptr @ + c@ 0 == if pc swap ! else drop end
-                [Op.jnz] => tape @ ptr @ + c@ 0 != if pc swap ! else drop end
+    let code:Code tape at pc steps in
+        tape TAPE_SIZE memzero
+        while pc code code_len < do
+            tape at + code.args@ pc da_get
+            let cell arg in
+                code.kinds@ pc da_get
+                match
+                    [Op.add] => cell cell c@ arg + 255 band c!
+                    [Op.move] => at arg + TAPE_SIZE floormod at!
+                    [Op.out] => cell c@ putc
+                    [Op.in] => cell getc 0 max c!       # (-1 is the end of the input)
+                    [Op.clear] => cell 0 c!
+                    [Op.jz] => cell c@ 0 == if arg pc! end
+                    [Op.jnz] => cell c@ if arg pc! end
+                end
             end
-            pc 1 +!
+            pc 1 + pc!
+            steps 1 + steps!
         end
-        tape @ TAPE_SIZE free
-        steps @
+        tape TAPE_SIZE free
+        steps
     end
 end
 
-#count_commands [*, addr | len] -> [* | n]
+#count_commands [*, src:ptr | len:int] -> [* | n:int]
 word count_commands
-    0 -rot for                                   # n addr
-        dup c@ command? rot + swap 1 +
-    end drop
+    0
+    let src:str n in
+        src.len for i in src.ptr i + c@ command? n + n! end
+        n
+    end
 end
 
-#bf [*, addr | len] -> [*]
+#bf [*, src:ptr | len:int] -> [*]
 # Compiles and runs a program, then reports its size and the steps it took.
 word bf
-    let src len in
-        src len compile                      # ops n
-        2dup run                                 # ops n steps
-        src len count_commands -rot          # ops commands n steps
-        "-- %d commands, %d operations, %d steps\n" printf
-        len 16 * 16 + free
+    2dup compile
+    let src:str code:Code in
+        code run
+        let steps in
+            src count_commands code code_len steps "-- %d commands, %d operations, %d steps\n" printf
+        end
+        code code_free
     end
 end
 
 word main
-    active_argc 2 >= if
-        1 active_arg file_read not if "cannot read the program" die end
-        2dup bf str_free
-        0 exit
+    argc 1 > if
+        1 arg file_read not if "cannot read the program" die end
+        let src:str in src bf src str_free end
+        0 ret
     end
 
     "hello world:" puts

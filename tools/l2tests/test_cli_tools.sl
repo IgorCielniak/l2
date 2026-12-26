@@ -639,6 +639,29 @@ test "l2 stack-depth"
     out err str_cat "usage: l2 stack-depth [OPTIONS] [FILE [WORD]]" assert-contains
 end
 
+# Words that call each other: the way is told once (it never ended).
+test "l2 stack-depth of a program with a task-group"
+    require-l2s
+    "sd" mkdir-scratch 2drop
+    "sd/g.sl" "import stdlib.sl\nimport taskgroup.sl\nword main task-group 3 for i in q( 1 puti ) task_start end end 0 end\n" write-scratch 2drop
+    "sd" "stack-depth g.sl" l2-in
+    code 0 assert=
+    out "taskgroup.sl:__member (started as a thread or a task):" assert-contains
+end
+
+test-each "l2 COMMAND --help: what the usage says of it"
+    ( "stack-depth" "l2 stack-depth [OPTIONS] [FILE [WORD]]" )
+    ( "check" "l2 check [OPTIONS] [FILE] " )
+    ( "db" "l2 db --ct [OPTIONS] [FILE]" )
+    let c cn m mn in
+        "sd" mkdir-scratch 2drop
+        "sd" c cn " --help" str_cat l2-in
+        code 0 assert= err "" assert-str=
+        out m mn assert-contains
+        out "l2 build" assert-not-contains
+    end
+end
+
 # l2s --emit-effects: a line for each definition the stack check follows,
 # NAME IN OUT FILE:LINE, with `commented` when it has an effect comment
 # (the cells inferred, not the comment's); nothing is built.

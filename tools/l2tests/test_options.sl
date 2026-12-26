@@ -276,6 +276,13 @@ test-each "-O3 with an option it works with: no note, the SSA form" ( "--profile
     end
 end
 
+test-each "--leak-check: not with what keeps something open itself" ( "--profile" "would be its leak" ) ( "--coverage" "would be the program's leak" )
+    let a an m mn in
+        "lk" prog "--leak-check " a an str_cat build
+        code 2 assert= err a an " cannot be used with --leak-check: " str_cat assert-contains err m mn assert-contains
+    end
+end
+
 test "-O3 --check: no note"
     "o3c" prog "-O3 --check" build
     code 0 assert=

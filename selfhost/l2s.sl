@@ -10427,7 +10427,9 @@ end
 # A call of the name by the definition being parsed (its
 # caller's entry, bit 0 set when the call is an op: see op-call-mark).
 word call-add
-    cur-def @ 0 == if
+    # (top-level code's entry is none of the dictionary's; it is an error, told
+    # at the end)
+    cur-def @ 0 == cur-def @ top-entry @ == or if
         2drop ret
     end
     # (past 2^21 calls, which its first table has room for (inline words
@@ -45153,6 +45155,10 @@ word check-option-combinations
             "--profile" given? if "--heap-profile" "--profile" "each needs the program to itself: build it once with each" conflict end
             mc-on? if "--heap-profile" "--check-memory" "each has the allocators to itself: build it once with each" conflict end
             "--leak-check" given? if "--heap-profile" "--leak-check" "the profile's own memory would be its leak (l2prof --heap --leaks reports what was not freed)" conflict end
+        end
+        "--leak-check" given? if
+            "--profile" given? if "--profile" "--leak-check" "l2prof.out, open while the program runs, would be its leak: build it once with each" conflict end
+            "--coverage" given? if "--coverage" "--leak-check" "the counters mapped to l2cov.out would be the program's leak: build it once with each" conflict end
         end
         "--pie" given? isexe not and if
             "--pie" "only a program (--artifact exe) is linked position-independent by it" art-conflict

@@ -208,6 +208,8 @@ test-each "a law that is none"
     ( "law $x! =>" "`$x!`: a hole of a law is a value of its own" )
     ( "law $x:foo drop =>" "`$x:foo`: a hole of a law is $x, or $x:int" )
     ( "law $x dup => $y" "`$y` is not in the left side" )
+    ( "law if => dup" "`if`: a law is code without branches and blocks" )
+    ( "word w law $x 0 + => $x 5 0 + end" "a law stands at the top level, not in the definition of 'w'" )
     ( "law if dup end =>" "`if`: a law is code without branches" )
     ( "law $x => 0" "the left side needs a word" )
     ( "law nosuch =>" "unknown word 'nosuch'" )
@@ -215,6 +217,12 @@ test-each "a law that is none"
     ( "law [* | s:str dup =>" "the inputs `[` have no `]` on this line" )
     ( "law [* | n:int] swap drop => nip" "it takes more values than its inputs say" )
     says
+end
+
+test "code outside a word beside a law is told, not a fault of the compiler"
+    "import taskgroup.sl\nimport format.sl\nlaw $x 0 + => $x\nformat Rec field name str8 end\nword f let n in n 0 + end end not-there alloc\nword main task-group end 0 end" program
+    "--check" compile code 1 assert= out+err "unknown word 'not-there' outside a definition" assert-contains
+    out+err "ct-memory-fault" assert-not-contains
 end
 
 test-each "a law nothing can test is not used"

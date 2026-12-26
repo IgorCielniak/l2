@@ -635,7 +635,17 @@ end
 word first-line let a n in a n 10 index_of_byte let i in a i 0 < if n else i end end end end
 
 #no-difference [*, out | out_len] -> [*, addr | len]
-word no-difference "no difference in " 2swap runs-in int>str str_cat " runs" str_cat end
+# And which globals the fuzzer could not compare.
+word no-difference
+    let a n in
+        "no difference in " a n runs-in int>str str_cat " runs" str_cat
+        a n "\n" split let ls in
+            ls strlist_len for i in
+                ls i strlist_get let l k in l k "  left out: " starts_with? l k "  compared in part: " starts_with? or if "\n" str_cat l k trim str_cat end end
+            end
+        end
+    end
+end
 
 #why-not [*, out | out_len] -> [*, addr | len]
 # Why the fuzzer could not try the word: the first sentence of its error.

@@ -170,6 +170,16 @@
       "end"
     ]
   },
+  "grammar": {
+    "prefix": "grammar",
+    "body": [
+      "grammar ${1:Name}",
+      "    skip [' '\\t\\n]*",
+      "    rule ${2:start} -> ${3:int} = $0",
+      "end"
+    ],
+    "description": "A parser made from a grammar (peg.sl)"
+  },
   "format": {
     "prefix": "format",
     "body": [

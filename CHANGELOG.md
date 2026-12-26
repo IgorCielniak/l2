@@ -7,6 +7,13 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `peg.sl`: `grammar Calc ... end` makes a parser from a grammar in the source: ordered choice, repetition, looks ahead, captures without copies, actions in L2, operators with precedence, values or a tree, errors such as `line 1:10: expected '-' or a number, got the end of the text`. Left recursion and ways that are never taken are errors of the compiler. See `docs/reference/stdlib.md` and `examples/grammars.sl`.
+- `errors.sl`: `exit_if_error`, from `import_data.sl`; `str@` and `str!`, a string kept in memory, in `strbuf.sl`.
+- The REPL waits for the `end` of a library's blocks (`grammar`, `format`, `foreach`).
+- `import_data.sl`: `import-json "config.json" as Config` (and `import-csv`, `import-ini`) makes struct types from a data file while compiling, and `Config.load`, `Config.parse`, `Config.save`, `Config.text`: files read into them, with errors that name the field, the line and what was expected, and written back. `with` corrects what the sample cannot say, `show` prints the structs, `data-words` makes the words for structs written by hand. See `docs/reference/stdlib.md`.
+- Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
+- Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
+- Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
 - `l2 fuzz --same` and the laws compare what is left in the globals too, with the memory they lead to; each run starts from the same state. A global that changes by itself (the time) is left out, and named. `l2 extract` says so too.
 - `l2db` goes back: `record` (or `record at WORD|FILE:LINE`), and then `rstep`, `rnext`, `rfinish`, `rcontinue` and `goto N` to where the program was, with the memory, the stacks and the locals of then; `last-write EXPR` goes to the line that last wrote a local, a global, a field or an address. After a crash as well. One thread, 512 MB at most (`record limit MB`). See docs/tools.md.
 - lev: the same with Shift-F7 (record), F7, Ctrl-F10 to Ctrl-F12 and Shift-F8 (who wrote the name under the cursor); the line is marked `◀` in the past.
@@ -43,9 +50,6 @@ l2c's said `(l2c)`).
 - `l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...`: search and replace by structure over a project: `l2 rewrite 'dup 0 ==' '0=?'`. Holes: `$x` one token, `$x:int` one of a kind, `$$body` whole nodes. It shows a diff; `--write` changes the files, `-i` asks for each place, `--check` compiles them and compares stack effects. Comments, line breaks and formatting stay. `l2 find PATTERN` only searches.
 - lev: `:rewrite 'PATTERN' 'REPLACEMENT'` does the same over the project's files, with the list of all places first; one undo for each file.
 - diff.sl: `diff_unified` writes the hunks of a unified diff (`diff -u`), `diff_keep_lines` cuts a text into lines with their newlines.
-- Fixed: a modifier after a word that a library's compile-time code emits (`` `word $(n) ... end immediate` emit ``) was refused in a program that imports it.
-- Fixed: a library that defines names (`stack`, `hook`) could not be used through `import ... as ALIAS` in a file that is itself imported as something: the names `ALIAS.stack` defines were not known.
-- Fixed: `--ct-profile` ended with a memory fault when only compile-time code used a struct's fields.
 - Fixed: a compile-only word with a local named as a word that opens blocks (`let range in`, with arr.sl) was compiled for the program too: an error with `--no-dce`.
 - Fixed: `l2 fmt` took a vertical tab or form feed for part of a token (a block opener before one did not indent), and the bytes 0x1c to 0x1f for whitespace.
 - Fixed: `iso8601>unix` read up to 6 bytes past the end of a text shorter than a time.

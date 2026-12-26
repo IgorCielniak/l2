@@ -54112,6 +54112,8 @@ word repl-depth-word
         ta tn "begin" s= or ta tn "with" s= or ta tn "match" s= or ta tn "{" s= or
         ta tn "let" s= or
         if depth 1 + ret end
+        # (a library's: foreach; one that makes a definition: repl-form?)
+        ta tn bo-find 0 >= if ta tn form-of nip 0 == else 0 end if depth 1 + ret end
         ta tn "end" s= ta tn "again" s= or ta tn "}" s= or ta tn "elif" s= or
         if depth 1 - else depth end
     end
@@ -54125,7 +54127,8 @@ word repl-form?
     let t e a n in
         a n "static-assert" s= not if
             a n "struct" s= a n "cstruct" s= or a n "cunion" s= or a n "enum" s= or
-            a n "bits" s= or a n "variant" s= or a n "template" s= or a n "private" s= or not if 0 ret end
+            a n "bits" s= or a n "variant" s= or a n "template" s= or a n "private" s= or
+            a n bo-find 0 >= if a n form-of nip 0 != or end not if 0 ret end
             a n + e < if a n + c@ dup ' ' == swap '\t' == or a n "private" s= or else 0 end not if 0 ret end
         end
         while a t > if a 1 - c@ '\n' != else 0 end do

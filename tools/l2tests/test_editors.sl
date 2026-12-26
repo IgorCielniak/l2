@@ -104,6 +104,12 @@ variant Shape
     case dot
 end
 
+grammar Sum
+    rule sum -> int = a:num ( \"+\" b:num { a b + a! } )* {
+        a }
+    token digits = <[0-9]+>
+end
+
 format Chunk big
     field size u32
     match size
@@ -1215,9 +1221,9 @@ test "VS Code: the language configuration"
                     dec decn onig>re assert-true req -rot re-compile
                     # lines that open a block, lines that do not; lines that
                     # close one, lines that do not
-                    "word main\n    dup 0 < if\n    else dup 0 == if\n    elif dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\nenum Kw if\nvariant Shape\nbits P\nformat Chunk big\n:asm raw {\n    begin"
+                    "word main\n    dup 0 < if\n    else dup 0 == if\n    elif dup 0 == if\nmacro twice (x)\n    10 for\n    with a b in\n    match\nstruct Point\nenum Kw if\nvariant Shape\nbits P\nformat Chunk big\ngrammar G\n:asm raw {\n    begin"
                     10 split_char
-                    "word cr 10 putc end\n    1 if 2 else 3 end drop\n# word comment\n    \"if\" puts\n    r@ puti\nenum Color red green end\nbits P a end # x\n    bits x +\nformat A field x u8 end\n    format puts\ninline word sign match [0] => 0 [_] => -1 end end"
+                    "word cr 10 putc end\n    1 if 2 else 3 end drop\n# word comment\n    \"if\" puts\n    r@ puti\nenum Color red green end\nbits P a end # x\n    bits x +\nformat A field x u8 end\n    format puts\n    grammar puts\ninline word sign match [0] => 0 [_] => -1 end end"
                     10 split_char
                     "end\n    end\n    else\n    elif\nagain\n;\n} ;\n    else dup 0 == if\n    elif dup 0 == if"
                     10 split_char

@@ -17,7 +17,7 @@
 #
 # Where numbers come from is a list of sources (top_source): a name, how
 # often it is read, and a quotation that reads it into the Top.  Another one
-# (a history in a file, the network use of a process) is added the same way:
+# (the network use of a process, say) is added the same way:
 #
 #   t "gpu" 2 q( read-gpu ) top_source        # [* | t:Top] -> [*], every 2nd read
 #
@@ -26,6 +26,9 @@
 #
 # Shares (of a processor, of the memory) are in thousandths, rates in bytes
 # a second.
+#
+# A Top can also be a time that is over: l2top_history.sl fills one from its
+# file (t.at is that time), and what draws or prints one need not know.
 
 import stdlib.sl
 import arr.sl
@@ -36,6 +39,7 @@ import quot.sl
 import linux.sl
 import fs.sl
 import time.sl
+import tz.sl
 import containers.sl
 import enum.sl
 import json.sl
@@ -127,6 +131,12 @@ struct TopProc
     field name_len i64
     field command ptr           # with its arguments
     field command_len i64
+    # what it reads from disks and writes to them (when t.io)
+    field io i64                # 0: not looked at yet, 1: known, -1: it is not told
+    field read i64
+    field written i64
+    field read_rate i64         # -1: not known
+    field write_rate i64
     field seen i64
     field reads i64             # how often it was read
     field past u16 TOP_PROC_HISTORY     # cpu of the last reads
@@ -157,6 +167,9 @@ struct Top
     field reads i64
     field now i64
     field dt i64
+    field io flag               # to read also each process's use of the disks
+    field at i64                # a time that is over (Unix seconds), 0: now
+    field span i64              # and how many seconds of it
     # the machine
     field host ptr
     field host_len i64
@@ -167,6 +180,7 @@ struct Top
     field uptime i64            # seconds
     field loads i64 3           # times 100
     # the processor
+    field core_count i64
     field cores TopCores        # the first is all of them together
     field cpu i64
     # the memory
@@ -188,6 +202,7 @@ struct Top
     field pids ptr
     field by_pid ProcMap
     field users TopUsers
+    field count i64
     field running i64
     field threads i64
     field open_files i64        # how many stat files are kept open,
@@ -200,7 +215,11 @@ struct Top
     field past_write Ring*
     field past_in Ring*
     field past_out Ring*
+    field past_most Ring*       # the most of the processor in each, of a time that is over; else 0
 end
+
+# In a Ring: nothing is known of that time.
+const TOP_UNKNOWN -1
 
 #top_rate [*, now:int, before:int | dt:int] -> [* | rate:int]
 # What a counter grew by in a second; 0 for one that began again.
@@ -291,6 +310,7 @@ word top_processor
         # (one that is switched off is not in the file)
         t.cores@ TopCores.foreach let k:TopCore in 0 k.use! end end
         t.r@ "/proc/stat" proc_text drop q( t | t @ swap __top_core ) let q in q proc_cpus q qfree end
+        t.cores@ TopCores.len 1 - 0 max t.core_count!
         t.past_cpu@ t.cpu@ ring_push
     end
 end
@@ -581,6 +601,20 @@ word __top_user
     end
 end
 
+#top_user_named [*, t:Top | name:str] -> [* | u:TopUser]
+# The user of that name.
+word top_user_named
+    let t:Top name:str in
+        t.users@ TopUsers.foreach let u:TopUser in u.name@ u.name_len@ name streq if u ret end end end
+        TopUser.size halloc as TopUser let u:TopUser in
+            t.r@ "/etc/passwd" proc_text drop name name_id not if drop -1 end u.uid!
+            name str_copy u.name_len! u.name!
+            t.users@ u TopUsers.push t.users!
+            u
+        end
+    end
+end
+
 #top_proc_path [*, p:TopProc | file:str] -> [* | path:str]
 # /proc/PID/FILE (a new string).
 word top_proc_path
@@ -614,6 +648,31 @@ word __top_identity
                     name p.command@ p.command_len@ __top_keep p.command_len! p.command!
                     name str_free
                 end
+            end
+        end
+    end
+end
+
+#__top_proc_io [*, t:Top | p:TopProc] -> [*]
+# What it had the disks do.  Linux tells that of the user's own processes
+# only, or to root.
+word __top_proc_io
+    let t:Top p:TopProc in
+        -1 p.read_rate! -1 p.write_rate!
+        # (asked again when its user may be another)
+        p.io@ 0 < p.reads@ 32 % 0 != and if ret end
+        t p "io" top_proc_text not if 2drop -1 p.io! ret end
+        let s:str in
+            s "read_bytes" proc_status proc_num 2drop s "write_bytes" proc_status proc_num 2drop let read written in
+                p.io@ 0 <= if
+                    # (one that began since the last read did all of it since then)
+                    t.uptime@ PROC_HZ * p.start@ - 1000 * PROC_HZ / t.dt@ 1000000 / <= if 0 p.read! 0 p.written! 1 p.io! end
+                end
+                p.io@ 0 > t.dt@ 0 > and if
+                    read p.read@ t.dt@ top_rate p.read_rate!
+                    written p.written@ t.dt@ top_rate p.write_rate!
+                end
+                read p.read! written p.written! 1 p.io!
             end
         end
     end
@@ -676,6 +735,7 @@ word __top_proc
                 # (once in a while also when nothing seems to have changed)
                 other p.reads@ pid + 32 % 0 == or if t p __top_identity end
             end
+            t.io@ if t p __top_proc_io else 0 p.io! -1 p.read_rate! -1 p.write_rate! end
             p.reads@ 1 + p.reads!
             t.reads@ 1 + p.seen!
             p
@@ -708,6 +768,7 @@ word top_processes
                 end
             end end
             s hfree old ProcList.free now t.procs!
+            now ProcList.len t.count!
         end
     end
 end
@@ -789,6 +850,7 @@ word top_free
         t.nets@ TopNets.free t.users@ TopUsers.free t.procs@ ProcList.free t.pids@ da_free t.by_pid@ ProcMap.free
         t.past_cpu@ hfree t.past_memory@ hfree t.past_swap@ hfree t.past_read@ hfree
         t.past_write@ hfree t.past_in@ hfree t.past_out@ hfree
+        t.past_most@ if t.past_most@ hfree end
         t.host@ if t.host@ t.host_len@ str_free t.container@ t.container_len@ str_free end
         t.r@ proc_free
         t hfree
@@ -809,6 +871,64 @@ word top_open
     end
 end
 
+#top_forget [* | t:Top] -> [*]
+# Forgets the processes, the file systems and the interfaces: for one who
+# fills it from somewhere else (top_add).
+word top_forget
+    let t:Top in
+        t.procs@ ProcList.foreach t swap __top_proc_free end
+        t.procs@ ProcList.clear t.procs!
+        t.by_pid@ ProcMap.free 256 ProcMap.new t.by_pid!
+        t.mounts@ TopMounts.foreach __top_mount_free end t.mounts@ TopMounts.clear t.mounts!
+        t.nets@ TopNets.foreach __top_net_free end t.nets@ TopNets.clear t.nets!
+    end
+end
+
+#top_add [*, t:Top, pid:int, user:str, name:str | command:str] -> [* | p:TopProc]
+# One more process, all its numbers 0 and nothing known of the disks.
+word top_add
+    let t:Top pid user:str name:str command:str in
+        TopProc.size halloc as TopProc let p:TopProc in
+            p TopProc.size memzero
+            pid p.pid! -1 p.fd! ' ' p.state! -1 p.read_rate! -1 p.write_rate!
+            t user top_user_named p.user!
+            name str_copy p.name_len! p.name!
+            command str_copy p.command_len! p.command!
+            t.procs@ p ProcList.push t.procs!
+            t.by_pid@ pid p ProcMap.set t.by_pid!
+            p
+        end
+    end
+end
+
+#top_add_mount [*, t:Top | path:str] -> [* | m:TopMount]
+# One more file system, of which only the place is known.
+word top_add_mount
+    let t:Top path:str in
+        TopMount.size halloc as TopMount let m:TopMount in
+            m TopMount.size memzero
+            # (no device has these numbers)
+            -1 m.major! -1 m.minor!
+            path str_copy m.path_len! m.path!
+            "" str_copy m.type_len! m.type! "" str_copy m.source_len! m.source!
+            t.mounts@ m TopMounts.push t.mounts!
+            m
+        end
+    end
+end
+
+#top_add_net [*, t:Top | name:str] -> [* | n:TopNet]
+word top_add_net
+    let t:Top name:str in
+        TopNet.size halloc as TopNet let n:TopNet in
+            n TopNet.size memzero
+            name str_copy n.name_len! n.name!
+            t.nets@ n TopNets.push t.nets!
+            n
+        end
+    end
+end
+
 #top_find [*, t:Top | pid:int] -> [* | p:TopProc]
 # The process with the number, or 0.
 word top_find
@@ -820,7 +940,7 @@ end
 # ---------------------------------------------------------------------------
 
 # What they are sorted by: the columns of the table (share is the memory too).
-enum TopBy pid user state nice threads cpu share memory time command end
+enum TopBy pid user state nice threads cpu share memory read write time command end
 
 #__top_key [*, p:TopProc | by:TopBy] -> [* | n:int]
 word __top_key
@@ -832,6 +952,8 @@ word __top_key
             [TopBy.threads] => p.threads@
             [TopBy.memory | TopBy.share] => p.memory@
             [TopBy.cpu] => p.cpu@
+            [TopBy.read] => p.read_rate@
+            [TopBy.write] => p.write_rate@
             [_] => p.ticks@
         end
     end
@@ -1070,6 +1192,24 @@ word strbuf_append_clock
     end
 end
 
+#strbuf_append_when [*, sb:ptr | time:int] -> [* | sb:ptr]
+# A time in the user's zone: 2026-12-26 03:00:05.
+word strbuf_append_when let sb time in sb "%F %T" time dup local_offset strbuf_append_time end end
+
+#strbuf_append_span [*, sb:ptr | seconds:int] -> [* | sb:ptr]
+# How long a time is that a history knows: ` (5 s)`, ` (1 min)`, ` (2 h)`,
+# ` (7 days)`.
+word strbuf_append_span
+    let sb s in
+        sb " (" strbuf_append
+        s 60 < s 60 % 0 != or if s strbuf_append_int " s" strbuf_append
+        elif s 3600 < s 3600 % 0 != or if s 60 / strbuf_append_int " min" strbuf_append
+        elif s 172800 < s 86400 % 0 != or if s 3600 / strbuf_append_int " h" strbuf_append
+        else s 86400 / strbuf_append_int " days" strbuf_append end
+        ")" strbuf_append
+    end
+end
+
 #top_state_name [* | state:int] -> [* | name:str]
 word top_state_name
     match
@@ -1100,6 +1240,7 @@ word __percent int>float 10.0 f/ json_new_float end
 word top_title
     let sb t:Top in
         sb t.host@ t.host_len@ strbuf_append
+        t.at@ if "  " strbuf_append t.at@ strbuf_append_when t.span@ strbuf_append_span end
         t.container_len@ if
             " (" strbuf_append t.container@ t.container_len@ strbuf_append
             t.host_cpu@ t.host_memory@ let cpu memory in
@@ -1110,6 +1251,16 @@ word top_title
             end
             ")" strbuf_append
         end
+    end
+end
+
+#strbuf_append_loads [*, sb:ptr | t:Top] -> [* | sb:ptr]
+# The loads, each after a space; of a time that is over only the first is
+# known.
+word strbuf_append_loads
+    let sb t:Top in
+        3 for i in t i Top.loads@[] let load in load 0 >= if sb " " strbuf_append load 2 strbuf_append_fixed sb! end end end
+        sb
     end
 end
 
@@ -1142,6 +1293,25 @@ word top_matching
     end
 end
 
+#strbuf_append_counts [*, sb:ptr | t:Top] -> [* | sb:ptr]
+word strbuf_append_counts
+    let sb t:Top in
+        sb t.count@ strbuf_append_int " processes, " strbuf_append t.threads@ strbuf_append_int
+        " threads, " strbuf_append t.running@ strbuf_append_int " running" strbuf_append
+    end
+end
+
+#__or_null [* | n:int] -> [* | node:ptr]
+# A number, or null for one that is not known.
+word __or_null dup 0 < if drop json_new_null else json_new_int end end
+
+#__text_or_null [* | s:str] -> [* | node:ptr]
+word __text_or_null dup 0 == if 2drop json_new_null else json_new_str end end
+
+#__of_now [*, n:int | t:Top] -> [* | node:ptr]
+# A number that no history has: null for a time that is over.
+word __of_now Top.at@ if drop json_new_null else json_new_int end end
+
 #top_text [*, sb:ptr, t:Top, rows:ProcList | most:int] -> [* | sb:ptr]
 # What `l2 top --once` prints: the machine, and the first most of the
 # processes rows.
@@ -1149,9 +1319,9 @@ word top_text
     let sb t:Top rows most in
         sb t top_title
         "  up " strbuf_append t.uptime@ strbuf_append_clock
-        "  load " strbuf_append 3 for i in i if " " strbuf_append end t i Top.loads@[] 2 strbuf_append_fixed end
+        "  load" strbuf_append t strbuf_append_loads
         "\ncpu     " strbuf_append t.cpu@ strbuf_append_share "% of " strbuf_append
-        t.cores@ TopCores.len 1 - 0 max strbuf_append_int " cores:" strbuf_append sb!
+        t.core_count@ strbuf_append_int " cores" strbuf_append t.cores@ TopCores.len 1 > if ":" strbuf_append end sb!
         t.cores@ TopCores.foreach let k:TopCore in
             k.id@ 0 >= if sb " " strbuf_append k.use@ 5 + 10 / strbuf_append_int sb! end
         end end
@@ -1164,21 +1334,20 @@ word top_text
             sb m.path@ m.path_len@ strbuf_append "  " strbuf_append m.used@ strbuf_append_short " of " strbuf_append
             m.size@ strbuf_append_short ", " strbuf_append m.available@ strbuf_append_short " left\n" strbuf_append sb!
         end end
-        sb t.procs@ ProcList.len strbuf_append_int " processes, " strbuf_append t.threads@ strbuf_append_int
-        " threads, " strbuf_append t.running@ strbuf_append_int " running\n" strbuf_append sb!
+        sb t strbuf_append_counts "\n" strbuf_append sb!
         most if sb "\n    PID USER      S   CPU%   MEM%   MEM      TIME COMMAND\n" strbuf_append sb! end
         rows ProcList.len most min for i in
             rows i ProcList.get let p:TopProc in
                 sb
                 p.pid@ int>str 7 __pad_left " " strbuf_append
                 p.user@ TopUser.name@ p.user@ TopUser.name_len@ 9 min dup let n in strbuf_append 10 n - for " " strbuf_append end end
-                p.state@ strbuf_append_char
+                t.at@ if '-' else p.state@ end strbuf_append_char
                 sb!
                 16 strbuf_new let one in
                     one p.cpu@ strbuf_append_share one! sb one strbuf_str 7 __pad_left sb!
                     one strbuf_reset p.memory@ t.memory@ top_share strbuf_append_share one! sb one strbuf_str 7 __pad_left sb!
                     one strbuf_reset p.memory@ strbuf_append_short one! sb one strbuf_str 6 __pad_left sb!
-                    one strbuf_reset p.ticks@ PROC_HZ / strbuf_append_clock one! sb one strbuf_str 10 __pad_left sb!
+                    one strbuf_reset t.at@ if "-" strbuf_append else p.ticks@ PROC_HZ / strbuf_append_clock end one! sb one strbuf_str 10 __pad_left sb!
                     one strbuf_free
                 end
                 sb " " strbuf_append p strbuf_append_branch p.command@ p.command_len@ strbuf_append "\n" strbuf_append sb!
@@ -1194,10 +1363,13 @@ end
 word top_json
     let t:Top rows most in
         json_new_object
+        t.at@ if "time" t.at@ json_new_int json_set "span" t.span@ json_new_int json_set end
         "host" t.host@ t.host_len@ json_new_str json_set
         "container" t.container_len@ if t.container@ t.container_len@ json_new_str else json_new_null end json_set
         "uptime" t.uptime@ json_new_int json_set
-        "load" json_new_array 3 for i in t i Top.loads@[] int>float 100.0 f/ json_new_float json_push end json_set
+        "load" json_new_array 3 for i in
+            t i Top.loads@[] let load in load 0 < if json_new_null else load int>float 100.0 f/ json_new_float end end json_push
+        end json_set
         "cpu" t.cpu@ __percent json_set
         "cpu_is_the_hosts" t.host_cpu@ json_new_bool json_set
         "cores" json_new_array
@@ -1205,7 +1377,7 @@ word top_json
         json_set
         "memory" json_new_object
             "total" t.memory@ json_new_int json_set "used" t.memory_used@ json_new_int json_set
-            "cached" t.memory_cached@ json_new_int json_set
+            "cached" t.memory_cached@ __or_null json_set
             "swap_total" t.swap@ json_new_int json_set "swap_used" t.swap_used@ json_new_int json_set
             "is_the_hosts" t.host_memory@ json_new_bool json_set
         json_set
@@ -1213,8 +1385,8 @@ word top_json
             "read" t.disk_read@ json_new_int json_set "written" t.disk_write@ json_new_int json_set
             "mounts" json_new_array t.mounts@ TopMounts.foreach let m:TopMount in
                 json_new_object
-                "path" m.path@ m.path_len@ json_new_str json_set "device" m.source@ m.source_len@ json_new_str json_set
-                "type" m.type@ m.type_len@ json_new_str json_set "size" m.size@ json_new_int json_set
+                "path" m.path@ m.path_len@ json_new_str json_set "device" m.source@ m.source_len@ __text_or_null json_set
+                "type" m.type@ m.type_len@ __text_or_null json_set "size" m.size@ json_new_int json_set
                 "used" m.used@ json_new_int json_set "available" m.available@ json_new_int json_set
                 t m top_mount_dev let d:TopDev in
                     d if "read" d.read_rate@ json_new_int json_set "written" d.write_rate@ json_new_int json_set end
@@ -1233,19 +1405,20 @@ word top_json
                 json_push
             end end json_set
         json_set
-        "process_count" t.procs@ ProcList.len json_new_int json_set
+        "process_count" t.count@ json_new_int json_set
         "threads" t.threads@ json_new_int json_set
         "running" t.running@ json_new_int json_set
         "processes" json_new_array rows ProcList.len most min for i in
             rows i ProcList.get let p:TopProc in
                 json_new_object
-                "pid" p.pid@ json_new_int json_set "parent" p.parent@ json_new_int json_set
+                "pid" p.pid@ json_new_int json_set "parent" p.parent@ t __of_now json_set
                 "user" p.user@ TopUser.name@ p.user@ TopUser.name_len@ json_new_str json_set
-                "state" p.state.addr 1 json_new_str json_set
+                "state" t.at@ if json_new_null else p.state.addr 1 json_new_str end json_set
                 "cpu" p.cpu@ __percent json_set
                 "memory" p.memory@ json_new_int json_set
-                "seconds" p.ticks@ int>float 100.0 f/ json_new_float json_set
-                "threads" p.threads@ json_new_int json_set "nice" p.nice@ json_new_int json_set
+                "read" p.read_rate@ __or_null json_set "written" p.write_rate@ __or_null json_set
+                "seconds" t.at@ if json_new_null else p.ticks@ int>float 100.0 f/ json_new_float end json_set
+                "threads" p.threads@ t __of_now json_set "nice" p.nice@ t __of_now json_set
                 "name" p.name@ p.name_len@ json_new_str json_set
                 "command" p.command@ p.command_len@ json_new_str json_set
                 json_push

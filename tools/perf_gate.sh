@@ -31,7 +31,7 @@ insns() {
     awk -F, '/instructions/ { print $1 }' "$tmp/perf.out"
 }
 
-compile_files="examples/eval_runtime.sl examples/game_of_life.sl examples/hma_test.sl examples/snake.sl examples/time_accuracy.sl extra_tests/fn_dsl_test.sl tests/integration_core.sl tools/bench/large_generated.sl"
+compile_files="tools/bench/compile/eval_runtime.sl tools/bench/compile/game_of_life.sl tools/bench/compile/hma_test.sl tools/bench/compile/snake.sl tools/bench/compile/time_accuracy.sl extra_tests/fn_dsl_test.sl tests/integration_core.sl tools/bench/large_generated.sl"
 [ -f tools/bench/large_generated.sl ] || compile_files=${compile_files% tools/bench/large_generated.sl}
 
 printf '%-34s %16s %16s %8s\n' item base here change

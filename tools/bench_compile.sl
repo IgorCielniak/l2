@@ -17,8 +17,10 @@
 # make the run exit with status 1 when a single file, or the geometric mean
 # of the per-file changes, is slower than the percentage given.
 #
-# The set of files is fixed; do not edit it, so results stay comparable
-# with earlier runs.
+# The set of files is fixed; do not edit it nor the files, so results stay
+# comparable with earlier runs.  tools/bench/compile has copies of programs of
+# examples/ made for this: the examples themselves may change.  A base that
+# lacks a file (it is older than the copies) compiles this tree's.
 
 import stdlib.sl
 import str.sl
@@ -58,9 +60,9 @@ word fail-run eputs 1 exit end
 #files [*] -> [*]
 word files
     strlist_new
-    "examples/eval_runtime.sl" strlist_push "examples/game_of_life.sl" strlist_push
-    "examples/hma_test.sl" strlist_push "examples/snake.sl" strlist_push
-    "examples/time_accuracy.sl" strlist_push "extra_tests/fn_dsl_test.sl" strlist_push
+    "tools/bench/compile/eval_runtime.sl" strlist_push "tools/bench/compile/game_of_life.sl" strlist_push
+    "tools/bench/compile/hma_test.sl" strlist_push "tools/bench/compile/snake.sl" strlist_push
+    "tools/bench/compile/time_accuracy.sl" strlist_push "extra_tests/fn_dsl_test.sl" strlist_push
     "tests/integration_core.sl" strlist_push LARGE strlist_push
     bc_files!
 end
@@ -276,6 +278,20 @@ word run
     end
 end
 
+#base-path [*, base, base_len, path | path_len] -> [*, addr | len]
+# The file as the base compiles it: its own, or this tree's when it has none
+# (a new string; the first is for a compile in the base's directory).
+word base-path
+    let ba bn pa pn in
+        ba bn pa pn path_join
+        let ca cn in
+            ca cn is_file? ca cn str_free
+            if pa pn str_copy ret end
+        end
+        bc_root @ bc_root_n @ realpath ignore pa pn path_join
+    end
+end
+
 #run-ab [*, base, base_len | runs] -> [*, base_results | results]
 # Interleaved A/B: each round times every file in both trees, in an order
 # that alternates between rounds.
@@ -285,7 +301,7 @@ word run-ab
         # (the warm-up)
         bc_files @ strlist_len upto
             bc_files @ swap strlist_get
-            2dup ba bn 2swap compile-once drop bc_root @ bc_root_n @ 2swap compile-once drop
+            2dup ba bn 2swap ba bn 2swap base-path compile-once drop bc_root @ bc_root_n @ 2swap compile-once drop
         end
         runs upto
             let round in
@@ -294,11 +310,11 @@ word run-ab
                         bc_files @ i strlist_get
                         let pa pn in
                             round 2 % 0 == if
-                                btimes i da_get ba bn pa pn compile-once da_push drop
+                                btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
                                 times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
                             else
                                 times i da_get bc_root @ bc_root_n @ pa pn compile-once da_push drop
-                                btimes i da_get ba bn pa pn compile-once da_push drop
+                                btimes i da_get ba bn ba bn pa pn base-path compile-once da_push drop
                             end
                         end
                     end

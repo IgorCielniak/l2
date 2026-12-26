@@ -189,6 +189,9 @@ static const char *queries[][2] = {
     { "q-sort", "SELECT id, w FROM b ORDER BY w, id" },
     { "q-all", "SELECT * FROM b" },
     { "q-group", "SELECT name, count(*) FROM b GROUP BY name" },
+    { "q-group-int", "SELECT a, count(*) FROM b GROUP BY a ORDER BY 2 DESC, 1 LIMIT 3" },
+    { "q-group-first", "SELECT a, sum(w) FROM b GROUP BY a LIMIT 50" },
+    { "q-range", "SELECT sum(w) FROM b WHERE a BETWEEN 100 AND 200" },
 };
 static void ask(const char *q) {
     stmt *s; int n, k;

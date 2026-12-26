@@ -1181,7 +1181,10 @@ end
 test "a piece of code outside of definitions has its text"
     "text.sl" "import stdlib.sl
 word made
-    ct-parser-top-code 0 list-get ct-definition-source-by-name static-assert string-strip \"1 2 +\\n  drop\" string-equal? static-assert
+    ct-parser-top-code 0 list-get ct-definition-source-by-name static-assert string-strip \"1 2 +\" string-equal? static-assert
+    ct-parser-top-code list-length 3 == static-assert
+    ct-parser-top-code 1 list-get ct-definition-candidates 0 list-get \"source-origin\" map-get drop source-origin-start-line 5 == static-assert
+    ct-parser-top-code 2 list-get ct-definition-source-by-name static-assert string-strip \"1 if\\n 5 else\\n 6 end drop\" string-equal? static-assert
     list-new ct-parser-current \"word main 0 end\" let l at text in
         text at token-origin source-origin-path ct-tokenizer-run dup list-length for i in dup i list-get token-lexeme let w in l at w token-with-lexeme list-append drop end end drop
         l ct-parser-inject
@@ -1194,7 +1197,7 @@ word on
 end
 compile-only
 compile-time on" write-scratch 2drop
-    "first" "import text.sl\n\n1 2 +\n  drop\nword a end\n" "-o first" build
+    "first" "import text.sl\n\n1 2 +\n  drop\nword a end\n1 if\n 5 else\n 6 end drop\n" "-o first" build
     err "" assert-str= code 0 assert=
 end
 

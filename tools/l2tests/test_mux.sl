@@ -989,6 +989,134 @@ f here" session "here                │
 " assert-screen
 end
 
+test "what the mouse does is bound as a key is"
+": bind -n MouseDown3Pane kill-pane
+: bind -n WheelUpStatus rename-window up
+: bind -n C-MouseUp1Border split-window -v
+k ^B%
+k \\e[<2;3;3M\\e[<2;3;3m
+f here" session "here
+
+
+
+
+
+
+
+
+[work] 0:sh*
+" assert-screen
+": bind -n WheelUpStatus rename-window up
+: bind -n C-MouseUp1Border split-window -v
+k ^B%
+k \\e[<16;21;3M\\e[<16;21;3m\\e[<64;3;10M
+f here" session "                    │
+                    │
+                    │
+                    │
+                    ├───────────────────
+                    │here
+                    │
+                    │
+                    │
+[work] 0:up*
+" assert-screen
+end
+
+test "a menu: with keys, with the mouse"
+": display-menu -T Panes one a \"rename-window A\" \"\" \"a longer one\" M-x \"rename-window B\" three \"\" \"rename-window C\"
+" session "
+
+         ┌─Panes──────────────┐
+         │ one            (a) │
+         ├────────────────────┤
+         │ a longer one (M-x) │
+         │ three              │
+         └────────────────────┘
+
+[work] 0:sh*
+" assert-screen
+end
+
+test-each "a menu: with keys, with the mouse"
+    ( "j\\r" "B" ) ( "a" "A" ) ( "\\ex" "B" ) ( "k\\r" "C" ) ( "jjj\\r" "A" ) ( "q" "sh" )
+    ( "\\e[<0;12;7M" "C" ) ( "\\e[<0;12;4M" "A" ) ( "\\e[<0;12;5M\\e[<0;12;5m\\e[<65;1;1M\\r" "B" ) ( "\\e[<0;1;1M" "sh" )
+    let keys:str name:str in
+        ": display-menu -T Panes one a \"rename-window A\" \"\" \"a longer one\" M-x \"rename-window B\" three \"\" \"rename-window C\"\nk " keys str_cat session let screen:str in
+            screen name "[work] 0:%s*" sprintf assert-contains screen "Panes" assert-not-contains
+        end
+    end
+end
+
+test "a menu that the mouse opens is where it is, and letting go takes what is there"
+": bind -n MouseDown3Pane display-menu one 1 \"rename-window A\" two 2 \"rename-window B\"
+k \\e[<2;5;2M\\e[<2;5;2m" session "
+    ┌─────────┐
+    │ one (1) │
+    │ two (2) │
+    └─────────┘
+
+
+
+
+[work] 0:sh*
+" assert-screen
+    ": bind -n MouseDown3Pane display-menu one 1 \"rename-window A\" two 2 \"rename-window B\"
+k \\e[<2;5;2M\\e[<34;7;4M\\e[<2;7;4m" session "[work] 0:B*" assert-contains
+end
+
+test-each "menus that are none"
+    ( "display-menu" ) ( "display-menu a" ) ( "display-menu a b" ) ( "display-menu a nokey c" ) ( "display-menu '' a" ) ( "display-menu ''" ) ( "display-menu '#[fg=red]' '' ''" )
+    let line:str in ": " line str_cat "\nk jk\\e[<65;1;1M\\r\nf here" str_cat session "here" assert-contains end
+end
+
+test "a layout as a text: as tmux writes it, and by hand"
+    "k ^B%\nk ^B\"\n: display-message \"#{window_layout}\"" session "84b9,40x9,0,0{20x9,0,0,0,19x9,2" assert-contains
+"k ^B%
+k ^B%
+: select-layout '4x3{3x3[1x2,1x1],1x3}'" session "                             │
+                             │
+                             │
+                             │
+                             │
+─────────────────────────────┤
+                             │
+                             │
+                             │
+[work] 0:sh*
+" assert-screen
+end
+
+test-each "a layout that is none"
+    ( "" ) ( "x" ) ( "1x1{" ) ( "1x1{1x1,1x1" ) ( "2x1{1x1,1x1]" ) ( "2x1{1x1,1x1}x" ) ( "2x1{1x1}" ) ( "0x1{1x1,1x1}" ) ( "99999x1{1x1,1x1}" ) ( "2x1{1x1,,1x1}" ) ( "2x1{1x1,1x1{}}" ) ( "2x1[1x1,1x1,1x1]" ) ( "1x" ) ( "2x1{1x1,1x1,}" )
+    let text:str in
+        4 da_new 1 da_push 2 da_push let panes in
+            text panes 24 80 mux_layout_read drop 0 assert=
+            panes da_free
+        end
+    end
+end
+
+test "layouts in each other, too deep and at random"
+    "1x1[1x1," 5000 str_repeat let deep:str in deep 0 da_new 24 80 mux_layout_read drop 0 assert= deep str_free end
+    8 da_new let panes in
+        3 for i in panes i 1 + da_push panes! end
+        "2x1{1x9999[1x1,9999x1{1x2,3x4}],7x7}" str_copy let text:str in
+            2000 for i in
+                text str_copy let one:str in
+                    3 for "0123456789x{}[],," let of:str in one.ptr rand one.len u% + of.ptr rand of.len u% + c@ c! end end
+                    one panes 24 80 mux_layout_read drop let root:MuxNode in
+                        root if root.rows@ 24 assert= root.cols@ 80 assert= 0 0 da_new root swap mux_leaves let all in all da_len 3 assert= all da_free end drop root mux_nodes_free end
+                    end
+                    one str_free
+                end
+            end
+            text str_free
+        end
+        panes da_free
+    end
+end
+
 test "the mouse moves a border"
 "k ^B%
 k \\e[<0;20;3M\\e[<32;10;3M\\e[<0;10;3m
@@ -2718,6 +2846,8 @@ test "a script sets options, binds keys and defines commands"
 \"hello\" q( \"hello \" cmd-arg str_cat puts ) command
 \"ask\" q( \"display-message -p #{window_name}\" mux-out write_buf ) command
 \"wrong\" q( \"no-such-thing\" mux ) command
+\"tell\" q( \"told \" cmd-arg str_cat message ) command
+\"fails\" q( \"not \" cmd-arg str_cat error \"after\" puts ) command
 \"press\" q( \"C-b c\" keys \"pressed\" puts ) command
 \"itself\" q( \"C-b @\" keys ) command
 \"@\" q( \"C-b @\" keys ) bind
@@ -2752,6 +2882,9 @@ test "a script sets options, binds keys and defines commands"
         "rename-window scripted ; ask" mux-ok "scripted\n" assert-str=
         "wrong" mux code 1 assert= err "l2 mux: mux.sl: there is no command no-such-thing\n" assert-str=
         "hel" mux code 1 assert=
+        # (what is asked for from a shell is answered there)
+        "tell World" mux-ok "told World\n" assert-str=
+        "fails World" mux code 1 assert= err "l2 mux: not World\nafter\n" assert-str= out "" assert-str=
         "list-keys -T prefix" mux-ok let l:str in
             l "b           # mux.sl: names the window" assert-contains
         end
@@ -2826,19 +2959,29 @@ test "a script is read again: what it had made is taken back first"
         "nonsense" script
         "source-file" mux code 1 assert= err "unknown word 'nonsense'" assert-contains err "(what was read before stays as it is)" assert-contains
         "two" mux-ok "2\n" assert-str=
-        # one that fails on its way is taken back as a whole
-        "\"base-index\" \"9\" set \"no-such-option\" \"1\" set" script
-        "source-file" mux code 1 assert= err "mux.sl: there is no option no-such-option" assert-contains
-        "show -g base-index" mux-ok "base-index 0\n" assert-str=
-        "show -g history-limit" mux-ok "history-limit 77\n" assert-str=
-        "two" mux code 1 assert=
+        # one that fails on its way is taken back as a whole, and the one before goes on
+        "\"base-index\" \"9\" set
+
+\"no-such-option\" \"1\" set" script
+        2 for
+            "source-file" mux code 1 assert= err "l2 mux: mux.sl:4: there is no option no-such-option\n(the one before is used again)" assert-starts-with
+            "show -g base-index" mux-ok "base-index 0\n" assert-str=
+            "show -g history-limit" mux-ok "history-limit 5\n" assert-str=
+            "two" mux-ok "2\n" assert-str=
+        end
+        "\"a\" set" script
+        "source-file" mux code 1 assert= err "mux.sl:2: " assert-contains
+        "\"base-index\" \"1\"
+set
+3 4" script
+        "source-file" mux code 1 assert= err "mux.sl:4: this leaves something that nobody takes" assert-contains
         # a file that reads itself
         "\"source-file ~/.config/l2/mux.sl\" mux" script
         "source-file" mux code 1 assert= err "is being read" assert-contains
         "\"new-window\" q( ) command" script
         "source-file" mux code 1 assert= err "there is a command already: new-window" assert-contains
         "word main 0 end" script
-        "source-file" mux code 1 assert= err "a script of l2 mux has no main" assert-contains
+        "source-file" mux code 1 assert= err "a script of l2 mux and has no main" assert-contains
     ) with-server
 end
 
@@ -2856,6 +2999,65 @@ test "a script that is no program when the server starts: the last that was one"
             said "(the last one that worked is used)" assert-contains
         end
     ) with-server
+end
+
+#example [* | name:str] -> [*]
+# examples/mux/NAME.sl as mux.sl, but the clock that runs every 10 seconds
+# does so three times a second.
+word example
+    let name:str in
+        ".config/l2" scratch-path mkdir_p ignore
+        name "examples/mux/%s.sl" sprintf root-path file_read ignore let text:str in
+            ".config/l2/mux.sl" text "\n10000 q(" "\n300 q(" replace write-scratch 2drop
+        end
+    end
+end
+
+test-each "the examples: they start and have nothing to say" ( "mux" ) ( "project" ) ( "status" ) ( "lev_move" ) ( "keep" )
+    let name:str in
+        name example
+        q(
+            "new -d -s one" mux-ok "" assert-str=
+            "list-scripts" mux-ok "mux.sl: " assert-contains
+            "show-messages" mux-ok "" assert-str=
+        ) with-server
+    end
+end
+
+test "the example of a project"
+    "project" example
+    q(
+        "new -d -s one" mux-ok drop drop
+        "src/thing" scratch-path let dir:str in
+            dir mkdir_p ignore
+            dir "project %s" sprintf mux-ok "l2 mux attach -t thing\n" assert-str=
+            dir "project %s" sprintf mux-ok drop drop
+            "lsp -a -F #S_#W_#{pane_width}" mux-ok let all:str in
+                all "thing" count_of 4 assert= all "thing_logs_80" assert-contains
+            end
+        end
+        "project /no/such" mux code 1 assert= err "there is no directory /no/such" assert-contains
+    ) with-server
+end
+
+test "the example that keeps sessions: they are there in the next server"
+    "keep" example
+    "lsp -a -F #S:#I_#W_#{pane_width}x#{pane_height}_#{pane_current_path}" let look:str in
+        q( look |
+            "new -d -s work -n a -c /tmp" mux-ok drop drop
+            "split-window -h -l 30 -c /usr ; split-window -c /" mux-ok drop drop
+            "new-window -n b -c /etc" mux-ok drop drop
+            look mux-ok 2dup "work:1_b_80x24_/etc" assert-contains drop drop
+            1200 sleep_ms
+        ) with-server
+        q( look |
+            "new -d -s other" mux-ok drop drop
+            look mux-ok let now:str in
+                now "work:0_a_49x24_/tmp\nwork:0_a_30x12_/usr\nwork:0_a_30x11_/\nwork:1_b_80x24_/etc\nother:0_" assert-starts-with
+            end
+            "forget" mux-ok "the sessions are not kept\n" assert-str=
+        ) with-server
+    end
 end
 
 test "scripts in plugins/, and a mux.conf that nobody reads"
@@ -2941,7 +3143,7 @@ global n
 ) command
 \"project\" q(
     \"proj\" \"/\" new-session let s in
-        s \"edit it\" \"cat\" new-window let w in
+        s \"-n 'edit it'\" \"cat\" new-window let w in
             w panes 0 da_get as Pane \"-h -d -l 10\" \"\" new-pane drop
             w panes 0 da_get as Pane let p in
                 p \"typed\" type-text 50 for p pane-text \"typed\" streq if \"there\" puts break end 20 sleep_ms end
@@ -2982,13 +3184,13 @@ test "a line of L2 at the prompt and in a shell"
             master "q^B:l2 \"status-left\" \"set here\" set\r" types
             vt master "set here" shows? drop
             master "^B:l2 1 nonsense\r" types
-            vt master "unknown word 'nonsense'" shows? drop
+            vt master "l2: error[emission-unknown-word]" shows? drop
             master "q^Bd" types pid wait_code 0 assert=
         end ) attached
         "l2 this-pane \"#{pane_id}\" pane-format puts" mux-ok "%0\n" assert-str=
         "l2 1 2" mux-ok "1 2\n" assert-str=
-        "l2 \"o\" throw_msg" mux code 1 assert= err ": o\n" assert-contains
+        "l2 \"o\" throw_msg" mux code 1 assert= err "l2 mux: l2: o\n" assert-str=
         "list-scripts" mux-ok '\n' count_byte 1 assert=
-        ".cache/l2/mux" scratch-path listdir let d in d dl_len for i in d i dl_name "l2-" starts_with? 0 assert= end d dl_free end
+        ".cache/l2/mux" scratch-path listdir let d in d dl_len 1 assert= d dl_free end
     ) with-server
 end

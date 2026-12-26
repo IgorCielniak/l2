@@ -1226,6 +1226,47 @@ end
 " assert-str=
 end
 
+test "a match clause's name for the value: l2 stack and the tokens"
+    "named.sl" "import stdlib.sl
+import match_name.sl
+#f [* | n:int] -> [* | r:int]
+word f
+    match
+        [30..37 c] => c 29 -
+        [* n:int] when n 900 >= => n
+        [_] => 3
+    end
+end
+#g [* | s:str] -> [* | r:int]
+word g match [\"a\" s] => s.len [_ s] => s puts 0 end end
+" write-scratch 2drop
+    "named.sl" "f" stack-of
+    out "f [* | n:int] -> [* | r:int]
+     6:23  c     [c]
+     6:25  29    [c 29]
+     6:28  -     [x3]
+     7:24  n     [n]
+     7:26  900   [n 900]
+     7:30  >=    [flag:flag]
+     7:36  n     [n]
+     8:16  3     [3]
+" assert-str=
+    "named.sl" "g" stack-of
+    out "g [* | s:str] -> [* | r:int]
+    12:25  s.len  [s.len]
+    12:40  s      [s.ptr s.len]
+    12:42  puts   []
+    12:47  0      [0]
+" assert-str=
+    begin-session
+    "ws/named.sl" "word f\n    match [1 c] => c [_ d:int] => d c end\nend\n" write-scratch 2drop
+    "named.sl" open-doc
+    2 "textDocument/semanticTokens/full" "{\"textDocument\":" "named.sl" doc str_cat "}" str_cat request
+    end-session
+    # (c and d:int, and their uses, are locals: 11)
+    2 result "{\"data\":[0,0,4,0,0,0,5,1,1,0,1,4,5,0,0,0,7,1,4,0,0,2,1,11,0,0,6,1,11,0,0,5,5,11,0,0,10,1,11,0,0,2,1,11,0,0,2,3,0,0,1,0,3,0,0]}" assert-str=
+end
+
 test "l2 stack in an and-if"
     "short.sl" "import stdlib.sl
 import short_circuit.sl

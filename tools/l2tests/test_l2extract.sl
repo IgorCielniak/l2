@@ -108,6 +108,36 @@ test "any code of the file: its lines, or places"
 end
 
 @timeout 300000
+test "code with the name a match clause gives the value"
+    "m.sl" "import stdlib.sl
+import match_name.sl
+
+#worth [* | c:int] -> [* | n:int]
+word worth
+    match
+        ['0'..'9' c] => c '0' - 3 * 7 + c bxor
+        [* c] when c 200 > c 300 < and => c 9 +
+        [_] => -1
+    end
+end
+
+#first [* | s:str] -> [* | n:int]
+word first match [\"a\" s] => s.len [_ s] => s s.len + c@ drop s.len 5 * 3 + end end
+
+word main '7' worth puti \"abc\" first puti cr 0 end
+" write-scratch 2drop
+    "m.sl 7:25-7:47 code" extract ok
+    out "['0'..'9' c] => c code\n" assert-contains
+    out "\nsame code: worth compiles to what it was, with code inlined\n" assert-contains
+    "m.sl 8:20-8:38 near" extract ok
+    out "[* c] when c near => c 9 +\n" assert-contains
+    # (a str: a match on strings)
+    "m.sl 14:45-14:67 some" extract ok
+    out "+     let s:str in\n" assert-contains
+    out "\nsame code: first compiles to what it was, with some inlined\n" assert-contains
+end
+
+@timeout 300000
 test "code before and in an and-if"
     "a.sl" "import stdlib.sl
 import short_circuit.sl

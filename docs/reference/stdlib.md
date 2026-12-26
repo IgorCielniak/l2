@@ -340,7 +340,9 @@ The query's words may be in any order; the beginning of a word and its other for
 (`closing`, `windows`) match, and so do the words `search_same` gives. The best hits come
 first: a name before a heading or the text, rare words before common ones, all the words
 before some of them, words close together before words far apart. `search_marks` tells what
-of a text matched, to show it. `ix.unknown@` has the words that nothing has, `ix.near@`
+of a text matched, to show it. `search_also` gives an entry (its number) words that people
+use for it and that none of its texts has, the most usual first; `search_boost` makes an
+entry count more, in percent. `ix.unknown@` has the words that nothing has, `ix.near@`
 words a little like them.
 
 ## Tables in the terminal (`libs/tui_table.sl`)

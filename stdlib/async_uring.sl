@@ -191,6 +191,7 @@ end
 word __au_lost
     let sched r:__Ring in
         sched 112 + 1 !
+        sched 128 + 1 !
         sched sched_task_count for i in
             sched i sched_task
             let t in

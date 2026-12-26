@@ -46,7 +46,7 @@ word recorded-text
     code -110 == if 2drop "timed out" end
     "\n--- first error\n" str_cat err first-error str_cat
     "\n--- stdout\n" str_cat out str_cat
-    rel-root "(?:<root>/)?build/l2tests/scratch/[0-9]+/[0-9]+" "<scratch>" re-sub
+    rel-root "(?:<root>/)?build/l2tests/scratch/[0-9A-Za-z-]+/[0-9]+" "<scratch>" re-sub
 end
 
 #replay [*, scenario | i] -> [*, addr | len]

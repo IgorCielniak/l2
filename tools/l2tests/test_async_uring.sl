@@ -98,15 +98,17 @@ end
 
 # (the ring kept for the next loop and what the tasks had are given back; how many
 # descriptors it opens depends on the load, so test_c_leak_check has no recording)
-test "nothing is left at the end: --leak-check"
+test-each "nothing is left at the end: --leak-check" ( "async_uring_test" ) ( "async_uring_cancel_test" )
+    let name:str in
     need-ring
     "--no-cache --leak-check --temp-dir" comp-cmd "leak" scratch-path cmd_arg
-    root "tests/general/async_uring_test.sl" path_join cmd_arg run
+    root "tests/general/" name str_cat ".sl" str_cat path_join cmd_arg run
     err "cannot trace" contains? if "programs cannot be traced here" skip-test end
     ok
     out err str_cat let both:str in
         both "mmap leak check passed: leaked_regions=0" assert-contains
         both "fd leak check passed: leaked_fds=0" assert-contains
+    end
     end
 end
 

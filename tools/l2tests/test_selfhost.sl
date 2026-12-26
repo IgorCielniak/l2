@@ -25,7 +25,7 @@
 # count of lines and its hash (brief; the events' as their counts,
 # events-brief).  Each bootstrap is
 # built once, by the before-all of its suite, in the runner's scratch
-# directory (build/l2tests/scratch/RUNNER/RUNNER/boot-min and boot-l2s):
+# directory (build/l2tests/scratch/RUN/RUNNER/boot-min and boot-l2s):
 # the tests' processes inherit where it is; stage 1 is never written over
 # selfhost/l2s.  The long loops are split into tests that run at once
 # (shards: the suite's programs, whose count of passes programs-total adds
@@ -1228,11 +1228,11 @@ end
 #normed [*, addr | len] -> [*, addr | len]
 # The text as the goldens record it (a new string): the root's path
 # written as <root>, and a test's scratch directory (and the bootstraps'
-# of the runner), build/l2tests/scratch/RUNNER/PID from the root or not,
+# of the runner), build/l2tests/scratch/RUN/PID from the root or not,
 # as <scratch>.
 word normed
     rel-root 2dup "build/l2tests/scratch/" contains? not if ret end
-    "(?:<root>/)?build/l2tests/scratch/[0-9]+/[0-9]+" 0 "<scratch>" re-replace
+    "(?:<root>/)?build/l2tests/scratch/[0-9A-Za-z-]+/[0-9]+" 0 "<scratch>" re-replace
 end
 
 #gold [*, key, key_len, text | text_len] -> [*]

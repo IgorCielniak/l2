@@ -267,7 +267,7 @@ word stack
         ct-parser-definition nil? not if
             nil "stack stands at the top level, not in the definition of '" ct-parser-definition "'" __st-join at __st-fail
         end
-        2 for
+        2 for i in
             i ct-parser-peek dup nil? if drop 1 else token-line at token-line == not end if usage at __st-fail end
         end
         ct-parser-consume ct-parser-consume let name number in

@@ -1,3 +1,3 @@
 word main
-    i
+    gensym
 end

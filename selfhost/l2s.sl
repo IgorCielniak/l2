@@ -24910,8 +24910,9 @@ word sh-out
 end
 
 #print-version [*] -> [*]
-# --version: the commit of the tree l2s's executable is in (git's; -dirty with
-# changes to tracked files).
+# --version: the commit an install wrote beside l2s (its directory may be
+# in some other repository), else that of the tree l2s's executable is in
+# (git's; -dirty with changes to tracked files).
 word print-version
     cs-free @ 0 == if cs-free cs-base ! end
     l2s-exe pool-free @ 4096 syscall.readlink
@@ -24919,33 +24920,33 @@ word print-version
     dup 0 <= if drop l2s-exe pool-free @ over strlen dup >r copy-bytes r> end
     pool-free @ swap dir-of
     let da dn in
-        cs-free @ "git -C '" cs-str da dn cs-str "' rev-parse --short=12 HEAD 2>/dev/null" cs-str 0 cs-byte
+        cs-free @ "cat '" cs-str da dn cs-str "/COMMIT' 2>/dev/null" cs-str 0 cs-byte
         sh-out
-        let ha hn st in
-            while hn 0 > if ha hn + 1 - c@ c-space? else 0 end do hn 1 - hn! end
-            ct-tb-n @
-            let s in
-                "l2 " tb-append
-                st 0 == hn 0 > and if
-                    ha hn tb-append
-                    cs-free @ "git -C '" cs-str da dn cs-str
-                    "' status --porcelain --untracked-files=no 2>/dev/null" cs-str 0 cs-byte
-                    sh-out
-                    let oa on st2 in
-                        st2 0 == on 0 > and if "-dirty" tb-append end
-                    end
-                else
-                    # (an install: the commit ./build.sh install wrote beside it)
-                    cs-free @ "cat '" cs-str da dn cs-str "/COMMIT' 2>/dev/null" cs-str 0 cs-byte
-                    sh-out
-                    let ca cn st3 in
-                        while cn 0 > if ca cn + 1 - c@ c-space? else 0 end do cn 1 - cn! end
-                        st3 0 == cn 0 > and if ca cn tb-append else "unknown" tb-append end
-                    end
+        let ca cn st in
+            while cn 0 > if ca cn + 1 - c@ c-space? else 0 end do cn 1 - cn! end
+            st 0 == cn 0 > and
+            let written in
+                written not if
+                    cs-free @ "git -C '" cs-str da dn cs-str "' rev-parse --short=12 HEAD 2>/dev/null" cs-str 0 cs-byte
+                    sh-out drop cn! ca!
+                    while cn 0 > if ca cn + 1 - c@ c-space? else 0 end do cn 1 - cn! end
                 end
-                " (l2s)\n" tb-append
-                1 ct-tb s + ct-tb-n @ s - write-all
-                ct-tb-n s !
+                ct-tb-n @
+                let s in
+                    "l2 " tb-append
+                    cn if ca cn else "unknown" end tb-append
+                    written not cn 0 > and if
+                        cs-free @ "git -C '" cs-str da dn cs-str
+                        "' status --porcelain --untracked-files=no 2>/dev/null" cs-str 0 cs-byte
+                        sh-out
+                        let oa on st2 in
+                            st2 0 == on 0 > and if "-dirty" tb-append end
+                        end
+                    end
+                    " (l2s)\n" tb-append
+                    1 ct-tb s + ct-tb-n @ s - write-all
+                    ct-tb-n s !
+                end
             end
         end
     end

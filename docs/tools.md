@@ -26,6 +26,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
+| `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
@@ -37,9 +38,46 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
+| `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## Installing and upgrading
+
+`./build.sh install PREFIX=DIR` (`/usr/local` without one) puts `l2` and `l2s` in `DIR/bin`, the
+library in `DIR/lib`, the manual in `DIR/share/man`, and the rest (the stdlib, the tools, these
+texts) in `DIR/share/l2`; `./build.sh uninstall PREFIX=DIR` removes all of it. `SHARE=DIR/lib/l2`
+is another place for the rest, two directories below the prefix.
+
+`l2 upgrade` gets a newer version from the git repository the installation was built from:
+
+```
+$ l2 upgrade
+asking https://example.org/l2.git ...
+installed: ca58491  2026-12-26  first
+newest:    9885b60  2026-12-28  second
+
+What is new (CHANGELOG.md):
+  - two: a new word
+
+Build and install it? [y/N] y
+...
+l2 9885b60c02de is installed; the version before is kept (l2 upgrade --rollback)
+```
+
+It builds the new version in `~/.cache/l2/upgrade`, compiles and runs a program with it, and only
+then exchanges it with the old one, each part by one rename. When the build or the program fails the
+old version stays. `l2 upgrade --rollback` puts the version before back (and once more: the newer
+one). `--check` only shows what would change, `--to REV` takes a certain commit or tag, `--from URL`
+another repository. Nothing asks the repository unless you run the command, and only git talks to it.
+
+`./build.sh deb` writes a Debian package, `build/pkg/l2_VERSION_amd64.deb`, and `./build.sh arch` a
+`PKGBUILD` with its source file in `build/pkg/arch` (`makepkg -si` there builds and installs it;
+with `URL=GIT_URL` it takes the source from there). `MAINTAINER='NAME <MAIL>'` is who they name. No
+tool of the system they are for is needed, and the same commit gives the same `.deb` byte for byte.
+A package keeps the tree in `/usr/lib/l2`; `apt remove l2` or `pacman -R l2` removes it, and
+`l2 upgrade` leaves it to them. The version is `0.r` with the number of commits, and the commit.
 
 ## Dependencies
 
@@ -96,6 +134,48 @@ git's. A name defined twice after the merge is told and is a conflict.
 
 The driver can be used alone: `l2 merge -p BASE OURS THEIRS` prints the merge; without `-p` it
 is written into OURS. The exit status is 1 with conflicts, more than 128 when it failed.
+
+## The commit that broke it
+
+`l2 bisect GOOD [BAD] -- COMMAND` finds the first commit after GOOD at which COMMAND fails (BAD
+is `HEAD` when it is left out). It is `git bisect` in a worktree of its own in `~/.cache/l2/bisect`:
+your files, your index and your branch stay as they are, and the worktree is taken away at the
+end, also after Ctrl-C.
+
+```
+$ l2 bisect v1 -- build/app --selftest
+11 commits to look at, about 4 steps
+good  3e6e565460  change 1
+bad   5a9c357326  change 12
+      exit status 1
+skip  4e670600fe  change 6
+      does not build: error[emission-unknown-word]: unknown word 'half'
+...
+7e35500194c1 is the first bad commit
+```
+
+Each commit is built first: with `l2 build` where there is a `project.sl` or a `build.sl`, with
+`--build 'LINE'`, or not at all (`--no-build`). A commit that does not build, or where the command
+exits with 125, is skipped. A COMMAND of one argument with spaces is a shell's line.
+
+What decides can also be the speed:
+
+| Option | Bad is |
+|---|---|
+| `--time GOOD [BAD] -- COMMAND` | COMMAND slower than at GOOD |
+| `--bench FILE.sl GOOD [BAD]` | FILE, as it is now, slower when it is built at that commit (with the libraries it imports from there); `--flags=-O3` for the compiler |
+| `--test PATTERN GOOD [BAD]` | in the L2 repository: a test of the corpus, or a suite (`test_NAME:PATTERN`), that fails |
+
+GOOD and BAD are compared first. Runs of the two take turns, and the CPU times of each pair are
+compared until the error is small; a commit is bad when it is slower by more than half of what BAD
+is. When BAD is less than 3 % slower (`--threshold`), or the runs vary too much to tell, it says so
+and stops. Where the kernel lets a program count its instructions (`kernel.perf_event_paranoid`
+at 2 or less), those decide when they show the difference too. A `--bench` program that is byte for
+byte one it has measured is not run again. At the end it says how much of the difference the
+commit found is.
+
+In the L2 repository a step is built with `./build.sh`; `--bench` builds only the compiler, from
+its seed.
 
 ## Repeated code made a word
 

@@ -205,6 +205,9 @@ allocation. The list is at the top of `stdlib/never.sl`.
 **Errors and `throw`.** A branch that handles an error is a branch: an allocation there
 breaks the promise. `throw` of a code takes no memory; `throw_msg` and `err_new` make a record with
 `halloc`, so they do. When you accept that, put the failing part in a word of its own (`word no-room "no room" throw_msg end`) and write `trust no-room no-alloc`.
+`try` keeps `no-alloc`, with one exception it does not see: with more than 256 tries open at
+once in a thread (as in hundreds of tasks), the next one takes a page of memory. It does not
+keep `never syscall`: an error that nothing catches prints a message.
 
 **What cannot be followed** is an error too, `promise-unproved`, which names each such
 word and what to write to vouch for it:

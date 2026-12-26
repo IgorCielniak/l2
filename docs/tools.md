@@ -76,6 +76,22 @@ until it is closed (or end a line with `\`). The commands:
 | `:attach PID`, `:detach` | definitions go to the running program of that id, built with `--live` (see below); they are the session's again |
 | `:help`, `:quit` (`:q`) | the commands; leave |
 
+The stack has a value as its kind says, when the compiler knows it: the address of a struct
+or a variant as what is there (`Point(x: 1, y: 2)`, `Shape.rect(w: 3, h: 4)`, three deep), an
+enum's or bits type's name, a float, a `str` as its text in the place of its two cells. A word
+whose effect comment gives no kinds has those found in its code:
+
+```
+l2> import enum.sl
+l2> enum Color red green blue end
+l2> struct Point field x i32 field y i32 field c Color end
+l2> Point.size alloc as Point
+l2> dup 3 Point.x! dup Color.blue Point.c!
+l2> Color.green "hi" 7
+l2> :stack
+<5> Point(x: 3, y: 0, c: Color.blue) Color.green "hi" 7
+```
+
 On a terminal the line is edited in place (`stdlib/linedit.sl`): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,
 Ctrl-C (drop the line) and Ctrl-D (at an empty line, leave). Up and Down go through
 the history, kept in `TEMP_DIR/repl_history` (`build/` by default, its last 1000
@@ -180,7 +196,10 @@ main at prog.sl:15
 ```
 
 `locals` shows what the code sees by its name: `let` and `with` locals and the index of a
-named `for`, a struct with its fields; `frame N` looks at the caller N of `where`, whose
+named `for`. A value is written by its type, as `derive show` and `print_any` do: the address of
+a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color.red`,
+`Perm.r|Perm.w`, a `char*` or a pointer with its length (`name`, `name_len`) as a text;
+`Point(nil)`, `Point(<cannot read 0x10>)` for an address with nothing there. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
 stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
 globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
@@ -191,7 +210,8 @@ line:
 (l2db) break prog.sl:12 if i 3 == p.x@ 10 > and
 (l2db) locals
 i = 3
-p = 0x7a11c0a01000 {x 12, y -7}
+p = Point(x: 12, y: -7)
+c = Color.red
 (l2db) print p.y@ i *
 -21
 ```
@@ -392,7 +412,7 @@ it: its output and its input have a window at the bottom (`i` there types to it)
 stops at the breakpoints, or in `main` when there are none. At a stop:
 
 - the file is shown with the program's line marked (`▶`), and each local's value stands
-  beside the nearest line above that names it, a struct with its fields;
+  beside the nearest line above that names it, a struct with its fields (`p = Point(x: 1, y: 2)`);
 - a panel shows the calls, the locals, the watched expressions, the breakpoints and both
   stacks. Enter on a call goes there and shows its locals; `c n s f` continue and step,
   `w` asks for an expression to watch, `d` takes one (or a breakpoint) away;
@@ -422,7 +442,7 @@ a program that runs on (what it did so far is shown), `off` takes the marks away
 
 **Results as you type.** `gl` on a word or a test, or on an expression selected in visual
 mode, marks it: after each pause in typing it runs, and its result stands at the line's
-end: the stack it leaves (`=> 7 "abc" 1.5`) and its output's first line, `passed` or what a
+end: the stack it leaves (`=> 7 "abc" 1.5`, `=> Point(x: 1, y: 2) Color.red`) and its output's first line, `passed` or what a
 test expected and got, or a short error (`!! unknown word 'x'`). A word that takes values
 asks for them; `:live 3 4 add` sets any expression at the cursor's line. The text is as it
 is in the window, written or not. Only what is marked runs (a word that writes files

@@ -282,6 +282,7 @@ word live-first-body
     fv-nv @ if fv-define end
     dg-errs @ 0 > if dg-finish end
     match-late-check
+    eval-read
     stack-checks
     # (what it told was told when it was built)
     dg-n 0 ! dg-errs 0 ! dg-warns 0 ! nt-n 0 ! hp-n 0 !
@@ -826,6 +827,7 @@ word live-body
         # (the names nothing defines first: a word using one has no effect)
         0 ev-check-refs
         dg-errs @ 0 > if dg-finish end
+        eval-read
         live-collect
         dg-n @ dg-errs @ dg-warns @
         let dn de dw in

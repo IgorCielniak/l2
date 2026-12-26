@@ -204,6 +204,13 @@ word pg-publish
     end
 end
 
+#eval-read [*] -> [*]
+# The event eval.checked: an eval's text or an input of the REPL is read, and
+# its code has not run.
+word eval-read
+    "eval.checked" ev-handled? if "eval.checked" map-make ev-publish end
+end
+
 #pg-new-defs [* | top] -> [* | list]
 # The handles of the definitions from the entry numbered top on that
 # their names select.

@@ -8,6 +8,9 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `l2 db --ct FILE.sl` and lev's `:debug --ct`: macros, compile-time words, event handlers and rewrites debugged like a program: breakpoints with conditions, `step`, `next`, `finish`, the stacks, locals and callers, expressions, and at each stop the line of the source the compiler is reading, a text macro's expansion and the text emitted. An error in compile-time code stops there, before it is reported.
+- never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
+- The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
+- Fixed: after `import control.sl` in an eval, a word using an immediate word whose body has an `if` failed (`is compile-time only and cannot be used at runtime`).
 - soa.sl: structs of arrays: `make Points Soa(Point)` keeps all x together, then all y; `ps i Points.x@` and `Points.x!` cost what the same access written by hand costs, `Points.x.column` is the column as an array, aligned for `simd.sl`.
 - relptr.sl: relative pointers: in a `relative struct` a field `next rel Node` is kept as a distance, so a tree or a table is saved to a file as it is (`Node.save`) and mapped and used without loading (`Node.open`); files made with other structs are refused, and `Node.open_checked` checks every pointer of a file that may be damaged.
 - `f32@` (and each `f32` field) no longer waits for what the register held before: loops over `f32` take a third to a quarter of the time.

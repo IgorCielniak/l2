@@ -42,6 +42,19 @@ Stack effects are written as elsewhere in the reference: `[*, a | b] -> [* | c]`
 takes `a` and `b` (`b` on top) and leaves `c`; `||` separates alternative effects.
 Entries one after the other share the text below them.
 
+The library's words run here as in a program, on cells: `getenv` leaves an address, a
+length and a flag, and `cells>string` makes the string of the first two. The environment
+is l2s's own (`getenv`, `envp`, and what a command started here inherits). The build cache
+knows the variables `getenv` was asked for: with another value, or set when it was not, the
+program is compiled again; a compile that reads `envp` is not kept. There are no arguments:
+`argc` is 0, `argv` and `argv@` are errors, except in the REPL and in code evaluated by a program
+(`--ct-run-main` runs `main` as a program, with the arguments `--ct-argv` gives).
+
+```
+macro mode-text () `$( "MODE" getenv if cells>string else 2drop "debug" end repr )` emit ;
+word main mode-text puts cr 0 end
+```
+
 If you are new to it, begin with [Quotations and macros](macros.md) and the tutorials
 on [macros](../tutorials/macros.md) and on a [compile-time
 DSL](../tutorials/ct_dsl.md); then read [Compile-time hooks](#compile-time-hooks),
@@ -437,6 +450,8 @@ Unicode `White_Space` code points, and case mapping is ASCII-only.
 - `string-slice` `[*, str, start | end] -> [* | part]`\
   Push the code points from start up to, not including, end; negative
   bounds count from the end, and bounds past an end mean the end.
+- `cells>string` `[*, addr | len] -> [* | str]`\
+  The string of the len bytes at addr, as a word of a program leaves them.
 - `try-string>int` `[* | str] -> [*, value | found]`\
   Parse a signed integer: surrounding whitespace allowed, ASCII
   digits, optional 0x/0b/0o prefix (case-insensitive) after an
@@ -1396,6 +1411,9 @@ macros](macros.md). These words look at them and change them.
   A detached record with parameters (list of names), body (the
   body's Syntax), and metadata (a user map); nil 0 when the
   candidate is stale or not a macro.
+- `ct-macro-metadata` `[*, name | key] -> [*, value | found]`\
+  One value of the macro's metadata, a copy of it alone: `ct-macro-get-by-name`
+  copies all of the metadata. nil 0 without the macro or the key.
 - `ct-macro-set` `[*, handle | patch] -> [* | ok]`\
   `ct-macro-set-by-name` `[*, name | patch] -> [* | ok]`\
   Update any of parameters, body, and metadata in place (handle,

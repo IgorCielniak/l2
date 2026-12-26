@@ -845,6 +845,99 @@ word process_cpu_ns
     end
 end
 
+#__proc_read [*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
+# A file of a directory in /proc ("" when it is gone; a new string).
+word __proc_read
+    str_cat 2dup file_read not if 2drop 0 strbuf_new strbuf_detach end
+    2swap str_free
+end
+
+#__proc_thread_busy [*, dir:ptr, dir_len:int | zombie:flag] -> [* | flag:flag]
+# The thread with this directory in /proc runs, is ready to run or waits for
+# the disk, or a process it started has such a thread.  ZOMBIE: one that ended
+# counts too.
+word __proc_thread_busy
+    let dir dirn zombie in
+        # (the state is the letter after the name, which may have any bytes)
+        dir dirn "/stat" __proc_read
+        let a n in
+            a n ")" last_index_of
+            let at in
+                at 0 < at 2 + n >= or if 0 else a at 2 + + c@ end
+            end
+            a n str_free
+        end
+        dup 'R' == over 'D' == or swap 'Z' == zombie and or if 1 ret end
+        dir dirn "/children" __proc_read 2dup split_ws 0
+        let a n pids busy in
+            pids strlist_len for i in
+                busy not if pids i strlist_get parse_int drop 0 __proc_busy busy! end
+            end
+            pids strlist_free a n str_free
+            busy
+        end
+    end
+end
+
+#__proc_busy [*, pid:int | zombie:flag] -> [* | flag:flag]
+# __proc_thread_busy for one of the process's threads.
+word __proc_busy
+    let pid zombie in
+        32 strbuf_new "/proc/" strbuf_append pid strbuf_append_int "/task" strbuf_append strbuf_detach
+        2dup listdir 0
+        let dir dirn dl busy in
+            dl 0 < if dir dirn str_free zombie ret end
+            dl dl_len for i in
+                busy not if
+                    64 strbuf_new dir dirn strbuf_append "/" strbuf_append dl i dl_name strbuf_append strbuf_detach
+                    let t tn in
+                        t tn zombie dl dl_len 1 == and __proc_thread_busy busy!
+                        t tn str_free
+                    end
+                end
+            end
+            dl dl_free dir dirn str_free
+            busy
+        end
+    end
+end
+
+#process_waits? [* | pid:int] -> [* | flag:flag]
+# The process waits, with all its threads and the processes it started: none
+# runs, or would if the machine were less busy.  It is looked at three times
+# within 20 ms (one that works waits for a moment now and then).
+word process_waits?
+    let pid in
+        3 for i in
+            i if 10 sleep_ms end
+            pid 1 __proc_busy if 0 ret end
+        end
+        1
+    end
+end
+
+const PROCESS_WAITS 5
+const __PROCESS_LAST_MS 120000
+
+#process_late [*, pid:int, cpu_ms:int | start_ns:int] -> [*, why:int | again_ms:int]
+# Whether a process that may work CPU_MS milliseconds and began at START_NS
+# (monotonic_ns) has had its time, on a machine as busy as it may be.  WHY: 1
+# it worked so long, 2 PROCESS_WAITS times as long has passed and it waits
+# (process_waits?), 3 a very long time has passed (two minutes at least), 0
+# not yet: look again in AGAIN_MS.
+word process_late
+    let pid cpu start in
+        cpu pid process_cpu_ns 1000000 / -
+        monotonic_ns start - 1000000 /
+        let work passed in
+            work 0 <= if 1 0 ret end
+            passed cpu PROCESS_WAITS * < if 0 work cpu PROCESS_WAITS * passed - min ret end
+            passed cpu 10 * __PROCESS_LAST_MS max >= if 3 0 ret end
+            pid process_waits? if 2 0 else 0 work 50 min end
+        end
+    end
+end
+
 #kill_tree [*, pid:int | sig:int] -> [* | res:int]
 # Sends a signal to the process group whose id is pid (the pid of a
 # command started with cmd_group): every process of its tree, unless some

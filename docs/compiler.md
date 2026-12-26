@@ -236,7 +236,8 @@ echo $?                              # 1 when something leaked
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
 
 A library adds its own checks to a build with `ifdef __L2_CHECK_DSTACK` (`--check-dstack`
-and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does.
+and `--debug`) and `ifdef __L2_CHECK_MEMORY` (`--check-memory`), as stack.sl does; `__L2_CHECK_THREADS`,
+`__L2_HEAP_PROFILE` and `__L2_LEAK_CHECK` are set for the options of those names.
 
 A program without these options has no such code in it. A stack that runs over its end
 stops every program, with a line that names the stack ([machine.md](reference/machine.md#cells-and-stacks));
@@ -542,7 +543,8 @@ library then brings.
 
 - **Build cache**: the whole assembly of a compile is kept in `<temp>/.l2cache/l2s`
   (`$L2_CACHE_DIR/l2s` when that is set), valid while the options, the compiler and
-  every file the compile read are the same (`-v 1` reports a hit)
+  every file the compile read are the same, and the environment variables its compile-time
+  code asked `getenv` for (`-v 1` reports a hit)
 - **Incremental steps**: the `.asm` is rewritten only when its text changes, and the
   assembler and the linker run only when their inputs changed
 

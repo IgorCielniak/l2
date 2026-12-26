@@ -677,14 +677,12 @@ end
 #  Checking it
 # ---------------------------------------------------------------------------
 
-# The limits: seconds of CPU time, so that a slow or busy machine stops nothing,
-# and milliseconds that pass, for what waits.
+# The limits, of CPU time, so that a slow or busy machine stops nothing: in
+# seconds, or milliseconds (_MS), that pass for a whole compile or test run.
 const __LEARN_BUILD_S 20
-const __LEARN_BUILD_MS 180000
-const __LEARN_RUN_S 2
-const __LEARN_RUN_MS 10000
-const __LEARN_TESTS_S 600       # (all tests: the test runner stops each)
-const __LEARN_TESTS_MS 180000
+const __LEARN_BUILD_MS 1200000
+const __LEARN_RUN_S 2           # (process_late's; the test runner has it for each test)
+const __LEARN_TESTS_MS 1200000
 const __LEARN_XCPU 152          # what sh says of a program stopped by SIGXCPU
 const __LEARN_MEM "1048576"     # and its memory (KB)
 
@@ -783,12 +781,12 @@ word __learn_run
     let r:LearnResult e:LearnExercise exe:str path:str compiler:str in
         # (what a main or a test prints goes to a file, 1 MB at most: one that
         # never ends printing is stopped)
-        "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\"; " end e.tests@ if __LEARN_TESTS_S else __LEARN_RUN_S end "ulimit -c 0; ulimit -f 2048; ulimit -v %s; %sulimit -S -t %d; exec \"$0\" \"$@\"" sprintf
+        "sh" cmd_new "-c" cmd_arg e learn_compiles? if "unlimited" else __LEARN_MEM end e.tests@ if "" else "exec > \"$0.out\" 2> \"$0.err\"; " end "ulimit -c 0; ulimit -f 2048; ulimit -t 600; ulimit -v %s; %sexec \"$0\" \"$@\"" sprintf
         let s:str in s cmd_arg s str_free end
-        exe cmd_arg "" cmd_stdin e.tests@ if __LEARN_TESTS_MS else __LEARN_RUN_MS end cmd_timeout cmd_group
+        exe cmd_arg "" cmd_stdin __LEARN_TESTS_MS cmd_timeout cmd_group
         compiler learn_compiler let c:str in "L2S" c cmd_env c str_free end
         e.tests@ if "--format" cmd_arg "json" cmd_arg "--color" cmd_arg "never" cmd_arg "--timeout" cmd_arg __LEARN_RUN_S 1000 * int>str cmd_arg "--cpu-time" cmd_arg end
-        let cmd in cmd cmd_capture cmd cmd_free end
+        let cmd in e.tests@ if cmd cmd_capture else exe cmd __learn_wait end cmd cmd_free end
         let o:str err:str code in
             e.tests@ if
                 r o __learn_tests
@@ -814,6 +812,35 @@ end
 word __learn_main?
     __learn_read not if 2drop 0 ret end
     let t:str in t "\nword main" contains? t.ptr t.len str_free end
+end
+
+#__learn_wait [*, exe:ptr, exe_len:int | cmd] -> [*, out:ptr, out_len:int, err:ptr, err_len:int | code:int]
+# A program that writes to files run within its time: "", what it said on
+# stderr and its exit code (-110: it waited too long).
+word __learn_wait
+    let exe:str cmd in
+        monotonic_ns cmd cmd_spawn 0
+        let start pid code in
+            pid 0 < if pid code!
+            else
+                begin
+                    pid WNOHANG waitpid code!
+                    pid == if code exit_code code! break end
+                    pid __LEARN_RUN_S 1000 * start process_late
+                    let why ms in
+                        why if
+                            pid SIGKILL kill_tree ignore pid wait_code ignore
+                            why 2 == if -110 else __LEARN_XCPU end code! break
+                        end
+                    end
+                    2 sleep_ms
+                again
+            end
+            "" str_copy
+            exe ".err" str_cat let p:str in p file_read not if 2drop "" str_copy end p str_free end
+            code
+        end
+    end
 end
 
 #__learn_ended [*, code:int, err:ptr | len:int] -> [*, text:ptr | len:int]
@@ -960,7 +987,8 @@ word learn_plain
         t "native stack overflow" contains? if "A word calls itself again and again. Where shall it stop?" ret end
         t "stack overflow" contains? if "The stack grew and grew: a loop leaves something on it each time round." ret end
         t "SIGXFSZ" contains? if "It printed and printed, so it was stopped. What shall end the loop?" ret end
-        t "spent waiting" contains? if "It did not end and did little meanwhile, so it was stopped. What does it wait for? (On a very busy computer: try again.)" ret end
+        t "spent waiting" contains? if "It did not end and did little meanwhile, so it was stopped. What does it wait for?" ret end
+        t "far longer than its" contains? if "It did not end for a very long time, so it was stopped." ret end
         t "time limit" contains? t "ran longer" contains? or t "SIGXCPU" contains? or t "stopped after" contains? or if "It ran and ran, so it was stopped. What shall end the loop?" ret end
         t "out of memory" contains? if "It asked for more memory than there is. Is a size wrong, or does a loop ask for more each time round?" ret end
         t "segmentation fault" contains? t "SIGSEGV" contains? or if

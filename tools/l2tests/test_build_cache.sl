@@ -3,7 +3,8 @@
 # hits), L2_CACHE_DIR (a shared cache), the size limit (L2_CACHE_MAX_MB,
 # least recently used first), and reproducible builds: the same program
 # gives byte-identical executables whatever the build directory or output
-# name, with either backend.  Each test builds in its scratch directory,
+# name, with either backend.  Also what compile-time code reads of the
+# environment.  Each test builds in its scratch directory,
 # with its cache there.
 #
 #   selfhost/l2s tools/l2tests/test_build_cache.sl -o build/l2tests/test_build_cache
@@ -197,4 +198,68 @@ test "an output of the same name elsewhere: linked again"
     "a/x" exe-out "49\n" assert-str=
     "p.sl --temp-dir t -o a/x" build-in-cache ok
     out "is up to date" assert-contains
+end
+
+#env-build [*, value, value_len | set:flag] -> [*]
+# Builds p.sl with EN_MODE set to the value (or unset).
+word env-build
+    let v vn set in
+        "p.sl --temp-dir t -v 1 -o x" comp-cmd "L2_CACHE_DIR" cmd_unset_env
+        set if "EN_MODE" v vn cmd_env else "EN_MODE" cmd_unset_env end
+        run ok
+    end
+end
+
+test "the variables compile-time code asks getenv for"
+    "p.sl" "import stdlib.sl
+macro mode () `$( \"EN_MODE\" getenv if cells>string else 2drop \"unset\" end repr )` emit ;
+word main mode puts cr \"EN_OTHER\" getenv nip nip puti cr 0 end
+" write-scratch 2drop
+    "one" 1 env-build hit? assert-false
+    "x" scratch-path cmd_new "EN_OTHER" cmd_unset_env run out "one\n\n0\n" assert-str=
+    "one" 1 env-build hit? assert-true
+    "two" 1 env-build hit? assert-false
+    "x" scratch-path cmd_new "EN_OTHER" cmd_unset_env run out "two\n\n0\n" assert-str=
+    "" 0 env-build hit? assert-false
+    "x" scratch-path cmd_new "EN_OTHER" cmd_unset_env run out "unset\n\n0\n" assert-str=
+    "" 0 env-build hit? assert-true
+    # (set and empty is not unset)
+    "" 1 env-build hit? assert-false
+    "" 1 env-build hit? assert-true
+    # (a variable only the program asks for is none of the compile's)
+    "p.sl --temp-dir t -v 1 -o x" comp-cmd "L2_CACHE_DIR" cmd_unset_env "EN_MODE" "" cmd_env "EN_OTHER" "1" cmd_env run ok
+    hit? assert-true
+end
+
+test "all of the environment read: not kept; the arguments: an error"
+    "p.sl" "import stdlib.sl
+word some envp @ 0 != if 1 else 0 end end
+word shown some puti cr end immediate compile-only
+word main shown 0 end
+" write-scratch 2drop
+    "--temp-dir u -v 1 -o x" build out+err "1\n" assert-contains
+    "--temp-dir u -v 1 -o x" build hit? assert-false
+    "import stdlib.sl
+import mem.sl
+import process.sl
+word cmd \"EN_CMD\" getenv drop cmd_new cmd_output ignore puts end
+word n argc puti cr argv @ puti cr end
+word a 0 argv@ strlen puti cr end
+word now 1 clock_read 2drop _native_stack_top 0 > puti cr end
+compile-time now
+compile-time cmd
+word main 0 end
+compile-time " let t tn in
+        "p.sl" t tn "n\n" str_cat write-scratch 2drop
+        "p.sl --temp-dir u -o x" comp-cmd "EN_CMD" "env" cmd_env run
+        code 1 assert=
+        out+err "1\n" assert-contains
+        out+err "\nEN_CMD=env\n" assert-contains
+        err "error[ct-runtime-only-target]: 'argv' at compile time: the program does not run yet and has no arguments" assert-contains
+        err "p.sl:5:21" assert-contains
+        "p.sl" t tn "a\n" str_cat write-scratch 2drop
+        "p.sl --temp-dir u -o x" comp-cmd "EN_CMD" "env" cmd_env run
+        code 1 assert=
+        err "error[ct-runtime-only-target]: 'argv@' at compile time" assert-contains
+    end
 end

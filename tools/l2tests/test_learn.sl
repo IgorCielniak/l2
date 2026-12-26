@@ -436,6 +436,11 @@ test "a program that prints and crashes"
     "--check one/hello" learn code 1 assert= out "It ran and ran, so it was stopped." assert-contains
 end
 
+test "a program that waits and does not end"
+    PAGE docs "xdg/l2-learn/one/hello.sl" "import stdlib.sl\nimport time.sl\nword main begin 50 sleep_ms again end\n" write-scratch 2drop
+    "--check one/hello" learn code 1 assert= out "What does it wait for?" assert-contains
+end
+
 test "--verify"
     PAGE docs "--verify" learn ok out "" assert-str=
     PAGE "word double 2 *" "word double 3 *" replace "word main 0 end" "word main \"hello\" puts \"you\" puts 0 end" replace docs

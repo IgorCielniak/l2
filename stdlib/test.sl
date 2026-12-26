@@ -3264,9 +3264,6 @@ endif
     end
 end
 
-# (with --cpu-time: how many times its limit a test may take that waits)
-const __L2T_WAITS 5
-
 #__l2t_limit [* | case:ptr] -> [* | ms:int]
 # A test's time limit (0 or less: none).
 word __l2t_limit L2tCase.timeout@ dup 0 == if drop __l2t_timeout @ end end
@@ -3403,8 +3400,10 @@ word __l2t_complete
                     let ms in
                         sb @ c __l2t_sbloc
                         j 56 + @ 2 == if
-                            "the test had not ended after " strbuf_append ms __L2T_WAITS * strbuf_append_int
+                            "the test had not ended after " strbuf_append ms PROCESS_WAITS * strbuf_append_int
                             " ms, most of them spent waiting (its time limit is " strbuf_append ms strbuf_append_int " ms)\n" strbuf_append
+                        elif j 56 + @ 3 == if
+                            "the test took far longer than its time limit of " strbuf_append ms strbuf_append_int " ms\n" strbuf_append
                         else
                             "the test ran past its time limit of " strbuf_append ms strbuf_append_int " ms\n" strbuf_append
                         end
@@ -3474,23 +3473,13 @@ word __l2t_reap
 end
 
 #__l2t_past [*, job:ptr | now:int] -> [* | why:int]
-# A test's time is up: 1.  With --cpu-time it is up when the test has worked
-# that long (1) or waited five times as long (2); else 0, and the time to look
-# again is set.
+# A test's time is up: 1.  With --cpu-time WHY is process_late's; for 0 the
+# time to look again is set.
 word __l2t_past
     __l2t_cputime @ not if 2drop 1 ret end
     let jb now in
-        jb 8 + @ __l2t_limit 1000000 *
-        let limit in
-            limit jb @ process_cpu_ns -
-            limit __L2T_WAITS * jb 16 + @ + now -
-            let work wait in
-                work 0 <= if 1 ret end
-                wait 0 <= if 2 ret end
-                jb 24 + work wait min now + !
-                0
-            end
-        end
+        jb @ jb 8 + @ __l2t_limit jb 16 + @ process_late
+        1000000 * now + jb 24 + swap !
     end
 end
 

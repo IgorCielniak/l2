@@ -1634,7 +1634,9 @@ end
 #target-compile [*, t:ptr, name_addr:ptr, name_len:int | c:ptr] -> [* | t:ptr]
 # Adds a target named name made by the compilation: its source files are
 # inputs, its output is the output (its directory made when missing).  What
-# the files import, and the compiler, are inputs to add.  The table's
+# the files import, and the compiler, are inputs to add; when their
+# compile-time code reads the environment (getenv), target-force makes the
+# compiler look each time (its cache knows the variables).  The table's
 # targets-free frees the compilation.
 word target-compile
     let t na nn c in

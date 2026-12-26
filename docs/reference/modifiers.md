@@ -224,8 +224,10 @@ word and what to write to vouch for it:
 the call a word of its own, and trust that.
 
 **What a promise does not say.** It is about calls. A signal handler or another thread
-runs beside the word, the kernel gives a page when it is first written, options such as
-`--check-overflow` add code of their own, and bytes an `:asm` body has with `db` are not read.
+runs beside the word, the kernel gives a page when it is first written, and bytes an `:asm`
+body has with `db` are not read. What an option adds is not looked at either (the checks of
+`--check-memory`, `--check-overflow`, `--profile`, ...), so a promise holds or breaks the
+same with every option.
 
 In an eval and in the REPL a promise is looked at when its definition is read, so what
 it calls must be there already (`trust` lines too).

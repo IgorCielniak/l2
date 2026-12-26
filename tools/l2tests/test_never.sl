@@ -72,6 +72,39 @@ test "every level gives the same answer"
     end
 end
 
+test "every option gives the same answer"
+    # (memory words, exit, a caught error, an allocator's cells: what the
+    # options add code to)
+    "global nn
+word mem nn@ 1 + nn! &nn @ drop &nn 1 +! &nn c@ drop &nn 7 c! end
+word kept mem try 1 throw catch drop end 0 exit end no-alloc never puts never hfree
+word quiet mem 3 4 + drop end never syscall"
+    let s sn in
+        10 for i in
+            i match
+                [0] => "--check-memory" [1] => "--check-memory=full" [2] => "--check-dstack" [3] => "--check-rstack"
+                [4] => "--debug" [5] => "--profile" [6] => "--coverage" [7] => "--crash-handler"
+                [8] => "--check-overflow" [_] => "--stack-guard"
+            end
+            "--no-artifact " 2swap str_cat
+            let o on in
+                "good" s sn "\nword main 0 end\n" str_cat o on compile-src
+                err "" assert-str=
+                code 0 assert=
+                "bad" s sn "\nword w mem grab end no-alloc\nword main 0 end\n" str_cat o on compile-src
+                code 1 assert=
+                err "'w' is no-alloc, but takes memory: w -> grab -> halloc (called at " assert-contains
+                "bad" "word w 0 exit end never syscall\nword main 0 end\n" o on compile-src
+                code 1 assert=
+                err "'w' promises never syscall, but calls it: w -> exit -> syscall (called at " assert-contains
+                "bad" "word w 0 swap call end no-alloc\nword main 0 end\n" o on compile-src
+                code 1 assert=
+                err "error[promise-unproved]: 'w' is no-alloc, which cannot be proved:\n  w: a call of an address (" assert-contains
+            end
+        end
+    end
+end
+
 test "what takes memory"
     "word w [ 1 2 ] drop end no-alloc" "w -> [ ... ] (at " breaks
     "word w 0 -1 34 3 4096 0 6 9 syscall drop end no-alloc" "w -> the system call mmap (called at " breaks

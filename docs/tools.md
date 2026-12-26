@@ -188,8 +188,8 @@ tools/try_packages.sh arch     # on any system, with the network
 | the tools | `apt-get`, `dpkg` | `makepkg` (a user's), `pacman` |
 | needs | `sudo` | `sudo`, `curl`, `zstd`, `sqv` or `gpg`; 150 MB to download, 1.5 GB of disk while it runs |
 
-Nothing is installed on the machine itself. `sudo` is for the mounts and `chroot`; the mounts are in
-a mount namespace of their own and end with it. The files are in `~/.cache/l2/try-packages`
+Nothing is installed on the machine itself. `sudo` is for the mounts and `chroot`; they are in
+namespaces of their own, and the mounts and all processes there end with them. The files are in `~/.cache/l2/try-packages`
 (`--dir DIR` for another place) and are removed at the end, all but the image's archive, which the
 next run takes again; delete the directory for a newer one, or when you are done. `--keep` leaves
 everything, to look at. If this system has the package `l2` already, `deb` refuses.

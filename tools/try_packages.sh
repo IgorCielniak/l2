@@ -14,9 +14,11 @@
 #          signature is checked; needs the network
 #
 # Nothing is installed on this machine.  It asks sudo for the mounts and
-# chroot, which are in a mount namespace of their own: they end with it.
+# chroot, which are in namespaces of their own: the mounts and every process
+# started there end with them.
 # What it needs is in DIR (~/.cache/l2/try-packages), removed at the end but
-# for the image's archive (--keep leaves all).  See docs/tools.md.
+# for the image's archive (--keep leaves all).  L2_TRY_KEEP=1 in the environment
+# builds with selfhost/l2s as it is.  See docs/tools.md.
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -205,7 +207,7 @@ try_deb() {
     new=$(echo "$old" | awk -F. '{ sub(/r/, "", $2); print "0.r" $2 + 1 ".g000000000000" }')
     dpkg --compare-versions "$new" gt "$old" || fail "$new is not newer than $old"
     build/l2package deb "$DIR/deb/tree" "$new" 0000000000000000000000000000000000000000 1800000000 "A Tester <a@b.example>" "$DIR/deb/new.deb"
-    sudo unshare -m sh tools/try_packages.sh --inside deb --dir "$DIR"
+    sudo unshare -m -p -f --kill-child sh tools/try_packages.sh --inside deb --dir "$DIR"
 }
 
 # newer TREE: what a later version has
@@ -300,7 +302,7 @@ try_arch() {
     ./build.sh ${L2_TRY_KEEP:+KEEP=1} arch >/dev/null
     rm -rf "$DIR/arch/src"
     cp -r build/pkg/arch "$DIR/arch/src"
-    sudo unshare -m sh tools/try_packages.sh --inside arch --dir "$DIR"
+    sudo unshare -m -p -f --kill-child sh tools/try_packages.sh --inside arch --dir "$DIR"
 }
 
 if [ "$INSIDE" ]; then
@@ -314,7 +316,8 @@ clean() {
     [ "$KEEP" ] && return
     # (the mounts were in a namespace that has ended; nothing is deleted while one is there)
     if grep -q " $DIR/" /proc/self/mountinfo; then echo "something is still mounted below $DIR: not deleted" >&2; return; fi
-    sudo rm -rf --one-file-system "$DIR/deb" "$DIR/arch/root.x86_64" "$DIR/arch/src" "$DIR/arch/gnupg"
+    sudo rm -rf --one-file-system "$DIR/deb" "$DIR/arch/root.x86_64" "$DIR/arch/src" "$DIR/arch/gnupg" \
+        "$DIR/arch/before" "$DIR/arch/after" "$DIR/arch/after.left" "$DIR/arch/check" "$DIR/arch/makepkg.log"
 }
 trap clean EXIT
 for w in $WHAT; do "try_$w"; done

@@ -10,7 +10,7 @@
 
 import ./tools_support.sl
 import ./fuzz_support.sl
-import ../../libs/l2lsp.sl
+import ../../libs/l2extract.sl
 
 global seed             # the random numbers' state
 

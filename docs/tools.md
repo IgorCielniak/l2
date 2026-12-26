@@ -573,7 +573,7 @@ to a command's. Its keys are vi's:
   terminal is given back however lev ends.
 
 L2 files are highlighted (comments, strings, numbers, keywords, the names being
-defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2lsp.sl`'s
+defined, effect comments), and lev knows them as `l2 lsp` does (`libs/l2source.sl`'s
 analysis of the file and its imports):
 
 - under the windows, the stack after the token at the cursor, as `l2 stack`

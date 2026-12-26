@@ -205,6 +205,66 @@ done
 done
 ```
 
+### Only when the scope fails: `defer on-failure`
+
+```
+defer on-failure BODY end
+```
+
+(on_failure.sl, which must be imported) runs BODY only when the scope fails: a throw
+(`?fail` is one) leaves it, or a `?ret` of a negative value. That is for what a word
+makes and hands to its caller: it is taken back when a later step fails, and kept when
+all went well. A plain `ret` is a normal way out whatever it returns, as are `end`,
+`break` and `continue`, because a negative number there may be an ordinary result. So
+return an error with `?ret`; after a test, with a `drop` for the way on that is never
+taken: `n 0 < if EINVAL neg ?ret drop end`.
+
+It is a defer like any other: the same scopes, one order for all defers (the latest
+first), and one in an `if` runs only when that code ran it. In `defer A on-failure B end`
+A runs always and B only on failure. All scopes that a `?ret` or a throw leaves fail; a
+throw caught inside the scope does not leave it. A generator, a task or a group's task
+that is ended before it finished (`gen_free`, `task_free`) leaves its scopes as a throw
+does. An error that no `try` catches ends the program with no defer run. At the normal
+ways out BODY is not compiled, so it costs nothing there.
+
+```l2
+import stdlib.sl
+import errno.sl
+import hma.sl
+import on_failure.sl
+
+#squares [* | n:int] -> [* | cells-or-err]
+# A new block with the squares of 0..n-1, or a negative errno (and no block).
+word squares
+  let n in
+    64 halloc
+    let block in
+      defer on-failure "freed" puts block hfree end
+      n 8 > if ENOBUFS neg ?ret drop end
+      n for i in block i 8 * + i i * ! end
+      block
+    end
+  end
+end
+
+word main
+  4 squares dup 24 + @ puti cr hfree
+  9 squares errno_name puts
+  0
+end
+```
+
+```output
+9
+freed
+ENOBUFS
+```
+
+`on-failure` is a word of the library, made with [`ct-scope-exit`](compile_time_api.md#control-frames-operations-and-labels),
+which tells the way out a defer's body is compiled for.
+[examples/on_failure.sl](../../examples/on_failure.sl) has two files opened, a struct with
+several allocations and a half-written file.
+
 ## `arena-scope`
 
 ```

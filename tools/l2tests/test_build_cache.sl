@@ -263,3 +263,138 @@ compile-time " let t tn in
         err "error[ct-runtime-only-target]: 'argv@' at compile time" assert-contains
     end
 end
+
+#probe-build [*, code, code_len, use | use_len] -> [* | hit:flag]
+# Builds p.sl, the code and then its use, twice: the cache had the second.
+word probe-build
+    let c cn u un in
+        "p.sl" "import stdlib.sl\nimport fs.sl\nimport time.sl\nimport process.sl\nglobal text\nword f 0x7478742e66 text! text 5 end\n" c cn str_cat "\n" str_cat u un str_cat
+        write-scratch 2drop
+        "--temp-dir c -v 1 -o x" build
+        # (a warning is a reason of its own not to keep a compile)
+        out+err "warning" assert-not-contains
+        "--temp-dir c -v 1 -o x" build
+        hit?
+    end
+end
+
+#twice [*, code | code_len] -> [* | hits:int]
+# The code (it has f, the text "f.txt" as two cells) defines probe, a word run at compile time by `compile-time probe`
+# and by an immediate word: how many of the two programs the cache had when
+# they were built again.
+word twice
+    2dup "compile-time probe\nword main 0 end\n" probe-build >r
+    "word use probe end immediate compile-only\nword main use 0 end\n" probe-build r> +
+end
+
+test "compile-time code without effects: kept"
+    "word probe 6 7 * drop end" twice 2 assert=
+    # (memory of its own)
+    "word probe 100 alloc 100 free end" twice 2 assert=
+    "word probe 0 4096 3 0x22 -1 0 mmap 4096 munmap drop end" twice 2 assert=
+    ":asm own [*] -> [* | p:rax] {\n    mov eax, 9\n    xor edi, edi\n    mov esi, 4096\n    mov edx, 3\n    mov r10d, 0x22\n    mov r8, -1\n    xor r9d, r9d\n    syscall\n}\n;\nword probe own drop end" twice 2 assert=
+end
+
+# What compile-time code reads of the outside other than files and variables
+# the cache follows: compiled again each time.
+test "compile-time code that reads the outside: not kept"
+    "d" mkdir-scratch 2drop
+    "f.txt" "one" write-scratch 2drop
+    "word probe f file_read ignore free end" twice 0 assert=
+    "word probe f file_size ignore end" twice 0 assert=
+    "word probe f exists? drop end" twice 0 assert=
+    "word probe 0x64 text! text 1 listdir dl_free end" twice 0 assert=
+    "word probe getcwd 2drop end" twice 0 assert=
+    "word probe 0 clock_read 2drop end" twice 0 assert=
+    "word probe syscall.getpid drop end" twice 0 assert=
+    "global b\nword probe b 8 0 syscall.getrandom drop end" twice 0 assert=
+    "word probe 2 1 0 syscall.socket syscall.close ignore end" twice 0 assert=
+    "word probe 0x65757274 text! text 4 cmd_new cmd_run ignore end" twice 0 assert=
+    "word probe envp drop end" twice 0 assert=
+    # (a file in memory: the descriptor is one it was started with)
+    "word probe 0 4096 1 2 0 0 mmap drop end" twice 0 assert=
+end
+
+test "compile-time assembly that reads the outside: not kept"
+    ":asm ask [*] -> [* | n:rax] {\n    rdtsc\n}\n;\nword probe ask drop end" twice 0 assert=
+    ":asm ask [*] -> [* | n:rax] {\n    push rbx\n    xor eax, eax\n    cpuid\n    pop rbx\n}\n;\nword probe ask drop end" twice 0 assert=
+    # (getpid's number in rax by a way that shows none, beside a call without
+    # effects; and one that comes from elsewhere)
+    ":asm ask [*] -> [* | n:rax] {\n    mov eax, 12\n    xor edi, edi\n    syscall\n    push 39\n    pop rax\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
+    ":asm ask [*] -> [* | n:rax] {\n    mov edx, 39\n    mov eax, 12\n    xchg eax, edx\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
+    ":asm ask [*] -> [* | n:rax] {\n    mov ecx, 39\n    jmp .go\n.no:\n    mov eax, 12\n.go:\n    syscall\n}\n;\nword probe ask drop end" twice 0 assert=
+    ":asm ask [*] -> [* | n:rax] {\n    mov eax, 39\n    db 0x0f, 0x05\n}\n;\nword probe ask drop end" twice 0 assert=
+    # (a word it calls)
+    ":asm low [*] -> [* | n:rax] {\n    rdtsc\n}\n;\nword mid low end\nword probe mid drop end" twice 0 assert=
+end
+
+test "compile-time code that writes a file: made again each time"
+    "word probe \"made.txt\" \"text\" ct-file-write drop end compile-only" twice 0 assert=
+    "word probe f text 3 file_write ignore end" twice 0 assert=
+end
+
+# An event's times are the clock's.
+test "an event's time read: not kept"
+    "word seen event-timestamp 2drop end compile-only\nword probe \"word.compile.end\" \"seen\" nil ct-event-subscribe drop end compile-only" twice 0 assert=
+    "word seen \"timestamp_ns\" map-get 2drop end compile-only\nword probe \"word.compile.end\" \"seen\" nil ct-event-subscribe drop end compile-only" twice 0 assert=
+    "word seen map-values drop end compile-only\nword probe \"word.compile.end\" \"seen\" nil ct-event-subscribe drop end compile-only" twice 0 assert=
+    "word seen event-name drop end compile-only\nword probe \"word.compile.end\" \"seen\" nil ct-event-subscribe drop end compile-only" twice 2 assert=
+end
+
+#c-build [*] -> [* | hit:flag]
+# Builds p.sl again.
+word c-build "--temp-dir c -v 1 -o x" build hit? end
+
+# A file C code opens to read is one of the compile's; what it opens to write,
+# or asks of a file (its times, its rights), is not kept.
+test "files C functions open at compile time"
+    "f.txt" "one" write-scratch 2drop
+    "extern fopen 2 1\nextern fclose 1 1\nword probe \"f.txt\" \"r\" fopen fclose drop end" 2dup twice 2 assert= 2drop
+    "f.txt" "two" write-scratch 2drop
+    c-build assert-false
+    c-build assert-true
+    "extern fopen 2 1\nextern fclose 1 1\nword probe \"g.txt\" \"w\" fopen fclose drop end" twice 0 assert=
+    "extern access 2 1\nword probe \"f.txt\" 4 access drop end" twice 0 assert=
+end
+
+# The files of the program itself, and one that was not there.
+test "a file imported or embedded, changed, gone and new"
+    "one.sl" "word v 1 end\n" write-scratch 2drop
+    "e.txt" "abc" write-scratch 2drop
+    "p.sl" "import stdlib.sl\nimport one.sl\nembed bytes \"e.txt\"\nword none end\ncompile-time none\nword main v bytes nip + end\n" write-scratch 2drop
+    c-build assert-false c-build assert-true
+    "one.sl" "word v 2 end\n" write-scratch 2drop
+    c-build assert-false c-build assert-true
+    "x" prog run code 5 assert=
+    "e.txt" "abcd" write-scratch 2drop
+    c-build assert-false c-build assert-true
+    "x" prog run code 6 assert=
+end
+
+#slow-build [*, path | path_len] -> [* | hit:flag]
+# Builds slow.sl with that PATH.
+word slow-build
+    let p pn in
+        "slow.sl --temp-dir c -v 1 -o y" comp-cmd "L2_CACHE_DIR" cmd_unset_env "PATH" p pn cmd_env run ok
+        hit?
+    end
+end
+
+# A file changed while the compile that read it runs (by the cc a cimport
+# starts, here one of the test's): what was made is of the old text, and not
+# kept for the new.
+test "a source changed during the compile"
+    "slow.sl" "import stdlib.sl\nimport ./part.sl\ncimport \"h.h\"\nword main v end\n" write-scratch 2drop
+    "part.sl" "word v 1 end\n" write-scratch 2drop
+    "h.h" "int nothing(void);\n" write-scratch 2drop
+    "bin" mkdir-scratch 2drop
+    "bin/cc" "#!/bin/sh\ngrep -q 'v 2' part.sl || printf 'word v 2 end\\n' > part.sl\nexit 1\n" write-scratch 493 chmod drop
+    "bin" scratch-path ":/usr/bin:/bin" str_cat
+    let p pn in
+        p pn slow-build assert-false
+        "y" prog run code 1 assert=
+        p pn slow-build assert-false
+        "y" prog run code 2 assert=
+        p pn slow-build assert-true
+    end
+end

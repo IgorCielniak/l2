@@ -8,8 +8,15 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - Fixed: `kill -TSTP` on a program that uses `libs/tui.sl` (lev too) stopped it with the terminal still in its hands; the terminal is given back until it goes on, and then the program draws everything anew.
+- `defer on-failure ... end` (`import on_failure.sl`): cleaning up only when the scope fails, by a throw, a `?fail` or a `?ret` of a negative value, in one order with the other defers. A plain `ret` is no failure: return an error with `ENOENT neg ?ret`. See `examples/on_failure.sl`.
+- `ct-scope-exit`: an immediate word in a defer's body is told which way out of the scope the body is compiled for: `"end"`, `"ret"`, `"?ret"`, `"break"`, `"continue"`, `"throw"`.
 - `libs/tui_table.sl`: a table for `libs/tui.sl`'s programs: columns with titles, widths that are fixed, fitted or what is left, sorted by a click on a title (numbers as numbers), filtered, scrolled both ways; the selection stays on its row when the rows change. The program gives a cell's text when it is drawn, so 100,000 rows cost nothing until they are shown, and rows can be read a part at a time. See `docs/reference/stdlib.md`.
 - Fixed: `tui_text` read a byte before its buffer when the screen's first row was empty.
+- The build cache keeps programs with a `compile-time NAME` at the top level (`lev`, `l2db`, l2s itself and every program that imports
+  a library with one): built again unchanged, `lev` takes 40 ms instead of 1.3 s. What compile-time code reads of the outside is
+  looked for more strictly: a file, a directory, the clock, random numbers, a process, a socket, a file mapped to memory, an event's
+  time or the processor's own counters make the program be compiled again each time, and so does `ct-file-write`.
+- Fixed: a source changed while the compile that read it ran was taken for the one compiled by the build cache.
 - `l2 fuzz` and `law` show the plain NaN (`0x7ff8000000000000`) when any NaN makes a word fail, not the one they happened to find.
 - `build/bench_compile`, `tools/perf_gate.sh compile` and the speed history compile fixed copies in
   `tools/bench/compile` in place of programs of `examples/`, which change; `--ab` gives a base without

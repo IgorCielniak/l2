@@ -1,0 +1,251 @@
+# What the messages say of the words of Forth and C, of a `for` without a
+# counter, of NAME@, and of names that are nearly right
+# (selfhost/l2s_habits.sl): the help, and the fix they carry.
+import stdlib.sl
+import ./support.sl
+import fs.sl
+import json.sl
+
+global g_text               # the program
+global g_text_n
+
+#check [* | text:str] -> [*]
+# The program checked: `out` its messages, a line each.
+word check
+    let t n in
+        t g_text! n g_text_n!
+        "p.sl" t n write-scratch 2drop
+        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args run
+    end
+end
+
+#first-error [*] -> [* | record:ptr]
+# The first error of the messages.
+word first-error
+    out+err 10 split_char let ls in
+        ls strlist_len for i in
+            ls i strlist_get let a n in
+                a n "{\"severity\":\"error\"" starts_with? if a n json_parse ret end
+            end
+        end
+    end
+    0
+end
+
+#place-of [*, line:int | col:int] -> [* | at:int]
+# Where in the program that is (the texts here are ASCII).
+word place-of
+    let line col in
+        0 while line 1 > do
+            dup g_text @ + c@ 10 == if line 1 - line! end 1 +
+        end
+        col + 1 -
+    end
+end
+
+#fix-at [* | fix:ptr] -> [* | at:int]
+word fix-at let f in f "line" json_get json_int f "column" json_get json_int place-of end end
+
+#fixed [* | sure:flag] -> [*, text:str]
+# The program with the fixes of the first error made (those that are certain, or
+# all).
+word fixed
+    first-error "fixes" json_get 0 strbuf_new let sure fx sb in
+        # (from the start on; of two at a place the first first)
+        0 begin
+            0 0 let from best at in
+                fx json_len for i in
+                    fx i json_at let f in
+                        f "certain" json_get dup if json_bool end sure not or if
+                            f "taken" json_get 0 == best 0 == f fix-at at < or and if f best! f fix-at at! end
+                        end
+                    end
+                end
+                best 0 == if from break end
+                best "taken" 1 json_new_int json_set drop
+                sb g_text @ from + at from - strbuf_append best "replacement" json_get json_str strbuf_append drop
+                at best "length" json_get json_int +
+            end
+        again
+        sb g_text @ 2 pick + g_text_n @ 3 pick - strbuf_append drop drop
+        sb strbuf_str
+    end
+end
+
+#says [*, text:str | help:str] -> [*]
+# The first error's helps are the one, and the program's own fix is certain or
+# there is none.
+word says
+    let t n h m in
+        t n check
+        first-error "helps" json_get let hs in
+            hs json_len 1 assert=
+            hs 0 json_at json_str h m assert-str=
+        end
+    end
+end
+
+#becomes [*, text:str, help:str | right:str] -> [*]
+# ... and with its certain fixes made the program is the other, which is right.
+word becomes
+    let t n h m r k in
+        t n h m says
+        1 fixed r k assert-str=
+        r k check code 0 assert=
+    end
+end
+
+#guesses [*, text:str, help:str | right:str] -> [*]
+# The fix is given, but not as certain.
+word guesses
+    let t n h m r k in
+        t n h m says
+        1 fixed t n assert-str=
+        0 fixed r k assert-str=
+    end
+end
+
+#in-main [* | code:str] -> [* | text:str]
+word in-main "import stdlib.sl\nword main " 2swap str_cat " 0 end\n" str_cat end
+
+#main-becomes [*, code:str | right:str] -> [*]
+# The code in main; the help is "write `RIGHT`" of the one word that differs.
+word main-becomes
+    let a n b m in
+        a n in-main check
+        1 fixed b m in-main assert-str=
+        b m in-main check code 0 assert=
+    end
+end
+
+test "i, j and k in a `for` without a counter"
+    "3 for i puti end" in-main "the `for` at 2:13 has no counter: write `for i in`" "3 for i in i puti end" in-main becomes
+    "2 for x in 3 for i j + puti end end" in-main check
+    first-error "helps" json_get 0 json_at json_str "the `for` at 2:24 has no counter: write `for i in`" assert-str=
+    "2 for 3 for i in j puti i drop end end" in-main "the `for` at 2:13 has no counter: write `for j in`"
+    "2 for j in 3 for i in j puti i drop end end" in-main becomes
+    # (no `for` there, or all have names: nothing to say of one)
+    "i puti" in-main check out+err "has no counter" assert-not-contains
+    "2 for x in x i + puti end" in-main check out+err "has no counter" assert-not-contains
+    # (compile-time code)
+    "import stdlib.sl\nword f 3 for i drop end end compile-only\ncompile-time f\nword main 0 end\n"
+    "the `for` at 2:10 has no counter: write `for i in`" says
+end
+
+test "comparisons and operators"
+    "3 4 = puti" "3 4 == puti" main-becomes
+    "3 4 <> puti" "3 4 != puti" main-becomes
+    "3 4 /= puti" "3 4 != puti" main-becomes
+    "3 4 && puti" "3 4 and puti" main-becomes
+    "3 4 || puti" "3 4 or puti" main-becomes
+    "8 1 >> puti" "8 1 shr puti" main-becomes
+    "8 1 << puti" "8 1 shl puti" main-becomes
+    "3 4 & puti" "3 4 band puti" main-becomes
+    "3 4 | puti" "3 4 bor puti" main-becomes
+    "3 4 ^ puti" "3 4 bxor puti" main-becomes
+    "3 ~ puti" "3 bnot puti" main-becomes
+    "3 0= puti" "3 0 == puti" main-becomes
+    "3 0< puti" "3 0 < puti" main-becomes
+    "3 1+ puti" "3 1 + puti" main-becomes
+    "3 1- puti" "3 1 - puti" main-becomes
+    "3 2* puti" "3 2 * puti" main-becomes
+    "7 3 mod puti" "7 3 % puti" main-becomes
+    "3 negate puti" "3 neg puti" main-becomes
+    "3 puti 0 return" "3 puti 0 ret" main-becomes
+    "3 4 = puti" in-main "write `==`" says
+end
+
+test "words that write"
+    "3 . cr" in-main "`puti` writes a number, `cr` a new line" "3 puti cr" in-main becomes
+    "65 emit" in-main "`putc` writes a character" "65 putc" in-main becomes
+    "\"a\" type" in-main "`write_buf` writes a text" "\"a\" write_buf" in-main becomes
+    ".\" hello\" cr" in-main "write `\"hello\" write_buf`" "\"hello\" write_buf cr" in-main becomes
+end
+
+test "`then` and the others, where they stand"
+    "1 if 2 puti then" in-main "an `if` ends with `end`" "1 if 2 puti end" in-main becomes
+    first-error 0 assert=
+    "1 if 2 else 3 then puti" in-main "an `if` ends with `end`" "1 if 2 else 3 end puti" in-main becomes
+    "import stdlib.sl\nword f 1 if 2 puti then end\nword g 3 then end\nword main f g 0 end\n" "an `if` ends with `end`" says
+    first-error "line" json_get json_int 2 assert=
+    first-error "message" json_get json_str "unknown word 'then'" assert-str=
+    "3 begin dup while 1 - repeat drop" in-main "`begin ... while ... repeat` is `while CONDITION do ... end`" says
+    "3 begin 1 - dup 0 == until drop" in-main "a `begin` loop ends with `again`, and `if break end` leaves it" says
+    "10 0 do 1 puti loop" in-main "`do` follows a `while`; a loop that counts is `N for i in ... end`" says
+end
+
+test "a word, a variable, a constant made as elsewhere"
+    "import stdlib.sl\n: sq dup * ;\nword main 3 sq puti 0 end\n" "a word is written `word NAME ... end`"
+    "import stdlib.sl\nword sq dup * end\nword main 3 sq puti 0 end\n" becomes
+    "import stdlib.sl\nword sq dup * ;\nword main 3 sq puti 0 end\n" "a word ends with `end`"
+    "import stdlib.sl\nword sq dup * end\nword main 3 sq puti 0 end\n" becomes
+    "import stdlib.sl\nvariable x\nword main 0 end\n" "a variable is written `global NAME`: add `import gvars.sl`"
+    "import stdlib.sl\nimport gvars.sl\nglobal x\nword main 0 end\n" becomes
+    "import stdlib.sl\nimport gvars.sl\nvariable x\nword main 0 end\n" "write `global`"
+    "import stdlib.sl\nimport gvars.sl\nglobal x\nword main 0 end\n" becomes
+    "import stdlib.sl\n5 constant five\nword main five puti 0 end\n" "write `const five 5`"
+    "import stdlib.sl\nconst five 5\nword main five puti 0 end\n" becomes
+    "import stdlib.sl\ncompile-time \"x\" puts\nword main 0 end\n"
+    "`compile-time` runs one word: put the code in a word, `word NAME ... end`, and write `compile-time NAME`" says
+end
+
+test "NAME@, NAME! and NAME+! of what has none"
+    "8 alloc let p in p@ puti end" in-main "write `p @`" "8 alloc let p in p @ puti end" in-main becomes
+    "3 let p in 4 p+! p puti end" in-main "write `p + p!`" "3 let p in 4 p + p! p puti end" in-main becomes
+    "3 with p in p@ puti end" in-main "write `p @`" "3 with p in p @ puti end" in-main becomes
+    "3 with p in 4 p! p @ puti end" in-main "write `p swap !`" "3 with p in 4 p swap ! p @ puti end" in-main becomes
+    # (what a word gives may be no address)
+    "import stdlib.sl\nword spot 8 alloc end\nword main spot@ puti 0 end\n" "write `spot @`"
+    "import stdlib.sl\nword spot 8 alloc end\nword main spot @ puti 0 end\n" guesses
+    "import stdlib.sl\nconst size 4\nword main size@ puti 0 end\n" "'size' is a const: write `size`"
+    "import stdlib.sl\nconst size 4\nword main size puti 0 end\n" becomes
+end
+
+test "a program's own words of these names are its own"
+    "import stdlib.sl
+word = == end
+word then drop end
+word i 7 end
+word mod % end
+word return 1 end
+word variable 2 end
+inline word . puti cr end
+word main 3 4 = . 5 then 2 for i . end 7 3 mod . return . variable . 0 end
+" check code 0 assert= out+err "" assert-str=
+    scratch l2s-in "p.sl --no-cache -o p" args run code 0 assert=
+    "p" scratch-path cmd_new run out "0\n7\n7\n1\n1\n2\n" assert-str=
+end
+
+test "an import that is not found: the nearest file, where it stands"
+    "import jsn.sl\nword main 0 end\n" "did you mean 'json.sl'?" "import json.sl\nword main 0 end\n" guesses
+    first-error "column" json_get json_int 8 assert=
+    "import stdlb.sl\nword main 3 puti 0 end\n" "did you mean 'stdlib.sl'?" "import stdlib.sl\nword main 3 puti 0 end\n" becomes
+    # (a file of the program's own; the directory stays as it is)
+    "parts" scratch-path mkdir drop
+    "parts/shapes.sl" "word side 4 end\n" write-scratch 2drop
+    "import stdlib.sl\nimport parts/shaeps.sl\nword main side puti 0 end\n" "did you mean 'parts/shapes.sl'?"
+    "import stdlib.sl\nimport parts/shapes.sl\nword main side puti 0 end\n" becomes
+    # (the ending forgotten)
+    "import json\nword main 0 end\n" "did you mean 'json.sl'?" "import json.sl\nword main 0 end\n" becomes
+    "import nothing_like_it.sl\nword main 0 end\n" check
+    first-error "helps" json_get json_len 0 assert=
+end
+
+test "a fix is certain when one name is a letter off, an import when it is the only one"
+    "3 putti" "3 puti" main-becomes
+    "5 hallok drop" in-main check 1 fixed "5 hallok drop" in-main assert-str=
+    "5 halloc drop" in-main check 1 fixed "import stdlib.sl\nimport hma.sl\nword main 5 halloc drop 0 end\n" assert-str=
+end
+
+#refused [*, options:str | text:str] -> [*]
+# l2s refuses the options with the message.
+word refused let o n t m in scratch l2s-in o n args "p.sl" cmd_arg run code 2 assert= err t m assert-contains end end
+
+test "mistyped options"
+    "--chek-memory" "unknown option: --chek-memory (did you mean --check-memory?)" refused
+    "--chek-memory=full" "unknown option: --chek-memory=full (did you mean --check-memory?)" refused
+    "--emit-assm" "(did you mean --emit-asm?)" refused
+    # (two as near)
+    "--dbug" "unknown option: --dbug (l2s --help lists them)" refused
+    "--no-such-thing" "unknown option: --no-such-thing (l2s --help lists them)" refused
+end

@@ -76,6 +76,7 @@ struct App
     field job Job
     field sort DbvSort*
     field dir i64               # the search goes 1 down, -1 up
+    field wrapped flag          # and began again at the other end
     field wait_until i64        # another program has the file
     field waits i64
     field polled i64
@@ -663,7 +664,7 @@ word search
                     s.list@ if s r.number@ dir 0 > if 1 + end dbv_go_number
                     else s r.place@ dbv_go 0 s.with_after! end
                 end
-                dir app.dir!  Job.search app.job!
+                dir app.dir!  0 app.wrapped!  Job.search app.job!
             end
         end
     end
@@ -677,8 +678,13 @@ word search-step
                 s 1 until app.dir@ 0 > if dbv_more else dbv_less end not if ret end
                 Job.none app.job!
                 s dbv_count 0 == if
-                    app app.dir@ 0 > if "no row further down has it (N looks up)" else "no row further up has it (n looks down)" end say ret
+                    # (once round, from the other end)
+                    app.wrapped@ if app "no row has it" say ret end
+                    1 app.wrapped!  Job.search app.job!
+                    s app.dir@ 0 > if dbv_start else dbv_end end
+                    ret
                 end
+                app.wrapped@ if app app.dir@ 0 > if "from the first row again" else "from the last row again" end say end
                 s app.dir@ 0 > if 0 else s dbv_count 1 - end dbv_row let r:DbvRow in
                     p r page-jump
                     # (the column it is in, as far as its start tells)
@@ -1371,6 +1377,7 @@ The rows
 Enter  v                      the row as a card, all values whole;
                               ] and [ go to the next and the one before
 /  n  N                       search all columns for a text, the next, the one before
+                              (at the end it goes on from the start)
 =                             only rows with this value in the column
 f                             only rows with a value that is typed
 &                             only rows that have a text somewhere

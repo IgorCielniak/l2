@@ -96,6 +96,8 @@ word usage
                                        processes; --once prints it, --json too (--help)
     l2 dbview FILE [TABLE]             a SQLite database file: its tables and their rows, searched,
                                        sorted, filtered; without SQLite (? lists the keys)
+    l2 mux [COMMAND...]                several terminals in one: sessions of windows, split into
+                                       panes, with the keys of tmux (--help)
     l2 lev [FILE...]                   the editor (modal, as vi; lev --help)
     l2 learn [LESSON[/EXERCISE]]       lessons with exercises, in lev: the tests run as you type;
                                        --plain: in any editor, --list: what is done (--help)
@@ -1964,6 +1966,7 @@ end command "docs"
 
 word cmd-top "l2top" cmd-tool end command "top"
 word cmd-dbview "l2dbview" cmd-tool end command "dbview"
+word cmd-mux "l2mux" cmd-tool end command "mux"
 word cmd-merge "l2merge" cmd-tool end command "merge"
 word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
@@ -2151,7 +2154,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview" ca cn one-of? if
+            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end
@@ -2196,6 +2199,23 @@ word simple-options
     end
 end
 
+#command-names [*] -> [*, addr | len]
+# The commands of the usage text, a space after each (a new string).
+word command-names
+    256 strbuf_new usage lines
+    let sb ls in
+        ls strlist_len for i in
+            ls i strlist_get trim let a n in
+                a n "l2 " starts_with? if
+                    sb a 3 + n 3 - 2dup 32 index_of_byte dup 0 >= if nip else drop end strbuf_append " " strbuf_append drop
+                end
+            end
+        end
+        ls strlist_free
+        sb strbuf_detach
+    end
+end
+
 #check-args [*, args, cmd | cmd_len] -> [* | code]
 # Before a command runs: --help or -h among the options before its other
 # arguments (what follows a FILE is the program's) is asked for its help, and
@@ -2212,7 +2232,8 @@ word check-args
                     a n help? if args ca cn say-help ret end
                     a n "-" starts_with? n 1 > and if
                         simple ka kn a n one-of? not and if
-                            "l2 " ca cn str_cat ": unknown option " str_cat a n str_cat " (l2 " str_cat ca cn str_cat " --help)" str_cat eputs 2 ret
+                            "l2 " ca cn str_cat ": unknown option " str_cat a n str_cat
+                            a n ka kn did_you_mean dup 0 == if 2drop " (l2 " ca cn str_cat " --help)" str_cat end str_cat eputs 2 ret
                         end
                     elif simple not ca cn "stack" streq or if break end
                 end
@@ -2231,7 +2252,8 @@ word dispatch
             let fn code in code 0 >= if code ret end args fn call ret end
         end
         drop
-        "l2: unknown command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2
+        "l2: unknown command '" ca cn str_cat "'" str_cat
+        ca cn command-names did_you_mean dup 0 == if 2drop " (l2 help lists them)" end str_cat eputs 2
     end
 end
 

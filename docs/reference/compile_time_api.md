@@ -1506,7 +1506,8 @@ unknown pack is an error except for the queries noted below.
   integers, numbers, strings, lists, maps); nil clears it.
 - `ct-lang-status` `[* | name] -> [*, status | found]`\
   Map with name, active, metadata, `token_hooks` (handle, handler,
-  priority, enabled?, active?; dispatch order), words, macros,
+  priority, enabled?, active?, and words when it has some; dispatch
+  order), words, macros,
   `reader_rewrites` and `grammar_rewrites` (`{handle, name}`).
 - `ct-lang-add-token-hook` `[*, name | handler] -> [* | handle]`\
   `ct-lang-set-token-hook-priority` `[*, handle | priority] -> [* | found]`\
@@ -1516,6 +1517,11 @@ unknown pack is an error except for the queries noted below.
   higher priority first, later registration first on ties. The
   handler name is resolved at each dispatch. Tokens injected by
   several hooks keep dispatch order.
+- `ct-lang-set-token-hook-words` `[*, handle | words] -> [* | found]`\
+  The hook runs on these tokens alone: a list of their texts (a
+  quotation's is `` "`" ``), or nil for all tokens. A hook runs for
+  each token of the program that is compiled, so name the words it
+  waits for when there are few: the others then cost nothing.
 - `ct-lang-register-word` `[*, name | word] -> [* | ok]`\
   `ct-lang-set-resource-priority` `[*, name, resource | priority] -> [* | found]`\
   `ct-lang-get-resource-priority` `[*, name | resource] -> [*, priority | found]`\

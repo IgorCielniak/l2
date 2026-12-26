@@ -855,6 +855,8 @@ struct Hook
     field priority int
     field enabled int
     field removed int
+    field words List*       # the tokens it runs on (strings; 0: on all)
+    field mask int          # a bit for each of them (hook-bit)
 end
 
 # An element of a rewrite rule's pattern.

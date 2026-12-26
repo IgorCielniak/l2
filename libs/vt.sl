@@ -1230,7 +1230,7 @@ end
 
 #__vt_line_cells [*, v:VT | r:int] -> [* | n:int]
 # How many cells of a wrapped row are its line's.
-word __vt_line_cells let v:VT r in v.cols@ v r __vt_row @ __VT_PAD band if 1 - end end end
+word __vt_line_cells let v:VT r in v r __vt_row v.cols@ __vt_joined end end
 
 #__vt_row_append [*, sb:ptr, v:VT, r:int | trim:flag] -> [* | sb:ptr]
 # The row's characters added (its spaces at the end left out for trim).
@@ -1340,6 +1340,15 @@ word __vt_used
     end
 end
 
+#__vt_joined [*, row:ptr | cols:int] -> [* | n:int]
+# The cells of a row that goes on in the next one: all, or all but the last
+# when a wide character had no room there (and nothing was written there since).
+word __vt_joined
+    let row n in
+        row @ __VT_PAD band if row n cells + @ 0xffffffff band 32 == n 1 > and if n 1 - else n end else n end
+    end
+end
+
 #__vt_scroll_off [*, v:VT | row:ptr] -> [*]
 # The main screen's row goes off its top: into the history, or the lines kept.
 word __vt_scroll_off
@@ -1347,12 +1356,12 @@ word __vt_scroll_off
         row @ let flags in
             v.hist.limit@ if
                 v.hist.addr row 8 +
-                flags __VT_WRAPPED band if v.cols@ flags __VT_PAD band if 1 - end else row v.cols@ __vt_used end
+                flags __VT_WRAPPED band if row v.cols@ __vt_joined else row v.cols@ __vt_used end
                 flags __vt_hist_push
                 ret
             end
             flags __VT_WRAPPED band v.split@ not and let joined in
-                joined if v.cols@ flags __VT_PAD band if 1 - end
+                joined if row v.cols@ __vt_joined
                 else v.cols@ while dup 0 > if row over cells + @ __vt_blank? else 0 end do 1 - end end let n in
                     v.pending@ let sb in
                         n for i in sb v.pool@ row 8 + i cells + @ vt_append_char sb! end
@@ -1579,8 +1588,10 @@ word __vt_put
                 wrap if
                     v.pend@ if v __vt_wrap
                     elif v.c@ w + v.cols@ > if
-                        v v.r@ v.c@ __vt_at v.blank@ !
-                        v v.r@ __vt_row let row in row row @ __VT_PAD bor ! end
+                        v v.r@ __vt_row let row in
+                            v row v.c@ __vt_split_at
+                            row 8 + v.c@ cells + v.blank@ ! row row @ __VT_PAD bor !
+                        end
                         v __vt_wrap
                     end
                 elif v.c@ w + v.cols@ > if v.cols@ w - v.c! end
@@ -2945,6 +2956,10 @@ word __vt_flow_cells
                             0 k!
                         end
                     end
+                    # (in one column there is no room for a wide character)
+                    cols 1 == if
+                        i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == cell 0xffffffff band 0 != and if cell 0xffffffff00000000 band 32 bor cell! end end
+                    end
                     k cols < if row k cells + cell ! k 1 + k! end
                 end
             end
@@ -3044,7 +3059,7 @@ word __vt_reflow
                                     f.k@ 0 == if f.row@ flags VT_ROW_PROMPT VT_ROW_OUTPUT bor band ! end
                                     r 0 == if f 2 0 __vt_flow_mark end
                                     flags __VT_WRAPPED band if
-                                        ocols flags __VT_PAD band if 1 - end
+                                        row ocols __vt_joined
                                     else
                                         # (a coloured rest of a row does not wrap)
                                         row ocols __vt_used
@@ -3056,10 +3071,14 @@ word __vt_reflow
                                             n 0 let next which in
                                                 cur.r@ r == cur.c@ cur.pend@ + at >= and cur.c@ cur.pend@ + next < and f 0 __VtFlow.at_r@[] 0 < and if cur.c@ cur.pend@ + next! 1 which! end
                                                 saved.r@ r == saved.c@ at >= and saved.c@ next < and f 1 __VtFlow.at_r@[] 0 < and if saved.c@ next! 2 which! end
-                                                f row 8 + at cells + next at - __vt_flow_cells
-                                                next at!
-                                                which 1 == if f 0 0 __vt_flow_mark
-                                                elif which 2 == if f 1 0 __vt_flow_mark
+                                                # (not between the halves of a wide character)
+                                                next 0 > next n < and if row 8 + next cells + @ 0xffffffff band 0 == else 0 end let half in
+                                                    next half - next!
+                                                    f row 8 + at cells + next at - __vt_flow_cells
+                                                    next at!
+                                                    which if f which 1 - half __vt_flow_mark end
+                                                end
+                                                which if
                                                 else break end
                                             end
                                         again

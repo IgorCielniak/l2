@@ -33,7 +33,7 @@ targets (--list names them all):
   libl2s-full  build/libl2s-full.a: the static library with l2_cli and l2_build_*
   tools        the tools in build/, each a target too: l2fmt l2cov l2prof l2fuzz
                l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade
-               l2top l2dbview l2find l2 l2migrate asm_same l2matrix l2package gen_man
+               l2top l2dbview l2mux l2find l2 l2migrate asm_same l2matrix l2package gen_man
   bin          bin/l2s, bin/lev, bin/l2db and bin/test
   bench        build/bench_compile, build/bench_runtime and build/bench_history
   man          build/man/man1/l2s.1 and l2.1
@@ -388,7 +388,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2find"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find"
 
 #git-line [*, args | args_len] -> [*, addr | len]
 # git's answer, "" when it has none.
@@ -724,7 +724,7 @@ word targets
     "libl2s-full" q( build-libs-full ) library-target libs-dir "/libl2s-full.a" str_cat target-output
 
     "tools" 0 target-add
-    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2find l2 l2migrate asm_same l2matrix l2package gen_man" deps
+    "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2top l2dbview l2mux l2find l2 l2migrate asm_same l2matrix l2package gen_man" deps
     "l2fmt" fast-tool
     "l2cov" fast-tool
     "l2prof" fast-tool
@@ -739,6 +739,7 @@ word targets
     "l2upgrade" fast-tool
     "l2top" fast-tool
     "l2dbview" fast-tool
+    "l2mux" fast-tool
     "l2find" fast-tool
     "l2package" fast-tool
     "l2extract" fast-tool

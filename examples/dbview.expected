@@ -1,21 +1,20 @@
 author: 3 rows
-    id         integer (key)
-    name       text
-    born       int
+    id         INTEGER (key)
+    name       TEXT
+    born       INT
     index sqlite_autoindex_author_1: name
 book: 7 rows
-    id         integer (key)
-    title      text
-    author     int
-    year       int
-    price      real
+    id         INTEGER (key)
+    title      TEXT
+    author     INT
+    year       INT
+    price      REAL
     index book_author: author year
-tag: 8 rows
-    book       int (key)
-    tag        text (key)
-cheap (view)
+tag: 3 rows
+    book       INT (key)
+    tag        TEXT (key)
 by the index book_author
-5 | Fiasko | 1 | 1986 | 35.0
+4 | Fiasko | 1 | 1986 | 35.0
 2 | Cyberiada | 1 | 1965 | 28.0
 1 | Solaris | 1 | 1961 | 31.5
 reading all rows

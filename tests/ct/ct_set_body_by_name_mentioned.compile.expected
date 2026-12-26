@@ -7,7 +7,5 @@ error[emission-unknown-word]: unknown word 'rf'
     | = note: while emitting 'main'
     |
     = help: did you mean 'r>'?
-    = help: check spelling and ensure the word is defined/imported before use
-    = help: if this word is compile-time only, avoid calling it from runtime code
 
 1 error(s) emitted

@@ -11,6 +11,7 @@ import ./tools_support.sl
 import ./sqlite_support.sl
 import ./lev_screen.sl
 import ../../libs/dbview.sl
+import sqlite_write.sl
 
 global __dbv_tool           # the program this test built (a path), or 0
 
@@ -27,8 +28,24 @@ word made
 end
 
 #books [*] -> [*]
-# A database for tests without sqlite3: books.db.
-word books "examples/books.db" "books.db" scratch-path copy_file 0 assert= end
+# A database for tests without sqlite3, made by sqlite_write.sl.
+word books
+    "books.db" scratch-path sq_create let db:Sqlite in
+        db sq_no_sync
+        db sq-transaction
+            db "CREATE TABLE author(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, born INT)" sq_define drop
+            db "CREATE TABLE book(id INTEGER PRIMARY KEY, title TEXT, author INT, year INT)" sq_define drop
+            db "CREATE INDEX book_author ON book(author, year DESC)" sq_define drop
+            db "CREATE TABLE tag(book INT, tag TEXT, PRIMARY KEY(tag, book)) WITHOUT ROWID" sq_define drop
+            db "author" sq-insert name:str born:int in "Lem" 1921 end drop
+            db "author" sq-insert name:str born:int in "Tokarczuk" 1962 end drop
+            db "book" sq-insert title:str author:int year:int in "Solaris" 1 1961 end drop
+            db "book" sq-insert title:str author:int year:int in "Flights" 2 2007 end drop
+            db "book" sq-insert title:str author:int in "Fiasko" 1 end drop
+        end
+        db sq_close
+    end
+end
 
 #dbview [*, given:str, size:str | keys:str] -> [*, addr | len]
 # The screen of that size after the keys (a part after each newline).
@@ -353,18 +370,21 @@ end
 test "the tables of a file, without sqlite3"
     books
     "books.db" "14x100" "" dbview let s:str in
-        s 0 line " books.db  4,096 bytes, 4 tables" assert-str=
+        s 0 line " bytes, 3 tables" assert-ends-with
         s 2 line "NAME                         KIND            ROWS  COLS  INDEXES  COLUMNS" assert-str=
-        s 3 line "author                       table              3     3        1  id, name, born" assert-str=
-        s 4 line "  sqlite_autoindex_author_1  unique index       3     1           name" assert-str=
-        s 6 line "  book_author                index              7     2           author, year desc" assert-str=
-        s 8 line "cheap                        view                              0" assert-str=
+        s 3 line "author                       table              2     3        1  id, name, born" assert-str=
+        s 4 line "  sqlite_autoindex_author_1  unique index       2     1           name" assert-str=
+        s 6 line "  book_author                index              3     2           author, year desc" assert-str=
+        s 7 line "tag                          table              0     2        0  book, tag" assert-str=
     end
-    "books.db book" "" "row 1 of 7" shows
+    "books.db book" "" "row 1 of 3" shows
     "books.db book" "lls" "book, by author (index book_author)" shows
     "books.db book" "lls=" "book, by author (index book_author)" shows
-    "books.db book" "llo" "author where id = " shows
-    "books.db book" "l/a\rn" "title " shows
+    "books.db book" "jll=" "book where author = 2 (by the index book_author)" shows
+    "books.db book" "jllo" "this table refers to no other one" shows
+    "books.db book" "/s\r" " title TEXT  Flights" shows
+    "books.db book" "/SK\r" " title TEXT  Fiasko" shows
+    "books.db tag" "" "no rows" shows
 end
 
 test "a table's rows: the cursor, the last row, a rowid"
@@ -416,8 +436,11 @@ test "search goes to the next text and back"
     "shop.db user" "/ER 5\rn" "row 50 of 60" shows
     "shop.db user" "/ER 5\rnn" " name text  user 51" shows
     "shop.db user" "/ER 5\rnnNN" "row 5 of 60" shows
-    "shop.db user" "/ER 5\rN" "no row further up has it" shows
-    "shop.db user" "/line two 59\rn" "no row further down has it" shows
+    "shop.db user" "/ER 5\rN" "from the last row again" shows
+    "shop.db user" "/ER 5\rN" "row 59 of 60" shows
+    "shop.db user" "/line two 59\rn" "from the first row again" shows
+    "shop.db user" "jj/er 3\rnnnnnnnnnn" "row 3 of 60" shows
+    "shop.db user" "/nobody\r" "no row has it" shows
     # in the order that is shown
     "shop.db user" "ls/user 9\r" "row 60 of 60" shows
     "shop.db user" "lllls/user 9\r" "user, by score (sorted)" shows
@@ -607,7 +630,7 @@ test "Esc stops a search and a sort"
     # stopped, or it was done before
     q( screen let s:str in s "stopped" contains? s "(sorted)" contains? or end ) "the end of the sort" wait-until
     "/nowhere\r" keys
-    q( screen let s:str in s "searching for" contains? s "no row further down" contains? or end ) "the search" wait-until
+    q( screen let s:str in s "searching for" contains? s "no row has it" contains? or end ) "the search" wait-until
     "\e" keys
     "searching for" wait-gone
     "G" keys

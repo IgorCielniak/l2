@@ -736,6 +736,13 @@ word setup \"hp\" ct-lang-create drop \"hp\" \"h-a\" ct-lang-add-token-hook dup 
   drop \"hp\" ct-lang-status drop \"token_hooks\" map-get drop 0 list-get \"priority\" map-get drop puti cr end
 immediate compile-only
 " "setup" snip
+    "ct-lang-set-token-hook-words" "
+word h-c drop \"literal\" 5 ct-op-emit 1 end
+compile-only
+word setup \"hw\" ct-lang-create drop \"hw\" \"h-c\" ct-lang-add-token-hook list-new \"five\" list-append ct-lang-set-token-hook-words puti cr
+  \"hw\" ct-lang-activate drop end
+immediate compile-only
+" "setup five puti cr" snip
     "ct-lang-set-token-hook-enabled" "
 word h-b drop 0 end
 compile-only

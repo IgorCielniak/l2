@@ -654,6 +654,7 @@ end
 # An item, NAME or NAME:KIND, as its cells.
 word kf-item
     let p:SigCell a n e in
+        a n fx-bare n! a!
         0
         while dup n < if a over + c@ ':' != else 0 end do 1 + end
         let i in

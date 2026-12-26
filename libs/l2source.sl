@@ -2010,16 +2010,26 @@ word __ll_no_register
     end
 end
 
+#__ll_no_mark [*, addr | len] -> [*, addr | len]
+# An item without its mark: `own NAME` is to be freed by who gets it, `tmp NAME` is
+# overwritten by a later call.  (An item only named own or tmp has none.)
+word __ll_no_mark
+    let a n in
+        n 4 > if a n "own " starts_with? a n "tmp " starts_with? or if a 4 + a! n 4 - n! end end
+        a n trim
+    end
+end
+
 #__ll_side [*, addr | len] -> [* | sl]
 # An effect side's items: its parts between , and |, trimmed, without
-# the empty ones and `*`, and without their registers; a str (NAME:str) is
+# the empty ones and `*`, without their registers and marks (own, tmp); a str (NAME:str) is
 # its two cells, NAME.ptr and NAME.len.
 word __ll_side
     strlist_new 0 0
     with a n sl s i in
         while i @ n @ <= do
             i @ n @ == a @ i @ n @ __ll_sep? or if
-                a @ s @ + i @ s @ - trim __ll_no_register
+                a @ s @ + i @ s @ - trim __ll_no_register __ll_no_mark
                 let ta tn in
                     ta tn ":str" ends_with? if
                         sl @ ta tn 4 - ".ptr" __ll_name2 strlist_push ta tn 4 - ".len" __ll_name2 strlist_push sl swap !

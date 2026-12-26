@@ -3713,6 +3713,17 @@ word fx-trim
     end
 end
 
+#fx-bare [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+# An item without its mark: `own NAME` (the word that calls has to free it, or gives
+# it away), `tmp NAME` (a later call overwrites it).  An item that is only named so
+# has none.
+word fx-bare
+    let a n in
+        n 4 > if a 4 "own " s= a 4 "tmp " s= or if a 4 + a! n 4 - n! end end
+        a n fx-trim
+    end
+end
+
 global fx-txa       # the text of the effect comment fx-read found
 global fx-txn
 
@@ -3794,7 +3805,7 @@ word fx-topname
             0
             let i in
                 while i tn < if ta i + c@ ':' != else 0 end do i 1 + i! end
-                ta i fx-trim
+                ta i fx-trim fx-bare
             end
         end
     end

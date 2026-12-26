@@ -219,6 +219,12 @@ test-each "a law that is none"
     says
 end
 
+test "code outside a word beside a law is told, not a fault of the compiler"
+    "import taskgroup.sl\nimport format.sl\nlaw $x 0 + => $x\nformat Rec field name str8 end\nword f let n in n 0 + end end not-there alloc\nword main task-group end 0 end" program
+    "--check" compile code 1 assert= out+err "unknown word 'not-there' outside a definition" assert-contains
+    out+err "ct-memory-fault" assert-not-contains
+end
+
 test-each "a law nothing can test is not used"
     ( "law nk => drop\n#nk [* | list] -> [*]\nword nk drop end" "the comment of `nk` gives no kind for `list`. Write its inputs" )
     ( "law nk =>\nword nk drop end" "nobody knows what `nk` takes" )

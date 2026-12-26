@@ -10426,7 +10426,9 @@ end
 # A call of the name by the definition being parsed (its
 # caller's entry, bit 0 set when the call is an op: see op-call-mark).
 word call-add
-    cur-def @ 0 == if
+    # (top-level code's entry is none of the dictionary's; it is an error, told
+    # at the end)
+    cur-def @ 0 == cur-def @ top-entry @ == or if
         2drop ret
     end
     # (past 2^21 calls, which its first table has room for (inline words

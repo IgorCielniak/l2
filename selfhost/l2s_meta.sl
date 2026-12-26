@@ -661,6 +661,8 @@ word pm-index
                 i pm-to pm-cell c.name@ c.name_len@ find-name dup if pm-num else drop -1 end !
             end
         end
+        # (a name looked up may define a struct's words, whose calls are more)
+        pm-calls @ ncalls @ != pm-words @ nwords @ != or if from hfree pm-index ret end
         from ncalls @ nwords @ pm-coff pm-cidx pm-group
         pm-to @ ncalls @ nwords @ pm-boff pm-bidx pm-group
         from hfree

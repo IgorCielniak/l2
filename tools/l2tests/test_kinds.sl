@@ -1016,6 +1016,12 @@ word same end
 #two [*, a | b] -> [* | a]
 word two drop end
 word bare drop 7 end
+import enum.sl
+enum Side left right end
+#side [*, r:Row | s:Side] -> [* | n:int]
+word side 2drop 1 end
+#with_side [*, a:int | s:Side] -> [* | n:int]
+word with_side 2drop 1 end
 #t [*, n:int | g:Grid] -> [*]
 word t let n g:Grid in " b bn str_cat " end end
 word main 0 0 t 0 end
@@ -1028,6 +1034,7 @@ test-each "code that fits what the word calls it as"
     ( "q( - ) sorted q( drop drop 0 ) sorted q( 2drop 1 ) sorted &two quot sorted" )
     ( "q( + drop ) each_ 0 q( + + ) each_ drop 0 0 q( let x y in swap x + swap y + end ) each_ 2drop" )
     ( "&bare thr &same drop" )
+    ( "q( with_side ) sorted &with_side quot sorted &side quot sorted" )
     ( "5 q( + + ) curry sorted n q( drop drop drop 1 ) curry sorted q( n | - n @ + ) sorted" )
     ( "q( 1 2 3 ) free_ q( ) free_" )
     ( "q( drop ) g.cells! q( n | drop ) g.cells! q( nip ) q( swap ) compose drop q( 1 2 ) g.key! q( 1 2 ) g.other!" )

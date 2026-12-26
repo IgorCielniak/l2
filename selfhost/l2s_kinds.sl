@@ -601,7 +601,8 @@ end
 # as the bits of a float (0x3ff0000000000000 for 1.0), bit 29 a literal's
 # under 65536 (as a mask it takes an address's offset in its page), bit 30
 # a value's a test found to be none of its kind (that kind from bit 32 on),
-# bit 31 an integer a C function gave (C has no kinds over int: it fits them).
+# bit 31 an integer from where the program's kinds over int are not known, of
+# a C function or given to a quotation: it fits them.
 
 inline word KC-LIT 0x1000000 end
 inline word KC-ZERO 0x2000000 end
@@ -1533,8 +1534,8 @@ word kc-fits?
                 [3] => c KC-ZERO KC-BITS bor band 0 !=
                 [4] => c kc-flexible? p kc-root kd-form k kd-form == and
                 [5] => k K-PTR == if c KC-WORD band 0 == p K-CODE == or else c KC-ZERO band 0 != end
-                [7] => p kd-loose? k kd-form 1 == and
-                [8] => c KC-ZERO band 0 !=
+                [7] => p kd-loose? c KC-CINT band 0 != or k kd-form 1 == and
+                [8] => c KC-ZERO KC-CINT bor band 0 !=
                 [_] => 0
             end
         end
@@ -2730,7 +2731,13 @@ word kq-give
                         n for i in s nin i + kf-cell 0 "" kf-put end
                         s n nin + kf-cell g nin kf-cell nout SigCell.size * memcpy 2drop
                         nin nout + for i in
-                            s i nin < if i else n i + end kf-cell let c:SigCell in i nin < if 0 else q as int end c.code! end
+                            s i nin < if i else n i + end kf-cell
+                            let c:SigCell in
+                                i nin < if 0 else q as int end c.code!
+                                # (an int that a library gives may be the program's own enum: it fits
+                                # the kinds over int, as C's does)
+                                i nin < c.kind@ kc-id K-INT == and if c.kind@ KC-CINT bor c.kind! end
+                            end
                         end
                         at s !
                     end
@@ -3176,7 +3183,9 @@ word kq-compare
                     nin g.ins@ min for i in
                         s nin 1 - i - kf-cell g g.ins@ 1 - i - kf-cell
                         let mine:SigCell its:SigCell in
-                            its.kind@ kc-one mine.kind@ kc-one kc-id kc-fits? not if 17 mine its.kind@ kc-one ret end
+                            its.kind@ kc-one dup kc-id K-INT == if KC-CINT bor end mine.kind@ kc-one kc-id kc-fits? not if
+                                17 mine its.kind@ kc-one ret
+                            end
                         end
                     end
                     s.outs@ g.outs@ min for i in

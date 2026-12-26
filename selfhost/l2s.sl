@@ -69625,8 +69625,8 @@ word rc-std-call?
 end
 
 #rc-qb-call? [*, i:int, addr:ptr | n:int] -> [* | flag:flag]
-# Op i is the code `call w_NAME_qb` (the static block of the quotation of
-# word NAME, a name its label writes as it is).
+# Op i is a call of NAME_qb, the static block of the quotation of word NAME
+# (or its code, `call w_NAME_qb`, for a name its label writes as it is).
 word rc-qb-call?
     let i a n in
         i rc-wn @ >= if 0 ret end
@@ -69637,6 +69637,7 @@ word rc-qb-call?
         end
         i rc-op
         let o:CodeOp in
+            o.kind@ 7 == o.y@ n 3 + == and if o.x@ a n memeq o.x@ n + 3 "_qb" s= and ret end
             o.kind@ 0 != o.y@ n 15 + != or if 0 ret end
             o.x@ code +
             let t in

@@ -988,7 +988,13 @@ word __en-field
                 fs list-length for k in
                     fs k list-get "name" map-get drop parts 0 list-get string-equal? if
                         t "case " c string-append " has the field '" string-append parts 0 list-get string-append
-                        "' twice" string-append tok __en-verr
+                        "' twice" string-append
+                        # (`w int h int`, as a struct's fields are written)
+                        " int ptr float flag byte char str " " " tok token-lexeme string-append " " string-append string-contains? if
+                            " (a field's kind is written after a colon: " string-append fs fs list-length 1 - list-get "name" map-get drop string-append
+                            ":" string-append tok token-lexeme string-append ")" string-append
+                        end
+                        tok __en-verr
                     end
                 end
                 map-new "name" parts 0 list-get map-set "kind" kind map-set

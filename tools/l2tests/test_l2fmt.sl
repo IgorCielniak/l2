@@ -140,6 +140,11 @@ test "template blocks"
     "word f\n    v Ints.foreach\n        puti\n    end\nend\n" assert-str=
 end
 
+test "a field called as a word that opens a block"
+    "struct A\nfield word int\nfield if int\nfield n int\nend\nword f\nlet field in\nfield if\n1 drop\nend\nend\nend\n" format
+    "struct A\n    field word int\n    field if int\n    field n int\nend\nword f\n    let field in\n        field if\n            1 drop\n        end\n    end\nend\n" assert-str=
+end
+
 test "derive for a type is no loop"
     "derive eq hash for Point\nword f\n1\nend\nstruct P field x 8 end derive eq\nword g\n3 for\n1\nend\nend\n" format
     "derive eq hash for Point\nword f\n    1\nend\nstruct P field x 8 end derive eq\nword g\n    3 for\n        1\n    end\nend\n" assert-str=
@@ -240,6 +245,11 @@ test "try, catch and finally; defer"
     "word f\n    with try in\n        try @\n    end\nend\n" assert-str=
     "word g\ndefer h\nend\n1 if\n2\nend\nend\n" format
     "word g\n    defer h\n    end\n    1 if\n        2\n    end\nend\n" assert-str=
+end
+
+test "task groups"
+    "import taskgroup.sl\nword w\ntask-group\ntry\n5 task-group-ms\nq( x ) task_start\nend\ncatch drop\nend\nend\nend\n" format
+    "import taskgroup.sl\nword w\n    task-group\n        try\n            5 task-group-ms\n                q( x ) task_start\n            end\n        catch drop\n        end\n    end\nend\n" assert-str=
 end
 
 test "a [] right after a word stays there"

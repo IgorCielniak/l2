@@ -1085,6 +1085,7 @@ word copied ct-parser-current let at in list-new ct-parser-consume list-append \
     "ct-file-write" "word fw \"/nonexistent/x\" \"t\" ct-file-write int>string puts end\nimmediate compile-only" "fw 1 puti cr" snip
     "ct-program-points" "word pps ct-program-points drop end\nimmediate compile-only" "pps" snip
     "ct-program-frame-table" "word pf ct-program-frame-table \"asked\" puts end\nimmediate compile-only" "pf" snip
+    "ct-program-call-lines" "word pl ct-program-call-lines end\nimmediate compile-only" "pl" snip
     "ct-program-defs" "word pm drop ct-program-defs list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-imports" "word pm drop ct-program-imports list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

@@ -24,8 +24,11 @@
 # finally parts and arena-scopes run, no catch part does.  They cannot wait:
 # a yield there ends the program with a message.
 #
-# Task layout (152 bytes):
-#   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting
+# Tasks that belong together, end together and hand their errors on:
+# taskgroup.sl's task-group, which also cancels tasks.
+#
+# Task layout (360 bytes):
+#   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting, 4=parked
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
 #   [task + 24]  stack_base   base of the task's stack block
@@ -46,8 +49,11 @@
 #   [task + 128] the generator it runs (gen.sl's), the same way
 #   [task + 136] its innermost finally part (except.sl's), the same way
 #   [task + 144] the scheduler it was added to, 0 before
+#   [task + 152] what ev_sched_run (evloop.sl) wakes it by while it waits
+#   [task + 160] taskgroup.sl's (its __Member), 0 while the task has no part
+#                in a group
 #
-# Scheduler layout (88 bytes):
+# Scheduler layout (112 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
 #   [sched + 16]  tasks_ptr     [sched + 24]  main data sp
 #   [sched + 32]  main native sp
@@ -55,6 +61,10 @@
 #   [sched + 56]  pollfds       [sched + 64]  task index of each pollfd
 #   [sched + 72]  main `with` frame pointer (rbp)
 #   [sched + 80]  no slot below this one is of a finished task
+#   [sched + 88]  a word called with the scheduler after the round, or 0
+#                 (taskgroup.sl's)
+#   [sched + 96]  1 once a task was parked
+#   [sched + 104] ev_sched_run's: the word that ends a task's wait in the loop
 
 import mem.sl
 import linux.sl
@@ -83,10 +93,12 @@ const TASK_READY 0
 const TASK_RUNNING 1
 const TASK_DONE 2
 const TASK_WAITING 3
-# A task's record's size.
-const TASK_SIZE 152
+const TASK_PARKED 4
+# A task's record's size, and that of the part a new task has zeroed.
+const TASK_SIZE 360
+const __TASK_STATE 168
 # A scheduler's.
-const __SCHED_SIZE 88
+const __SCHED_SIZE 112
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -94,7 +106,8 @@ const __SCHED_SIZE 88
 # ── Task accessors ────────────────────────────────────────────
 
 #task_status [* | task:ptr] -> [* | status:int]
-# The task's status: TASK_READY, TASK_RUNNING, TASK_DONE or TASK_WAITING.
+# The task's status: TASK_READY, TASK_RUNNING, TASK_DONE, TASK_WAITING or
+# TASK_PARKED.
 word task_status @ end
 
 #task_set_status [*, task:ptr | status:int] -> [*]
@@ -244,6 +257,12 @@ end
 # What gen.sl throws in what it ends (its own number, as in except.sl).
 const __GEN_CLOSING -0x67656e636c6f7365
 
+#__task_over [*] -> (does not return)
+# Where the word of a task that is freed returns to, when it goes on to its
+# end (a catch part of its took what a defer threw).
+word __task_over __GEN_CLOSING _gen_unwind end
+noreturn
+
 #__task_close [* | task:ptr] -> [*, err | thrower]
 # Ends what a suspended task has open: the error that left it (or
 # __GEN_CLOSING) and throw's address, when it was thrown.  The task ends as
@@ -259,6 +278,7 @@ word __task_close
         g 80 + task 80 + @ !
         g 128 + task 96 + @ !
         g 136 + task 104 + @ !
+        task 72 + @ 8 - &__task_over !
         g 144 + task 88 + @ !               # try, arena-scope, finally part
         g 152 + task 120 + @ !
         g 208 + task 136 + @ !
@@ -297,12 +317,26 @@ word __task_close
     end
 end
 
+#__loop_wait_over [* | task:ptr] -> [*]
+# Ends the task's wait in the event loop.  (Words of their own for the calls
+# through a pointer: what holds one is compiled with its stack in memory.)
+word __loop_wait_over dup 144 + @ 104 + @ call end
+noinline
+
+#_task_rouse [* | task:ptr] -> [*]
+# Makes a task that waits, or is parked, ready before what it waits for.
+word _task_rouse
+    dup 152 + @ if dup __loop_wait_over end
+    TASK_READY !
+end
+
 #__task_end [* | task:ptr] -> [*, err | thrower]
 # A task's stacks freed, after what it has open has ended (__task_close's
 # results; __GEN_CLOSING 0 when nothing was).
 word __task_end
     let task in
         task task_status TASK_RUNNING == if "task_free: the task is running" die end
+        task 152 + @ if task _task_rouse end
         __GEN_CLOSING 0
         task task_status TASK_DONE != task 112 + @ task 88 + @ bor 0 != and if
             2drop task __task_close
@@ -369,14 +403,17 @@ word sched_free
         0
         while dup sched sched_task_count < do
             sched over sched_task
-            dup __task_end
+            __task_end
             over __GEN_CLOSING == if 2drop else thrower! err! end
-            TASK_SIZE map_free
             1 +
         end
         drop
+        # (the records last: what ends in one task may look at another)
+        sched sched_task_count for i in sched i sched_task TASK_SIZE map_free end
         sched_current sched == if 0 _async_set_sched_ptr end
         sched __sched_unmap
+        # (except.sl's pages of try records, when the tasks needed any)
+        tls TLS_EXC + 30872 + @ dup if call else drop end
         err thrower __task_rethrow
     end
 end
@@ -437,17 +474,17 @@ word sched_add
     end
 end
 
-#__sched_task [*, sched:ptr | fn_ptr:ptr] -> [* | task:ptr]
+#_sched_task [*, sched:ptr | fn_ptr:ptr] -> [* | task:ptr]
 # A new task in the scheduler that will run the given word: on the stacks
 # and in the record of a finished one when there is one.
-word __sched_task
+word _sched_task
     over __sched_done_slot
     let sched fn i in
         i 0 >= if
             sched i sched_task dup task_stack_base
             let task base in
                 base if
-                    task TASK_SIZE memzero
+                    task __TASK_STATE memzero
                     task fn base __task_init
                     task 144 + sched !
                     task ret
@@ -462,13 +499,13 @@ end
 #sched_spawn [*, sched:ptr | fn_ptr:ptr] -> [* | sched:ptr]
 # Spawns a task running the given word.
 word sched_spawn
-    over swap __sched_task drop
+    over swap _sched_task drop
 end
 
 #sched_spawn_arg [*, sched:ptr, fn_ptr:ptr | arg] -> [* | sched:ptr]
 # Spawns a task running the given word with `arg` on its data stack.
 word sched_spawn_arg
-    -rot over swap __sched_task
+    -rot over swap _sched_task
     rot task_push_arg
 end
 
@@ -718,24 +755,49 @@ word __sched_poll
             end
         else
             drop
+            # (no task waits for a descriptor: one must be ready)
+            sched 96 + @ if
+                sched TASK_READY _sched_any not if
+                    "async.sl: every task left waits for another one: none of them can go on" die
+                end
+            end
         end
     end
 end
+
+#__round_over [* | sched:ptr] -> [*]
+# Calls the word the scheduler has for the end of a round.
+word __round_over dup 88 + @ call end
+noinline
 
 #_sched_round [* | sched:ptr] -> [*]
 # Resumes each ready task once.
 word _sched_round
     0
-    while 2dup swap sched_task_count < do
-        2dup sched_task dup task_status TASK_READY == if
-            >r 2dup sched_set_current_idx r> __async_resume
-        else
-            drop
+    let sched i in
+        while i sched sched_task_count < do
+            sched i sched_task
+            dup task_status TASK_READY == if
+                sched i sched_set_current_idx __async_resume
+            else
+                drop
+            end
+            i 1 + i!
         end
-        1 +
+        sched 88 + @ if sched __round_over end
     end
-    2drop
 end
+
+#_sched_loop [*] -> (does not return)
+# Runs the current scheduler's tasks for ever: what goes on when a task that
+# is the program's own code waits (taskgroup.sl).
+word _sched_loop
+    sched_current
+    # (the code that waits now has run since the round before)
+    dup 88 + @ if dup __round_over end
+    begin dup __sched_poll dup _sched_round again
+end
+noreturn
 
 #sched_run [* | sched:ptr] -> [* | sched:ptr]
 # Runs the tasks until all of them have finished.  (Run by a task, its own
@@ -751,6 +813,25 @@ word sched_run
         before if before _async_set_sched_ptr end
         sched
     end
+end
+
+# ── Waiting for another task ─────────────────────────────────
+
+#task_park [*] -> [*]
+# Suspends the current task until another one calls task_wake for it: what
+# queues and locks between tasks are made of.  Test what is waited for in a
+# loop around it.
+word task_park
+    current_task
+    dup 144 + @ 96 + 1 !
+    TASK_PARKED !
+    yield
+end
+
+#task_wake [* | task:ptr] -> [*]
+# Makes a parked task ready; one that is not parked stays as it is.
+word task_wake
+    dup task_status TASK_PARKED == if TASK_READY ! else drop end
 end
 
 # ── Waiting for file descriptors ─────────────────────────────

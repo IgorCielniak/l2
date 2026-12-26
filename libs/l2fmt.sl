@@ -34,14 +34,15 @@ import fs.sl
 import diff.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
 global __lf_out         # the formatted text
 global __lf_loops       # 1 when `upto` and `range` open blocks (the text defines no word of the name)
 global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `finally` sit as else (the
-                        # text names except.sl and defines no word try)
+                        # text names except.sl, or taskgroup.sl, which imports it, and
+                        # defines no word try)
 global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
@@ -269,7 +270,7 @@ end
 word __lf_opener?
     let a n in
         a n "word" streq a n "if" streq or a n "for" streq or a n "while" streq or
-        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "arena-scope" streq or a n "match" streq or
+        a n "begin" streq or a n "with" streq or a n "let" streq or a n "defer" streq or a n "arena-scope" streq or a n "task-group" streq or a n "task-group-ms" streq or a n "match" streq or
         a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or
         # (the stdlib's loops: arr.sl, gen.sl)
         a n "foreach" streq or a n "foreachwith" streq or a n "foreach_gen" streq or
@@ -298,7 +299,7 @@ word __lf_end
             __lf_top 'M' == if __lf_pop end
             ret
         end
-        top 'M' == top 'b' == or top 'P' == or top 'e' == or if __lf_pop end
+        top 'M' == top 'b' == or top 'P' == or top 'e' == or top 'S' == or if __lf_pop end
     end
 end
 
@@ -384,6 +385,9 @@ word __lf_track
         a n "static-assert" streq __lf_top dup 0 == swap 'P' == or and if 'e' __lf_push ret end
         # (a begin's block closes with again: the compiler counts no `end` for it)
         a n "begin" streq if 'b' __lf_push ret end
+        # (in a struct a field may be called as anything)
+        a n "field" streq a n "cfield" streq or __lf_top 'S' == and if 1 __lf_named! ret end
+        a n "struct" streq a n "cstruct" streq or a n "cunion" streq or if 'S' __lf_push ret end
         a n __lf_opener? if 'e' __lf_push ret end
         a n "macro" streq if ';' __lf_push ret end
         a n "{" streq
@@ -779,7 +783,7 @@ word l2fmt_format
     let a n in
         0 __lf_quote! 0 __lf_asm!
         __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
-        __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? and !
+        __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
         __lf_quot a n "word q" __lf_defines? not !
         0 __lf_named! 0 __lf_derive!
         a n __lf_extras

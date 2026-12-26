@@ -970,6 +970,7 @@ word pm-struct-map
         m "align" 0 s.align@ map-sput
         m "file" s.file@ if 1 s.file@ file-abs-path else 7 0 end map-sput
         m "line" 0 s.line@ map-sput
+        m "own?" 0 s.file@ own-file? 0 != map-sput
         s.count@ for i in l 8 s.first@ i + sf-ent pm-field list-push end
         m "fields" 2 l map-sput
         m
@@ -1010,7 +1011,7 @@ word pm-enum-map
                 m "size" 0 8 map-sput
             end
             m "align" 0 8 map-sput
-            m "file" 7 0 map-sput m "line" 7 0 map-sput
+            m "file" 7 0 map-sput m "line" 7 0 map-sput m "own?" 0 0 map-sput
             ms if
                 ms @ for i in
                     ms i list-at Value.payload@ map-make
@@ -1026,7 +1027,7 @@ word pm-enum-map
                             dup if
                                 pm-made-place
                                 let f ln in
-                                    f if m "file" 1 f file-abs-path map-sput m "line" 0 ln map-sput end
+                                    f if m "file" 1 f file-abs-path map-sput m "line" 0 ln map-sput m "own?" 0 f own-file? 0 != map-sput end
                                 end
                             else drop end
                         end
@@ -1055,7 +1056,7 @@ word pm-variant?
 end
 
 #pm-types [*] -> [* | list]
-# The program's types: maps {name form size align file line fields}, the
+# The program's types: maps {name form size align file line own? fields}, the
 # structs, then enum.sl's.
 word pm-types
     list-make
@@ -1172,7 +1173,7 @@ end
 # doc written made_by}, in and out the cells it takes and leaves (declared, its
 # comment's or those the stack check found; null: not known, out also of a
 # word that does not return), effect its comment's, doc what
-# ct-definition-set-doc gave it.
+# ct-definition-set-doc gave it.  (leaves is added after: ko-leaves.)
 word pm-def-map
     map-make
     let e m in
@@ -1246,6 +1247,7 @@ word pm-emit
     ct-tb-n @ pm-defs list-make
     let ph s ds l in
         ds @ for i in l 8 ds i list-at Value.payload@ pm-def-map list-push end
+        ds l ko-leaves
         "{" tb-append "defs" l pm-write-list
         ",\n" tb-append "types" pm-types pm-write-list
         ",\n" tb-append "imports" pm-imports pm-write-list
@@ -1559,6 +1561,21 @@ end
 # (frame-table) and __l2_prof_lines (of no lines unless a plugin asked, at
 # -O3), and __l2_text_end after its code.
 word b-program-frame-table "ct-program-frame-table" code-hook-check opt-prof 1 ! end
+
+#b-program-call-lines [*] -> [*]
+# ct-program-call-lines [*] -> [*]: ct-program-frame-table, and a return
+# address tells the word and the line of its call: the program has its
+# code's lines (.debug_line), no word is copied into its callers, and no
+# last call is a jump.
+word b-program-call-lines
+    "ct-program-call-lines" code-hook-check
+    plg-on @ not if
+        "[ct-argument-invalid] ct-program-call-lines: the program is being read: it is for a plugin's plugin-init" fail-tok
+    end
+    opt-prof 3 !
+    # (--debug has the lines)
+    opt-debug @ not if opt-annot dup @ 4 bor ! end
+end
 
 global pt-code      # the points' code (ct-program-point-code): lines of four spaces
                     # and an instruction, % the point's number (a string; 0: none)

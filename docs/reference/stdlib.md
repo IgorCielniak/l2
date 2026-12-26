@@ -29,6 +29,7 @@ effect comment.
 | `pty.sl` | pseudo-terminals: `pty_open` (master and slave), `pty_spawn` (a process.sl command on a new one of a size, in a session of its own), `pty_resize`, `pty_size`, `pty_read_all` (the program's output until it ends) |
 | `evloop.sl`, `signalfd.sl`, `inotify.sl` | an event loop running a quotation per event: `ev_on_fd`, `ev_timer` (one-shot or repeating), `ev_signal`, `ev_watch` (inotify), `ev_child` (pidfd), `ev_cancel`, `ev_run`, `ev_run_once`, `ev_stop`, `ev_count`, `ev_free`, `ev_sched_run` (async.sl's tasks on the loop); signals as descriptors (`sig_block`, `sig_unblock`, `sig_blocked?`, `signalfd_new`, `signalfd_read`); file change events (`inotify_new`, `inotify_add`, `inotify_remove`, `inotify_read`, `inotify_next`, `inev_mask`, `inev_name`, the `IN_` bits); see [tutorials/systems.md](../tutorials/systems.md#an-event-loop) |
 | `async.sl`, `gen.sl`, `threads.sl` | cooperative tasks with non-blocking I/O and `async_sleep_ms`; generators; OS threads (the stdlib's state is each thread's own, and its heaps take a lock once a thread runs), mutexes, condition variables, semaphores, atomics, bounded channels (`chan_put`, `chan_get`), wait groups, `once` and read-write locks |
+| `taskgroup.sl` | groups of `async.sl`'s tasks that start and end together: `task-group ... end`, `task-group-ms`, `task_start`, `task_call` and `task_result`, `task_group_cancel` (see [Task groups](#task-groups-taskgroupsl)) |
 | `json.sl`, `regex.sl`, `hash.sl`, `rand.sl` | JSON parsing, querying and writing (compact or indented, `json_emit_pretty`), with doubles (`json_new_float`, `json_float`); regular expressions in Python's `re` syntax, on bytes, with `regex_escape`, `regex_split` and `regex_find_all` as Python's, and `regex_search_pieces` and `regex_search_chunks` for text held in pieces (searched without joining them); FNV-1a, CRC-32, Adler-32, SHA-1, SHA-256, HMAC-SHA-256, SipHash; xorshift64* and PCG32 generators |
 | `mt.sl`, `bigint.sl`, `bitset.sl`, `uuid.sl` | the Mersenne Twister, giving Python's `random` numbers for a seed; integers of any size with Python's arithmetic (`big_add`, `big_mul`, floored `big_divmod`, `big_pow`, decimal text); fixed-size bit sets; random UUIDs, UUID text |
 | `csv.sl`, `ini.sl`, `diff.sl`, `compress.sl`, `log.sl` | CSV read and written (quoted fields, another separator); INI files; line diffs (`diff_lines`, `diff_write`, `diff_text`); DEFLATE decoding (`inflate`, `zlib_decompress`, `gunzip`); leveled log messages (`log_info`, `logf`, `L2_LOG`) |
@@ -45,15 +46,112 @@ effect comment.
 | `linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
 | `lambda.sl`, `meta.sl`, `ct_store.sl`, `metaprogram.sl`, `macro_switch.sl`, `macro_variadic.sl`, `rewrite_trace.sl`, `control.sl`, `scopes_builtin.sl` | compile-time helpers: lambdas, macro and rewrite tools, a compile-time key/value store, macros switched off, variadic macro arguments, rewrite tracing, the control words written in L2 |
 | `derive.sl`, `derive_json.sl` | a type's text, equality, hash and JSON words made from its fields (see [Words made for a type](types.md#words-made-for-a-type-derivesl)) |
+| `typeinfo.sl`, `typetable.sl` | the types a program asks for as data in it: `type-info`, `type-of`, `print_any`, a struct's fields and an enum's names read while it runs (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)); the table's format, for tools |
 | `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `template.sl` | `template` and `make`: words and types written once and made for each type (see [Templates](types.md#templates-templatesl)); `int.eq`, `int.less`, `int.hash`, `ptr.eq`, `ptr.hash` |
 | `containers.sl` | containers of one type, as templates over the modules above at the same cost: `make Points Vec(Point)`, `Queue(T)`, `Map(K V)` (needs `K.hash` and `K.eq`), `StrMap(V)`, `Set(T)`, `PriorityQueue(T)` (needs `T.less`); a wrong kind put in one is a warning |
+| `soa.sl` | `make Points Soa(Point)`: an array of structs kept a field at a time, for loops over few fields and for `simd.sl` (see [Structs of arrays](#structs-of-arrays-soasl)) |
+| `relptr.sl` | `relative struct`: pointers kept as distances, so that a tree or a table is saved as it is and mapped from a file without loading (see [Relative pointers](#relative-pointers-relptrsl)) |
 | `tree.sl` | the trees `ct-def-tree` gives, walked (see [Bodies as trees, and new bodies](compilation.md#bodies-as-trees-and-new-bodies)) |
 | `plugins/lint/*.sl` | the lints of `-W NAME` (see [Lints](compilation.md#lints)) |
 | `plugins/test.sl`, `plugins/registry.sl` | the test plugin, and a table of commands made from the words themselves (see [Plugins](compilation.md#plugins)) |
+
+## Task groups: `taskgroup.sl`
+
+```
+task-group BODY end
+MS task-group-ms BODY end
+```
+
+A group is left only when all the tasks started in it have ended. No task outlives its
+group, and no error of a task is lost.
+
+```l2
+import stdlib.sl
+import taskgroup.sl
+
+#price [* | n] -> [* | price]
+# As if a server was asked for it.
+word price dup async_sleep_ms 100 * end
+
+word main
+    task-group
+        q( 20 price ) task_call
+        q( 10 price ) task_call
+        task_result swap task_result +
+    end
+    puti cr
+
+    try
+        50 task-group-ms
+            q( defer "closed" puts end 60000 async_sleep_ms ) task_start
+        end
+    catch err_msg puts end
+    0
+end
+```
+
+```output
+3000
+closed
+Connection timed out
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `task_start` | `[* \| q] -> [*]` | starts a task that runs the quotation |
+| `task_call` | `[* \| q] -> [* \| call]` | the same for a quotation that leaves a result |
+| `task_result` | `[* \| call] -> [* \| value]` | waits for the result; throws `-ECANCELED` when the task ended without one |
+| `task_done?` | `[* \| call] -> [* \| flag]` | 1 when its task has ended |
+| `task_cancel` | `[* \| call] -> [*]` | cancels this task alone |
+| `task_group_current` | `[*] -> [* \| group]` | the innermost group here, 0 for none: hand it to other code |
+| `task_group_start` | `[*, group \| q] -> [*]` | `task_start` in that group |
+| `task_group_cancel` | `[* \| group] -> [*]` | cancels its tasks, and its BODY |
+| `task_group_count` | `[* \| group] -> [* \| n]` | how many of its tasks have not ended |
+
+**Quotations.** `q( fd | fd @ client ) task_start` gives the task a copy of `fd`. The group
+frees the quotation. A new task first runs when the code that started it waits.
+
+**Without a scheduler.** In `main`, or anywhere outside a task, a group brings its own
+scheduler, and its BODY may wait as a task does. In a task (of `sched_run`, `ev_sched_run`
+or another group) it uses that task's scheduler.
+
+**Errors.** When a task throws an error it does not catch, or BODY does, the other tasks are
+cancelled. When all have ended, the error is thrown at the group's `end`. Only the first
+error counts. `task-group-ms` throws `-ETIMEDOUT` when the time is up. In a server, put a
+`try` in each connection's task, or one bad connection ends them all.
+
+**Cancelling.** A cancelled task is thrown out of what it waits for: `yield`, `await_fd`,
+`async_read`, `async_write_all`, `async_accept`, `async_sleep_ms`, `task_result`,
+`task_park` or the end of a group. Its open `defer`s, `finally` parts and `arena-scope`s
+run. Its `catch` parts do not, so a loop that catches every error ends too.
+
+- A task that does not wait is not stopped: it goes on until it waits or returns, and the
+  group waits for it. Give a long computation a `yield` now and then.
+- A task cancelled before it first ran still starts, and ends where it first waits. So what
+  it was given (a socket) is closed by its `defer`.
+- Clean-up code may wait, and is not cancelled again. Use `task-group-ms` around what might
+  wait for ever.
+- When a `defer` throws an error while the task ends, and a `catch` of the task takes it, the
+  task goes on from there.
+- The words of `threads.sl` (`chan_get`, `mutex_lock`) stop the whole thread, not one task:
+  no cancelling reaches them.
+
+`task_group_cancel` is no error: the code after `end` goes on. It is for the first answer
+of several, or for a server that stops. Only when BODY itself was cut off does `end` throw
+`-ECANCELED`.
+
+**What tasks share.** A `defer` or `let` in BODY ends with BODY, before the group waits.
+Make what the tasks use before the group, and free it after.
+
+`ret` and `break` out of BODY wait for the tasks too. Groups nest: an inner one ends before
+the outer one goes on. A group is not for compile-time code.
+
+`task_park` and `task_wake` (`async.sl`) make a task wait for another one: queues and locks
+between tasks can be made of them. Test the condition in a loop around `task_park`.
 
 ## The larger libraries: `libs/`
 
@@ -68,7 +166,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `lsp.sl` | language servers: the protocol, the open documents, positions in UTF-16 |
 | `nob.sl` | shell commands from a program (for builds, `build.sl` has more) |
 | `elf.sl` | an ELF program's symbols and lines, for debuggers and profilers |
-| `l2fmt.sl`, `l2lsp.sl`, `l2cov.sl`, `l2prof.sl`, `l2editor.sl` | the code of the tools |
+| `l2fmt.sl`, `l2lsp.sl`, `l2extract.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl` | the code of the tools |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Hooks (`hook.sl`)
@@ -262,3 +360,204 @@ end
 - `secret_wipe` `[*, addr | len] -> [*]` sets the bytes to 0 at every optimization level,
   also when the memory is freed or left right after. Copies made before stay where they are.
 - `hmac_sha256` wipes the key's copy with it.
+
+## Structs of arrays (`soa.sl`)
+
+`make Points Soa(Point)` keeps many `Point` with all their x together, then all their y,
+and so on. A loop over one or two fields then reads only these from memory, and the words of
+`simd.sl` take several at once. It is the neighbour of `make Points Vec(Point)`
+(`containers.sl`), which keeps the address of each struct.
+
+```l2
+import stdlib.sl
+import float.sl
+import simd.sl
+import soa.sl
+
+struct Point field x f32 field y f32 field id i32 end
+make Points Soa(Point)
+
+#shift [*, ps:Points | dx:float] -> [*]
+# Adds dx to every x, four at a time.
+word shift
+  v4f_splat let ps d:v4f in
+    ps Points.x.column let a n in
+      n 3 + 4 / for i in a i 16 * + dup v4f_aligned@ d v4f+ v4f_aligned! end
+    end
+  end
+end
+
+word main
+  4 Points.new let ps in
+    3 for i in
+      ps Points.add let grown k in
+        grown k i int>float Points.x!  grown k 2.0 Points.y!  grown k i Points.id!
+        grown ps!
+      end
+    end
+    ps 0.5 shift
+    ps Points.len for i in ps i Points.x@ ps i Points.y@ f* f>str puts end
+    ps Points.free
+  end
+  0
+end
+```
+
+```output
+1.000000
+3.000000
+5.000000
+```
+
+A field `f` has these words, which take and leave the kinds of `Point.f@` and `Point.f!`:
+
+| Word | Effect | |
+|---|---|---|
+| `Points.f@`, `Points.f!` | `[*, ps \| i] -> [* \| v]`, `[*, ps, i \| v] -> [*]` | the field of element i |
+| `Points.f.addr` | `[*, ps \| i] -> [* \| addr]` | its address |
+| `Points.f.column` | `[* \| ps] -> [*, addr \| n]` | the column as an array |
+| `Points.f.data`, `Points.f.size` | `[* \| ps] -> [* \| addr]`, `[*] -> [* \| bytes]` | its address, and the step from one to the next |
+| `Points.f@[]`, `Points.f![]`, `Points.f[]` | `[*, ps, i \| k] -> [* \| v]`, `[*, ps, i, k \| v] -> [*]`, `[*, ps, i \| k] -> [* \| addr]` | element k of a field that is an array |
+| `Points.pos.x@`, `Points.pos.x!`, ... | as `Points.f@` | a field of a struct in the struct |
+
+and the whole has
+
+| Word | Effect | |
+|---|---|---|
+| `Points.new`, `Points.new_in` | `[* \| cap] -> [* \| ps]`, `[*, cap \| A] -> [* \| ps]` | empty; `_in` with an allocator of `blk.sl` |
+| `Points.push` | `[*, ps \| p:Point] -> [* \| ps]` | adds a copy of the struct at p |
+| `Points.add` | `[* \| ps] -> [*, ps \| i]` | adds an element whose fields are not set yet |
+| `Points.get`, `Points.set` | `[*, ps, i \| p] -> [* \| p]`, `[*, ps, p \| i] -> [*]` | element i copied to the struct at p, and from it |
+| `Points.pop`, `Points.remove`, `Points.swap_remove` | `[* \| ps] -> [* \| ps]`, `[*, ps \| i] -> [* \| ps]` | takes one out |
+| `Points.resize`, `Points.reserve`, `Points.clear` | `[*, ps \| n] -> [* \| ps]` | new elements of `resize` are zero |
+| `Points.extend`, `Points.extend_vec`, `Points.copy_to` | `[*, ps, a \| n] -> [* \| ps]`, `[*, ps \| a] -> [*]` | from n structs in a row, from n addresses (a Vec's `data` and `len`), and to structs in a row |
+| `Points.len`, `Points.cap`, `Points.empty?`, `Points.clone`, `Points.free` | | |
+
+- A word that gives `ps` back may have moved it, as with a `Vec`: use that one. No index is
+  checked.
+- A struct in the struct is one field. Its column holds whole structs, and `Points.pos.addr`
+  is a pointer to one. For a column of each of its fields, make them fields of the struct.
+- Each column starts at a multiple of 64. The memory after its last element goes on to a
+  multiple of 64, so a loop over vectors of 16 bytes needs no loop for the rest; what it
+  writes past the length is not seen.
+- A `cunion`, and a struct with relative pointers (below), cannot be in one.
+
+A field costs the instructions of `column i SIZE * + f32@` written by hand. Nanoseconds for
+one element, of structs of 64 bytes (moving x, y and z by a speed) and 128 bytes (the sum of
+one field), on an i5-8600T:
+
+| | 1000 elements | 1000000 elements |
+|---|---|---|
+| move: structs in a row / `Vec` / `Soa` | 4.3 / 5.3 / 5.8 | 7.3 / 23 / 4.9 |
+| move with `simd.sl`: structs in a row / `Soa` | 1.2 / 0.6 | 5.6 / 1.6 |
+| sum of an i64: structs in a row / `Vec` / `Soa` / `Soa` with `simd.sl` | 0.8 / 0.9 / 0.4 / 0.3 | 5.4 / 6.4 / 0.6 / 0.5 |
+| 9 fields of one element, elements in random order: structs in a row / `Soa` | 6.0 / 9.5 | 48 / 92 |
+
+So a Soa is the slower one where the data fits the cache and a loop uses many fields one
+value at a time, and takes twice the time where elements are picked in no order. For that
+keep structs in a row (`S.[]`).
+
+## Relative pointers (`relptr.sl`)
+
+A relative pointer is kept as the distance from its own place. A block of memory with a tree,
+a list or a table in it then means the same at any address: it can be written to a file as it
+is, and mapped and used without reading or building anything.
+
+```l2
+import stdlib.sl
+import fs.sl
+import relptr.sl
+
+relative struct Node
+  field key i64
+  field name rel str
+  field left rel Node
+  field right rel Node
+end
+
+#find [*, n:Node | key:int] -> [* | n:Node]
+word find
+  let n:Node key in
+    while n do
+      n.key@ key == if break end
+      key n.key@ < if n.left@ else n.right@ end n!
+    end
+    n
+  end
+end
+
+word main
+  1 20 shl rel_new let b in                      # a block of at most 1 MiB
+    b Node.new_in b Node.new_in let root:Node n:Node in
+      5 root.key!  b "five" rel_str root.name!
+      3 n.key!  b "three" rel_str n.name!
+      n root.left!
+      b root 1 "/tmp/nodes.rel" Node.save puti cr    # 1: the version of the program's data
+    end
+    b rel_free
+  end
+  "/tmp/nodes.rel" 1 Node.open let m in
+    m 0 < if m rel_error eputs 1 ret end
+    m Node.root 3 find Node.name@ puts
+    m rel_close
+  end
+  "/tmp/nodes.rel" 2 Node.open rel_error puts
+  "/tmp/nodes.rel" unlink drop
+  0
+end
+```
+
+```output
+0
+three
+a file of another version
+```
+
+In a `relative struct` a field may have a type of `struct`, or
+
+| Type | Bytes | `S.f@` leaves |
+|---|---|---|
+| `rel T` | 4 | a T's address, or 0; the two are less than 2 GiB apart |
+| `rel64 T` | 8 | the same, at any distance |
+| `rels T` | 16 | the address of T one after the other, and how many |
+| `rel str` | 16 | a string, address and length |
+
+T is a relative struct (the same one, or one defined later), a struct defined before that has
+no addresses in it, or a type of numbers (`i8` ... `f64`). `field kids rel Node 4` is an array of
+four: `S.kids@[]`, `S.kids![]`. `S.f@` and `S.f!` take and leave addresses and kinds, as those
+of a field `Node*` do, also through a `let` name (`n.left@`); 0 is nil, and so is memory of
+zeros. A field that is an address itself (`ptr`, `Node*`) is an error. `rel@`, `rel!`, `rel64@`
+and `rel64!` read and write one relative pointer at an address.
+
+| Word | Effect | |
+|---|---|---|
+| `rel_new`, `rel_free` | `[* \| max] -> [* \| b]`, `[* \| b] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
+| `rel_alloc`, `rel_str` | `[*, b \| n] -> [* \| p]`, `[*, b, addr \| len] -> [*, addr \| len]` | zeroed bytes in it, a copy of a string in it |
+| `S.new_in`, `S.array_in` | `[* \| b] -> [* \| s]`, `[*, b \| n] -> [* \| s]` | a zeroed S in the block, n of them |
+| `S.save` | `[*, b, root, version, path \| len] -> [* \| err]` | writes the file, whole or not at all: 0, or a negative errno |
+| `S.seal` | `[*, b, root \| version] -> [*, addr \| len]` | the same bytes, in place |
+| `S.open` | `[*, path, len \| version] -> [* \| m]` | the file mapped to read, or an error below 0 |
+| `S.open_checked` | the same | with the checksum and every pointer checked |
+| `S.at` | `[*, addr, len \| version] -> [* \| m]` | the same for bytes in memory (an `embed`), not to be closed |
+| `S.root`, `S.verify` | `[* \| m] -> [* \| s]`, `[* \| m] -> [* \| flag]` | the root; whether every pointer stays inside |
+| `rel_sum_ok?`, `rel_error`, `rel_close` | | the checksum is right; an error in words; the file given back |
+| `S.layout` | `[*] -> [* \| hash]` | what the file's structs are compared by |
+
+- The file starts with 64 bytes: a magic number, the version given, a hash of the layout, the
+  size, the root and a checksum. The hash is of the names, types and places of all fields of S
+  and of the structs its pointers lead to. When one of these changes, `S.open` refuses the older
+  files (`REL_LAYOUT`). It does not see what a number means: give another version when that
+  changes.
+- `S.open` reads these 64 bytes and no more. It is for the program's own files. For a file that
+  may be damaged, or made to do harm, use `S.open_checked`: no pointer, array or string that
+  can be reached from the root leads out of the file then. The time grows with the file,
+  whatever is in it. The check says nothing about circles in a list or about other fields,
+  and nothing about changes made to the file while it is mapped.
+- A relative pointer is good only where it was written. Do not copy a struct that has one with
+  `memcpy`; the block as a whole may be anywhere.
+- Reading one takes four more instructions than an address: a search in a tree takes 10 to
+  20 % longer.
+
+[`examples/mapped_dict.sl`](../../examples/mapped_dict.sl) saves a tree of 100000 words. Opening the
+file and finding a word takes 0.05 ms; reading the same words from text and building the tree
+takes 24 ms, checking every pointer of the file 9 ms.

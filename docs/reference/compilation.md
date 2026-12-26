@@ -65,7 +65,7 @@ In a handler of these events the program can be read. A definition is the handle
 | Word | Effect | Gives |
 |---|---|---|
 | `ct-program-defs` | `[*] -> [* \| list]` | the program's definitions, one for each name: by file, in the order the files were read, then by line |
-| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
+| `ct-program-types` | `[*] -> [* \| list]` | the types: maps `{name form size align file line own? fields}`, the form `struct`, `cstruct`, `cunion`, `enum`, `bits` or `variant`; a field is `{name offset size count type kind holds array? signed?}` (`holds`: `value`, `struct` for a record in place, `bytes` for untyped ones; `kind`: what the word that reads it leaves), an enum's or bits' `{name value}`, a variant's case `{name value fields}` |
 | `ct-program-imports` | `[*] -> [* \| list]` | the imports: maps `{path resolved file line column own?}` |
 | `ct-program-files` | `[*] -> [* \| list]` | the paths of the files read, the program's own first |
 | `ct-def-callees` | `[* \| h] -> [* \| list]` | the definitions it calls, each once, by their first call |
@@ -201,8 +201,10 @@ whose new body is not read yet). Those of a macro of another file are at its cal
 `--emit-model FILE` writes the program model as one JSON object, `{"defs": [...], "types":
 [...], "imports": [...]}`, once the checks are done (`--check --emit-model FILE`
 writes nothing else). A definition there is `{name kind file line own? in out
-effect doc written made_by}`: `in` and `out` the cells it takes and leaves (null when they are
-not known), `effect` its effect comment, `doc` the documentation compile-time code
+effect doc written made_by leaves}`: `in` and `out` the cells it takes and leaves (null when they are
+not known), `leaves` the kind of each cell a word of the program's own leaves, found in its
+code or said by its comment (`["Color", "str", "", "int"]`: `""` is not known, and a
+`str`'s second cell), `effect` its effect comment, `doc` the documentation compile-time code
 gave it (`ct-definition-set-doc`), and `made_by` `{name file line column}`,
 the word, macro or struct in the source that made it, for one that is not written
 in a file; `written` `{file line column}` is then its place in what was expanded
@@ -354,8 +356,10 @@ that is not found is `plugin-not-found`; `-p` in a `flags` line is `plugin-inval
 
 These come with the stdlib:
 
-- `profile` and `coverage` are what `--profile` and `--coverage` load (see "What a
-  plugin adds to the program's code").
+- `profile`, `coverage` and `heap` are what `--profile`, `--coverage` and
+  `--heap-profile` load (see "What a plugin adds to the program's code").
+- `typeinfo` is what `--type-info` loads: the types of the program's own files are data in
+  it (see [Types while the program runs](types.md#types-while-the-program-runs-typeinfosl)).
 - `test` runs the program's tests, whatever its `main`: those of `test.sl`'s forms, and
   every word with `test` after its end (on that line), which another build leaves a
   word nothing calls. `l2s -p test app.sl --run -- --format tap` (or `json`, `junit`).
@@ -409,10 +413,19 @@ code to read:
 - `__l2_prof_lines`: a count, then for each line's code its address and the line's key
   (see `--profile-use`); the count is 0 but at `-O3`, when a plugin's `plugin-init` asks.
 
-Both can be called up to `program.checked`, for a program only (`--artifact exe`).
+`ct-program-call-lines [*]` is the same, and a return address found with them tells the
+word and the source line of its call, at every level of optimization: the executable has
+its lines (`.debug_line`), no word is copied into its callers, no last call is a jump, and
+the code of an `inline` word or a macro has the line of its call. It is for a plugin's
+`plugin-init`. The code is a little larger and slower for it.
+
+They can be called up to `program.checked`, for a program only (`--artifact exe`).
 `--profile` is `stdlib/plugins/profile.sl`, which has these two calls and an `:asm` word
 that starts a timer whose signal handler walks the frames; a profiler of another event
-is written the same way.
+is written the same way. `--heap-profile` is `stdlib/plugins/heap.sl`: with
+`ct-program-call-lines`, and an `:asm` word that the allocators of the stdlib call at each
+block (`ifdef __L2_HEAP_PROFILE`), which walks the frames and counts the path; the file it
+writes is described at its start.
 
 `ct-program-point-code [*, code | size]` writes assembly at each source line of the
 program's words. The compiler places these points as it writes the optimized code, so

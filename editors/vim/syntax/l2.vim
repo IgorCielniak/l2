@@ -43,7 +43,7 @@ syn keyword l2Operator f+ f- f* f/
 syn keyword l2Conditional if else elif
 syn keyword l2Repeat for while do begin again break continue foreach foreachwith foreach_gen da_foreach strlist_foreach upto range
 syn keyword l2Exception try catch finally throw rethrow throw_msg
-syn keyword l2Keyword end in match when => defer arena-scope
+syn keyword l2Keyword end in match when => defer arena-scope task-group task-group-ms
 syn keyword l2Keyword with let nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
 syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn returns-twice must-use pure wrapping takes-format priority

@@ -436,6 +436,7 @@ inputs from the kinds in the effect comment:
 
 ```l2
 import stdlib.sl
+import str.sl
 
 #initials [* | text:str] -> [* | s:str]
 # The first letter of each word.

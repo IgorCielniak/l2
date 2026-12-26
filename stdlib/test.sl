@@ -231,23 +231,28 @@ compile-only
 #__l2t-line-text [* | token] -> [* | text]
 # The tokens of the token's line up to it (the token is the check just
 # consumed), its last 32 joined by spaces: the source of a check, for its
-# message.  They are read from the position __l2t-mark kept.
+# message.  They are read from the position __l2t-mark kept.  What a macro
+# on the line made (its tokens have the macro's column, those of a body it
+# gives again an earlier one) is left out.
 word __l2t-line-text
     "l2t.mark" ct-store-get not if 2drop "" ret end   # anchor mark
     ct-parser-get-pos                                  # anchor mark pos
     2dup swap - 4000 > if 2drop drop "" ret end
     ct-parser-slice                                    # anchor toks
-    list-new swap                                      # anchor kept toks
-    begin
-        dup list-empty? if drop break end
-        list-pop-front drop                            # anchor kept toks tok
-        3 pick over __l2t-same-line? over __l2t-made? not and if
-            rot swap list-append swap
-        else
-            drop
+    list-new -1
+    let anchor toks kept column in
+        toks list-length for i in
+            toks i list-get let tok in
+                anchor tok __l2t-same-line? if
+                    tok token-column column > tok __l2t-made? not and if
+                        tok token-column column!
+                        kept tok list-append drop
+                    end
+                end
+            end
         end
-    again
-    nip                                                # kept
+        kept
+    end
     while dup list-length 32 > do list-pop-front drop drop end
     __l2t-join
 end
@@ -1668,6 +1673,7 @@ word __l2t_forked
         syscall.fork
         dup 0 == if
             drop __l2t_profiled
+            1 9 0 0 0 syscall.prctl drop      # it does not outlive the test
             0 __l2t_slot!
             1 __l2t_forkchild! 0 __l2t_childfail!
             ofd @ 1 syscall.dup2 drop
@@ -3375,6 +3381,9 @@ word __l2t_child
     let c j in
         2 __l2t_noset 0 8 syscall.rt_sigprocmask drop
         0 0 syscall.setpgid drop
+        # (in a group of its own a signal to the runner's does not end it: it
+        # does not outlive the runner)
+        1 9 0 0 0 syscall.prctl drop
         "/dev/null" drop 0 0 syscall.open
         dup 0 >= if dup 0 syscall.dup2 drop syscall.close drop else drop end
         j 32 + @ 1 syscall.dup2 drop

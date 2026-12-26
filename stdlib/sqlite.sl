@@ -139,6 +139,7 @@ struct Sqlite
     field undo WordAddr         # [* | db:Sqlite] -> [*]: undoes the change of a journal
     field finish WordAddr       # the same shape: before the file is closed
     field writes i64            # counts the changes: a walk looks for its place anew
+    field sort_room i64         # how many bytes of rows an index is sorted in
 end
 
 # A list of values: a key to look for, or a new row.
@@ -1281,6 +1282,32 @@ word _sq_size_of
     end
 end
 
+#_sq_value_read [*, v:SqValue, p:ptr | t:int] -> [*]
+# The value at p of the serial type t.
+word _sq_value_read
+    let v:SqValue p t in
+        t 12 >= if t 1 band if SqKind.text else SqKind.blob end v.kind!  p v.v!  t 12 - 1 shr v.n! ret end
+        t 7 == if
+            p be64@ v.v!
+            v.v@ fnan? if SqKind.null else SqKind.real end v.kind!
+            ret
+        end
+        t 0 == if SqKind.null v.kind! ret end
+        SqKind.int v.kind!
+        t match
+            [1] => p i8@
+            [2] => p be16@ sext16
+            [3] => p be32@ sext32 8 sar
+            [4] => p be32@ sext32
+            [5] => p be16@ sext16 32 shl p 2 + be32@ bor
+            [6] => p be64@
+            [8] => 0
+            [_] => 1
+        end
+        v.v!
+    end
+end
+
 #_sq_field [*, c:SqRows | slot:int] -> [* | there:flag]
 # Reads value number slot of the record into c.value (a text in the file's
 # encoding); 0 when the record has fewer.
@@ -1313,30 +1340,7 @@ word _sq_field
         c.types@ slot 8 * + @ c.places@ slot 8 * + @ let t at in
             t _sq_size_of let n in
                 c t 12 >= c.want@ and if n c.want@ min else n end at + _sq_load
-                c.value.addr as SqValue c.rec@ at + let v:SqValue p in
-                    t 12 >= if
-                        t 1 band if SqKind.text else SqKind.blob end v.kind!  p v.v!  n v.n!
-                        1 ret
-                    end
-                    t 7 == if
-                        p be64@ v.v!
-                        v.v@ fnan? if SqKind.null else SqKind.real end v.kind!
-                        1 ret
-                    end
-                    t 0 == if SqKind.null v.kind! 1 ret end
-                    SqKind.int v.kind!
-                    t match
-                        [1] => p i8@
-                        [2] => p be16@ sext16
-                        [3] => p be32@ sext32 8 sar
-                        [4] => p be32@ sext32
-                        [5] => p be16@ sext16 32 shl p 2 + be32@ bor
-                        [6] => p be64@
-                        [8] => 0
-                        [_] => 1
-                    end
-                    v.v!
-                end
+                c.value.addr as SqValue c.rec@ at + t _sq_value_read
             end
         end
         1
@@ -2354,7 +2358,7 @@ word _sq_new
     Sqlite.size halloc as Sqlite let fd:Fd path:str db:Sqlite in
         db Sqlite.size memzero
         path str_copy db.path!  fd db.fd!
-        5000 db.wait!  2097152 db.cache!  1 db.encoding!  4 db.format!
+        5000 db.wait!  2097152 db.cache!  33554432 db.sort_room!  1 db.encoding!  4 db.format!
         -1 as Fd db.wal_fd!  -1 as Fd db.shm_fd!
         256 db.bucket_count!  2048 blk_alloc0 db.buckets!
         2 da_new db.schemas!

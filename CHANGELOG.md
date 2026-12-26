@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- The stack effect check sees a loop whose body takes or leaves cells (`n for let x in ... end`, where `for` pushes nothing): it says at the loop how many cells a round takes or leaves. It was silent about the whole word before. The rounds of a `for` after a literal are counted, so `3 for i in i end` leaves three cells. A word that takes or leaves as many cells as a count says has `...` in its comment, and nothing is told.
+- Fixed, found by it: the fix of a missing import was put after the first import, not the last; lev's Ctrl-W r left cells on the stack; `skip-test`, `abort-test` and `fail-test` are `noreturn` for the checks.
+- A word whose code does not do what its comment says is told of once: its callers are checked with the comment, and are not told of too.
 - `l2 top`: what the machine does, in the terminal: processor, memory, disks, network and the processes, sorted, filtered, as a tree, with details and signals, and charts of the last minutes. `--once` prints it and `--json` gives all of it to a script. It is made of `libs/proc.sl` (reading `/proc`) and `libs/l2top.sl`.
 - `libs/tui_chart.sl`: `tui_chart` draws a chart of `chart.sl` on a `tui.sl` screen, `tui_put_sgr` a text with colour sequences.
 - A `const` can be the count of a struct's array field: `field cells u16 ROOM`.

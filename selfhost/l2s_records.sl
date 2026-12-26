@@ -206,6 +206,9 @@ struct FxRec
     field inexact int
     field note ptr          # a string (0: none)
     field drops int         # how far below its start its lowest depth is
+    field file File*        # the note's place (line 0: the definition's)
+    field line int
+    field col int
 end
 
 # An operand an :asm word declares (see ad-rec).

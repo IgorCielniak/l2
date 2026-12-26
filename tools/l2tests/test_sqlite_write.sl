@@ -333,7 +333,7 @@ test "an index sorted in parts knows what is there twice"
 end
 
 test-each "a statement that is not taken makes nothing"
-    ( "CREATE TABLE t(a INTEGER PRIMARY KEY AUTOINCREMENT)" SQ_UNSUPPORTED "has AUTOINCREMENT" )
+    ( "CREATE TABLE t(a INTEGER PRIMARY KEY DESC AUTOINCREMENT)" SQ_MISUSE "t: AUTOINCREMENT is for an INTEGER PRIMARY KEY" )
     ( "CREATE TABLE t(a CHECK(a > 1))" SQ_UNSUPPORTED "has CHECK conditions" )
     ( "CREATE TABLE t(a UNIQUE ON CONFLICT REPLACE)" SQ_UNSUPPORTED "has ON CONFLICT rules" )
     ( "CREATE TABLE t(a, b AS (a + 1))" SQ_UNSUPPORTED "has computed columns" )
@@ -384,7 +384,7 @@ test "REFERENCES are not checked, as SQLite does it without PRAGMA foreign_keys"
     "a.db" scratch-path holds-together
 end
 
-test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does it, but not added"
+test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does it"
     require-sqlite3
     "a.db" scratch-path "b.db" scratch-path let mine:str theirs:str in
         mine "create table t(id integer primary key autoincrement, a text unique);
@@ -396,9 +396,6 @@ test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does 
             db "t" 3 sq-update id:int in 50 end 1 assert=
             db "t" 4 sq_delete 1 assert=
             db "CREATE INDEX ta ON t(a, id)" sq_define 1 assert=
-            0 try db "t" sq-insert a:str in "new" end drop catch caught end SQ_UNSUPPORTED assert=
-            caught-msg "has AUTOINCREMENT" assert-contains
-            0 try db "t" sq_drop_table catch caught end SQ_UNSUPPORTED assert=
             db sq_close
         end
         theirs "update t set a = 'changed' where id = 2; update t set id = 50 where id = 3; delete from t where id = 4;
@@ -409,10 +406,79 @@ test "a table with AUTOINCREMENT: rows are changed and deleted, as sqlite3 does 
     end
 end
 
+test "AUTOINCREMENT: no rowid is given twice, and sqlite_sequence is as sqlite3 writes it"
+    require-sqlite3
+    "a.db" scratch-path "b.db" scratch-path let mine:str theirs:str in
+        mine sq_create let db:Sqlite in
+            db "CREATE TABLE p(x)" sq_define drop
+            db "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT UNIQUE)" sq_define drop
+            db "CREATE TABLE v(id INTEGER PRIMARY KEY AUTOINCREMENT, a)" sq_define drop
+            db "t" sq-insert a:str in "one" end 1 assert=
+            db "t" sq-insert a:str in "two" end 2 assert=
+            db "t" 2 sq_delete 1 assert=
+            db "t" sq-insert a:str in "three" end 3 assert=
+            db "t" sq-insert id:int a:str in 100 "hundred" end 100 assert=
+            db "t" sq-insert id:int a:str in 50 "fifty" end 50 assert=
+            db "t" 100 sq_delete 1 assert=
+            db "t" sq-insert a:str in "next" end 101 assert=
+            # what is not taken, or undone, does not count
+            0 try db "t" sq-insert a:str in "next" end drop catch caught end SQ_CONSTRAINT assert=
+            db sq_begin db "t" sq-insert a:str in "undone" end 102 assert= db sq_rollback
+            db sq-transaction 3 for i in db "t" sq-insert a:int in i end i 102 + assert= end end
+            db "v" sq-insert id:int in -5 end -5 assert=
+            db "sqlite_sequence" rows-of "2\n1|t|104\n2|v|0\n" assert-str=
+            db "v" sq-insert a:int in 7 end 1 assert=
+            db "v" sq_drop_table
+            db "sqlite_sequence" rows-of "1\n1|t|104\n" assert-str=
+            db "CREATE TABLE v(id INTEGER PRIMARY KEY AUTOINCREMENT, a)" sq_define drop
+            db "v" sq-insert a:int in 8 end 1 assert=
+            # (a count that somebody set)
+            db "sqlite_sequence" 1 sq-update seq:str in "500" end 1 assert=
+            db "t" sq-insert a:str in "far" end 501 assert=
+            db "v" sq-insert id:int in 0x7fffffffffffffff end drop
+            0 try db "v" sq-insert a:int in 1 end drop catch caught end SQ_FULL assert=
+            db "v" 0x7fffffffffffffff sq_delete 1 assert=
+            0 try db "v" sq-insert a:int in 1 end drop catch caught end SQ_FULL assert=
+            0 try db "sqlite_sequence" sq_drop_table catch caught end SQ_MISUSE assert=
+            db sq_close
+        end
+        mine holds-together
+        theirs "CREATE TABLE p(x); CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT UNIQUE);
+            CREATE TABLE v(id INTEGER PRIMARY KEY AUTOINCREMENT, a);
+            insert into t(a) values('one'), ('two'); delete from t where id = 2; insert into t(a) values('three');
+            insert into t values(100, 'hundred'), (50, 'fifty'); delete from t where id = 100; insert into t(a) values('next');
+            begin; insert into t(a) values('undone'); rollback; insert into t(a) values(0), (1), (2);
+            insert into v(id) values(-5); insert into v(a) values(7); drop table v;
+            CREATE TABLE v(id INTEGER PRIMARY KEY AUTOINCREMENT, a); insert into v(a) values(8);
+            update sqlite_sequence set seq = '500' where name = 't'; insert into t(a) values('far');
+            insert into v(id) values(9223372036854775807); delete from v where id > 1;" sqlite3 "" assert-str=
+        mine 0 db-text theirs 0 db-text assert-str=
+        "select rowid, name, seq, typeof(seq) from sqlite_sequence; select type, name, tbl_name, sql from sqlite_schema order by name;" let sql:str in
+            mine sql sqlite3 theirs sql sqlite3 assert-str=
+        end
+        # sqlite3 goes on where this stopped
+        mine "insert into t(a) values('theirs'); select max(id) from t;" sqlite3 "502\n" assert-str=
+    end
+end
+
+test "a table with AUTOINCREMENT in a file whose sqlite_sequence is gone"
+    require-sqlite3
+    "a.db" scratch-path let path:str in
+        path ".dbconfig defensive off
+            create table t(id integer primary key autoincrement, a); pragma writable_schema=1;
+            delete from sqlite_schema where name = 'sqlite_sequence';" sqlite3 2drop
+        path sq_open_write let db:Sqlite in
+            0 try db "t" sq-insert a:int in 1 end drop catch caught end SQ_DAMAGED assert=
+            caught-msg "there is no table sqlite_sequence" assert-contains
+            db "t" rows-of "0\n" assert-str=
+            db sq_close
+        end
+    end
+end
+
 test-each "a table that needs what this does not do is not written to"
     ( "create table t(a); create trigger r after insert on t begin select 1; end;" "has triggers" "has triggers" )
     ( "create table t(a check(a > 1));" "has CHECK conditions" "has CHECK conditions" )
-    ( "create table t(a integer primary key autoincrement);" "has AUTOINCREMENT" "" )
     ( "create table t(a, b as (a + 1));" "has computed columns" "has computed columns" )
     ( "create table t(a); create index i on t(a) where a > 1;" "has an index with a WHERE" "has an index with a WHERE" )
     ( "create table t(a); create index i on t(a + 1);" "has an index on an expression" "has an index on an expression" )

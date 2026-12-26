@@ -48,6 +48,7 @@ const LU_SET 3          # NAME!
 const LU_FIELD 4        # NAME.field@, NAME.len
 const LU_QUOT 5         # q( NAME | ... )
 const LU_STORE 6        # a ! on the address of a with local that is on the stack
+const LU_PTR 7          # &NAME of a let's name
 
 const LR_BODY 0         # the word's own body
 const LR_BRANCH 1       # an if's branch or a match's clause
@@ -905,12 +906,26 @@ word __lx_let
     __lx_pass
 end
 
+#__lx_named_str [* | l:LxLocal] -> [*]
+# The local is a str.
+word __lx_named_str
+    let l:LxLocal in
+        l.namen@ 4 + __lx_new let p in
+            p l.name@ l.namen@ memcpy 2drop
+            p l.namen@ + ":str" memcpy 2drop
+            p l.note! l.namen@ 4 + l.noten!
+        end
+        "str" l.kindn! l.kind!
+    end
+end
+
 #__lx_match [*] -> [*]
 # The match at the token: each clause from the stack without the value.
 word __lx_match
-    __lx_k @ __lx_st @ 0 __lx_scope @ da_len 0
-    let open before out scope dflt in
-        __lx_toks @ open __lx_next __lx_next 4 ll_tok LK_STRING == if 2 else 1 end for "" "" __lx_take drop end
+    __lx_k @ __lx_st @ 0 __lx_scope @ da_len 0 0 0
+    let open before out scope dflt text name in
+        __lx_toks @ open __lx_next __lx_next 4 ll_tok LK_STRING == text!
+        text if 2 else 1 end for "" "" __lx_take drop end
         __lx_st @
         let after in
             LR_HEAD open __lx_enter
@@ -926,11 +941,18 @@ word __lx_match
                         # ([Shape.rect w h]: the case's fields)
                         i __lx_text 46 index_of_byte 0 > i 1 + "|" __lx_is? not and i __lx_word? and if
                             e i - 1 - 0 max for k in i 1 + k + __lx_text LX_LET e __lx_local drop end
+                        else
+                            # ([30..37 c]: the value)
+                            __lx_f @ i 1 - __lx_to @ _ll_clause_name name!
+                            name 0 > if
+                                name __lx_text LX_LET e __lx_local
+                                let l:LxLocal in text l.kindn@ 0 == and if l __lx_named_str end end
+                            end
                         end
                         e 1 + __lx_step_to
                     end
                     __lx_k @ "when" __lx_is? if
-                        before __lx_st! up __lx_part! LR_BRANCH open __lx_enter drop
+                        name 0 > if after else before end __lx_st! up __lx_part! LR_BRANCH open __lx_enter drop
                         __lx_pass LX_CLAUSE __lx_run
                         "=>" __lx_expect not if break end
                     end
@@ -1607,6 +1629,17 @@ end
 # A word that names a local, one of its parts, or sets it.
 word __lx_name
     let a n in
+        n 1 > if a c@ '&' == else 0 end if
+            a 1 + n 1 - __lx_find
+            let l:LxLocal in
+                l 0 == if 0 ret end
+                l.how@ LX_WITH == if l __lx_read 1 ret end
+                1 l.esc! l LU_PTR __lx_use
+                "" "ptr" __lx_cell
+                let c:LxCell in l c.of! c __lx_push end
+                1 ret
+            end
+        end
         a n __lx_find
         let l:LxLocal in l if l __lx_read 1 ret end end
         n 1 > if a n + 1 - c@ 33 == else 0 end if
@@ -2036,7 +2069,7 @@ end
 
 #__lx_uses [*, l:LxLocal, b0:int | b1:int] -> [* | n:int]
 # How many times the tokens name the local.
-word __lx_uses let l b0 b1 in 0 6 for i in l b0 b1 i __lx_tally + end end end
+word __lx_uses let l b0 b1 in l b0 b1 LU_PTR __lx_tally 6 for i in l b0 b1 i __lx_tally + end end end
 
 #__lx_use_at [* | k:int] -> [*, l:LxLocal | how:int]
 # The local token k uses, and how (0 -1: none).
@@ -2075,6 +2108,9 @@ word __lx_pass_locals
                                 "a quotation in the selection copies '" l.name@ l.namen@ str_cat "', which is also set or used by its address" __lx_cat p -rot __lx_no
                             end
                         end
+                    elif l.esc@ if
+                        "the address of '" l.name@ l.namen@ str_cat "' is taken (&" __lx_cat l.name@ l.namen@ __lx_cat
+                        "): the new word would have a copy of it" __lx_cat p -rot __lx_no
                     elif l b0 b1 LU_SET __lx_tally if
                         l b0 b1 __lx_live? if
                             1 l.out!

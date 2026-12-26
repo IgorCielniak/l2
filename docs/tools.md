@@ -46,7 +46,7 @@ compiler):
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
-| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
+| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries; changes to rows ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
@@ -712,8 +712,8 @@ a struct as `Point(x: 12, y: -7)` (three deep), of a variant as its case, `Color
 its name: `len`, `n`, `name_len` or `name_n` beside `name`. The text is shown when there is one, and
 `print name 0 +` is the address. `frame N` looks at the caller N of `where`, whose
 locals they are then. `print EXPR` computes L2's words on a copy of the program's data
-stack (nothing in the program changes): locals, `p.x@` on one that has a struct's address,
-globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
+stack (nothing in the program changes): locals, `&x` (the address of the local `x`'s cell),
+`p.x@` on one that has a struct's address, globals, numbers, texts, loads, arithmetic, comparisons and shuffles. `watch EXPR` prints
 it at each stop. `break PLACE if EXPR` stops only when it is not 0, `until LINE` runs to a
 line:
 
@@ -1183,7 +1183,8 @@ each source of numbers is one entry in a list there (`top_source`).
 
 `l2 dbview FILE [TABLE]` (`build/l2dbview`, `tools/l2dbview.sl`) shows a SQLite database file in
 the terminal: `1` its tables, views and indexes with their columns and numbers of rows, `2` the rows
-of one, `3` the answer to a query. It reads the file itself (`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing.
+of one, `3` the answer to a query, `4` the changes that are not written yet. It reads the file itself
+(`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing before you say so ([Changes](#changes)).
 
 Only the rows near those shown are read, so a table of a million rows opens at once, and its last
 row or a rowid is there as fast as the first. A line at the bottom has the value the cursor is on.
@@ -1205,6 +1206,7 @@ row or a rowid is there as fast as the first. A line at the bottom has the value
 | `w` | wide columns, or not |
 | `r` | read again |
 | Esc | stop what is being done |
+| `e`, `a`, `d`, `u`, `W` | [changes](#changes) |
 | `?`, Tab, `q` | help, the next view, quit |
 
 `=` and `s` use an index when there is one with the column's order; the title names it. Else
@@ -1218,6 +1220,48 @@ Other programs can write to the file meanwhile. It is locked only while somethin
 some hundredths of a second at most. What they wrote is shown within a second; sorted rows stay as
 they were, with a note, until `r`. When the file is replaced by another one, `r` opens that. A
 damaged file gives a message with the page that is wrong; the other tables can still be read.
+
+### Changes
+
+| Key | |
+|---|---|
+| `e` | change the value: its line begins with what is there |
+| `a` | add a row: a window with the columns; Enter gives one a value, Esc is the end |
+| `d` | delete the row; once more: do not |
+| `u` | the row as it was |
+| `4` | the list of all changes: each value as it was and as it will be |
+| Enter, `x`, `X` in the list | change it again, throw one away, throw all away |
+| `W` | try the changes, then ask whether to write them; `y` does |
+
+Changes are collected first. The rows show them in yellow, deleted rows in red, and the top line says
+how many are not written. `q` asks once more when there are some.
+
+`W` shows the list and tries all of it: the changes are made in one transaction and undone. So a
+value that is not unique, or one that is wanted and missing, is known before the question. After `y`
+they are made again and written, all or none. The file is open for reading only until `W`, so
+there is no option for writing.
+
+Each row that is changed or deleted must be as it was when you changed it, in all its columns. This
+is looked at in the try and again when it is written. If another program changed the row or deleted
+it, that is said and nothing is written; `x` throws your change away, and you can make it again. The
+same goes for a table that has other columns now, and for another file of that name.
+
+What you type is a text, and the column makes of it what it makes in SQLite: `7` is a number in an
+`INT` column and a text in a `TEXT` column. In a column without a type a number is a number. An
+empty line is `NULL` in a column of numbers, and an empty text elsewhere. After a `=` it is an
+expression of a query: `=NULL`, `='7'`, `=x'00ff'`, `=upper('a') || char(10)`. A value of more than
+4000 bytes is not changed here, but its row can be deleted. A row's `rowid` stays; an `INTEGER
+PRIMARY KEY` can be changed.
+
+`FOREIGN KEY`s are treated as SQLite does it when a program does not turn them on: they stop
+nothing, and nothing else is changed or deleted with a row. But the list says before the question
+which of your rows will refer to nothing, and how many rows refer to one that you delete or give
+another key. Without an index that can take long, so it looks for one second and says when it did
+not see everything.
+
+Not written to are tables with triggers, `CHECK`, `ON CONFLICT`, computed columns, an index with a
+`WHERE`, on an expression or with an unknown collation, and files in WAL mode or with `auto_vacuum`.
+`e`, `a` and `d` say why.
 
 ### Queries
 
@@ -1235,13 +1279,14 @@ damaged file gives a message with the page that is wrong; the other tables can s
 | Esc | stop it; the rows found so far stay |
 
 The queries are kept in `$XDG_STATE_HOME/l2/dbview_history` (else `~/.local/state/l2/`), which only
-you can read. The file keeps the newest thousand or two.
+you can read. The file keeps the newest thousand or two. With `--no-history` it is neither read nor
+written. Delete the file to forget them. `--query` keeps nothing.
 
 A query is a `SELECT`: expressions, `WHERE`, `JOIN`, `LEFT JOIN`, `GROUP BY`, `HAVING`, `ORDER BY`,
 `LIMIT`, `OFFSET`, `DISTINCT`, `CASE`, `CAST`, `LIKE`, `GLOB`, `IN` with a list, `COLLATE`; `count`,
-`sum`, `total`, `avg`, `min`, `max` and `group_concat`; and `abs`, `coalesce`, `hex`, `ifnull`,
+`sum`, `total`, `avg`, `min`, `max` and `group_concat`; and `abs`, `char`, `coalesce`, `hex`, `ifnull`,
 `iif`, `instr`, `length`, `lower`, `ltrim`, `nullif`, `replace`, `round`, `rtrim`, `sign`, `substr`,
-`trim`, `typeof` and `upper`. Values, their comparison and collation, and the order of rows that are
+`trim`, `typeof`, `unicode` and `upper`. Values, their comparison and collation, and the order of rows that are
 grouped are as in SQLite. `sqlite_schema` is a table too.
 
 What it does not have is an error that says so, never another answer: a `SELECT` in a `SELECT`,
@@ -1271,8 +1316,8 @@ written as they are found, and the file is locked meanwhile as `sqlite3` does it
 when there is no answer or not all of it, 2 for wrong options; the reason is on the error output.
 
 `--screen ROWSxCOLS --keys TEXT` draws one screen as text without a terminal, after these keys; the
-tests use it. `libs/dbview.sl` reads the rows and `libs/dbview_sql.sl` answers the queries (their
-headers say how to use them).
+tests use it. `libs/dbview.sl` reads the rows, `libs/dbview_sql.sl` answers the queries and
+`libs/dbview_edit.sl` has the changes (their headers say how to use them).
 
 ## Several terminals in one, `l2 mux`
 

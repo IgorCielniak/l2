@@ -63,6 +63,7 @@ effect comment.
 | `decimal.sl` | exact decimal numbers, for amounts: `dec_parse`, `dec_to_str`, `dec_add`, `dec_sub`, `dec_mul`, `dec_cmp`, and `dec_div` and `dec_round` to a number of digits by a rounding mode (see [Decimals](#decimals-decimalsl)) |
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
+| `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
 | `short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
@@ -396,6 +397,7 @@ Import them with their directory: `import libs/tui.sl`.
 | `l2fmt.sl`, `l2lsp.sl`, `l2source.sl`, `l2extract.sl`, `l2repeat.sl`, `l2rewrite.sl`, `l2learn.sl`, `l2cov.sl`, `l2prof.sl`, `l2heap.sl`, `l2editor.sl`, `l2top.sl`, `mux.sl` and `mux_*.sl` | the code of the tools |
 | `dbview.sl` | the rows of a SQLite file's tables a window at a time, sorted, filtered, counted in steps, for programs that show them (`l2 dbview`) |
 | `dbview_sql.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers; `dbview_out.sl` writes them as columns, CSV or JSON, `dbview_complete.sl` completes names in a statement |
+| `dbview_edit.sl` | changes to rows of a SQLite file, collected and then written all at once, or not at all when another program changed one of the rows |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
 
 ## Searching a help text (`libs/search.sl`)
@@ -998,8 +1000,7 @@ transaction is still open, to try again or to roll back.
 
 **What is refused**, with `SQ_UNSUPPORTED` and before anything is written: tables with triggers,
 `CHECK`, `ON CONFLICT` or computed columns, with an index on an expression or with a `WHERE`, or
-with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`. In a
-table with `AUTOINCREMENT` rows are changed and deleted, but none are added. `REFERENCES` are not
+with a collation of a program's own; virtual tables; files in WAL mode or with `auto_vacuum`. `REFERENCES` are not
 checked: SQLite does that only for a program that asks for it (`PRAGMA foreign_keys`).
 `db "users" sq_refusal` gives the reason as a text (`has triggers`), or `""` for a table that can be
 written to, also for a file that is open for reading only. There is no `ALTER TABLE` and no view. Other tables of the same file can be
@@ -1008,9 +1009,14 @@ written. A file never gets smaller: free pages are used again.
 Before the first table `512 db.page_size!` sets the size of the pages (4096), and
 `2 db.encoding!` UTF-16 (3: big-endian).
 
-100,000 rows in one transaction take about as long as with SQLite, also with an index on the
-table. Slower than SQLite: updates of 100,000 rows, up to 1.5 times as long, and an index made for
-rows that are there already, 1.3 to 2 times. Such an index is sorted first, in parts of
+A table with `AUTOINCREMENT` gives no rowid twice: as with SQLite, the greatest one is kept in the
+table `sqlite_sequence`, which is made with the first such table.
+
+Reading and writing take no more of the processor's time than with SQLite's own library:
+`build/bench_sqlite` measures both on the same work. The one exception is a row in a transaction
+of its own, whose commit waits for the disk once more than SQLite's (as SQLite's does with
+`PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it.
+An index made for rows that are there already is sorted first, in parts of
 `db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name
 beside the database. The index itself is in memory until the commit. A row in a transaction
 of its own waits for the disk several times (7 ms where this was measured).

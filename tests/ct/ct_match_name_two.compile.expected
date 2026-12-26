@@ -1,0 +1,10 @@
+error[ct-parser-error-raised]: a match clause gives the value one name: 'm' is one too many
+  --> ct_match_name_two.sl:7:18
+    |
+  7 |         [1 | 2 n m] => n m + puti
+    |                  ^^
+    | = note: compile-time stack: _mn-at-match -> match_name.sl:__mn-check -> ct-parser-error-at
+    | = note: while parsing definition 'main'
+    | = note: raised by compile-time code at: stdlib/match_name.sl:321:87
+
+1 error(s) emitted

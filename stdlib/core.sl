@@ -232,7 +232,7 @@ __mc_reserve
 
 #c@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
-
+# (--check-memory=full: as @)
 :asm c@ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -274,7 +274,7 @@ __mc_reserve
 
 #c! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
-
+# (--check-memory=full: as @)
 :asm c! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]

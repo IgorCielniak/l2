@@ -72,7 +72,9 @@
 # tui_on_crash word, and then end the program with the signal as they
 # would without a handler.  Raw mode
 # turns off the keys' signals: Ctrl-C reads as 3 and Ctrl-Z as 26
-# (tui_suspend stops the program as Ctrl-Z would).
+# (tui_suspend stops the program as Ctrl-Z would).  A SIGTSTP from outside
+# gives the terminal back while the program is stopped too; when it goes on,
+# TUI_KEY_RESIZE comes.
 
 import stdlib.sl
 import str.sl
@@ -461,6 +463,23 @@ word __tui_on_fatal
 end
 callback void __tui_on_fatal(int sig)
 
+#__tui_on_stop [* | sig] -> [*]
+# SIGTSTP from outside (kill -TSTP, a shell's suspend): the terminal given
+# back while the program is stopped, and taken again with a SIGWINCH, so
+# that the program draws everything anew.
+word __tui_on_stop
+    drop
+    __tui_raw @ __tui_leave
+    20 signal_default drop
+    # (blocked while its handler runs)
+    1 19 shl with mask in 1 mask 0 8 syscall.rt_sigprocmask drop end
+    20 raise drop
+    if __tui_enter drop end
+    20 __tui_on_stop.cb signal_handle ignore
+    28 raise drop
+end
+callback void __tui_on_stop(int sig)
+
 global __tui_crash_word         # tui_on_crash's word (0: none)
 global __tui_crashed            # 1 once a fault came (a second one in the word: not run again)
 
@@ -524,6 +543,7 @@ word __tui_signals
         SIGHUP __tui_on_fatal.cb signal_handle ignore
         SIGINT __tui_on_fatal.cb signal_handle ignore
         SIGQUIT __tui_on_fatal.cb signal_handle ignore
+        20 __tui_on_stop.cb signal_handle ignore     # SIGTSTP
         1 __tui_crash_signals
     else
         0 __tui_crash_signals
@@ -532,6 +552,7 @@ word __tui_signals
         SIGHUP signal_default drop
         SIGINT signal_default drop
         SIGQUIT signal_default drop
+        20 signal_default drop
     end
 end
 
@@ -634,6 +655,7 @@ word tui_suspend
     20 signal_default drop      # SIGTSTP
     20 raise drop
     __tui_enter drop
+    20 __tui_on_stop.cb signal_handle ignore
 end
 
 #tui_mouse [* | on] -> [*]

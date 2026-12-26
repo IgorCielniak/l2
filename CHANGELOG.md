@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `kill -TSTP` on a program that uses `libs/tui.sl` (lev too) stopped it with the terminal still in its hands; the terminal is given back until it goes on, and then the program draws everything anew.
 - `libs/tui_table.sl`: a table for `libs/tui.sl`'s programs: columns with titles, widths that are fixed, fitted or what is left, sorted by a click on a title (numbers as numbers), filtered, scrolled both ways; the selection stays on its row when the rows change. The program gives a cell's text when it is drawn, so 100,000 rows cost nothing until they are shown, and rows can be read a part at a time. See `docs/reference/stdlib.md`.
 - Fixed: `tui_text` read a byte before its buffer when the screen's first row was empty.
 - `l2 fuzz` and `law` show the plain NaN (`0x7ff8000000000000`) when any NaN makes a word fail, not the one they happened to find.

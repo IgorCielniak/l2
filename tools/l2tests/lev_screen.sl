@@ -13,6 +13,15 @@ global g_lev_pid
 global g_lev_fd
 global g_lev_vt
 
+#screen-start [*, cmd, rows | cols] -> [*]
+# A program on a terminal of the size, for the words below.
+word screen-start
+    let cmd rows cols in
+        cmd rows cols pty_spawn g_lev_fd! g_lev_pid!
+        rows cols vt_new g_lev_vt!
+    end
+end
+
 #lev-start [*, args, args_len, rows | cols] -> [*]
 # The editor started in the scratch directory with the arguments (split at
 # spaces) on a terminal of the size.
@@ -22,8 +31,7 @@ word lev-start
         "-u" cmd_arg "NONE" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg a n args
         "L2_ROOT" root cmd_env "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
         "NO_COLOR" cmd_unset_env scratch cmd_cwd
-        rows cols pty_spawn g_lev_fd! g_lev_pid!
-        rows cols vt_new g_lev_vt!
+        rows cols screen-start
     end
 end
 

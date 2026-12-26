@@ -46,6 +46,7 @@ compiler):
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
 | `l2 lev [FILE...]` | the editor (`tools/lev.sl`) |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
+| `l2 dbview FILE [TABLE]` | a SQLite database file: its tables and their rows ([below](#a-sqlite-file-l2-dbview)) |
 | `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
@@ -1103,6 +1104,49 @@ shows none.
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
 each source of numbers is one entry in a list there (`top_source`).
+
+## A SQLite file, `l2 dbview`
+
+`l2 dbview FILE [TABLE]` (`build/l2dbview`, `tools/l2dbview.sl`) shows a SQLite database file in
+the terminal: `1` its tables, views and indexes with their columns and numbers of rows, `2` the rows
+of one. It reads the file itself (`stdlib/sqlite.sl`), SQLite is not needed. It writes nothing.
+
+Only the rows near those shown are read, so a table of a million rows opens at once, and its last
+row or a rowid is there as fast as the first. A line at the bottom has the value the cursor is on.
+
+| Key | |
+|---|---|
+| arrows, `h` `j` `k` `l`, PgUp, PgDn, Home, End, the wheel, a click | move the cursor |
+| Enter on a table, on an index | its rows; in the index's order |
+| `i` | columns, keys, foreign keys, indexes, triggers and the statement that made it |
+| Enter on a row, `v` | the row as a card, its values whole; `]` `[` the next one, the one before |
+| `/`, `n`, `N` | search all columns for a text (on the tables: only those with these words) |
+| `=`, `f` | only the rows with this value in the column, with one that is typed |
+| `&` | only the rows that have a text somewhere |
+| `s`, `S` | sort by the column (again: the greatest first), the table's own order |
+| `o` | the row in another table that a foreign key names (such values are cyan) |
+| Backspace | back to the rows before a `=`, `f`, `&` or `o` |
+| `g` | go to a rowid; in the order of an index to a value, in a sorted table to a row's number |
+| `y`, `Y` | copy the value, the row with tabs between its values (OSC 52) |
+| `w` | wide columns, or not |
+| `r` | read again |
+| Esc | stop what is being done |
+| `?`, Tab, `q` | help, the other view, quit |
+
+`=` and `s` use an index when there is one with the column's order; the title names it. Else
+every row is read: the bottom line says how far that is, and Esc stops it. Sorting without an index
+keeps the values in memory, up to a gigabyte.
+
+`NULL` is grey, an empty text shows nothing. A blob is `x'00ff'` with its size; the card shows its
+first 4096 bytes in hexadecimal, and the first 65536 bytes of a long text.
+
+Other programs can write to the file meanwhile. It is locked only while something is read, for
+some hundredths of a second at most. What they wrote is shown within a second; sorted rows stay as
+they were, with a note, until `r`. When the file is replaced by another one, `r` opens that. A
+damaged file gives a message with the page that is wrong; the other tables can still be read.
+
+`--screen ROWSxCOLS --keys TEXT` draws one screen as text without a terminal, after these keys; the
+tests use it. `libs/dbview.sl` reads the rows (its header says how to use it).
 
 ## lev, the editor
 

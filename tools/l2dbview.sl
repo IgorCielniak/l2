@@ -1,0 +1,1903 @@
+# l2dbview - `l2 dbview FILE`: what is in a SQLite database file, in the
+# terminal
+#
+#   l2 dbview shop.db             its tables (q quits, ? helps)
+#   l2 dbview shop.db users       the rows of a table
+#
+# stdlib/sqlite.sl reads the file, libs/dbview.sl has the rows a window at a
+# time, this file draws them (libs/tui.sl, tui_table.sl) and takes the keys.
+# What takes long is done a slice at a time between two keys (`work`), so
+# that the screen goes on and Esc ends it.
+
+flags "--no-ct-run-main"
+import stdlib.sl
+import argparse.sl
+import errno.sl
+import except.sl
+import fmt.sl
+import fs.sl
+import time.sl
+import ../libs/tui.sl
+import ../libs/tui_table.sl
+import ../libs/dbview.sl
+
+enum View tables rows end
+enum Mode normal ask card about help end
+enum Ask search text value go end
+enum Job none search sort end
+
+const SLICE 20000000            # nanoseconds of work between two looks at the keys
+const POLL 1000000000           # and between two at whether the file changed
+const COPY_MOST 1000000         # a terminal takes no more on its clipboard
+const CARD_MOST 65536           # so many bytes of one value on a card
+
+# A table, view or index in the first list.
+struct Item
+    field t SqTable*
+    field ix SqIndex*           # 0: it is the table
+    field set DbvSet*           # its rows being counted
+    field count i64             # -1: not known yet, -2: it has none, -3: damaged
+end
+
+# The rows of a table, all of them or some, and how they are looked at.
+struct Page
+    field before Page*          # what Backspace goes back to
+    field set DbvSet*
+    field t SqTable*
+    field keys ptr              # its foreign keys
+    field table TuiTable*
+    field extra i64             # 1: the first column is the rowid, which is none of the table's
+    field col i64               # the column the cursor is in
+    field sort_col i64          # -1: the table's own order
+    field sort_desc i64
+    field last flag             # the cursor goes to the last row, when it is read
+    field middle flag           # and here to the middle of the screen
+    field stale flag            # the file changed since its rows were sorted
+    field broken ptr            # a strbuf: why no more rows are read
+    field finder DbvSet*        # what / looks for
+    field find_col i64
+    field title ptr             # a strbuf
+end
+
+struct App
+    field f DbvFile*
+    field scr ptr
+    field view View
+    field mode Mode
+    field quit flag
+    field wide flag
+    # the tables
+    field items ptr             # a da of Items
+    field list TuiTable*
+    field tables ptr            # (the file's da they were made of)
+    # the rows
+    field page Page*
+    # what is being done
+    field job Job
+    field sort DbvSort*
+    field dir i64               # the search goes 1 down, -1 up
+    field wait_until i64        # another program has the file
+    field waits i64
+    field polled i64
+    field gone flag             # another file has its name now
+    # a question at the bottom
+    field ask Ask
+    field input ptr             # a tui input
+    field words ptr             # a strbuf: what / looked for last
+    # a window with a text
+    field text ptr              # a tui view
+    # a line said at the bottom, and until when
+    field said ptr
+    field said_until i64
+end
+
+# ---------------------------------------------------------------------------
+#  Small things
+# ---------------------------------------------------------------------------
+
+#say [*, app:App | text:str] -> [*]
+# Shows a line at the bottom for some seconds.
+word say
+    let app:App text:str in
+        app.said@ strbuf_reset text strbuf_append app.said!
+        monotonic_ns 5000000000 + app.said_until!
+    end
+end
+
+#say-new [*, app:App | text:str] -> [*]
+# The same with a new string, which it frees.
+word say-new let app:App text:str in app text say text str_free end end
+
+#add-count [*, sb:ptr | n:int] -> [* | sb:ptr]
+# Appends the number in groups of three digits.
+word add-count
+    let sb n in
+        # (int>str's text is good until its next one)
+        n int>str let s:str in
+            s.len for i in
+                i 0 > s.len i - 3 % 0 == and if s.ptr i 1 - + c@ '-' != if sb ',' strbuf_append_char sb! end end
+                sb s.ptr i + c@ strbuf_append_char sb!
+            end
+        end
+        sb
+    end
+end
+
+#error-text [*, app:App | err:ptr] -> [*, addr | len]
+# What the error says, without the file's name before it.
+word error-text
+    let app:App err in
+        err err_msg app.f@ if app.f@ DbvFile.path@ else "" end let msg:str path:str in
+            msg path starts_with? path.len 0 > and if msg.ptr path.len + 2 + msg.len path.len - 2 - else msg end
+        end
+    end
+end
+
+#busy-error? [* | err:ptr] -> [* | flag:flag]
+# Whether it is only that another program writes to the file now.
+word busy-error? let err in err err_code SQ_LOCKED == end end
+
+#quot-free [* | q:Quot] -> [*]
+word quot-free let q:Quot in q if q qfree end end end
+
+#table-free [* | table:TuiTable] -> [*]
+# The table and its quotations.
+word table-free
+    let table:TuiTable in
+        table.cells@ quot-free table.values@ quot-free table.style@ quot-free table.sorter@ quot-free
+        table tui_table_free
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  The tables
+# ---------------------------------------------------------------------------
+
+#item-at [*, app:App | row:int] -> [* | it:Item]
+word item-at let app:App row in app.items@ row da_get as Item end end
+
+#item-kind [* | it:Item] -> [*, addr | len]
+word item-kind
+    let it:Item in
+        it.ix@ if
+            it.ix@ let ix:SqIndex in
+                ix.primary@ if "primary key" elif ix.unique@ if "unique index" elif ix.partial@ if "partial index" else "index" end
+            end
+        else it.t@ SqTable.form@ match [SqForm.view] => "view" [SqForm.virtual] => "virtual table" [_] => "table" end end
+    end
+end
+
+#add-keys [*, sb:ptr | ix:SqIndex] -> [* | sb:ptr]
+# Appends the columns the index is on.
+word add-keys
+    let sb ix:SqIndex in
+        ix.count@ for i in
+            i if sb ", " strbuf_append sb! end
+            ix i sq_key_at let k:SqKey in
+                sb k.column@ -2 == if "(expression)" else k.name@ end strbuf_append
+                k.desc@ if " desc" strbuf_append end
+                sb!
+            end
+        end
+        sb
+    end
+end
+
+#item-value [*, row:int, col:int | app:App] -> [* | n:int]
+word item-value
+    let row col app:App in
+        app row item-at let it:Item in
+            col match
+                [2] => it.count@
+                [3] => it.ix@ if it.ix@ SqIndex.count@ else it.t@ sq_column_count end
+                [_] => it.ix@ if -1 else it.t@ sq_index_count end
+            end
+        end
+    end
+end
+
+#item-cell [*, sb:ptr, row:int, col:int | app:App] -> [* | sb:ptr]
+word item-cell
+    let sb row col app:App in
+        app row item-at let it:Item in
+            col match
+                [0] => sb it.ix@ if "  " strbuf_append it.ix@ SqIndex.name@ else it.t@ SqTable.name@ end strbuf_append
+                [1] => sb it item-kind strbuf_append
+                [2] =>
+                    it.count@ match
+                        [-1] => sb "..." strbuf_append
+                        [-2] => sb
+                        [-3] => sb "damaged" strbuf_append
+                        [_] => sb it.count@ add-count
+                    end
+                [3] => it.ix@ it.t@ sq_column_count or if sb row col app item-value strbuf_append_int else sb end
+                [4] => it.ix@ if sb else sb row col app item-value strbuf_append_int end
+                [_] => it.ix@ if sb it.ix@ add-keys else
+                    sb it.t@ let t:SqTable in
+                        t sq_column_count 24 min for i in
+                            i if ", " strbuf_append end
+                            t i sq_column_at SqColumn.name@ strbuf_append
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#items-free [* | app:App] -> [*]
+word items-free
+    let app:App in
+        app.items@ da_len for i in
+            app i item-at let it:Item in it.set@ if it.set@ dbv_set_free end it hfree end
+        end
+        app.items@ da_clear drop
+    end
+end
+
+#item-new [*, app:App, t:SqTable | ix:SqIndex] -> [*]
+word item-new
+    let app:App t:SqTable ix:SqIndex in
+        Item.size halloc as Item let it:Item in
+            t it.t! ix it.ix! 0 it.set!
+            t.form@ SqForm.table != t.problem@ nip or if -2 else -1 end it.count!
+            app.items@ it da_push app.items!
+        end
+    end
+end
+
+#items-read [* | app:App] -> [*]
+# Makes the list of what the file says it has.
+word items-read
+    let app:App in
+        app items-free
+        app.f@ DbvFile.db@ let db:Sqlite in
+            db.tables@ app.tables!
+            db sq_table_count for i in
+                db i sq_table_at let t:SqTable in
+                    app t 0 as SqIndex item-new
+                    t sq_index_count for k in app t t k sq_index_at item-new end
+                end
+            end
+        end
+        app.list@ app.items@ da_len tui_table_set_count
+        app.list@ tui_table_refresh
+    end
+end
+
+#count-items [*, app:App | until:int] -> [* | done:flag]
+# Counts the rows of the next table whose number is not known.
+word count-items
+    let app:App until in
+        app.items@ da_len for i in
+            app i item-at let it:Item in
+                it.count@ -1 == if
+                    # (an index of all rows has as many as its table, which is before it)
+                    it.ix@ if it.ix@ SqIndex.partial@ not else 0 end if
+                        i 1 - let k in
+                            while app k item-at Item.ix@ do k 1 - k! end
+                            app k item-at Item.count@ it.count!
+                        end
+                    else
+                        try
+                            it.set@ not if
+                                app.f@ it.t@ SqTable.name@ dbv_set it.set!
+                                it.ix@ if it.set@ it.ix@ SqIndex.name@ dbv_by end
+                            end
+                            it.set@ until dbv_count_step if
+                                it.set@ DbvSet.total@ it.count!
+                                it.set@ dbv_set_free 0 it.set!
+                            end
+                        catch let err in
+                            err busy-error? if err throw end
+                            err err_free -3 it.count!
+                            it.set@ if it.set@ dbv_set_free 0 it.set! end
+                        end end
+                    end
+                    0 ret
+                end
+            end
+        end
+        1
+    end
+end
+
+#key-of [*, keys:ptr | col:int] -> [* | k:DbvKey]
+# The foreign key that the column is in, or 0.
+word key-of
+    let keys col in
+        keys da_len for i in
+            keys i da_get as DbvKey let k:DbvKey in k.cols@ col da_find 0 >= if k ret end end
+        end
+        0 as DbvKey
+    end
+end
+
+#about-item [*, sb:ptr | it:Item] -> [* | sb:ptr]
+# Everything the file says about the table or index.
+word about-item
+    let sb it:Item in
+        it.t@ it.ix@ let t:SqTable ix:SqIndex in
+            ix if
+                sb it item-kind strbuf_append " on " strbuf_append t.name@ strbuf_append " (" strbuf_append ix add-keys ")\n" strbuf_append
+                ix.problem@ nip if "\nnot understood: " strbuf_append ix.problem@ strbuf_append "\n" strbuf_append end
+                ix.sql@ nip if "\n" strbuf_append ix.sql@ strbuf_append ";\n" strbuf_append
+                else "\nSQLite made it by itself for a key of the table.\n" strbuf_append end
+                ret
+            end
+            sb it item-kind strbuf_append
+            t.keyed@ if ", without rowid" strbuf_append end
+            t.strict@ if ", strict" strbuf_append end
+            t.auto@ if ", autoincrement" strbuf_append end
+            "\n" strbuf_append sb!
+            t.problem@ nip t.form@ SqForm.table == and if sb "\nnot understood: " strbuf_append t.problem@ strbuf_append "\n" strbuf_append sb! end
+            t sq_column_count if
+                t dbv_keys let keys in
+                    sb "\n" strbuf_append sb!
+                    t sq_column_count for i in
+                        t i sq_column_at let c:SqColumn in
+                            sb c.name@ strbuf_append
+                            c.type@ nip if "  " strbuf_append c.type@ strbuf_append end
+                            c.primary@ if "  primary key" strbuf_append end
+                            c.not_null@ if "  not null" strbuf_append end
+                            c.computed@ SqComputed.no != if "  computed" strbuf_append end
+                            c.collation@ SqCollation.binary != if "  collate " strbuf_append c.collation_name@ strbuf_append end
+                            c.has_default@ if "  default " strbuf_append c.default_sql@ strbuf_append end
+                            sb!
+                            keys i key-of let k:DbvKey in
+                                k if
+                                    sb "  -> " strbuf_append k.table@ strbuf_append sb!
+                                    k.to@ strlist_len if sb "(" strbuf_append k.to@ k.cols@ i da_find k.to@ strlist_len 1 - min strlist_get strbuf_append ")" strbuf_append sb! end
+                                end
+                            end
+                            sb "\n" strbuf_append sb!
+                        end
+                    end
+                    keys dbv_keys_free
+                end
+            end
+            t sq_index_count if
+                sb "\n" strbuf_append sb!
+                t sq_index_count for i in
+                    t i sq_index_at let x:SqIndex in
+                        sb x.unique@ if "unique " strbuf_append end "index " strbuf_append x.name@ strbuf_append " (" strbuf_append x add-keys ")" strbuf_append
+                        x.partial@ if ", not of all rows" strbuf_append end
+                        "\n" strbuf_append sb!
+                    end
+                end
+            end
+            t.triggers@ if sb "\n" strbuf_append t.triggers@ strbuf_append_int t.triggers@ 1 == if " trigger" else " triggers" end strbuf_append "\n" strbuf_append sb! end
+            sb "\n" strbuf_append t.sql@ strbuf_append ";\n" strbuf_append
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A page of rows
+# ---------------------------------------------------------------------------
+
+#page-table-col [*, p:Page | col:int] -> [* | col:int]
+# The table's column that is column col of the page, -1: the rowid.
+word page-table-col let p:Page col in col p.extra@ - end end
+
+#page-row [* | p:Page] -> [* | r:DbvRow]
+# The row the cursor is on, 0 when there is none.
+word page-row
+    let p:Page in
+        p.table@ TuiTable.sel@ let sel in
+            sel p.set@ dbv_count u< if p.set@ sel dbv_row else 0 as DbvRow end
+        end
+    end
+end
+
+#page-cell [*, sb:ptr, row:int, col:int, p:Page | app:App] -> [* | sb:ptr]
+word page-cell
+    let sb row col p:Page app:App in
+        p.set@ row dbv_row p col page-table-col let r:DbvRow c in
+            c 0 < if sb r.id@ strbuf_append_int ret end
+            c r.count@ >= if sb ret end
+            sb strbuf_len let from in
+                sb r c dbv_cell dbv_cell_text sb!
+                # (a cell takes no more than so many columns)
+                app.wide@ if 200 else 40 end let most in
+                    sb strbuf_str from - let a n in
+                        a from + n tui_width most > if
+                            a from + n most 1 - tui_fit nip let keep in sb from keep + strbuf_truncate "…" strbuf_append sb! end
+                        end
+                    end
+                end
+            end
+            sb
+        end
+    end
+end
+
+#page-look [*, row:int, col:int, attr:int | p:Page] -> [* | attr:int]
+word page-look
+    let row col attr p:Page in
+        attr 0 != col p.col@ == and if TUI_REVERSE ret end
+        p.set@ row dbv_row p col page-table-col let r:DbvRow c in
+            c 0 < if attr TUI_DIM bor ret end
+            c r.count@ >= if attr ret end
+            attr r c dbv_cell DbvCell.kind@ match
+                [SqKind.null | DBV_COMPUTED | DBV_UNKNOWN | DBV_GONE] => TUI_DIM bor
+                [SqKind.blob] => TUI_MAGENTA tui_color bor
+                [_] => p.keys@ c key-of if TUI_CYAN tui_color bor end
+            end
+        end
+    end
+end
+
+#page-free [* | p:Page] -> [*]
+word page-free
+    let p:Page in
+        p.finder@ if p.finder@ dbv_set_free end
+        p.table@ table-free p.keys@ dbv_keys_free p.set@ dbv_set_free
+        p.title@ strbuf_free p.broken@ strbuf_free p hfree
+    end
+end
+
+#page-names [* | p:Page] -> [*]
+# What the page shows, in words: its title.
+word page-names
+    let p:Page in
+        p.set@ p.title@ strbuf_reset let s:DbvSet sb in
+            sb s.table@ strbuf_append s.only@ nip if " in the partial index " strbuf_append s.only@ strbuf_append end sb!
+            s.ifs@ da_len for i in
+                s.ifs@ i da_get as DbvIf let q:DbvIf in
+                    sb i if ", " else " where " end strbuf_append sb!
+                    q.col@ 0 < if sb "a text has '" strbuf_append q.text@ strbuf_append "'" strbuf_append sb!
+                    else
+                        SqValue.size halloc as SqValue let v:SqValue in
+                            q.value@ 0 v _sq_value_at
+                            sb q.name@ strbuf_append
+                            v.kind@ SqKind.null == if " is NULL" else " = " end strbuf_append sb!
+                            v.kind@ match
+                                [SqKind.null] =>
+                                [SqKind.int] => sb v.v@ strbuf_append_int sb!
+                                [SqKind.real] => sb v.v@ as float _sq_real_text sb!
+                                [SqKind.text] => sb "'" strbuf_append v.v@ as ptr v.n@ 40 tui_fit strbuf_append v.n@ 40 > if "…" strbuf_append end "'" strbuf_append sb!
+                                [_] => sb "a blob of " strbuf_append v.n@ strbuf_append_int " bytes" strbuf_append sb!
+                            end
+                            v hfree
+                        end
+                    end
+                end
+            end
+            s.ifs@ da_len if s.open@ if
+                s.key@ 0 == if sb " (every row is looked at)" strbuf_append sb! end
+            elif s.index@ nip if sb " (by the index " strbuf_append s.index@ strbuf_append ")" strbuf_append sb! end end
+            p.sort_col@ 0 >= if
+                sb ", by " strbuf_append p.t@ p.sort_col@ sq_column_at SqColumn.name@ strbuf_append
+                p.sort_desc@ if ", the greatest first" strbuf_append end
+                s.list@ if " (sorted)" strbuf_append elif s.index@ nip if " (index " strbuf_append s.index@ strbuf_append ")" strbuf_append end
+                sb!
+            elif s.ifs@ da_len 0 == s.index@ nip 0 != and s.only@ nip 0 == and if sb " in the order of the index " strbuf_append s.index@ strbuf_append sb! end
+            sb p.title!
+        end
+    end
+end
+
+#page-forget [* | p:Page] -> [*]
+# The page's order is another one: what was looked for in the old one ends.
+word page-forget
+    let p:Page in
+        p.finder@ if p.finder@ dbv_set_free 0 p.finder! end
+        p.broken@ strbuf_reset p.broken!
+        0 p.last! 0 p.middle! 0 p.stale!
+        p page-names
+    end
+end
+
+#cursor-to [*, t:TuiTable, sel:int | top:int] -> [*]
+# The cursor is on that row of the window, which can be one that is read
+# only later.
+word cursor-to
+    let t:TuiTable sel top in
+        # (it does not stay on the row whose number it had)
+        0 t.has_key!  sel t.sel!  top t.top!
+    end
+end
+
+#page-top [* | p:Page] -> [*]
+# The cursor goes to the first row.
+word page-top
+    let p:Page in
+        p.set@ DbvSet.at_start@ not if p.set@ dbv_start end
+        p.table@ 0 0 cursor-to
+        0 p.last! 0 p.middle!  p.broken@ strbuf_reset p.broken!
+    end
+end
+
+#page-marks [* | p:Page] -> [*]
+# The mark at the title of the column that the rows are sorted by.
+word page-marks
+    let p:Page in
+        p.table@ let t:TuiTable in
+            p.sort_col@ 0 >= if p.sort_col@ p.extra@ + else -1 end t.sort_col!
+            p.sort_desc@ if -1 else 1 end t.sort_dir!
+        end
+    end
+end
+
+#stop-job [* | app:App] -> [*]
+# Ends the search or the sort under way.
+word stop-job
+    let app:App in
+        app.sort@ if app.sort@ dbv_sort_free 0 app.sort! end
+        Job.none app.job!
+    end
+end
+
+#page-sort [*, app:App, col:int | desc:flag] -> [*]
+# Sorts the page by the table's column (-1: its own order).
+word page-sort
+    let app:App col desc in
+        app stop-job
+        app.page@ let p:Page in
+            p not if ret end
+            col 0 >= if
+                p.t@ col sq_column_at SqColumn.slot@ 0 < if app "the values of this column are not in the file" say ret end
+            end
+            p.set@ col desc dbv_order if
+                col p.sort_col! desc p.sort_desc!
+                p page-forget p page-top p page-marks
+            else
+                p.set@ col desc dbv_sort_new app.sort!  Job.sort app.job!
+            end
+        end
+    end
+end
+
+#page-new [*, app:App | s:DbvSet] -> [*]
+# Shows the set (which it takes) on a page of its own; Backspace goes back to
+# the one before.
+word page-new
+    let app:App s:DbvSet in
+        app stop-job
+        Page.size halloc as Page s.file@ DbvFile.db@ s.table@ sq_table let p:Page t:SqTable in
+            app.page@ p.before!  s p.set!  t p.t!  t dbv_keys p.keys!
+            t.keyed@ t.rowid@ 0 >= or not p.extra!  0 p.col!
+            -1 p.sort_col! 0 p.sort_desc! 0 p.finder! -1 p.find_col!
+            0 p.last! 0 p.middle! 0 p.stale!  64 strbuf_new p.broken!  64 strbuf_new p.title!
+            q( p app | p @ app @ page-cell ) tui_table_new let table:TuiTable in
+                table p.table!
+                p.extra@ if table "rowid" 5 TUI_COL_FIT TUI_COL_RIGHT bor tui_table_column end
+                t sq_column_count for i in
+                    t i sq_column_at let c:SqColumn in
+                        table c.name@ dup 40 min 3 max TUI_COL_FIT
+                        c.affinity@ SqAffinity.integer == c.affinity@ SqAffinity.real == or c.affinity@ SqAffinity.numeric == or if TUI_COL_RIGHT bor end
+                        tui_table_column
+                    end
+                end
+                TUI_BOLD table.sel_attr!  TUI_BOLD TUI_UNDERLINE bor table.title_attr!  2 table.gap!
+                t sq_column_count p.extra@ + 2 > table.fixed!
+                q( p | p @ page-look ) table.style!
+                q( app | let col dir in app @ col app @ App.page@ Page.extra@ - dir 0 < page-sort end ) table.sorter!
+            end
+            p page-names
+            p app.page!  View.rows app.view!
+        end
+    end
+end
+
+#pages-free [* | app:App] -> [*]
+word pages-free
+    let app:App in
+        app stop-job
+        while app.page@ do app.page@ let p:Page in p.before@ app.page! p page-free end end
+    end
+end
+
+#page-back [* | app:App] -> [*]
+word page-back
+    let app:App in
+        app.page@ let p:Page in
+            p not if ret end
+            app stop-job
+            p.before@ if p.before@ app.page! p page-free else View.tables app.view! end
+        end
+    end
+end
+
+#page-fill [*, app:App, p:Page | until:int] -> [* | done:flag]
+# Reads what is missing around the rows shown: 1 when nothing is.
+word page-fill
+    let app:App p:Page until in
+        p.table@ p.set@ app.scr@ tui_rows let t:TuiTable s:DbvSet h in
+            s dbv_count let n in
+                n 0 == s.at_end@ and s.at_start@ not and let from_end in
+                    from_end p.last@ s.at_start@ not and n h < and or if 1
+                    elif s.at_end@ not n t.sel@ h 2 * + 1 + < and if 0
+                    elif s.at_start@ not t.sel@ h < and if 1
+                    else 0 p.last! 0 p.middle! 1 ret end
+                    let back in
+                        p page-row let keep in
+                            back if s h 3 * until dbv_less else s h 3 * until dbv_more end drop
+                            keep if s.rows@ keep da_find else -1 end let at in
+                                at 0 >= if t at t.top@ at t.sel@ - + cursor-to end
+                            end
+                        end
+                        t s dbv_count tui_table_set_count
+                        from_end p.last@ or if t s dbv_count 1 - tui_table_select_at end
+                        p.middle@ if t.sel@ t.height@ 2 / - 0 max t.top! end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#page-jump [*, p:Page | r:DbvRow] -> [*]
+# The cursor goes to a row of the set (r is another set's).
+word page-jump
+    let p:Page r:DbvRow in
+        p.set@ p.table@ let s:DbvSet t:TuiTable in
+            s dbv_count for i in
+                s i dbv_row let q:DbvRow in
+                    s.list@ if q.number@ r.number@ == else q.place@ r.place@ dbv_same? end if t i tui_table_select_at ret end
+                end
+            end
+            s.list@ if s r.number@ dbv_go_number else s r.place@ dbv_go end
+            t 0 0 cursor-to  1 p.middle! 0 p.last!
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Searching
+# ---------------------------------------------------------------------------
+
+#search [*, app:App | dir:int] -> [*]
+# Looks for the words of the last / below the cursor (1) or above it (-1).
+word search
+    let app:App dir in
+        app stop-job
+        app.page@ let p:Page in
+            app.words@ strbuf_len 0 == if app "/ says what to look for" say ret end
+            p page-row let r:DbvRow in
+                r not if app "there are no rows here" say ret end
+                p.finder@ not if p.set@ dbv_like p.finder! p.finder@ app.words@ strbuf_str dbv_has end
+                p.finder@ let s:DbvSet in
+                    s.list@ if s r.number@ dir 0 > if 1 + end dbv_go_number
+                    else s r.place@ dbv_go 0 s.with_after! end
+                end
+                dir app.dir!  Job.search app.job!
+            end
+        end
+    end
+end
+
+#search-step [*, app:App | until:int] -> [*]
+word search-step
+    let app:App until in
+        app.page@ let p:Page in
+            p.finder@ let s:DbvSet in
+                s 1 until app.dir@ 0 > if dbv_more else dbv_less end not if ret end
+                Job.none app.job!
+                s dbv_count 0 == if
+                    app app.dir@ 0 > if "no row further down has it (N looks up)" else "no row further up has it (n looks down)" end say ret
+                end
+                s app.dir@ 0 > if 0 else s dbv_count 1 - end dbv_row let r:DbvRow in
+                    p r page-jump
+                    # (the column it is in, as far as its start tells)
+                    64 strbuf_new let sb in
+                        r.count@ for i in
+                            sb strbuf_reset r i dbv_cell dbv_cell_text sb!
+                            r i dbv_cell DbvCell.kind@ as SqKind let k:SqKind in k SqKind.null != k SqKind.blob != and end if
+                                sb strbuf_str app.words@ strbuf_str contains_ci? if i p.extra@ + p.col! break end
+                            end
+                        end
+                        sb strbuf_free
+                    end
+                end
+            end
+        end
+    end
+end
+
+#sort-step [*, app:App | until:int] -> [*]
+word sort-step
+    let app:App until in
+        app.sort@ let q:DbvSort in
+            q until dbv_sort_step not if ret end
+            q dbv_sort_done
+            app.page@ let p:Page in
+                q.col@ p.sort_col! q.desc@ p.sort_desc!
+                p page-forget p page-top p page-marks
+            end
+            app stop-job
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Work between the keys
+# ---------------------------------------------------------------------------
+
+#do-work [*, app:App | until:int] -> [* | busy:flag]
+# One step of what is to be done, the most wanted first; 0: nothing is.
+word do-work
+    let app:App until in
+        app.job@ match
+            [Job.search] => app until search-step 1 ret
+            [Job.sort] => app until sort-step 1 ret
+            [_] =>
+        end
+        app.page@ let p:Page in
+            app.view@ View.rows == p 0 != and if p.broken@ strbuf_len 0 == else 0 end if
+                app p until page-fill not if 1 ret end
+                p.set@ DbvSet.open@ 0 == if
+                    p.set@ DbvSet.first@ 0 < p.set@ dbv_count 0 > and if p.set@ until dbv_lead_step drop 1 ret end
+                    p.set@ DbvSet.total@ 0 < if p.set@ until dbv_count_step drop 1 ret end
+                end
+            end
+        end
+        app until count-items not
+    end
+end
+
+#work [* | app:App] -> [* | busy:flag]
+# A slice of work: 0 when there is none left.
+word work
+    0 let app:App busy in
+        app.wait_until@ monotonic_ns > if 1 ret end
+        try
+            app monotonic_ns SLICE + do-work busy!
+            0 app.waits!
+        catch let err in
+            app err error-text str_copy let msg:str in
+                err busy-error? app.waits@ 20 < and if
+                    app.waits@ 1 + app.waits!
+                    monotonic_ns 300000000 + app.wait_until!
+                    app "another program writes to the file: waiting" say
+                else
+                    app msg say
+                    app.job@ Job.none == if app.page@ let p:Page in p if p.broken@ strbuf_reset msg strbuf_append p.broken! end end end
+                    app stop-job
+                end
+                msg str_free
+            end
+            err err_free
+            1 busy!
+        end end
+        busy
+    end
+end
+
+#page-reload [* | p:Page] -> [*]
+# Reads the rows shown again, from the first of them on.
+word page-reload
+    let p:Page in
+        p.set@ p.table@ let s:DbvSet t:TuiTable in
+            p.broken@ strbuf_reset p.broken!
+            s.list@ if 1 p.stale! ret end
+            t.top@ let top in
+                s.at_start@ top 0 == and s dbv_count top <= or if
+                    s dbv_start
+                else
+                    s top dbv_row DbvRow.place@ dbv_places_copy let place:SqValues in s place dbv_go place sq_values_free end
+                    t t.sel@ top - 0 cursor-to
+                end
+            end
+            s dbv_recount
+        end
+    end
+end
+
+#tables-changed? [* | app:App] -> [* | flag:flag]
+# Whether a table that a page shows is another one now, or gone.
+word tables-changed?
+    let app:App in
+        app.page@ let p:Page in
+            while p do
+                app.f@ DbvFile.db@ p.t@ SqTable.name@ sq_has_table? not if 1 ret end
+                app.f@ DbvFile.db@ p.t@ SqTable.name@ sq_table let t:SqTable in
+                    t.sql@ p.t@ SqTable.sql@ streq not if 1 ret end
+                    t p.t!
+                end
+                p.before@ p!
+            end
+        end
+        0
+    end
+end
+
+#file-changed [* | app:App] -> [*]
+# Another program wrote to the file: all is read again but what is sorted.
+word file-changed
+    let app:App in
+        app.tables@ app.f@ DbvFile.db@ Sqlite.tables@ != if
+            app items-read
+            app tables-changed? if
+                app pages-free View.tables app.view!
+                app "another program changed the tables" say ret
+            end
+        end
+        app.items@ da_len for i in
+            app i item-at let it:Item in
+                it.count@ -2 != if
+                    -1 it.count!  it.set@ if it.set@ dbv_set_free 0 it.set! end
+                end
+            end
+        end
+        app.page@ let p:Page in while p do p page-reload p.before@ p! end end
+        app "the file was written to by another program" say
+    end
+end
+
+#poll [* | app:App] -> [*]
+# Looks whether the file changed.
+word poll
+    let app:App in
+        monotonic_ns app.polled!
+        try
+            app.f@ dbv_poll match
+                [1] => app file-changed
+                [2] => app.gone@ not if 1 app.gone! app "another file has this name now: r opens it" say end
+                [_] =>
+            end
+        catch let err in
+            err busy-error? not if app app err error-text say end
+            err err_free
+        end end
+    end
+end
+
+#open-file [*, app:App | path:str] -> [*]
+# Opens the file (again), or throws.
+word open-file
+    let app:App path:str in
+        path dbv_open let f:DbvFile in
+            app pages-free  app items-free
+            app.f@ if app.f@ dbv_close end
+            f app.f!  0 app.gone!  View.tables app.view!
+        end
+        app items-read
+        app poll
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  A row as a card, a value as text
+# ---------------------------------------------------------------------------
+
+#add-hex [*, sb:ptr, addr:ptr | len:int] -> [* | sb:ptr]
+# Lines of 16 bytes: where they are, in hex, as characters.
+word add-hex
+    let sb a n in
+        n 15 + 16 / for line in
+            line 16 * let at in
+                sb "  " strbuf_append sb!
+                4 for k in at 12 k 4 * - shr 15 band let d in sb d 10 < if '0' else 'W' end d + strbuf_append_char sb! end end
+                16 for k in
+                    sb k 7 band 0 == if "  " else " " end strbuf_append sb!
+                    at k + n < if
+                        a at + k + c@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end
+                    else sb "  " strbuf_append sb! end
+                end
+                sb "  " strbuf_append sb!
+                n at - 16 min for k in
+                    a at + k + c@ let b in sb b 32 >= b 127 < and if b else '.' end strbuf_append_char sb! end
+                end
+                sb "\n" strbuf_append sb!
+            end
+        end
+        sb
+    end
+end
+
+#add-text [*, sb:ptr | s:str] -> [* | sb:ptr]
+# The text with its lines (all but the first two columns in), other signs
+# that are none of a text as dots.
+word add-text
+    let sb s:str in
+        s.len for i in
+            s.ptr i + c@ let b in
+                sb b 32 >= b '\n' == or b '\t' == or b 127 != and if b strbuf_append_char else "·" strbuf_append end
+                b '\n' == if "  " strbuf_append end sb!
+            end
+        end
+        sb
+    end
+end
+
+#card-value [*, view:ptr, c:SqRows, i:int | width:int] -> [*]
+# Column i of the row: its name, and its value beside it or below.
+word card-value
+    let view c:SqRows i width in
+        c.table@ i sq_column_at 256 strbuf_new let col:SqColumn sb in
+            defer sb strbuf_free end
+            sb col.name@ strbuf_append sb!
+            view tui_view_line_count let line in
+                col.slot@ 0 < if
+                    sb width ' ' strbuf_pad_to "  (computed, not in the file)" strbuf_append sb!
+                    view sb strbuf_str 0 tui_view_add  view line 0 width TUI_DIM tui_view_span ret
+                end
+                c i sq_kind let k:SqKind in
+                    c i CARD_MOST sq_start let s:str total in
+                        k SqKind.text == if s '\n' index_of_byte 0 >= s.len 200 > or s.len 0 > and else k SqKind.blob == end if
+                            sb k SqKind.blob == if "  a blob of " else "  a text of " end strbuf_append total add-count " bytes" strbuf_append sb!
+                            view sb strbuf_str 0 tui_view_add
+                            view line 0 col.name@ nip TUI_BOLD tui_view_span
+                            view line col.name@ nip 200 TUI_DIM tui_view_span
+                            sb strbuf_reset
+                            k SqKind.blob == if s.len 4096 min s.len! s add-hex else "  " strbuf_append s add-text end
+                            s.len total < if "\n  (" strbuf_append total s.len - add-count " more bytes)" strbuf_append end
+                            sb!
+                            view sb strbuf_str 0 tui_view_add
+                        else
+                            sb width ' ' strbuf_pad_to "  " strbuf_append
+                            k SqKind.null == if "NULL" strbuf_append else s add-text end
+                            sb!
+                            view sb strbuf_str 0 tui_view_add
+                            view line 0 col.name@ nip TUI_BOLD tui_view_span
+                            k SqKind.null == if view line width 2 + 4 TUI_DIM tui_view_span end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#card-fill [* | app:App] -> [*]
+# The window's text: the row the cursor is on, whole.
+word card-fill
+    let app:App in
+        app.text@ tui_view_clear app.text@ 0 tui_view_set_top
+        app.page@ let p:Page in
+            p page-row let r:DbvRow in
+                r not if app.text@ "there is no row" 0 tui_view_add ret end
+                try
+                    p.set@ r.place@ dbv_walk_at let c:SqRows in
+                        c not if app.text@ "the row is not there any more" 0 tui_view_add
+                        else
+                            defer c sq_rows_free end
+                            5 let width in
+                                p.t@ sq_column_count for i in p.t@ i sq_column_at SqColumn.name@ nip width max 24 min width! end
+                                p.extra@ if
+                                    64 strbuf_new "rowid" strbuf_append width ' ' strbuf_pad_to "  " strbuf_append r.id@ strbuf_append_int let sb in
+                                        app.text@ sb strbuf_str 0 tui_view_add  app.text@ 0 0 5 TUI_DIM tui_view_span
+                                        sb strbuf_free
+                                    end
+                                end
+                                p.t@ sq_column_count for i in app.text@ c i width card-value end
+                            end
+                        end
+                    end
+                catch let err in
+                    app.text@ app err error-text 0 tui_view_add err err_free
+                end end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  What the keys do with a cell
+# ---------------------------------------------------------------------------
+
+#row-walk [* | app:App] -> [* | c:SqRows]
+# A walk on the cursor's row (sq_rows_free it), 0 after saying that there is
+# none.
+word row-walk
+    let app:App in
+        app.page@ let p:Page in
+            p page-row let r:DbvRow in
+                r not if app "there is no row here" say 0 as SqRows ret end
+                p.set@ r.place@ dbv_walk_at let c:SqRows in
+                    c not if app "the row is not there any more" say end
+                    c
+                end
+            end
+        end
+    end
+end
+
+#open-narrow [*, app:App, col:int | vs:SqValues] -> [*]
+# A page with only the rows that have this value.
+word open-narrow
+    let app:App col vs:SqValues in
+        app.page@ Page.set@ dbv_narrow let n:DbvSet in
+            n col vs dbv_is n dbv_plan n dbv_start
+            app n page-new
+        end
+    end
+end
+
+#filter-cell [* | app:App] -> [*]
+# Only the rows with the cursor's value in its column.
+word filter-cell
+    let app:App in
+        app.page@ dup Page.col@ page-table-col let col in
+            col 0 < if app "a rowid is there once: g goes to one" say ret end
+            app row-walk let c:SqRows in
+                c not if ret end
+                sq_values_new let vs:SqValues in
+                    try defer c sq_rows_free end vs c col dbv_add
+                    catch let err in vs sq_values_free err throw end end
+                    app col vs open-narrow
+                end
+            end
+        end
+    end
+end
+
+#follow [* | app:App] -> [*]
+# Goes to the row that the cursor's column refers to.
+word follow
+    let app:App in
+        app.page@ let p:Page in
+            p.keys@ p p.col@ page-table-col key-of let k:DbvKey in
+                k not p.keys@ da_len 1 == and if p.keys@ 0 da_get as DbvKey k! end
+                k not if
+                    app p.keys@ da_len if "this column refers to no other table: those that do are cyan" else "this table refers to no other one" end say ret
+                end
+                app row-walk let c:SqRows in
+                    c not if ret end
+                    defer c sq_rows_free end
+                    app.f@ k c dbv_follow let n:DbvSet in
+                        n if n dbv_start app n page-new
+                        else app "NULL: it refers to no row" say end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#copy-text [*, app:App, sb:ptr | what:str] -> [*]
+# Puts it on the clipboard.
+word copy-text
+    let app:App sb what:str in
+        sb strbuf_len COPY_MOST > if app sb strbuf_len "%d bytes are too many for the clipboard" sprintf say-new ret end
+        tui_active? if sb strbuf_str tui_clipboard end
+        app what sb strbuf_len "%s copied: %d bytes" sprintf say-new
+    end
+end
+
+#add-whole [*, sb:ptr, c:SqRows | i:int] -> [* | sb:ptr]
+# Appends all of the value: a blob as x'0102', NULL as nothing.
+word add-whole
+    let sb c:SqRows i in
+        c.table@ i sq_column_at SqColumn.slot@ 0 < if sb ret end
+        c i sq_kind SqKind.blob == if
+            sb "x'" strbuf_append sb!
+            c i COPY_MOST 2 / 1 + sq_start drop let s:str in
+                s.len for k in s.ptr k + c@ let b in b 16 < if sb '0' strbuf_append_char sb! end sb b strbuf_append_hex sb! end end
+            end
+            sb "'" strbuf_append
+        else sb c i COPY_MOST 1 + sq_start drop strbuf_append end
+    end
+end
+
+#copy [*, app:App | all:flag] -> [*]
+# Copies the cursor's cell, or its row with tabs between the values.
+word copy
+    let app:App all in
+        app.page@ app row-walk let p:Page c:SqRows in
+            c not if ret end
+            256 strbuf_new let sb in
+                defer c sq_rows_free sb strbuf_free end
+                all if
+                    p.extra@ if sb c sq_rowid strbuf_append_int sb! end
+                    p.t@ sq_column_count for i in
+                        i p.extra@ + if sb '\t' strbuf_append_char sb! end
+                        sb c i add-whole sb!
+                    end
+                    app sb "the row is" copy-text
+                else
+                    p p.col@ page-table-col let i in i 0 < if sb c sq_rowid strbuf_append_int else sb c i add-whole end sb! end
+                    app sb "the value is" copy-text
+                end
+            end
+        end
+    end
+end
+
+#order-column [* | p:Page] -> [* | col:int]
+# The column that `g` takes a value of: -1 the rowid, -2: a row's number.
+word order-column
+    let p:Page in
+        p.set@ p.t@ let s:DbvSet t:SqTable in
+            s.list@ if -2 ret end
+            s.index@ nip if s.file@ DbvFile.db@ s.index@ sq_index else t.key@ end let ix:SqIndex in
+                s.key@ if
+                    # (of the rows with one value: they are in the order of the rowid)
+                    ix 0 == if -3 elif ix.count@ 1 == t.keyed@ not and s.key@ sq_values_count 1 == and if -1 else -3 end ret
+                end
+                ix if ix 0 sq_key_at SqKey.column@ else -1 end
+            end
+        end
+    end
+end
+
+#go-to [*, app:App | text:str] -> [*]
+# To the row with this rowid, value or number, or the next one there is.
+word go-to
+    let app:App text:str in
+        app.page@ let p:Page in
+            p.set@ p order-column let s:DbvSet col in
+                text trim text!
+                text.len 0 == if ret end
+                0 as SqValues let vs:SqValues in
+                    col 0 < if
+                        text parse_int not if drop app "a whole number is wanted" say ret end let n in
+                            col -2 == if
+                                s n 1 - 0 max s.list@ da_len 1 - min dbv_go_number
+                            else
+                                s.key@ if s.key@ dbv_places_copy else sq_values_new end vs!
+                                vs n sq_add_int
+                            end
+                        end
+                    else s col text dbv_typed vs! end
+                    vs if s vs dbv_go vs sq_values_free end
+                end
+                p.table@ 0 0 cursor-to
+                1 p.middle! 0 p.last!  p.broken@ strbuf_reset p.broken!
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Drawing
+# ---------------------------------------------------------------------------
+
+#window [*, app:App, height, width, title:str] -> [*, row, col, height | width]
+# A box in the middle of the screen, as large as fits: what is inside it.
+word window
+    let app:App h w title:str in
+        app.scr@ let scr in
+            h scr tui_rows min w scr tui_cols min let hh ww in
+                scr tui_rows hh - 2 / scr tui_cols ww - 2 / let row col in
+                    scr row col hh ww title 0 tui_box
+                    row 1 + col 2 + hh 2 - 0 max ww 4 - 0 max
+                end
+            end
+        end
+    end
+end
+
+#draw-window [*, app:App, title:str | hints:str] -> [*]
+# The text over the rest.
+word draw-window
+    let app:App title:str hints:str in
+        app.scr@ let scr in
+            app scr tui_rows 2 - scr tui_cols 4 - 110 min title window let row col h w in
+                app.text@ scr row col h 1 - 0 max w tui_view_draw
+                scr row h + 1 - col hints TUI_BOLD TUI_DIM col w + tui_hints drop
+            end
+        end
+    end
+end
+
+#draw-title [*, app:App | width] -> [*]
+# The file at the left.
+word draw-title
+    let app:App w in
+        app.f@ DbvFile.db@ let db:Sqlite in
+            128 strbuf_new " " strbuf_append app.f@ DbvFile.path@ path_base strbuf_append "  " strbuf_append
+            db.pages@ db.page_size@ * add-count " bytes, " strbuf_append
+            0 let n in
+                app.items@ da_len for i in app i item-at Item.ix@ 0 == if n 1 + n! end end
+                n strbuf_append_int n 1 == if " table" else " tables" end strbuf_append
+            end
+            db.wal@ if ", WAL" strbuf_append end
+            app.gone@ if "  (the file was replaced: r opens the new one)" strbuf_append end
+            let sb in
+                app.scr@ 0 sb strbuf_str TUI_REVERSE tui_bar
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+#draw-where [*, app:App, p:Page, row | width] -> [*]
+# What the page shows, and which row of how many the cursor is on.
+word draw-where
+    let app:App p:Page row w in
+        p.set@ p.table@ TuiTable.sel@ app.scr@ let s:DbvSet sel scr in
+            64 strbuf_new let sb in
+                s dbv_count if
+                    s sel dbv_number let n in
+                        n 0 >= if sb "row " strbuf_append n 1 + add-count sb! end
+                    end
+                    s.total@ 0 >= if sb sb strbuf_len if " of " strbuf_append end s.total@ add-count sb strbuf_len 0 == if " rows" strbuf_append end sb! end
+                elif s.at_start@ s.at_end@ and if sb "no rows" strbuf_append sb! end
+                p.stale@ if sb "  (the file changed: r sorts again)" strbuf_append sb! end
+                sb strbuf_str tui_width let used in
+                    scr row 1 p.title@ strbuf_str TUI_BOLD w used - 3 - tui_put_clip drop
+                    scr row w used - 1 - sb strbuf_str TUI_DIM tui_put drop
+                end
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+#draw-rows [*, app:App, p:Page, row, height | width] -> [*]
+word draw-rows
+    let app:App p:Page row h w in
+        app.scr@ p.table@ p.set@ let scr t:TuiTable s:DbvSet in
+            t s dbv_count tui_table_set_count
+            t scr row 0 h w tui_table_draw
+            # (the cursor's column is one of those shown)
+            p.col@ t.fixed@ >= if
+                p.col@ t.left@ < if p.col@ t.left! end
+                begin
+                    t.cols@ p.col@ da_get as TuiCol let c:TuiCol in
+                        c.w@ if c.x@ c.w@ + t.width@ < c.w@ c.room@ c.widest@ max w min >= or t.left@ p.col@ >= or else t.left@ p.col@ >= end if break end
+                    end
+                    t.left@ 1 + t.fixed@ max t.left!
+                    t scr row 0 h w tui_table_draw
+                again
+                t scr row 0 h w tui_table_draw
+            end
+            # its bar is for the rows it knows: another one for all
+            h 1 > if
+                scr row 1 + w 1 - h 1 - 1 ' ' 0 tui_fill
+                s dbv_count if
+                    s t.top@ dbv_number let first in
+                        first 0 >= s.total@ h 1 - > and if scr row 1 + w 1 - h 1 - first s.total@ h 1 - tui_scrollbar end
+                    end
+                end
+            end
+            s dbv_count 0 == if
+                p.broken@ strbuf_len if scr row 2 + 2 p.broken@ strbuf_str TUI_RED tui_color tui_put drop end
+            end
+        end
+    end
+end
+
+#draw-cell [*, app:App, p:Page, row | width] -> [*]
+# The cursor's cell: its column, type and value on a line of its own.
+word draw-cell
+    let app:App p:Page row w in
+        p page-row p p.col@ page-table-col app.scr@ let r:DbvRow i scr in
+            r not if ret end
+            i 0 < if scr row 1 "rowid " TUI_CYAN tui_color tui_put let x in scr row x r.id@ int>str 0 tui_put drop end ret end
+            p.t@ i sq_column_at let c:SqColumn in
+                scr row 1 c.name@ TUI_CYAN tui_color w tui_put_clip let x in
+                    i r.count@ >= if ret end
+                    128 strbuf_new let sb in
+                        c.type@ nip if sb " " strbuf_append c.type@ strbuf_append sb! end
+                        p.keys@ i key-of let k:DbvKey in k if sb " -> " strbuf_append k.table@ strbuf_append sb! end end
+                        scr row x sb strbuf_str TUI_DIM w tui_put_clip 2 + x!
+                        sb strbuf_reset r i dbv_cell let cell:DbvCell in
+                            cell dbv_cell_text sb!
+                            scr row x sb strbuf_str cell.kind@ as SqKind SqKind.null == if TUI_DIM else 0 end w tui_put_clip drop
+                        end
+                        sb strbuf_free
+                    end
+                end
+            end
+        end
+    end
+end
+
+const TABLE_HINTS "? help  Enter its rows  i about it  / find  2 rows  q quit"
+const ROW_HINTS "? help  Enter card  / search  = filter  s sort  o follow  g go to  y copy  Backspace back  q quit"
+
+#draw-progress [*, app:App | sb:ptr] -> [* | sb:ptr]
+# What is being done, or nothing.
+word draw-progress
+    let app:App sb in
+        app.page@ let p:Page in
+            app.job@ match
+                [Job.search] =>
+                    sb "searching for '" strbuf_append app.words@ strbuf_str strbuf_append "': " strbuf_append
+                    p.finder@ DbvSet.seen@ add-count " rows looked at  (Esc stops)" strbuf_append
+                [Job.sort] =>
+                    app.sort@ let q:DbvSort in
+                        sb "no index has this order, so all rows are read: " strbuf_append q.seen@ add-count
+                        q dbv_sort_part let n in n 0 >= if ", sorted " strbuf_append n strbuf_append_int "%" strbuf_append end end
+                        "  (Esc stops)" strbuf_append
+                    end
+                [_] =>
+                    sb p if
+                        app.view@ View.rows == p.set@ DbvSet.open@ 0 != and p.broken@ strbuf_len 0 == and
+                        p.set@ let s:DbvSet in s.at_end@ not s dbv_count app.scr@ tui_rows < and end and
+                        if p.set@ DbvSet.seen@ add-count " rows looked at  (Esc stops)" strbuf_append end
+                    end
+            end
+        end
+    end
+end
+
+#ask-label [* | app:App] -> [*, addr | len]
+# What the question at the bottom is (a new string).
+word ask-label
+    let app:App in
+        app.page@ let p:Page in
+            app.ask@ match
+                [Ask.search] => app.view@ View.tables == if "tables with " else "search: " end str_copy
+                [Ask.text] => "only rows that have the text: " str_copy
+                [Ask.value] => p.t@ p p.col@ page-table-col sq_column_at SqColumn.name@ "only rows where %s = " sprintf
+                [_] =>
+                    p order-column let col in
+                        col -2 == if "go to row number: " str_copy elif col -1 == if "go to rowid: " str_copy
+                        else p.t@ col sq_column_at SqColumn.name@ "go to %s = " sprintf end
+                    end
+            end
+        end
+    end
+end
+
+#draw-bottom [*, app:App, row | width] -> [*]
+# A question, what is being done, what was said last, or the keys.
+word draw-bottom
+    let app:App row w in
+        app.scr@ let scr in
+            app.mode@ Mode.ask == if
+                app ask-label let label:str in
+                    scr row 1 label TUI_BOLD tui_put let x in
+                        app.input@ scr row x w x - 1 - 1 max TUI_UNDERLINE tui_input_draw
+                    end
+                    label str_free
+                end
+                ret
+            end
+            app 64 strbuf_new draw-progress let sb in
+                sb strbuf_len if scr row 1 sb strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
+                elif app.said@ strbuf_len monotonic_ns app.said_until@ < and if scr row 1 app.said@ strbuf_str TUI_YELLOW tui_color w tui_put_clip drop
+                else scr row 1 app.view@ View.tables == if TABLE_HINTS else ROW_HINTS end TUI_BOLD TUI_DIM w tui_hints drop end
+                sb strbuf_free
+            end
+        end
+    end
+end
+
+const VIEW_NAMES "1 tables|2 rows"
+
+const HELP "Keys
+
+arrows, h j k l, PgUp PgDn    move the cursor (the wheel and a click too)
+Home End                      the first, the last row
+Tab  1 2                      the tables, the rows
+?  q                          this help, quit
+
+The tables
+
+Enter                         the rows; of an index: in its order
+i                             columns, keys, indexes and the statement that made it
+/                             only those with these words
+r                             read again
+
+The rows
+
+Enter  v                      the row as a card, all values whole;
+                              ] and [ go to the next and the one before
+/  n  N                       search all columns for a text, the next, the one before
+=                             only rows with this value in the column
+f                             only rows with a value that is typed
+&                             only rows that have a text somewhere
+s                             sort by the column; once more: the greatest first
+S                             the table's own order again
+o                             the row in another table that a cyan value refers to
+Backspace                     back to the page before
+g                             go to a rowid; when sorted, to a value or a row's number
+y  Y                          copy the value, the row (with tabs)
+w                             wide columns, or not
+i                             about the table
+r                             read again, sort again
+Esc                           stop what is being done
+
+NULL is grey; a text '' shows nothing. A blob is x'..' with its size.
+
+Values are found by an index when there is one, else every row is looked at: the
+title says which. The file is locked only while something is read, so other
+programs can write to it; what they wrote is shown within a second. Rows that
+were sorted stay as they were until r."
+
+#draw [* | app:App] -> [*]
+# Everything, each time: tui_render sends what changed.
+word draw
+    let app:App in
+        app.scr@ app.page@ let scr p:Page in
+            scr tui_rows scr tui_cols let h w in
+                scr tui_clear
+                scr tui_cursor_hide
+                app w draw-title
+                VIEW_NAMES '|' split_char let names in
+                    scr 1 0 names app.view@ TUI_DIM TUI_BOLD TUI_UNDERLINE bor tui_tabs let x in
+                        app.view@ View.tables == app.list@ TuiTable.filter@ strbuf_str nip 0 != and if
+                            scr 1 x 2 + "with '" TUI_DIM tui_put let y in
+                                scr 1 y app.list@ TuiTable.filter@ strbuf_str TUI_YELLOW tui_color tui_put let z in scr 1 z "'" TUI_DIM tui_put drop end
+                            end
+                        end
+                    end
+                    names strlist_free
+                end
+                app.view@ View.tables == if
+                    # what the selected one is, beside the list when there is room
+                    w 110 >= if w 3 * 5 / else w end let left in
+                        app.list@ scr 2 0 h 3 - 0 max left tui_table_draw
+                        left w < h 6 > and if
+                            app.list@ tui_table_row let row in
+                                row 0 >= app.mode@ Mode.normal == app.mode@ Mode.ask == or and if
+                                    app.text@ tui_view_clear
+                                    512 strbuf_new app row item-at about-item let sb in app.text@ sb strbuf_str 0 tui_view_add sb strbuf_free end
+                                    app.text@ scr 2 left 2 + h 3 - w left - 2 - tui_view_draw
+                                end
+                            end
+                        end
+                    end
+                    app.items@ da_len 0 == if scr 3 2 "the file has no tables" TUI_DIM tui_put drop end
+                elif p if
+                    app p 2 w draw-where
+                    app p 3 h 5 - 0 max w draw-rows
+                    h 6 > if app p h 2 - w draw-cell end
+                else scr 3 2 "Enter on a table shows its rows" TUI_DIM tui_put drop end
+                h 2 > if app h 1 - w draw-bottom end
+                app.mode@ match
+                    [Mode.card] => app p.set@ DbvSet.table@ "] next  [ before  Up Down scroll  Esc back" draw-window
+                    [Mode.about] => app "about" "Up Down scroll  Esc back" draw-window
+                    [Mode.help] => app "l2 dbview" "Up Down scroll  Esc back" draw-window
+                    [_] =>
+                end
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Keys
+# ---------------------------------------------------------------------------
+
+#open-item [* | app:App] -> [*]
+# The rows of the table (or in the order of the index) that is selected.
+word open-item
+    let app:App in
+        app.list@ tui_table_row let row in
+            row 0 < if ret end
+            app row item-at let it:Item in
+                it.t@ let t:SqTable in
+                    t.form@ SqForm.table != if app t.name@ it item-kind "%s is a %s: its rows are not in the file (i shows what it is)" sprintf say-new ret end
+                    t.problem@ nip if app t.name@ t.problem@ "the statement that made %s is not understood: %s" sprintf say-new ret end
+                    app.f@ t.name@ dbv_set let s:DbvSet in
+                        defer on-failure s dbv_set_free end
+                        s dbv_plan
+                        it.ix@ if s it.ix@ SqIndex.name@ dbv_by end
+                        s dbv_start
+                        app pages-free
+                        app s page-new
+                    end
+                end
+            end
+        end
+    end
+end
+
+#show-about [* | app:App] -> [*]
+# The window with everything about the table or index.
+word show-about
+    let app:App in
+        app.text@ tui_view_clear app.text@ 0 tui_view_set_top
+        512 strbuf_new app.view@ View.tables == if
+            app.list@ tui_table_row let row in row 0 >= if app row item-at about-item end end
+        elif app.page@ if
+            app.items@ da_len for i in
+                app i item-at let it:Item in it.t@ app.page@ Page.t@ == it.ix@ 0 == and if it about-item break end end
+            end
+        end
+        let sb in
+            sb strbuf_len if app.text@ sb strbuf_str 0 tui_view_add Mode.about app.mode! end
+            sb strbuf_free
+        end
+    end
+end
+
+#begin-ask [*, app:App, ask:Ask | text:str] -> [*]
+# Asks for a text at the bottom.
+word begin-ask
+    let app:App ask text:str in
+        ask app.ask!  app.input@ text tui_input_set  Mode.ask app.mode!
+    end
+end
+
+#answer [*, app:App | text:str] -> [*]
+# Enter in a question.
+word answer
+    let app:App text:str in
+        app.ask@ match
+            [Ask.search] =>
+                app.view@ View.tables == if ret end
+                text.len if app.words@ strbuf_reset text strbuf_append app.words! end
+                app.page@ let p:Page in p.finder@ if p.finder@ dbv_set_free 0 p.finder! end end
+                app 1 search
+            [Ask.text] =>
+                text.len 0 == if ret end
+                app.page@ Page.set@ dbv_narrow let n:DbvSet in
+                    n text dbv_has n dbv_plan n dbv_start
+                    app n page-new
+                end
+            [Ask.value] =>
+                app.page@ dup Page.col@ page-table-col let col in
+                    app col app.page@ Page.set@ col text dbv_typed open-narrow
+                end
+            [_] => app text go-to
+        end
+    end
+end
+
+#key-ask [*, app:App | key:int] -> [*]
+word key-ask
+    let app:App key in
+        app.view@ View.tables == let names in
+            app.input@ key tui_input_key match
+                [TUI_INPUT_SUBMIT] =>
+                    Mode.normal app.mode!
+                    app.input@ tui_input_text str_copy let text:str in defer text str_free end app text answer end
+                [TUI_INPUT_CANCEL] => Mode.normal app.mode! names if app.list@ "" tui_table_filter end
+                [TUI_INPUT_CHANGED] => names if app.list@ app.input@ tui_input_text tui_table_filter end
+                [TUI_INPUT_IGNORED] => names if app.list@ key tui_table_key drop end
+                [_] =>
+            end
+        end
+    end
+end
+
+#key-tables [*, app:App | key:int] -> [*]
+word key-tables
+    let app:App key in
+        key match
+            ['j'] => TUI_KEY_DOWN key!
+            ['k'] => TUI_KEY_UP key!
+            [_] =>
+        end
+        app.list@ key tui_table_key let did in
+            did 2 == if app open-item end
+            did if ret end
+        end
+        key match
+            ['/'] => app Ask.search app.list@ TuiTable.filter@ strbuf_str begin-ask
+            ['i'] => app show-about
+            ['r'] => app app.f@ DbvFile.path@ str_copy let path:str in defer path str_free end path open-file end
+            [TUI_KEY_ESC] => app.list@ "" tui_table_filter
+            [_] =>
+        end
+    end
+end
+
+#move-col [*, p:Page | by:int] -> [*]
+word move-col
+    let p:Page by in p.col@ by + p.table@ TuiTable.cols@ da_len 1 - min 0 max p.col! end
+end
+
+#click-col [* | p:Page] -> [*]
+# The cursor goes to the column clicked on.
+word click-col
+    let p:Page in
+        p.table@ TuiTable.cols@ let cols in
+            cols da_len for i in
+                cols i da_get as TuiCol let c:TuiCol in
+                    c.w@ tui_mouse_col c.x@ >= and if tui_mouse_col c.x@ c.w@ + 2 + < else 0 end if i p.col! ret end
+                end
+            end
+        end
+    end
+end
+
+#key-move [*, app:App, p:Page | key:int] -> [* | used:flag]
+# The keys that move the cursor.
+word key-move
+    let app:App p:Page key in
+        p.set@ p.table@ let s:DbvSet t:TuiTable in
+            key match
+                ['j'] => TUI_KEY_DOWN key!
+                ['k'] => TUI_KEY_UP key!
+                ['h'] => TUI_KEY_LEFT key!
+                ['l'] => TUI_KEY_RIGHT key!
+                ['G'] => TUI_KEY_END key!
+                [_] =>
+            end
+            key match
+                [TUI_KEY_LEFT] => p -1 move-col 1 ret
+                [TUI_KEY_RIGHT] => p 1 move-col 1 ret
+                [TUI_KEY_HOME] => p page-top 1 ret
+                [TUI_KEY_END] =>
+                    p.broken@ strbuf_reset p.broken!
+                    s.at_end@ if t s dbv_count 1 - 0 max tui_table_select_at
+                    else s dbv_end t 0 0 cursor-to 1 p.last! end
+                    1 ret
+                [TUI_KEY_CLICK] => p click-col
+                [_] =>
+            end
+            t key tui_table_key let did in
+                did if 0 p.last! end
+                did 2 == if app card-fill Mode.card app.mode! end
+                did
+            end
+        end
+    end
+end
+
+#key-rows [*, app:App, p:Page | key:int] -> [*]
+word key-rows
+    let app:App p:Page key in
+        key TUI_KEY_ESC == if
+            app.job@ Job.none != if app stop-job app "stopped" say
+            elif p.set@ DbvSet.open@ p.set@ DbvSet.at_end@ not and if p.broken@ strbuf_reset "stopped: r goes on" strbuf_append p.broken! app "stopped: r goes on" say end
+            ret
+        end
+        app p key key-move if ret end
+        key match
+            ['v'] => app card-fill Mode.card app.mode!
+            ['/'] => app Ask.search "" begin-ask
+            ['n'] => app 1 search
+            ['N'] => app -1 search
+            ['='] => app filter-cell
+            ['f'] =>
+                p p.col@ page-table-col 0 < if app "a rowid is there once: g goes to one" say else app Ask.value "" begin-ask end
+            ['&'] => app Ask.text "" begin-ask
+            ['s'] =>
+                p p.col@ page-table-col let col in
+                    app col dup p.sort_col@ == p.sort_desc@ not and page-sort
+                end
+            ['S'] => app -1 0 page-sort
+            ['o'] => app follow
+            [TUI_KEY_BACKSPACE | 'b'] => app page-back
+            ['g' | ':'] =>
+                p order-column -3 == if app "these rows have one value of an index of more columns: g cannot go to one" say
+                else app Ask.go "" begin-ask end
+            ['y'] => app 0 copy
+            ['Y'] => app 1 copy
+            ['w'] =>
+                app.wide@ not app.wide!
+                p.table@ TuiTable.cols@ let cols in cols da_len for i in cols i da_get 0 TuiCol.widest! end end
+            ['i'] => app show-about
+            ['r'] =>
+                p.stale@ p.sort_col@ 0 >= and p.set@ DbvSet.list@ 0 != and if app p.sort_col@ p.sort_desc@ page-sort
+                else p.set@ DbvSet.at_end@ not p.broken@ strbuf_len 0 != and if p.broken@ strbuf_reset p.broken! else p page-reload end end
+            [_] =>
+        end
+    end
+end
+
+#key-normal [*, app:App | key:int] -> [*]
+word key-normal
+    let app:App key in
+        key match
+            ['q' | TUI_KEY_F10] => 1 app.quit! ret
+            ['?' | TUI_KEY_F1] =>
+                app.text@ tui_view_clear app.text@ HELP 0 tui_view_add app.text@ 0 tui_view_set_top Mode.help app.mode! ret
+            [TUI_KEY_TAB | TUI_KEY_BACKTAB] => app.view@ View.tables == if View.rows else View.tables end app.view! ret
+            ['1'] => View.tables app.view! ret
+            ['2'] => View.rows app.view! ret
+            [_] =>
+        end
+        key 'r' == app.gone@ and if
+            app.f@ DbvFile.path@ str_copy let path:str in defer path str_free end app path open-file end ret
+        end
+        app.view@ View.tables == if app key key-tables
+        elif app.page@ if app app.page@ key key-rows end
+    end
+end
+
+#card-step [*, app:App | by:int] -> [*]
+# The card of the next row, or the one before.
+word card-step
+    let app:App by in
+        app.page@ let p:Page in
+            p.table@ TuiTable.sel@ by + let to in
+                to p.set@ dbv_count u< if p.table@ to tui_table_select_at app card-fill end
+            end
+        end
+    end
+end
+
+#handle-key [*, app:App | key:int] -> [*]
+word handle-key
+    let app:App key in
+        app.mode@ match
+            [Mode.normal] => app key key-normal
+            [Mode.ask] => app key key-ask
+            [_] =>
+                key match
+                    [TUI_KEY_ESC | TUI_KEY_ENTER | 'q' | TUI_KEY_BACKSPACE] => Mode.normal app.mode! ret
+                    [']' | '['] => app.mode@ Mode.card == if app key ']' == if 1 else -1 end card-step ret end
+                    ['j'] => TUI_KEY_DOWN key!
+                    ['k'] => TUI_KEY_UP key!
+                    [_] =>
+                end
+                app.text@ key tui_view_key drop
+        end
+    end
+end
+
+#handle [*, app:App | key:int] -> [*]
+# A key.  What it could not do is said.
+word handle
+    let app:App key in
+        key match
+            [3 | TUI_KEY_EOF] => 1 app.quit! ret
+            [12] => app.scr@ tui_invalidate ret
+            [26] => tui_suspend app.scr@ tui_invalidate ret
+            [TUI_KEY_RESIZE] => app.scr@ tui_term_size tui_screen_resize ret
+            [TUI_KEY_NONE] => ret
+            [_] =>
+        end
+        try app key handle-key
+        catch let err in
+            err busy-error? if app "another program writes to the file: try it again" say
+            else app app err error-text say end
+            err err_free
+        end end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Start and end
+# ---------------------------------------------------------------------------
+
+#app-new [*] -> [* | app:App]
+word app-new
+    App.size halloc as App let app:App in
+        app App.size memzero
+        View.tables app.view!  Mode.normal app.mode!  Job.none app.job!
+        32 da_new app.items!  tui_input_new app.input!  32 strbuf_new app.words!
+        tui_view_new app.text!  64 strbuf_new app.said!
+        q( app | app @ item-cell ) tui_table_new let table:TuiTable in
+            table app.list!
+            table "NAME" 12 TUI_COL_FIT tui_table_column
+            table "KIND" 5 TUI_COL_FIT tui_table_column
+            table "ROWS" 6 TUI_COL_NUMBER TUI_COL_DOWN bor TUI_COL_FIT bor tui_table_column
+            table "COLS" 4 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+            table "INDEXES" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+            table "COLUMNS" 10 TUI_COL_REST tui_table_column
+            2 table.gap!  1 table.fixed!
+            q( app | app @ item-value ) table.values!
+            q( app | let row col attr in
+                attr if attr
+                elif app @ row item-at Item.ix@ col 5 == or if TUI_DIM
+                else 0 end
+            end ) table.style!
+        end
+        app
+    end
+end
+
+#app-free [* | app:App] -> [*]
+word app-free
+    let app:App in
+        app pages-free app items-free
+        app.items@ da_free app.list@ table-free
+        app.input@ tui_input_free app.words@ strbuf_free app.text@ tui_view_free app.said@ strbuf_free
+        app.f@ if app.f@ dbv_close end
+        app.scr@ if app.scr@ tui_screen_free end
+        app hfree
+    end
+end
+
+#work-all [* | app:App] -> [*]
+# Everything there is to do, and the screen after it.
+word work-all
+    let app:App in
+        begin
+            while app work do
+                app.wait_until@ monotonic_ns > if 50 sleep_ms end
+            end
+            app draw
+            # (a wider screen, or another page, can want more)
+            app work not if break end
+        again
+        app draw
+    end
+end
+
+#run-headless [*, app:App, rows, cols | keys:str] -> [*]
+# Without a terminal: the keys (each part between newlines read on its
+# own), then the screen printed.
+word run-headless
+    let app:App rows cols keys:str in
+        rows cols tui_screen_new app.scr!
+        app work-all
+        keys '\n' split_char let parts in
+            parts strlist_len for i in
+                parts i strlist_get tui_feed
+                begin
+                    tui_next_key let key in
+                        key TUI_KEY_NONE == app.quit@ or if break end
+                        # (nothing here to suspend, nor another size)
+                        key 26 != if app key handle app work-all end
+                    end
+                again
+            end
+            parts strlist_free
+        end
+        app.scr@ tui_text write_buf
+    end
+end
+
+#run-tui [* | app:App] -> [* | ok:flag]
+# On the terminal, until it is told to stop.
+word run-tui
+    let app:App in
+        tui_init not if 0 ret end
+        tui_guard
+        tui_term_size tui_screen_new app.scr!
+        1 tui_mouse
+        0 0 let busy drawn in
+            begin
+                # (what is quickly done is not drawn half done)
+                busy not monotonic_ns drawn - 50000000 > or if app draw app.scr@ tui_render monotonic_ns drawn! end
+                busy if app.wait_until@ monotonic_ns > if 100 else 0 end else 1000 end tui_read_key let key in
+                    app key handle
+                    key TUI_KEY_NONE != if 0 drawn! end
+                end
+                app.quit@ if break end
+                monotonic_ns app.polled@ - POLL > if app poll end
+                app work busy!
+            again
+        end
+        tui_end
+        1
+    end
+end
+
+#options [*] -> [* | ap:ptr]
+word options
+    "l2 dbview" "Shows what is in a SQLite database file: its tables, and their rows.\nThe keys are listed under ?." ap_new
+    "FILE" "the database; after it, a table to begin with" ap_positional
+    "screen" 0 "ROWSxCOLS: draw once on such a screen, without a terminal" ap_option
+    "keys" 0 "the keys typed before that" ap_option
+end
+
+#wrong [* | text:str] -> [*]
+# Says it and ends.
+word wrong "l2 dbview: " ewrite_buf eputs 2 exit end
+
+#screen-size [* | text:str] -> [*, rows | cols]
+# `24x80`; 0 0 when it is not one.
+word screen-size
+    'x' str_cut drop let rows:str cols:str in
+        rows parse_int cols parse_int let r rok c cok in
+            rok cok and r 1 - 1000 u< and c 1 - 1000 u< and if r c else 0 0 end
+        end
+    end
+end
+
+#start [* | ap:ptr] -> [* | code:int]
+word start
+    let ap in
+        ap ap_pos_len let n in
+            n 0 == if "which file? l2 dbview FILE [TABLE]" wrong end
+            n 2 > if "one file and one table" wrong end
+            app-new let app:App in
+                defer app app-free end
+                try
+                    app ap 0 ap_pos open-file
+                    n 2 == if
+                        app.f@ ap 1 ap_pos dbv_set let s:DbvSet in s dbv_plan s dbv_start app s page-new end
+                    end
+                catch let err in
+                    err err_msg wrong
+                end end
+                ap "screen" ap_get let size:str headless in
+                    headless if
+                        size screen-size let rows cols in
+                            rows 0 == if "--screen takes ROWSxCOLS" wrong end
+                            app rows cols ap "keys" "" ap_get_or run-headless
+                        end
+                    else app run-tui not if "this is no terminal (--screen 24x80 draws without one)" wrong end end
+                end
+            end
+        end
+        0
+    end
+end
+
+#main [*] -> [* | code:int]
+word main
+    options let ap in
+        defer ap ap_free end
+        ap ap_parse match
+            [AP_HELP] => 0
+            [AP_ERROR] => 2
+            [_] => ap start
+        end
+    end
+end

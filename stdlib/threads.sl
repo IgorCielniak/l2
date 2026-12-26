@@ -402,7 +402,8 @@ end
 must-use
 
 #thread_spawn_sized [*, fn:WordAddr, arg, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr] || [* | neg_errno:int]
-# thread_spawn with stacks of the given sizes (rounded up to whole pages).
+# thread_spawn with stacks of the given sizes (rounded up to whole pages).  max_stack.sl's
+# stack-need gives those a word takes.
 word thread_spawn_sized __THREAD_CLONE_FLAGS _thread_spawn_flags end
 must-use
 

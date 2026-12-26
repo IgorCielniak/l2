@@ -59,6 +59,9 @@ word usage
     l2 merge BASE OURS THEIRS          two changed copies of a file merged by their definitions;
                                        --install makes it git's merge of *.sl in this repository
     l2 stack FILE WORD                 the stack after each token of WORD (names from effect comments)
+    l2 stack-depth [OPTIONS] [FILE [WORD]]
+                                       how many bytes of the three stacks the program takes: main,
+                                       each thread's and task's word (or WORD), and what adds the most
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
                                        server: vim, nvim, emacs, vscode or helix
@@ -1776,6 +1779,21 @@ word cmd-stack
         "l2lsp" cmd-tool
     end
 end command "stack"
+
+#cmd-stack-depth [* | args] -> [* | code]
+# l2 stack-depth [OPTIONS] FILE [WORD]: the build's code looked at, by the
+# plugin stack-depth.sl.
+word cmd-stack-depth
+    let args in
+        args compiler-cmd args source-or-project
+        g_rest @ strlist_len 1 > if "usage: l2 stack-depth [OPTIONS] [FILE [WORD]]" fail end
+        g_compiler @ da_clone g_file @ g_filen @ strlist_push g_opts @ append
+        "--no-artifact" strlist_push "-p" strlist_push
+        g_rest @ strlist_len if "stack-depth=" g_rest @ 0 strlist_get str_cat else "stack-depth" end strlist_push
+        command g_cwd @ if g_cwd @ g_cwdn @ cmd_cwd end
+        dup cmd_run swap cmd_free
+    end
+end command "stack-depth"
 
 #cmd-lsp [* | args] -> [* | code]
 word cmd-lsp

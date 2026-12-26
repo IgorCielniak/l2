@@ -24,6 +24,7 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/l2db.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 stack FILE WORD` | the stack after each token of a word |
+| `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 effects [--write] FILE...` | the effect comments FILE's definitions lack, from the effects l2s infers (`--write` adds them) |
 | `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`); create a project |
@@ -35,6 +36,36 @@ builds and runs with `l2s` (`--compiler PATH` names another compiler):
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
+
+## How deep the stacks go
+
+`l2 stack-depth FILE` compiles the program and reads its code: how many bytes main, and each word
+started as a thread or a task, can take of each stack, the words that add the most, and the
+deepest way:
+
+```
+$ l2 stack-depth app.sl
+main:
+  data    64 bytes: main 48, map_alloc 48
+          main 48 -> _thread_spawn_flags -32 -> map_alloc 48
+  return  104 bytes: _thread_spawn_flags 104
+          main -> _thread_spawn_flags 104
+  native  216 bytes: _oom_die 192, main 8, _thread_spawn_flags 8
+          main 16 -> _thread_spawn_flags 8 -> map_alloc -> mem.sl:__alloc_failed -> _oom_die 192
+work (started as a thread or a task):
+  data    0 bytes
+  return  16 bytes: work 16
+          work 16
+  native  80 bytes: puti 64, work 8
+          work 16 -> puti 64
+```
+
+A number below 0: the word takes cells before it goes on. `l2 stack-depth FILE WORD` is for one word.
+What cannot be followed (a call of an address, a C function, a word that calls itself) is listed below
+the numbers, which then are of the rest. The numbers are those of the build, so give the options the program is
+built with (`l2 stack-depth -O3 app.sl`). `trust` lines of
+[max_stack.sl](reference/modifiers.md#promises-about-the-stacks-max_stacksl), which makes such a
+number a promise, count. The command is a plugin: `l2s -p stack-depth=WORD app.sl --no-artifact`.
 
 ## Dependencies
 

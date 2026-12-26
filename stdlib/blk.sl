@@ -147,10 +147,20 @@ word allocator_hma
     q( blk_alloc ) q( blk_free ) q( blk_realloc ) allocator_new
 end
 
+#__a_call_alloc [*, size:int | q:Quot] -> [* | ptr:ptr]
+# An allocator's quotation called (each a word of its own, not inlined, as mem.sl's
+# __redirect_alloc: the words that use one keep to registers at -O3, and what they take of
+# the stacks without an allocator is known: stackdepth.sl).
+word __a_call_alloc qcall end noinline
+#__a_call_free [*, ptr:ptr, size:int | q:Quot] -> [*]
+word __a_call_free qcall end noinline
+#__a_call_realloc [*, ptr:ptr, old:int, new:int | q:Quot] -> [* | ptr':ptr]
+word __a_call_realloc qcall end noinline
+
 #a_alloc [*, A:ptr | size:int] -> [* | ptr:ptr]
 # size bytes from the allocator A (0: blk_alloc).
 word a_alloc
-    over if swap @ qcall else nip blk_alloc end
+    over if swap @ __a_call_alloc else nip blk_alloc end
 end
 
 #a_alloc0 [*, A:ptr | size:int] -> [* | ptr:ptr]
@@ -163,7 +173,7 @@ end
 #a_free [*, A:ptr, ptr:ptr | size:int] -> [*]
 # Gives a block from a_alloc back (its size given again).
 word a_free
-    2 pick if rot 8 + @ qcall else rot drop blk_free end
+    2 pick if rot 8 + @ __a_call_free else rot drop blk_free end
 end
 
 #a_realloc [*, A:ptr, ptr:ptr, old:int | new:int] -> [* | ptr':ptr]
@@ -171,7 +181,7 @@ end
 word a_realloc
     with a p o n in
         a @ if
-            p @ o @ n @ a @ 16 + @ qcall
+            p @ o @ n @ a @ 16 + @ __a_call_realloc
         else
             p @ o @ n @ blk_realloc
         end

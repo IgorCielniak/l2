@@ -12,6 +12,9 @@ l2c's said `(l2c)`).
 - `ct-lint-warn`'s place may say where it ends and what other places are related (`end_line`, `end_column`, `related`): a note, and keys of `--diagnostics-format json` and `sarif`. `ct-def-repeats` finds what bodies have more than once, `ct-def-tokens-effect` the stack effect of a part of one.
 - Fixed: a `const` in a plugin or lint with a dash in its name was an error, and in a file imported `as` a name a struct's field could not have the name of a word of the file.
 - `l2 db --ct FILE.sl` and lev's `:debug --ct`: macros, compile-time words, event handlers and rewrites debugged like a program: breakpoints with conditions, `step`, `next`, `finish`, the stacks, locals and callers, expressions, and at each stop the line of the source the compiler is reading, a text macro's expansion and the text emitted. An error in compile-time code stops there, before it is reported.
+- max_stack.sl: `word handler ... end max-stack 512` proves at compile time how many bytes of its stacks a word can take, with all it calls; `stack-need WORD` gives the sizes to `thread_spawn_sized`. `trust` vouches for what cannot be followed.
+- `l2 stack-depth FILE [WORD]`: how much of each stack main, the threads' and the tasks' words can take, and what adds the most.
+- `ct-program-code`: a `program.emitted` handler reads the program's assembly.
 - never.sl: a promise holds or breaks the same with every option (`--check-memory=full` could not prove one that reads memory). In an eval and the REPL, `trust` and the words called may come later in the same text.
 - The event `eval.checked`: an eval's text or an input of the REPL is read, and its code has not run.
 - Fixed: after `import control.sl` in an eval, a word using an immediate word whose body has an `if` failed (`is compile-time only and cannot be used at runtime`).

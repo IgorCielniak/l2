@@ -2646,7 +2646,7 @@ word place-token
     end
 end
 
-[*, origin:Map, kind:int | path:StrRec] -> [*, file:File, line:any, column:any | length:any]
+[*, origin:Map, kind:int | path:StrRec] -> [*, file:File|0, line:any, column:any | length:any]
 word origin-place
     nip let m p in
         p lint-file
@@ -2660,7 +2660,7 @@ end
 # A place popped: a token, a definition, or a map with file, line and
 # column (a node's, an operation's), and length if it is not that of the
 # token there.
-[*, word-addr:ptr | word-n:int] -> [*, file:File, line:any, column:any | length:any]
+[*, word-addr:ptr | word-n:int] -> [*, file:File|0, line:any, column:any | length:any]
 word cpop-place
     cpop
     let wa wn k v in

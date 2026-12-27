@@ -1098,7 +1098,7 @@ word b-diag-list
 end
 
 # Where its origin is (file 0: in no file of the program).
-[* | diagnostic:Map] -> [*, file:File, line:any, column:any | length:any]
+[* | diagnostic:Map] -> [*, file:File|0, line:any, column:any | length:any]
 word diag-place
     "primary" map-lookup drop swap 8 == if
         dup "path" map-lookup drop

@@ -221,7 +221,7 @@ end
 
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
-[*, fd:Fd | own sb:ptr] -> [* | written:int]
+[*, fd:Fd | own sb:ptr] -> [* | written:int|Errno]
 word http_send
     dup strbuf_str
     let fd sb addr len in
@@ -245,7 +245,7 @@ end
 
 # Writes a whole response (see http_build_response); the bytes written, or
 # a negative errno.
-[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int]
+[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int|Errno]
 word http_respond
     http_build_response http_send
 end

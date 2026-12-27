@@ -69,7 +69,7 @@ word conn_set_body swap 16 + swap ! end
 word respond
     6 pick conn_body? http_build_response
     over conn_fd swap http_send_async
-    2drop
+    ignore drop
 end
 
 [* | conn:ptr] -> [*]
@@ -79,7 +79,7 @@ word method_not_allowed
     "Allow: GET, HEAD\r\n\r\n" strbuf_append
     "only GET and HEAD are supported\n" strbuf_append
     over conn_fd swap http_send_async
-    2drop
+    ignore drop
 end
 
 # ---------------------------------------------------------------------------

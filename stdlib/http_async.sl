@@ -64,7 +64,7 @@ end
 
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
-[*, fd:Fd | sb:ptr] -> [* | written:int]
+[*, fd:Fd | sb:ptr] -> [* | written:int|Errno]
 word http_send_async
     let fd sb in
         # (freed too when the task is cancelled while the client is slow)
@@ -74,7 +74,7 @@ word http_send_async
 end
 
 # http_respond on a non-blocking fd.
-[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int]
+[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int|Errno]
 word http_respond_async
     http_build_response http_send_async
 end

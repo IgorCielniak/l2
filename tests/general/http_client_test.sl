@@ -13,7 +13,7 @@ word serve_one
             req fd http_read drop
             req http_path
             2dup "/hello" streq if 2drop
-                fd "200 OK" "text/plain" "hi\n" 1 http_respond drop
+                fd "200 OK" "text/plain" "hi\n" 1 http_respond ignore
             elif 2dup "/chunked" streq if 2drop
                 fd "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX-Thing:  yes  \r\n\r\n5\r\nhello\r\n7;ext=1\r\n, world\r\n0\r\n\r\n" write_all ignore
             elif 2dup "/echo" streq if 2drop
@@ -27,7 +27,7 @@ word serve_one
                     ok strbuf_append_uint 32 strbuf_append_char
                     ba bn strbuf_append
                     let sb in
-                        fd "201 Created" "text/plain" sb strbuf_str 1 http_respond drop
+                        fd "201 Created" "text/plain" sb strbuf_str 1 http_respond ignore
                         sb strbuf_free
                     end
                     ba bn str_free

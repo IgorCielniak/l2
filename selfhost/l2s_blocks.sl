@@ -3385,7 +3385,7 @@ end
 # Where the file read has the token, 0 when it is none of its text: what a macro
 # makes and a body read again as a text of its own are not, but the tokens of
 # the file that a defer written with ct-scope-on-exit gave are.
-[*] -> [* | addr:ptr]
+[*] -> [* | addr:ptr|0]
 word hides-word-at
     file @ dup 0 == if ret end
     let f:File in

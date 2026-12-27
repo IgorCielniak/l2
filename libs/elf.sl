@@ -842,12 +842,12 @@ word __elf_type_by
 end
 
 # The struct, variant, enum or set of bits of that name, for elf_type (0: none).
-[*, inlines:ElfInlines, name:ptr | name_len:int] -> [* | type:ptr]
+[*, inlines:ElfInlines, name:ptr | name_len:int] -> [* | type:ptr|0]
 word elf_type_named 0 __elf_type_by end
 
 # The first one whose name ends so (`.Color`: that of a file imported under a
 # name), or 0.
-[*, inlines:ElfInlines, end:ptr | end_len:int] -> [* | type:ptr]
+[*, inlines:ElfInlines, end:ptr | end_len:int] -> [* | type:ptr|0]
 word elf_type_ending 1 __elf_type_by end
 
 # A struct's field read into out (its name, offset and, in of, its type), or

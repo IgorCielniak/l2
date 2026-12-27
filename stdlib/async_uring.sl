@@ -840,7 +840,7 @@ must-use
 
 # file_read for a task: the whole file as a new string (free it with str_free).
 # On failure ok is 0, addr 0 and len the negative errno.
-[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
+[*, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int|Errno | ok:bool]
 word async_file_read
     O_RDONLY O_CLOEXEC bor 0 async_open
     dup 0 < if 0 swap 0 ret end

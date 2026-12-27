@@ -603,7 +603,7 @@ end
 
 # The program's struct, variant, enum or bits type of the name (a type of a file
 # imported under another name is NAME.TYPE), or 0.
-[*, name:ptr | name_len:int] -> [* | type:ptr]
+[*, name:ptr | name_len:int] -> [* | type:ptr|0]
 word tr-type-named
     let a n in
         g_inl @ a n elf_type_named dup if ret end drop

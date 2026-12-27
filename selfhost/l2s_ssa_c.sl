@@ -3074,7 +3074,7 @@ word ir_flatten
     end end
 end
 
-[* | key:ptr] -> [* | r:ptr]
+[* | key:ptr] -> [* | r:ptr|0]
 word ir_body_label
     0 0 0 0 0 0 0 0
     let key head tail hl tl len n plain i in

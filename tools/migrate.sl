@@ -3832,7 +3832,7 @@ word wt-find-from
     end
 end
 
-[*, text:ptr | len:int] -> [* | name:WtName]
+[*, text:ptr | len:int] -> [* | name:WtName|0]
 word wt-find wt_floor @ wt-find-from end
 
 # A name used in a backtick quotation: a block around it that has it stays.

@@ -575,7 +575,7 @@ word from
       pid 0 == if
         server tcp_accept 4096 http_request_new let fd req in
           req fd http_read drop
-          fd status "text/plain" body 1 http_respond drop
+          fd status "text/plain" body 1 http_respond ignore
           fd sock_close
         end
         0 exit

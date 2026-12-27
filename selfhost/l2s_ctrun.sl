@@ -2510,7 +2510,7 @@ end
 
 # Compile-time code's thread block (0: no :asm code ran yet), whose cells
 # 16, 56 and 12312 are the innermost try, generator and finally part.
-[*] -> [* | tls:ptr]
+[*] -> [* | tls:ptr|0]
 word ct-tries-at
     asm-ready @ if "__tls_main" sym-find else 0 end
 end
@@ -3519,7 +3519,7 @@ end
 
 # A label the compile-time data names: its place, 0 when compile-time
 # memory has none (code, the program's own labels).
-[*, a:ptr | n:int] -> [*, address:ptr | bool]
+[*, a:ptr | n:int] -> [*, address:ptr|0 | bool]
 word ct-data-label-at
     sym-find 1
 end

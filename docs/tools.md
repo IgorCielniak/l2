@@ -1154,6 +1154,9 @@ A program does well when it ends with another exit code, says something on stder
 again, or writes what it writes anyway. `l2 db --fail 1:ENOMEM save.sl` runs that one again and
 shows its output. The exit status is 1 when something was found.
 
+- `--save` writes what was found as a test, `tests/save_fail.sl` in the project: `l2 test` then tries
+  all of it again and passes when nothing is found any longer. `l2 db --order SEED:N --save FILE`
+  does the same for [other orders of the threads](#going-back).
 - The program really runs each time: what it writes to files and deletes is written and deleted.
 - What is on stdin is read once and given to every run (from a terminal: nothing).
 - A call made at the same place many times is tried the first and the last time.

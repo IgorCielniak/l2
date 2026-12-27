@@ -114,3 +114,36 @@ test "what cannot be tried"
     code 2 assert=
     err "calls that can fail" assert-contains
 end
+
+test "--save: a test that fails until the program is right"
+    "project.sl" "import app.sl\n" write-scratch 2drop
+    "app.sl" "word main 1 arg file_read drop puts 0 end\n" program
+    "db --fail --save app.sl project.sl" l2-here
+    code 1 assert=
+    out "tests/app_fail.sl: l2 test runs it)\n" assert-contains
+    "test" l2-here
+    code 1 assert=
+    out "app_fail.sl (exit code 1)\n0 passed, 1 failed\n" assert-contains
+    "app.sl" "word main 1 arg file_read not if \"cannot read\" eputs 1 ret end puts 0 end\n" program
+    "test" l2-here
+    code 0 assert=
+    out "1 passed, 0 failed\n" assert-contains
+end
+
+test "--save of an order of the threads"
+    "project.sl" "import race.sl\n" write-scratch 2drop
+    "race.sl" "import threads.sl
+global total
+[*] -> [*]
+word more total @ 1 + total! end
+[* | int] -> [* | int]
+word job 3 for more end end
+word main &job 0 thread_spawn let t in 0 job drop t thread_join drop end total @ 6 != end
+" program
+    "db --order 1:20 --save race.sl" l2-here
+    code 1 assert=
+    out "tests/race_order.sl: l2 test runs it)\n" assert-contains
+    "test" l2-here
+    code 1 assert=
+    out "race_order.sl (exit code 1)\n" assert-contains
+end

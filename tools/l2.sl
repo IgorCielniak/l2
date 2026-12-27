@@ -41,6 +41,7 @@ word usage
     l2 db --fail [N:ERROR] [OPTIONS] [FILE [ARGS]]
                                        ... or run it many times, each with another system call
                                        that fails: the crashes, hangs and errors nobody noticed
+                                       (--save, for both: what is found becomes a test)
     l2 db --attach PID                 ... or debug a program that runs
                                        (breakpoints, step, next, the stacks; help at its prompt)
     l2 db --core FILE [PROGRAM]        ... or look at a program that crashed, from its core file
@@ -1139,7 +1140,7 @@ end command "db"
 # that fails (tools/l2fail.sl); `N:ERROR` first: only that one.
 [* | args:ptr] -> [* | code:int]
 word db-fail
-    0 sl-remove "" let args one:str in
+    0 sl-remove dup "--save" take-flag "" let args saved one:str in
         args strlist_len and-if args 0 strlist_get 2dup ".sl" ends_with? not -rot ":" index_of 0 > and end if
             args 0 strlist_get one! args 0 sl-remove args!
         end
@@ -1148,6 +1149,7 @@ word db-fail
         "l2fail" tool not if 2drop 2drop 2 ret end
         let ea en da dn in
             strlist_new da dn strlist_push one.len if one strlist_push end ea en strlist_push g_rest @ append run-list
+            dup 1 == saved and if "fail" one save-test end
         end
     end
 end
@@ -1159,6 +1161,7 @@ end
 word db-order
     dup 1 strlist_get let args oa on in
         args 0 sl-remove drop args 0 sl-remove drop
+        args "--save" take-flag let saved in
         args compiler-cmd args source-or-project drop-dashes
         strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads=order" strlist_push build-for-run not if 2drop 2 ret end
         "l2db" tool not if 2drop 2drop 2 ret end
@@ -1167,8 +1170,49 @@ word db-order
         end
         let code in
             code 1 == if order-races end
+            saved code 1 == code 3 == or and if "order" oa on save-test end
             code 3 == if 1 else code end
         end
+        end
+    end
+end
+
+# --save: a test in the project's tests/ (beside its project.sl, or beside the file)
+# that does the same once more: it passes when nothing is found any longer.
+[*, kind:str | value:str] -> [*]
+word save-test
+    g_file @ g_filen @ path_abs let kind:str value:str file:str in
+        file path_dir let dir:str in
+            find-project if path_dir path_abs else 2drop dir end let base:str in
+                file base "/" str_cat starts_with? if file.ptr base.len + 1 + file.len base.len - 1 - else file end let inner:str in
+                    base "tests" path_join let tests:str in
+                        tests mkdir_p drop
+                        tests file path_stem "_" str_cat kind str_cat ".sl" str_cat path_join let test:str in
+                            1024 strbuf_new
+                            "# Made by `l2 db --" strbuf_append kind strbuf_append " --save`: passes when it finds nothing in " strbuf_append inner strbuf_append
+                            ".\n\nimport stdlib.sl\nimport process.sl\nimport str.sl\n\nword main\n    # (`l2 test` says where the test is, and which l2 runs it)\n    \"L2_TEST_DIR\" getenv not if 2drop \"tests\" end let here:str in\n        \"L2\" getenv not if 2drop \"l2\" end cmd_new \"\" cmd_stdin \"db\" cmd_arg \"--" strbuf_append kind strbuf_append "\" cmd_arg" strbuf_append
+                            value.len if " " strbuf_append value source-text strbuf_append " cmd_arg" strbuf_append end
+                            "\n        here " strbuf_append "../" inner str_cat source-text strbuf_append " path_join cmd_arg" strbuf_append
+                            let sb in
+                                g_rest @ strlist_len for i in sb " " strbuf_append g_rest @ i strlist_get source-text strbuf_append " cmd_arg" strbuf_append sb! end
+                                sb "\n        cmd_run\n    end\nend\n" strbuf_append strbuf_detach let text:str in
+                                    test text file_write 0 < if "l2 db --save: cannot write " ewrite_buf test eputs
+                                    else "(saved as " write_buf test write_buf ": l2 test runs it)" puts end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The text as an L2 program has it, in quotes.
+[* | text:str] -> [* | own source:str]
+word source-text
+    let text:str in
+        "\"" text "\\" "\\\\" replace "\"" "\\\"" replace str_cat "\"" str_cat
     end
 end
 
@@ -1671,7 +1715,9 @@ end
 word run-test
     let pa pn in
         strlist_new pa pn build-test not if 2drop 1 ret end
-        2dup cmd_new dup cmd_output
+        # (for a test that `--save` made)
+        2dup cmd_new "L2" "/proc/self/exe" realpath ignore cmd_env "L2_TEST_DIR" pa pn path_abs path_dir cmd_env
+        dup cmd_output
         let ea en cmd oa on code in
             cmd cmd_free
             pa pn 3 - ".expected" str_cat

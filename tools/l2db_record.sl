@@ -680,7 +680,7 @@ word kb-of
     end
 end
 
-#proc-file [*, pid, name | name_len] -> [*, addr, len | ok]
+#proc-file [*, pid:Pid, name | name_len] -> [*, addr, len | ok]
 # Its /proc/PID/name, a new string.
 word proc-file
     let p na nn in

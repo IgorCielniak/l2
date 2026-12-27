@@ -6934,6 +6934,7 @@ word ev-json-in
     end
 end
 
+#b-event-stream-set-enabled [*] -> [*]
 # ct-event-stream-set-enabled [* | flag] -> [* | previous]
 word b-event-stream-set-enabled
     cpop
@@ -28973,6 +28974,7 @@ word ct-continue
     5 cg-cont @ cg-op
 end
 
+#ct-with [*] -> [*]
 word ct-with
     7 ctb-push
     cg-nloc @ cg-slot @ 0
@@ -29330,6 +29332,7 @@ word lit-place
     if dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! else dg-col 0 ! end
 end
 
+#ct-token [*] -> [*]
 word ct-token
     tok @ c@ '"' == if '"' closed? else 0 end if
         pv-c? if tok @ tok-len @ pv-string-text str-text pv-cop-add end
@@ -32366,6 +32369,7 @@ word m-default
     ClauseSave.after.addr lex-save
 end
 
+#m-fail [*] -> [*]
 word m-fail
     flush-direct
     ct-tb-n @ 0 64 ct-alloc
@@ -46008,6 +46012,7 @@ word b-def-set-asm
     end
 end
 
+#b-def-candidates [*] -> [*]
 # ct-definition-candidates [* | name] -> [* | records]: by priority, the
 # newest first
 word b-def-candidates
@@ -55164,6 +55169,7 @@ end
 
 # the parser
 
+#b-consume [*] -> [*]
 word b-consume
     flush-direct
     # (a backtick is a token of its own: the parser, not the reader, makes a
@@ -55330,6 +55336,7 @@ word b-collect-until
     end
 end
 
+#b-collect-balanced [*] -> [*]
 # ct-parser-collect-balanced [*, open | close] -> [*, tokens | found]
 word b-collect-balanced
     flush-direct

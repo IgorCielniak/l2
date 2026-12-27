@@ -11,7 +11,7 @@ import process.sl
 
 const PAINT_PAGE 0x7e0000000000
 
-#read_mem [*, pid, at, to | size] -> [* | ok]
+#read_mem [*, pid:Pid, at, to | size] -> [* | ok]
 # Bytes of the stopped process.
 word read_mem
     let pid at to size in
@@ -25,7 +25,7 @@ word read_mem
     end
 end
 
-#deepest [*, pid, low | top] -> [* | bytes]
+#deepest [*, pid:Pid, low | top] -> [* | bytes]
 # From top down to the last cell that is not the pattern's any more.
 word deepest
     dup 2 pick - let pid low top size in

@@ -1214,7 +1214,7 @@ end
 test "-O3: a 0 is made with xor in a program that also stores an f32"
     "xz.sl" "import stdlib.sl
 import float.sl
-word put let p n in n for i in 0.5 p i 4 * + f32! end end end noinline
+word put let p n in n for i in p i 4 * + 0.5 f32! end end end noinline
 word zero 0 let n k in n for k 3 + k! end k end end noinline
 word main 64 alloc let p in p 9 put p i32@ puti 5 zero puti cr p 64 free end 0 end
 " write-scratch

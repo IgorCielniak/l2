@@ -75,7 +75,7 @@ word hint-hit
             hint-hits @ at StdHit.[]
             let h:StdHit in
                 hint-n @ HINT_MOST 1 - min at - let more in
-                    more 0 > if h h StdHit.size + more StdHit.size * memmove end
+                    more 0 > if h StdHit.size + h more StdHit.size * memmove end
                 end
                 e h.def! dist h.dist!
             end

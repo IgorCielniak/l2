@@ -3873,7 +3873,9 @@ word lk-emit
             lk-strip @ if ix 1 + else ix 3 + end
             let stroff shoff2 shoff shnum in
                 shoff shnum ElfShdr.size * +
-                dup lk-z
+                # (a mapping of its own: the kernel's zeros, not written again over
+                # megabytes of a heap block used before)
+                dup own-map dup 0 < if "out of memory" l2s-die end
                 let total buf in
                     # (each section's bytes, in the file's)
                     0
@@ -3944,7 +3946,7 @@ word lk-emit
                             msg-error "cannot write " msg lk-out @ lk-cstring-n msg msg-out
                         end
                     end
-                    buf hfree
+                    buf total syscall.munmap drop
                 end
             end
         end

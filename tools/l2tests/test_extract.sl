@@ -514,7 +514,7 @@ test "a list of values is one cell, its address"
     «[7 8] @ puti» cr
 end
 word main firsts 0 end
-" "#part [*] -> [*]
+" "[ -> ]
 word part [7 8] @ puti end
 
 word firsts

@@ -720,7 +720,7 @@ word __rg-vectors?
 end
 compile-only
 
-#__rg-load [*, m | to:text] -> [*]
+#__rg-load [*, m | to] -> [*]
 # The byte here in eax; to the label when there is none.
 word __rg-load
     let m to in
@@ -800,12 +800,12 @@ word __rg-less
 end
 compile-only
 
-#__rg-count [* | m] -> [* | n:text]
+#__rg-count [* | m] -> [* | n]
 # One more choice that is counted: its number.
 word __rg-count drop __rg_choices @ __rg-n __rg_choices 1 +! end
 compile-only
 
-#__rg-choice [*, m | number:text] -> [*]
+#__rg-choice [*, m | number] -> [*]
 # Counts a choice.  In a long search it is noted, and fails when it was before.
 word __rg-choice
     __rg-label __rg-label __rg-label let m n on late back in
@@ -1996,7 +1996,7 @@ word __rg-head-loop
 end
 compile-only
 
-#__rg-code [* | re:ptr] -> [* | asm:text]
+#__rg-code [* | re:ptr] -> [* | asm]
 # The body of NAME.__run for a compiled regex.
 word __rg-code
     let re in

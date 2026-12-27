@@ -284,12 +284,12 @@ end
 # (a new string; the first is for a compile in the base's directory).
 word base-path
     let ba bn pa pn in
-        ba bn pa pn path_join
+        ba bn pa pn path_from
         let ca cn in
             ca cn is_file? ca cn str_free
             if pa pn str_copy ret end
         end
-        bc_root @ bc_root_n @ realpath ignore pa pn path_join
+        bc_root @ bc_root_n @ realpath ignore pa pn path_from
     end
 end
 

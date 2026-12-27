@@ -1393,14 +1393,6 @@ word __build_wild?
     end
 end
 
-#__build_join [*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
-# dir/name, or the name alone for a dir of "" (a new string).
-word __build_join
-    let d dn a an in
-        dn 0 == if a an str_copy else d dn a an path_join end
-    end
-end
-
 #__build_tree [*, sl:ptr, dir:ptr | dir_len:int] -> [* | sl:ptr]
 # Adds the directory (as given) and every directory under it, in name
 # order, to the list (new strings); names starting with '.' are skipped.
@@ -1414,7 +1406,7 @@ word __build_tree
                     dl i dl_name
                     let na nn in
                         na c@ '.' != dl i dl_type DT_DIR == and if
-                            d dn na nn __build_join
+                            d dn na nn path_join
                             let pa pn in
                                 sl pa pn __build_tree sl!
                                 pa pn str_free
@@ -1452,7 +1444,7 @@ word __build_glob_step
                                     let na nn in
                                         na c@ '.' != p c@ '.' == or
                                         na nn p pn glob_match? and if
-                                            out d dn na nn __build_join strlist_push out!
+                                            out d dn na nn path_join strlist_push out!
                                         end
                                     end
                                 end
@@ -1460,7 +1452,7 @@ word __build_glob_step
                             end
                         end
                     else
-                        out d dn p pn __build_join strlist_push out!
+                        out d dn p pn path_join strlist_push out!
                     end
                 end
             end

@@ -884,7 +884,7 @@ word resolve
     with p pn in
         p @ pn @ "./" starts_with? if p @ 2 + p swap ! pn @ 2 - pn swap ! end
         while pn @ 1 > if p @ pn @ + 1 - c@ '/' == else 0 end do pn @ 1 - pn swap ! end
-        p @ c@ '/' == if p @ pn @ str_copy else g_root @ g_rootn @ p @ pn @ path_join end
+        g_root @ g_rootn @ p @ pn @ path_from
     end
 end
 
@@ -2222,7 +2222,7 @@ end
 word run-external
     let c:Case in
         c.ext@ c.ext_len@
-        over c@ '/' != if c c-src path_dir 2swap path_join end
+        c c-src path_dir 2swap path_from
         2dup exists not if "external caller not found: " 2swap str_cat 0 -1 check 0 0 ret end
         find-cc not if 2drop 2drop "no C compiler found (expected one of: cc, gcc, clang)" 0 -1 check 0 0 ret end
         c c-binary-name

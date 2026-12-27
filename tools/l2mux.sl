@@ -121,7 +121,7 @@ word config-path
     let g:Given in
         g.config@ let given:str in
             given "NONE" streq if "" 0 ret end
-            given.len if given "/" starts_with? if given str_copy else getcwd given path_join end 1 ret end
+            given.len if getcwd given path_from 1 ret end
         end
         "XDG_CONFIG_HOME" getenv let dir:str has in dir "/" starts_with? has and if dir "l2/mux.sl" path_join 0 ret end end
         "HOME" getenv let dir:str has in dir "/" starts_with? has and if dir ".config/l2/mux.sl" path_join else "" end 0 end
@@ -212,7 +212,7 @@ end
 # -S, -L, the server that the pane it is in belongs to, or the usual one.
 word socket-path
     let g:Given in
-        g.socket@ nip if g.socket@ "/" starts_with? if g.socket@ str_copy else getcwd g.socket@ path_join end ret end
+        g.socket@ nip if getcwd g.socket@ path_from ret end
         g.name@ nip 0 == if "L2MUX" getenv let path:str has in path "/" starts_with? has and if path str_copy ret end end end
         g.name@ nip if g.name@ else "default" end let name:str in
             name '/' index_of_byte 0 >= if "a name has no / in it (-S takes a path)" wrong end

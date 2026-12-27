@@ -326,11 +326,7 @@ end
 # ("Europe/Warsaw"); 0 when it cannot be read.
 word tz_load
     with a n in
-        n @ 0 > if a @ c@ 47 == else 0 end if
-            a @ n @ str_copy
-        else
-            "/usr/share/zoneinfo" a @ n @ path_join
-        end
+        "/usr/share/zoneinfo" a @ n @ path_from
         2dup file_read
         with pa pn fa fn ok in
             pa @ pn @ str_free

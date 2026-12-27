@@ -921,7 +921,7 @@ word resolve-input
             let sm v found in
                 found if ka @ kn @ str_free v ret end
             end
-            p @ pn @ "/" starts_with? if p @ pn @ str_copy else b @ bn @ p @ pn @ path_join end
+            b @ bn @ p @ pn @ path_from
             with fa fn in
                 fa @ fn @ realpath
                 let ra rn res in

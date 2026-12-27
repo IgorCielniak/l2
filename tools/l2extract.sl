@@ -310,7 +310,7 @@ word set-copies
             let toks in
                 toks ll_ntoks 1 - for i in
                     a n toks i ll_text "import" streq if
-                        o_program @ o_program_len @ path_dir a n toks i 1 + ll_text path_join let j jn in
+                        o_program @ o_program_len @ path_dir a n toks i 1 + ll_text path_from let j jn in
                             j jn path_abs let p pn in p pn g_path @ g_path_len @ streq p pn str_free end j jn str_free
                         end if
                             g_main @ g_main_len @

@@ -436,14 +436,14 @@ word __inflate
     end
 end
 
-#inflate [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
+#inflate [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # Raw DEFLATE data decoded, as a new string (free it with str_free); 0 0 0
 # for data that is cut short or malformed.
 word inflate
     __inflate nip
 end
 
-#zlib_decompress [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
+#zlib_decompress [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # zlib data (a two-byte header, DEFLATE data, the Adler-32 of the output)
 # decoded, as inflate; data with a preset dictionary is refused.
 word zlib_decompress
@@ -500,7 +500,7 @@ word __gz_member
     end
 end
 
-#gunzip [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
+#gunzip [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # gzip data (one member or more, one after another) decoded, as inflate.
 word gunzip
     let a n in
@@ -984,13 +984,13 @@ word __deflate_onto
     end
 end
 
-#deflate [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#deflate [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as raw DEFLATE data, a new string (free it with str_free).
 word deflate
     dup 2 / 64 + strbuf_new -rot __deflate_onto strbuf_detach
 end
 
-#zlib_compress [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#zlib_compress [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as zlib data (what zlib_decompress reads), a new string.
 word zlib_compress
     let a n in
@@ -1002,7 +1002,7 @@ word zlib_compress
     end
 end
 
-#gzip [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#gzip [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The bytes as a .gz file's (what gunzip reads), a new string: without a
 # name or a time, so the same bytes give the same file.
 word gzip

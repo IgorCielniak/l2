@@ -246,12 +246,12 @@ word tr-insn
                 end
                 p 1 + p!
                 0
-                let reg in
+                let r_no in
                     op g_in_two @ tr-modrm? if
                         p g_in_mod!
                         p c@ let m in
                             p 1 + p!
-                            m 3 shr 7 band reg!
+                            m 3 shr 7 band r_no!
                             m 6 shr m 7 band let mod rm in
                                 mod 3 != if
                                     mod 0 == rm 5 == and if p g_in_rel! p 4 + p!
@@ -266,7 +266,7 @@ word tr-insn
                             end
                         end
                     end
-                    p op g_in_two @ reg wide small tr-imm + more + start - g_in_len!
+                    p op g_in_two @ r_no wide small tr-imm + more + start - g_in_len!
                 end
             end
         end
@@ -654,6 +654,7 @@ word tr-kind
             a n "Fd" streq if 1 it.fd! ret end
             a n tr-type-named dup if it.type! TR_TYPED it.form! ret end drop
             'k' a n tr-info let f in
+                defer f if f strlist_free end end
                 f if
                     # (NAME FORM BASE CELLS PARTS)
                     f 5 strlist_get let pa pn in
@@ -682,7 +683,7 @@ word tr-kind
                             end
                             ret
                         end
-                        ba bn split_ws 0 strlist_get n! a!
+                        ba bn split_ws let ws in ws 0 strlist_get n! a! ws strlist_free end
                     end
                 end
             end
@@ -704,7 +705,7 @@ word tr-struct-named?
                                 la ln split_ws let ws in
                                     ws strlist_len 1 > if
                                         "struct cstruct cunion variant" ws 0 strlist_get word-index 0 >=
-                                        ws 1 strlist_get a n streq and if 1 ret end
+                                        ws 1 strlist_get a n streq and if ws strlist_free 1 ret end
                                     end
                                     ws strlist_free
                                 end
@@ -1676,7 +1677,7 @@ word tr-missing
                 "is a macro: its code is in the words that use it (at " strbuf_append g_places @ da_len 2 / strbuf_append_int
                 " places), it is not called" strbuf_append
             else
-                'w' a n tr-info if
+                'w' a n tr-info dup if dup strlist_free end if
                     "has no code of its own: it is a short :asm word, copied where it is used, or a call of it is worked out while compiling" strbuf_append
                 elif g_tr_info @ if
                     "is no word the program uses" strbuf_append

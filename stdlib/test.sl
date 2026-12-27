@@ -1848,7 +1848,7 @@ word __l2t_gen
     end
 end
 
-#gen-int [*, lo:int | hi:int] -> [* | gen:ptr]
+#gen-int [*, lo:int | hi:int] -> [* | own gen:ptr]
 # Integers from lo to hi (signed, both included), shrunk towards 0 (or the
 # bound nearest to it).
 word gen-int
@@ -1856,15 +1856,15 @@ word gen-int
     let lo hi t in L2T_GEN_INT lo hi t __l2t_gen end
 end
 
-#gen-bool [*] -> [* | gen:ptr]
+#gen-bool [*] -> [* | own gen:ptr]
 # 0 or 1, shrunk towards 0.
 word gen-bool L2T_GEN_BOOL 0 1 0 __l2t_gen end
 
-#gen-char [*] -> [* | gen:ptr]
+#gen-char [*] -> [* | own gen:ptr]
 # A printable ASCII character (32 to 126), shrunk towards 'a'.
 word gen-char L2T_GEN_INT 32 126 'a' __l2t_gen end
 
-#gen-string [*, min_len:int | max_len:int] -> [* | gen:ptr]
+#gen-string [*, min_len:int | max_len:int] -> [* | own gen:ptr]
 # A string of printable ASCII characters (two cells), its length from
 # min_len to max_len, shrunk towards shorter strings of 'a's.
 word gen-string

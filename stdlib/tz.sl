@@ -225,7 +225,7 @@ end
 #tz_free [* | tz:ptr] -> [*]
 word tz_free hfree end
 
-#tz_parse [*, addr:ptr | len:int] -> [* | tz:ptr]
+#tz_parse [*, addr:ptr | len:int] -> [* | own tz:ptr]
 # A zone from a POSIX TZ string (std offset [dst [offset] [,start,end]],
 # e.g. "UTC0" or "EST5EDT,M3.2.0,M11.1.0"), or 0 when it is wrong.
 word tz_parse
@@ -250,7 +250,7 @@ word __tz_counts?
     end
 end
 
-#tz_from_tzif [*, addr:ptr | len:int] -> [* | tz:ptr]
+#tz_from_tzif [*, addr:ptr | len:int] -> [* | own tz:ptr]
 # A zone from the bytes of a TZif file (version 1 to 4; the 64-bit part
 # when there is one, and its footer's rule for later times), or 0 when
 # they are not one.
@@ -321,7 +321,7 @@ word tz_from_tzif
     end
 end
 
-#tz_load [*, name_addr:ptr | name_len:int] -> [* | tz:ptr]
+#tz_load [*, name_addr:ptr | name_len:int] -> [* | own tz:ptr]
 # The zone of a TZif file: a path, or a name under /usr/share/zoneinfo
 # ("Europe/Warsaw"); 0 when it cannot be read.
 word tz_load
@@ -341,7 +341,7 @@ word tz_load
     end
 end
 
-#tz_local [*] -> [* | tz:ptr]
+#tz_local [*] -> [* | own tz:ptr]
 # The program's zone: from TZ (a name, a path after ':', or a POSIX TZ
 # string), else /etc/localtime; UTC when neither can be read.  A new tz
 # (free it with tz_free).

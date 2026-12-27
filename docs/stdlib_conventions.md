@@ -16,7 +16,12 @@ console and descriptor I/O. Every other module is imported by name (`import str.
   Compile-time words are kebab-case: `ct-store-get`, `meta-token`.
 - A word that answers yes or no ends in `?`: `starts_with?`, `hm_has?`, `is_dir?`.
 - A word that changes its input in place ends in `!`: `to_upper!`. Words
-  that read or write a cell or a field may end in `@` or `!` (`be32@`).
+  that read or write a cell or a field may end in `@` or `!` (`be32@`). A word for a value in memory
+  that is no cell says its kind and its bits: `u8@`, `i16@`, `u32!`, `f32@`. No such word has one letter
+  before its `@` or `!`: a local of that name would hide it (`c!` sets a local `c`).
+- A word that stores at a place takes the object, then the place, then the value: `arr i x da_set_at`,
+  `m key value hm_set`. One whose place is an index ends in `_at`, one for a vector's lane in
+  `_lane`. A word for an address takes the object, then the index: `arr i arr_addr`.
 - Each container has one prefix, and the same verbs:
 
   | Container | Prefix |
@@ -47,14 +52,19 @@ console and descriptor I/O. Every other module is imported by name (`import str.
 - A string is two cells: an address and a length. Paths and other strings passed
   to the stdlib need no NUL terminator; the words that call the kernel copy the
   path when they need one.
-- A word that makes a new string returns a heap string: free it with `str_free`.
+- Effect comments say whose memory a value is: `own` in front of a name for what the
+  caller has to free (on an input: what it gives away), `tmp` for what a later call
+  overwrites, nothing for the rest. See [Who frees
+  it](reference/definitions.md#who-frees-it-own-and-tmp).
+- A word that makes a new string returns a heap string (`own`): free it with `str_free`.
   This covers `str_copy`, `str_cat`, `replace`, `join`, `sprintf`,
   `strbuf_detach`, `file_read` and every other such word.
 - A word that returns part of its input (`trim`, `split` fields, `path_base`,
   regex groups) makes no copy. Its result is valid as long as the input is.
-- A few words write to a static buffer that their next call overwrites: `int>str`,
-  `int>hex`, `int>base` and `uint>str`. Each one's comment says so. Copy the result
-  with `str_copy` to keep it.
+- A few words write to a buffer that their next call overwrites (`tmp`): `int>str`,
+  `int>hex`, `int>base` and `uint>str`. Copy the result with `str_copy` to keep it.
+- A word that keeps an input without owning it (`strlist_push`, `err_new`, a quotation
+  that holds an address) says in its comment how long the memory has to live.
 - `alloc`/`free` is a separate allocator, which maps memory from the system. Never
   free a string with the other allocator's word.
 

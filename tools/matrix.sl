@@ -875,7 +875,7 @@ word numbers
             a over + n 2 pick - digits
             dup 0 > if
                 over a + over parse_int drop
-                nums swap da_push drop +
+                nums swap da_push nums! +
             else
                 drop 1 +
             end

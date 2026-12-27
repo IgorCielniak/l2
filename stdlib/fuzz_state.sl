@@ -498,20 +498,22 @@ end
 # many there are.
 word _fs_names_with
     let sb mark without in
-        0 0 0 let n last lastn in
+        0 "" 0 let n last lastn held in
             _fs_all @ for c in
                 c mark _fs_marked? c without _fs_marked? not and if
                     # (a big one once)
-                    64 strbuf_new c _fs_add_name strbuf_str let a k in
+                    64 strbuf_new c _fs_add_name let name in name strbuf_str let a k in
                         a k ", byte " index_of let j in j 0 >= if j k! end end
                         a k last lastn streq not if
                             n 8 < if sb n if ", " strbuf_append end "`" strbuf_append a k strbuf_append "`" strbuf_append drop end
                             n 1 + n! a last! k lastn!
-                        end
-                    end
+                            held if held strbuf_free end name held!
+                        else name strbuf_free end
+                    end end
                 end
             end
             n 8 > if sb " and " strbuf_append n 8 - strbuf_append_int " more" strbuf_append drop end
+            held if held strbuf_free end
             sb n
         end
     end

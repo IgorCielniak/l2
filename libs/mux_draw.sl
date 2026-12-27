@@ -850,15 +850,15 @@ word __write_row
                 while end_ 0 > if back end_ 1 - cells + @ __BLANK == else 0 end do end_ 1 - end_! end
                 0 let k in
                     while k cols < do
-                        back k cells + @ let cell in
-                            cell front k cells + @ == if k 1 + k! continue end
+                        back k cells + @ let cell_ in
+                            cell_ front k cells + @ == if k 1 + k! continue end
                             k end_ >= cols k - 4 > and if
                                 c_ r k __say_goto c_ 0 __say_attr c_ "\e[K" __say
                                 cols k - for i in front k i + cells + __BLANK ! end
                                 ret
                             end
                             # (of a wide character both halves)
-                            cell 0xffffffff band 0 == k 0 > and if k 1 - k! back k cells + @ cell! end
+                            cell_ 0xffffffff band 0 == k 0 > and if k 1 - k! back k cells + @ cell_! end
                             k 1 + cols < if back k 1 + cells + @ 0xffffffff band 0 == else 0 end if 2 else 1 end let w in
                                 # what lies between and is the same is written again when that is shorter
                                 r c_.row@ == k c_.col@ - let same gap in
@@ -870,13 +870,13 @@ word __write_row
                                     end
                                 end
                                 c_ r k __say_goto
-                                c_ cell 32 shr __say_attr
-                                c_.out@ c_.m@ Mux.pool@ cell vt_append_char c_.out!
+                                c_ cell_ 32 shr __say_attr
+                                c_.out@ c_.m@ Mux.pool@ cell_ vt_append_char c_.out!
                                 back k cells + @ front k cells + swap !
                                 w 2 == if back k 1 + cells + @ front k 1 + cells + swap ! end
                                 k w + k! k c_.col!
                                 # terminals do not agree on where the cursor is after some
-                                cell 0xffffffff band 0x80000000 >= k cols >= or if -1 c_.row! end
+                                cell_ 0xffffffff band 0x80000000 >= k cols >= or if -1 c_.row! end
                             end
                         end
                     end

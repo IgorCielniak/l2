@@ -7,11 +7,12 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- `build/l2migrate --rule short` writes conditions `A if B else 0 end` and `A if 1 else B end` as `A and-if B end` and `A or-if B end` and adds the import. A value (`n if n 1 - else 0 end`) stays an `if`. `build/asm_same --labels` compares the code made without the names of its labels.
+- `l2 migrate --rule short` writes conditions `A if B else 0 end` and `A if 1 else B end` as `A and-if B end` and `A or-if B end` and adds the import. A value (`n if n 1 - else 0 end`) stays an `if`. `build/asm_same --labels` compares the code made without the names of its labels.
 - Fixed: the body of an `upto`, `range` or `foreach` ended too early when it held a block of a word that registered as an opener (`and-if`, `task-group`).
 - Fixed: `ct-parser-restore` read the rest of the file to go back, and failed where an `:asm` body's comment had an apostrophe.
 - Fixed: `and-if`, `or-if` and other words that look ahead and go back (`ct-parser-restore`) failed in a `compile-only` word.
 - Many labels made by compile-time code (`ct-label-new`: `and-if`, macros of your own) no longer make the compiler slow: 3,000 `and-if`s and `or-if`s took 0.28 s, now 0.10.
+- Fixed: the compiler crashed (`a memory fault`) when a program that begins with `import match_name.sl` had a `match` in two quotations or more.
 - `l2 top --record` writes what the machine does to a SQLite file, and `l2 top` goes back in time through it: `[` `]` a sample, `@` a time such as `yesterday 3:00`, `+` `-` charts of 10 minutes to 30 days, `w` the programs of all that time; `l2 top --at 3:00`, also with `--once` and `--json`. Nothing is recorded unless you start it. Programs' arguments are kept only with `--arguments`. The file has a limit (`--limit`, 32 MB): what gets older is joined to minutes, then to hours. `libs/l2top_history.sl` is the library.
 - `l2 top` shows how much each process reads from and writes to disks (READ/s, WRITE/s on a wide screen, `--sort read`, `--sort write`, `read` and `written` in `--json`).
 - Fixed: a thread that compile-time code starts and that loops without an end made the compile hang now and then: such a loop gives way to a thread that waits.
@@ -24,6 +25,10 @@ l2c's said `(l2c)`).
 - `crash_brief` (`process.sl`): of such a report, what happened and in which word.
 - Fixed: `l2 fuzz` said nothing when it could not run the compiler.
 - An effect written after a word's name (`word get [* | p] -> [* | n] ...`) is answered with where it goes, a comment before the word; the message for its `|` said to write `bor`.
+- `l2 migrate --rule with --rule upto --rule range` writes `with` blocks as `let` blocks and gives the loops of `upto` and `range` a name. They run only when named.
+- A store in a local that a quotation captured (`q( a | a x da_push a! )`) changes the copy of that call only. When nothing in the body reads it, that is a warning now, `quotation-capture-store`, which says to capture the address.
+- `x 3 + x!`, `x y - x!` and the like on a `let` local that is in memory are one add or subtract there, as `&x 3 +!` is, and a local of an outer block is read and set in registers, not through the stack.
+- An option that writes a file does not write over a source: `l2s --events-stream app.sl` and `l2s x.sl -o app.sl` replaced `app.sl`, and `l2s app -o app` its own source; each is an error now that says the right order. `--events-stream` and `--emit-model` also leave a file alone that has something else than JSON in it.
 - A token hook made while another one is active (two libraries with hooks in one program) no longer compiles every word read so far for compile time: a `defer` or an `arena-scope` in one was an error. A hook may go back (`ct-parser-restore`) in such a body, an import's too.
 - `match_name.sl`: a `match` clause can name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= => ...`, `[_ s] => s.len`. The name is a local in the body and the guard; the code is that of a `let` around the match.
 - What `l2 run`, `l2 find`, build scripts and compile-time C functions keep in `~/.cache/l2` and `~/.cache/l2s` has a limit now, one for all of it: `L2_CACHE_MAX_MB`, 512 MB when it is not set. What was not used for the longest time goes first, looked at once an hour at most; nothing goes that a program has in use. Files that only earlier versions made (`peephole-v1-....pack`) and what killed compilers left in the folder for temporary files go too.
@@ -31,6 +36,11 @@ l2c's said `(l2c)`).
 - `l2 live` also removes the socket of a killed program whose process id another process has now. The benchmarks and `tools/asm_same.sl` remove the temporary folders of their earlier runs that were killed.
 - Fixed: compiling in a folder that cannot be written to ended with "failed to remove build/.l2cache/l2s", though the output was for elsewhere.
 - `l2 doctor` and `l2 db` name the smaller way first where the kernel refuses to have a program debugged, and say that `kernel.yama.ptrace_scope=0` weakens the whole machine. `l2 doctor` runs its small programs beside the other checks.
+- A new warning, on by default: `NAME!` in a `let` block sets the local NAME while a word `NAME!` exists too, of a library, the program or a global: "`cell!` sets the local `cell` here; name it otherwise if the word is meant". `-W no-local-hides-word` turns it off, `l2s --explain warning-local-hides-word` tells more.
+- `da_set_at`, `arr_set_at`, `NAME.set_at` of a `Vec` or a `Soa`, `v2f_set_lane` and the other simd types' take the index before the value, `arr_addr` the list before the index: object, place, value, as every other word has it. They are for `da_set`, `arr_set`, `NAME.set`, `v2f_set` ... and `arr_item_ptr`, which had it the other way round; `dq_set_at` and a `Queue`'s `NAME.set_at` are new names only. `l2 migrate --write .` writes programs anew. The old names still work.
+- `u8@` and `u8!` read and write a byte: the names of `c@` and `c!` from now on, as `u16@` and `u32@` have them. With a local `c` in scope `c!` sets the local and writes no byte, which hid mistakes. The old names still work.
+- `l2 migrate .` shows what the changes of the language make of a program, in its `.sl` and Markdown files, `l2 migrate --write .` writes it, all in one run: `c@` and `c!` become `u8@` and `u8!` (a `c!` that sets a local stays, and one that sets a local where a byte was meant is listed), `da_set` and its like get their new names and order. See "Changes of the language" in `docs/tools.md`.
+- Fixed: `build/l2migrate` took the text of an `:asm` word with its operands in brackets for L2 code.
 - `short_circuit.sl`: `A and-if B end` and `A or-if B end`, conditions whose second half runs only when it matters. The compiler's code is that of `A if B else 0 end` and `A if 1 else B end`.
 - `ct-parser-restore` works in an immediate word that runs in a body read for compile time (an immediate or compile-only word's).
 - Fixed: with `--debug`, `--check-rstack`, `--check-dstack` or `--annotate-asm`, code before a later definition of an inline or
@@ -80,6 +90,9 @@ l2c's said `(l2c)`).
 - `err_copy` (`except.sl`): an error record with a copy of its text.
 - `peg.sl`: `~"select"` in a token is the text in either case (ASCII), for languages such as SQL.
 - Fixed: `peg.sl`: a value with a name in a group (`("as" n:name)?`) was also given to the action after the group, on the stack; an unknown escape in a class (`\f`) was taken for the letter and is an error now.
+- `realpath` (fs.sl) of a path that does not exist gives address 0 and length 0, with nothing to free (it was an empty string of its own, which callers lost).
+- `-W memory` warns about memory that is used after it was freed, freed twice, freed on one way through a word but not on another, or lost in each round of a loop, and about a word's own buffer (`int>str`'s result) or a string literal that is freed; `-W memory=all` also about what is never freed at all. Both are off by default. See "Memory" in docs/reference/compilation.md.
+- Effect comments can say who frees a value: `own` in front of a result's name (the caller has to) or an input's (the caller gives it away), `tmp` for a result that a later call overwrites. See "Who frees it" in docs/reference/definitions.md.
 - The build cache keeps programs that warn, and `--check`: the warnings are shown again, the same text in the same order. Before, one
   warning made every compile a full one.
 - An edited program is compiled without reading again what comes before the edit: l2s goes on from an image of its memory there or
@@ -135,7 +148,7 @@ l2c's said `(l2c)`).
 - Fixed: with `scopes_builtin.sl`, an `if` in a `let` in an elif's condition was taken for the elif's own.
 - Fixed: `l2 mux`: a style with an empty item (`fg=red,,bold`) was refused.
 - Fixed: lev: a map for Alt and a letter (`<M-h>`) in normal or visual mode never ran.
-- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it.
+- Fixed: `import math.sl only next_pow2` (and `as`) put the prefix before `cmp` in the library's `:asm` bodies too, because `math.sl` has a word of that name: the assembler refused it. The same for registers and `byte`, `qword`: nothing in an `:asm` body is renamed.
 - `-W elif-condition` (and `--lint`): an `if` that was meant to be in an elif's condition, `elif A if B else C end if`, where the elif takes the first `if` and the last one stands after the chain. `--explain warning-elif-condition` shows how to write it.
 - `ENOENT fail-ret` (`core.sl`): leaves the word with the error -ENOENT, so that a `defer on-failure` runs, and the stack check knows that no code follows. `res fail-ret` returns a negative result.
 - `l2 db --dap`: the debugger in an editor, by the Debug Adapter Protocol: VS Code (F5 in a `.sl` file, after `l2 editor vscode`), Neovim (nvim-dap), Emacs (dape, dap-mode). Breakpoints with conditions, hit counts and log points, values that open and can be changed, threads, errors, attaching, core files, and going back. See "In an editor" in `docs/tools.md`.

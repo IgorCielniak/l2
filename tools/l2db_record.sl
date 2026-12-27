@@ -592,6 +592,32 @@ word rc-call-end get-regs R_RAX reg g_regs @ g_rc_save @ 216 memcpy 2drop rc-reg
 #rc-call [*, nr, a, b | c] -> [* | result]
 word rc-call rc-call-start rc-call-run drop rc-call-end end
 
+const PT_GET_RSEQ 0x420f        # the address, the size (4 bytes), the signature (4)
+
+#rc-rseq-off [*] -> [*]
+# The copy, stopped, has no rseq area any more (where the kernel writes the
+# processor's number).  One process plays all threads in the past, and the area it has
+# from the thread that was copied is written by that one's program, or is another
+# thread's by then: a kernel that checks it kills the process when it is next
+# interrupted.  The bytes stay as they were.
+word rc-rseq-off
+    272 alloc
+    let q in
+        q 16 0 memset_bytes
+        PT_GET_RSEQ g_pid @ 24 q pt 0 > q @ 0 != and if
+            q @ q 8 + u32@ 256 min q 12 + u32@
+            let a n sig in
+                310 a q 16 + n rc-mem-move n == if
+                    # (rseq, to give it back)
+                    334 a q 8 + u32@ 1 rc-call-start R_R10 sig rc-reg! rc-regs!
+                    rc-call-run drop rc-call-end 0 == if 311 a q 16 + n rc-mem-move drop end
+                end
+            end
+        end
+        q 272 free
+    end
+end
+
 #rc-fork [*] -> [* | pid]
 # A stopped copy of the process (0: it could not be made), a child of l2db and not
 # of the program.  It has no descriptors: a pipe the program waits on must end.
@@ -619,6 +645,7 @@ word rc-fork
                 0 rc-options
                 436 0 0xffffffff 0 rc-call drop
                 109 0 0 0 rc-call drop
+                g_rt @ g_rp_rt @ or if rc-rseq-off end
                 kid rc-release p rc-release
                 p rc-pid!
                 kid
@@ -1642,7 +1669,8 @@ word rp-event
             # (it waits there, and another thread goes on)
             nr EV_SWITCH == if sum 8 shr R_ORIG reg != if "another system call" rp-off-way else rc-rewind rp-turn end ret end
             nr R_ORIG reg != rip at != nr 15 != and or sys-sum sum != or if "another system call" rp-off-way ret end
-            g_rc_class @ nr + c@ C_AGAIN == if
+            # (a thread's rseq: see rc-rseq-off)
+            g_rc_class @ nr + c@ C_AGAIN == nr 334 == g_rp_rt @ and not and if
                 r rp-again
             else
                 mem if

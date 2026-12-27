@@ -501,7 +501,7 @@ l2 migrate --write .    # written
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
 the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
-`upto` and `range` run only when they are named: `elif` needs an l2s from before that change.
+`upto`, `range` and `short` run only when they are named: `elif` needs an l2s from before that change.
 
 ### `c@` and `c!` are `u8@` and `u8!`
 
@@ -586,6 +586,23 @@ Strings with L2 code, the strings in those and Markdown's blocks marked `l2` are
 not. Listed and left: a block whose end is not in the text, one whose name a backtick quotation in it
 uses, an `upto` or `range` whose body reads the return stack, and what is left of the old forms in a
 string (a text put together from pieces, a list of words).
+
+### `if ... else 0 end` as `and-if`
+
+`l2 migrate --rule short --write .` writes conditions with
+[`and-if` and `or-if`](reference/control.md#and-if-and-or-if), which works the same and makes the
+same code:
+
+| Before | After |
+|---|---|
+| `A if B else 0 end` | `A and-if B end` |
+| `A if 1 else B end` | `A or-if B end` |
+
+- It changes only conditions: what follows only asks whether they are 0 (`if`, `do`, `not`, `and`,
+  `or`, `0 ==`), or B leaves a flag (a comparison, a name that ends in `?`, a word whose effect
+  names its one result `flag`). `n if n 1 - else 0 end` is a value and stays. `-v` lists what stays.
+- A file that changes gets `import short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
+  or uses control.sl, stays as it is.
 
 ## The REPL
 

@@ -1100,6 +1100,7 @@ end
 # on).
 word rc-syscall
     get-regs
+    g_rt @ if rt-before dup -2 != if ret end drop end
     sys-kept R_ORIG reg sys-sum
     let class nr sum in
         class C_THREAD == if nr sum rt-spawn ret end
@@ -1112,6 +1113,8 @@ word rc-syscall
             let code in
                 rc-cancel W_ENTER 0 rec-way
                 class C_EXIT == if
+                    code 255 band g_rt_code!
+                    g_rt_trying @ code 255 band 0 == and if 1 g_rc_over! Stop.signal ret end
                     "The program is about to end with exit code " put code 255 band say-int
                     ": continue lets it, the recording ends with it" rc-over-say
                 elif nr 59 == nr 322 == or if "The program is about to run another one: the recording ends here" rc-over-say
@@ -1171,6 +1174,7 @@ word rc-tsc-live
             n 3 == if R_RCX 0 rc-reg! end
             R_RIP rip n + rc-reg! rc-regs!
             -1 t 0 0 ev-keep -1 g_rc_exitnr!
+            rc-copy-now? if 0 rc-copy end
         end
     end
 end
@@ -1856,6 +1860,8 @@ word rp-block
                 let sig in
                     sig 5 == if g_rp_emu @ rip from == and if 0 g_rp_emu! continue end break end
                     sig SIGSTOP == if 0 g_rp_stop! end
+                    # (rdtsc further on in the block)
+                    sig 11 == at-tsc? 0 != and if 0 g_rp_taken! 0 g_rp_emu! at-tsc? rp-tsc 0 rp-arrive ret end
                     sig sync-signal? if 0 g_rp_taken! W_FAULT 0 rp-note sig g_rp_sig! Rp.fault ret end
                 end
             end
@@ -3796,9 +3802,13 @@ word rc-start
     0 thr-at let t:Thr in 0 t.sig! -1 t.pend! end
     g_ctl @ not if signals-open end
     0 rc-options
+    # (just after exec the kernel still sets rax to execve's result, 0: the first
+    # call is a read, of no file)
+    39 -1 0 0 rc-call drop
     PR_SET_TSC PR_TSC_SIGSEGV rc-prctl
     1 g_rc! g_said @ if 1 g_said! end 0 g_rc_past! g_pid @ g_rc_live! 0 g_rc_over! 0 g_rc_dropped! 0 g_rc_away! 0 g_rc_exit! 0 g_rc_look!
     0 g_rc_lowsaid! 0 g_rc_low!
+    rt-order-start
     1 rc-copy
     ck-count 0 == if rc-off 0 ret end
     0 g_rc_over! 1
@@ -3854,7 +3864,10 @@ word cmd-record
             end
             ret
         end
-        n if "record, record at WORD | FILE:LINE, record limit MB, record off" say ret end
+        n if
+            a n "order " starts_with? if a 6 + n 6 - rt-order-set else 0 end
+            not if "record, record at WORD | FILE:LINE, record order SEED[:HOW-MANY], record limit MB, record off" say ret end
+        elif g_rc @ not if 0 g_rt_order! 0 g_rt_tries! end
         g_pid @ not if 1 g_rc_run! "Recording starts when the program does" say ret end
         g_rc @ if "it is recorded already" say ret end
         rc-start if "Recording from here" say place-note end
@@ -3870,6 +3883,7 @@ word rc-say-state
     "recording: " put ev-count g_rc_ev0 @ - say-int " system calls, " put ck-count dup say-int 1 == if " copy, " else " copies, " end put
     g_pid @ let p in g_rc_live @ rc-pid! rc-held 1048576 / say-int p rc-pid! end
     " of " put g_rc_limit @ 1048576 / say-int " MB" put
+    g_rt_order @ if ", order " put g_rt_seed @ say-int end
     g_rc_over @ if ", ended here" put end
     "" say
 end

@@ -197,6 +197,50 @@ word history
     end
 end
 
+test "rdtsc in a program recorded from its start: the same time again"
+    "import stdlib.sl
+import gvars.sl
+:asm ticks [*] -> [* | x:rax] {
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+}
+;
+global t
+word here drop end
+word main ticks t! t @ here 0 end
+" "--debug" build
+    "break here\nrecord\nrun\nprint t @\ngoto start\ncontinue\nprint t @\nrstep\nrstep\nprint t @\nquit\n" l2db
+    3 answer 6 answer assert-str=
+    out "does not do the same" contains? 0 assert=
+    8 answer "(past" assert-contains
+    # (many of them on the way back)
+    "import stdlib.sl
+import gvars.sl
+:asm ticks [*] -> [* | x:rax] {
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+}
+;
+global t
+global n
+word main
+    4000 for i in
+        ticks t!
+        i n!
+    end
+    n @ 0 *
+end
+" "--debug" build
+    "record\nrun\nlast-write t\nprint n @\nprint t @\nlast-write n\nrstep\nlast-write t\nprint n @\ngoto end\nprint n @\ngoto 2\nprint t @\nquit\n" l2db
+    3 answer "3998\n" assert-str=
+    8 answer "3997\n" assert-contains
+    10 answer "3999\n" assert-str=
+    4 answer 12 answer assert-str=
+    out "does not do the same" contains? 0 assert=
+end
+
 test "random programs: every state again, backwards"
     "L2_TEST_SEED" getenv if parse_int drop else 2drop 1 end
     "L2_TEST_PROGRAMS" getenv if parse_int drop else 2drop 3 end

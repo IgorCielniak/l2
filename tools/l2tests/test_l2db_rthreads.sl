@@ -374,6 +374,18 @@ test "Ctrl-C while every thread waits; then the recording given up"
     out "received" contains? if out write_buf 0 1 assert= end
 end
 
+test "SIGCONT while every thread waits: told as with one thread, then the program goes on"
+    LONG "--debug" build
+    # (each time it runs it gets one: the second shows that it went on)
+    "cmds" "record\nrun\nthreads\ncontinue\nquit\n" write-scratch 2drop
+    "sleep 0.4; kill -CONT $KID" told
+    out "ended 0\n" ends_with? 1 assert=
+    out "Program received SIGCONT\n" split strlist_len 3 assert=
+    # (which thread gets it is the kernel's choice)
+    out "  threads.sl:__thread_wait\n" assert-contains
+    out "  sleep_ns\n" assert-contains
+end
+
 test "nothing is left of a program with threads when the debugger is killed"
     LONG "--debug" build
     db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd

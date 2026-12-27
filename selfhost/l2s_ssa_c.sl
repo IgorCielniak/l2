@@ -3407,6 +3407,7 @@ end
 word ir_sized_op_read
     0 0 0 0 0 0 0 0
     let ra:IrAsmRegs m mn d dn s sn bytes sz in
+        ra.out2@ if -1 ret end
         ra.nargs@ 1 < ra.nargs@ 2 > or ra.fp@ 0 != or if -1 ret end
         ra.code@ m!
         while m c@ 32 == m c@ 9 == or do m 1 + m! end
@@ -3617,10 +3618,31 @@ word ir_rotate_by
     end
 end
 
+#ir_asm_result [*, b:IrBuilder, call:int | k:int] -> [* | v:int]
+# Result k (0, 1) of an :asm word's code that has two (value call, its k 2).
+word ir_asm_result
+    let b:IrBuilder call_ k in
+        b 37 -1 -1 k ir_insn
+        dup b.values.data@ swap IrValue.[] call_ IrValue.disp!
+    end
+end
+
+#ir_asm_result_reg [*, b:IrBuilder | val:IrValue] -> [* | reg:int]
+# The register such a result (kind 37) is in; -1: it is a register call's.
+word ir_asm_result_reg
+    let b:IrBuilder val:IrValue in
+        b.values.data@ val.disp@ IrValue.[]
+        let c:IrValue in
+            c.kind@ 34 != if -1 ret end
+            c.rasm@ val.k@ if IrAsmRegs.out2@ 1 - else IrAsmRegs.out_reg@ end
+        end
+    end
+end
+
 #ir_rasm [*, b:IrBuilder, ra:IrAsmRegs, in_:int | out_:int] -> [*]
 word ir_rasm
-    0 0 0 0 0 0 0 0
-    let b:IrBuilder ra:IrAsmRegs in_ out_ i v i_2 v_2 sv:IrValue i_3 i_4 fr:IrRasmFrame in
+    0 0 0 0 0 0 0 0 0
+    let b:IrBuilder ra:IrAsmRegs in_ out_ i v i_2 v_2 sv:IrValue i_3 i_4 v_3 fr:IrRasmFrame in
         cstk @ fr! cstk fr IrRasmFrame.size + !
         0 i!
         while i in_ < do
@@ -3674,9 +3696,16 @@ word ir_rasm
             i_3 i_3 fr.args@[] sv.args![]
             i_3 1 + i_3!
         end
+        # (two results: values of their own right after it, as a register
+        # call's are)
+        ra.out2@ if
+            2 sv.k!
+            b v_2 1 ir_asm_result v_3!
+            b v_2 0 ir_asm_result v_2!
+        end
         out_ 1 - i_4!
         while i_4 0 >= do
-            b i_4 ra.out_from@[] 0 >= if fr.vals.addr i_4 ra.out_from@[] 3 shl + @ else v_2 end ir_push
+            b i_4 ra.out_from@[] dup 0 >= if 3 shl fr.vals.addr + @ elif -2 == if v_3 else v_2 end ir_push
             i_4 1 - i_4!
         end
         cstk fr !
@@ -5218,6 +5247,7 @@ word ir_build_ops
                 -1 sw!
             end
             sw 1 == if
+                op.lit_kind@ if b ir_pop_value b ir_pop_value let top under in b top ir_push b under ir_push end end
                 b b op ir_op_word ir_word_ends
                 -1 sw!
             end
@@ -9179,6 +9209,9 @@ word ir_hoist_join_ops
                     # (never between a register call and its results: the
                     # results are read from the call's registers right after it)
                     pos if b.values.data@ dt.insns.data@ pos 1 - 3 shl + @ IrValue.[] IrValue.kind@ 36 == else 0 end if
+                        break
+                    end
+                    pos dt.insns.len@ u< if b.values.data@ dt.insns.data@ pos 3 shl + @ IrValue.[] IrValue.kind@ 37 == else 0 end if
                         break
                     end
                     b ir_changed
@@ -14616,11 +14649,17 @@ word ir_asm_regs_read
                     ce_2 16 + rn @ fr.holds@[] fr.cell![]
                 else
                     fr.r.out_reg@ 0 >= if fr.r.out_reg@ rn @ != else 0 end if
-                        0 ok!
-                        break
+                        # (a second result)
+                        fr.r.out2@ dup 0 != swap 1 - rn @ != and if
+                            0 ok!
+                            break
+                        end
+                        rn @ 1 + fr.r.out2!
+                        ce_2 16 + -2 fr.cell![]
+                    else
+                        rn @ fr.r.out_reg!
+                        ce_2 16 + -1 fr.cell![]
                     end
-                    rn @ fr.r.out_reg!
-                    ce_2 16 + -1 fr.cell![]
                     2 state!
                 end
                 continue
@@ -14674,6 +14713,7 @@ word ir_asm_regs_read
         fr.r.out_reg@ 0 >= if
             fr.r.clobbers@ 1 fr.r.out_reg@ shl bor fr.r.clobbers!
         end
+        fr.r.out2@ if fr.r.clobbers@ 1 fr.r.out2@ 1 - shl bor fr.r.clobbers! end
         # (an operand in rbx or r14: a register body keeps them for its
         # caller, and saves only the ones its own values are in)
         fr.r.clobbers@ 129 band if
@@ -15531,7 +15571,8 @@ word ir_hints
         nhints 0 !
         b.values.data@ v IrValue.[] val!
         val.kind@ 37 == if nhints @ 8 < else 0 end if
-            hints nhints dup @ swap over 1 + ! 3 shl + val ir_xmm_mask 8 shl val.k@ ir_res_place !
+            hints nhints dup @ swap over 1 + ! 3 shl +
+            b val ir_asm_result_reg dup 0 < if drop val ir_xmm_mask 8 shl val.k@ ir_res_place end !
         end
         val.kind@ 34 == if nhints @ 8 < else 0 end if val.rasm@ not if 1 else val.rasm@ IrAsmRegs.out_reg@ 0 >= end else 0 end if
             hints nhints dup @ swap over 1 + ! 3 shl + val.rasm@ if val.rasm@ IrAsmRegs.out_reg@ else 8 end !
@@ -17039,6 +17080,42 @@ struct IrEmitInsnFrame
     field src_3 int 6
 end
 
+struct IrAsmResultsFrame
+    field dst int 2
+    field src int 2
+end
+
+#ir_asm_results [*, L:IrLower, v:int | val:IrValue] -> [*]
+# The two results of an :asm word's code (value v), moved to their places
+# right after it.
+word ir_asm_results
+    0 0
+    let L:IrLower v val:IrValue i n in
+        cstk @ dup IrAsmResultsFrame.size + cstk swap !
+        let fr:IrAsmResultsFrame in
+            L.b@ IrBuilder.blocks@ val.block@ IrBlock.[]
+            let blk:IrBlock in
+                while i blk.insns.len@ < n 2 < and do
+                    blk.insns.data@ i 8 * + @
+                    let r in
+                        L.b@ IrBuilder.values.data@ r IrValue.[]
+                        let rv:IrValue in
+                            rv.kind@ 37 == rv.disp@ v == and if
+                                n L r ir_has_loc if L.loc@ r 8 * + @ else -1 end fr.dst![]
+                                n -1000 L.b@ rv ir_asm_result_reg - fr.src![]
+                                n 1 + n!
+                            end
+                        end
+                    end
+                    i 1 + i!
+                end
+            end
+            L n fr.dst.addr fr.src.addr ir_parallel_moves
+            cstk fr !
+        end
+    end
+end
+
 #ir_emit_insn [*, L:IrLower, v:int | fused:flag] -> [*]
 word ir_emit_insn
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
@@ -17264,6 +17341,7 @@ word ir_emit_insn
                     L.out@ tx-begin "    " tx-append q n_2 sx32 tx-append tx-string c-emit_line
                     eol if eol 1 + else q n_2 + end q!
                 end
+                val.k@ 2 == if L v val ir_asm_results cstk fr ! ret end
                 ra.out_reg@ 0 >= if L v ir_has_loc 0 != else 0 end if
                     L.loc@ v 3 shl + @ d_3!
                     d_3 ra.out_reg@ != if L d_3 ra.out_reg@ ir_emit_place_move end

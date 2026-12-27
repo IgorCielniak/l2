@@ -12,6 +12,11 @@
 #       # checkout's l2s cannot build (it uses something newer) is only timed
 #   build/bench_runtime --flags=-O3 --vs-flags=-O1 --max-regression 10
 #       # the same compiler with other flags as the base: -O3 against -O1
+#   build/bench_runtime --vs-c --flags=-O3
+#       # against the same program in C (tools/bench/c/NAME.c: the same
+#       # algorithm, data layout and output), built with gcc -O2, or the
+#       # compiler that CC names; the CPU time of each (user and system)
+#       # and how many times C's it is.  Nothing without a C compiler
 #   build/bench_runtime --compiler build/session/l2s ...
 #       # another compiler (with --ab, the other checkout's own is the base's)
 #
@@ -32,12 +37,14 @@ import argparse.sl
 import json.sl
 import float.sl
 import time.sl
+import short_circuit.sl
 import ../libs/l2leftovers.sl
 
 global br_root
 global br_root_n
 global br_tmp      # the directory the programs are built in
 global br_tmp_n
+global br_cpu      # 1: a run's time is its CPU time (--vs-c), else the clock's
 
 #set-root [*] -> [*]
 # The repository: the directory above build/, where the executable is.
@@ -83,16 +90,62 @@ word build
     end
 end
 
+#c-compiler [*] -> [* | words]
+# The C compiler as a string list: CC, else gcc.  When there is none, a message
+# and exit status 0.
+word c-compiler
+    "CC" getenv and-if dup 0 > end not if 2drop "gcc" end
+    split_ws let cc in
+        cc 0 strlist_get which not if
+            "bench_runtime: no C compiler (" cc 0 strlist_get str_cat ", CC names another): --vs-c skipped" str_cat puts
+            0 exit
+        end
+        str_free cc
+    end
+end
+
+#build-c [*, cc, stem, stem_len, out | out_len] -> [* | built:flag]
+# Builds the program's C version (0: there is none); a failure ends the run.
+word build-c
+    let cc sn sl on ol in
+        br_root @ br_root_n @ "tools/bench/c" path_join sn sl ".c" str_cat path_join
+        let src srcn in
+            src srcn is_file? not if 0 ret end
+            cc 0 strlist_get cmd_new
+            cc strlist_len 1 - for i in cc i 1 + strlist_get cmd_arg end
+            "-O2" cmd_arg "-ffp-contract=off" cmd_arg "-o" cmd_arg on ol cmd_arg src srcn cmd_arg "-lm" cmd_arg
+            dup cmd_capture let cmd xa xn ea en code in
+                code 0 != if
+                    "bench_runtime: building " src srcn str_cat " failed:\n" str_cat ea en str_cat fail-run
+                end
+                xa xn str_free ea en str_free cmd cmd_free
+            end
+            1
+        end
+    end
+end
+
+#now [*] -> [* | ns]
+# The clock, or with --vs-c the CPU time of the programs that ended.
+word now
+    br_cpu @ not if monotonic_ns ret end
+    144 alloc let ru in
+        -1 ru syscall.getrusage drop
+        ru @ ru 16 + @ + 1000000 * ru 8 + @ + ru 24 + @ + 1000 *
+        ru 144 free
+    end
+end
+
 #run-once [*, exe | exe_len] -> [*, ns, out | out_len]
 # One run of the program: how long it took, and its output stripped (a
 # new string); a failure ends the run.
 word run-once
     let ea en in
         ea en cmd_new
-        monotonic_ns
+        now
         let cmd t0 in
             cmd cmd_output
-            monotonic_ns t0 -
+            now t0 -
             let oa on code ns in
                 code 0 != if "bench_runtime: " ea en str_cat " failed" str_cat fail-run end
                 cmd cmd_free
@@ -128,6 +181,12 @@ word change-tenths
     end
 end
 
+#ratio [*, sb, ns | base_ns] -> [* | sb]
+# How many times the base's time it is, with two decimals.
+word ratio
+    1 max let b in 100 * b 2 / + b / 2 strbuf_append_fixed end
+end
+
 #seconds [* | ns] -> [* | node]
 # The nanoseconds as seconds rounded to four decimals (a JSON number).
 word seconds
@@ -142,6 +201,7 @@ word main
     "json" 0 "write the results as JSON" ap_option
     "ab" 0 "compare with the compiler of another checkout" ap_option
     "vs-flags" 0 "compare with the same compiler given these flags instead of --flags" ap_option
+    "vs-c" 0 "compare with the same programs in C (gcc -O2, or the compiler CC names)" ap_flag
     "compiler" 0 "the compiler to build with (default: selfhost/l2s)" ap_option
     "min-ms" 0 "a program shorter than this with both is not judged (default 5)" ap_option
     "max-regression" 0 "exit 1 when a program is more than PCT% slower than the base" ap_option
@@ -156,8 +216,11 @@ word main
         ap "compiler" ap_get if realpath ignore else 2drop 0 0 end
         ap "max-regression" ap_get if parse_int drop else 2drop -1 end
         ap "min-ms" "5" ap_get_or parse_int not if "bench_runtime: --min-ms takes a number" fail-run end 1000000 *
-        let runs flags aba abn va vn vs ca cn maxr short in
+        ap "vs-c" ap_flag?
+        let runs flags aba abn va vn vs ca cn maxr short vc in
             abn vs and if "bench_runtime: --ab and --vs-flags both name the base" fail-run end
+            vc abn vs or and if "bench_runtime: --vs-c names the base, as --ab and --vs-flags do" fail-run end
+            vc dup br_cpu! if c-compiler vc! end
             vs if va vn split_ws else 0 end
             json_new_object 0 abn if aba abn realpath ignore else 0 0 end
             with vflags results failed bra brn in
@@ -195,6 +258,7 @@ word main
                                     vs if
                                         br_root @ br_root_n @ ca cn src srcn base basen vflags @ build
                                     end
+                                    vc if drop vc stem stn base basen build-c end
                                     -1 -1 0 0
                                     with two best bbest oa on in
                                         runs for
@@ -205,8 +269,8 @@ word main
                                                 base basen run-once
                                                 let ns2 ba bn in
                                                     ba bn oa @ on @ streq not if
-                                                        stem stn ": output differs from the base: " str_cat
-                                                        oa @ on @ str_cat " vs " str_cat ba bn str_cat puts
+                                                        stem stn write_buf ": output differs from the base: " write_buf
+                                                        oa @ on @ write_buf " vs " write_buf ba bn puts
                                                         failed 1 !
                                                     end
                                                     ba bn str_free
@@ -220,11 +284,12 @@ word main
                                         " " strbuf_append best @ ms-tenths 9 tenths " ms" strbuf_append
                                         let entry sb in
                                             two @ if
-                                                entry "base_seconds" bbest @ seconds json_set drop
+                                                entry vc if "c_seconds" else "base_seconds" end bbest @ seconds json_set drop
                                                 best @ bbest @ change-tenths
                                                 let ch in
-                                                    sb "   base " strbuf_append bbest @ ms-tenths 9 tenths
+                                                    sb vc if "   C " else "   base " end strbuf_append bbest @ ms-tenths 9 tenths
                                                     " ms   " strbuf_append
+                                                    vc if best @ bbest @ ratio "   " strbuf_append end
                                                     ch 0 >= if "+" else "" end
                                                     16 strbuf_new -rot strbuf_append ch 1 strbuf_append_fixed
                                                     let cs in
@@ -241,8 +306,9 @@ word main
                                                     end
                                                 end
                                             end
-                                            two @ 0 == abn 0 != and if
-                                                sb "   the base cannot build it: not compared" strbuf_append drop
+                                            two @ 0 == abn vc or 0 != and if
+                                                sb "   " strbuf_append vc if "no C version" else "the base cannot build it" end strbuf_append
+                                                ": not compared" strbuf_append drop
                                             end
                                             sb "   " strbuf_append oa @ on @ strbuf_append strbuf_str puts
                                             sb strbuf_free

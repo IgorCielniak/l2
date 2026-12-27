@@ -45,6 +45,8 @@ end
 global g_found                  # the findings (a dyn_arr)
 global g_section                # the section of the next ones
 global g_section_n
+global g_texts                  # texts and lists that go with the section (see kept)
+global g_lists
 global g_home                   # the home folder, "" when it is not known
 global g_home_n
 global g_root                   # the tree this program belongs to
@@ -62,7 +64,25 @@ global g_uid
 # ---------------------------------------------------------------------------
 
 #section [* | name:str] -> [*]
-word section g_section_n! g_section! end
+# The next findings are of this section; what the checks of the last one made is
+# given back.
+word section
+    g_section_n! g_section!
+    g_texts @ if g_texts @ da_len for i in g_texts @ i da_get hfree end g_texts @ da_free end
+    g_lists @ if g_lists @ da_len for i in g_lists @ i da_get strlist_free end g_lists @ da_free end
+    64 da_new g_texts! 16 da_new g_lists!
+end
+
+#kept [* | text:str] -> [* | text:str]
+# A new text that lives as long as the section, and not longer (one with nothing in
+# it may be a literal).
+word kept dup if over g_texts @ swap da_push g_texts! end end
+
+#cat [*, a:str | b:str] -> [* | text:str]
+word cat str_cat kept end
+
+#split-kept [* | text:str] -> [* | list:ptr]
+word split-kept split_ws g_lists @ over da_push g_lists! end
 
 #found [*, name:str, state:State, text:str | fix:str] -> [*]
 word found
@@ -187,7 +207,7 @@ end
 #  The installation
 # ---------------------------------------------------------------------------
 
-const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
+const TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2reduce l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
 
 #set-root [* | dir:str] -> [*]
 # The tree looked at: DIR, or a program's (""): TREE/build/l2doctor of the
@@ -217,7 +237,7 @@ word record-of
         lines let l in
             l strlist_len for i in
                 l i strlist_get let line:str in
-                    line key " " str_cat starts_with? if line.ptr key.len 1 + + line.len key.len 1 + - trim ret end
+                    line key " " cat starts_with? if line.ptr key.len 1 + + line.len key.len 1 + - trim ret end
                 end
             end
             ""
@@ -300,7 +320,7 @@ word check-tree
         g_checkout @ not if
             TOOLS split_ws let l in
                 l strlist_len for i in
-                    "tools/" l i strlist_get str_cat let t:str in t in-root 1 may? not if missing t strlist_push missing! end end
+                    "tools/" l i strlist_get str_cat let t:str in t in-root kept 1 may? not if missing t strlist_push missing! end end
                 end
             end
             "files" record "prefix" record let files:str prefix:str in
@@ -391,33 +411,33 @@ word check-path
                             d name path_join let p:str in
                                 p lstat not if continue end
                                 p is_file? not if
-                                    name " in PATH" str_cat State.wrong p tilde " leads nowhere" str_cat "rm " p sh-word str_cat found continue
+                                    name " in PATH" cat State.wrong p tilde " leads nowhere" cat "rm " p sh-word cat found continue
                                 end
                                 p 1 may? not if continue end
                                 p realpath ignore tree-by let tree:str in
                                     first.len 0 == if
                                         p first!
                                         tree root streq if
-                                            1 ours! name " in PATH" str_cat State.ok p tilde ", this one" str_cat "" found
+                                            1 ours! name " in PATH" cat State.ok p tilde ", this one" cat "" found
                                         else tree hiding! d hiding_dir! end
                                     elif tree root streq ours not and if
                                         1 ours!
-                                        name " in PATH" str_cat State.wrong
-                                        first tilde " is found first, of " str_cat hiding describe-tree str_cat ", and hides " str_cat p tilde str_cat ", this one" str_cat
+                                        name " in PATH" cat State.wrong
+                                        first tilde " is found first, of " cat hiding describe-tree cat ", and hides " cat p tilde cat ", this one" str_cat
                                         tree-age hiding older-tree? if " (the hidden one is newer)" str_cat end
-                                        "put " d sh-word str_cat " before " str_cat hiding_dir sh-word str_cat " in PATH, or " str_cat hiding removal str_cat found
+                                        "put " d sh-word cat " before " cat hiding_dir sh-word cat " in PATH, or " cat hiding removal cat found
                                     end
                                 end
                             end
                         end
                     end
                     first.len 0 == if
-                        name " in PATH" str_cat
+                        name " in PATH" cat
                         g_checkout @ if State.ok "none; in the repository it is ./l2" ""
-                        else State.note "none: a shell does not find it" "export PATH=" "prefix" record "bin" path_join sh-word str_cat ":$PATH" str_cat end
+                        else State.note "none: a shell does not find it" "export PATH=" "prefix" record "bin" path_join sh-word cat ":$PATH" str_cat end
                         found
                     elif ours not if
-                        name " in PATH" str_cat State.note first tilde ", of " str_cat hiding describe-tree str_cat ", not this one" str_cat "" found
+                        name " in PATH" cat State.note first tilde ", of " cat hiding describe-tree cat ", not this one" cat "" found
                     end
                 end
             end
@@ -449,12 +469,12 @@ word check-libraries
         "prefix" record let prefix:str in prefix.len if prefix "lib" path_join strlist_push end end
         let l in
             l strlist_len for i in
-                "libl2.so libl2.a" split_ws let names in
+                "libl2.so libl2.a" split-kept let names in
                     2 for k in
                         l i strlist_get names k strlist_get path_join let p:str in
                             p is_file? not if continue end
                             p realpath ignore let r:str in
-                                "build/libl2s.so" in-root realpath ignore r streq "build/libl2s.a" in-root realpath ignore r streq or
+                                "build/libl2s.so" in-root realpath ignore kept r streq "build/libl2s.a" in-root realpath ignore kept r streq or
                                 if ours p strlist_has? not if ours p strlist_push ours! end
                                 elif others r strlist_has? not if others r strlist_push others! end
                             end
@@ -544,13 +564,13 @@ word check-variables
                         n 1 + n!
                         value rule value-fault let fault:str in
                             name fault.len if State.wrong else State.note end
-                            value tilde hide-home ": " str_cat what str_cat fault.len if "; " str_cat fault str_cat end
+                            value tilde hide-home ": " cat what str_cat fault.len if "; " cat fault str_cat end
                             fault.len if "unset " name str_cat else "" end found
                         end
-                    elif name "L2_" starts_with? INNER_VARIABLES split_ws name strlist_has? not and if
+                    elif name "L2_" starts_with? INNER_VARIABLES split-kept name strlist_has? not and if
                         n 1 + n!
                         name State.note "nothing in L2 reads it"
-                        name known-names did_you_mean str_cat "" found
+                        name known-names did_you_mean kept cat "" found
                     end
                 end
             end
@@ -614,12 +634,12 @@ word check-programs
     PROGRAMS lines let l in
         l strlist_len for i in
             l i strlist_get '|' str_cut drop '|' str_cut drop let names:str what:str needed:str in
-                names split_ws "" let each where:str in
+                names split-kept "" let each where:str in
                     each strlist_len for k in where.len 0 == if each k strlist_get which if where! else 2drop end end end
-                    names " " " or " replace let name:str in
-                        where.len if name State.ok where tilde ": " str_cat what str_cat "" found
-                        elif needed "1" streq if name State.wrong "missing: " what str_cat "install it with the system's package manager" found
-                        else name State.note "missing, so not available: " what str_cat "" found end
+                    names " " " or " replace kept let name:str in
+                        where.len if name State.ok where tilde ": " cat what cat "" found
+                        elif needed "1" streq if name State.wrong "missing: " what cat "install it with the system's package manager" found
+                        else name State.note "missing, so not available: " what cat "" found end
                     end
                 end
             end
@@ -708,10 +728,10 @@ word check-trials
                     else
                         text dir "" replace first-line let why:str in
                             i 2 == if
-                                t.name@ State.note "it does not work: " why str_cat
+                                t.name@ State.note "it does not work: " why cat
                                 "install the C library's development files (libc6-dev, glibc-devel)" found
                             else
-                                t.name@ State.wrong "it does not work: " why.len if why else "it printed nothing" end str_cat rebuild found
+                                t.name@ State.wrong "it does not work: " why.len if why else "it printed nothing" end cat rebuild found
                             end
                         end
                     end
@@ -930,14 +950,14 @@ word check-caches
                             1 some!
                             d tree-of let t:Tree in
                                 limited "0" streq t.disk@ 500000000 > and if
-                                    sub State.note d tilde ", " str_cat t.disk@ bytes str_cat ": " str_cat what str_cat "; made again when it is needed" str_cat
-                                    d one-rm found
-                                else sub State.ok d tilde ", " str_cat t.disk@ bytes str_cat ": " str_cat what str_cat "" found end
+                                    sub State.note d tilde ", " cat t.disk@ bytes cat ": " cat what cat "; made again when it is needed" cat
+                                    d one-rm kept found
+                                else sub State.ok d tilde ", " cat t.disk@ bytes cat ": " cat what cat "" found end
                                 t.foreign@ if
                                     sub State.wrong t.first_foreign@ tilde
-                                    t.foreign@ 1 > if t.foreign@ 1 - " and %d more" sprintf str_cat end
-                                    t.foreign@ 1 == if " is" else " are" end str_cat " another user's (sudo l2?)" str_cat
-                                    "sudo chown -R \"$USER\" " d sh-word str_cat found
+                                    t.foreign@ 1 > if t.foreign@ 1 - " and %d more" sprintf kept str_cat end
+                                    t.foreign@ 1 == if " is" else " are" end cat " another user's (sudo l2?)" cat
+                                    "sudo chown -R \"$USER\" " d sh-word cat found
                                 end
                             end
                             d may-write-check
@@ -983,7 +1003,7 @@ word check-old-files
             dl dl_len for i in
                 dl i dl_name let n:str in
                     # (cleaned: when the limit was looked at last)
-                    "run find bisect upgrade try-packages cleaned" split_ws n strlist_has? n cache_old_name? or not if
+                    "run find bisect upgrade try-packages cleaned" split-kept n strlist_has? n cache_old_name? or not if
                         dir n path_join let p:str in
                             old p strlist_push old!
                             p tree-of Tree.disk@ size + size!
@@ -1009,8 +1029,8 @@ word check-leftovers
         l da_len for i in
             l i da_get as Leftover let k:Leftover in
                 k.name@ State.note
-                k.paths@ strlist_len k.sockets@ if "socket" "sockets" else "piece" "pieces" end counted " " str_cat k.what@ str_cat
-                k.sockets@ not if ", " str_cat k.disk@ bytes str_cat ", up to " str_cat now_ k.oldest@ - days str_cat " old" str_cat end
+                k.paths@ strlist_len k.sockets@ if "socket" "sockets" else "piece" "pieces" end counted kept " " cat k.what@ str_cat
+                k.sockets@ not if ", " cat k.disk@ bytes cat ", up to " cat now_ k.oldest@ - days cat " old" str_cat end
                 "l2 clean --leftovers" found
             end
         end
@@ -1043,10 +1063,10 @@ word check-processes
             pids da_len for i in
                 pids i da_get let pid in
                     pid getpid == if continue end
-                    pid "/proc/%d/status" sprintf let p:str in
+                    pid "/proc/%d/status" sprintf kept let p:str in
                         g_reader @ p proc_text not if 2drop continue end
                         let s:str in
-                            s "Name" proc_status str_copy s "PPid" proc_status parse_int drop s "Uid" proc_status parse_int drop s "State" proc_status str_copy
+                            s "Name" proc_status str_copy kept s "PPid" proc_status parse_int drop s "Uid" proc_status parse_int drop s "State" proc_status str_copy kept
                             let name:str parent uid state:str in
                                 # (the id is the first number of the line)
                                 names name strlist_has? not if continue end
@@ -1058,8 +1078,8 @@ word check-processes
                                     pid mux-reachable? if continue end
                                 end
                                 n 1 + n!
-                                name State.note pid "process %d goes on, but what started it has ended" sprintf
-                                pid "kill %d" sprintf found
+                                name State.note pid "process %d goes on, but what started it has ended" sprintf kept
+                                pid "kill %d" sprintf kept found
                             end
                         end
                     end
@@ -1096,7 +1116,7 @@ word mux-reachable?
                 g_reader @ p proc_link not if 2drop 1 ret end
                 "socket:[" "" replace "]" "" replace let inode:str in
                     l strlist_len for i in
-                        l i strlist_get split_ws let w in
+                        l i strlist_get split-kept let w in
                             w strlist_len 8 >= if
                                 w 6 strlist_get inode streq if w 7 strlist_get lstat st-socket? and ret end
                             end

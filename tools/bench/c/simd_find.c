@@ -15,7 +15,9 @@ __attribute__((noinline)) static const char *find_byte(const char *p, const char
     }
     return end;
 }
-__attribute__((noinline)) static long count_byte(const char *p, long n, int ch) {
+// (noipa, not noinline: gcc would see that each round counts the same and count
+// only once)
+__attribute__((noipa)) static long count_byte(const char *p, long n, int ch) {
     __m128i c = _mm_set1_epi8((char)ch), zero = _mm_setzero_si128(), sum = zero;
     for (long i = 0; i < n; i += 16) {
         __m128i in = _mm_cmpeq_epi8(_mm_loadu_si128((const __m128i *)(p + i)), c);

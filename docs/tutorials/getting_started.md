@@ -589,7 +589,7 @@ Worth keeping: `swap -` turns the order of a subtraction round.
 ## Names for values: `let`
 
 `let NAMES in ... end` takes cells off the stack and gives them names, the last name
-to the top cell. In the block a name pushes its value, and `NAME!` gives it a new one:
+to the top cell. In the block a name pushes its value, `NAME!` gives it a new one, and `NAME+!` adds to it:
 
 ```l2
 import stdlib.sl
@@ -606,8 +606,8 @@ end
 word sum-to
     0 let n total in
         while n 0 > do
-            total n + total!
-            n 1 - n!
+            n total+!
+            -1 n+!
         end
         total
     end
@@ -886,7 +886,7 @@ l2 docs str_cat
 
 <!-- varies: str_cat | docs entries -->
 ```text
-str_cat                  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]  [/usr/local/share/l2/stdlib/str.sl:285]
+str_cat                  [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]  [/usr/local/share/l2/stdlib/str.sl:285]
 ```
 
 When you know what a word should do, but not its name, write an example of it. `l2 find` runs
@@ -899,11 +899,12 @@ l2 find '"hello" -> "HELLO"'
 ```text
 to_upper!  [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  import str.sl
     Turns the ASCII letters of the string to upper case, in place.
-to_upper  [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]  import str.sl
+to_upper  [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]  import str.sl
     A copy of the string with its ASCII letters in upper case.
 ```
 
-Before the arrow is what the word is given, after it what it leaves. In the REPL it is `:find`;
+Before the arrow is what the word is given, after it what it leaves; `own` means that the
+result is yours to free (a string with `str_free`). In the REPL it is `:find`;
 [Finding a word by an example](../reference/find.md) has more.
 
 For a program with more than one file, `l2 new NAME` makes a directory with a

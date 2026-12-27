@@ -74,7 +74,8 @@ struct Op
                             # numbers, 11 a return, 14 a word's address, 15 and 16 a match's
                             # choice and its end, 17 another
     field lit_kind int      # a literal's: 0 an integer, 1 a float, 2 a string; a label's: 1 one
-                            # jumped back to (ir_body_facts)
+                            # jumped back to (ir_body_facts); a word's: 1 a + whose operands
+                            # are taken in turn (ssa-turned-sum?)
     field loc 8             # its place: a token of l2s's
     field data 8            # its value, name or label
     field data_end 8        # a loop's second label; a word's Word once looked up (ir_op_word)
@@ -325,7 +326,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field arg_cell i32 6    # the argument cells it loads (0: the top)
     field arg_reg i32 6     # the registers (ir_regs) they go into
     field out_from i32 16   # each result cell (0: the top): the argument cell it is, -1: the
-                            # result register
+                            # result register, -2: the second one
     field out_reg i32       # the register its result is in (-1: none)
     field code ptr          # the instructions between, a line each
     field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
@@ -338,6 +339,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field vmask i32         # ... the arguments that are vectors (bit 15: the result)
     field mods i32          # ... the xmm registers the code writes
     field lines i32         # ... and its lines
+    field out2 i32          # 1 + the general register of a second result (0: none)
 end
 
 struct IrValue
@@ -2553,6 +2555,56 @@ word ssa-chk-enter
     end
 end
 
+#ssa-op-word? [*, p:CodeOp, i:int, w:ptr | n:int] -> [* | flag:flag]
+# Op i calls the word of the name.
+word ssa-op-word?
+    let p i w n in p i CodeOp.[] let o:CodeOp in o.kind@ 7 == if o.x@ o.y@ w n s= else 0 end end end
+end
+
+#ssa-op-cell? [*, p:CodeOp, i:int | j:int] -> [* | flag:flag]
+# Ops i and j are the address of one local's cell.
+word ssa-op-cell?
+    let p i j in
+        p i CodeOp.[] p j CodeOp.[] let a:CodeOp b:CodeOp in
+            a.kind@ 17 == b.kind@ 17 == and a.x@ b.x@ == and a.y@ b.y@ == and
+        end
+    end
+end
+
+#ssa-op-field? [*, p:CodeOp, i:int | j:int] -> [* | flag:flag]
+# Op i reads a field, S.F@, and op j sets it, S.F!.
+word ssa-op-field?
+    let p i j in
+        p i CodeOp.[] p j CodeOp.[] let a:CodeOp b:CodeOp in
+            a.kind@ 7 == b.kind@ 7 == and a.y@ b.y@ == and a.y@ 1 > and not if 0 ret end
+            a.x@ b.x@ let g:ptr s:ptr in
+                g a.y@ + 1 - c@ '@' == s b.y@ + 1 - c@ '!' == and not if 0 ret end
+                g a.y@ 1 - s b.y@ 1 - s=
+            end
+        end
+    end
+end
+
+#ssa-turned-sum? [*, p:CodeOp, i:int | n:int] -> [* | flag:flag]
+# Op i is the + of `V x + x!` or `V p.f@ + p.f!` (what V x+! and V p.f+! are): it
+# is written as that of `x V + x!`, as the operand on the left is the one whose
+# register the sum gets.
+word ssa-turned-sum?
+    let p i n in
+        i 2 < i 3 + n >= or if 0 ret end
+        p i "+" ssa-op-word? not if 0 ret end
+        p i 1 - "@" ssa-op-word? if
+            p i 2 - i 1 + ssa-op-cell? not if 0 ret end
+            p i 2 + "swap" ssa-op-word? not if 0 ret end
+            p i 3 + "!" ssa-op-word? ret
+        end
+        i 3 < i 4 + n >= or if 0 ret end
+        p i 1 - i 4 + ssa-op-field? not if 0 ret end
+        p i 3 - i 1 + ssa-op-cell? not if 0 ret end
+        p i 2 - "@" ssa-op-word? p i 2 + "@" ssa-op-word? and p i 3 + "swap" ssa-op-word? and
+    end
+end
+
 #ssa-def-make [* | entry:Entry] -> [* | Definition]
 # The form's definition of a word of code.
 word ssa-def-make
@@ -2616,6 +2668,7 @@ word ssa-def-make
                             # (the kind of the op, plus 1: the reason given)
                             p i CodeOp.[] CodeOp.kind@ 1 + d.l2s_refused!
                         end
+                        p i n ssa-turned-sum? if d.body.data@ d.body.len@ 1 - Op.[] 1 Op.lit_kind! end
                         i 1 + i!
                     end
                 end
@@ -2670,7 +2723,7 @@ end
 # A call of an :asm word that declares its operands, as the form's copies of
 # :asm bodies are (ir_asm_regs_read's record): its body copied in (mid)
 # when it may be, else wr_NAME called; the inputs in their registers, at most
-# 6, one new value left (0: not so; kept in the record).
+# 6, one or two new values left (0: not so; kept in the record).
 word ssa-decl-ra
     dup AsmDecl.ra@ as ptr dup if nip dup -1 == if drop 0 end ret end drop
     let r:AsmDecl in
@@ -2709,11 +2762,11 @@ word ssa-decl-ra
                         it.input@ 0 >= if
                             k it.input@ ra.out_from![]
                         else
-                            c 1 >= if ra c-free 0 ret end
+                            c 2 >= if ra c-free 0 ret end
                             it.gen@ ssa-decl-reg
                             dup 0 < if drop ra c-free 0 ret end
-                            ra.out_reg!
-                            k -1 ra.out_from![]
+                            c if 1 + ra.out2! else ra.out_reg! end
+                            k -1 c - ra.out_from![]
                             c 1 + c!
                         end
                     end
@@ -2736,10 +2789,11 @@ word ssa-decl-ra
                         end
                     end
                     ra.out_reg@ 0 >= if m 1 ra.out_reg@ shl bor m! end
+                    ra.out2@ if m 1 ra.out2@ 1 - shl bor m! end
                     m ra.clobbers!
                 end
             end
-            r.flags@ 4 band if r ra ir_fp_decl end
+            r.flags@ 4 band ra.out2@ 0 == and if r ra ir_fp_decl end
             ra as int r.ra!
             ra
         end

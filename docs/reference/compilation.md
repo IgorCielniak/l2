@@ -130,7 +130,7 @@ main calls square drop
 | `end` | the token that closes it |
 
 The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
-name of a `with`, `let` or `for`; with `set` for `a!` and `address` for `&a`), `ret`, `break`, `continue`,
+name of a `with`, `let` or `for`; with `set` for `a!`, `set` and `add` for `a+!`, and `address` for `&a`), `ret`, `break`, `continue`,
 `if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
 (a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
 word; the tokens it reads are the nodes after it), or `block` (a word that opens a
@@ -248,8 +248,8 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 `must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
 `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
-meant) and `local-hides-word` (a `NAME!` that sets a `let` local while a word `NAME!` exists too,
-which it hides: [locals](locals.md)) are on by default and part of the compiler.
+meant) and `local-hides-word` (a `NAME!` or `NAME+!` that sets a `let` local while a word of that
+name exists too, which it hides: [locals](locals.md)) are on by default and part of the compiler.
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:
@@ -290,11 +290,25 @@ warning[warning-memory]: the memory `str_cat` makes is freed on line 6, but not 
 away. A program that ends soon after may well do that, so it is not in `-W memory`. Neither
 is in `-W all`. Without `-W memory` the check costs nothing.
 
+At its end `-W memory=all` says how many of the program's words were not followed, so that
+silence is not taken for "nothing wrong":
+
+```
+[note] -W memory: 1 of 4 words were not followed (names with -v)
+```
+
+With `-v` there is a line for each, with the reason. Most often the word runs an address or
+a quotation (`call`, `qcall`) whose effect nobody can see, or a loop leaves cells in each
+round.
+
 What a called word does with memory is found from its code. For an `:asm` word, or one
 whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
 in its effect comment says; `tmp` is always taken from the comment. Memory that is stored in other memory or a global, or given to a
-word that keeps it, is not followed any further, and memory that is alive when `main` ends
-is not told, nor what a word leaves that only `main` calls, and not in a loop.
+word that keeps it, is not followed any further. Memory that is alive when `main` ends is
+not told, nor what a word leaves that only `main` calls: the system takes it back when the
+program ends. What is lost in each round of a loop grows, so it is told there too, unless
+a number in the code says that the loop has fewer than 16 rounds (`5 for`, or `3 for` in
+`5 for`: 15).
 
 So these are not found; `--check-memory` and [`--heap-profile`](../compiler.md) see them
 when the program runs:

@@ -531,6 +531,7 @@ end
 test-each "local-hides-word: NAME! sets a local where a word NAME! is"
     ( "a word before it" "word tally! drop end\nword f let tally in 1 tally! tally 2 tally! end end" "3:23 3:38" )
     ( "a word after it, its first place" "word f let tally in 1 tally! tally 2 tally! end end\nword tally! drop end" "2:23" )
+    ( "words after them, the second's local not the first" "word f let v in 1 v! end end\nword g let tally cut in 1 tally! 2 cut! end end\nword tally! drop end\nword cut! drop end" "3:27 3:36" )
     ( "a library's word" "word f let cell in 1 cell! cell end end" "2:22" )
     ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
     ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )
@@ -732,10 +733,10 @@ test "-W elif-condition"
 word f
     let a n in
         n 7 == if 1
-        elif n 0 > if a c@ '#' == else 0 end if drop else drop end
+        elif n 0 > if a u8@ '#' == else 0 end if drop else drop end
         n 7 == if 1
         elif n 8 == if 5
-        elif n 0 > if a c@ '#' == else 0 end if drop else drop end
+        elif n 0 > if a u8@ '#' == else 0 end if drop else drop end
         n 7 == if 1 elif n 0 > if 4 else 0 end if a puti end
         n 7 == if 1
         elif n 0 > if 4
@@ -748,8 +749,8 @@ end
 word main 0 end
 " "-W elif-condition --no-stack-check" check-scratch
     err "2 warning(s) emitted" assert-contains
-    err "c.sl:6:46" assert-contains
-    err "c.sl:9:46" assert-contains
+    err "c.sl:6:47" assert-contains
+    err "c.sl:9:47" assert-contains
     # (an elif whose if stands at its end)
     "c.sl" "import stdlib.sl
 #f [* | n:int] -> [*]
@@ -773,13 +774,13 @@ end
 # could be and what that saves; the same tokens as a word's body are a call of
 # that word.
 test "-W repeated"
-    "help.sl" "word far let a n in 0 while dup n < if a over + c@ '/' != else 0 end do 1 + end end end\n" write-scratch 2drop
+    "help.sl" "word far let a n in 0 while dup n < if a over + u8@ '/' != else 0 end do 1 + end end end\n" write-scratch 2drop
     "r.sl" "import stdlib.sl
 import help.sl
 word one let a n in
-    0 while dup n < if a over + c@ '/' != else 0 end do 1 + end puti cr end end
+    0 while dup n < if a over + u8@ '/' != else 0 end do 1 + end puti cr end end
 word two let n a in 1 puti
-    0 while dup n < if a over + c@ '/' != else 0 end do 1 + end
+    0 while dup n < if a over + u8@ '/' != else 0 end do 1 + end
     puti end end
 word bump dup 100 > if drop 0 else dup 50 > if 2 * else 1 + end end end
 word three 1 + dup 100 > if drop 0 else dup 50 > if 2 * else 1 + end end puti cr end
@@ -793,13 +794,13 @@ word main \"a/b\" one 1 \"a\" two drop 7 bump three \"a/b\" far drop 0 end
             r "message" json_get json_str "19 tokens that are here 3 times: a word `[*, n | a] -> [* | y]` saves 21" assert-str=
             r "path" json_get json_str "help.sl" ends_with? assert-true
             r "line" json_get json_int 1 assert= r "column" json_get json_int 21 assert=
-            r "end_line" json_get json_int 1 assert= r "end_column" json_get json_int 80 assert=
+            r "end_line" json_get json_int 1 assert= r "end_column" json_get json_int 81 assert=
             r "related" json_get let l in
                 l json_len 2 assert=
                 l 0 json_at let q in
                     q "path" json_get json_str "/r.sl" ends_with? assert-true
                     q "line" json_get json_int 4 assert= q "column" json_get json_int 5 assert=
-                    q "end_line" json_get json_int 4 assert= q "end_column" json_get json_int 64 assert=
+                    q "end_line" json_get json_int 4 assert= q "end_column" json_get json_int 65 assert=
                 end
                 l 1 json_at "line" json_get json_int 6 assert=
             end

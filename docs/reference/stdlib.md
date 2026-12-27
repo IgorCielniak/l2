@@ -64,6 +64,7 @@ effect comment.
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
+| `is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
 | `short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |
@@ -396,6 +397,8 @@ Import them with their directory: `import libs/tui.sl`.
 | `tui_table.sl` | a table for `tui.sl`'s programs, sorted and filtered (see [Tables in the terminal](#tables-in-the-terminal-libstui_tablesl)) |
 | `tui_chart.sl` | charts of `chart.sl`, and other text with colour sequences, on a `tui.sl` screen (see [Charts in the terminal](#charts-in-the-terminal-chartsl)) |
 | `proc.sl` | what Linux tells in `/proc`: processor, memory, disks, network, mounts and processes, read and parsed |
+| `bpf.sl` | small programs that the kernel runs (eBPF), written in L2, with their maps (see [Programs in the kernel](#programs-in-the-kernel-libsbpfsl)) |
+| `bpf_net.sl` | how many bytes each program sends and receives, counted that way |
 | `search.sl` | finding a place in a program's help by a few words (see [Searching a help text](#searching-a-help-text-libssearchsl)) |
 | `text.sl` | the text of an editor: lines, marks that follow edits, undo, search, saving |
 | `vt.sl` | the screen of a terminal emulator, for a program inside a program: xterm's sequences, a history, lines wrapped again at another size |
@@ -408,6 +411,116 @@ Import them with their directory: `import libs/tui.sl`.
 | `dbview_sql.sl` | `SELECT` on a SQLite file without SQLite, in steps, with SQLite's answers; `dbview_out.sl` writes them as columns, CSV or JSON, `dbview_complete.sl` completes names in a statement |
 | `dbview_edit.sl` | changes to rows of a SQLite file, collected and then written all at once, or not at all when another program changed one of the rows |
 | `l2.h`, `l2.py` | the compiler's library for C and for Python (see [tutorials/embedding.md](../tutorials/embedding.md)) |
+
+## Programs in the kernel (`libs/bpf.sl`)
+
+Linux runs small programs inside itself at places you name: at each system call, when a function of
+the kernel is called, for each packet. They count or look, and leave what they found in a *map*, a
+table that your program reads. With `bpf.sl` they are words of L2 in the same file as the rest;
+no other compiler and no other library is needed.
+
+```l2
+import stdlib.sl
+import libs/bpf.sl
+
+bpf-license "GPL"
+bpf-map calls hash u32 int 4096         # name, kind, key, value, how many entries
+
+#on_call [* | ctx:ptr] -> [* | n:int]
+word on_call
+    drop
+    bpf_pid let pid in 1 &pid calls bpf_add_at end
+    0
+end bpf-program "tracepoint/raw_syscalls/sys_enter"
+
+#show [*, key:ptr | value:ptr] -> [*]
+word show let key value in key u32@ value @ "%d made %d calls" sprintf 2dup puts str_free end end
+
+word main
+    on_call_bpf bpf_attach if bpf_error eputs 1 ret end
+    1 sleep_seconds
+    calls q( show ) bpf_each
+    bpf_close
+    0
+end
+```
+
+`bpf-program "SECTION"` after a word makes it a program of the kernel and gives it a second name,
+`NAME_bpf`, for `bpf_attach`. It needs root and Linux 5.12; the tests run it on 6.12. When your
+program ends, also by `kill -9`, the kernel removes its programs and maps.
+
+To try it on your machine, save the example as `count.sl`:
+
+```bash
+l2s count.sl -o count
+sudo ./count                 # the system calls of one second, by process
+sudo l2 top                  # then 4: what each program sends and receives
+```
+
+If `sudo` does not find `l2`, write `sudo "$(command -v l2)" top`.
+
+| Section | It runs | The program gets |
+|---|---|---|
+| `tracepoint/GROUP/NAME` | at that event | the event's record; `/sys/kernel/tracing/events/GROUP/NAME/format` lists its fields |
+| `raw_tracepoint/NAME` | at that event | its arguments, 8 bytes each |
+| `kprobe/FUNCTION` | when a function of the kernel is called | `bpf_arg1` to `bpf_arg5` read its arguments |
+| `kretprobe/FUNCTION` | when it returns | `bpf_result` reads what it gave |
+| `cgroup/ingress`, `cgroup/egress` | for each packet of a cgroup | a `struct __sk_buff`; it leaves 1 to let the packet pass. Attach it with `bpf_attach_cgroup` |
+
+| Map | |
+|---|---|
+| `hash`, `lru-hash` | a table; when it is full, nothing more goes in, or the oldest goes out |
+| `array` | the keys are the numbers from 0; `bpf-map NAME array VALUE ENTRIES` |
+| `percpu-hash`, `percpu-array` | a value for each processor, so that none waits; `bpf_sum` adds them |
+| `ring` | records one after the other; `bpf_send` writes, `bpf_receive` reads; `bpf-map NAME ring BYTES` |
+
+| Word | |
+|---|---|
+| `bpf_add_at` | `[*, n, key:ptr \| map] -> [*]`: adds n to the value of the key, and makes it when there is none. No count is lost when two processors do it at once |
+| `bpf_at` | `[*, key:ptr \| map] -> [* \| value:ptr]`: the value of the key, made of zeros when there is none; 0 when the map is full |
+| `bpf_find`, `bpf_put`, `bpf_delete` | read, write and remove an entry |
+| `bpf_lost` | how often `bpf_at` and `bpf_add_at` found no room in the map |
+| `bpf_each` | calls a quotation with each key and value |
+| `bpf_error`, `bpf_log` | why it did not work, in plain words; everything the kernel said |
+| `bpf_detach`, `bpf_close` | stop one program; stop all and remove the maps |
+
+`bpf_find`, `bpf_put` and `bpf_delete` are the same words in the kernel and in your program.
+`bpf_pid`, `bpf_ns`, `bpf_cpu`, `bpf_uid_gid`, `bpf_comm`, `bpf_read_kernel` and `bpf_read_user` are for
+the kernel's side.
+
+**What such a program can use.** Numbers, `let`, `if`, loops, structs, memory, the words of `core.sl`
+for the stack and arithmetic, `N alloc` with N known at compile time, `atomic_add`, and your own words made
+of these. Not: texts, floats, globals, `match`, recursion, system calls, and words in assembly.
+The compiler names the word and the line:
+
+```output
+error[bpf-not-allowed]: the BPF program 'on_call': a text or a float: a BPF program has whole numbers only
+  --> count.sl:7:5
+    |
+  7 |     "called" puts
+    |     ^^^^^^^^
+```
+
+**What the kernel asks for.** It reads the whole program before it runs, and refuses one that might
+not end or might read memory that is not there. So:
+
+- test what `bpf_find` and `bpf_at` give before you use it: `dup if ... else drop end`;
+- a loop needs a limit the kernel can see: `100 for`, or `n 100 min for`;
+- an index needs one too: `i 63 band`.
+
+When it refuses, `bpf_error` says where and what to do:
+
+```output
+the kernel refuses the BPF program 'not_tested': R0 invalid mem access 'map_value_or_null'
+  --> count.sl:12 (in not_tested)
+  = what bpf_find or bpf_at gave is used before it is known not to be 0: `dup if ... else drop end`
+  = the instruction: 6: (79) r1 = *(u64 *)(r0 +8)
+```
+
+**What differs from the same word in your program.** One thing: a number divided by 0 is 0 here, and
+`x 0 %` is x; on x86 that stops a program. The rest is the same: 64 bits with a sign, `u<` and `u/` without
+one, a shift counts by the low 6 bits of its count, `u32@` fills up with 0 and `i32@` with the sign. `/` and `%`
+need Linux 6.6; `u/` and `u%` do not.
 
 ## Searching a help text (`libs/search.sl`)
 
@@ -932,7 +1045,8 @@ By hand it is `sq_next` until it leaves 0, then `sq_rows_free`. `sq_text`, `sq_i
 number of a column, from 0; `c "name" sq_col` is the number. They convert as SQLite does: the
 text of an integer is its digits, the integer of `"12 apples"` is 12, that of `NULL` 0. A text
 is UTF-8 whatever the file has. `c rowid sq_find` moves the walk of a table to a row, which is
-the fastest way to look up many.
+the fastest way to look up many. By an index it is one walk too: `c sq_rewind key sq_only` before each
+key. Both look from the place of the last one first, so keys in their order are found sooner.
 `sq_start` gives the first bytes of a value and how long all of it is: of a large text or blob
 it reads no more of the file than that.
 
@@ -1043,9 +1157,11 @@ Before the first table `512 db.page_size!` sets the size of the pages (4096), an
 A table with `AUTOINCREMENT` gives no rowid twice: as with SQLite, the greatest one is kept in the
 table `sqlite_sequence`, which is made with the first such table.
 
-Reading and writing take no more of the processor's time than with SQLite's own library:
-`build/bench_sqlite` measures both on the same work. The one exception is a row in a transaction
-of its own, whose commit waits for the disk once more than SQLite's (as SQLite's does with
+Walks over rows and changes take no more of the processor's time than with SQLite's own library:
+`build/bench_sqlite` measures both on the same work, also joins as `l2 dbview` makes them. A join
+of all rows through an index takes about as long; one whose keys are doubles, or are mostly not
+there, can take up to a third more. A row in a transaction
+of its own takes longer too: its commit waits for the disk once more than SQLite's (as SQLite's does with
 `PRAGMA synchronous=EXTRA`), so that a power cut cannot undo it; `sq_full_sync` leaves that out.
 An index made for rows that are there already is sorted first, in parts of
 `db.sort_room` bytes (32 MB; set it to use less memory) that wait in a file without a name

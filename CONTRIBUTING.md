@@ -53,6 +53,7 @@ Other targets:
 | `./build.sh bench` | the benchmarks, `build/bench_compile`, `build/bench_runtime` and `build/bench_history` |
 | `./build.sh test`, `./build.sh matrix` | the corpus through `tools/l2test.sl` with `l2s`; every suite (`build/l2matrix`, `tools/matrix.sl`); options for them after `--`: `./build.sh matrix -- -j 8 --only lints` |
 | `./l2 bisect --bench FILE.sl GOOD`, `--test PATTERN GOOD` | the commit that made FILE's program slower, or broke a test ([docs/tools.md](docs/tools.md#the-commit-that-broke-it)) |
+| `./l2 reduce FILE.sl -- COMMAND` | a small program that still fails as FILE does, for a report or a test ([docs/tools.md](docs/tools.md#a-small-program-that-still-fails)) |
 | `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` (`SHARE=`) |
 | `./build.sh deb`, `./build.sh arch` (`MAINTAINER=`, `URL=`) | a Debian package, a `PKGBUILD` with its source, in `build/pkg` (`tools/l2package.sl`) |
 | `tools/try_packages.sh [deb] [arch]` | both packages installed, used, upgraded and removed by `apt-get` and `pacman` in roots that are thrown away ([docs/tools.md](docs/tools.md#trying-the-packages)) |
@@ -258,7 +259,7 @@ Mersenne Twister, so they make the programs the Python tests made) and
 
 | Suites | Check |
 |---|---|
-| `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_bisect`, `test_install`, `test_upgrade` | the command-line options, the tools around them (`l2`, the REPL, `./build.sh install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
+| `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_bisect`, `test_reduce`, `test_install`, `test_upgrade` | the command-line options, the tools around them (`l2`, the REPL, `./build.sh install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
 | `test_build_cache`, `test_c_build_cache`, `test_cache_notices` | the build cache, its keys and its size limit |
 | `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
 | `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
@@ -455,6 +456,10 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
 - `build/bench_runtime --flags=-O3 --vs-flags=-O1`: the run time
   of the programs `l2s -O3` builds against `-O1` (CI fails a program more than
   10% slower with `-O3`).
+- `build/bench_runtime --vs-c --flags=-O3`: against the same programs in C
+  (`tools/bench/c`), built with `gcc -O2` or the compiler `CC` names: the CPU
+  time of both, and how many times C's it is. The C has the same algorithm, data
+  layout and output; the outputs are compared.
 - `build/bench_history record` and `build/bench_history trend`
   (`./build.sh bench_history`, `tools/bench_history.sl`): one run of the compile
   and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the

@@ -1285,6 +1285,7 @@ word read-chapters
                             g_mdfiles @ pa pn strlist_has? pa pn CT_FILE streq or not if
                                 sb sb @ na nn add-chapter !
                             end
+                            pa pn str_free
                         end
                     end
                 end
@@ -3726,13 +3727,8 @@ end
 # The compiler examples run with: the tree's l2s (a checkout's
 # selfhost/l2s, an install's l2s), else l2s on the PATH; a new string.
 word compiler-path
-    "selfhost/l2s" "l2s"
-    2 upto
-        drop
-        root-path
-        2dup is_file? if ret end
-        str_free
-    end
+    "selfhost/l2s" root-path 2dup is_file? if ret end str_free
+    "l2s" root-path 2dup is_file? if ret end str_free
     "l2s" str_copy
 end
 

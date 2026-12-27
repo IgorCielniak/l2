@@ -256,7 +256,7 @@ word __hm_resize
         hm hm_allocator old ocap 17 * a_free
         hm
     end
-end
+end noinline
 
 #__hm_rehash [* | hm:ptr] -> [* | hm:ptr]
 # Doubles the capacity.

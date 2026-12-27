@@ -283,6 +283,8 @@ word dw-see-local
     let first i in
         i locals entry
         let e:Local in
+            # (hidden: a defer's body does not see it, dfr-hide)
+            e.name_len@ 0x4000000000000000 band if ret end
             e.name@ e.name_len@ '.' oa-chr 0 >= if ret end
             first e.name@ e.name_len@ e.flags@ 2 band 0 !=
             e.flags@ 2 band if DW_T_STR elif e.flags@ 1 band if e.kind_id@ dw-kind-type else DW_T_WITH end

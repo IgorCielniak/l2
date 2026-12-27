@@ -225,11 +225,10 @@ word record
                 files strlist_len upto
                     files swap strlist_get
                     let pa pn in
-                        items refs "compile " pa pn str_cat
                         strlist_new "selfhost/l2s" strlist_push pa pn strlist_push
                         "--emit-asm" strlist_push "--no-cache" strlist_push "-o" strlist_push
                         bh_tmp @ bh_tmp_n @ "a.asm" path_join strlist_push
-                        runs item
+                        let args in items refs "compile " pa pn str_cat args runs item args strlist_free end
                     end
                 end
             end
@@ -254,7 +253,7 @@ word record
                         "selfhost/l2s" cmd_new "tools/bench/runtime" na nn path_join cmd_arg
                         "-o" cmd_arg ea en cmd_arg "--no-cache" cmd_arg
                         capture-ok str_free
-                        items refs "run " sa sn str_cat strlist_new ea en strlist_push runs item
+                        strlist_new ea en strlist_push let args in items refs "run " sa sn str_cat args runs item args strlist_free end
                     end
                 end
                 drop
@@ -489,7 +488,9 @@ word trend
                                             end
                                         end
                                         kept @ last @ mx @ trend-cpu if drift 1 ! end
+                                        kept @ da_free
                                     end
+                                    same @ da_free
                                 end
                             end
                         end

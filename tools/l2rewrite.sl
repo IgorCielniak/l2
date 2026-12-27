@@ -355,15 +355,18 @@ word compare-effects
         before strlist_len after strlist_len min for i in
             before i strlist_get split_ws after i strlist_get split_ws
             let a b in
+                defer a strlist_free b strlist_free end
                 a 0 strlist_get b 0 strlist_get streq not if ret end
                 a 1 strlist_get b 1 strlist_get streq a 2 strlist_get b 2 strlist_get streq and if continue end
                 b 1 strlist_get "?" streq b 2 strlist_get "?" streq or if continue end
                 a 1 strlist_get "?" streq a 2 strlist_get "?" streq or if continue end
                 b 3 strlist_get 2dup ":" last_index_of 1 +
                 let l ln at in
-                    p pn l at + ln at - b 0 strlist_get
                     b 1 strlist_get b 2 strlist_get effect-text a 1 strlist_get a 2 strlist_get effect-text
-                    "%s:%s: warning: %s %s, before the change it %s" sprintf eputs
+                    let now:str was:str in
+                        p pn l at + ln at - b 0 strlist_get now was "%s:%s: warning: %s %s, before the change it %s\n" eprintf
+                        now str_free was str_free
+                    end
                 end
             end
         end
@@ -434,7 +437,7 @@ word check-before
         let c:Change in
             c.path@ c.pathn@ effects-of c.effects!
             c.effects@ 0 == if
-                c.path@ c.pathn@ "%s: does not compile by itself as it is, so it is not checked" sprintf eputs
+                c.path@ c.pathn@ "%s: does not compile by itself as it is, so it is not checked\n" eprintf
             end
         end
     end
@@ -469,7 +472,7 @@ word check-shown
             c.path@ c.pathn@ path_dir getpid ".l2rewrite-%d.sl" sprintf path_join
             let p pn in
                 p pn c.new@ c.newn@ file_write 0 < if
-                    p pn "cannot write %s" sprintf say-error continue
+                    "cannot write " p pn str_cat let what:str in what say-error what str_free end continue
                 end
                 c p pn check-changed drop
                 p pn unlink ignore
@@ -492,7 +495,7 @@ word write-changes
             g_changes @ i da_get
             let c:Change in
                 c.path@ c.pathn@ c.new@ c.newn@ file_write_atomic 0 < if
-                    c.path@ c.pathn@ "cannot write %s" sprintf say-error 0 c.places!
+                    "cannot write " c.path@ c.pathn@ str_cat let what:str in what say-error what str_free end 0 c.places!
                 end
             end
         end

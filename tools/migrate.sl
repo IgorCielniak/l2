@@ -790,7 +790,7 @@ end
 
 #any-file? [* | r] -> [* | flag]
 # Whether rule r takes files that are no .sl files.
-word any-file? r_names @ swap strlist_get 2dup " bytes order with upto range " 2swap wt-listed? -rot 2drop end
+word any-file? r_names @ swap strlist_get 2dup " bytes order with upto range add " 2swap wt-listed? -rot 2drop end
 
 #dir-file? [*, name | name_len] -> [* | flag]
 # Whether a file found in a directory is one of those to migrate.
@@ -3764,6 +3764,11 @@ end
 #     not use;
 #   - `n upto NAME in` is `n for NAME in`; range stays the word, with a name.
 #
+# The rule add writes `x V + x!`, x a let name, as `V x+!`, `x 3 - x!` as
+# `-3 x+!`, `V x + x!` too, and so for a field, `p.f@ V + p.f!`.  Where the
+# address of x is taken, and for a field, V has only names, numbers and words
+# that compute: nothing changes x before the sum is stored.
+#
 # Strings are read as code of their own, and Markdown's code blocks marked l2.
 #
 # Not decided: a block with no end here, one whose name a backtick quotation in
@@ -3833,7 +3838,7 @@ enum WtUse
     plus        # NAME V +!
 end
 
-global wt_rule      # which rule runs: 0 with, 1 upto, 2 range
+global wt_rule      # which rule runs: 0 with, 1 upto, 2 range, 3 add
 global wt_blocks    # all blocks of the text (a da of WtBlock)
 global wt_open      # those open
 global wt_names     # all names (a da of WtName)
@@ -3854,12 +3859,21 @@ global wt_files     # each file's (a da of smaps, 0: none)
 global wt_trails    # the comments after code: their offsets in the file
 global wt_given     # the names the loops got: block, name, its length each
 global wt_deep      # per byte: how much less deep the line that starts there gets
+global is_els       # the elements of the chain being read (address and length each)
+global is_keep     # the texts of the ranges in it (a string list)
+global is_first     # its first token
+global is_wide      # how many tokens its value is
+global is_took      # 1: it takes the value
+global is_made      # 1: the file has a chain written anew
 global wt_texts     # the strings of the text read: offset, length each
 
 const WT_WHY_END "no end found for this block: write it by hand"
 const WT_WHY_TEMPLATE "a backtick quotation in the block uses one of its names: write it by hand"
 const WT_WHY_COPIED "the name hides a word the block uses, and a quotation keeps a copy of it: write it by hand"
 const WT_WHY_LEFT "a string with what looks like the old form, not read as code: write it by hand"
+const AM_WHY_COMMENT "a comment before the store: write it by hand"
+const AM_WHY_CHANGES "the code between may change it (a word that is given its address, or not known): x V + x! is V x+! when it does not"
+const IS_WHY_COMMENT "a comment in the chain: write it by hand"
 const WT_WHY_RSTACK "the body reads the return stack, where a for keeps other cells: write it by hand"
 
 #wt-at [* | i] -> [* | offset]
@@ -4117,7 +4131,8 @@ word wt-word
                     end
                 end
                 a n + 1 - c@ '!' == if
-                    a n 1 - wt-find let nm:WtName in
+                    # (NAME! and NAME+!, which add to it)
+                    a n 1 - wt-find dup not n 2 > and if a n + 2 - u8@ '+' == if drop a n 2 - wt-find end end let nm:WtName in
                         nm if nm.sort@ WtSort.cell == if 1 nm.hides! else wt_puts @ i nm cell! 1 nm.set! end end
                     end
                 end
@@ -4820,6 +4835,17 @@ word wt-let-loop
     end
 end
 
+#wt-own-loop? [*] -> [* | flag]
+# Whether the text defines a word of the rule's name: none of arr.sl's there.
+word wt-own-loop?
+    wt_n @ for i in
+        i 0 > if i wt_rule @ 1 == if "upto" else "range" end tok= else 0 end if
+            i 1 - "word" tok= i 1 - "macro" tok= or i 1 - ":asm" tok= or if 1 ret end
+        end
+    end
+    0
+end
+
 #wt-loop [* | block] -> [*]
 # An upto or range (the rule's).
 word wt-loop
@@ -4850,6 +4876,266 @@ word wt-loop
             end
         end
     end
+end
+
+# ---- The rule is ----
+
+#is-count [*] -> [* | n:int]
+word is-count is_els @ da_len 2 / end
+
+#is-el [* | k:int] -> [*, text | len]
+# Element k as it is written.
+word is-el 2 * let k in is_els @ k da_get is_els @ k 1 + da_get end end
+
+#is-gap? [*, i | j] -> [* | flag]
+# Only blanks between token i and token j after it.
+word is-gap? let i j in i tok-off i tok-len + j tok-off wt-blank? end end
+
+#is-const? [*, text | len] -> [* | flag]
+# The text is a constant's name as they are written: BIG_ONE, Color.red.
+word is-const?
+    let a n in
+        a u8@ 'A' - 26 u< not if 0 ret end
+        a n '.' index_of_byte let dot in
+            dot 0 > if
+                a n + 1 - u8@ let c in c '@' == c '!' == or c ']' == or end if 0 ret end
+            else
+                n for i in a i + u8@ let c in c 'A' - 26 u< c '0' - 10 u< or c '_' == or not if 0 ret end end end
+            end
+        end
+        a n wt-effect let e in e 1 == e -1 == or end
+    end
+end
+
+#is-element? [* | i] -> [* | flag]
+# Token i can stand between the [ ] of is? as it is.
+word is-element?
+    let i in
+        i wt_n @ >= if 0 ret end
+        i tok-kind Kind.char == if 1 ret end
+        i tok-kind Kind.plain != if 0 ret end
+        wt_of @ i cell@ dup if WtName.sort@ WtSort.value == ret end drop
+        wt_dot @ i cell@ if 0 ret end
+        i tok-text let a n in a n parse_int nip a n is-const? or end
+    end
+end
+
+#is-value [*, i, first | depth] -> [* | n:int]
+# How many tokens at i give the value again that the chain's first ones, at
+# first, gave; as many as a flag's place each has depth results over the value
+# (0: none).  is_took is 1 when they take it.
+word is-value
+    let i first depth in
+        first "dup" tok= if
+            i first == if 1 ret end
+            i "over" wt-code= depth 1 == and if 1 ret end
+            i "2" wt-code= i 1 + "pick" wt-code= and depth 2 == and if 2 ret end
+            i "swap" wt-code= depth 1 == and i "rot" wt-code= depth 2 == and or if 1 is_took! 1 ret end
+            0 ret
+        end
+        is_wide @ for k in
+            i k + wt_n @ < if i k + tok-text first k + tok-text streq i k + tok-code? and else 0 end not if 0 ret end
+        end
+        is_wide @
+    end
+end
+
+#is-names [* | i] -> [* | n:int]
+# How many tokens the value at token i is: a dup, a local or a field of one, or
+# the two cells of a text (0: none that is read without a side effect).
+word is-names
+    let i in
+        i "dup" tok= if 1 ret end
+        i tok-kind Kind.plain != if 0 ret end
+        wt_dot @ i cell@ if
+            i tok-text let a n in a n + 1 - u8@ '@' == a n '[' index_of_byte 0 < and if 1 ret end end
+        end
+        wt_of @ i cell@ let nm:WtName in
+            nm 0 == if 0 ret end
+            i 1 + wt_n @ < if i 1 + tok-kind Kind.string == else 0 end if nm.sort@ WtSort.pair == ret end
+            nm.sort@ WtSort.value != if 0 ret end
+            i 2 + wt_n @ < if i 2 + tok-kind Kind.string == wt_of @ i 1 + cell@ 0 != and else 0 end if 2 else 1 end
+        end
+    end
+end
+
+# What a result of a part of a chain is.
+enum IsPart
+    set         # whether the value is one of some elements
+    least       # whether it is E or more
+    most        # whether it is E or less
+end
+
+#is-part [* | i] -> [* | part]
+# The part token i, an element, and the operator after it are (-1: none).
+word is-part
+    let i in
+        i 1 + wt_n @ >= if -1 ret end
+        i tok-kind Kind.string == if i 1 + "streq" tok= is_first @ "dup" tok= not and if IsPart.set as int else -1 end ret end
+        i is-element? not if -1 ret end
+        i 1 + "==" tok= if IsPart.set as int ret end
+        i 1 + ">=" tok= if IsPart.least as int ret end
+        i 1 + "<=" tok= if IsPart.most as int ret end
+        -1
+    end
+end
+
+#is-joins? [*, parts | i] -> [* | flag]
+# The or or the and at token i makes one part of the two on top.
+word is-joins?
+    let ps i in
+        ps da_len let n in
+            n 2 < if 0 ret end
+            ps n 2 - da_get ps n 1 - da_get let a b in
+                i "or" tok= if a IsPart.set == b IsPart.set == and ret end
+                i "and" tok= not if 0 ret end
+                a IsPart.least == b IsPart.most == and a IsPart.most == b IsPart.least == and or not if 0 ret end
+                # (a range: of two numbers or characters, in their order)
+                is-count let m in
+                    m 2 - is-el m 1 - is-el a IsPart.most == if 2swap end
+                    let lo lon hi hin in
+                        lo lon is-number hi hin is-number let x okx y oky in okx oky and x y <= and end not if 0 ret end
+                        lo lon ".." str_cat 2dup hi hin str_cat 2swap str_free let t tn in
+                            is_els @ m 2 - 2 * da_truncate t da_push tn da_push is_els! is_keep @ t tn strlist_push is_keep!
+                        end
+                    end
+                end
+                1
+            end
+        end
+    end
+end
+
+#is-number [*, text | len] -> [*, value | ok]
+# A number's or a character's value (of \xHH and \u{H} none).
+word is-number
+    let a n in
+        a u8@ '\'' != if a n parse_int ret end
+        n 3 == if a 1 + u8@ 1 ret end
+        n 4 == a 1 + u8@ '\\' == and if
+            a 2 + u8@ match
+                ['n'] => 10 1
+                ['t'] => 9 1
+                ['r'] => 13 1
+                ['0'] => 0 1
+                ['e'] => 27 1
+                ['\\' | '\'' | '"'] => a 2 + u8@ 1
+                [_] => 0 0
+            end
+            ret
+        end
+        0 0
+    end
+end
+
+#is-chain [* | i] -> [* | end]
+# Where the chain that starts at token i ends (its last token, -1: none is
+# here): its elements in is_els, is_took 1 when it takes the value.
+word is-chain
+    let i in
+        i is_first! i is-names is_wide! 0 is_took!
+        is_wide @ 0 == if -1 ret end
+        8 da_new i -1 0 0 let ps at end_ took count in
+            while at wt_n @ < do
+                ps da_len 2 >= at "or" tok= at "and" tok= or and if
+                    ps at is-joins? not if break end
+                    at "and" tok= let range in
+                        ps da_pop drop da_pop drop IsPart.set as int da_push ps!
+                    end
+                    at 1 + at!
+                else
+                    is_took @ if break end
+                    at i ps da_len is-value let n in
+                        n 0 == if break end
+                        at n + is-part let part in
+                            part 0 < if is_took @ took is_took! drop break end
+                            ps part da_push ps!
+                            at n + tok-text let t tn in is_els @ t da_push tn da_push is_els! end
+                            at n + 2 + at!
+                        end
+                    end
+                end
+                ps da_len 1 == if ps 0 da_get IsPart.set == else 0 end if
+                    is-count count! at 1 - end_! is_took @ took!
+                end
+            end
+            ps da_free
+            took is_took!
+            is_els @ count 2 * da_truncate is_els!
+            # (one test alone stays, a range does not)
+            count 0 == if -1 end_! end
+            count 1 == if 0 is-el ".." contains? not if -1 end_! end end
+            end_
+        end
+    end
+end
+
+#is-write [*, i | end] -> [*]
+# The chain from token i to token end written as V is? [ ... ].
+word is-write
+    let i end_ in
+        end_ i - for k in i k + i k + 1 + is-gap? not if i wt-at IS_WHY_COMMENT undecided ret end end
+        256 strbuf_new let sb in
+            is_took @ not if is_wide @ for k in sb i k + tok-text strbuf_append " " strbuf_append drop end end
+            sb "is? [" strbuf_append drop
+            cur_text @ i tok-off 10 last_index_of_byte 1 + let line in
+                i tok-off line - sb strbuf_len + let col in
+                    is-count for k in
+                        k is-el let t tn in
+                            k if
+                                col tn + 100 > if
+                                    # (a long one goes on on the next line, a step deeper)
+                                    sb " |\n" strbuf_append line wt-indent 4 + for " " strbuf_append end drop line wt-indent 4 + col!
+                                else sb " | " strbuf_append drop col 3 + col! end
+                            end
+                            sb t tn strbuf_append drop col tn + col!
+                        end
+                    end
+                end
+            end
+            sb "]" strbuf_append drop
+            i wt-at end_ wt-after over - sb strbuf_str "a chain of == and or -> is? [ ]" edit
+            sb strbuf_free
+        end
+        1 is_made!
+    end
+end
+
+#is-imports [*] -> [*]
+# import is.sl after the file's first imports.
+word is-imports
+    -1 ntoks for i in
+        i "import" tok= i 1 + ntoks < and if
+            i 1 + "is.sl" tok= if drop ret end
+            drop i 1 +
+        elif i "word" tok= if break end
+    end
+    let at in at 0 >= if at wt-after 0 "\nimport is.sl" "import is.sl" edit end end
+end
+
+#is-file [*] -> [*]
+# (Not in the files stdlib.sl is made of, which is.sl is read after, nor where
+# a word has the name.)
+word is-file
+    0 is_made! 0 wt_base! 0 wt_part!
+    0 ntoks 1 - for i in
+        i "import" tok= i 1 + "stdlib.sl" tok= and if drop 1 end
+        i "word" tok= i 1 + "is?" tok= and if drop 0 break end
+    end
+    not if ret end
+    lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
+    wt_files @ cur_i @ da_get wt_mine!
+    wt-scan 32 da_new is_els! strlist_new is_keep!
+    0 while dup wt_n @ < do
+        is_els @ da_clear is_els!
+        dup is-chain let end_ in
+            end_ 0 >= if dup end_ is-write drop end_ end
+        end
+        1 +
+    end drop
+    is_els @ da_free is_keep @ strlist_free
+    wt-unscan lt_open @ smap_free 0 wt_mine!
+    is_made @ if is-imports end
 end
 
 # ---- Texts ----
@@ -4899,13 +5185,14 @@ word wt-text
             0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
             wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
-            wt_blocks @ da_len for k in
+            wt_rule @ if wt-own-loop? else 0 end not if wt_blocks @ da_len else 0 end for k in
                 wt_blocks @ k da_get as WtBlock let b:WtBlock in
                     wt_rule @ 0 == if
                         b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and or if b wt-convert end
-                    else b wt-loop end
+                    elif wt_rule @ 3 < if b wt-loop end
                 end
             end
+            wt_rule @ 3 == if wt_n @ for j in j am-store end end
             wt_rule @ if wt-dedent-all wt_deep @ tn 1 max 8 * free end
             wt-unscan cur_toks @ da_free cur_lines @ da_free
             wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-string end
@@ -4935,6 +5222,7 @@ word wt-string
                                         p 1 + ' ' u8! p 2 + '\\' u8! 2 +
                                     end
                                 elif e 'n' == if p 1 + 10 u8!
+                                elif e 'x' == dup 3 + tn < and if p 1 + 3 ' ' memset 2 +
                                 elif e '"' != if p 1 + ' ' u8! end
                             end
                             p ' ' u8!
@@ -5011,6 +5299,8 @@ end
 word wt-say-left
     wt_rule @ match [0] => "with" [1] => "upto" [_] => 2drop ret end
     let o n w wn in
+        # (a word of the text's own by that name)
+        cur_text @ o + n "word upto" contains? if ret end
         cur_text @ o + 0 let t at in
             while at n < do
                 t n at wt-name-end let to in
@@ -5027,6 +5317,165 @@ word wt-say-left
     end
 end
 
+# ---- The rule add ----
+
+#am-target [* | j] -> [*, name | dotted]
+# What token j, NAME! or NAME.FIELD!, sets (name 0: it is no such store).
+word am-target
+    let j in
+        j tok-code? not if 0 0 ret end
+        j tok-text let t tn in
+            tn 2 < if 0 0 ret end
+            t tn + 1 - u8@ '!' != t tn + 2 - u8@ '+' == or if 0 0 ret end
+            wt_puts @ j cell@ dup if dup WtName.sort@ WtSort.value == if 0 ret end end drop
+            # (a field of a name that says its struct, or a cell of a text)
+            wt_dot @ j cell@ dup if dup let nm:WtName in nm.sort@ WtSort.pair == nm.sort@ WtSort.value == nm.type_n@ 0 > and or end if 1 ret end end drop
+        end
+        0 0
+    end
+end
+
+#am-reads? [*, i, j, name | dotted] -> [* | flag]
+# Whether token i reads what token j, a store, sets.
+word am-reads?
+    let i j nm:WtName dotted in
+        i 0 < if 0 ret end
+        dotted not if wt_of @ i cell@ nm == ret end
+        wt_dot @ i cell@ nm != if 0 ret end
+        i tok-text j tok-text 1 - let r rn s sn in
+            nm.sort@ WtSort.pair == if r rn s sn streq ret end
+            rn sn 1 + == if r rn 1 - s sn streq r rn + 1 - u8@ '@' == and else 0 end
+        end
+    end
+end
+
+const AM_PURE " + - * / % min max neg abs not and or band bor bxor bnot shl shr sar == != < > <= >= u< u> u<= u>= @ u8@ i8@ c@ u16@ i16@ u32@ i32@ i64@ dup over swap drop nip tuck rot -rot f+ f- f* f/ int>float float>int cells cell+ "
+
+#am-pure? [*, from | to] -> [* | flag]
+# Whether the tokens only read and compute: nothing they do changes a variable.
+word am-pure?
+    let from to in
+        to from - for k in
+            from k + let i in
+                i tok-code? if
+                    wt_puts @ i cell@ if 0 ret end
+                    i tok-text let a n in
+                        wt_of @ i cell@
+                        wt_dot @ i cell@ if a n + 1 - u8@ dup '!' != swap ']' != and or end
+                        a n am-number? or AM_PURE a n wt-listed? or
+                        not if 0 ret end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
+#am-number? [*, text | len] -> [* | flag]
+# The text is a number (and no word: 2dup).
+word am-number?
+    let a n in
+        a n parse_int nip if 1 ret end
+        # (a float: 1.5, -2e3)
+        a n '.' index_of_byte 0 < if 0 ret end
+        n for i in a i + u8@ let c in c '0' - 10 u< c '.' == or c '-' == or c 'e' == or c '_' == or not if 0 ret end end end
+        1
+    end
+end
+
+#am-start [*, j, name | dotted] -> [* | i]
+# Where `x V + x!` starts that ends at token j: its x, V making one value
+# (-1: it is none).
+word am-start
+    let j nm:WtName dotted in
+        j 2 - while dup j 80 - 0 max >= do
+            let s in
+                s wt_n @ < if s "word" tok= s ";" tok= or else 0 end if -1 ret end
+                s j nm dotted am-reads? if
+                    s 1 + 0 let i d in
+                        while i j 1 - < i 0 >= and do
+                            i am-sets? nm == if -1 i! break end
+                            i d wt-step d! i!
+                        end
+                        i j 1 - == d 1 == and if s ret end
+                    end
+                end
+                s 1 -
+            end
+        end
+        drop -1
+    end
+end
+
+#am-sets? [* | i] -> [* | name]
+# The name token i sets, or the struct it changes a field of (0: none).
+word am-sets? am-target drop end
+
+#am-write [*, j, from, what | what_len] -> [*]
+# The tokens from..j, the last a store, written as its NAME+!.
+word am-write
+    let j from wh whn in
+        j tok-text 1 - "+!" str_cat let t tn in
+            from wt-at j wt-after over - t tn wh whn edit
+            t tn str_free
+        end
+    end
+end
+
+#am-minus [*, j, name | dotted] -> [*]
+# `x 3 - x!` at the store j, written -3 x+!.
+word am-minus
+    let j nm:WtName dotted in
+        j 3 - j nm dotted am-reads? not if ret end
+        j 2 - tok-code? not if ret end
+        j 2 - tok-text let c cn in
+            c cn am-number? not if ret end
+            j am-blanks? not if ret end
+            c u8@ '-' == if c 1 + cn 1 - str_copy else "-" c cn str_cat end let t tn in
+                j 3 - "x C - x! -> -C x+!" wt-cut-name
+                j 2 - t tn "x C - x! -> -C x+!" wt-replace
+                j j 1 - "x C - x! -> -C x+!" am-write
+                t tn str_free
+            end
+        end
+    end
+end
+
+#am-blanks? [* | j] -> [* | flag]
+# Only blanks between token j and the one before it (else its comment is
+# said to be in the way).
+word am-blanks?
+    let j in
+        j 1 - tok-off j 1 - tok-len + j tok-off wt-blank? dup not if j wt-at AM_WHY_COMMENT undecided end
+    end
+end
+
+#am-store [* | j] -> [*]
+# The store at token j, when it is of a sum of what it sets.
+word am-store
+    let j in
+        j 3 < if ret end
+        j am-target let nm:WtName dotted in
+            nm 0 == if ret end
+            j 1 - "-" tok= if j nm dotted am-minus ret end
+            j 1 - "+" tok= not if ret end
+            j 2 - j nm dotted am-reads? if
+                j am-blanks? j 2 - tok-off j 2 - tok-len + j 1 - tok-off wt-blank? and if j j 2 - "V x + x! -> V x+!" am-write end ret
+            end
+            j nm dotted am-start let s in
+                s 0 < if ret end
+                nm.held@ dotted or if
+                    s 1 + j 1 - am-pure? not if s wt-at AM_WHY_CHANGES undecided ret end
+                end
+                j am-blanks? not if ret end
+                s "x V + x! -> V x+!" wt-cut-name
+                j j 1 - "x V + x! -> V x+!" am-write
+            end
+        end
+    end
+end
+
 #wt-has-one? [*, text | len] -> [* | flag]
 # Whether the rule's word (or a q( ) is in the text.
 word wt-has-one?
@@ -5034,6 +5483,7 @@ word wt-has-one?
         wt_rule @ match
             [0] => t tn "with" contains? t tn "q(" contains? or
             [1] => t tn "upto" contains?
+            [3] => t tn "!" contains? if t tn "+" contains? t tn "-" contains? or else 0 end
             [_] => t tn "range" contains?
         end
     end
@@ -5263,6 +5713,277 @@ word with-file 0 wt-file end
 word upto-file 1 wt-file end
 #range-file [*] -> [*]
 word range-file 2 wt-file end
+#add-file [*] -> [*]
+word add-file 3 wt-file end
+
+# ---------------------------------------------------------------------------
+#  The rule short: `A if B else 0 end` as `A and-if B end`
+# ---------------------------------------------------------------------------
+#
+# short_circuit.sl's and-if and or-if name what `A if B else 0 end` and
+# `A if 1 else B end` do: B runs only when A holds, or only when it does not.
+# The code made is the same.  The rule rewrites those that are conditions;
+# one that gives a value (`n if n 1 - else 0 end`) stays an if.  It is a
+# condition when
+#
+#   - what follows its `end` asks only whether it is 0: `if`, `do`, `not`,
+#     `and`, `or`, `and-if`, `or-if`, `0 ==`, `0 !=`; or an `else`, `elif` or `end` of an if or
+#     a let or with block around it that is itself followed so; or
+#   - B ends with a word that leaves a flag: a comparison, `not`, `and`, `or`, a
+#     name that ends with `?`, a word whose effect comment calls its one result
+#     a flag (`-> [* | found:flag]`; the comments of the files and of the
+#     stdlib are read), a 0 or 1 after other code, or a block that is such a
+#     condition.
+#
+# Those followed by neither are listed with -v.  An elif's if and a chain
+# stay, and so does one with a comment between `else`, `0` and `end`.  A file
+# changed gets `import short_circuit.sl` after its imports, when it has none.
+
+global sc_flags     # the words whose result is a flag (a smap)
+global sc_close     # per token: the token that ends its block (an if's end), -1
+global sc_else      # per if: its one else, -1: none, -2: it has an elif
+global sc_open      # per end: the token that opened its block, -1
+global sc_in        # per token: the opener of the block around it, -1
+
+#sc-comments [* | text:str] -> [*]
+# The words whose comment `#NAME [...] -> [* | X:flag]` gives one result, a
+# flag.
+word sc-comments
+    let a n in
+        0 let i in
+            while i n < do
+                i let j in
+                    while j n < if a j + c@ 10 != else 0 end do j 1 + j! end
+                    i n < if a i + c@ '#' == else 0 end if
+                        a i + 1 + j i - 1 - let la ln in
+                            0 let k in
+                                while k ln < if la k + c@ 32 > else 0 end do k 1 + k! end
+                                k 0 > if
+                                    la ln "-> [* | " index_of let r in
+                                        r 0 > if
+                                            la r + 8 + ln r - 8 - let ra rn in
+                                                ra rn ":flag]" index_of 0 > ra rn ',' index_of_byte 0 < and ra rn "flag" streq or if
+                                                    sc_flags @ la k 1 smap_set sc_flags!
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    j 1 + i!
+                end
+            end
+        end
+    end
+end
+
+#sc-scan-file [* | path:str] -> [*]
+word sc-scan-file file_read if 2dup sc-comments str_free else 2drop end end
+
+#sc-walked [*, path:str | type:int] -> [*]
+word sc-walked
+    drop 2dup ".sl" ends_with? if sc-scan-file else 2drop end
+end
+
+#sc-prepare [*] -> [*]
+# The block openers, and the words that leave a flag: the files' and those of
+# the stdlib (of L2_ROOT, else of the installation this program is in).
+word sc-prepare
+    lt-prepare
+    64 smap_new sc_flags!
+    in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
+    "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "stdlib" path_join
+    q( sc-walked ) walk ignore
+end
+
+#sc-table [* | value] -> [* | table]
+# A cell for each token.
+word sc-table ntoks 1 + da_new ntoks 1 + for 1 pick da_push end nip end
+
+#sc-blocks [*] -> [*]
+# The blocks of the file: sc_close, sc_else, sc_open, sc_in.
+word sc-blocks
+    -1 sc-table sc_close! -1 sc-table sc_else! -1 sc-table sc_open! -1 sc-table sc_in!
+    # (pend: per block, an elif whose if comes next; the last cell: outside all)
+    64 da_new 0 sc-table -1 let st pend top in
+        ntoks for i in
+            sc_in @ top i da_set
+            i tok-code? if
+                i "word" tok= i ":asm" tok= or if st da_clear drop -1 top!
+                elif i "end" tok= i "again" tok= or if
+                    top 0 >= if
+                        sc_close @ i top da_set
+                        sc_open @ top i da_set
+                        st da_pop top! drop
+                    end
+                elif i "elif" tok= if
+                    top 0 >= if sc_else @ -2 top da_set pend 1 top da_set end
+                elif i "else" tok= if
+                    top 0 >= if sc_else @ top da_get -1 == if sc_else @ i top da_set end end
+                elif i "if" tok= if
+                    top 0 >= if pend top da_get else 0 end if pend 0 top da_set
+                    else st top da_push st! i top! end
+                elif i lt-opener? i "and-if" tok= or i "or-if" tok= or if
+                    st top da_push st! i top!
+                end
+            end
+        end
+        st da_free pend da_free
+    end
+end
+
+#sc-word-in? [*, i | names:str] -> [* | flag]
+# Token i is one of the names (a blank between two).
+word sc-word-in?
+    let i a n in
+        i ntoks < if i tok-code? else 0 end not if 0 ret end
+        i tok-text let t tn in
+            0 let k in
+                while k n < do
+                    k let j in
+                        while j n < if a j + c@ 32 != else 0 end do j 1 + j! end
+                        a k + j k - t tn streq if 1 ret end
+                        j 1 + k!
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#sc-tested? [* | e] -> [* | flag]
+# What follows the `end` at token e asks only whether the cell is 0.
+word sc-tested?
+    1 + let n in
+        n "if do not and or and-if or-if" sc-word-in? if 1 ret end
+        n "0" gv= n 1 + "== !=" sc-word-in? and if 1 ret end
+        n "else elif end" sc-word-in? not if 0 ret end
+        sc_in @ n da_get let o in
+            o 0 < if 0 ret end
+            o "and-if or-if" sc-word-in? if 1 ret end
+            o "if" tok= n "end" tok= o "let with" sc-word-in? and or if
+                sc_close @ o da_get dup 0 >= if sc-tested? else drop 0 end
+            else 0 end
+        end
+    end
+end
+
+#sc-literal? [* | i] -> [* | flag]
+word sc-literal? "0 1" sc-word-in? end
+
+#sc-flag? [*, from | last] -> [* | flag]
+# The code from token from to last leaves a flag.
+word sc-flag?
+    let from last in
+        last from < if 0 ret end
+        last tok-code? not if 0 ret end
+        last sc-literal? if last from > ret end
+        last "== != < > <= >= u< u> u<= u>= f== f!= f< f> f<= f>= not and or" sc-word-in? if 1 ret end
+        last "end" tok= if
+            sc_open @ last da_get let o in
+                o from < if 0 ret end
+                o "and-if or-if" sc-word-in? if 1 ret end
+                o "let with" sc-word-in? if o last 1 - sc-flag? ret end
+                o "if" tok= not if 0 ret end
+                sc_else @ o da_get let el in
+                    el 0 < if 0 ret end
+                    # (each way: a flag, or a 0 or 1 alone)
+                    o 1 + el 1 - 2dup == if drop sc-literal? else sc-flag? end
+                    if el 1 + last 1 - 2dup == over sc-literal? and if 2drop 1 else sc-flag? end else 0 end
+                end
+            end
+            ret
+        end
+        last tok-text let a n in
+            n 1 > if a n + 1 - c@ '?' == if 1 ret end end
+            sc_flags @ a n smap_has? nip
+        end
+    end
+end
+
+#sc-if [* | i] -> [*]
+# The if at token i, rewritten when it is a condition of either form.
+word sc-if
+    let i in
+        sc_close @ i da_get sc_else @ i da_get let e el in
+            e 0 < el 0 < or if ret end
+            i 1 + el 1 - el 1 + e 1 - let b be c ce in
+                c ce == c "0" tok= and b be <= and b be == b sc-literal? and not and if
+                    el c gv-tight? c e gv-tight? and not if i "a comment beside its `else 0 end`" sc-note ret end
+                    b be sc-flag? e sc-tested? or if
+                        i tok-off 2 "and-if" "A if B else 0 end -> A and-if B end" edit
+                        el tok-off e tok-off over - "" "(its else 0)" edit
+                    else i "a value, or no flag that is known: `if ... else 0 end` stays" sc-note end
+                elif b be == b "1" tok= and c ce <= and c ce == c sc-literal? and not and if
+                    i b gv-tight? b el gv-tight? and not if i "a comment beside its `if 1 else`" sc-note ret end
+                    c ce sc-flag? e sc-tested? or if
+                        i tok-off el tok-off 4 + over - "or-if" "A if 1 else B end -> A or-if B end" edit
+                    else i "a value, or no flag that is known: `if 1 else ... end` stays" sc-note end
+                end
+            end
+        end
+    end
+end
+
+#sc-note [*, i | why:str] -> [*]
+# One left as it is (told with -v).
+word sc-note
+    o_verbose @ if rot tok-off -rot undecided else 2drop drop end
+end
+
+#sc-import [*] -> [*]
+# The import, when the file has none: after the imports it begins with, else
+# above its first code.
+word sc-import
+    -1 let at in
+        ntoks for i in
+            i "import cimport" sc-word-in? if
+                i 1 + ntoks < if i 1 + tok-text "short_circuit.sl" ends_with? if ret end end
+                at -2 != if i at! end
+            elif i "word :asm const macro inline struct" sc-word-in? at 0 >= and if
+                # (the ones further down are not where a reader looks)
+                at tok-off sc-line-after "import short_circuit.sl
+" "import short_circuit.sl" edit-at-line
+                ret
+            end
+        end
+        at 0 >= if at tok-off sc-line-after else cur_lines @ 0 tok-off line-of 1 - da_get end
+        "import short_circuit.sl
+" "import short_circuit.sl" edit-at-line
+    end
+end
+
+#sc-line-after [* | offset] -> [* | offset']
+# Where the line after the offset's starts.
+word sc-line-after
+    cur-text let o a n in
+        while o n < if a o + c@ 10 != else 0 end do o 1 + o! end
+        o 1 + n min
+    end
+end
+
+#edit-at-line [*, offset, text:str | what:str] -> [*]
+# The text put in there.
+word edit-at-line let o t tn w wn in o 0 t tn w wn edit end end
+
+#sc-file [*] -> [*]
+# The rule short on the file being migrated.
+word sc-file
+    ntoks 0 == if ret end
+    # (its own if or its own and-if, or a program without the stdlib, whose
+    # words short_circuit.sl needs)
+    ntoks for i in
+        i "control-override" tok= i "control.sl" tok= or if ret end
+        i 0 > if i 1 - "word macro :asm" sc-word-in? i "if else end and-if or-if dup swap @ !" sc-word-in? and if ret end end
+    end
+    sc-blocks
+    nedits ntoks for i in i "if" tok= if i sc-if end end
+    nedits < if sc-import end
+    sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
+end
 
 # ---------------------------------------------------------------------------
 #  The rules
@@ -5303,6 +6024,12 @@ word rules
     &wt-prepare &upto-file add-rule
     "range" "lo hi range ... end written with a name, lo hi range NAME in ... end (in Markdown files too)"
     &wt-prepare &range-file add-rule
+    "short" "conditions `A if B else 0 end` and `A if 1 else B end` written with short_circuit.sl's and-if and or-if (those that give a value stay)"
+    &sc-prepare &sc-file add-rule
+    "add" "x V + x! and x V - x! (V a number), x a let name or a field of the struct in one, written V x+! (in Markdown files too)"
+    &wt-prepare &add-file add-rule
+    "is" "c A == c B == or, and c A >= c B <= and in it, where c is a local, a field of one or a value dup and over give again, written c is? [A | C..D] (is.sl, which the file gets an import of)"
+    &wt-prepare &is-file add-rule
 end
 
 # ---------------------------------------------------------------------------
@@ -5325,7 +6052,7 @@ word usage-text
                     decided and the totals then go to stderr)
   --rule NAME       run this rule (again for more; default: every rule but
                     elif, which needs an l2s from before that change, and
-                    with, upto and range)
+                    with, upto, range and short)
   --list-rules      list the rules
   --swaps           the rule order puts a swap before each call and moves no
                     arguments (to compare with)
@@ -5500,10 +6227,11 @@ end
 #choose-rules [*] -> [* | ok]
 # The rules --rule names chosen to run; without one every rule but elif, for
 # which an l2s from before that change is needed, and with, upto and range,
-# which the library is not ready for (quot.sl without L2_QUOT_LET).
+# which the library is not ready for (quot.sl without L2_QUOT_LET), and short,
+# as what it changes works as it is.
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif with upto range " r_names @ r strlist_get wt-listed? not if r_on @ 1 r da_set end end
+        r_names @ strlist_len for r in " elif with upto range short add is " r_names @ r strlist_get wt-listed? not if r_on @ 1 r da_set end end
         1 ret
     end
     o_rules @ strlist_len upto

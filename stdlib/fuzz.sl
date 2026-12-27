@@ -1176,6 +1176,9 @@ word _fz_save
                         "l2 fuzz: cannot write " ewrite_buf pa pn ewrite_buf ecr
                     else
                         "  saved as " write_buf pa pn puts
+                        sh.kind@ FUZZ_CRASH == if
+                            "  a small program of it: l2 reduce " write_buf pa pn write_buf " -- 'l2 run {} 2>&1 | grep -q \"the test crashed\"'" puts
+                        end
                     end
                 end
             end

@@ -30,6 +30,7 @@ import ../libs/tui.sl
 import ../libs/tui_table.sl
 import ../libs/tui_chart.sl
 import ../libs/l2top.sl
+import ../libs/l2top_net.sl
 import ../libs/l2top_history.sl
 
 enum View processes charts disks network end
@@ -160,6 +161,8 @@ word proc-cell
                 [TopBy.memory] => p.memory@ strbuf_append_short
                 [TopBy.read] => p.read_rate@ append-rate
                 [TopBy.write] => p.write_rate@ append-rate
+                [TopBy.send] => p.send_rate@ append-rate
+                [TopBy.receive] => p.receive_rate@ append-rate
                 [TopBy.time] => p.ticks@ PROC_HZ / strbuf_append_clock
                 [TopBy.command] => app.tree@ if p strbuf_append_branch end p.command@ p.command_len@ strbuf_append
             end
@@ -177,6 +180,8 @@ word proc-look
                 [TopBy.cpu] => p.cpu@ 5 >= if p.cpu@ level-attr else TUI_DIM end
                 [TopBy.read] => p.read_rate@ 1024 < if TUI_DIM else 0 end
                 [TopBy.write] => p.write_rate@ 1024 < if TUI_DIM else 0 end
+                [TopBy.send] => p.send_rate@ 1024 < if TUI_DIM else 0 end
+                [TopBy.receive] => p.receive_rate@ 1024 < if TUI_DIM else 0 end
                 [TopBy.state] =>
                     p.state@ match
                         ['R'] => TUI_GREEN tui_color
@@ -626,12 +631,64 @@ word columns
                 # (they cost a file more to read for each process)
                 w now if 110 else 60 end >= let wide in
                     table TopBy.read wide tui_table_show table TopBy.write wide tui_table_show
+                    # (only where it is known: l2top_net.sl)
+                    now app.t@ Top.net_known@ and w 124 >= app.by@ TopBy.send == or app.by@ TopBy.receive == or and let net in
+                        table TopBy.send net tui_table_show table TopBy.receive net tui_table_show
+                    end
                     app.live@ wide app.by@ TopBy.read == or app.by@ TopBy.write == or Top.io!
                 end
             end
         end
         4 for i in app.disks@ "\x01\x02\x07\x08" drop i + c@ app.past@ not tui_table_show end
         3 for i in app.nets@ i 3 + app.past@ not tui_table_show end
+    end
+end
+
+#draw-talkers [*, app:App, row, col, height | width] -> [*]
+# The programs that send and receive the most, or in the title why that is not
+# known.
+word draw-talkers
+    let app:App row col h w in
+        app.scr@ app.t@ let scr t:Top in
+            t.net_known@ not if
+                t.net_why_len@ if
+                    t.net_why@ t.net_why_len@ "by program: %s" sprintf let text:str in
+                        scr row col 1 + text TUI_DIM tui_put drop text str_free
+                    end
+                end
+                ret
+            end
+            scr row col 1 w ' ' TUI_BOLD TUI_REVERSE bor tui_fill
+            scr row col 1 + "SEND/s  RECV/s      PID  PROGRAM" TUI_BOLD TUI_REVERSE bor tui_put drop
+            t.net_lost@ if
+                t.net_lost@ "%d not counted" sprintf let text:str in
+                    scr row col w + text.len - 1 - 0 max text TUI_REVERSE tui_put drop text str_free
+                end
+            end
+            # (the last line, for programs too short to be in the table)
+            t.ended_send@ t.ended_receive@ + 0 > h 3 >= and if
+                64 strbuf_new t.ended_send@ append-rate let sb in
+                    sb 8 ' ' strbuf_pad_to t.ended_receive@ append-rate 16 ' ' strbuf_pad_to
+                    "       -  (programs that have ended)" strbuf_append drop
+                    scr row h + 1 - col 1 + sb strbuf_str TUI_DIM w col + 1 - tui_put_clip drop
+                    sb strbuf_free
+                end
+                h 1 - h!
+            end
+            t h 1 - 0 max top_talkers let ps in
+                ps ProcList.len for i in
+                    ps i ProcList.get let p:TopProc in
+                        64 strbuf_new p.send_rate@ append-rate let sb in
+                            sb 8 ' ' strbuf_pad_to p.receive_rate@ append-rate 16 ' ' strbuf_pad_to
+                            p.pid@ "%8d  " strbuf_printf p.command@ p.command_len@ strbuf_append drop
+                            scr row 1 + i + col 1 + sb strbuf_str 0 w col + 1 - tui_put_clip drop
+                            sb strbuf_free
+                        end
+                    end
+                end
+                ps ProcList.free
+            end
+        end
     end
 end
 
@@ -677,7 +734,11 @@ word draw-view
                 app.disks@ app.scr@ row 0 h w tui_table_draw
             [View.network] =>
                 h 14 >= if app row h + 9 - 0 9 w net-chart h 10 - h! end
-                app.nets@ app.scr@ row 0 h w tui_table_draw
+                # (what each program does, below the interfaces)
+                app.past@ not h 8 >= and app.t@ Top.net_known@ app.t@ Top.net_why_len@ 0 > or and app.t@ Top.nets@ TopNets.len 2 + h 2 / min and let n in
+                    app.nets@ app.scr@ row 0 n if n else h end w tui_table_draw
+                    n if app row n + 0 h n - w draw-talkers end
+                end
         end
     end
 end
@@ -733,6 +794,8 @@ MEM    what is in memory; what it shares with others counts in each
 TIME   the processor time it used since it started
 READ/s WRITE/s  from and to disks; ? is not known: Linux tells it of your own
        processes only, or to root
+SEND/s RECV/s   over the network (tcp and udp), on a wide screen and for root: Linux
+       does not count that, so two small programs in the kernel do while this runs
 
 The memory in use does not count what the kernel keeps of files and can give
 back. In a container some numbers are those of the machine around it: the title
@@ -1219,6 +1282,8 @@ word app-new
             table "MEM" 5 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "READ/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "WRITE/s" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+            table "SEND/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
+            table "RECV/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "TIME" 9 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "COMMAND" 20 TUI_COL_REST tui_table_column
             q( app | app @ swap proc-at let p:TopProc in p.pid@ 48 shl p.start@ bxor end ) table.keys!
@@ -1346,7 +1411,7 @@ word options
     "json" 'j' "as JSON (with --once)" ap_flag
     "count" 'n' "how many processes --once prints (20; all with --json)" ap_option
     "interval" 'd' "the seconds between two reads (1; with --record 5)" ap_option
-    "sort" 's' "by pid, user, state, nice, threads, cpu, memory, read, write, time or command (cpu)" ap_option
+    "sort" 's' "by pid, user, state, nice, threads, cpu, memory, read, write, send, receive, time or command (cpu)" ap_option
     "reverse" 'r' "the other way round" ap_flag
     "filter" 'f' "only processes with these words" ap_option
     "tree" 't' "processes as a tree" ap_flag
@@ -1356,6 +1421,7 @@ word options
     "limit" 0 "how many MB it may have (32)" ap_option
     "arguments" 0 "record the programs' arguments too (they can hold secrets)" ap_flag
     "at" 'a' "show a time that was recorded: 3:00, yesterday 3:00, 2026-12-26 3:00, -2h" ap_option
+    "no-bpf" 0 "do not count what each program sends and receives (that takes root)" ap_flag
     "screen" 0 "ROWSxCOLS: draw once on such a screen, without a terminal" ap_option
     "keys" 0 "the keys typed before that" ap_option
     "root" 0 "read DIR/proc and DIR/sys (recorded ones)" ap_option
@@ -1506,6 +1572,7 @@ word start
         ap "limit" ap_get nip nip ap "arguments" ap_flag? or if "--limit and --arguments go with --record" wrong end
         ap "root" "" ap_get_or monotonic_ns top_open let t:Top in
             t 0 < if "cannot read /proc: " t strerror str_cat wrong end
+            ap "no-bpf" ap_flag? not if t top_net_open end
             t app-new let app:App in
                 hist_path let usual:str in
                 defer app app-free usual str_free end
@@ -1519,7 +1586,7 @@ word start
                     end
                 end
                 ap "sort" "cpu" ap_get_or sort-named let by in
-                    by 0 < if "--sort takes pid, user, state, nice, threads, cpu, memory, read, write, time or command" wrong end
+                    by 0 < if "--sort takes pid, user, state, nice, threads, cpu, memory, read, write, send, receive, time or command" wrong end
                     by app.by!
                     by TopBy.threads >= by TopBy.time <= and if -1 else 1 end ap "reverse" ap_flag? if neg end app.dir!
                 end

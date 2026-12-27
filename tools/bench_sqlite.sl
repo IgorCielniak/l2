@@ -38,7 +38,7 @@ import float.sl
 import fmt.sl
 
 const DIR "build/bench_sqlite.d"
-const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-auto insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million q-count q-sums q-where q-distinct q-join q-order q-sort q-all q-group q-group-int q-group-first q-range"
+const CASES "open scan-int scan-text scan-all scan-last scan-long scan-million order find-rowid find-int find-text range count insert-each insert-each-extra insert insert-auto insert-1-index insert-3-indexes insert-random insert-million insert-long update update-index delete index-int index-real index-text index-mixed index-unique index-million q-count q-sums q-where q-distinct q-join q-join-range q-join-few q-join-rowid q-join-index q-join-left q-join-three q-count-distinct q-count-distinct-any q-order q-sort q-all q-group q-group-int q-group-first q-range"
 
 struct Times
     field cpu i64
@@ -121,7 +121,7 @@ word bench-case
                 name same-files
             end
             name c.cpu@ ms l2.cpu@ ms l2.cpu@ c.cpu@ ratio c.wall@ ms l2.wall@ ms l2.wall@ c.wall@ ratio
-            "%-17s %9.1f %9.1f %6.2f %11.1f %9.1f %6.2f\n" printf
+            "%-20s %9.1f %9.1f %6.2f %11.1f %9.1f %6.2f\n" printf
             results name json_new_object
                 "sqlite_cpu_us" c.cpu@ json_new_int json_set "l2_cpu_us" l2.cpu@ json_new_int json_set
                 "sqlite_wall_us" c.wall@ json_new_int json_set "l2_wall_us" l2.wall@ json_new_int json_set
@@ -190,8 +190,8 @@ word main
         ap ap_parse match [AP_HELP] => 0 ret [AP_ERROR] => 2 ret [_] => end
         ap "runs" 3 ap_get_int not if "-n takes a number" fail-run end let runs in
             build-both
-            "                       processor ms                  wall ms" puts
-            "                     SQLite        L2  ratio      SQLite        L2  ratio" puts
+            "                          processor ms                  wall ms" puts
+            "                        SQLite        L2  ratio      SQLite        L2  ratio" puts
             CASES split_ws let names in
                 ap ap_pos_len if names strlist_free strlist_new names! ap ap_pos_len for i in names ap i ap_pos strlist_push names! end end
                     json_new_object 0.0 let results sum in

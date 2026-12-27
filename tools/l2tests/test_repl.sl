@@ -517,15 +517,15 @@ word b 3 end 1 2
         # (what reading the file takes the first few times is not a round's)
         8 for "\"RssAnon:\" field-of puti cr\n" strbuf_append end
         "\"a\" puts \"RssAnon:\" field-of puti cr\n" strbuf_append
-        200 for r rn strbuf_append end
+        400 for r rn strbuf_append end
         "\"b\" puts \"RssAnon:\" field-of puti cr\n:stack\n" strbuf_append
         strbuf_str piped
     end
     "a" kb-after "b" kb-after
     let a b in
         a 0 > assert-true
-        # (kB: less than 100 bytes a round)
-        b a - 20 < assert-true
+        # (kB: less than 100 bytes a round; it grows by some pages at a time)
+        b a - 40 < assert-true
     end
     out "<empty stack>" assert-contains
 end
@@ -578,4 +578,31 @@ made puti cr
     out "l2> 2\n" assert-contains
     out "l2> 3\nl2> 8\n" assert-contains
     err "error[emission-top-level-form]: a macro that makes a definition and then code: its code cannot go on" assert-contains
+end
+
+test "a defer block over several lines; a modifier on the line after its definition"
+    "word late
+  1 if
+    defer
+      7 puti cr
+    end
+    3 puti cr
+  end
+end
+word six
+  \"literal\" 6 ct-op-emit
+end
+immediate
+compile-only
+word show six puti cr end
+show
+word five 5 end
+five puti cr
+immediate
+" piped
+    err "unclosed definition" assert-not-contains
+    err "unexpected 'end'" assert-not-contains
+    out "l2> 6\nl2> l2> 5\n" assert-contains
+    # (a line of code came between)
+    err "error[definition-modifier-invalid]: 'immediate' must follow a definition directly" assert-contains
 end

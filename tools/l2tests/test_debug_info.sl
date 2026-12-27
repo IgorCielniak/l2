@@ -703,6 +703,21 @@ test-each "gdb's info locals: let, with and named for, in the callers too" ( "" 
     end
 end
 
+test "a defer that a ret in a foreach runs does not see the loop's locals"
+    # (their names are hidden there: the compiler read past them)
+    "deferred.sl" "import stdlib.sl
+import arr.sl
+word f
+    let l in
+        defer 1 puti end
+        l foreach i in 5 if ret end end
+    end
+end
+word main 0 end
+" write-scratch 2drop
+    compiler-path "deferred.sl" scratch-path "deferred" scratch-path "--debug" build-in
+end
+
 const FIELDS "import stdlib.sl
 import float.sl
 struct P field x 8 field y i32 end

@@ -138,6 +138,7 @@ test "a macro is a frame: step into it, next over it, finish, where and breakpoi
     # (over sumsq; then the loop's)
     out "main at p.sl:16\n16\t    sumsq 3 4\n(l2db) main at p.sl:17\n" assert-contains
     out "25\nmain at p.sl:18\n" assert-contains
+    out "#0  sq at p.sl:3\n#1  main at p.sl:19\n" assert-contains
     # (a macro's name, a line of it; a nested one's frames; stopped by a
     # breakpoint in a macro stepped over)
     "p" "break sq\nbreak 10\ninfo\nrun\nc\nwhere\nc\nc\nwhere\nfinish\nq\n" l2db

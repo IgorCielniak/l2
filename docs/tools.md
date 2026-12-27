@@ -33,6 +33,7 @@ compiler):
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+| `l2 reduce FILE.sl -- COMMAND` | a small program out of a large one that still fails in the same way ([below](#a-small-program-that-still-fails)) |
 | `l2 migrate --rule NAME PATH...` | source written anew for a change of the language (below) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
@@ -366,6 +367,73 @@ commit found is.
 In the L2 repository a step is built with `./build.sh`; `--bench` builds only the compiler, from
 its seed.
 
+## A small program that still fails
+
+A bug that shows in a large program is hard to look at and hard to report. `l2 reduce` cuts the
+program down while it still fails in the same way, and prints what is left. Your file is not
+changed.
+
+```
+$ l2 reduce big.sl --differs -O0 -O3
+l2 reduce: with -O0 the program ends with status 0, with -O3 it prints something else
+import hma.sl
+word a
+    match
+        [ 0 ] =>
+        [9223372036854775807] =>
+        [ 1 ] =>
+        [-7] =>
+        [3] => 1
+    end
+end noinline
+word main
+    3 a puti
+end
+l2 reduce: 10234 tokens down to 35 in 410 runs, 39 seconds
+```
+
+What "fails" is, you say with one of these:
+
+| Question | The smaller program must |
+|---|---|
+| `-- COMMAND` | make COMMAND end with status 0. It runs in the program's folder, where the file of that name is the one being tried; `{}` stands for its path. One argument with spaces is a shell's line |
+| `--error CODE` | give this error (`error[CODE]`, or a part of the message of one without a code), with the same message and no other kind of error |
+| `--crash` | end by the same signal in the same word. When it is the compiler that crashes only the signal is compared: `--fine-with` helps |
+| `--hangs SECONDS` | work for more than SECONDS of CPU time, or wait for ever, in the same word. These are two reasons: a loop does not turn into a deadlock, and threads that wait for each other do not turn into one that waits |
+| `--differs A B` | do something else when it is built with the options B than with A. It must do the same each time, and `--check-memory` and `--check-dstack` must find nothing |
+
+COMMAND's status is the other way round than for `l2 bisect`: 0 means "still fails". So look for
+the message, not only for a failure, or any broken program will do:
+
+```
+l2 reduce big.sl -- 'l2 run {} 2>&1 | grep -q "wrong total"'
+```
+
+For a bug of the compiler `--fine-with L2S` names one that does it right, such as the last good
+version. What that one makes of the smaller program must not fail. `--compiler L2S` is the one with
+the bug, when it is not the installed one. Other options (`-O3`, `-I DIR`) go to the compiler, and
+what follows `--` to the program, but for a COMMAND.
+
+It cuts whole parts first: the files the program imports are put in, then words get empty bodies,
+then what is not used goes, then statements, blocks, lines, and at last tokens. Numbers, strings
+and names get short at the end. `--pull` cuts the library's words too. The result does not depend on
+`--jobs`, and Ctrl-C or `--time SECONDS` gives the smallest so far.
+
+The whole program is run five times first. When it does not fail, or not each time, it says so
+with the count. For what fails now and then `--tries N` tries each program up to N times.
+
+**What a cut program may do.** A program with parts missing can do what the whole one never did:
+delete a path that is now shorter, or send a signal to every process. So each one runs in a system
+of its own (Linux's namespaces; it needs no rights). It can read all files. What it writes in its
+folder and in `/tmp` stays in memory and is gone afterwards, and everything else cannot be written.
+It sees only its own processes, and no network (`--network` allows that). It may take 1 GB of memory
+(`--memory MB`) and four times the CPU time it takes at first (`--limit SECONDS`).
+
+Some systems and containers refuse this to programs without rights. Then `l2 reduce` runs no
+program, and no compiler for a program with code of compile time, and says why. `--error` goes on for
+the others. `--unsafe` runs them all the same, in a folder of their own that has the files
+the program imports and embeds; `--with PATH` puts more in it.
+
 ## Repeated code made a word
 
 `l2 extract --repeated FILE` lists the code that is in FILE several times and would make
@@ -501,7 +569,7 @@ l2 migrate --write .    # written
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
 the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
-`upto` and `range` run only when they are named: `elif` needs an l2s from before that change.
+`upto`, `range`, `short`, `add` and `is` run only when they are named: `elif` needs an l2s from before that change.
 
 ### `c@` and `c!` are `u8@` and `u8!`
 
@@ -515,6 +583,7 @@ calls `l2_eval`, an editor's file) is named itself.
   library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
   block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
 - Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
+  A text that only looks like code (`"a! b! c!"`) changes with them: read `--diff` for the strings.
   The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
 - The layout stays, and comments below each other stay in their column.
 - A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is
@@ -585,6 +654,59 @@ Strings with L2 code, the strings in those and Markdown's blocks marked `l2` are
 not. Listed and left: a block whose end is not in the text, one whose name a backtick quotation in it
 uses, an `upto` or `range` whose body reads the return stack, and what is left of the old forms in a
 string (a text put together from pieces, a list of words).
+
+### `if ... else 0 end` as `and-if`
+
+`l2 migrate --rule short --write .` writes conditions with
+[`and-if` and `or-if`](reference/control.md#and-if-and-or-if), which works the same and makes the
+same code:
+
+| Before | After |
+|---|---|
+| `A if B else 0 end` | `A and-if B end` |
+| `A if 1 else B end` | `A or-if B end` |
+
+- It changes only conditions: what follows only asks whether they are 0 (`if`, `do`, `not`, `and`,
+  `or`, `0 ==`), or B leaves a flag (a comparison, a name that ends in `?`, a word whose effect
+  names its one result `flag`). `n if n 1 - else 0 end` is a value and stays. `-v` lists what stays.
+- A file that changes gets `import short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
+  or uses control.sl, stays as it is.
+
+### `V x+!` for `x V + x!`
+
+The rule `add` runs only when it is named, after `with` when both are:
+`l2 migrate --rule add --write .`
+
+| Before | After |
+|---|---|
+| `x V + x!`, `V x + x!` | `V x+!` |
+| `x 3 - x!` | `-3 x+!` |
+| `p.f@ V + p.f!` | `V p.f+!` |
+| `s.ptr 2 + s.ptr!` (`s:str`) | `2 s.ptr+!` |
+
+- `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
+  one value and takes none, as for the rule `with`.
+- For a field, and where the address of `x` is taken, `V` may only have names, numbers and words that
+  compute: another word could change `x` before the sum is stored. Such a place is listed and left.
+- `x V - x!` with another `V` than a number stays.
+- Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
+
+### `V is? [A | B]` for a chain of comparisons
+
+The rule `is` runs only when it is named: `l2 migrate --rule is --write .`
+
+| Before | After |
+|---|---|
+| `c ' ' == c '\t' == or` | `c is? [' ' \| '\t']` |
+| `c 'a' >= c 'z' <= and c '_' == or` | `c is? ['a'..'z' \| '_']` |
+| `dup 1 == over 2 == or swap 3 == or` | `is? [1 \| 2 \| 3]` |
+| `a n "if" streq a n "for" streq or` | `a n is? ["if" \| "for"]` |
+
+- The value is a `let` name, a field of one (`p.x@`) or a `dup`. Another value would be computed once
+  where it was computed often, so its chain stays.
+- An element is a number, a character, a constant's name or a local.
+- `import is.sl` is put after the file's last import. A file that does not import `stdlib.sl` stays.
+- A chain with a comment in it is listed and left.
 
 ## The REPL
 
@@ -1329,6 +1451,18 @@ belongs to another process by now, nothing is sent. 100 in the column CPU% is on
 READ/s and WRITE/s, on a wide screen, are what it has the disks do; `?` means not known, for Linux
 tells that of your own processes only, or to root.
 
+**What each program sends and receives.** Linux does not count that, so for root `l2 top` counts it
+with two small programs in the kernel ([`bpf_net.sl`](reference/stdlib.md#programs-in-the-kernel-libsbpfsl)):
+`sudo l2 top`, and `sudo "$(command -v l2)" top` when `sudo` does not find `l2`. The view `4` then lists the
+programs with the most traffic below the interfaces, and on a screen of 124 columns or more the
+processes have the columns SEND/s and RECV/s. These are the bytes that programs give to tcp and udp and get
+from them, also on `lo`, without headers. Programs that began and ended between two reads have a line
+together. It takes Linux 6.3. Without root, in a container or on an older kernel the view says in a
+line why it does not know, and the rest is as always. `--no-bpf` leaves it out. The two programs are
+loaded once at the start and are gone when `l2 top` ends, also after `kill -9`. While it runs, each
+send and each receive on the machine takes about 500 processor instructions more, a tenth of what a small packet
+over `lo` costs.
+
 `--sort`, `--reverse`, `--filter`, `--tree`, `--mine` and `--interval SECONDS` set it as the keys
 do. For scripts, `l2 top --once` prints the machine and the first 20 processes (`--count N`) and
 ends, `l2 top --json` prints everything as JSON: sizes in bytes, rates in bytes a second,
@@ -1426,7 +1560,8 @@ you delete it.
 `--root DIR` reads `DIR/proc` and `DIR/sys` instead (recorded files), and `--screen ROWSxCOLS
 --keys TEXT` draws one screen as text without a terminal; the tests use both.
 `libs/proc.sl` reads and takes the files apart, `libs/l2top.sl` makes the numbers of them, and
-each source of numbers is one entry in a list there (`top_source`). `libs/l2top_history.sl` writes
+each source of numbers is one entry in a list there (`top_source`); `libs/l2top_net.sl` is the one for
+the network use of programs. `libs/l2top_history.sl` writes
 and reads the history.
 
 ## A SQLite file, `l2 dbview`
@@ -1916,7 +2051,8 @@ analysis of the file and its imports):
   in);
 - `:rename NEW` renames the word at the cursor in every L2 buffer open (its uses,
   `&NAME`, its definition and its effect comment; one change in each), when the
-  file that defines it is one of them;
+  file that defines it is one of them; a local is renamed in its block alone (`n`, `n!`,
+  `n+!`, `&n`, `n.x@`), and `gr` finds it there;
 - `:fmt` formats the buffer as `l2 fmt` does (one change, for `u`);
 - `:asm [-ON] [WORD]` shows the word's machine code in a pane at the right (the
   compiler's `--emit-asm --annotate-asm` of the buffer's text, the word's size in

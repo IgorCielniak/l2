@@ -977,7 +977,7 @@ word options
     end
     g_filen @ 0 == if
         # (an option that is not one of these is the compiler's)
-        g_flags @ strlist_len if "which program? " g_flags @ 0 strlist_get str_cat " is an option of the compiler, and no FILE.sl is given" str_cat wrong end
+        g_flags @ strlist_len if "which program? " g_flags @ 0 strlist_get str_cat " is no option of l2 reduce (the compiler would get it), and no FILE.sl is given" str_cat wrong end
         usage eputs 2 exit
     end
     g_ask @ -1 == if

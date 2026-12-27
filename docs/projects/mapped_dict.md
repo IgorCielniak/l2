@@ -425,7 +425,7 @@ a file of another version
 
 1. `save_dict`: `1 28 shl rel_new` is a block of up to 256 MB; only what is used takes memory. After
    the save it is not needed any more: `rel_free`.
-2. `use_dict`: `path VERSION Dict.open let m in`, then `m 0 < if m rel_error eputs ret end`. At the
+2. `use_dict`: `path VERSION Dict.open let m in`, then `m 0 < if m as int rel_error eputs ret end`. At the
    end `m rel_close`.
 3. `"/tmp/mapped_dict." temp_file` leaves the path and an open descriptor: `close ignore`. The path
    is a new string.
@@ -456,14 +456,14 @@ word use_dict
     let path:str in
         path VERSION Dict.open
         let m in
-            m 0 < if m rel_error eputs ret end
+            m 0 < if m as int rel_error eputs ret end
             m Dict.root look_up puti cr
             m Dict.verify puti cr
             m rel_sum_ok? puti cr
             m rel_close
         end
         # (after a change of the program's data, its files are refused)
-        path VERSION 1 + Dict.open rel_error puts
+        path VERSION 1 + Dict.open as int rel_error puts
     end
 end
 
@@ -623,7 +623,7 @@ word use_dict
         start path VERSION Dict.open
         let m in
             "open it" took
-            m 0 < if m rel_error eputs ret end
+            m 0 < if m as int rel_error eputs ret end
             start m Dict.root "7368" dict_find drop "find one word" took
             start m Dict.root look_up "find all, 1000 more" took puti cr
             start m Dict.verify "check every pointer" took puti cr
@@ -631,7 +631,7 @@ word use_dict
             m rel_close
         end
         # (after a change of the program's data, its files are refused)
-        path VERSION 1 + Dict.open rel_error puts
+        path VERSION 1 + Dict.open as int rel_error puts
     end
 end
 

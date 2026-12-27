@@ -127,7 +127,7 @@ end
 end
 
 test-each "a value whose kind is not known" ( "8 alloc @ \"%v\" printf" "say it with 'as KIND'" ) ( "1 2 pt drop 8 alloc as Bare \"%v\" printf" "'Bare', which has no Bare.show (derive show for Bare, or write it)" )
-    ( "3 match [3] => 4 \"%v\" printf [_] => end" "the stack of 'main' could not be followed to it" )
+    ( "4 8 alloc @ call \"%v\" printf" "the stack of 'main' could not be followed to it" )
     let body body_len said said_len in
     "bad" "struct Bare field a int end
 word main\n    " body body_len str_cat "\n    0\nend\n" str_cat typed "" run-src

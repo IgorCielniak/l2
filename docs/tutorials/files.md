@@ -388,7 +388,9 @@ or whole.
 ## Paths
 
 These words work on the text of a path and do not touch the disk. `path_join` makes a new
-string. The others give views:
+string, with one `/` between its two parts, also when the second one begins with a `/`. For a
+path that someone gives, which may be absolute, use `path_from`: `dir path path_from` is the
+path itself then. The others give views:
 
 ```l2
 import stdlib.sl

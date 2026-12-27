@@ -155,18 +155,33 @@ word path_stem
     path_base 2dup path_ext nip -
 end
 
+#is_absolute? [*, addr:ptr | len:int] -> [* | flag:flag]
+# 1 when the path starts with '/'.
+word is_absolute? 0 > if c@ 47 == else drop 0 end end
+
 #path_join [*, a_addr:ptr, a_len:int, b_addr:ptr | b_len:int] -> [*, own addr:ptr | len:int]
-# The path b relative to a, as a new string (free it with str_free): a and
-# b with one '/' between them; b alone when it is absolute or a is empty.
+# a and b as one path, with one '/' between them, as a new string (free it
+# with str_free): "/usr" "/tools" is "/usr/tools", "a/" "b" is "a/b".  When one
+# is empty it is the other.  For a path someone gives, which may be absolute
+# and then stands for itself: path_from.
 word path_join
     let a an b bn in
-        an bn + 2 + strbuf_new
-        bn 0 > if b c@ 47 == else 0 end an 0 == or not if
-            a an strbuf_append
-            a an + 1 - c@ 47 != if 47 strbuf_append_char end
-        end
-        b bn strbuf_append
+        an 0 == if b bn str_copy ret end
+        bn 0 == if a an str_copy ret end
+        while an 0 > if a an + 1 - c@ 47 == else 0 end do an 1 - an! end
+        while bn 0 > if b c@ 47 == else 0 end do b 1 + b! bn 1 - bn! end
+        an bn + 1 + strbuf_new a an strbuf_append 47 strbuf_append_char b bn strbuf_append
         strbuf_detach
+    end
+end
+
+#path_from [*, dir_addr:ptr, dir_len:int, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
+# The file a path names when it is written in dir (an import, a line of a
+# configuration, an argument), as a new string: the path itself when it is
+# absolute, else dir and it (path_join).
+word path_from
+    let d dn a n in
+        a n is_absolute? if a n str_copy else d dn a n path_join end
     end
 end
 
@@ -564,10 +579,6 @@ word chdir
     syscall.chdir
 end
 must-use
-
-#is_absolute? [*, addr:ptr | len:int] -> [* | flag:flag]
-# 1 when the path starts with '/'.
-word is_absolute? 0 > if c@ 47 == else drop 0 end end
 
 #path_normalize [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # The path with no empty, "." or "dir/.." parts, as a new string (free it

@@ -93,10 +93,11 @@ end
 
 @timeout 300000
 test "a hang: it works without an end"
-    other-words "#upwards [* | n] -> [* | m]
+    # (short: each program that still hangs takes its second)
+    "#upwards [* | n] -> [* | m]
 word upwards let n in while n 0 >= do n 1 + 1000 % n! end n end end
-word main table 3 upwards puti 0 end
-" str_cat program
+word main \"table\" puts 3 upwards puti 0 end
+" program
     "--hangs 1" reduce
     code 0 assert=
     err "the program works without an end in upwards" assert-contains

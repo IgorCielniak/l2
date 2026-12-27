@@ -323,6 +323,58 @@ when the program runs:
 `-W memory=marks` compares the marks in the effect comments with the code: a word that
 returns new memory or frees an input without an `own`, or with one where it does not.
 
+### A result that may be missing: `-W maybe`
+
+A word whose effect says `T|0` or `T|Errno` leaves a value, or 0 (nothing found), or a
+negative error. `-W maybe` warns where the program uses such a result as a `T` without
+having asked:
+
+```l2
+import stdlib.sl
+import gvars.sl
+
+global price
+
+# Where the value of a key is, if there is one.
+[key:int -> ptr|0]
+word find-price 3 == if price else 0 end end
+
+[ -> ]
+word show 3 find-price @ puti cr end
+
+word main 42 price! show 0 end
+```
+
+```output
+42
+```
+
+```
+warning[warning-maybe]: `find-price` may leave 0 (nothing found) here: test it before `@`
+```
+
+A use is a read or write at the address (a field's too), an argument of a word that wants a
+plain `T` there, and, for a `T|Errno`, arithmetic and a length. To store the value, pass it
+on, print it or return it is none; but a word that returns it needs the `|0` or `|Errno` in
+its own effect, and the warning says so. A test is any comparison with a number, an `if`,
+`while`, `not`, `match`, `is?`, `and-if` or an `assert-...` that has the value, on each way
+to the use. There is one warning for each value.
+
+Where you know that the value is there, `as` says so: `3 find-price as ptr @`.
+
+The check is off by itself and not in `-W all`; when it is off, it costs nothing.
+`-W maybe=all` looks at the words of the library too. It is silent where it is not certain,
+so these are not found:
+
+- a value tested earlier whose ways have met again (`p if 1 puti end p @`): a flag set
+  there may say which way it was;
+- a value given to a word that asks about it, even if that word then takes a 0 or an error
+  for something else: `cmd_spawn_fds` takes any negative descriptor for the program's own;
+- the address of a text whose length is the next result: `0 0` is the empty text;
+- a result of a word whose effect does not say `|0` or `|Errno`, and all in words the
+  compiler cannot follow (`-W memory=all` counts those);
+- the memory given to `syscall` by the call's number; `syscall.NAME` is a word like any other.
+
 A lint of your own is a file `plugins/lint/NAME.sl` in the working directory or an `-I`
 directory. Its `plugin-init` names a word that is given the program's own definitions once
 the code is made:

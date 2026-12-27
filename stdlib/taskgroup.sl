@@ -155,25 +155,33 @@ word __at_end?
     __Member.open@ dup if TaskGroup.closing@ end
 end
 
+#__cancel_later [* | t:__Member] -> [*]
+# A task that cannot be thrown out now is looked at after the round.
+word __cancel_later dup _task_told 144 + @ 88 + &__cancel_pending ! end
+
 #__cancel_pending [* | sched:ptr] -> [*]
 # After a round: the tasks that were told to end while they ran, or before
 # they ever did, and wait now.
 word __cancel_pending
-    let sched in
+    0
+    let sched i in
         sched 88 + 0 !
-        sched sched_task_count for i in
+        begin
+            sched i _sched_told i!
+            i 0 < if break end
             sched i sched_task
             let t:__Member in
                 t.used@ t.cancel@ 0 != and t.thrown@ not and t task_status TASK_DONE != and if
                     t task_ret_sp 0 == if
-                        sched 88 + &__cancel_pending !
+                        t __cancel_later
                     elif t __at_end? not if
                         # (what was done for it already it is to have first)
-                        t _task_settled? if sched 88 + &__cancel_pending ! else t __throw_into end
+                        t _task_settled? if t __cancel_later else t __throw_into end
                     end
                 end
             end
-        end
+            i 1 + i!
+        again
     end
 end
 
@@ -200,7 +208,7 @@ word __cancel
         end
         t __at_end? if t.open@ __cancel_all ret end
         t task_status TASK_RUNNING == t task_ret_sp 0 == or if 1 else t _task_settled? end if
-            t 144 + @ 88 + &__cancel_pending !
+            t __cancel_later
         else
             t __throw_into
         end

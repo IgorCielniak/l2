@@ -234,17 +234,22 @@ server's processor time for each, in microseconds.
 
 | Connections | `sched_run` | with a ring | `ev_sched_run` | with a ring | `epoll` by hand |
 |---|---|---|---|---|---|
-| 1 | 17.3 | 15.0 | 42.1 | 15.7 | 15.0 |
-| 100 | 10.8 | 6.9 | 28.6 | 7.0 | 9.2 |
-| 5000 | 12.3 | 9.6 | | 9.7 | 11.6 |
-| 5000, 50 of them busy | 14.0 | 6.2 | 34.5 | 6.1 | 8.9 |
+| 1 | 17.1 | 14.1 | 16.5 | 15.2 | 15.0 |
+| 100 | 10.6 | 6.8 | 10.8 | 6.7 | 9.2 |
+| 5000 | 11.6 | 8.8 | 10.5 | 8.7 | 11.6 |
+| 5000, 50 of them busy | 12.2 | 6.4 | 12.4 | 6.2 | 8.9 |
+| a new one for each message, with a time limit | 59 | 57 | 57 | 56 | |
+| the same beside 5000 that wait | 66 | 54 | 66 | 61 | |
 
 Files gain only where they come from a disk: 32 tasks read 2000 small files that were not in memory
 in about half the time of one `file_read` after the other. A small file that is in memory takes about a
 quarter more processor time than with `file_read`, so read those with `file_read`.
 
 Without a ring `sched_run` asks `poll` about all descriptors in each round. When many wait and few are
-ready, it goes over to `epoll` by itself, and back when many are. A descriptor that is closed with
+ready, it goes over to `epoll` by itself, and back when many are. `epoll` is then told only of what has
+changed: to start, end or cancel a task, or to give it a time limit, costs about the same beside
+thousands that wait as beside none. `ev_sched_run` does the same, and waits for its loop's watchers beside
+the tasks. A descriptor that is closed with
 `syscall.close` while a task waits for it is then noticed some milliseconds later than with `poll`.
 
 **What to know**

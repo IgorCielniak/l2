@@ -13,6 +13,7 @@ l2c's said `(l2c)`).
 - Fixed: `and-if`, `or-if` and other words that look ahead and go back (`ct-parser-restore`) failed in a `compile-only` word.
 - Many labels made by compile-time code (`ct-label-new`: `and-if`, macros of your own) no longer make the compiler slow: 3,000 `and-if`s and `or-if`s took 0.28 s, now 0.10.
 - Fixed: the compiler crashed (`a memory fault`) when a program that begins with `import match_name.sl` had a `match` in two quotations or more.
+- `record` in `l2 db` records programs with several threads, also C's: one runs at a time, the order is part of the recording, and going back is the same each time. `threads` lists them in the past too, `rstep` stays in its thread, `last-write` finds the write of any of them. See [going back](docs/tools.md#going-back) for the limits.
 - `l2 top --record` writes what the machine does to a SQLite file, and `l2 top` goes back in time through it: `[` `]` a sample, `@` a time such as `yesterday 3:00`, `+` `-` charts of 10 minutes to 30 days, `w` the programs of all that time; `l2 top --at 3:00`, also with `--once` and `--json`. Nothing is recorded unless you start it. Programs' arguments are kept only with `--arguments`. The file has a limit (`--limit`, 32 MB): what gets older is joined to minutes, then to hours. `libs/l2top_history.sl` is the library.
 - `l2 top` shows how much each process reads from and writes to disks (READ/s, WRITE/s on a wide screen, `--sort read`, `--sort write`, `read` and `written` in `--json`).
 - Fixed: a thread that compile-time code starts and that loops without an end made the compile hang now and then: such a loop gives way to a thread that waits.
@@ -101,6 +102,10 @@ l2c's said `(l2c)`).
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - Fixed: with `async_uring.sl`, `--debug` or `--check-rstack`, a read given up just as its bytes came lost them; `--check-threads` reported the rings of two threads as a race.
+- `async.sl`, `taskgroup.sl`: a task that starts, ends, is cancelled or has a time limit costs about the same however many others wait. With 5000 idle connections `examples/http_server_async.sl` takes 0.1 ms of processor time for a request on a new connection, 3 ms before.
+- `ev_sched_run` (`evloop.sl`) costs what `sched_run` does, a third to a half of before, and goes over to `epoll` as it does. A task may wait for a descriptor that the loop watches too.
+- The servers in `examples/` let 4096 clients wait to be accepted (`tcp_listen`'s backlog; 16 to 128 before). When more came at once than fit, the rest were kept waiting for a second.
+- Fixed: with `--check-memory`, a program could crash when a task ended from outside freed memory in its outermost word.
 - `async.sl`: `sched_run` goes over from `poll` to `epoll` by itself when many tasks wait and few are ready at a time. A server with 5000 connections of which 50 are busy takes a quarter of the processor time for a request. Nothing changes for few descriptors.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).

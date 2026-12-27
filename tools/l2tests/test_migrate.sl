@@ -1042,6 +1042,7 @@ test-each "c@ and c! by what they are where they stand"
 end
 
 test-each "what the rule bytes leaves"
+    ( "a word without a name at the end" "word g end\ninline word" 0 "" )
     ( "a c! of the file's own" ":asm c! { ret } ;\nword f 5 c! \"c!\" drop end\n" 0 "" )
     ( "a c@ of the file's own" "# c@ is this\nword c@ @ 255 band end\nword f c@ end\n" 0 "" )
     ( "a global c" "import gvars.sl\nglobal c\nword f 5 c! end\n" 0 "" )
@@ -1216,6 +1217,19 @@ test "every rule at once: each reads what the one before it left"
     out "bytes: c@ -> u8@: 1" assert-contains
     scratch l2s-in "all.sl -o all --no-cache" args run code 0 assert=
     "all" scratch-path cmd_new run out "22\n" assert-str=
+end
+
+test "every rule at once, over files: a file's own block words stay for the next"
+    "q" scratch-path mkdir_p drop
+    "word f 5 with a in a @ if 1 else 2 end a @ + p c@ end end\n" let t tn in
+        "q/a.sl" t tn write-scratch 2drop "q/b.sl" t tn write-scratch 2drop
+    end
+    scratch "--l2s " l2s-path str_cat " --write q" str_cat gv-tool-in
+    code 0 assert=
+    "q/a.sl" read-scratch let t tn in
+        t tn "word f 5 let a in a if 1 else 2 end a + p u8@ end end\n" assert-str=
+        "q/b.sl" read-scratch t tn assert-str=
+    end
 end
 
 test "with the rule bytes, over files"

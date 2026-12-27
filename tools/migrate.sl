@@ -1919,6 +1919,7 @@ end
 # the file defines @, with or let.
 
 global lt_open      # the block openers (a smap)
+global lt_all       # those of all files, for the rule let (lt-prepare)
 
 #lt-opener? [* | i] -> [* | flag]
 # Whether token i opens a block an end closes (if aside).
@@ -2102,6 +2103,7 @@ word lt-prepare
             2drop
         end
     end
+    lt_open @ lt_all!
 end
 
 #lt-known-openers [*] -> [*]
@@ -2122,6 +2124,8 @@ end
 #lt-file [*] -> [*]
 # The rule let on the file being migrated.
 word lt-file
+    # (the rules bytes, order and with have made and freed their own)
+    lt_all @ lt_open!
     gv-scan
     g_bad @ "@" smap_has? nip g_bad @ "with" smap_has? nip or g_bad @ "let" smap_has? nip or
     not if
@@ -2822,7 +2826,8 @@ word bt-walk
                 k Kind.string == bt_part @ not and if i bt-string i 1 + i! continue end
                 k Kind.tick == if bt-tick i 1 + i! continue end
                 i tok-code? not if i 1 + i! continue end
-                i bt-code let next in
+                # (a file may end at a `word` without a name)
+                i bt-code ntoks min let next in
                     bt_part @ not if
                         while i next < do
                             i tok-code? if i bt-token end

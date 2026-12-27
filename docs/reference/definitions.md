@@ -156,7 +156,7 @@ body only refers to stays as it is.
 #f+ [*, x1 | x2] -> [* | x3]
 :asm f+ [*, a:xmm1 | b:xmm0] -> [* | c:xmm1] { addsd xmm1, xmm0 } ;
 :asm swap [*, a:rbx | b:rax] -> [*, b | a] { } ;
-:asm c! [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
+:asm put-low [*, v:rax | p:rbx] -> [*] { mov [rbx], al } ;
 ```
 
 A declaration between the name and the body, written as an effect, names the

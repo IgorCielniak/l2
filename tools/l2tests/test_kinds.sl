@@ -1118,12 +1118,12 @@ test-each "an effect that cannot be read"
 end
 
 test-each "a warning says where a store sets a local and not the word of its name"
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let c in to 65 c! end end end" "leaves it (line 3: `c!` sets the local `c` here)\n" )
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let c in 1 c! c \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `c!` sets the local `c` here\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in to 65 cell! end end end" "leaves it (line 3: `cell!` sets the local `cell` here)\n" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! cell \"a\" drop + 1.0 + drop end to drop end end" "    | = note: line 3: `cell!` sets the local `cell` here\n" )
     ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let d in to 65 d! end end end" "its net effect is +0; line 3 leaves it\n" )
-    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let c in 1 c! end end end" "" )
+    ( "#w [* | to:ptr] -> [*]\nword w let to in 0 let cell in 1 cell! end end end" "" )
     let s sn m mn in
-        "hs" s sn "\nword main 0 end\n" str_cat "-O0 --no-artifact" build
+        "hs" s sn "\nword main 0 end\n" str_cat "-O0 --no-artifact -W no-local-hides-word" build
         code 0 assert=
         mn 0 == if err "" assert-str= ret end
         err m mn assert-contains

@@ -1,6 +1,8 @@
 # migrate - token-precise rewrites of L2 source for changes of the
 # syntax (build/l2migrate, built by l2s: ./build.sh l2migrate)
 #
+# `l2 migrate` runs it.
+#
 #   build/l2migrate [--check | --write | --diff] [--rule NAME]...
 #                   [--l2s PATH] [--report FILE]... [--report-cwd DIR]
 #                   [--cwd DIR] [-j N] [--timeout S] [-v] FILE|DIR...
@@ -15,7 +17,8 @@
 # the edit does) and the places it could not decide (undecided: an offset
 # and why).  The edits are sorted and checked not to overlap (when two do,
 # the file is left as it is and the place listed), then made: every other
-# byte of the file (comments, layout, strings) stays as it was.
+# byte of the file (comments, layout, strings) stays as it was.  The next
+# rule reads the text the one before it left.
 #
 # A rule is two words and a line in `rules`:
 #
@@ -29,6 +32,12 @@
 #                             undecided
 #
 #   "NAME" "what it does" &NAME-prepare &NAME-file add-rule
+#
+# It runs after those before it in `rules`, on the text they left.  One that
+# takes Markdown files (and others that are named) too is in any-file?; its
+# reading of names and scopes can be bt-walk's (see the rules bytes and order).
+# A run without --rule has all of them but those choose-rules leaves out: a
+# program is written anew once for every change of the language.
 #
 # Each rule has a section of its own below.
 
@@ -59,8 +68,10 @@ end
 # The command line.
 global o_mode       # 0 --check, 1 --write, 2 --diff
 global o_verbose
+global o_swaps      # 1: the rule order moves no arguments
 global o_l2s        # the compiler (a string, 0 until chosen), and its length
 global o_l2s_n
+global o_optional   # 1: the rule does without one
 global o_seed       # the seed beside the program's tree (a string), or 0
 global o_seed_n
 global o_cwd        # --cwd (0: none)
@@ -112,7 +123,7 @@ global out          # what goes to stdout (a strbuf)
 global eout         # and to stderr
 
 # (the lexer's state: 0, 1 after :asm, 2 after its name, 3 in its
-# effects; :py's body; in a quotation)
+# effects in parentheses, 4 in those in brackets; :py's body; in a quotation)
 global lx_st
 global lx_py
 global lx_inq
@@ -138,10 +149,10 @@ word flush
 end
 
 #error [*, addr | len] -> [*]
-# "l2migrate: MESSAGE" on stderr; the exit status will be 3.
+# "l2 migrate: MESSAGE" on stderr; the exit status will be 3.
 word error
     flush
-    "l2migrate: " ewrite_buf eputs
+    "l2 migrate: " ewrite_buf eputs
     1 t_error!
 end
 
@@ -278,6 +289,9 @@ word lx-word
                 # (after the name: its effects in parentheses, or its body)
                 t tn "(" streq lx_py @ not and if 3 lx_st! i l + ret end
                 head if 1 lx_st! lx_py t 1 + c@ 'p' == ! i l + ret end
+                # (or its effects in brackets, `[*, a:rax] -> [* | b:rax]`)
+                t tn "[" streq if 4 lx_st! end
+                lx_st @ 4 == t tn "{" streq not and t tn ";" streq not and if i l + ret end
                 0 lx_st!
                 t tn "{" streq lx_inq @ not and if
                     a n i l + lx_py @ lx-raw-end
@@ -521,6 +535,14 @@ word by-offset
     end
 end
 
+#puts-before? [*, e | f] -> [* | flag]
+# Edit e puts a text in before what edit f (after it) replaces, both of one rule.
+word puts-before?
+    let e f in
+        e 1 edit-at 0 == f 1 edit-at 0 > and e 4 edit-at f 4 edit-at == and
+    end
+end
+
 #overlap [*, e | f] -> [*]
 # Edits e and f (after it) overlap: the place listed.
 word overlap
@@ -548,7 +570,7 @@ word apply
                     ord @ k da_get ord @ k 1 + da_get
                     let e f in
                         f 0 edit-at e 0 edit-at e 1 edit-at + <
-                        f 0 edit-at e 0 edit-at == or if e f overlap ok 0 ! end
+                        f 0 edit-at e 0 edit-at == e f puts-before? not and or if e f overlap ok 0 ! end
                     end
                 end
             end
@@ -593,147 +615,34 @@ end
 #  Unified diffs
 # ---------------------------------------------------------------------------
 
-#line-index [*, sl, base | offset] -> [* | i]
-# The index of the last line of sl (parts of the text at base) that
-# starts at or before offset (0 when sl has none).
-word line-index
-    let sl b o in
-        0 sl strlist_len
-        with lo hi in
-            while hi @ lo @ - 1 > do
-                lo @ hi @ + 2 /
-                let m in
-                    sl m strlist_get drop b - o <= if lo m ! else hi m ! end
+#script-of [*, a | b] -> [* | script]
+# diff.sl's edits (kind and line pairs) from the lines a to the lines b: line by
+# line when there are as many, as most rules leave them (that takes no search).
+word script-of
+    let a b in
+        a strlist_len b strlist_len != if a b diff_lines ret end
+        a strlist_len 2 * 16 max da_new 0 let sc i in
+            while i a strlist_len < do
+                i while dup a strlist_len < if a over strlist_get b 3 pick strlist_get streq not else 0 end do 1 + end
+                let to in
+                    to i == if sc DIFF_SAME da_push i da_push sc! i 1 + i! continue end
+                    to i - for k in sc DIFF_DEL da_push i k + da_push sc! end
+                    to i - for k in sc DIFF_ADD da_push i k + da_push sc! end
+                    to i!
                 end
             end
-            lo @
+            sc
         end
     end
 end
 
-#line-start [* | i] -> [* | offset]
-# Where line i (from 0) of the file starts (its length past the last).
-word line-start
-    dup cur_lines @ da_len < if cur_lines @ swap da_get else drop cur_text_n @ end
-end
-
-#script-same [*, script, from | to] -> [* | script]
-# Lines from..to-1 of the old text kept.
-word script-same
-    with sc fr to in
-        fr @ to @ < if
-            to @ fr @ - upto fr @ + sc @ DIFF_SAME da_push swap da_push sc swap ! end
-        end
-        sc @
-    end
-end
-
-#script-run [*, script, edits, from, to, kind | base] -> [* | script]
-# The edits from..to-1 of diff_lines's that are of the kind, their lines
-# from base, added to the script.
-word script-run
-    with sc ed fr to kd base in
-        to @ fr @ - upto
-            fr @ + ed @ over diff_kind kd @ == if
-                ed @ swap diff_index base @ + sc @ kd @ da_push swap da_push sc swap !
-            else
-                drop
-            end
-        end
-        sc @
-    end
-end
-
-#script-group [*, script, a, b, from, to, nfrom | nto] -> [* | script]
-# The edits' group of old lines from..to-1 (new lines nfrom..nto-1 of b):
-# the lines diff.sl's diff_lines finds changed (each run of them, its
-# removed lines first), the rest kept.
-word script-group
-    with sc a b fr to nf nt in
-        strlist_new strlist_new
-        with sa sb in
-            to @ fr @ - upto fr @ + a @ swap strlist_get sa @ -rot strlist_push sa swap ! end
-            nt @ nf @ - upto nf @ + b @ swap strlist_get sb @ -rot strlist_push sb swap ! end
-            sa @ sb @ diff_lines 0
-            with ed k in
-                while k @ ed @ diff_len < do
-                    ed @ k @ diff_kind DIFF_SAME == if
-                        sc @ DIFF_SAME da_push ed @ k @ diff_index fr @ + da_push sc swap !
-                        k k @ 1 + !
-                    else
-                        k @
-                        while dup ed @ diff_len < if ed @ over diff_kind DIFF_SAME != else 0 end do 1 + end
-                        let e in
-                            sc @ ed @ k @ e DIFF_DEL fr @ script-run
-                            ed @ k @ e DIFF_ADD nf @ script-run sc swap !
-                            k e !
-                        end
-                    end
-                end
-                ed @ diff_free
-            end
-            sa @ strlist_free sb @ strlist_free
-        end
-        sc @
-    end
-end
-
-#diff-script [*, order, a, b, new | new_len] -> [* | script]
-# The change as diff.sl's edits (kind and line pairs: a line of a kept or
-# removed, one of b added): the lines the edits touch (a group of lines
-# for edits on the same or touching lines) compared, the rest kept.
-word diff-script
-    let ord a b nw nn in
-        64 da_new 0 0 -1 -1 0 0
-        with sc next delta ga gb gdb k in
-            # (each edit in turn; a group ends at an edit on a later line,
-            # and after the last)
-            while k @ ord da_len <= do
-                k @ ord da_len < if ord k @ da_get else -1 end
-                let e in
-                    e 0 >= if
-                        e 0 edit-at line-of 1 -
-                        e 0 edit-at e 1 edit-at + line-of 1 -
-                    else
-                        -1 -1
-                    end
-                    let la lb in
-                        ga @ 0 >= if la gb @ 1 + > e 0 < or else 0 end if
-                            # (the group ends: the kept lines before it, then it)
-                            sc @ next @ ga @ a strlist_len min script-same sc swap !
-                            ga @ line-start gdb @ + gb @ 1 + line-start delta @ +
-                            let ns ne in
-                                ns nn < if b nw ns line-index else b strlist_len end
-                                ne nn < if b nw ne line-index else b strlist_len end
-                                let nf nt in
-                                    sc @ a b ga @ gb @ 1 + a strlist_len min nf nt script-group sc swap !
-                                end
-                            end
-                            next gb @ 1 + !
-                            ga -1 !
-                        end
-                        e 0 >= if
-                            ga @ 0 < if ga la ! gb lb ! gdb delta @ ! end
-                            lb gb @ > if gb lb ! end
-                            delta delta @ e 3 edit-at + e 1 edit-at - !
-                        end
-                    end
-                end
-                k k @ 1 + !
-            end
-            sc @ next @ a strlist_len script-same
-        end
-    end
-end
-
-#udiff [*, order, new | new_len] -> [*]
-# The file's change (its edits by offset, and the new text) as a unified
-# diff with 3 lines of context, on the output.
+#udiff [*, old, old_len, new | new_len] -> [*]
+# The file's change as a unified diff with 3 lines of context, on the output.
 word udiff
-    let ord nw nn in
-        cur_text @ cur_text_n @ diff_keep_lines nw nn diff_keep_lines
+    let was wasn nw nn in
+        was wasn diff_keep_lines nw nn diff_keep_lines
         let a b in
-            ord a b nw nn diff-script
+            a b script-of
             let ed in
                 out @ "--- " strbuf_append cur_path @ cur_path_n @ strbuf_append "\n+++ " strbuf_append
                 cur_path @ cur_path_n @ strbuf_append "\n" strbuf_append a b ed 3 diff_unified drop
@@ -779,21 +688,46 @@ word list-notes
     end
 end
 
-#changed [*, order, new | new_len] -> [*]
-# The file changes (its edits by offset, and its new text): listed,
-# written or shown, as the mode asks.
+#rule-made [*] -> [* | made]
+# The edits of the rule that ran made in the file's text, which the next rule
+# reads: how many.  They are listed here, and what it could not decide.
+word rule-made
+    0 let made in
+        nedits 0 > if
+            cur_edits @ 7 by-offset let ord in
+                ord apply let na nn ok in
+                    ok if
+                        ord da_len made!
+                        made for i in ord i da_get tally end
+                        o_mode @ 0 == if ord list-edits end
+                    end
+                    nnotes if t_notes @ nnotes + t_notes! list-notes end
+                    ok if cur_text @ cur_text_n @ str_free na cur_text! nn cur_text_n! else na nn str_free end
+                end
+                ord da_free
+            end
+        elif nnotes if t_notes @ nnotes + t_notes! list-notes end
+        forget-file
+        made
+    end
+end
+
+#changed [*, old, old_len | edits] -> [*]
+# The file changes from the old text to cur_text: written or shown, as the
+# mode asks.
 word changed
-    let ord nw nn in
+    let was wasn made in
         1 t_changed+!
-        t_edits t_edits @ ord da_len + !
-        ord da_len upto ord swap da_get tally end
-        o_mode @ 0 == if ord list-edits ret end
-        o_mode @ 2 == if ord nw nn udiff ret end
+        t_edits @ made + t_edits!
+        cur_text @ cur_text_n @ let nw nn in
+        o_mode @ 0 == if ret end
+        o_mode @ 2 == if was wasn nw nn udiff ret end
         in_reals @ cur_i @ strlist_get nw nn file_write 0 < if
             "cannot write" cur_path @ cur_path_n @ error-of ret
         end
         out @ "rewrote " strbuf_append cur_path @ cur_path_n @ strbuf_append " (" strbuf_append
-        ord da_len strbuf_append_int ord da_len 1 == if " edit)\n" else " edits)\n" end strbuf_append drop
+        made strbuf_append_int made 1 == if " edit)\n" else " edits)\n" end strbuf_append drop
+        end
     end
 end
 
@@ -807,31 +741,19 @@ word migrate-file
             2drop "cannot read" cur_path @ cur_path_n @ error-of ret
         end
         cur_text_n! cur_text!
-        lex
-        r_names @ strlist_len upto
-            let r in
-                r_on @ r da_get if
-                    cur_rule r !
+        cur_text @ cur_text_n @ str_copy 0 t_notes @
+        let was wasn made notes in
+            r_names @ strlist_len for r in
+                r_on @ r da_get if r any-file? cur_path @ cur_path_n @ ".sl" ends_with? or else 0 end if
+                    r cur_rule! lex
                     r_file @ r da_get call
+                    rule-made made + made!
                 end
             end
+            made 0 > if was wasn made changed end
+            t_notes @ notes > if 1 t_noted+! end
+            was wasn str_free
         end
-        nedits 0 > if
-            cur_edits @ 7 by-offset
-            let ord in
-                ord apply
-                let na nn ok in
-                    ok if ord na nn changed end
-                    na nn str_free
-                end
-                ord da_free
-            end
-        end
-        nnotes 0 > if
-            1 t_noted+! t_notes t_notes @ nnotes + !
-            list-notes
-        end
-        forget-file
         cur_text @ cur_text_n @ str_free
         flush
     end
@@ -866,8 +788,22 @@ word entry-type
     end
 end
 
+#any-file? [* | r] -> [* | flag]
+# Whether rule r takes files that are no .sl files.
+word any-file? r_names @ swap strlist_get 2dup " bytes order with upto range " 2swap wt-listed? -rot 2drop end
+
+#dir-file? [*, name | name_len] -> [* | flag]
+# Whether a file found in a directory is one of those to migrate.
+word dir-file?
+    2dup ".sl" ends_with? if 2drop 1 ret end
+    ".md" ends_with? if
+        r_names @ strlist_len for r in r any-file? if r_on @ r da_get if 1 ret end end end
+    end
+    0
+end
+
 #add-dir [*, dir | dir_len] -> [*]
-# The *.sl files under the directory, in their names' order (in the
+# The *.sl files under the directory (and the *.md files, for a rule that takes them), in their names' order (in the
 # directories under it too, but for those whose names start with a dot;
 # symbolic links to directories are not followed).
 word add-dir
@@ -884,7 +820,7 @@ word add-dir
                             dl i p pn entry-type DT_DIR == if
                                 na c@ '.' != if p pn add-dir end
                             else
-                                na nn ".sl" ends_with? if p pn add-input end
+                                na nn dir-file? if p pn add-input end
                             end
                             p pn str_free
                         end
@@ -1383,7 +1319,8 @@ word choose-l2s
         e en str_free
     end
     "l2s" which if set-l2s 1 ret end
-    2drop "no compiler: neither selfhost/l2s beside the program's directory nor l2s on PATH (give --l2s PATH)" error 0
+    2drop o_optional @ if 0 ret end
+    "no compiler: neither selfhost/l2s beside the program's directory nor l2s on PATH (give --l2s PATH)" error 0
 end
 
 #elif-prepare [*] -> [*]
@@ -2149,14 +2086,7 @@ end
 #lt-prepare [*] -> [*]
 # The block openers: the language's, the stdlib's and the files'.
 word lt-prepare
-    64 smap_new lt_open!
-    "for" lt-open-add "while" lt-open-add "begin" lt-open-add "with" lt-open-add
-    "let" lt-open-add "match" lt-open-add "defer" lt-open-add "arena-scope" lt-open-add
-    "struct" lt-open-add "cstruct" lt-open-add "cunion" lt-open-add
-    "try" lt-open-add "upto" lt-open-add "range" lt-open-add "foreach" lt-open-add
-    "foreachwith" lt-open-add "da_foreach" lt-open-add "strlist_foreach" lt-open-add
-    "blk" lt-open-add "test" lt-open-add "test-each" lt-open-add "property" lt-open-add
-    "before-all" lt-open-add "before-each" lt-open-add "after-all" lt-open-add "after-each" lt-open-add
+    lt-known-openers
     in_reals @ strlist_len for
         in_reals @ in_reals @ strlist_len r@ - strlist_get file_read if
             2dup lt-scan-openers str_free
@@ -2164,6 +2094,21 @@ word lt-prepare
             2drop
         end
     end
+end
+
+#lt-known-openers [*] -> [*]
+# lt_open: the language's block openers and the stdlib's.
+word lt-known-openers
+    64 smap_new lt_open!
+    "for" lt-open-add "while" lt-open-add "begin" lt-open-add "with" lt-open-add
+    "let" lt-open-add "match" lt-open-add "defer" lt-open-add "arena-scope" lt-open-add
+    "struct" lt-open-add "cstruct" lt-open-add "cunion" lt-open-add
+    "try" lt-open-add "upto" lt-open-add "range" lt-open-add "foreach" lt-open-add
+    "foreachwith" lt-open-add "da_foreach" lt-open-add "strlist_foreach" lt-open-add
+    "test" lt-open-add "test-each" lt-open-add "property" lt-open-add
+    "before-all" lt-open-add "before-each" lt-open-add "after-all" lt-open-add "after-each" lt-open-add
+    "foreach_gen" lt-open-add "format" lt-open-add "grammar" lt-open-add "sq-each" lt-open-add
+    "task-group" lt-open-add "task-group-ms" lt-open-add "test-async" lt-open-add
 end
 
 #lt-file [*] -> [*]
@@ -2305,6 +2250,3021 @@ word df-file
 end
 
 # ---------------------------------------------------------------------------
+#  The rule bytes: c@ and c! as u8@ and u8!
+# ---------------------------------------------------------------------------
+#
+# The byte fetch and the byte store were called c@ and c!.  In a let block
+# with a name c, `c!` sets the name and stores no byte, so each `c!` is
+# looked up as the compiler does it:
+#   - c@ and &c@ are u8@ and &u8@ everywhere (a let name c has no c@);
+#   - c! stays where a let name c is in scope: of a let block, of a library's
+#     block with names before its in, or of a match pattern ([Circle c] =>);
+#     under a with block's c, or a for loop's index c, it is the byte store;
+#   - a file with a word c@ or c! of its own, or a `global c`, keeps those.
+# In a string the text is read as code of its own; in a comment, and in a
+# file that is no .sl file, c@ and c! are found where they stand alone.  A
+# Markdown file's code blocks marked l2 are read as code.  The text of an
+# :asm body stays.  The spaces before a comment at a line's end give way, so
+# that comments below each other stay so.
+#
+# Not decided: a c! in a definition whose blocks do not add up, or where a c
+# is used that nothing seen here names (a part of a program in a string).
+#
+# A c! that stays is checked with the compiler: when the file has fewer
+# warnings with a byte store in its place, that is said.
+
+# What c is: a value of bt_c.
+enum CName
+    nothing
+    settable    # a let name: c! sets it
+    cell        # a with name
+    index       # a for loop's
+end
+
+# What a c! is.
+enum CStore
+    byte
+    local
+    unsure
+    own         # the file's own c! or its global's
+end
+
+# The blocks open.
+enum BtBlock
+    plain
+    cases       # match
+    paren
+    definition
+    template    # a backtick quotation
+end
+
+global bt_c         # what c is at the token read (a CName)
+global bt_blocks    # the blocks open: kind, what c was before, 1 after an elif
+global bt_stores    # each c! read: offset, a CStore
+global bt_openers   # the words that open a block an end closes (a smap)
+global bt_file      # the file's text
+global bt_base      # where the text being read starts in the file
+global bt_part      # 1: that text is a string's
+global bt_own_at    # 1: the file defines c@
+global bt_own_set   # 1: it defines c!, or a global c
+global bt_own_c     # 1: it defines c
+global bt_names     # the names its let and with blocks give: offset, length each
+global bt_first     # the current definition's first c!, an index in bt_stores
+global bt_had       # 1: it has a let or with name c
+global bt_free      # how many c it uses that nothing seen names
+global bt_bad       # 1: its blocks do not add up
+global bt_def_off   # where it starts
+global bt_trails    # the offsets of the comments after code on their line
+global bt_kept      # the offsets of the c! in code that set a local
+
+const BT_WHY_SHAPE "`c!` left as it is: the blocks of this definition do not add up here, and one of them names a c"
+const BT_WHY_FREE "`c!` left as it is: a c is used here that is named elsewhere (if it is no local, write `u8!`)"
+const BT_WHY_PROSE "`c!` in a comment left as it is: a local c is in scope here"
+const BT_WHY_MEANT "`c!` sets the local c here, and the stack adds up only with a byte store: write `u8!`, or give the local another name"
+
+#bt-push [* | kind] -> [*]
+word bt-push
+    let k in bt_blocks @ k da_push bt_c @ da_push 0 da_push bt_blocks! end
+    od_on @ if od-open end
+end
+
+#bt-top [* | field] -> [* | value]
+# A field of the innermost block (-1 without one).
+word bt-top
+    let f in
+        bt_blocks @ da_len dup 0 == if drop -1 ret end
+        3 - f + bt_blocks @ swap da_get
+    end
+end
+
+#bt-elif [* | flag] -> [*]
+# Whether the innermost block waits for the if of an elif.
+word bt-elif
+    let v in
+        bt_blocks @ da_len dup 0 == if drop ret end
+        1 - bt_blocks @ v rot da_set
+    end
+end
+
+#bt-pop [*] -> [*]
+# The innermost block left: c is what it was before.
+word bt-pop
+    1 bt-top bt_c!
+    3 for bt_blocks @ da_pop drop drop end
+    od_on @ if od-close end
+end
+
+#bt-names-c? [* | i] -> [* | flag]
+# Whether token i, a block's name, is c (or c:KIND).
+word bt-names-c?
+    tok-text let a n in
+        a n "c" streq a n "c:" starts_with? or
+    end
+end
+
+#bt-in [* | i] -> [* | j]
+# The in that ends the names from token i on (-1: they are no names).
+word bt-in
+    let i in
+        i while dup ntoks < if dup tok-code? else 0 end do
+            dup "in" tok= if ret end
+            dup tok-text let a n in
+                a c@ dup is_alpha? swap '_' == or not a n "end" streq or a n "word" streq or if drop -1 ret end
+            end
+            dup i - 1000 > if drop -1 ret end
+            1 +
+        end
+        drop -1
+    end
+end
+
+#bt-any-c? [*, i | j] -> [* | flag]
+# Whether one of the tokens i .. j-1 names c.
+word bt-any-c?
+    let i j in
+        j i - 0 max for k in i k + bt-names-c? if 1 ret end end
+        0
+    end
+end
+
+#bt-finish [*] -> [*]
+# The definition ends: its c! that cannot be told are unsure.
+word bt-finish
+    bt_bad @ bt_had @ and
+    bt_free @ 0 > bt_own_c @ not and
+    let bad free in
+        bad free or od_on @ not and if
+            bt_first @ while dup bt_stores @ da_len < do
+                let k in
+                    bt_stores @ k 1 + da_get
+                    let was in
+                        was CStore.byte == was CStore.local == bad and or if
+                            bt_stores @ CStore.unsure k 1 + da_set
+                            bt_stores @ k da_get bad if BT_WHY_SHAPE else BT_WHY_FREE end undecided
+                        end
+                    end
+                    k 2 +
+                end
+            end
+            drop
+        end
+    end
+    bt_stores @ da_len bt_first! bt_names @ da_clear drop 0 bt_had! 0 bt_free! 0 bt_bad!
+end
+
+#bt-name-all [*, i | j] -> [*]
+# The names of the tokens i .. j-1 kept (without their kinds).
+word bt-name-all
+    let i j in
+        j i - 0 max for k in
+            i k + tok-text 2dup ':' index_of_byte dup 0 < if drop else nip end
+            let a n in
+                bt_names @ a da_push n da_push bt_names!
+                od_on @ if a n od-scope end
+            end
+        end
+    end
+end
+
+#bt-named? [* | i] -> [* | flag]
+# Whether token i is a name of the definition's.
+word bt-named?
+    tok-text let a n in
+        bt_names @ da_len 2 / for k in
+            bt_names @ k 2 * da_get bt_names @ k 2 * 1 + da_get a n streq if 1 ret end
+        end
+        0
+    end
+end
+
+#bt-define [* | i] -> [* | next]
+# A definition starts at token i (word, :asm, macro): the blocks left open
+# are its predecessor's mistake.
+word bt-define
+    let i in
+        while bt_blocks @ da_len 0 > if 0 bt-top BtBlock.template != else 0 end do 1 bt_bad! bt-pop end
+        bt-finish
+        i tok-off bt_def_off!
+        i ":asm" tok= i ":py" tok= or not if BtBlock.definition bt-push end
+        i 2 +
+    end
+end
+
+#bt-indent [* | offset] -> [* | n]
+# The blanks before the byte at offset when it is its line's first (else -1).
+word bt-indent
+    let o in
+        0 while dup o < if cur_text @ o + over - 1 - c@ dup ' ' == swap 9 == or else 0 end do 1 + end
+        dup o == if ret end
+        cur_text @ o + over - 1 - c@ 10 != if drop -1 end
+    end
+end
+
+#bt-ends-well? [* | i] -> [* | flag]
+# Whether the end at token i can be a definition's last: the definition is
+# one line, or what follows stands on the end's line or starts one, no
+# deeper than the definition (an end: less deep).
+word bt-ends-well?
+    let i in
+        cur_text @ bt_def_off @ + i tok-off bt_def_off @ - 10 index_of_byte 0 < if 1 ret end
+        i 1 + ntoks < not if 1 ret end
+        i 1 + tok-off bt-indent bt_def_off @ bt-indent 0 max let next def in
+            i 1 + "end" tok= if next 0 >= next def < and else next def <= end
+        end
+    end
+end
+
+#bt-end [* | i] -> [*]
+word bt-end
+    let i in
+        0 bt-top match
+            [-1] => 0 ret
+            [BtBlock.definition] =>
+                i bt-ends-well? not if 1 bt_bad! end
+                bt-pop bt-finish
+            [BtBlock.template] => 0 ret
+            [_] =>
+                bt-pop
+                bt_blocks @ da_len 0 == if bt-finish end
+        end
+    end
+end
+
+#bt-tick [*] -> [*]
+# A backtick: a template opens, with no local of its surroundings, or ends.
+word bt-tick
+    bt_blocks @ da_len while dup 0 > do
+        3 - dup bt_blocks @ swap da_get BtBlock.template == if
+            drop
+            while 0 bt-top BtBlock.template != do bt-pop end
+            bt-pop ret
+        end
+    end
+    drop
+    BtBlock.template bt-push CName.nothing bt_c!
+end
+
+#bt-close-paren [*] -> [*]
+word bt-close-paren
+    0 bt-top BtBlock.paren == if bt-pop end
+end
+
+#bt-quotation [* | i] -> [* | next]
+# A `q(` at token i: its body sees no local but those before its |, which
+# are with names there.
+word bt-quotation
+    let i in
+        BtBlock.paren bt-push
+        od_on @ if od_names @ da_len od_floor! end
+        i 2 + while dup ntoks < if dup tok-code? if dup "|" tok= over ")" tok= or not else 0 end else 0 end do 1 + end
+        let j in
+            CName.nothing bt_c!
+            j ntoks < if j "|" tok= else 0 end if
+                i 2 + j bt-any-c? if CName.cell bt_c! 1 bt_had! end
+                j 1 +
+            else i 2 + end
+        end
+    end
+end
+
+#bt-block [* | i] -> [* | next]
+# The block word at token i.
+word bt-block
+    let i in
+        i "if" tok= if 2 bt-top 1 == if 0 bt-elif else BtBlock.plain bt-push end i 1 + ret end
+        i "match" tok= if BtBlock.cases bt-push i 1 + ret end
+        i "let" tok= i "with" tok= or if
+            i 1 + bt-in let j in
+                j 0 < if i 1 + ret end
+                BtBlock.plain bt-push i 1 + j bt-name-all
+                i 1 + j bt-any-c? if i "let" tok= if CName.settable else CName.cell end bt_c! 1 bt_had! end
+                j 1 + ret
+            end
+        end
+        BtBlock.plain bt-push
+        i "for" tok= if i 2 + dup ntoks < if "in" tok= else drop 0 end else 0 end if
+            i 1 + i 2 + bt-name-all
+            i 1 + bt-names-c? bt_c @ CName.settable != and if CName.index bt_c! end
+            i 3 + ret
+        end
+        i 1 +
+    end
+end
+
+#bt-named [*] -> [*]
+# A c just read was a let name's, not one used.
+word bt-named
+    CName.settable bt_c! 1 bt_had!
+    bt_free @ 0 > if bt_free @ 1 - bt_free! end
+end
+
+#bt-library-names [* | i] -> [*]
+# The in at token i after a library's block word (`sq-each name:str c in`):
+# the names before it are let names of that block.
+word bt-library-names
+    let i in
+        i 1 - while dup 0 >= if
+            dup tok-code? if
+                dup tok-text bt_openers @ -rot smap_has? nip not
+                over tok-text drop c@ dup is_alpha? swap '_' == or and
+            else 0 end
+        else 0 end do
+            dup bt-names-c? if bt-named end
+            1 -
+        end
+        drop
+    end
+end
+
+#bt-arm [* | i] -> [*]
+# The => at token i: its pattern's names ([Circle c]) are let names to the
+# next one.
+word bt-arm
+    let i in
+        0 bt-top BtBlock.cases != if ret end
+        1 bt-top bt_c!
+        i 1 - while dup 0 >= if dup "[" tok= not i 32 - 2 pick < and else 0 end do 1 - end
+        dup 0 >= if dup "[" tok= else 0 end if
+            2 + while dup i < do
+                dup bt-names-c? if bt-named end
+                1 +
+            end
+        end
+        drop
+    end
+end
+
+#bt-store [* | i] -> [*]
+# The c! at token i.
+word bt-store
+    let i in
+        bt_stores @ bt_base @ i tok-off + da_push
+        bt_c @ CName.settable == if CStore.local elif bt_own_set @ if CStore.own else CStore.byte end
+        da_push bt_stores!
+    end
+end
+
+#bt-code [* | i] -> [* | next]
+# Token i, code.
+word bt-code
+    let i in
+        i "word" tok= i "macro" tok= or i ":asm" tok= or i ":py" tok= or if i bt-define ret end
+        i "end" tok= i "again" tok= or if i bt-end i 1 + ret end
+        i ";" tok= if while 0 bt-top BtBlock.definition == do bt-pop bt-finish end i 1 + ret end
+        i "elif" tok= if 1 bt-elif i 1 + ret end
+        i "c!" tok= if i bt-store i 1 + ret end
+        i "c" tok= if bt_c @ CName.nothing == if bt_free @ 1 + bt_free! end i 1 + ret end
+        i lt-quote? if i bt-quotation ret end
+        i "(" tok= if BtBlock.paren bt-push i 1 + ret end
+        i ")" tok= if bt-close-paren i 1 + ret end
+        i "in" tok= if i bt-library-names i 1 + ret end
+        i "=>" tok= if i bt-arm i 1 + ret end
+        od_on @ if i od-token if i 1 + ret end end
+        bt_openers @ i tok-text smap_has? nip if i bt-named? not if i bt-block ret end end
+        i 1 +
+    end
+end
+
+#bt-rename [*, offset, what, what_len, where | where_len] -> [*]
+# The c@ or c! at the file's offset written anew.
+word bt-rename
+    od_on @ if 2drop 2drop drop ret end
+    str_cat let o wh whn in
+        o 1 "u8" wh whn edit wh whn str_free
+    end
+end
+
+#bt-joins? [* | byte] -> [* | flag]
+# A byte that makes a word of what it touches.
+word bt-joins?
+    let b in
+        b is_alnum? b '_' == or b '@' == or b '!' == or b '$' == or b '-' == or b '+' == or b '*' == or
+        b '%' == or b '=' == or b '?' == or b '<' == or b '>' == or b 127 > or
+    end
+end
+
+#bt-guillemet? [* | addr] -> [* | flag]
+# One of the quotation marks « and » (two bytes).
+word bt-guillemet? dup u8@ 0xc2 == swap 1 + u8@ dup 0xab == swap 0xbb == or and end
+
+#bt-alone? [*, from, to | p] -> [* | flag]
+# Whether the two bytes at p of the file stand alone in from..to-1.
+word bt-alone?
+    let from to p in
+        bt_file @ p + let t in
+            p from > if
+                t 1 - c@ let b in
+                    b '.' == if 0 ret end
+                    b bt-joins? p 1 - from > if t 2 - bt-guillemet? not and end if
+                        # (the last letter of an escape: \n)
+                        bt_part @ p 1 - from > and if t 2 - c@ '\\' == b 'n' == b 't' == or b 'r' == or and else 0 end
+                        not if 0 ret end
+                    end
+                end
+            end
+            p 2 + to >= if 1 ret end
+            t 2 + c@ let b in
+                b bt-joins? p 3 + to < if t 2 + bt-guillemet? not and end b '(' == or b '[' == or if 0 ret end
+                b '.' == p 3 + to < and if t 3 + c@ bt-joins? if 0 ret end end
+            end
+            1
+        end
+    end
+end
+
+#bt-let-before? [*, from | p] -> [* | flag]
+# Whether the text from..p-1 opens a let with a name c and does not end it.
+word bt-let-before?
+    let from p in
+        bt_file @ from + p from - let a n in
+            a n " let " last_index_of let k in
+                k 0 < if 0 ret end
+                a k + n k - let s sn in
+                    s sn " c " contains? s sn " c:" contains? or s sn " in" contains? and
+                    s sn " end" contains? not and
+                end
+            end
+        end
+    end
+end
+
+#bt-found [* | offset] -> [* | store]
+# What the walk said of the c! at the offset (-1: it saw none).
+word bt-found
+    let o in
+        bt_stores @ da_len 2 / for k in
+            bt_stores @ k 2 * da_get o == if bt_stores @ k 2 * 1 + da_get ret end
+        end
+        -1
+    end
+end
+
+#bt-text [*, from, to, what | what_len] -> [*]
+# The c@ and c! that stand alone in a part of the file that is no code of
+# the file's.
+word bt-text
+    let from to wh whn in
+        od_on @ if from to od-prose ret end
+        from while dup 1 + to < do
+            let p in
+                bt_file @ p + c@ 'c' == if bt_file @ p + 1 + c@ else 0 end
+                let b in
+                    b '@' == b '!' == or if from to p bt-alone? else 0 end if
+                        b '@' == if
+                            bt_own_at @ not if p "c@ -> u8@" wh whn bt-rename end
+                        else
+                            p bt-found match
+                                [CStore.byte] => 1
+                                [-1] =>
+                                    bt_own_set @ if 0
+                                    elif from p bt-let-before? if 0
+                                    elif bt_c @ CName.settable == bt_part @ not and if p BT_WHY_PROSE undecided 0
+                                    else 1 end
+                                [_] => 0
+                            end
+                            if p "c! -> u8!" wh whn bt-rename end
+                        end
+                    end
+                end
+                p 1 +
+            end
+        end
+        drop
+    end
+end
+
+#bt-own-word? [*, i, name | name_len] -> [* | flag]
+# Whether token i defines the name.
+word bt-own-word?
+    let i a n in
+        i 1 + ntoks < if i 1 + tok-code? else 0 end not if 0 ret end
+        i 1 + tok-text a n streq not if 0 ret end
+        i "word" tok= i ":asm" tok= or i ":py" tok= or i "const" tok= or i "global" tok= or i "extern" tok= or
+    end
+end
+
+#bt-own [*] -> [*]
+# bt_own_at, bt_own_set and bt_own_c of the text being read (a string: or of
+# the file).
+word bt-own
+    bt_part @ not if 0 bt_own_at! 0 bt_own_set! 0 bt_own_c! end
+    ntoks for i in
+        i tok-code? if
+            i "c@" bt-own-word? if 1 bt_own_at! end
+            i "c!" bt-own-word? if 1 bt_own_set! end
+            i "c" bt-own-word? if 1 bt_own_c! i "global" tok= if 1 bt_own_set! end end
+        end
+    end
+end
+
+#bt-gap [*, from | to] -> [*]
+# What is between two tokens: its comments, and where one stands after code.
+word bt-gap
+    let from to in
+        cur_text @ from + to from - '#' index_of_byte let k in
+            k 0 < if ret end
+            from 0 > if cur_text @ from + k 10 index_of_byte 0 < else 0 end if
+                bt_trails @ bt_base @ from k + + da_push bt_trails!
+            end
+            bt_part @ not if bt_base @ from + bt_base @ to + " in a comment" bt-text end
+        end
+    end
+end
+
+#bt-token [* | i] -> [*]
+# c@, &c@ and &c! are the same wherever they are.
+word bt-token
+    let i in
+        i tok-text let a n in
+            bt_base @ i tok-off + let o in
+                a n "c@" streq bt_own_at @ not and if o "c@ -> u8@" "" bt-rename end
+                a n "&c@" streq bt_own_at @ not and if o 1 + "c@ -> u8@" "" bt-rename end
+                a n "&c!" streq bt_own_set @ not and if o 1 + "c! -> u8!" "" bt-rename end
+            end
+        end
+    end
+end
+
+#bt-walk [*] -> [*]
+# The text being read, token by token.
+word bt-walk
+    bt-own
+    0 0 let i at in
+        while i ntoks < do
+            at i tok-off bt-gap
+            i tok-off i tok-len + at!
+            i tok-kind let k in
+                k Kind.string == bt_part @ not and if i bt-string i 1 + i! continue end
+                k Kind.tick == if bt-tick i 1 + i! continue end
+                i tok-code? not if i 1 + i! continue end
+                i bt-code let next in
+                    bt_part @ not if
+                        while i next < do
+                            i tok-code? if i bt-token end
+                            i 1 + next < if i tok-off i tok-len + i 1 + tok-off bt-gap end
+                            i 1 + i!
+                        end
+                        next 1 - ntoks < if next 1 - tok-off next 1 - tok-len + at! end
+                    end
+                    next i!
+                end
+            end
+        end
+        at cur_text_n @ bt-gap
+    end
+    bt_part @ not bt_blocks @ da_len 0 > and if 1 bt_bad! end
+    bt-finish
+end
+
+#bt-inner [*, text, len, base | part] -> [*]
+# A text in the file (at base) read as code of its own, by bt-walk; a
+# string's (part 1) c! are in bt_stores then.
+word bt-inner
+    let t tn base part in
+        cur_text @ cur_text_n @ cur_toks @ cur_lines @ bt_base @ bt_part @ bt_c @ bt_blocks @
+        let ct cn ck cl cb cp cc bl in
+            bt_names @ 16 da_new bt_names!
+            bt_own_at @ bt_own_set @ bt_own_c @ bt_first @ bt_had @ bt_free @ bt_bad @ bt_def_off @
+            let na oa os oc fi ha fr ba de in
+                t cur_text! tn cur_text_n! 0 cur_toks! 0 cur_lines! base bt_base! part bt_part!
+                CName.nothing bt_c! 16 da_new bt_blocks!
+                bt_stores @ da_len bt_first! 0 bt_had! 0 bt_free! 0 bt_bad! 0 bt_def_off!
+                lex bt-walk
+                cur_toks @ da_free cur_lines @ da_free bt_blocks @ da_free bt_names @ da_free na bt_names!
+                ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb bt_base! cp bt_part! cc bt_c! bl bt_blocks!
+                oa bt_own_at! os bt_own_set! oc bt_own_c! fi bt_first! ha bt_had! fr bt_free! ba bt_bad! de bt_def_off!
+            end
+        end
+    end
+end
+
+#bt-string [* | i] -> [*]
+# A string: its text read as code (an escape as what it stands for, in as
+# many bytes), then its c@ and c!.
+word bt-string
+    let i in
+        i tok-text 2 - 0 max let a n in
+            od_on @ if a 1 + n "set" contains? a 1 + n "arr_item_ptr" contains? or
+            else a 1 + n "c@" contains? a 1 + n "c!" contains? or end not if ret end
+            a 1 + n str_copy let t tn in
+                0 while dup 1 + tn < do
+                    dup t + let p in
+                        p c@ '\\' == if
+                            p 1 + c@ dup 'n' == if drop 10 elif dup '"' == not if drop ' ' end
+                            p 1 + swap u8! p ' ' u8!
+                            1 +
+                        end
+                    end
+                    1 +
+                end
+                drop
+                bt_stores @ da_len let had in
+                    bt_base @ i tok-off + 1 + let at in
+                        t tn at 1 bt-inner
+                        bt_part @ 1 bt_part!
+                        at at n + " in a string" bt-text
+                        bt_part!
+                    end
+                    while bt_stores @ da_len had > do bt_stores @ da_pop drop drop end
+                end
+                t tn str_free
+            end
+        end
+    end
+end
+
+#bt-stores-made [*] -> [*]
+# The c! of the code renamed, or kept for the check.
+word bt-stores-made
+    od_on @ if ret end
+    bt_stores @ da_len 2 / for k in
+        bt_stores @ k 2 * da_get bt_stores @ k 2 * 1 + da_get match
+            [CStore.byte] => "c! -> u8!" "" bt-rename
+            [CStore.local] => bt_kept @ swap da_push bt_kept!
+            [_] => drop
+        end
+    end
+end
+
+#bt-align [*] -> [*]
+# The comments after code: the spaces before each give way to what its line
+# grew by (one stays).
+word bt-align
+    nedits let n in
+        bt_trails @ da_len for k in
+            bt_trails @ k da_get let at in
+                bt_file @ at + let p in
+                    0 while dup at < if p over - 1 - c@ ' ' == else 0 end do 1 + end
+                    0
+                    let room grew in
+                        room 1 > if
+                            bt_file @ at 10 last_index_of_byte 1 + let start in
+                                n for e in
+                                    e 0 edit-at start >= e 0 edit-at at < and if grew e 3 edit-at + e 1 edit-at - grew! end
+                                end
+                            end
+                            grew room 1 - min let g in
+                                g 0 > if at g - g "" "a comment kept in its column" edit end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#bt-markdown [*] -> [*]
+# A Markdown file: its code blocks marked l2 are code, the rest is text.
+word bt-markdown
+    bt_file @ cur_text_n @ let a n in
+        0 0 let from at in
+            while at n < do
+                a at + n at - 10 index_of_byte dup 0 < if drop n at - end at + 1 + n min let next in
+                    a at + next at - trim let l ln in
+                        l ln "```l2" starts_with? if ln 5 == if 1 else l 5 + c@ is_alnum? not end else 0 end if
+                            from next "" bt-text
+                            next let stop in
+                                while stop n < if a stop + n stop - ltrim "```" starts_with? not else 0 end do
+                                    a stop + n stop - 10 index_of_byte dup 0 < if drop n stop - end stop + 1 + n min stop!
+                                end
+                                a next + stop next - next 0 bt-inner
+                                stop from! stop next!
+                            end
+                        end
+                    end
+                    next at!
+                end
+            end
+            from n "" bt-text
+        end
+    end
+end
+
+global bt_said      # the first run's lines of the reports: a da of line numbers
+
+#bt-said-numbers [*, addr, len, mark, mark_len | lines] -> [* | lines]
+# The numbers after each MARK in the text added to the list.
+word bt-said-numbers
+    let a n m mn said in
+        while a n m mn index_of dup 0 >= do
+            mn + let k in a k + a! n k - n! end
+            0 while n 0 > if a c@ '0' - 10 u< else 0 end do 10 * a c@ '0' - + a 1 + a! n 1 - n! end
+            said swap da_push said!
+        end
+        drop said
+    end
+end
+
+#bt-said-lines [*, addr | len] -> [* | lines]
+# The lines (in the copy that was compiled) the compiler's reports name.
+word bt-said-lines
+    let a n in
+        ".l2migrate-" getpid int>str str_cat ".sl:" str_cat let m mn in
+            a n "line " a n m mn 8 da_new bt-said-numbers bt-said-numbers
+            m mn str_free
+        end
+    end
+end
+
+#bt-top-line? [* | off] -> [* | flag]
+# A definition may start at the line's start off.
+word bt-top-line?
+    dup cur_text_n @ >= if drop 0 ret end
+    cur_text @ over + cur_text_n @ rot - let p n in
+        p c@ is_alpha? p c@ ':' == or if p n "end" starts_with? not else 0 end
+    end
+end
+
+#bt-suspect? [* | off] -> [* | flag]
+# The compiler complained of the definition the place is in.
+word bt-suspect?
+    let o in
+        cur_text @ o "\n" count_of let line in
+            line line let from to in
+                o while dup 0 > if dup cur_text @ + 1 - c@ '\n' == if dup bt-top-line? not else 1 end else 0 end do
+                    1 - dup cur_text @ + c@ '\n' == if from 1 - from! end
+                end drop
+                o while dup cur_text_n @ < if dup cur_text @ + 1 - c@ '\n' == if dup bt-top-line? not else 1 end else 0 end do
+                    dup cur_text @ + c@ '\n' == if to 1 + to! end 1 +
+                end drop
+                bt_said @ da_len for k in
+                    bt_said @ k da_get 1 - dup from >= swap to <= and if 1 ret end
+                end
+                0
+            end
+        end
+    end
+end
+
+#bt-compiled [* | order] -> [* | reports]
+# The warnings and errors the compiler has for the file with the edits
+# made (-1: it could not be asked).
+word bt-compiled
+    apply let t tn ok in
+        ok not if t tn str_free -1 ret end
+        in_reals @ cur_i @ strlist_get path_dir
+        32 strbuf_new ".l2migrate-" strbuf_append getpid strbuf_append_int ".sl" strbuf_append strbuf_detach
+        path_join let p pn in
+            p pn t tn file_write 0 < if t tn str_free p pn str_free -1 ret end
+            o_l2s @ o_l2s_n @ cmd_new p pn cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
+            o_timeout @ 1000 * cmd_timeout
+            dup cmd_capture let cmd oa on ea en code in
+                cmd cmd_free p pn unlink drop
+                bt_said @ 0 == if ea en bt-said-lines bt_said! end
+                ea en "\nwarning" count_of ea en "warning" starts_with? + ea en "\nerror" count_of + ea en "error" starts_with? +
+                oa on str_free ea en str_free t tn str_free p pn str_free
+            end
+        end
+    end
+end
+
+#bt-meant [*] -> [*]
+# Each c! that stays tried as a byte store: said when the compiler has
+# less to say then. (Of many only those in a definition it complains of.)
+word bt-meant
+    bt_kept @ da_len 0 == o_l2s @ 0 == or if ret end
+    0 bt_said!
+    cur_edits @ 7 by-offset let ord in ord bt-compiled ord da_free end
+    let was in
+        was 1 < if ret end
+        bt_kept @ da_len for k in
+            bt_kept @ k da_get let o in
+                bt_kept @ da_len 4 > if o bt-suspect? not if continue end end
+                o 1 "u8" "" edit
+                cur_edits @ 7 by-offset let ord in ord bt-compiled ord da_free end
+                let now in
+                    nedits 1 - let e in e 2 edit-at e 3 edit-at str_free e 5 edit-at e 6 edit-at str_free end
+                    7 for cur_edits @ da_pop drop drop end
+                    now 0 < not now was < and if o BT_WHY_MEANT undecided end
+                end
+            end
+        end
+    end
+end
+
+#bt-prepare [*] -> [*]
+word bt-prepare 1 o_optional! choose-l2s drop end
+
+#bt-own-openers [*] -> [*]
+# A library's block word (not the language's own) is none where the file defines a word of the name.
+word bt-own-openers
+    ntoks 1 - 0 max for i in
+        i "word" tok= i ":asm" tok= or i 1 + tok-code? and if
+            i 1 + tok-text let a n in
+                " for while begin with let match defer arena-scope if struct cstruct cunion " a n contains? not if
+                    lt_open @ a n smap_remove drop drop
+                end
+            end
+        end
+    end
+end
+
+#bt-file [*] -> [*]
+# The rule bytes on the file being migrated.
+word bt-file
+    lt-known-openers "if" lt-open-add "enum" lt-open-add bt-own-openers cur-text lt-scan-openers lt_open @ bt_openers!
+    cur_text @ bt_file! 0 bt_base! 0 bt_part! CName.nothing bt_c!
+    16 da_new bt_blocks! 16 da_new bt_names! 64 da_new bt_stores! 64 da_new bt_trails! 16 da_new bt_kept!
+    0 bt_first! 0 bt_had! 0 bt_free! 0 bt_bad! 0 bt_def_off!
+    0 bt_own_at! 0 bt_own_set! 0 bt_own_c!
+    cur_path @ cur_path_n @ let p pn in
+        p pn ".sl" ends_with? if bt-walk
+        elif p pn ".md" ends_with? if bt-markdown
+        else 0 cur_text_n @ "" bt-text end
+        bt-stores-made bt-align
+        p pn ".sl" ends_with? od_on @ not and if bt-meant end
+    end
+    lt_open @ smap_free
+    bt_blocks @ da_free bt_names @ da_free bt_stores @ da_free bt_trails @ da_free bt_kept @ da_free
+end
+
+# ---------------------------------------------------------------------------
+#  The rule order: da_set and its like by their names today, the value last
+# ---------------------------------------------------------------------------
+#
+# Words that store at a place take the object, the place and the value, in
+# this order; da_set, arr_set, the simd sets and Vec.set and Soa.set (of a
+# `make NAME Vec(T)`: NAME.set) had the value before the place, arr_item_ptr
+# the index before the list.  They have other names now (od-word), dq_set
+# and Queue.set too, whose order stays.  At a call the last two inputs change
+# places in the source only where each is an expression of these alone, so
+# that neither writes, calls the program's words or takes what the other
+# leaves (od-expr):
+#   - a number, a character, a const, an enum's value, a global's address or
+#     NAME@, a name of a let or with block or a for loop in scope, a field of a
+#     let name (`p.x@`, also .ptr, .len and .addr), r@;
+#   - @, u8@ and the other fetches, neg not bnot abs cells, arithmetic,
+#     comparisons and shifts, da_len da_data da_get arr_get dq_len dq_get
+#     strlist_len on such expressions;
+#   - a `dup` as the first word of the value: the object itself, written `over`
+#     behind the index.
+# A name the file, or one it imports, defines as a word is none of them.
+# `a 5 i da_set` is `a i 5 da_set_at`; a swap or rot before the call is dropped
+# or replaced by the one that fits; everywhere else a `swap` is put in before
+# the call.  With --swaps it is put in everywhere: what the other form must do.
+#
+# The text is walked by the rule bytes' words (bt-walk), so strings with code,
+# templates and Markdown's code blocks are read as code.  In a comment and in
+# Markdown's text the name alone is renamed, and a span in backticks with more
+# in it is read as code.
+#
+# Not decided: the address of a word whose order changed, and a NAME.set
+# whose `make` is in none of the files.
+
+const OD_WHY_ADDRESS "`&` of a word whose last two inputs have changed places: write it by hand"
+const OD_WHY_UNKNOWN "its `make` is in none of the files given: a Vec's or Soa's is `set_at` with the index before the value now, a Queue's `set_at`"
+const OD_WHY_TWO "containers of two kinds have this name in the files given: write it by hand (Vec, Soa: `set_at`, the index before the value; Queue: `set_at`)"
+
+# A file of those given (several of one name are one).
+struct OdFile
+    field zero ptr      # its globals, consts and enum values (a smap, see od_zero)
+    field words ptr     # the words it defines (a smap)
+    field imports ptr   # the names of the files it imports (a string list)
+    field library int   # 1: a file of the library
+    field seen int      # the file (cur_i, from 1) it was looked at for last
+end
+
+# What a name is: a value of od-word.
+enum OdWord
+    none
+    turned      # its last two inputs have changed places
+    renamed
+    unknown     # a NAME.set nothing is known of
+    two         # one made of a Vec in one file and of a Queue in another
+    other       # one of another container's
+end
+
+global od_on        # 1: bt-walk runs for this rule
+global od_made      # NAME of each `make NAME CONTAINER(` of the files (a smap): an OdWord
+global od_here      # the same of this file
+global od_words     # the words NAME.set the files define (a smap)
+global od_files     # each file's name (without its directory): a smap of its OdFile
+global od_zero      # what this file and the files it imports define that pushes one value
+                    # and does nothing else (a smap): 1 a global, 2 a const or an enum's value
+global od_taken     # the words they define, a library's own only if this file is it (a smap;
+                    # `T.f@` also as `.f@`)
+global od_own       # what this file defines (a smap)
+global od_names     # the names in scope: address, length each
+global od_marks     # for each open block: how many cells od_names had, and od_floor
+global od_floor     # where the names a quotation sees start
+global od_dup       # the token `dup` of the expression just read (-1: none)
+global od_done      # the file's offsets of the names the walk has seen
+
+#od-new [*, addr | len] -> [*, new:str | what:OdWord]
+# The name a word of the library has now, and what has changed.
+word od-new
+    let a n in
+        a n match
+            ["da_set"] => "da_set_at" OdWord.turned
+            ["arr_set"] => "arr_set_at" OdWord.turned
+            ["arr_item_ptr"] => "arr_addr" OdWord.turned
+            ["v2f_set"] => "v2f_set_lane" OdWord.turned
+            ["v4f_set"] => "v4f_set_lane" OdWord.turned
+            ["v2i_set"] => "v2i_set_lane" OdWord.turned
+            ["v4i_set"] => "v4i_set_lane" OdWord.turned
+            ["v16b_set"] => "v16b_set_lane" OdWord.turned
+            ["dq_set"] => "dq_set_at" OdWord.renamed
+            [_] => "" OdWord.none
+        end
+    end
+end
+
+#has-blank? [*, addr | len] -> [* | flag]
+word has-blank? let a n in a n ' ' index_of_byte 0 >= a n '\n' index_of_byte 0 >= or end end
+
+#od-known [* | what:OdWord] -> [* | what:OdWord]
+word od-known let w in w OdWord.other == if OdWord.none else w end end end
+
+#od-container [*, addr | len] -> [* | what:OdWord]
+# What NAME.set is.
+word od-container
+    let a n in
+        n 5 < if OdWord.none ret end
+        a n ".set" ends_with? not if OdWord.none ret end
+        od_here @ a n 4 - smap_get rot drop if od-known ret end drop
+        od_words @ a n smap_has? nip if OdWord.none ret end
+        od_made @ a n 4 - smap_get rot drop if od-known ret end drop
+        # (a type's name; `s.set` is something else)
+        a c@ dup 'A' >= swap 'Z' <= and if OdWord.unknown else OdWord.none end
+    end
+end
+
+#od-word [*, addr | len] -> [* | what:OdWord]
+word od-word
+    let a n in
+        od_own @ a n smap_has? nip if OdWord.none ret end
+        a n od-new let nw nn what in what OdWord.none != if what ret end end
+        a n od-container
+    end
+end
+
+#od-name [*, addr | len] -> [*, addr | len]
+# The name today, a new string.
+word od-name
+    let a n in
+        a n od-new drop let nw nn in
+            nn if nw nn str_copy else a n "_at" str_cat end
+        end
+    end
+end
+
+#od-makes [*, text, len | map] -> [*]
+# Each `make NAME CONTAINER(` in the text put in the map.
+word od-makes
+    0 let t tn m p in
+        while p tn < do
+            t p + tn p - "make " index_of dup 0 < if drop ret end
+            p + p!
+            p 1 > if t p + 1 - c@ dup is_alnum? swap '_' == or t p + 2 - c@ '\\' != and else 0 end
+            p 5 + p!
+            not if
+                t p + tn p - ltrim let a n in
+                    0 while dup n < if a over + c@ dup is_alnum? swap '_' == or else 0 end do 1 + end
+                    let k in
+                        a k + n k - ltrim let b bn in
+                            b bn "Vec(" starts_with? b bn "Soa(" starts_with? or if OdWord.turned
+                            elif b bn "Queue(" starts_with? if OdWord.renamed
+                            else OdWord.other end
+                            let what in
+                                b bn '(' index_of_byte let b2 in b2 0 > if b b2 has-blank? not else 0 end end k 0 > and if
+                                    m a k smap_get rot drop not if drop what else dup what != if drop OdWord.two end end
+                                    let v in m a k v smap_set drop end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#od-defines [*, words | zero] -> [*]
+# What the file being read defines, its names put in the maps: the words, and
+# those that take nothing from the stack (globals, consts, an enum's values: 2
+# among the words).
+word od-defines
+    let words zero in
+        ntoks 1 - 0 max for i in
+            i tok-code? i 1 + tok-code? and if
+                i 1 + tok-text let a n in
+                    i "word" tok= i ":asm" tok= or i ":py" tok= or i "extern" tok= or i "macro" tok= or if words a n 1 smap_set drop end
+                    i "global" tok= if words a n 2 smap_set drop zero a n 1 smap_set drop end
+                    i "const" tok= if words a n 2 smap_set drop zero a n 2 smap_set drop end
+                    i "enum" tok= if
+                        i 2 + while dup ntoks < if dup "end" tok= not else 0 end do
+                            dup tok-code? if
+                                a n "." str_cat 2dup 4 pick tok-text str_cat let da dn va vn in
+                                    zero va vn 2 smap_set drop
+                                    da dn str_free va vn str_free
+                                end
+                            end
+                            1 +
+                        end
+                        drop
+                    end
+                end
+            end
+        end
+    end
+end
+
+#od-named-after [*, text, len, what, what_len | f] -> [*]
+# f run on each name after the word `what` in the text, comments and strings
+# included.
+word od-named-after
+    0 let t tn w wn f p in
+        while p tn < do
+            t p + tn p - w wn index_of dup 0 < if drop ret end
+            p + p!
+            p 0 == if 1 else t p + 1 - c@ dup is_alnum? swap '_' == or not p 2 >= if t p + 2 - c@ '\\' == or end end
+            p wn + p!
+            t p + c@ ' ' == and if
+                t p + tn p - ltrim let a n in
+                    0 while dup n < if a over + c@ dup 33 >= swap '"' != and a 2 pick + c@ '\\' != and else 0 end do 1 + end
+                    dup 0 > if a swap f call else drop end
+                end
+            end
+        end
+    end
+end
+
+#od-take [*, addr | len] -> [*]
+# A word of the name is defined.
+word od-take
+    let a n in
+        od_taken @ a n 1 smap_set drop
+        a n '.' last_index_of_byte let k in
+            k 0 > if od_taken @ a k + n k - 1 smap_set drop end
+        end
+    end
+end
+
+#od-takes [*, text | len] -> [*]
+# od-take of each word the text defines, in a string or a comment too.
+word od-takes
+    let t tn in
+        t tn "word" &od-take od-named-after t tn ":asm" &od-take od-named-after
+        t tn ":py" &od-take od-named-after t tn "macro" &od-take od-named-after
+        t tn "extern" &od-take od-named-after
+    end
+end
+
+global od_list      # the imports od-import adds to (a string list)
+
+#od-import [*, addr | len] -> [*]
+word od-import path_base od_list @ -rot str_copy strlist_push od_list! end
+
+#od-file [*, addr | len] -> [* | file:OdFile]
+# The file of that name (0: none given has it).
+word od-file od_files @ -rot smap_get drop swap drop as OdFile end
+
+#order-prepare [*] -> [*]
+word order-prepare
+    64 smap_new od_made! 64 smap_new od_words! 1024 smap_new od_files!
+    in_reals @ strlist_len for k in
+        in_reals @ k strlist_get file_read not if 2drop continue end
+        let t tn in
+            t tn od_made @ od-makes
+            in_paths @ k strlist_get ".sl" ends_with? if
+                in_reals @ k strlist_get path_base let na nn in
+                    na nn od-file dup 0 == if
+                        drop OdFile.size alloc let new:OdFile in
+                            16 smap_new new.zero! 16 smap_new new.words! strlist_new new.imports! 0 new.seen!
+                            in_reals @ k strlist_get "/stdlib/" contains? new.library!
+                            od_files @ na nn new smap_set drop
+                            new
+                        end
+                    end
+                    let f:OdFile in
+                        t cur_text! tn cur_text_n! lex
+                        f.words@ f.zero@ od-defines
+                        f.imports@ od_list! t tn "import" &od-import od-named-after od_list @ f.imports!
+                        ntoks 1 - 0 max for i in
+                            i 1 + tok-text let a n in
+                                a n ".set" ends_with? if
+                                    f.words@ a n smap_has? nip if od_words @ a n 1 smap_set drop end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            t tn str_free
+        end
+    end
+end
+
+#od-join [*, addr | len] -> [*]
+# What the file of that name and those it imports define, put in od_zero and
+# od_taken.
+word od-join
+    od-file let f:OdFile in
+        f 0 == if ret end
+        f.seen@ cur_i @ 1 + == if ret end
+        cur_i @ 1 + f.seen!
+        f.zero@ q( let a n v in od_zero @ a n v smap_set drop end ) smap_each
+        f.library@ not if f.words@ q( 1 == if od-take else 2drop end ) smap_each end
+        f.imports@ strlist_len for i in f.imports@ i strlist_get od-join end
+    end
+end
+
+#od-names [*] -> [*]
+# od_zero and od_taken of the file being migrated: a name that is a global here
+# and a word there is taken.
+word od-names
+    64 smap_new od_zero! 64 smap_new od_taken!
+    cur_path @ cur_path_n @ ".sl" ends_with? if cur_path @ cur_path_n @ path_base od-join end
+    strlist_new od_list! cur-text "import" &od-import od-named-after
+    od_list @ strlist_len for i in od_list @ i strlist_get od-join end
+    od_list @ strlist_free
+    cur-text od-takes
+end
+
+# ---- The names in scope (called by the walk)
+
+#od-open [*] -> [*]
+# A block opens.
+word od-open od_marks @ od_names @ da_len da_push od_floor @ da_push od_marks! end
+
+#od-close [*] -> [*]
+# The innermost block ends.
+word od-close
+    od_marks @ da_len 0 == if ret end
+    od_marks @ da_pop od_floor! da_pop swap drop
+    od_names @ swap da_truncate drop
+end
+
+#od-scope [*, addr | len] -> [*]
+# A name of the block that has just opened.
+word od-scope let a n in od_names @ a da_push n da_push od_names! end end
+
+#od-scoped? [*, addr | len] -> [* | flag]
+word od-scoped?
+    let a n in
+        od_names @ da_len while dup od_floor @ > do
+            2 - od_names @ over da_get od_names @ 2 pick 1 + da_get a n streq if drop 1 ret end
+        end
+        drop 0
+    end
+end
+
+# ---- What stands before a call
+
+#od-number? [* | i] -> [* | flag]
+word od-number?
+    let i in
+        i tok-kind Kind.char == if 1 ret end
+        i tok-text let a n in
+            a c@ '-' == n 1 > and if a 1 + c@ else a c@ end is_digit?
+        end
+    end
+end
+
+#od-leaf? [* | i] -> [* | flag]
+# Whether token i takes nothing from the stack and pushes one value, without
+# an effect.
+word od-leaf?
+    let i in
+        i od-number? if 1 ret end
+        i tok-text let a n in
+            a n od-scoped? if 1 ret end
+            od_taken @ a n smap_has? nip if 0 ret end
+            od_zero @ a n smap_has? nip i "r@" tok= or if 1 ret end
+            a n '.' index_of_byte let k in
+                # (a field of a local's struct, a text's address or length; the words
+                # of its type may do anything)
+                k 0 > if
+                    a k od-scoped? not if 0 ret end
+                    a k + n k - let f fn in
+                        f fn ".ptr" streq f fn ".len" streq or f fn ".addr" streq or a n + 1 - c@ '@' == or not if 0 ret end
+                        od_taken @ f fn '.' last_index_of_byte let l in f l + fn l - end smap_has? nip not ret
+                    end
+                end
+            end
+            n 1 > if a n + 1 - c@ '@' == if od_zero @ a n 1 - smap_get drop nip 1 == ret end end
+            0
+        end
+    end
+end
+
+#od-inputs [*, addr | len] -> [* | n]
+# How many values the word takes that gives one and has no effect (0: it is
+# none known).
+word od-inputs
+    let a n in
+        od_taken @ a n smap_has? nip if 0 ret end
+        " @ u8@ c@ u16@ u32@ i8@ i16@ i32@ neg not bnot abs cells da_len da_data dq_len strlist_len " a n od-listed? if 1 ret end
+        " + - * / % band bor bxor shl shr sar min max == != < > <= >= u< u> and or da_get arr_get dq_get " a n od-listed? if 2 ret end
+        0
+    end
+end
+
+#od-listed? [*, words, words_len, addr | len] -> [* | flag]
+word od-listed?
+    " " str_cat let ws wn a n in
+        " " a n str_cat let k kn in
+            ws wn k kn contains?
+            k kn str_free a n str_free
+        end
+    end
+end
+
+#od-near? [*, i | j] -> [* | flag]
+# Whether tokens i and j (after it) have only white space between them, and
+# are in the same code.
+word od-near?
+    let i j in
+        i 0 < j ntoks >= or if 0 ret end
+        i tok-kind dup Kind.char == if drop Kind.plain end j tok-kind dup Kind.char == if drop Kind.plain end != if 0 ret end
+        cur_text @ i tok-off + i tok-len + j tok-off i tok-off - i tok-len - '#' index_of_byte 0 <
+    end
+end
+
+#od-expr [* | i] -> [* | start]
+# The first token of the expression that ends at token i and gives one value,
+# without an effect (-1: what stands there is not known to be one).  A `dup`
+# counts as a value: od_dup is its token then.
+word od-expr
+    let i in
+        i 0 < if -1 ret end
+        i tok-kind dup Kind.char == over Kind.plain == or swap Kind.quoted == or not if -1 ret end
+        i "dup" tok= if od_dup @ 0 >= if -1 ret end i od_dup! i ret end
+        i od-leaf? if i ret end
+        i tok-text od-inputs let n in
+            n 0 == if -1 ret end
+            i 1 - i od-near? not if -1 ret end
+            i 1 - od-expr let s in
+                n 1 == s 0 < or if s ret end
+                s 1 - s od-near? not if -1 ret end
+                s 1 - od-expr
+            end
+        end
+    end
+end
+
+#od-value [* | i] -> [* | start]
+# The same, of a value that may start with a `dup`.
+word od-value
+    -1 od_dup!
+    od-expr let s in
+        od_dup @ 0 >= od_dup @ s != and if -1 else s end
+    end
+end
+
+#od-place [* | i] -> [* | start]
+# The same, with no `dup`.
+word od-place -1 od_dup! od-expr od_dup @ 0 >= if drop -1 end end
+
+# ---- A call written anew
+
+#od-at [* | i] -> [* | offset]
+# Where token i is in the file.
+word od-at tok-off bt_base @ + end
+
+#od-text [*, i | j] -> [*, addr | len]
+# The text of the tokens i .. j-1 with the edits made in it before, which are
+# taken back; a new string.
+word od-text
+    let i j in
+        i od-at j 1 - od-at j 1 - tok-len + let from to in
+            64 strbuf_new from let sb at in
+                0 while dup nedits < do
+                    let e in
+                        e 0 edit-at from >= e 0 edit-at to < and if
+                            sb bt_file @ at + e 0 edit-at at - strbuf_append e 2 edit-at e 3 edit-at strbuf_append sb!
+                            e 0 edit-at e 1 edit-at + at!
+                            e 2 edit-at e 3 edit-at str_free e 5 edit-at e 6 edit-at str_free
+                            7 for cur_edits @ e 7 * da_remove drop drop end
+                            e
+                        else e 1 + end
+                    end
+                end
+                drop
+                sb bt_file @ at + to at - strbuf_append strbuf_detach
+            end
+        end
+    end
+end
+
+#od-cut [*, i | j] -> [*]
+# The tokens i .. j-1 and the white space after them taken out.
+word od-cut
+    let i j in i od-at j od-at i od-at - "" "the last two inputs change places" edit end
+end
+
+#od-put [*, i, text | text_len] -> [*]
+# The text and a space put in before token i.
+word od-put
+    let i t tn in t tn " " str_cat let s sn in i od-at 0 s sn "the last two inputs change places" edit s sn str_free end end
+end
+
+#od-named [*, offset, addr | len] -> [*]
+# The name at the offset of the file written as it is today.
+word od-named
+    let o a n in
+        a n od-name let nw nn in
+            64 strbuf_new a n strbuf_append " -> " strbuf_append nw nn strbuf_append strbuf_detach let w wn in
+                o n nw nn w wn edit w wn str_free
+            end
+            nw nn str_free
+        end
+    end
+end
+
+#od-turn [* | i] -> [*]
+# The call at token i of a word whose last two inputs have changed places: what
+# stands before it changed so that they come as they must.
+word od-turn
+    let i in
+        o_swaps @ i 1 - i od-near? not or if i "swap" od-put ret end
+        # X swap CALL: as it is without the swap
+        i 1 - "swap" tok= if i 1 - i od-cut ret end
+        # V rot CALL, with a value V: swap V CALL
+        i 1 - "rot" tok= i 2 - i 1 - od-near? and if
+            i 2 - od-place let s in s 0 >= if s "swap" od-put i 1 - i od-cut ret end end
+        end
+        i 1 - od-place let p in
+            p 0 < if i "swap" od-put ret end
+            p 1 - p od-near? if
+                # swap P CALL: P rot CALL
+                p 1 - "swap" tok= if p 1 - p od-cut i "rot" od-put ret end
+                p 1 - od-value let v in
+                    v 0 >= if
+                        od_dup @ v == let first in
+                            p i od-text let t tn in
+                                v t tn od-put t tn str_free
+                            end
+                            first if v od-at 3 "over" "the last two inputs change places" edit end
+                        end
+                        p i od-cut ret
+                    end
+                end
+            end
+            i "swap" od-put
+        end
+    end
+end
+
+#od-in-word? [*] -> [* | flag]
+# Whether the code being read is a definition's or a template's (a string of
+# text may be none).
+word od-in-word?
+    bt_blocks @ da_len 3 / for k in
+        bt_blocks @ k 3 * da_get dup BtBlock.definition == swap BtBlock.template == or if 1 ret end
+    end
+    0
+end
+
+#od-clear? [* | i] -> [* | flag]
+# Whether what stands before token i shows a call.
+word od-clear?
+    let i in
+        i 1 - i od-near? not if 0 ret end
+        i 1 - "swap" tok= i 1 - "rot" tok= or if 1 ret end
+        i 1 - od-place 0 >=
+    end
+end
+
+#od-token [* | i] -> [* | flag]
+# Token i, code: 1 when it is a word of the rule's (or its address).
+word od-token
+    let i in
+        i tok-text let a n in
+            n 1 > if a c@ '&' == else 0 end let amp in
+                a amp + n amp - od-word let what in
+                    what OdWord.none == if 0 ret end
+                    i od-at amp + let o in
+                        od_done @ o da_push od_done!
+                        what OdWord.unknown == if o OD_WHY_UNKNOWN undecided 1 ret end
+                        what OdWord.two == if o OD_WHY_TWO undecided 1 ret end
+                        what OdWord.turned == amp and if o OD_WHY_ADDRESS undecided 1 ret end
+                        what OdWord.turned == bt_part @ not i od-clear? or od-in-word? or and if i od-turn end
+                        o a amp + n amp - od-named
+                    end
+                    1
+                end
+            end
+        end
+    end
+end
+
+# ---- Text
+
+#od-letter? [* | byte] -> [* | flag]
+# A byte of a name such as these.
+word od-letter? let b in b is_alnum? b '_' == or b '.' == or end end
+
+#od-span [*, from, to | p] -> [*, start | end]
+# The text in backticks around p on its line, when more than one word is in it
+# (else 0 0).
+word od-span
+    let from to p in
+        p while dup from > if bt_file @ over + 1 - c@ dup '`' != swap 10 != and else 0 end do 1 - end
+        p while dup to < if bt_file @ over + c@ dup '`' != swap 10 != and else 0 end do 1 + end
+        let s e in
+            s from > e to < and if bt_file @ s + 1 - c@ '`' == bt_file @ e + c@ '`' == and else 0 end
+            if bt_file @ s + e s - ' ' index_of_byte 0 >= if s e ret end end
+            0 0
+        end
+    end
+end
+
+#od-seen? [* | offset] -> [* | flag]
+word od-seen?
+    let o in
+        od_done @ da_len while dup 0 > do
+            1 - od_done @ over da_get o == if drop 1 ret end
+        end
+        drop 0
+    end
+end
+
+#od-prose [*, from | to] -> [*]
+# The names that stand alone in a part of the file that is no code of the
+# file's.
+word od-prose
+    let from to in
+        from while dup to < do
+            let p in
+                bt_file @ p + c@ od-letter? not if p 1 + continue end
+                p while dup to < if bt_file @ over + c@ od-letter? else 0 end do 1 + end
+                let q in
+                    # (a sentence's end)
+                    bt_file @ q + 1 - c@ '.' == if q 1 - else q end p - bt_file @ p + swap
+                    let a n in
+                        q to < if a n + c@ let b in b '!' == b '@' == or b '?' == or b '-' == or b '(' == or end else 0 end
+                        p from > if a 1 - c@ let b in b '-' == b '$' == or end else 0 end or not
+                        n 4 > and if
+                            a n od-word let what in
+                                what OdWord.none == what OdWord.unknown == or p od-seen? or not if
+                                    from to p od-span let s e in
+                                        e bt_part @ not and if
+                                            bt_file @ s + e s - s 1 bt-inner
+                                        end
+                                    end
+                                    p od-seen? not if
+                                        what OdWord.two == if p OD_WHY_TWO undecided else p a n od-named end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    q
+                end
+            end
+        end
+        drop
+    end
+end
+
+#od-has-one? [*, text | len] -> [* | flag]
+# Whether one of the rule's names can be in the text.
+word od-has-one? let t n in t n "_set" contains? t n ".set" contains? or t n "arr_item_ptr" contains? or end end
+
+#order-file [*] -> [*]
+# The rule order on the file being migrated.
+word order-file
+    16 smap_new od_here! 64 smap_new od_own! 64 da_new od_names! 64 da_new od_marks! 64 da_new od_done! 0 od_floor!
+    cur-text od_here @ od-makes
+    cur_path @ cur_path_n @ ".sl" ends_with? if
+        16 smap_new let zero in od_own @ zero od-defines zero smap_free end
+    end
+    cur-text od-has-one? if od-names else 1 smap_new od_zero! 1 smap_new od_taken! end
+    1 od_on! bt-file 0 od_on!
+    od_zero @ smap_free od_taken @ smap_free od_here @ smap_free od_own @ smap_free od_names @ da_free od_marks @ da_free od_done @ da_free
+end
+
+# ---------------------------------------------------------------------------
+#  The rules with, upto and range: with blocks as let blocks, loops with names
+# ---------------------------------------------------------------------------
+#
+# A with block's name pushes the address of a cell, a let block's its value:
+# `x!` sets it and `&x` is its address.  The rule with writes each with block
+# as a let block:
+#   - `x @` is `x`;
+#   - `V x swap !` is `V x!`, `x V !` is `V x!`, `x V +!` is `x V + x!`, where
+#     V is code that makes one value and takes none (wt-store: the words'
+#     effects are the compiler's, l2s --emit-effects);
+#   - every other x is `&x`, which is the same as x was: also where V calls a
+#     word whose effect is not known or takes from deep in the stack (pick,
+#     roll, qcall), and `x V +!` where the address of x is taken elsewhere;
+#   - a name x that hides a word `x!` the block uses, or would hide one that is
+#     defined, gets another (`x_`).
+# The copies of `q( a b | BODY )` are let locals too then: in BODY `a @` is `a`,
+# and so on (not where a is a str: it was a let local before).
+#
+# `n upto` and `lo hi range` pushed the index before each run of the body.  The
+# rules upto and range name it:
+#   - `n upto let i in BODY end end` is `n for i in BODY end`, with BODY's lines
+#     less deep, when nothing in BODY sets i or takes its address;
+#   - `n upto drop BODY end` is `n for BODY end`;
+#   - else `n upto BODY end` is `n for i in i BODY end`, with a name BODY does
+#     not use;
+#   - `n upto NAME in` is `n for NAME in`; range stays the word, with a name.
+#
+# Strings are read as code of their own, and Markdown's code blocks marked l2.
+#
+# Not decided: a block with no end here, one whose name a backtick quotation in
+# it uses, and an upto or range whose body reads the return stack (its frame has
+# other cells than a for's).
+
+# The blocks.
+enum WtKind
+    plain
+    definition
+    paren
+    quotation   # q( ... )
+    cases       # match
+    template    # a backtick quotation
+    cell        # with
+    value       # let
+    counted     # upto and range
+end
+
+# What a name is.
+enum WtSort
+    cell        # a with block's, or a quotation's copy: the address of a cell
+    value       # one that pushes its value
+    pair        # a str: two cells
+end
+
+struct WtBlock
+    field kind WtKind
+    field at int        # the token that opens it
+    field body int      # its body's first token
+    field last int      # its end's token (-1: none)
+    field pend int      # 1 after an elif, until the elif's if
+    field floor int     # wt_floor outside of it
+    field scope int     # how many names were in scope outside of it
+    field first int     # its names in wt_names
+    field count int
+    field why ptr       # why it is left as it is (0: it is not)
+    field why_n int
+end
+
+struct WtName
+    field text ptr
+    field len int
+    field sort WtSort
+    field block WtBlock*
+    field type ptr      # its kind as written after the :
+    field type_n int
+    field held int      # 1: its address is taken
+    field set int       # 1: something stores in it
+    field hides int     # 1: the block uses a word NAME!
+    field from WtName*  # a quotation's copy: the name it is of (0: none known)
+    field copied int    # 1: a quotation in the block keeps a copy
+    field new ptr       # its new name
+    field new_n int
+end
+
+# What is done at a use of a name.
+enum WtUse
+    none
+    address
+    taken       # written &NAME
+    read
+    set         # NAME swap !
+    add         # NAME swap +!
+    sum         # V NAME swap NAME @ + !
+    store       # NAME V !
+    plus        # NAME V +!
+end
+
+global wt_rule      # which rule runs: 0 with, 1 upto, 2 range
+global wt_blocks    # all blocks of the text (a da of WtBlock)
+global wt_open      # those open
+global wt_names     # all names (a da of WtName)
+global wt_scope     # those in scope
+global wt_floor     # where the names seen here start in wt_scope
+global wt_of        # per token: the name it is (0: none)
+global wt_dot       # the name before its dot
+global wt_puts      # the let name it stores in (NAME!)
+global wt_use       # what is done there (a WtUse)
+global wt_with      # the token of the store it goes with
+global wt_n         # how many tokens
+global wt_base      # where the text being read starts in the file
+global wt_part      # 1: a string's text
+global wt_whole     # 1: it has definitions or an end
+global wt_all       # the words' effects, of all files: NAME -> in << 8 | out, -1: two have the name (an smap)
+global wt_mine      # of the file being migrated
+global wt_files     # each file's (a da of smaps, 0: none)
+global wt_trails    # the comments after code: their offsets in the file
+global wt_given     # the names the loops got: block, name, its length each
+global wt_deep      # per byte: how much less deep the line that starts there gets
+global wt_texts     # the strings of the text read: offset, length each
+
+const WT_WHY_END "no end found for this block: write it by hand"
+const WT_WHY_TEMPLATE "a backtick quotation in the block uses one of its names: write it by hand"
+const WT_WHY_COPIED "the name hides a word the block uses, and a quotation keeps a copy of it: write it by hand"
+const WT_WHY_LEFT "a string with what looks like the old form, not read as code: write it by hand"
+const WT_WHY_RSTACK "the body reads the return stack, where a for keeps other cells: write it by hand"
+
+#wt-at [* | i] -> [* | offset]
+# Where token i is in the file.
+word wt-at tok-off wt_base @ + end
+
+#wt-after [* | i] -> [* | offset]
+# Where token i ends in the file.
+word wt-after dup tok-off swap tok-len + wt_base @ + end
+
+#wt-code= [*, i, text | len] -> [* | flag]
+# tok= for a token that may be past the end.
+word wt-code= let i a n in i wt_n @ < if i a n tok= else 0 end end end
+
+# ---- Blocks and names ----
+
+#wt-top [*] -> [* | block]
+# The innermost open block (0: none).
+word wt-top wt_open @ dup da_len if da_last else drop 0 end end
+
+#wt-kind [*] -> [* | kind]
+word wt-kind wt-top dup if as WtBlock WtBlock.kind@ else drop -1 end end
+
+#wt-push [*, kind | i] -> [* | block]
+word wt-push
+    WtBlock.size alloc
+    let kind i b:WtBlock in
+        kind b.kind! i b.at! i 1 + b.body! -1 b.last! 0 b.pend!
+        wt_floor @ b.floor! wt_scope @ da_len b.scope! wt_names @ da_len b.first! 0 b.count!
+        0 b.why! 0 b.why_n!
+        wt_blocks @ b da_push wt_blocks! wt_open @ b da_push wt_open!
+        b
+    end
+end
+
+#wt-pop [* | i] -> [*]
+# The innermost block closed by token i (-1: by nothing).
+word wt-pop
+    wt_open @ da_pop swap wt_open!
+    let i b:WtBlock in
+        i b.last! b.floor@ wt_floor! wt_scope @ b.scope@ da_truncate wt_scope!
+    end
+end
+
+#wt-name [*, i, block | sort] -> [* | name]
+# Token i (NAME or NAME:KIND) as a name of the block's, in scope from here.
+word wt-name
+    WtName.size dup alloc dup rot 0 memset
+    let i b:WtBlock sort nm:WtName in
+        i tok-text let a n in
+            a n ':' index_of_byte let k in
+                a nm.text! k 0 < if n else k end nm.len!
+                k 0 > if a k + 1 + nm.type! n k - 1 - nm.type_n! end
+            end
+        end
+        nm.type@ nm.type_n@ "str" streq if WtSort.pair else sort end nm.sort!
+        b nm.block! nm.text@ nm.new! nm.len@ nm.new_n!
+        wt_names @ nm da_push wt_names! wt_scope @ nm da_push wt_scope!
+        b.count@ 1 + b.count!
+        nm
+    end
+end
+
+#wt-find-from [*, text, len | floor] -> [* | name]
+# The name in scope, of those from floor on (0: none).
+word wt-find-from
+    let a n lo in
+        wt_scope @ da_len while dup lo > do
+            1 - wt_scope @ over da_get let nm:WtName in
+                nm.text@ nm.len@ a n streq if drop nm ret end
+            end
+        end
+        drop 0
+    end
+end
+
+#wt-find [*, text | len] -> [* | name]
+word wt-find wt_floor @ wt-find-from end
+
+#wt-outside [*, text | len] -> [*]
+# A name used in a backtick quotation: a block around it that has it stays.
+word wt-outside
+    let a n in
+        0
+        wt_open @ da_len for k in
+            wt_open @ k da_get as WtBlock WtBlock.kind@ WtKind.template == if drop 1 end
+        end
+        not if ret end
+        a n 0 wt-find-from let nm:WtName in
+            nm if nm.sort@ WtSort.cell == if
+                nm.block@ let b:WtBlock in WT_WHY_TEMPLATE b.why_n! b.why! end
+            end end
+        end
+    end
+end
+
+#wt-close-all [*] -> [*]
+# A definition starts: the blocks open are closed by nothing (up to a
+# backtick quotation's).
+word wt-close-all
+    while wt-kind dup -1 != swap WtKind.template != and do -1 wt-pop end
+end
+
+#wt-tick [* | i] -> [*]
+# A backtick: a template opens, or ends.
+word wt-tick
+    let i in
+        0 wt_open @ da_len for k in wt_open @ k da_get as WtBlock WtBlock.kind@ WtKind.template == if drop 1 end end
+        if
+            while wt-kind WtKind.template != do -1 wt-pop end
+            i wt-pop
+        else
+            WtKind.template i wt-push drop wt_scope @ da_len wt_floor!
+        end
+    end
+end
+
+#wt-named-block [*, kind, i | sort] -> [* | next]
+# A with or let at token i, its names up to its in (none: it is no block).
+word wt-named-block
+    let kind i sort in
+        i 1 + bt-in let j in
+            j i 1 + <= if i 1 + ret end
+            kind i wt-push let b:WtBlock in
+                j i - 1 - for k in i 1 + k + b sort wt-name drop end
+                j 1 + b.body!
+            end
+            j 1 +
+        end
+    end
+end
+
+#wt-name-token? [* | i] -> [* | flag]
+# Token i is code and starts as a name does.
+word wt-name-token?
+    dup tok-code? if tok-text drop c@ dup is_alpha? swap '_' == or else drop 0 end
+end
+
+#wt-quotation [* | i] -> [* | next]
+# A `q(` at token i: its body sees no local but its copies.
+word wt-quotation
+    let i in
+        # (names only: the | of `match [1 | 2]` is another)
+        i 2 + while dup wt_n @ < if dup wt-name-token? else 0 end do 1 + end
+        let j in
+            j "|" wt-code= not if i 1 + j! end
+            # (what each copy is, by the names outside)
+            WtKind.quotation i wt-push let b:WtBlock in
+                j 1 + b.body!
+                j i 1 + > if
+                    j i - 2 - for k in
+                        i 2 + k + tok-text 2dup ':' index_of_byte dup 0 < if drop else nip end
+                        b.floor@ wt-find-from let was:WtName in
+                            i 2 + k + b
+                            was if was.sort@ WtSort.pair == else 0 end if WtSort.pair else WtSort.cell end
+                            wt-name let nm:WtName in was nm.from! end
+                            was if was.sort@ WtSort.cell == if 1 was.copied! end end
+                        end
+                    end
+                end
+                b.scope@ wt_floor!
+            end
+            j 1 +
+        end
+    end
+end
+
+#wt-forget [*, i | j] -> [*]
+# The tokens i .. j-1 are names given, not uses.
+word wt-forget
+    let i j in j i - 0 max for k in wt_of @ i k + 0 cell! wt_dot @ i k + 0 cell! end end
+end
+
+#wt-arm [* | i] -> [*]
+# The => at token i: its pattern's names ([Circle r]) are the clause's.
+word wt-arm
+    let i in
+        wt-kind WtKind.cases != if ret end
+        wt-top as WtBlock let b:WtBlock in
+            wt_scope @ b.scope@ da_truncate wt_scope!
+            i 1 - while dup b.at@ > if dup "[" tok= not else 0 end do 1 - end
+            let k in
+                k "[" tok= not if ret end
+                k 2 + while dup i 1 - < do
+                    dup tok-text drop c@ dup is_alpha? swap '_' == or if
+                        dup dup 1 + wt-forget dup b WtSort.value wt-name drop
+                    end
+                    1 +
+                end
+                drop
+            end
+        end
+    end
+end
+
+#wt-library-names [* | i] -> [*]
+# The in at token i after a library's block word (`sq-each name:str c in`): the
+# names before it are that block's.
+word wt-library-names
+    let i in
+        wt-top let b:WtBlock in
+            b 0 == if ret end
+            b.kind@ WtKind.plain != b.count@ 0 != or if ret end
+            i 1 - while dup b.at@ > if dup tok-code? if dup tok-text drop c@ dup is_alpha? swap '_' == or else 0 end else 0 end do 1 - end
+            1 + while dup i < do
+                dup dup 1 + wt-forget dup b WtSort.value wt-name drop
+                1 +
+            end
+            drop
+        end
+    end
+end
+
+#wt-opens [* | i] -> [* | next]
+# The block word at token i; `WORD NAME in` names its index.
+word wt-opens
+    let i in
+        i "upto" tok= i "range" tok= or if WtKind.counted elif i "match" tok= if WtKind.cases else WtKind.plain end
+        i wt-push let b:WtBlock in
+            i 2 + "in" wt-code= if i 1 + tok-code? if i 1 + tok-text drop c@ dup is_alpha? swap '_' == or else 0 end else 0 end if
+                i 1 + b WtSort.value wt-name drop
+                i 3 + b.body!
+                i 3 + ret
+            end
+        end
+        i 1 +
+    end
+end
+
+#wt-top-word? [* | i] -> [* | flag]
+# Token i starts its line and is a word that stands outside of all blocks.
+word wt-top-word?
+    let i in
+        i tok-off dup 0 > if cur_text @ + 1 - c@ 10 == else drop 1 end not if 0 ret end
+        64 strbuf_new " " strbuf_append i tok-text strbuf_append " " strbuf_append let sb in
+            " struct const import global priority inline test test-each property before-all before-each after-all after-each enum "
+            sb strbuf_str contains?
+            sb strbuf_free
+        end
+    end
+end
+
+#wt-word [* | i] -> [* | next]
+# Token i, code that opens and closes no block: the name it is.
+word wt-word
+    let i in
+        i tok-text let a n in
+            a n wt-find dup if wt_of @ i rot cell! i 1 + ret end drop
+            a n wt-outside
+            n 1 > if
+                # (&NAME is the local's address in a with block too)
+                a c@ '&' == if
+                    a 1 + n 1 - wt-find let nm:WtName in
+                        nm if 1 nm.held! wt_of @ i nm cell! wt_use @ i WtUse.taken cell! i 1 + ret end
+                    end
+                end
+                a n + 1 - c@ '!' == if
+                    a n 1 - wt-find let nm:WtName in
+                        nm if nm.sort@ WtSort.cell == if 1 nm.hides! else wt_puts @ i nm cell! 1 nm.set! end end
+                    end
+                end
+                a n '.' index_of_byte let k in
+                    k 0 > if
+                        a k wt-find dup if wt_dot @ i rot cell! else drop end
+                        a k wt-outside
+                    end
+                end
+            end
+        end
+        i 1 +
+    end
+end
+
+#wt-token [* | i] -> [* | next]
+# Token i read.
+word wt-token
+    let i in
+        i tok-kind Kind.tick == if i wt-tick i 1 + ret end
+        i tok-code? not if i 1 + ret end
+        i wt-top-word? if wt-close-all end
+        i "word" tok= i "macro" tok= or i ":asm" tok= or i ":py" tok= or if
+            wt-close-all
+            i ":asm" tok= i ":py" tok= or not if WtKind.definition i wt-push drop end
+            i 2 + ret
+        end
+        i "with" tok= if WtKind.cell i WtSort.cell wt-named-block ret end
+        i "let" tok= if WtKind.value i WtSort.value wt-named-block ret end
+        i lt-quote? if i wt-quotation ret end
+        i "(" tok= if WtKind.paren i wt-push drop i 1 + ret end
+        i ")" tok= if
+            0 wt_open @ da_len for k in
+                wt_open @ k da_get as WtBlock WtBlock.kind@ dup WtKind.paren == swap WtKind.quotation == or if drop 1 end
+            end
+            if
+                while wt-kind dup WtKind.paren != swap WtKind.quotation != and do -1 wt-pop end
+                i wt-pop
+            end
+            i 1 + ret
+        end
+        i "end" tok= i "again" tok= or if
+            wt-kind dup -1 != swap WtKind.template != and if i wt-pop end
+            i 1 + ret
+        end
+        i ";" tok= if wt-kind WtKind.definition == if i wt-pop end i 1 + ret end
+        i "elif" tok= if wt-top let b:WtBlock in b if 1 b.pend! end end i 1 + ret end
+        i "if" tok= if
+            wt-top let b:WtBlock in
+                b if b.pend@ else 0 end if 0 b.pend! i 1 + ret end
+            end
+            WtKind.plain i wt-push drop i 1 + ret
+        end
+        i "=>" tok= if i wt-arm i 1 + ret end
+        i "in" tok= if i wt-library-names i 1 + ret end
+        i tok-text wt-find not if lt_open @ i tok-text smap_has? nip if i wt-opens ret end end
+        i wt-word
+    end
+end
+
+#wt-scan [*] -> [*]
+# The text's blocks and names.
+word wt-scan
+    ntoks wt_n!
+    wt_n @ zero-cells wt_of! wt_n @ zero-cells wt_dot! wt_n @ zero-cells wt_puts!
+    wt_n @ zero-cells wt_use! wt_n @ zero-cells wt_with!
+    64 da_new wt_blocks! 16 da_new wt_open! 64 da_new wt_names! 32 da_new wt_scope! 0 wt_floor! 8 da_new wt_given!
+    0 while dup wt_n @ < do wt-token end drop
+    while wt_open @ da_len 0 > do -1 wt-pop end
+end
+
+#zero-cells [* | n] -> [* | addr]
+# n cells of 0.
+word zero-cells 1 max 8 * let b in b alloc dup b 0 memset end end
+
+#wt-unscan [*] -> [*]
+# What wt-scan made freed.
+word wt-unscan
+    wt_blocks @ da_len for k in wt_blocks @ k da_get WtBlock.size free end
+    wt_names @ da_len for k in
+        wt_names @ k da_get let nm:WtName in
+            nm.new@ nm.text@ != if nm.new@ nm.new_n@ str_free end
+            nm WtName.size free
+        end
+    end
+    wt_blocks @ da_free wt_open @ da_free wt_names @ da_free wt_scope @ da_free wt_given @ da_free
+    wt_n @ 1 max 8 * let b in
+        wt_of @ b free wt_dot @ b free wt_puts @ b free wt_use @ b free wt_with @ b free
+    end
+end
+
+# ---- What code takes and leaves ----
+
+#wt-effect [*, text | len] -> [* | effect]
+# A word's: in << 8 | out (-1: not known).
+word wt-effect
+    let a n in
+        wt_mine @ if wt_mine @ a n smap_get rot drop if ret end drop end
+        wt_all @ a n smap_get rot drop not if drop -1 end
+    end
+end
+
+#wt-joined [*, name, field | field_len] -> [* | effect]
+# The effect of a word of the name's struct, field its text from the dot on
+# (.x@): of the struct when the name says which, else of any that has it.
+word wt-joined
+    let nm:WtName f fn in
+        nm.type_n@ 0 > if
+            nm.type@ nm.type_n@ f fn str_cat let a n in a n wt-effect a n str_free end
+            dup 0 >= if ret end drop
+        end
+        f fn wt-effect
+    end
+end
+
+#wt-apply [*, d | effect] -> [* | d']
+# How many values there are after a word (-1: it takes others, or is not
+# known).
+word wt-apply
+    let d e in
+        e 0 < if -1 ret end
+        d e 8 shr < if -1 ret end
+        d e 8 shr - e 255 band +
+    end
+end
+
+#wt-step [*, i | d] -> [*, next | d']
+# The code at token i, with d values made so far (next -1: it cannot be told).
+word wt-step
+    let i d in
+        i tok-kind match
+            [Kind.char] => i 1 + d 1 + ret
+            [Kind.string] => i 1 + d 2 + ret
+            [Kind.plain] => i drop
+            [_] => -1 0 ret
+        end
+        wt_of @ i cell@ let nm:WtName in nm if i 1 + d nm.sort@ WtSort.pair == if 2 else 1 end + ret end end
+        wt_puts @ i cell@ let nm:WtName in
+            nm if d nm.sort@ WtSort.pair == if 2 else 1 end - let e in e 0 < if -1 0 else i 1 + e end ret end end
+        end
+        i tok-text let a n in
+            wt_dot @ i cell@ let nm:WtName in
+                nm if
+                    a n '.' index_of_byte let k in
+                        nm.sort@ WtSort.pair == if
+                            a k + n k - ".ptr" streq a k + n k - ".len" streq or if i 1 + d 1 + else -1 0 end ret
+                        end
+                        d 1 + nm a k + n k - wt-joined wt-apply let e in e 0 < if -1 0 else i 1 + e end ret end
+                    end
+                end
+            end
+            i "if" tok= if d 1 < if -1 0 else i 1 + d 1 - wt-chain end ret end
+            i lt-quote? if i 1 + wt-close-of dup 0 < if 0 else 1 + d 1 + end ret end
+            a c@ '&' == n 1 > and if i 1 + d 1 + ret end
+            " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
+            a n wt-effect let e in
+                e 0 >= if d e wt-apply let now in now 0 < if -1 0 else i 1 + now end end ret end
+            end
+            a c@ '0' - 10 u< n 1 > a c@ '-' == and if a 1 + c@ '0' - 10 u< else 0 end or if i 1 + d 1 + ret end
+        end
+        -1 0
+    end
+end
+
+#wt-listed? [*, list, list_len, text | len] -> [* | flag]
+# Whether the list (words between spaces, one before the first and after the
+# last) has the word.
+word wt-listed?
+    let l ln a n in
+        0 while dup ln < do
+            let p in
+                l p + ln p - a n index_of let k in
+                    k 0 < if 0 ret end
+                    k p + p!
+                    p 0 > p n + ln < and if l p + 1 - c@ ' ' == l p + n + c@ ' ' == and if 1 ret end end
+                end
+                p 1 +
+            end
+        end
+        drop 0
+    end
+end
+
+#wt-close-of [* | i] -> [* | j]
+# The ) of the ( at token i (-1: none).
+word wt-close-of
+    0 let i depth in
+        while i wt_n @ < do
+            i "(" tok= if depth 1 + depth! end
+            i ")" tok= if depth 1 - depth! depth 0 == if i ret end end
+            i 1 + i!
+        end
+        -1
+    end
+end
+
+#wt-run [*, i, d | cond] -> [*, next | d']
+# The code from token i to the else, elif or end of the block it is in (cond:
+# to the if of an elif).
+word wt-run
+    let i d cond in
+        while i wt_n @ < do
+            i "end" tok= i "else" tok= or i "elif" tok= or if cond if -1 0 else i d end ret end
+            i "if" tok= cond and if i d ret end
+            i d wt-step d! i!
+            i 0 < if -1 0 ret end
+        end
+        -1 0
+    end
+end
+
+#wt-chain [*, i | d] -> [*, next | d']
+# After an if (its condition taken) to after its end: every way leaves the
+# same.
+word wt-chain
+    -1 let i d left in
+        begin
+            i d 0 wt-run let t now in
+                t 0 < if -1 0 ret end
+                left 0 < if now left! end
+                now left != if -1 0 ret end
+                t "end" tok= if
+                    # (no else: the way past it)
+                    left d != if -1 0 ret end
+                    t 1 + left ret
+                end
+                t "else" tok= if
+                    t 1 + d 0 wt-run let u last in
+                        u 0 < if -1 0 ret end
+                        u "end" tok= last left == and if u 1 + left else -1 0 end ret
+                    end
+                end
+                t 1 + d 1 wt-run let u last in
+                    u 0 < if -1 0 ret end
+                    last d 1 + != if -1 0 ret end
+                    u 1 + i!
+                end
+            end
+        again
+    end
+end
+
+#wt-store [*, i | name] -> [* | j]
+# The ! or +! that stores in the name's cell the one value the code from token
+# i on makes (-1: it is not told).
+word wt-store
+    0 let i nm d in
+        while i wt_n @ < do
+            i "!" tok= i "+!" tok= or d 1 == and if i ret end
+            # (the name itself in between: only read)
+            wt_of @ i cell@ nm == if i 1 + "@" wt-code= not if -1 ret end end
+            i d wt-step d! i!
+            i 0 < if -1 ret end
+        end
+        -1
+    end
+end
+
+# ---- The rule with ----
+
+#wt-uses [* | block] -> [*]
+# What is done at each use of the block's names.
+word wt-uses
+    let b:WtBlock in
+        b.last@ b.body@ - for k in
+            b.body@ k + let i in
+                wt_of @ i cell@ let nm:WtName in
+                    nm 0 == if continue end
+                    nm.block@ b != nm.sort@ WtSort.cell != or if continue end
+                    wt_use @ i cell@ WtUse.none != if continue end
+                    i nm wt-use-at let use j in
+                        wt_use @ i use cell! wt_with @ i j cell!
+                        use WtUse.address == if 1 nm.held! end
+                        use WtUse.read > if 1 nm.set! end
+                        # (the second NAME of a sum is a part of it)
+                        use WtUse.sum == if
+                            j i - for m in i 1 + m + let q in wt_of @ q cell@ nm == if wt_use @ q WtUse.sum cell! wt_with @ q -1 cell! end end end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#wt-use-at [*, i | name] -> [*, use | j]
+# What is done at token i, a with name; j: the store's token.
+word wt-use-at
+    let i nm:WtName in
+        # (quot.sl refuses `NAME @` of a copy, for one forgotten: what a pointer
+        # in it points to is `&NAME @ @`)
+        nm.block@ let b:WtBlock in
+            b.kind@ WtKind.quotation == i 1 + "@" wt-code= and i 2 + "@" wt-code= and if WtUse.address -1 ret end
+        end
+        i 1 + "@" wt-code= if WtUse.read i 1 + ret end
+        i 1 + "swap" wt-code= if
+            i 2 + "!" wt-code= if WtUse.set i 2 + ret end
+            i 2 + "+!" wt-code= if WtUse.add i 2 + ret end
+            i 2 + wt_n @ < if wt_of @ i 2 + cell@ nm == else 0 end i 3 + "@" wt-code= and i 4 + "+" wt-code= and i 5 + "!" wt-code= and if
+                WtUse.sum i 5 + ret
+            end
+        end
+        i 1 + wt_n @ < if wt_of @ i 1 + cell@ nm == else 0 end i 2 + "@" wt-code= and i 3 + "rot" wt-code= and i 4 + "+" wt-code= and i 5 + "!" wt-code= and if
+            WtUse.sum i 5 + ret
+        end
+        i 1 + nm wt-store let j in
+            j 0 < if WtUse.address -1 ret end
+            j "!" tok= if WtUse.store else WtUse.plus end j
+        end
+    end
+end
+
+#wt-used-word? [*, block, text | len] -> [* | flag]
+# Whether a token of the block, or a word seen there, is the text, or starts
+# with it and a dot, ! or +!.
+word wt-used-word?
+    let b:WtBlock a n in
+        a n wt-effect -1 != if 1 ret end
+        b.last@ b.at@ - for k in
+            b.at@ k + let i in
+                i tok-code? if
+                    i tok-text let t tn in
+                        tn n >= if t n a n streq else 0 end if
+                            tn n == if 1 ret end
+                            t n + c@ dup '.' == over '!' == or over ':' == or swap '+' == or if 1 ret end
+                        end
+                        tn n 1 + == t c@ '&' == and if t 1 + n a n streq if 1 ret end end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+#wt-rename [*, block | name] -> [*]
+# Another name, when this one hides a word NAME!.
+word wt-rename
+    let b nm:WtName in
+        nm.hides@ not nm.set@ and if
+            nm.text@ nm.len@ "!" str_cat let a n in a n wt-effect -1 != if 1 nm.hides! end a n str_free end
+        end
+        nm.hides@ not if ret end
+        nm.text@ nm.len@ "_" str_cat
+        begin
+            let a n in
+                b a n wt-used-word? not if a nm.new! n nm.new_n! ret end
+                a n "_" str_cat a n str_free
+            end
+        again
+    end
+end
+
+#wt-blank? [*, from | to] -> [* | flag]
+# Only blanks and line ends from..to-1 of the text (offsets in it).
+word wt-blank?
+    let from to in cur_text @ from + to from - trim nip 0 == end
+end
+
+#wt-cut-at [*, i, what | what_len] -> [*]
+# The @ at token i taken out, with the blanks before it.
+word wt-cut-at
+    let i wh whn in
+        i 1 - tok-off i 1 - tok-len + i tok-off let from to in
+            from to wt-blank? not if
+                # (a comment between: it stays)
+                to while dup from > if cur_text @ over + 1 - c@ ' ' == else 0 end do 1 - end from!
+            end
+            wt_base @ from + i wt-after over - "" wh whn edit
+        end
+    end
+end
+
+#wt-cut-name [*, i, what | what_len] -> [*]
+# The name at token i taken out, with the blanks up to the next token.
+word wt-cut-name
+    let i wh whn in
+        i tok-off i tok-len + while dup cur_text_n @ < if cur_text @ over + c@ ' ' == else 0 end do 1 + end
+        let to in
+            # (the last of its line: the blanks before it go, not the line's end)
+            i tok-off
+            cur_text @ to + c@ 10 == if while dup 0 > if cur_text @ over + 1 - c@ ' ' == else 0 end do 1 - end end
+            let from in
+                from 0 > if cur_text @ from + 1 - c@ 10 == else 0 end cur_text @ to + c@ 10 == and if
+                    # (alone on its line: the line goes)
+                    to 1 + to!
+                end
+                wt_base @ from + to from - "" wh whn edit
+            end
+        end
+    end
+end
+
+#wt-replace [*, i, text, len, what | what_len] -> [*]
+# Token i written anew.
+word wt-replace
+    let i t tn wh whn in i wt-at i tok-len t tn wh whn edit end
+end
+
+#wt-write-use [*, i | name] -> [*]
+# The use of the name at token i written for a let local.
+word wt-write-use
+    let i nm:WtName in
+        wt_use @ i cell@ wt_with @ i cell@ let use j in
+            nm.new@ nm.new_n@ "!" str_cat nm.new@ nm.new_n@ " + " str_cat nm.new@ nm.new_n@ str_cat "!" str_cat
+            let s sn p pn in
+                use WtUse.plus == nm.held@ and if WtUse.address use! end
+                nm.new@ nm.text@ != let anew in
+                    use match
+                        [WtUse.read] =>
+                            anew if i nm.new@ nm.new_n@ "NAME @ -> NAME" wt-replace end
+                            j "NAME @ -> NAME" wt-cut-at
+                        [WtUse.set] =>
+                            i s sn "NAME swap ! -> NAME!" wt-replace
+                            i wt-after j wt-after over - "" "NAME swap ! -> NAME!" edit
+                        [WtUse.add] =>
+                            i p pn "NAME swap +! -> NAME + NAME!" wt-replace
+                            i wt-after j wt-after over - "" "NAME swap +! -> NAME + NAME!" edit
+                        [WtUse.sum] =>
+                            j 0 >= if
+                                i p pn "NAME swap NAME @ + ! -> NAME + NAME!" wt-replace
+                                i wt-after j wt-after over - "" "NAME swap NAME @ + ! -> NAME + NAME!" edit
+                            end
+                        [WtUse.store] =>
+                            i "NAME V ! -> V NAME!" wt-cut-name
+                            j s sn "NAME V ! -> V NAME!" wt-replace
+                        [WtUse.plus] =>
+                            anew if i nm.new@ nm.new_n@ "NAME V +! -> NAME V + NAME!" wt-replace end
+                            s sn "+ " 2swap str_cat let q qn in
+                                j q qn "NAME V +! -> NAME V + NAME!" wt-replace q qn str_free
+                            end
+                        [WtUse.taken] =>
+                            anew if
+                                "&" nm.new@ nm.new_n@ str_cat let q qn in
+                                    i q qn "a name that hides a word" wt-replace q qn str_free
+                                end
+                            end
+                        [_] =>
+                            "&" nm.new@ nm.new_n@ str_cat let q qn in
+                                i q qn "NAME -> &NAME" wt-replace q qn str_free
+                            end
+                    end
+                end
+                s sn str_free p pn str_free
+            end
+        end
+    end
+end
+
+#wt-leave-copies [* | block] -> [*]
+# The block stays, so the quotations in it that keep copies of its names do
+# (they come after it; it is said once).
+word wt-leave-copies
+    let b in
+        wt_names @ da_len for k in
+            wt_names @ k da_get let nm:WtName in
+                nm.from@ if
+                    nm.from@ WtName.block@ b == if nm.block@ let q:WtBlock in 1 as ptr q.why! 0 q.why_n! end end
+                end
+            end
+        end
+    end
+end
+
+#wt-is-code? [* | block] -> [* | flag]
+# Whether a block with no end is code all the same: not a word of a sentence
+# in a string (one whose names are used, or with a number before it in a
+# text with definitions or ends).
+word wt-is-code?
+    let b:WtBlock in
+        wt_part @ not if 1 ret end
+        wt_n @ for i in
+            wt_of @ i cell@ let nm:WtName in nm if nm.block@ b == if 1 ret end end end
+        end
+        wt_whole @ b.at@ 0 > and if b.at@ 1 - tok-text drop c@ '0' - 10 u< else 0 end
+    end
+end
+
+#wt-convert [* | block] -> [*]
+# A with block, or a quotation with copies.
+word wt-convert
+    let b:WtBlock in
+        b.last@ 0 < if
+            b.kind@ WtKind.cell == b wt-is-code? and if b.at@ wt-at WT_WHY_END undecided end ret
+        end
+        b.why@ if
+            b.why_n@ 0 > if b.at@ wt-at b.why@ b.why_n@ undecided end
+            b wt-leave-copies ret
+        end
+        b wt-uses
+        b.count@ for k in
+            wt_names @ b.first@ k + da_get let nm:WtName in
+                nm.sort@ WtSort.cell == if
+                    b nm wt-rename
+                    nm.new@ nm.text@ != nm.copied@ and if b.at@ wt-at WT_WHY_COPIED undecided b wt-leave-copies ret end
+                    nm.new@ nm.text@ != b.kind@ WtKind.quotation == and if b.at@ wt-at WT_WHY_COPIED undecided ret end
+                end
+            end
+        end
+        b.kind@ WtKind.cell == if
+            b.at@ "let" "with -> let" wt-replace
+            b.count@ for k in
+                wt_names @ b.first@ k + da_get let nm:WtName in
+                    nm.new@ nm.text@ != if
+                        b.at@ 1 + k + wt-at nm.len@ nm.new@ nm.new_n@ "a name that hides a word" edit
+                    end
+                end
+            end
+        end
+        b.last@ b.body@ - for k in
+            b.body@ k + let i in
+                wt_of @ i cell@ let nm:WtName in
+                    nm if nm.block@ b == nm.sort@ WtSort.cell == and else 0 end if i nm wt-write-use end
+                end
+            end
+        end
+    end
+end
+
+# ---- The rules upto and range ----
+
+#wt-reads-rstack? [* | block] -> [* | flag]
+# Whether code of the block (not of a quotation in it) reads what is on the
+# return stack from before it: not what it put there itself, nor the count of
+# a for in it.
+word wt-reads-rstack?
+    let b:WtBlock in
+        b.body@ 0 let i own in
+            while i b.last@ < do
+                i lt-quote? if i 1 + wt-close-of dup 0 > if i! else drop end end
+                i tok-code? if
+                    i ">r" tok= if own 1 + own!
+                    elif i "r>" tok= i "rdrop" tok= or if own 1 - own! own 0 < if 1 ret end
+                    elif i "r@" tok= if own 0 == if i b wt-in-for? not if 1 ret end end
+                    elif i "rpick" tok= i "rdepth" tok= or if 1 ret end
+                end
+                i 1 + i!
+            end
+        end
+        0
+    end
+end
+
+#wt-in-for? [*, i | block] -> [* | flag]
+# Whether token i is in a for of the block.
+word wt-in-for?
+    let i b:WtBlock in
+        wt_blocks @ da_len for k in
+            wt_blocks @ k da_get let f:WtBlock in
+                f.at@ b.at@ > f.at@ i < and f.last@ i > and if f.at@ "for" tok= if 1 ret end end
+            end
+        end
+        0
+    end
+end
+
+#wt-given? [*, block, text | len] -> [* | flag]
+# Whether a loop around the block got the name.
+word wt-given?
+    let b:WtBlock a n in
+        wt_given @ da_len 3 / for k in
+            wt_given @ k 3 * da_get let o:WtBlock in
+                o.at@ b.at@ < o.last@ b.last@ > and if
+                    wt_given @ k 3 * 1 + da_get wt_given @ k 3 * 2 + da_get a n streq if 1 ret end
+                end
+            end
+        end
+        0
+    end
+end
+
+#wt-index-name [* | block] -> [*, text | len]
+# A name for the loop's index that nothing in its body has.
+word wt-index-name
+    let b in
+        0 begin
+            "i j k m q u v w i2 j2 k2 m2 i3 j3 k3" " " let l ln s sn in
+                dup while dup 0 > do
+                    l ln s sn index_of 1 + let p in l p + l! ln p - ln! end
+                    1 -
+                end
+                drop
+                l ln s sn index_of dup 0 < if drop ln end l swap
+            end
+            let a n in
+                b a n wt-used-word? b a n wt-given? or not if
+                    drop wt_given @ b da_push a da_push n da_push wt_given! a n ret
+                end
+            end
+            1 + dup 14 > if drop "index_" ret end
+        again
+    end
+end
+
+#wt-line-start? [* | i] -> [* | flag]
+# Token i is the first of its line.
+word wt-line-start?
+    tok-off while dup 0 > if cur_text @ over + 1 - c@ dup ' ' == swap 9 == or else 0 end do 1 - end
+    dup 0 == if drop 1 else cur_text @ + 1 - c@ 10 == end
+end
+
+#wt-line-end? [* | i] -> [* | flag]
+# Token i is the last thing on its line.
+word wt-line-end?
+    dup tok-off swap tok-len +
+    while dup cur_text_n @ < if cur_text @ over + c@ ' ' == else 0 end do 1 + end
+    dup cur_text_n @ >= if drop 1 else cur_text @ + c@ 10 == end
+end
+
+#wt-line-of [* | i] -> [* | offset]
+# Where the line of token i starts (in the text).
+word wt-line-of tok-off while dup 0 > if cur_text @ over + 1 - c@ 10 != else 0 end do 1 - end end
+
+#wt-in-string? [* | offset] -> [* | flag]
+# Whether the place in the text is in a string.
+word wt-in-string?
+    let o in
+        wt_n @ for i in
+            i tok-kind Kind.string == if i tok-off o < i tok-off i tok-len + o > and if 1 ret end end
+        end
+        0
+    end
+end
+
+#wt-indent [* | offset] -> [* | n]
+# How many spaces the line there starts with.
+word wt-indent let o in 0 while cur_text @ o + over + c@ ' ' == do 1 + end end end
+
+#wt-dedent [*, from, to | n] -> [*]
+# The lines that start in from..to-1 of the text n spaces less deep, once all
+# loops are seen (wt-dedent-all: a line may be in several).
+word wt-dedent
+    let from to n in
+        from while dup to < do
+            let p in
+                p wt-in-string? not if
+                    wt_deep @ p cell@ n + let k in wt_deep @ p k cell! end
+                end
+                cur_text @ p + to p - 10 index_of_byte dup 0 < if drop to else p + 1 + end
+            end
+        end
+        drop
+    end
+end
+
+#wt-dedent-all [*] -> [*]
+# The lines written less deep; those that go (-1 there and less) not.
+word wt-dedent-all
+    cur_text_n @ for p in
+        wt_deep @ p cell@ let n in
+            n 0 > if
+                p wt-indent n min let k in
+                    k 0 > if wt_base @ p + k "" "the lines of a let's body, now the loop's" edit end
+                end
+            end
+        end
+    end
+end
+
+#wt-let-loop [*, block, word | word_len] -> [* | flag]
+# `upto let NAME in BODY end end` written with the name at the loop (WORD NAME
+# in); 0: it is of another shape.
+word wt-let-loop
+    let b:WtBlock w wn in
+        b.body@ "let" wt-code= not if 0 ret end
+        wt_blocks @ da_len for k in
+            wt_blocks @ k da_get let l:WtBlock in
+                l.at@ b.body@ != if continue end
+                l.count@ 1 != l.last@ 0 < or if 0 ret end
+                l.last@ 1 + b.last@ != if 0 ret end
+                wt_names @ l.first@ da_get let nm:WtName in
+                    nm.held@ nm.set@ or nm.sort@ WtSort.value != or if 0 ret end
+                    nm.type_n@ 0 > if nm.type@ nm.type_n@ "int" streq not if 0 ret end end
+                    b.at@ tok-off b.at@ tok-len + l.at@ tok-off wt-blank? not if 0 ret end
+                    l.last@ tok-off 3 + b.last@ tok-off wt-blank? not if 0 ret end
+                    w wn " " str_cat 2dup nm.text@ nm.len@ str_cat 2swap str_free 2dup " in" str_cat 2swap str_free
+                    let t tn in
+                        b.at@ wt-at l.body@ 1 - wt-after over - t tn "the index named at the loop" edit
+                        t tn str_free
+                    end
+                    # (a line start in what goes: not less deep for an outer loop)
+                    l.at@ wt-line-start? if wt_deep @ l.at@ wt-line-of -1000000 cell! end
+                    l.last@ wt-line-start? b.last@ wt-line-start? and l.at@ wt-line-start? and if
+                        # (the let's lines: its own went, its end's goes)
+                        l.at@ wt-line-of wt-indent b.last@ wt-line-of wt-indent - 0 max let deep in
+                            cur_text @ l.body@ 1 - tok-off + cur_text_n @ l.body@ 1 - tok-off - 10 index_of_byte
+                            l.body@ 1 - tok-off + 1 + l.last@ wt-line-of deep wt-dedent
+                            wt_deep @ l.last@ wt-line-of -1000000 cell!
+                            wt_base @ l.last@ wt-line-of + b.last@ wt-line-of l.last@ wt-line-of - "" "the let's end" edit
+                        end
+                    else
+                        b.last@ wt-line-start? if wt_deep @ b.last@ wt-line-of -1000000 cell! end
+                        l.last@ wt-after b.last@ wt-after over - "" "the let's end" edit
+                    end
+                    1 ret
+                end
+            end
+        end
+        0
+    end
+end
+
+#wt-loop [* | block] -> [*]
+# An upto or range (the rule's).
+word wt-loop
+    let b:WtBlock in
+        b.kind@ WtKind.counted != if ret end
+        b.at@ wt_rule @ 1 == if "upto" else "range" end tok= not if ret end
+        wt_rule @ 1 == if "for" else "range" end let w wn in
+            b.count@ 0 > if
+                wt_rule @ 1 == if b.at@ "for" "upto NAME in -> for NAME in" wt-replace end ret
+            end
+            b.last@ 0 < if b wt-is-code? if b.at@ wt-at WT_WHY_END undecided end ret end
+            b wt-reads-rstack? if b.at@ wt-at WT_WHY_RSTACK undecided ret end
+            b w wn wt-let-loop if ret end
+            b.body@ "drop" wt-code= b.body@ b.last@ < and let dropped in
+                dropped wt_rule @ 1 == and if
+                    b.at@ "for" "upto drop -> for" wt-replace
+                else
+                    b wt-index-name let a n in
+                        w wn " " str_cat 2dup a n str_cat 2swap str_free 2dup " in" str_cat 2swap str_free let t tn in
+                            b.at@ t tn "the index named" wt-replace t tn str_free
+                        end
+                        dropped not if
+                            a n " " str_cat let t tn in b.body@ wt-at 0 t tn "the index pushed by its name" edit t tn str_free end
+                        end
+                    end
+                end
+                dropped if b.body@ "the index not pushed" wt-cut-name end
+            end
+        end
+    end
+end
+
+# ---- Texts ----
+
+#wt-note-texts [*] -> [*]
+# The strings of the text read, and the comments after code (these of the
+# file's own text only).
+word wt-note-texts
+    0 let was in
+        wt_n @ for i in
+            i tok-kind Kind.string == i tok-len 8 > and if
+                wt_texts @ i tok-off 1 + da_push i tok-len 2 - da_push wt_texts!
+            end
+            wt_part @ not if i was wt-note-trail end
+            i tok-off i tok-len + was!
+        end
+        wt_part @ not if cur_text_n @ was wt-note-trail-to end
+    end
+end
+
+#wt-note-trail [*, i | from] -> [*]
+word wt-note-trail swap tok-off swap wt-note-trail-to end
+
+#wt-note-trail-to [*, to | from] -> [*]
+# A comment between two tokens, on the line of the first.
+word wt-note-trail-to
+    let to from in
+        from 0 > to from > and if
+            cur_text @ from + to from - '#' index_of_byte let k in
+                k 0 > if
+                    cur_text @ from + k 10 index_of_byte 0 < if wt_trails @ wt_base @ from + k + da_push wt_trails! end
+                end
+            end
+        end
+    end
+end
+
+#wt-text [*, text, len, base | part] -> [*]
+# A text in the file (at base) read as code and rewritten, then its strings
+# (part 1: it is a string's itself).
+word wt-text
+    let t tn base part in
+        cur_text @ cur_text_n @ cur_toks @ cur_lines @ wt_base @ wt_part @ wt_texts @
+        let ct cn ck cl cb cp cs in
+            t cur_text! tn cur_text_n! 0 cur_toks! 0 cur_lines! base wt_base! part wt_part! 16 da_new wt_texts!
+            lex wt-scan
+            0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
+            wt-note-texts
+            wt_rule @ if tn zero-cells wt_deep! end
+            wt_blocks @ da_len for k in
+                wt_blocks @ k da_get as WtBlock let b:WtBlock in
+                    wt_rule @ 0 == if
+                        b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and or if b wt-convert end
+                    else b wt-loop end
+                end
+            end
+            wt_rule @ if wt-dedent-all wt_deep @ tn 1 max 8 * free end
+            wt-unscan cur_toks @ da_free cur_lines @ da_free
+            wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-string end
+            part not if
+                wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-say-left end
+            end
+            wt_texts @ da_free
+            ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb wt_base! cp wt_part! cs wt_texts!
+        end
+    end
+end
+
+#wt-string [*, offset | len] -> [*]
+# A string of the text: its content as code (an escape as what it stands for,
+# in as many bytes).
+word wt-string
+    let o n in
+        cur_text @ o + n str_copy let t tn in
+            t tn wt-has-one? if
+                0 while dup 1 + tn < do
+                    dup t + let p in
+                        p u8@ '\\' == if
+                            p 1 + u8@ let e in
+                                # (of a string in the string: an escaped quote, or another escape)
+                                e '\\' == if
+                                    dup 3 + tn < if p 2 + u8@ '\\' == p 3 + u8@ '"' == and else 0 end if
+                                        p 1 + ' ' u8! p 2 + '\\' u8! 2 +
+                                    end
+                                elif e 'n' == if p 1 + 10 u8!
+                                elif e '"' != if p 1 + ' ' u8! end
+                            end
+                            p ' ' u8!
+                            1 +
+                        end
+                    end
+                    1 +
+                end
+                drop
+                t tn wt_base @ o + 1 wt-text
+            end
+            t tn str_free
+        end
+    end
+end
+
+#wt-name-end [*, text, len | from] -> [* | to]
+# Where the name (letters, digits, - ? and more: up to a blank, a quote or a
+# backslash) that starts there ends.
+word wt-name-end
+    let t tn from in
+        from while dup tn < if t over + u8@ let c in c ' ' > c '"' != and c '\\' != and end else 0 end do 1 + end
+    end
+end
+
+#wt-known-place? [* | offset] -> [* | flag]
+# Whether an edit or a note of the file is there.
+word wt-known-place?
+    let o in
+        nedits for i in i 0 edit-at o == if 1 ret end end
+        nnotes for i in i 0 note-at o == if 1 ret end end
+        0
+    end
+end
+
+#wt-old-with? [*, text, len | from] -> [* | flag]
+# Whether names and an "in" follow (the with ends at from), and one of the
+# names is read by @ or written by ! after that: no sentence.
+word wt-old-with?
+    let t tn from in
+        from 0 let at names in
+            while at tn < if t at + u8@ ' ' == else 0 end do
+                t tn at 1 + wt-name-end let to in
+                    t at + 1 + to at - 1 - let nm nn in
+                        nn 0 == if 0 ret end
+                        nm nn "in" streq if
+                            from let k in
+                                while k at < do
+                                    t tn k 1 + wt-name-end let e in
+                                        t k + e k - " " str_cat let q qn in
+                                            t to + tn to - q qn "@" str_cat 2dup let r rn in contains? r rn str_free end
+                                            t to + tn to - q qn "swap !" str_cat 2dup let r rn in contains? r rn str_free end or
+                                            q qn str_free
+                                        end if names 0 > ret end
+                                        e k!
+                                    end
+                                end
+                            end
+                            0 ret
+                        end
+                        names 1 + names!
+                    end
+                    to at!
+                end
+            end
+            0
+        end
+    end
+end
+
+#wt-say-left [*, offset | len] -> [*]
+# The places in a string of the text that still have the rule's old form and
+# that nothing was said of (a text in pieces, a list of words).
+word wt-say-left
+    wt_rule @ match [0] => "with" [1] => "upto" [_] => 2drop ret end
+    let o n w wn in
+        cur_text @ o + 0 let t at in
+            while at n < do
+                t n at wt-name-end let to in
+                    to at == if at 1 + at! continue end
+                    t at + to at - w wn streq if
+                        wt_rule @ if 1 else t n to wt-old-with? end if
+                            wt_base @ o + at + dup wt-known-place? if drop else WT_WHY_LEFT undecided end
+                        end
+                    end
+                    to at!
+                end
+            end
+        end
+    end
+end
+
+#wt-has-one? [*, text | len] -> [* | flag]
+# Whether the rule's word (or a q( ) is in the text.
+word wt-has-one?
+    let t tn in
+        wt_rule @ match
+            [0] => t tn "with" contains? t tn "q(" contains? or
+            [1] => t tn "upto" contains?
+            [_] => t tn "range" contains?
+        end
+    end
+end
+
+#wt-markdown [*] -> [*]
+# A Markdown file's code blocks marked l2.
+word wt-markdown
+    cur-text 0 0 let a n at from in
+        while at n < do
+            a at + n at - 10 index_of_byte dup 0 < if drop n else at + 1 + end let next in
+                a at + next at - trim let l ln in
+                    from 0 == if
+                        l ln "```l2" starts_with? if ln 5 == if 1 else l 5 + c@ is_alnum? not end else 0 end if next from! end
+                    elif l ln "```" starts_with? if
+                        a from + at from - from 0 wt-text 0 from!
+                    end
+                end
+                next at!
+            end
+        end
+    end
+end
+
+#wt-align [*] -> [*]
+# The comments after code kept in their columns: more or fewer spaces before
+# each, by what its line lost or grew (one stays).
+word wt-align
+    nedits let n in
+        wt_trails @ da_len for k in
+            wt_trails @ k da_get 0 0 let at room grew in
+                while at room > if cur_text @ at + room - 1 - c@ ' ' == else 0 end do room 1 + room! end
+                room 1 > if
+                    cur_text @ at 10 last_index_of_byte 1 + let start in
+                        n for e in
+                            e 0 edit-at start >= e 0 edit-at at < and e 4 edit-at cur_rule @ == and
+                            if e 3 edit-at e 1 edit-at - e 0 edit-at start == e 3 edit-at 0 == and if drop 0 end grew + grew! end
+                        end
+                    end
+                    grew room 1 - min let g in
+                        g 0 > if at g - g "" "a comment kept in its column" edit end
+                        g 0 < if
+                            32 strbuf_new 0 g - for " " strbuf_append end let sb in
+                                at 0 sb strbuf_str "a comment kept in its column" edit sb strbuf_free
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# ---- The effects of the words ----
+
+#wt-learn [*, map, name, len | effect] -> [* | map]
+# The word's effect in the map; -1 when it has another there.
+word wt-learn
+    let m a n e in
+        m a n smap_get rot drop let was found in
+            found if was e == if m ret end m a n -1 smap_set ret end
+        end
+        m a n e smap_set
+    end
+end
+
+#wt-learn-line [*, line, len, map | names] -> [*]
+# `NAME IN OUT PLACE...` of --emit-effects: into wt_all, and into the map when
+# the file has the name.
+word wt-learn-line
+    let l ln map names in
+        l ln ' ' index_of_byte let k in
+            k 0 <= if ret end
+            l k + 1 + ln k - 1 - 2dup ' ' index_of_byte let r rn k2 in
+                k2 0 <= if ret end
+                r k2 parse_int let in_ ok in
+                    r k2 + 1 + rn k2 - 1 - 2dup ' ' index_of_byte dup 0 < if drop else nip end parse_int let out_ ok2 in
+                        ok ok2 and if in_ 8 shl out_ bor else -2 end let e in
+                            wt_all @ l k e wt-learn drop
+                            l k '.' last_index_of_byte let d in
+                                d 0 > if wt_all @ l d + k d - e wt-learn drop end
+                                names l d 0 > if d + k d - else k end smap_has? nip
+                                l k 1 - + c@ '!' == k 1 > and if names l k 1 - smap_has? nip or end
+                                if
+                                    map l k e wt-learn drop
+                                    d 0 > if map l d + k d - e wt-learn drop end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#wt-names-of [*, text | len] -> [* | names]
+# The words of the text (an smap); of P.x its .x too, of NAME:KIND the name.
+word wt-names-of
+    cur_text_n! cur_text! 0 cur_toks! 0 cur_lines! lex
+    256 smap_new let m in
+        ntoks for i in
+            i tok-code? if
+                i tok-text let a n in
+                    a n ':' index_of_byte dup 0 > if n! else drop end
+                    m a n 1 smap_set drop
+                    a n '.' index_of_byte let d in d 0 > if m a d + n d - 1 smap_set drop end end
+                end
+            end
+        end
+        cur_toks @ da_free cur_lines @ da_free 0 cur_toks! 0 cur_lines!
+        m
+    end
+end
+
+#wt-start [*, k | out_fd] -> [* | pid]
+# The compiler asked for the effects of the words of file k.
+word wt-start
+    let k fd in
+        in_reals @ k strlist_get let p pn in
+            o_cwd @ if o_cwd @ o_cwd_n @ str_copy else p pn root-of end let c cn in
+                o_l2s @ o_l2s_n @ cmd_new p pn cmd_arg "--emit-effects" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg c cn cmd_cwd
+                let cmd in cmd j_null @ fd j_null @ cmd_spawn_fds cmd cmd_free end
+                c cn str_free
+            end
+        end
+    end
+end
+
+#wt-read [*, k, path | len] -> [*]
+# What the compiler wrote about file k.
+word wt-read
+    let k p pn in
+        in_reals @ k strlist_get file_read not if 2drop ret end
+        let t tn in
+            t tn wt-names-of let names in
+                p pn file_read not if 2drop names smap_free t tn str_free ret end
+                256 smap_new let o on map in
+                    0 while dup on < do
+                        let at in
+                            o at + on at - 10 index_of_byte dup 0 < if drop on at - end let n in
+                                o at + n map names wt-learn-line
+                                at n + 1 +
+                            end
+                        end
+                    end
+                    drop
+                    on 0 > if wt_files @ map k da_set else map smap_free end
+                    o on str_free
+                end
+                names smap_free
+            end
+            t tn str_free
+        end
+    end
+end
+
+#wt-prepare [*] -> [*]
+# The words' effects, each .sl file asked for alone, o_jobs at a time (once
+# for the three rules).  Without a compiler none is known: `&NAME` then where
+# one is needed.
+word wt-prepare
+    wt_files @ if ret end
+    4096 smap_new wt_all! in_reals @ strlist_len let n in
+        n zeros wt_files!
+        1 o_optional! choose-l2s not if ret end
+        "l2migrate-" mkdtemp let d dn res in
+            res 0 != if "cannot make a temporary directory" error ret end
+            "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
+            0 while dup n < do
+                let first in
+                    first o_jobs @ + n min let stop in
+                        stop first - zeros let pids in
+                            stop first - for m in
+                                first m + let k in
+                                    in_paths @ k strlist_get ".sl" ends_with? not if continue end
+                                    d dn m wt-out-file let p pn in
+                                        p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file let fd in
+                                            fd 0 >= if pids k fd wt-start m da_set fd close ignore end
+                                        end
+                                        p pn str_free
+                                    end
+                                end
+                            end
+                            stop first - for m in
+                                pids m da_get let pid in
+                                    pid 0 > if
+                                        pid 0 waitpid ignore drop
+                                        d dn m wt-out-file let p pn in first m + p pn wt-read p pn str_free end
+                                    end
+                                end
+                            end
+                            pids da_free
+                        end
+                        stop
+                    end
+                end
+            end
+            drop
+            j_null @ close ignore d dn rm_tree ignore d dn str_free
+        end
+    end
+    0 cur_text! 0 cur_text_n!
+end
+
+#wt-out-file [*, dir, len | m] -> [*, path | len]
+word wt-out-file let d dn m in 64 strbuf_new d dn strbuf_append "/" strbuf_append m strbuf_append_int strbuf_detach end end
+
+#wt-file [* | rule] -> [*]
+# One of the three rules on the file being migrated.
+word wt-file
+    wt_rule!
+    cur-text wt-has-one? not if ret end
+    lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
+    wt_files @ cur_i @ da_get wt_mine! 32 da_new wt_trails!
+    cur_path @ cur_path_n @ ".sl" ends_with? if
+        cur_text @ cur_text_n @ 0 0 wt-text
+        # (the text's tokens again: the edits' lines are told from them)
+        wt-align
+    elif cur_path @ cur_path_n @ ".md" ends_with? if wt-markdown end
+    wt_trails @ da_free lt_open @ smap_free 0 wt_mine!
+end
+
+#with-file [*] -> [*]
+word with-file 0 wt-file end
+#upto-file [*] -> [*]
+word upto-file 1 wt-file end
+#range-file [*] -> [*]
+word range-file 2 wt-file end
+
+# ---------------------------------------------------------------------------
 #  The rules
 # ---------------------------------------------------------------------------
 
@@ -2333,6 +5293,16 @@ word rules
     &lt-prepare &lt-file add-rule
     "defer" "defer.sl's func NAME ... fend written as a word, its &W defer as a defer block (defer W end)"
     &df-prepare &df-file add-rule
+    "bytes" "c@ and c! written with their names today, u8@ and u8!; a c! that sets a let name c stays (in Markdown files too)"
+    &bt-prepare &bt-file add-rule
+    "order" "da_set, arr_set, v4f_set and the other simd sets, arr_item_ptr and a Vec's or Soa's NAME.set written with their names today (da_set_at, arr_set_at, v4f_set_lane, arr_addr, NAME.set_at), which take the index before the value; dq_set and a Queue's NAME.set as dq_set_at and NAME.set_at (in Markdown files too)"
+    &order-prepare &order-file add-rule
+    "with" "with blocks written as let blocks: NAME @ as NAME, NAME swap ! and NAME V ! as V NAME!, NAME V +! as NAME V + NAME!, every other NAME as &NAME; the copies of q( NAMES | BODY ) too (in Markdown files too)"
+    &wt-prepare &with-file add-rule
+    "upto" "n upto ... end written n for NAME in ... end (in Markdown files too)"
+    &wt-prepare &upto-file add-rule
+    "range" "lo hi range ... end written with a name, lo hi range NAME in ... end (in Markdown files too)"
+    &wt-prepare &range-file add-rule
 end
 
 # ---------------------------------------------------------------------------
@@ -2341,20 +5311,29 @@ end
 
 #usage-text [*] -> [*, addr | len]
 word usage-text
-    "l2migrate: rewrite L2 source for a change of the syntax, token by token.
+    "l2 migrate: rewrite L2 source for a change of the syntax, token by token.
 
-  l2migrate [--check | --write | --diff] [OPTIONS] FILE|DIR...
+  l2 migrate [--check | --write | --diff] [OPTIONS] FILE|DIR...
+
+  l2 migrate .                    what every rule would change in this program
+  l2 migrate --write .            the same, written
+  l2 migrate --rule bytes .       what c@ and c!, now u8@ and u8!, would become
 
   --check           list each change, and what could not be decided (the default)
   --write           make the changes, in the files that change
   --diff            print the changes as unified diffs (what could not be
                     decided and the totals then go to stderr)
-  --rule NAME       run this rule (again for more; default: every rule)
+  --rule NAME       run this rule (again for more; default: every rule but
+                    elif, which needs an l2s from before that change, and
+                    with, upto and range)
   --list-rules      list the rules
+  --swaps           the rule order puts a swap before each call and moves no
+                    arguments (to compare with)
   --l2s PATH        the compiler that reports what its parsers decide (default:
                     selfhost/l2s in the repository l2migrate was built in, that
                     is DIR/../selfhost/l2s for DIR/l2migrate, or its seed
-                    when only that writes reports; else l2s on PATH)
+                    when only that writes reports; else l2s on PATH); the rule
+                    bytes asks it whether a c! that stays is meant
   --report FILE     a report the compiler wrote (l2s PROG.sl --check
                     --chain-report=FILE), used instead of compiling each file
                     alone (again for more)
@@ -2367,7 +5346,8 @@ word usage-text
   -v                each compile and what it said, on stderr
 
 A DIR stands for the *.sl files under it (not in directories whose names
-start with a dot).  The rest of each file (comments, layout, strings) is
+start with a dot), with the rules bytes and order for the *.md files too; they
+take any other file that is named.  The rest of each file (comments, layout, strings) is
 left exactly as it is.
 
 Exit status: 0 nothing to change (with --write: the changes made); 1 with
@@ -2442,6 +5422,7 @@ word parse-option
             a n "--write" streq if 1 o_mode! i 1 + ret end
             a n "--diff" streq if 2 o_mode! i 1 + ret end
             a n "-v" streq a n "--verbose" streq or if 1 o_verbose! i 1 + ret end
+            a n "--swaps" streq if 1 o_swaps! i 1 + ret end
             i "--rule" value-opt? if
                 i "--rule" opt-value let va vn nx in
                     nx 0 < if "--rule needs a name" error argc ret end
@@ -2517,10 +5498,12 @@ word parse-args
 end
 
 #choose-rules [*] -> [* | ok]
-# The rules --rule names (every rule without one) chosen to run.
+# The rules --rule names chosen to run; without one every rule but elif, for
+# which an l2s from before that change is needed, and with, upto and range,
+# which the library is not ready for (quot.sl without L2_QUOT_LET).
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len upto r_on @ 1 rot da_set end
+        r_names @ strlist_len for r in " elif with upto range " r_names @ r strlist_get wt-listed? not if r_on @ 1 r da_set end end
         1 ret
     end
     o_rules @ strlist_len upto
@@ -2538,7 +5521,7 @@ end
 word summary
     notes-buf
     let sb in
-        sb "l2migrate: " strbuf_append
+        sb "l2 migrate: " strbuf_append
         t_changed @ 0 == if
             "nothing to change in " strbuf_append in_reals @ strlist_len strbuf_append_int
             in_reals @ strlist_len 1 == if " file" else " files" end strbuf_append

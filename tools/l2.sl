@@ -74,6 +74,8 @@ word usage
                                        --install makes it git's merge of *.sl in this repository
     l2 bisect GOOD [BAD] -- COMMAND    the commit that broke COMMAND, or made it slower (--time,
                                        --bench FILE.sl), looked for in a worktree of its own (--help)
+    l2 migrate --rule NAME PATH...     source written anew for a change of the language, as
+                                       bytes: c@ and c! as u8@ and u8! (--write changes it)
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
@@ -2000,6 +2002,19 @@ word cmd-docs
     end
 end command "docs"
 
+#cmd-migrate [* | args] -> [* | code]
+# Source written anew for a change of the language (tools/migrate.sl), with
+# the compiler this driver would take for what the rules ask it.
+word cmd-migrate
+    let args in
+        args strlist_len 0 == if args "--help" strlist_push args! end
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            strlist_new "--l2s" strlist_push ca cn strlist_push args append "l2migrate" cmd-tool
+        end
+    end
+end command "migrate"
+
 # (in l2's place: who stops `l2 top --record`, stops the one that writes)
 word cmd-top "l2top" cmd-tool-exec end command "top"
 word cmd-doctor "l2doctor" cmd-tool end command "doctor"
@@ -2253,7 +2268,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
+            "fmt docs merge migrate bisect upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

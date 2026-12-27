@@ -247,12 +247,12 @@ word tr-insn
                 end
                 p 1 + p!
                 0
-                let reg in
+                let r_no in
                     op g_in_two @ tr-modrm? if
                         p g_in_mod!
                         p c@ let m in
                             p 1 + p!
-                            m 3 shr 7 band reg!
+                            m 3 shr 7 band r_no!
                             m 6 shr m 7 band let mod rm in
                                 mod 3 != if
                                     mod 0 == rm 5 == and if p g_in_rel! p 4 + p!
@@ -267,7 +267,7 @@ word tr-insn
                             end
                         end
                     end
-                    p op g_in_two @ reg wide small tr-imm + more + start - g_in_len!
+                    p op g_in_two @ r_no wide small tr-imm + more + start - g_in_len!
                 end
             end
         end

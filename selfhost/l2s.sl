@@ -18959,7 +18959,7 @@ word compile-match-clauses
             # (the match block is open)
             ctl ctl-n @ Block.[] 2 Block.kind!
             ctl-fr ctl-n @ BlockFrame.[]
-            dup 5 BlockFrame.type! dsp-at let f:BlockFrame l c in l f.line! c f.col! end
+            dup 0 BlockFrame.frame! dup 5 BlockFrame.type! dsp-at let f:BlockFrame l c in l f.line! c f.col! end
             ctl-n ctl-n @ 1 + !
             ct-tb-n @
             let s in
@@ -28320,7 +28320,7 @@ word ctb-note
                 "inside '" tb-append
                 b @ match
                     [1] => "if" [2] => "else" [3] => "while_open" [4] => "while" [5] => "begin"
-                    [6] => "for" [_] => "match"
+                    [6] => "for" [9] => "let" [_] => "match"
                 end
                 tb-append "' block opened at " tb-append b.line@ tb-dec ":" tb-append b.col@ tb-dec
                 s tb-take str-text dg-fn swap ! dg-fa swap !

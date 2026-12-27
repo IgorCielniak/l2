@@ -1,0 +1,9 @@
+error[match-pattern-invalid]: 'match' must be followed by a '[pattern] =>' clause at 7:13
+  --> match_after_let_block.sl:7:13
+    |
+  7 | word main 1 match puti cr 0 end
+    |             ^^^^^
+    | = note: while parsing definition 'main'
+    | = note: inside 'match' block opened at 7:13
+
+1 error(s) emitted

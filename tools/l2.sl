@@ -64,8 +64,11 @@ word usage
     l2 tokens FILE                     print the file's tokens (--emit-tokens)
     l2 test [PATH...]                  run the project's tests (tests/*.sl against NAME.expected),
                                        and test its laws (law.sl)
-    l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the kinds in its effect
-                                       comment; --same OLD NEW compares two words, --laws tests the
+    l2 test --stress [--runs N] [PATH...]
+                                       each test 100 (N) times, on all CPUs and on one, with
+                                       and without load: which pass only sometimes
+    l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the types in its
+                                       effect; --same OLD NEW compares two words, --laws tests the
                                        program's laws (--help)
     l2 new NAME                        create a project in the directory NAME
     l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
@@ -1508,7 +1511,9 @@ end
 word cmd-test
     let args in
         args compiler-cmd
-        args strlist_len 0 == if
+        args "--stress" take-flag args "--runs" take-option drop str_copy let stressed runs:str in
+        runs.len if 1 stressed! end
+        args strlist_len 0 == stressed not and if
             find-project nip nip not "tools/l2test.sl" is_file? and if
                 strlist_new "bash" strlist_push "tools/l2tests/run.sh" strlist_push "tools/l2test.sl" strlist_push
                 "--" strlist_push "--compiler" strlist_push g_compiler @ 0 strlist_get strlist_push run-list ret
@@ -1532,6 +1537,7 @@ word cmd-test
                     end
                 end
                 files strlist_len g_laws_found @ + 0 == if "l2 test: no tests found" puts 1 ret end
+                stressed if files runs test-stress ret end
                 files strlist_len 0 let all failed in
                     files strlist_len for i in
                         files i strlist_get let fa fn in
@@ -1545,8 +1551,25 @@ word cmd-test
                 end
             end
         end
+        end
     end
 end command "test"
+
+# --stress: each test built once and run many times, on all CPUs and on one,
+# with and without load (tools/l2stress.sl).
+[*, files:ptr | runs:str] -> [* | code:int]
+word test-stress
+    strlist_new 0 let files runs:str list bad in
+        runs.len if list "--runs" strlist_push runs strlist_push list! end
+        files strlist_len for i in
+            files i strlist_get let pa pn in
+                pa pn build-test if list -rot strlist_push pa pn strlist_push list! else 2drop 1 bad! end
+            end
+        end
+        list strlist_len runs.len if 2 - end 0 == if 1 ret end
+        list "l2stress" cmd-tool bad max
+    end
+end
 
 # The .sl files in the directory, in name order.
 [*, list:ptr, dir:ptr | dir_len:int] -> [* | list:ptr]
@@ -1572,14 +1595,20 @@ word test-files
     end
 end
 
+# Builds a test: its program, or FAIL is said.
+[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
+word build-test
+    let pa pn in
+        pa pn str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
+        strlist_new build-for-run dup not if "FAIL " pa pn str_cat " (does not compile)" str_cat puts end
+    end
+end
+
 # Builds and runs one test: PASS or FAIL and why.
 [*, path:ptr | path_len:int] -> [* | failed:int]
 word run-test
     let pa pn in
-        pa pn str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
-        strlist_new build-for-run not if
-            2drop "FAIL " pa pn str_cat " (does not compile)" str_cat puts 1 ret
-        end
+        pa pn build-test not if 2drop 1 ret end
         2dup cmd_new dup cmd_output
         let ea en cmd oa on code in
             cmd cmd_free
@@ -2072,7 +2101,7 @@ word simple-options
         "deps update remove new stack live version explain" ca cn one-of? if "--compiler --l2s --python --release" 1
         elif ca cn "add" streq if "--ref" 1
         elif ca cn "effects" streq if "--write --compiler --l2s --python --release" 1
-        elif ca cn "test" streq if "--compiler --l2s --python --release" 1
+        elif ca cn "test" streq if "--stress --runs --compiler --l2s --python --release" 1
         elif ca cn "clean" streq if "--cache --leftovers -n --dry-run --temp-dir --compiler --l2s --python --release" 1
         else "" 0 end
     end

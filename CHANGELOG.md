@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 test --stress` runs each test 100 times (`--runs N`), on all CPUs and on one, with and without load, and says which pass only sometimes, with the first run that failed.
 - An `:asm` word's registers are in the effect above it only: `:asm f [* | a:rax] -> [*] { }` is an error that says so.
 - `-W unused-import` is quiet about a file that another file of the program needs and does not import itself.
 - One way per job: `with`, `upto` and `foreachwith` are gone. `let` names values and `&x` is a local's address; `N for i in ... end` is the counted loop. Each old form is an error that says what to write (`parser-form-removed`), and `l2 migrate --write FILES` rewrites a program: it runs these rules without being asked now. A program may define words of these names. The rule `let` of `l2 migrate` is gone, `with` does all of it.

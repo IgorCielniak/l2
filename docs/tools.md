@@ -571,6 +571,14 @@ runs only that one (again for more). What a rule cannot decide it lists and leav
 the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
 `upto`, `range`, `short`, `add` and `is` run only when they are named: `elif` needs an l2s from before that change.
 
+### `path_join` always joins
+
+`"/usr" "/tools" path_join` was `/tools`: an absolute second path stood for itself. It is
+`/usr/tools` now. No rule can tell which one a program means, so look at each `path_join` whose
+second part is not a text in the code. Where it is a path that someone gives (an argument, an
+import, a line of a configuration), write `path_from`: it takes an absolute path as it is and joins
+any other.
+
 ### `c@` and `c!` are `u8@` and `u8!`
 
 The words that read and write a byte are called `u8@` and `u8!`, as `u16@` and `u32@` are. The old

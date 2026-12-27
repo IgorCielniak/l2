@@ -100,7 +100,7 @@ word share "SHARE" prefix "/share/l2" str_cat option end
 
 #dest [*, path | path_len] -> [*, addr | len]
 # A path of an install, under DESTDIR.
-word dest "DESTDIR" "" env-option 2swap str_cat end
+word dest "DESTDIR" "" env-option 2swap path_join end
 
 #fail [*, addr | len] -> [*]
 # "build: " and the text on stderr, and exit 1.
@@ -638,7 +638,7 @@ word with-imports
                             q 7 + qn 7 - split_ws let w in
                                 w strlist_len if
                                     w 0 strlist_get "\"" "" replace let f fn in
-                                        files p pn path_dir f fn path_join path_normalize with-imports
+                                        files p pn path_dir f fn path_from path_normalize with-imports
                                         "libs/" f fn str_cat with-imports files!
                                     end
                                 end

@@ -584,8 +584,7 @@ word build-for-run
                         code 0 == if oa on write_buf end
                         0 0 0 ret
                     end
-                    ba @ c@ 47 == if ba @ bn @ 1 ret end
-                    g_cwd @ if g_cwd @ g_cwdn @ else getcwd end ba @ bn @ path_join 1
+                    g_cwd @ if g_cwd @ g_cwdn @ else getcwd end ba @ bn @ path_from 1
                 end
             end
         end

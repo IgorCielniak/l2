@@ -1866,8 +1866,7 @@ end
 # From the configuration's cwd.
 word dap-abs
     let a n in
-        n if a c@ 47 == if a n str_copy ret end end
-        "cwd" dap-conf json_str dup 0 == if 2drop getcwd end a n path_join path_abs
+        "cwd" dap-conf json_str dup 0 == if 2drop getcwd end a n path_from path_abs
     end
 end
 

@@ -92,7 +92,7 @@ word load-line
     line "#" starts_with? if ret end
     line "include " strip_prefix if
       # (the name is relative to the file's directory)
-      trim file @ file-len @ path_dir 2swap path_join
+      trim file @ file-len @ path_dir 2swap path_from
       let other:str in
         defer other str_free end
         other load

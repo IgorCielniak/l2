@@ -240,7 +240,7 @@ word __local __r @ let r:Reducer in r.path@ path_dir end __local_from end
 # As __local, for an import in a file of that folder.
 word __local_from
     let p:str d:str in
-        d p path_join realpath let f:str err in
+        d p path_from realpath let f:str err in
             err 0 == if
                 f is_file? if
                     ll_root @ ll_root_n @ "/" str_cat f 2over starts_with? if
@@ -1303,7 +1303,7 @@ word __p_imports
     "imports" __pass
     0 _ll_ftoks ll_ntoks for i in
         i __import_at? if
-            i 1 + __tk ll_root @ ll_root_n @ "stdlib" path_join 2swap path_join let f:str in
+            i 1 + __tk ll_root @ ll_root_n @ "stdlib" path_join 2swap path_from let f:str in
                 f file_read if
                     __own lines let l in
                         l strlist_len for k in
@@ -2042,10 +2042,10 @@ word __import_order
         f _ll_ftoks ll_ntoks for i in
             f i "import" _ll_tok_is? if f _ll_ftoks i 3 ll_tok 0 == else 0 end if
                 f f i _ll_next _ll_tok_text let p:str in
-                    ll_paths @ f strlist_get path_dir p path_join realpath let q:str err in
+                    ll_paths @ f strlist_get path_dir p path_from realpath let q:str err in
                         q __file_named err if drop -1 end q str_free
                     end
-                    dup 0 < if drop ll_root @ ll_root_n @ "stdlib" path_join 2dup p path_join 2swap str_free 2dup __file_named -rot str_free end
+                    dup 0 < if drop ll_root @ ll_root_n @ "stdlib" path_join 2dup p path_from 2swap str_free 2dup __file_named -rot str_free end
                     let g in g 0 >= if l g seen __import_order l! end end
                 end
             end

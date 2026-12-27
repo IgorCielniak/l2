@@ -86,7 +86,7 @@ end
 
 #root-path [*, addr | len] -> [*, addr | len]
 # The path relative to the root, made absolute (a new string).
-word root-path root 2swap path_join end
+word root-path root 2swap path_from end
 
 #__sup_locked [*, path:ptr, len:int, flags:int | how:int] -> [* | fd:int]
 # Opens (O_CLOEXEC) the file and locks it (flock's how): its descriptor, or a

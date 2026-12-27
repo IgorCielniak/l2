@@ -166,6 +166,16 @@ test "the local files it imports are put in, a file it embeds is found"
 end
 
 @timeout 300000
+test "a file it imports by its absolute path is put in too"
+    "lib" mkdir-scratch 2drop
+    "lib/one.sl" "import stdlib.sl\nword one 0 @ 1 + end\nword unused 3 end\n" write-scratch 2drop
+    "import " scratch str_cat "/lib/one.sl\nword main one puti 0 end\n" str_cat program
+    "--crash" reduce
+    code 0 assert= err "in one" assert-contains
+    out "word one" assert-contains out "unused" assert-not-contains out "import /" assert-not-contains
+end
+
+@timeout 300000
 test "a cut program changes no file and reaches no other process"
     g_free_n @ if "this system gives a program no view of its own" skip-test end
     "precious" "keep" write-scratch 2drop

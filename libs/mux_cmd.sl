@@ -1869,10 +1869,7 @@ word __start_dir
     let k:MuxCall in
         k 'c' mux_opt? if
             k 'c' mux_opt let dir:str in
-                dir "/" starts_with? if dir str_copy
-                elif dir "#" starts_with? if k dir mux_format_for
-                elif k.cwd@ nip if k.cwd@ dir path_join
-                else dir str_copy end
+                dir "#" starts_with? if k dir mux_format_for else k.cwd@ dir path_from end
             end
             ret
         end
@@ -2829,8 +2826,7 @@ word __do_set_buffer let k:MuxCall in k k 0 mux_word __buffer_set end end
 word __file_named
     let k:MuxCall given:str in
         given "~/" starts_with? if "HOME" getenv drop given.ptr 1 + given.len 1 - str_cat
-        elif given "/" starts_with? k.cwd@ nip 0 == or if given str_copy
-        else k.cwd@ given path_join end
+        else k.cwd@ given path_from end
     end
 end
 

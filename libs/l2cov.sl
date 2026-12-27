@@ -424,8 +424,7 @@ end
 word __lc_absolute
     2dup realpath 0 == if 2swap 2drop ret end
     2drop
-    over c@ '/' == if ret end
-    getcwd 2swap path_join
+    getcwd 2swap path_from
 end
 
 #l2cov_run [* | args] -> [* | status]

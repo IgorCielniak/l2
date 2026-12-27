@@ -83,7 +83,7 @@ end
 test "one made a word: the diff, the same code, and written only when asked"
     prices "--repeated p.sl 1 cost" extract ok
     out "3 places in p.sl\n" starts_with? assert-true
-    out "+ #cost [*, x:int | y:int] -> [* | x2:int]\n+ word cost\n" assert-contains
+    out "+ [x:int y:int -> x2:int]\n+ word cost\n" assert-contains
     out "-         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +\n+         x y cost 7 +\n" assert-contains
     out "\nsame code: area, price, third compile to what they were, with cost inlined\n" assert-contains
     "p.sl" read-scratch PRICES assert-str=
@@ -105,6 +105,21 @@ test "any code of the file: its lines, or places"
     prices "p.sl 13:9-13:21 part --no-check --here --write" extract ok
     out "1 place in p.sl\n" starts_with? assert-true
     "p.sl" read-scratch "x y > if x 3 * y 5 * + dup 9" assert-contains
+end
+
+@timeout 300000
+test "the new word stands above the effect of the word it is taken from"
+    "p.sl" "import stdlib.sl
+
+# Doc of f.
+[a:int b:int -> int]
+word f
+    let a b in a b * 1 + end
+end
+word main 1 2 f puti 0 end
+" write-scratch 2drop
+    "p.sl 6:16-6:25 part --write" extract ok
+    "p.sl" read-scratch "import stdlib.sl\n\n[a:int b:int -> x:int]\nword part * 1 + end\n\n# Doc of f.\n[a:int b:int -> int]\nword f\n" assert-starts-with
 end
 
 @timeout 300000
@@ -171,7 +186,7 @@ end
 word main 3 4 ends puti 0 end
 " write-scratch 2drop
     "a.sl 7:9-7:44 end?" extract ok
-    out "[*, a:int | c:int] -> [* | flag:flag]" assert-contains
+    out "[a:int c:int -> flag:flag]" assert-contains
     out "\nsame code: ends compiles to what it was, with end? inlined\n" assert-contains
 end
 

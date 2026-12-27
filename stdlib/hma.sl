@@ -721,7 +721,7 @@ elsedef
 endif
 endif
     else
-        __h_unmap_region
+        as ptr __h_unmap_region
     end
 end noinline
 

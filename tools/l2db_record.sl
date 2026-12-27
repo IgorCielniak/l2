@@ -355,7 +355,7 @@ word rc-regs! PT_SETREGS_ g_pid @ 0 g_regs @ pt drop end
 # ... in g_regs only.
 word rc-reg! swap g_regs @ + swap ! end
 
-#rc-dr [*, n | value] -> [*]
+#rc-dr [*, n:int | value:any] -> [*]
 # Debug register n set.
 word rc-dr let n v in PT_POKEUSER g_pid @ n 8 * DR_AT + v pt drop end end
 
@@ -1003,7 +1003,7 @@ wrapping
 # How many system calls there were (the next one's number).
 word ev-count g_rc_evs @ da_len EV_CELLS / g_rc_ev0 @ + end
 
-#ev-keep [*, nr, result, sum | mem] -> [*]
+#ev-keep [*, nr:int, result:int, sum:int | mem:any] -> [*]
 # One more kept; the program is just after it.
 word ev-keep
     let nr r sum m in

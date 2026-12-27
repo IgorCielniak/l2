@@ -159,7 +159,7 @@ end
 # siginfo is after it.
 word core-in-report? 112 + R_RIP + @ word-at "__l2_crash" streq end
 
-#core-pt [*, request, pid, addr | data] -> [* | result]
+#core-pt [*, request:int, pid:int, addr:any | data:any] -> [* | result:int]
 # ptrace's requests that only look; the others fail.
 word core-pt
     let what id a to in
@@ -767,7 +767,7 @@ end
 # The program has the page (/proc/PID/pagemap: it is there, or swapped out).
 word gc-touched? 12 shr 8 * + @ 62 shr 0 != end
 
-#gc-part [*, fd, mem, pagemap | k] -> [* | bytes]
+#gc-part [*, fd:Fd, mem:Fd, pagemap:Fd | k:int] -> [* | bytes]
 # A part of the memory written; the pages the program never touched are left
 # out (the file has a hole there, which reads as zeros).
 word gc-part

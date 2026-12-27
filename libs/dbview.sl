@@ -327,11 +327,11 @@ word __dbv_cell_read
     let f:DbvFile c:SqRows i cell:DbvCell in
         0 cell.v! 0 cell.n! 0 cell.total!
         c.table@ i sq_column_at SqColumn.slot@ 0 < if DBV_COMPUTED cell.kind! ret end
-        c i sq_kind cell.kind!
+        c i sq_kind as int cell.kind!
         cell.kind@ match
             [SqKind.null] =>
             [SqKind.int] => c i sq_int cell.v!
-            [SqKind.real] => c i sq_real cell.v!
+            [SqKind.real] => c i sq_real as int cell.v!
             [_] =>
                 c i DBV_START sq_start cell.total! let s:str in
                     f.sb@ strbuf_len cell.v!  s.len cell.n!

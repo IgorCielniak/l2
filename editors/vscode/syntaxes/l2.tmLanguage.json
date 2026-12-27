@@ -15,6 +15,9 @@
     "top-level": {
       "patterns": [
         {
+          "include": "#effects"
+        },
+        {
           "include": "#comments"
         },
         {
@@ -71,6 +74,41 @@
         },
         {
           "include": "#punctuation"
+        }
+      ]
+    },
+    "effects": {
+      "patterns": [
+        {
+          "comment": "[int int -> int] above a word: its stack effect",
+          "match": "^\\s*(\\[(?!\\*)[^\"\\]#]*->[^\\]#]*\\](?:\\s*R:\\s*(?:\\[[^\\]#]*\\]|\\?))?)",
+          "captures": {
+            "1": {
+              "name": "meta.effect.l2",
+              "patterns": [
+                {
+                  "match": "->",
+                  "name": "keyword.operator.arrow.l2"
+                },
+                {
+                  "match": "\\.\\.\\.|\\|\\|?",
+                  "name": "keyword.operator.effect.l2"
+                },
+                {
+                  "match": "\\b(own|tmp)\\b",
+                  "name": "storage.modifier.effect.l2"
+                },
+                {
+                  "match": "[\\w.?-]+(?=:)",
+                  "name": "variable.parameter.l2"
+                },
+                {
+                  "match": "[A-Za-z_][\\w.-]*",
+                  "name": "support.type.l2"
+                }
+              ]
+            }
+          }
         }
       ]
     },

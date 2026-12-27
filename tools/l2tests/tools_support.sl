@@ -99,7 +99,7 @@ end
 # The list's strings, a line each (a new string).
 word strlist-show
     let sl in
-        "" sl strlist_len upto sl swap strlist_get str_cat "\n" str_cat end
+        64 strbuf_new sl strlist_len for i in sl i strlist_get strbuf_append '\n' strbuf_append_char end strbuf_detach
     end
 end
 

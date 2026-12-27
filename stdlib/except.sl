@@ -306,7 +306,7 @@ word _caught
 end
 noinline
 
-#err? [* | x] -> [* | flag:flag]
+#err? [* | x:any] -> [* | flag:flag]
 # x is an error record (not a code).
 word err?
     dup 65535 > if
@@ -367,19 +367,19 @@ word err_copy
 end
 must-use
 
-#err_free [* | err] -> [*]
+#err_free [* | err:any] -> [*]
 # Frees an error record (a code: nothing).
 word err_free
     dup err? if dup 0 ! hfree else drop end
 end
 
-#err_code [* | err] -> [* | code:int]
+#err_code [* | err:any] -> [* | code:int]
 # The code of an error: a record's, or the code itself.
 word err_code
     dup err? if 8 + @ end
 end
 
-#err_msg [* | err] -> [*, addr:ptr | len:int]
+#err_msg [* | err:any] -> [*, addr:ptr | len:int]
 # The message of an error: a record's, or the code's strerror.
 word err_msg
     dup err? if
@@ -394,7 +394,7 @@ end
 # does not catch ends that eval, not the program.
 word eval_guard &exc_depth &_try_push &_try_pop &_caught &err_msg &err_free end
 
-#err_is? [*, err | code:int] -> [*, err | flag:flag]
+#err_is? [*, err:any | code:int] -> [*, err:any | flag:flag]
 # The error (kept) has that code.
 word err_is? over err_code == end
 
@@ -521,7 +521,7 @@ word __exc_thrower
 end
 endif
 
-#__uncaught [* | err] -> [*]
+#__uncaught [* | err:any] -> [*]
 # No try runs: reports the error (with --debug, and the word that threw it)
 # and exits 70.
 word __uncaught
@@ -540,7 +540,7 @@ endif
 end
 noreturn
 
-#throw [* | err] -> [*]
+#throw [* | err:any] -> [*]
 # Ends the innermost try's body with the error (see the top of the file).
 # The try stays the innermost while the defers run: one that throws goes on
 # to its catch part with the new error, past the defers that ran.
@@ -576,7 +576,7 @@ endif
 end
 noreturn
 
-#rethrow [* | err] -> [*]
+#rethrow [* | err:any] -> [*]
 # Throws the error again (from a catch part, to the try around it).
 word rethrow
 ifdef L2_DEBUG_NAMES
@@ -591,7 +591,7 @@ noreturn
 word throw_msg 32 halloc __err_msg_fill throw end
 noreturn
 
-#__fin_push [* | err] -> [*]
+#__fin_push [* | err:any] -> [*]
 # A finally part's pending error is kept.
 word __fin_push
     __exc_mem @ dup if dup 64 + @ __exc_mem swap ! else drop __rec_fresh end

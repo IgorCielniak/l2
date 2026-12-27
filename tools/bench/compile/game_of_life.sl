@@ -20,12 +20,12 @@ const FRAME_DELAY_NS 100000000
 macro CELLS `WIDTH HEIGHT *` emit ;
 
 
-#cell_addr [*, grid, x | y] -> [* | addr]
+#cell_addr [*, grid:ptr, x:int | y:int] -> [* | addr:ptr]
 word cell_addr
     WIDTH * + 8 * +
 end
 
-#get_cell [*, grid, x | y] -> [* | value]
+#get_cell [*, grid:ptr, x:int | y:int] -> [* | value:int]
 word get_cell
     dup 0 < if
         2drop drop 0
@@ -51,7 +51,7 @@ word frame_sleep
     quick? if else FRAME_DELAY_NS sleep_ns end
 end
 
-#set_cell [*, grid, x, y | value] -> [*]
+#set_cell [*, grid:ptr, x:int, y:int | value:int] -> [*]
 word set_cell
     >r
     cell_addr

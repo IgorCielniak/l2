@@ -1078,6 +1078,7 @@ word snippets-31
     "ct-definition-set-doc" "# Old.\nword two 1 2 end" "\"two\" \"New.\" ct-definition-set-doc \"two\" ct-definition-doc puts cr" snip
     "ct-parser-definition" "word pd ct-parser-definition dup nil? if drop \"top\" end puts cr end\nimmediate compile-only\npd" "pd" snip
     "token-comment: of an origin" "word tco \"new\" ct-parser-consume token-origin token-from-origin token-comment dup nil? if drop \"none\" end puts end\nimmediate compile-only\n# One.\ntco a\n\ntco b" "1 puti cr" snip
+    "token-effect" "word te ct-parser-consume dup token-effect dup nil? if drop \"none\" end puts token-comment dup nil? if drop \"none\" end puts end\nimmediate compile-only\n# One.\n[a:int  # two\n -> int]\nte a\n\nte b" "1 puti cr" snip
     "token-comment" "word tc ct-parser-consume token-comment dup nil? if drop \"none\" end puts cr end\nimmediate compile-only\n    # One,\n      # two.\ntc a\n\ntc b" "1 puti cr" snip
     "ct-parser-register-definition-form" "word rf \"form\" ct-parser-register-definition-form end\ncompile-only\ncompile-time rf
 word cd ct-parser-collect-definitions puti list-length puti cr end\nimmediate compile-only\ncd form a word b end end" "1 puti cr" snip

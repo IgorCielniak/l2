@@ -393,7 +393,7 @@ word dap-terminal
             "cwd" "cwd" dap-conf json_str dup 0 == if 2drop getcwd end j-str
             "args" json_new_array
             "/proc/self/exe" realpath ignore dap-text json_push "--dap-run" json_new_str json_push
-            getpid int>str "," str_cat w1 int>str str_cat "," str_cat r2 int>str str_cat json_new_str json_push
+            getpid int>str "," str_cat w1 as int int>str str_cat "," str_cat r2 as int int>str str_cat json_new_str json_push
             g_dap_argv @ json_len for i in g_dap_argv @ i json_at json_str dap-text json_push end
             json_set
             "env" dap-conf let e in e json_len if "env" e json_to_str json_parse json_set end end

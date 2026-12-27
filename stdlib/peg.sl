@@ -1526,15 +1526,13 @@ word __pg-own let m n in nil m "name" __pg-get "." n __pg-join end end
 compile-only
 
 #__pg-make-asm [*, m, name, effect | body] -> [*]
-# An :asm word.
+# An :asm word, its effect one token above it.
 word __pg-make-asm
     let m n effect body in
         m "words" __pg-get let ws in
-            effect " " string-split let es in
-                ws m ":asm" __pg-token-of __pg-add
-                ws m n __pg-token-of __pg-add
-                es list-length for i in ws m es i list-get __pg-token-of __pg-add end
-            end
+            ws m effect __pg-token-of __pg-add
+            ws m ":asm" __pg-token-of __pg-add
+            ws m n __pg-token-of __pg-add
             ws m "{" __pg-token-of __pg-add ws m body __pg-token-of __pg-add ws m "}" __pg-token-of __pg-add ws m ";" __pg-token-of __pg-add
         end
     end
@@ -1575,7 +1573,7 @@ word __pg-scanner
                 m "    xor eax, eax\n.out:\n" __pg-out
                 nil "\n    mov rsi, [rdi]\n    mov rdx, [rdi + 8]\n" m "classes" __pg-get if "    mov rcx, [rdi + 16]\n" else "" end m "asm" __pg-get "" string-join __pg-join let body in
                     m name
-                    capture if "[* | peg:Peg:rdi] -> [*, addr:ptr:r8, len:int:r9 | ok:int:rax]" else "[* | peg:Peg:rdi] -> [* | ok:int:rax]" end
+                    capture if "[peg:Peg:rdi -> addr:ptr:r8 len:int:r9 ok:int:rax]" else "[peg:Peg:rdi -> ok:int:rax]" end
                     body __pg-make-asm
                 end
                 name
@@ -1596,7 +1594,7 @@ word __pg-peeker
             m "asm" list-new map-set "classes" 0 map-set "label" 0 map-set "capturing" 0 map-set drop
             m "skip" __pg-get nil? not if m m "skip" __pg-get ".fail" 0 __pg-asm m ".fail:\n    mov [rdi], rsi\n" __pg-out end
             m "    mov eax, 256\n    cmp rsi, rdx\n    jae .out\n    movzx eax, byte [rsi]\n.out:\n" __pg-out
-            m name "[* | peg:Peg:rdi] -> [* | byte:int:rax]"
+            m name "[peg:Peg:rdi -> byte:int:rax]"
             nil "\n    mov rsi, [rdi]\n    mov rdx, [rdi + 8]\n" m "classes" __pg-get if "    mov rcx, [rdi + 16]\n" else "" end m "asm" __pg-get "" string-join __pg-join
             __pg-make-asm
             name
@@ -1642,7 +1640,7 @@ word __pg-data
         end
         out m "node-names" __pg-get "\n" string-join "\n" string-append __pg-db
         out "\n.out:\n" __pg-add
-        m m "__data" __pg-own "[*] -> [* | data:ptr:rax]" out "" string-join __pg-make-asm
+        m m "__data" __pg-own "[ -> data:ptr:rax]" out "" string-join __pg-make-asm
     end
 end
 compile-only
@@ -1943,8 +1941,8 @@ word __pg-effect ct-definition-set-kinds drop end
 compile-only
 
 #__pg-result [* | def] -> [* | text]
-# "v:KIND" of an effect, or "".
-word __pg-result "kind" __pg-get let k in k "" string-equal? if "" else "v:" k string-append end end end
+# " v:KIND" of an effect, or "".
+word __pg-result "kind" __pg-get let k in k "" string-equal? if "" else " v:" k string-append end end end
 compile-only
 
 #__pg-text? [*, m | e] -> [* | flag]
@@ -2028,7 +2026,7 @@ word __pg-rule
                     m d __pg-finish
                 end
             end
-            m "effects" __pg-get name nil "[* | peg:Peg] -> [*" d __pg-result dup "" string-equal? if drop " | ok:int]" else let r in nil ", " r " | ok:int]" __pg-join end end __pg-join map-set drop
+            m "effects" __pg-get name nil "[peg:Peg ->" d __pg-result " ok:int]" __pg-join map-set drop
         end
     end
 end
@@ -2058,17 +2056,6 @@ word __pg-sorted
 end
 compile-only
 
-#__pg-bar [* | effect] -> [* | effect]
-# The last comma before the first ] as the bar.
-word __pg-bar
-    "]" string-split let ps in
-        ps 0 list-get "," string-split let ins in
-            nil ins 0 ins list-length 1 - list-slice "," string-join " |" ins list-last "]" ps 1 ps list-length list-slice "]" string-join __pg-join
-        end
-    end
-end
-compile-only
-
 #__pg-op-words [*, m, name, kind | ops] -> [*]
 # A word for each operator's action (so that its stack effect is checked); in
 # the operator `call`, what calls it.
@@ -2088,8 +2075,8 @@ word __pg-op-words
                         m peg if "end end" else "end" end __pg-put
                         kind "" string-equal? if "int" else kind end let k in
                             m "effects" __pg-get n
-                            nil "[*, a:" k o "assoc" __pg-get dup "left" string-equal? swap "right" string-equal? or if nil ", b:" k __pg-join else "" end
-                            peg if ", peg:Peg" else "" end "] -> [* | v:" k "]" __pg-join __pg-bar map-set drop
+                            nil "[a:" k o "assoc" __pg-get dup "left" string-equal? swap "right" string-equal? or if nil " b:" k __pg-join else "" end
+                            peg if " peg:Peg" else "" end " -> v:" k "]" __pg-join map-set drop
                         end
                         o "call" peg if "peg " n string-append else n end map-set drop
                     end
@@ -2186,8 +2173,8 @@ word __pg-operator-rule
                 tree not if m "end" __pg-put end
                 m "end" __pg-put
                 m d __pg-finish
-                d __pg-result dup "" string-equal? if drop " | ok:int]" else let r in nil ", " r " | ok:int]" __pg-join end end let res in
-                    m "effects" __pg-get name nil "[* | peg:Peg] -> [*" res __pg-join map-set at nil "[*, peg:Peg | min:int] -> [*" res __pg-join map-set drop
+                nil d __pg-result " ok:int]" __pg-join let res in
+                    m "effects" __pg-get name nil "[peg:Peg ->" res __pg-join map-set at nil "[peg:Peg min:int ->" res __pg-join map-set drop
                 end
             end
         end
@@ -2223,7 +2210,7 @@ word __pg-parse
                         kind "" string-equal? not if m "end" __pg-put end
                         ctx nil? not if m "end" __pg-put end
                         m "effects" __pg-get name
-                        nil "[*" ctx nil? if " | text:str]" else nil ", text:str | " ctx m "ctx-kind" __pg-get __pg-local "]" __pg-join end " -> [*" kind "" string-equal? if "" else nil ", v:" kind __pg-join end " | err:str]" __pg-join
+                        nil "[text:str" ctx nil? if "" else nil " " ctx m "ctx-kind" __pg-get dup "" string-equal? if drop "any" end __pg-local __pg-join end " ->" kind "" string-equal? if "" else nil " v:" kind __pg-join end " err:str]" __pg-join
                         map-set drop
                     end
                 end
@@ -2231,7 +2218,7 @@ word __pg-parse
             tree if
                 m "kind_name" __pg-own m "show" __pg-own m "__data" __pg-own let kn sh data in
                     m nil "word " kn " " data " NAMES-AT + swap _peg_line end word " sh " " data " NAMES-AT + _peg_show end" __pg-join __pg-put
-                    m "effects" __pg-get kn "[* | kind:int] -> [*, addr:ptr | len:int]" map-set sh "[*, sb:ptr | node:PegNode] -> [* | sb:ptr]" map-set drop
+                    m "effects" __pg-get kn "[kind:int -> str]" map-set sh "[sb:ptr node:PegNode -> sb:ptr]" map-set drop
                 end
             end
         end

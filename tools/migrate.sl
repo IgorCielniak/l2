@@ -2478,11 +2478,11 @@ end
 word bt-end
     let i in
         0 bt-top match
-            [-1] => 0 ret
+            [-1] => ret
             [BtBlock.definition] =>
                 i bt-ends-well? not if 1 bt_bad! end
                 bt-pop bt-finish
-            [BtBlock.template] => 0 ret
+            [BtBlock.template] => ret
             [_] =>
                 bt-pop
                 bt_blocks @ da_len 0 == if bt-finish end

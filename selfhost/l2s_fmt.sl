@@ -43,7 +43,7 @@ global fv-blind         # the definition last told not to be followed
 global fv-lost          # an unknown word that is why
 global fv-now           # the record whose word is being made
 
-inline word fv-rec FormatCall.size * fv-tab @ + end
+inline word fv-rec FormatCall.size * fv-tab @ + as FormatCall end
 
 # ---- The format
 
@@ -213,33 +213,27 @@ end
 
 # ---- Its effect and its values' kinds
 
-#fv-op [*, op:LogOp | entry:Entry] -> [* | rec:FormatCall]
-# The record of the op, a call with a literal format in a definition with
-# a %v (else 0).
-word fv-op 0 fv-op-any end
+global fv-hint          # the record fv-op found last
 
-#fv-op-any [*, op:LogOp, entry:Entry | any:flag] -> [* | rec:FormatCall]
-# The same, any: also in a definition without a %v.
-word fv-op-any
-    let o:LogOp e any in
+#fv-is? [*, i, entry | pos] -> [* | flag]
+# Record i is of the call at the log's byte pos, in the entry's definition.
+word fv-is?
+    let i e pos in
+        i fv-n @ < if i fv-rec let r:FormatCall in r.own@ e == r.pos@ pos == and end else 0 end
+    end
+end
+
+#fv-op [*, op:LogOp | entry:Entry] -> [* | rec:FormatCall]
+# The record of the op, a call with a literal format (else 0).
+word fv-op
+    let o:LogOp e in
         o.a@ o.n@ fx-entry dup if Entry.flags@ 0x1000000000000 band end 0 == if 0 ret end
-        fv-n @
-        let i in
-            while i do
-                i 1 - i!
-                i fv-rec
-                let r:FormatCall in
-                    r.own@ e == r.pos@ o lg-buf - == and if
-                        any if r ret end
-                        i for j in
-                            i j - 1 - fv-rec let q:FormatCall in q.own@ e != if break end q.shown@ if r ret end end
-                        end
-                        fv-n @ i - for j in
-                            i j + fv-rec let q:FormatCall in q.own@ e != if break end q.shown@ if r ret end end
-                        end
-                        0 ret
-                    end
-                end
+        o lg-buf - let pos in
+            # (the definitions are gone through in turn: it is the one last asked
+            # for, or the next)
+            2 for i in fv-hint @ i + e pos fv-is? if fv-hint @ i + dup fv-hint! fv-rec ret end end
+            fv-n @ for i in
+                fv-n @ 1 - i - dup e pos fv-is? if dup fv-hint! fv-rec ret end drop
             end
         end
         0

@@ -1979,7 +1979,7 @@ word ir_link
                 1 t.flat!
             else
                 b.st.base@ base!
-                t.label@ if b.minbase.addr t.label@ strmap_get else 0 end want!
+                t.label@ if b.minbase.addr t.label@ strmap_get as int else 0 end want!
                 want 1 - base > if
                     want sx32 1 - base!
                 end

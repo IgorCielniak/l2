@@ -86,8 +86,8 @@ global __heap_why_n
 # Why heap_open gave 0.
 word heap_error __heap_why @ __heap_why_n @ end
 
-#__heap_fail [*, addr | len] -> [* | heap]
-word __heap_fail __heap_why_n! __heap_why! 0 end
+#__heap_fail [*, addr:ptr | len:int] -> [* | heap:Heap]
+word __heap_fail __heap_why_n! __heap_why! 0 as Heap end
 
 #__heap_cell [*, heap:Heap | at] -> [* | x]
 word __heap_cell swap Heap.data@ + @ end

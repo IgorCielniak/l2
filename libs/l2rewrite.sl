@@ -349,7 +349,7 @@ end
 word __lrw_parse
     let r:Lrw a n rep in
         a n ll_tokens 16 da_new 0
-        let toks out:int last in
+        let toks out:ptr last in
             toks ll_ntoks for i in
                 toks i 4 ll_tok a n toks i ll_text
                 let kind t tn in

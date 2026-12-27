@@ -7,6 +7,14 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Stack effects are part of the language: `[dst:ptr src:ptr int -> ptr]` on the lines above a word, types with names where they help. A wrong
+  one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
+  a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
+  file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
+- `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`, and `type NAME BASE` of `kind NAME BASE`.
+- `--emit-types` prints the types of what each word takes and leaves, found in its code and its callers.
+- The stack check and the kinds follow a `match` through each of its clauses, and a call with a literal format (`"%d of %s" printf`) by what the format takes: a word with one was taken at its comment's word before. That
+  found mistakes here: `l2 extract` could not take a list `[ a b ]` out of a word, and what a sandboxed `fuzz.sl` run tells of a system call it has no name for was wrong.
 - `l2 db`: a recording that starts with the program keeps what `rdtsc` gave (it was read anew in the past, so what depended on it could differ, in every C program too); `where` and `locals` are right after a `step` into a word inlined where the program is; a program with none but DWARF 5 lines (C) counts as one without lines, `step` ran to its end.
 - `record order SEED` in `l2 db`: a random number says which thread goes on, at each system call and before each lock, unlock and atomic change (of `threads.sl` or the C library, in any build), and `record order SEED:N` tries N seeds until one crashes, ends with another exit code than 0 or in a deadlock, which can then be gone back in. That finds lost wakeups and locks taken in two orders. `record` now tells a deadlock instead of waiting. See [going back](docs/tools.md#going-back).
 - `until LINE` in `l2 db` left breakpoints behind when the line was at several places (a macro's): the program stopped there later without a word.
@@ -16,6 +24,7 @@ l2c's said `(l2c)`).
 - Numbers go into a string builder about 1.4 times as fast: `strbuf_append_int` takes the length from the end of what it wrote and not from counting the digits first, and `uint>buf` copies four at a time.
 - `build/bench_runtime --vs-c` compares the benchmarks with the same programs in C (`tools/bench/c`, now one for each), built with `gcc -O2` or the compiler `CC` names.
 - `l2 reduce FILE.sl -- COMMAND` makes a small program out of a large one that still fails in the same way; also `--error CODE`, `--crash`, `--hangs SECONDS`, `--differs -O0 -O3`, and `--fine-with L2S` for a compiler's bug. Each try runs where it can change no file and reach no other process. `l2 fuzz --save` tells the line for a crash it found. See [docs/tools.md](docs/tools.md#a-small-program-that-still-fails).
+- Fixed: `l2 extract` crashed when the code it was to take out had a list of values (`[1 2 3]`). `l2 fuzz` told the wrong number of a system call it has no name for.
 - `libs/bpf.sl`: small programs that the Linux kernel runs (eBPF), written in L2 in the same file as the rest: `bpf-program "tracepoint/..."` after a word, `bpf-map` for the tables, `bpf_attach`, `bpf_add_at`, `bpf_each`. They hook tracepoints, functions of the kernel and a cgroup's packets. What such a program cannot use is an error at its line, and when the kernel refuses one, `bpf_error` tells the line of L2 and what to change. The compiler did not change.
 - `libs/bpf_net.sl`: how many bytes each program sends and receives (tcp and udp), counted in the kernel.
 - `sudo l2 top` shows what each program sends and receives: in the network view, as the columns SEND/s and RECV/s on a wide screen, by `--sort send` and `--sort receive`, and as `sent` and `received` in `--json`. Without root it says in a line why not; `--no-bpf` turns it off.

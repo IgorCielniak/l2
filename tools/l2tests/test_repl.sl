@@ -70,6 +70,21 @@ test "the stack after each line (:autostack)"
     end
 end
 
+test "an effect above a word, over lines; a list is no effect"
+    "--repl" pty-start
+    let p in
+        p "[a:int  # one\r -> int]\r" pty-send
+        p "word i3 3 + end\r" pty-send
+        p "4 i3 puti cr\r" pty-send
+        p pty-text "7\n" assert-contains
+        p ":effect i3\r" pty-send
+        p pty-text "[a:int -> int]\n" assert-contains
+        p "[ 7 8 ] 16 + @ puti cr\r" pty-send
+        p pty-text "8\n" assert-contains
+        p pty-end 0 assert=
+    end
+end
+
 test "a let block over lines"
     "--repl" pty-start
     let p in
@@ -548,6 +563,22 @@ compose qcall
     out "<1> Quot(code: " assert-contains
     out "<4> 3 5 9 9\n" assert-contains
     out "<6> 3 5 9 9 3 4\n" assert-contains
+end
+
+test "an effect above a word typed at the prompt, and its comment"
+    "# Six times it.
+[n:int -> m:int]
+word sixfold 6 * end
+:doc sixfold
+[n:int -> m:int]
+# Seven times it.
+word sevenfold 7 * end
+:effect sevenfold
+6 sevenfold puti cr
+" piped
+    out "l2> [n:int -> m:int]\nSix times it.\nl2> " assert-contains
+    out "l2> [n:int -> m:int]\nl2> 42\n" assert-contains
+    err "error" assert-not-contains
 end
 
 test "the prompt's :asm is a definition when it has a body; a line starting with a macro"

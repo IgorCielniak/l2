@@ -64,6 +64,7 @@ effect comment.
 | `secret.sl` | `secret_eq?`: two byte strings compared in a time that does not show where they differ; `secret_wipe`: memory set to 0, never left out (see [Secrets](#secrets-secretsl)) |
 | `hook.sl` | `hook` and `is`: words whose meaning is set while the program runs (see [Hooks](#hooks-hooksl)) |
 | `match_name.sl` | `match` clauses that name the value: `['0'..'9' c] => c '0' -`, `[* n] when n 900 >= =>` (see [Control words](control.md#naming-the-value-of-a-match)) |
+| `is.sl` | `is?`: whether a value is one of some, `c is? [' ' \| '\t' \| '0'..'9']` (see [Control words](control.md#one-of-some-values-is)) |
 | `short_circuit.sl` | `and-if` and `or-if`: conditions whose second half runs only when it matters (see [Control words](control.md#and-if-and-or-if)) |
 | `stack.sl` | `stack points 64`: stacks of the program's own (see [Stacks of your own](#stacks-of-your-own-stacksl)) |
 | `import_data.sl` | `import-json "config.json" as Config`: struct types made from a JSON, CSV or INI file while compiling, and the words that read such files and write them (see [Types from data files](#types-from-data-files-import_datasl)) |

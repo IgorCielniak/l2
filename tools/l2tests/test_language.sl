@@ -642,8 +642,9 @@ test-each "NAME+! is the code of NAME, + and NAME!" ( "-O0" ) ( "-O1" ) ( "-O2" 
     let o on in
         "3 n+! n puti 7 p.n+!" o on add-asm "n 3 + n! n puti p.n@ 7 + p.n!" o on add-asm assert-str=
         "n p.x+! 2.0 p.f+!" o on add-asm "n p.x@ + p.x! 2.0 p.f@ + p.f!" o on add-asm assert-str=
-        # (code before the name: from -O2 on as `n CODE + n!`)
-        o on "-O2" streq o on "-O3" streq or if
+        # (code before the name: -O3 has it as `n CODE + n!`, the others name
+        # their registers otherwise)
+        o on "-O3" streq if
             "p.x@ 2 * n+! n puti n p.n+!" o on add-asm "n p.x@ 2 * + n! n puti p.n@ n + p.n!" o on add-asm assert-str=
         end
     end

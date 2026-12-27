@@ -157,6 +157,25 @@ word main 3 4 near puti 0 end
 end
 
 @timeout 300000
+test "code with an is?, whose elements name a local"
+    "a.sl" "import stdlib.sl
+import is.sl
+
+#ends [*, a:int | c:int] -> [* | r:int]
+word ends
+    let a c in
+        c is? ['a'..'z' | '_' | a] c 9 == or if 1 else 2 end
+    end
+end
+
+word main 3 4 ends puti 0 end
+" write-scratch 2drop
+    "a.sl 7:9-7:44 end?" extract ok
+    out "[*, a:int | c:int] -> [* | flag:flag]" assert-contains
+    out "\nsame code: ends compiles to what it was, with end? inlined\n" assert-contains
+end
+
+@timeout 300000
 test "--check: each word is the same, alike, different, or not checked and why"
     "o.sl" "import stdlib.sl
 import str.sl

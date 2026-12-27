@@ -643,7 +643,7 @@ test "while it runs: the threads, breakpoints set, pause; other requests are ref
     "pause" "{'threadId':1}" ask "pause" stopped
     "until 6" typed "step" stopped "tick 6" top-is
     go-on
-    "process" event "systemProcessId" body-int let pid in
+    "process" event "systemProcessId" body-int as Pid let pid in
         goodbye
         pid 0 kill 0 assert<
     end

@@ -356,7 +356,7 @@ word dap-run-here
     2 arg 44 split_char
     let f in
         f strlist_len 3 < if usage eputs 2 ret end
-        f 0 strlist_get parse_int drop
+        f 0 strlist_get parse_int drop as Pid
         let pid in
             # (PR_SET_PTRACER: where only an ancestor may trace)
             0x59616d61 pid 0 0 0 syscall.prctl drop

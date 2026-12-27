@@ -205,7 +205,7 @@ word strbuf_append_digits
     end
 end
 
-#strbuf_append_int [*, sb:ptr | n] -> [* | sb:ptr]
+#strbuf_append_int [*, sb:ptr | n:any] -> [* | sb:ptr]
 # Appends n in decimal.
 word strbuf_append_int
     # (the most negative number is its own negation: its digits as an
@@ -215,7 +215,7 @@ word strbuf_append_int
 end
 wrapping
 
-#strbuf_append_uint [*, sb:ptr | n] -> [* | sb:ptr]
+#strbuf_append_uint [*, sb:ptr | n:any] -> [* | sb:ptr]
 # Appends the unsigned n in decimal.
 word strbuf_append_uint
     with sb n in
@@ -225,7 +225,7 @@ word strbuf_append_uint
     end
 end
 
-#strbuf_append_hex [*, sb:ptr | n] -> [* | sb:ptr]
+#strbuf_append_hex [*, sb:ptr | n:any] -> [* | sb:ptr]
 # Appends the unsigned n in lowercase hexadecimal, without 0x.
 word strbuf_append_hex
     with sb n in

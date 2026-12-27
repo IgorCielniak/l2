@@ -47,7 +47,7 @@ const PTRACE_O_TRACEEXIT 0x40
 const PTRACE_O_EXITKILL 0x100000
 const STOP_AT_EXIT 0x605        # SIGTRAP, PTRACE_EVENT_EXIT
 
-#read_stacks [* | pid] -> [* | ok]
+#read_stacks [* | pid:Pid] -> [* | ok]
 # measured's depths, from the stopped process.
 word read_stacks
     64 halloc let pid b in

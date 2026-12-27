@@ -104,7 +104,7 @@ word wt-lib?
     end
 end
 
-#wt-user-at [*, rip, hide, stack, cells | live] -> [*, address, hide | ok]
+#wt-user-at [*, rip, hide, stack:any, cells | live] -> [*, address, hide | ok]
 # The first frame in the user's own files, from the code at rip on through
 # the return addresses in the cells (live: they are in the program).
 word wt-user-at

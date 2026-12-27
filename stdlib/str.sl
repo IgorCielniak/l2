@@ -652,7 +652,7 @@ __str_reserve
 }
 ;
 
-#int>base [*, n | base:int] -> [*, tmp addr:ptr | len:int]
+#int>base [*, n:any | base:int] -> [*, tmp addr:ptr | len:int]
 # n as an unsigned number in base 2 to 36 (lowercase letters), in a static
 # buffer that the next int>str, int>hex or int>base call overwrites; ""
 # for another base.
@@ -663,11 +663,11 @@ word int>base
     end
 end
 
-#int>hex [* | n] -> [*, tmp addr:ptr | len:int]
+#int>hex [* | n:any] -> [*, tmp addr:ptr | len:int]
 # n in hexadecimal (unsigned, lowercase, no prefix), as int>base.
 word int>hex 16 int>base end
 
-#int>str [* | n] -> [*, tmp addr:ptr | len:int]
+#int>str [* | n:any] -> [*, tmp addr:ptr | len:int]
 # n in signed decimal, as int>base.
 word int>str
     __str_num_buf swap                  # buf n

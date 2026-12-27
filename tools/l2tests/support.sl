@@ -70,7 +70,7 @@ global __sup_scratch
 global __sup_scratchn
 global __sup_scratch_pid
 
-#int>s [* | n] -> [*, addr | len]
+#int>s [* | n:any] -> [*, addr | len]
 # The number in decimal (a new string).
 word int>s 32 strbuf_new swap strbuf_append_int strbuf_detach end
 

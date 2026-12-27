@@ -661,7 +661,7 @@ end
 # The copy after one of g_rc_cks (0: it is the last).
 word ck-after ck-index 1 + dup ck-count < if g_rc_cks @ swap da_get else drop 0 end end
 
-#kb-of [*, pid, name | name_len] -> [* | kb]
+#kb-of [*, pid:Pid, name | name_len] -> [* | kb]
 # A line of its /proc/PID/smaps_rollup.
 word kb-of
     let p na nn in

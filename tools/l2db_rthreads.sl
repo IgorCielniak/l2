@@ -388,10 +388,10 @@ word rt-exit
     end
 end
 
-#rt-zombie? [* | tid] -> [* | flag]
+#rt-zombie? [* | tid:Pid] -> [* | flag]
 word rt-zombie? rt-state dup 0 == swap 'Z' == or end
 
-#rt-state [* | tid] -> [* | letter]
+#rt-state [* | tid:Pid] -> [* | letter]
 # What the kernel says it does: 'S' it waits, 'R' it runs, 't' it stands,
 # 'Z' it has ended; 0 when it is gone.
 word rt-state

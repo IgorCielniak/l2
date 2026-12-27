@@ -262,7 +262,7 @@ end
 }
 ;
 
-#puti [* | int] -> [*]
+#puti [* | n:any] -> [*]
 # Writes a signed integer in decimal to standard output (no newline).
 :asm puti [* | int:rax] -> [*] {
     mov r9, rax
@@ -340,7 +340,7 @@ end
 }
 ;
 
-#putu [* | uint] -> [*]
+#putu [* | n:any] -> [*]
 # Writes an unsigned integer in decimal to standard output (no newline).
 :asm putu [* | uint:r9] -> [*] {
     sub rsp, 32
@@ -377,7 +377,7 @@ end
 }
 ;
 
-#uint>str [* | uint] -> [*, tmp addr:ptr | len:int]
+#uint>str [* | n:any] -> [*, tmp addr:ptr | len:int]
 # The decimal digits of an unsigned cell, in a buffer of the thread's:
 # valid until its next uint>str.
 :asm uint>str [* | uint:rdi] -> [*, addr:ptr:rsi | len:int:rcx] {
@@ -453,7 +453,7 @@ word spaces 0 max for 32 putc end end
 # Writes n in decimal and a newline.
 word putiln puti cr end
 
-#putuln [* | n] -> [*]
+#putuln [* | n:any] -> [*]
 # Writes n as an unsigned number and a newline.
 word putuln putu cr end
 

@@ -43528,6 +43528,7 @@ word rs-ct-flag
     swap Entry.flags.addr dup @ rot bor !
 end
 
+#b-register-source-read [*] -> [*]
 # ct-definition-register-source: the text's words defined (seen at once by
 # compile-time code), their code compiled after the input; their handles
 word b-register-source-read
@@ -43614,6 +43615,7 @@ word b-register-source-read
     end
 end
 
+#b-register-source [*] -> [*]
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
 word b-register-source
@@ -54792,6 +54794,7 @@ word b-body-by-name-read
     end
 end
 
+#b-body-by-name [* | flag:flag] -> [*]
 # (a text read on its own: none of its tokens is a place the parser
 # can be put at)
 word b-body-by-name
@@ -67632,7 +67635,7 @@ word rc-name
     end
 end
 
-#rc-add [*, kind:int, a | b] -> [*]
+#rc-add [*, kind:int, a:any | b:any] -> [*]
 # An op at the end of the list.
 word rc-add
     rc-mute @ if drop drop drop ret end
@@ -81116,7 +81119,7 @@ global oa-memo              # (OaMemo)
 #oa-run [*, p:ptr, e:ptr | m:OaMemo] -> [* | p':ptr]
 # The lines from p on that were seen before, their bytes put out: where the
 # first other one starts.
-:asm oa-run [*, p:ptr:rsi, e:ptr:rdx | m:OaMemo:rdi] -> [* | p':ptr:rsi] {
+:asm oa-run [*, p:ptr:rsi, e:ptr:rdx | m:OaMemo:rdi] -> [* | p:ptr:rsi] {
     push rbx
     push rbp
     push r14

@@ -6297,7 +6297,7 @@ word rec-path
     end
 end
 
-#rec-read [*, addr | len] -> [*, pid, text, text_len | ok]
+#rec-read [*, addr | len] -> [*, pid:Pid, text, text_len | ok]
 # A recovery copy: the pid of the lev that wrote it and its text (a new
 # string).
 word rec-read
@@ -6306,7 +6306,7 @@ word rec-read
         fa @ fn @ "lev-recover " starts_with? not if fa @ fn @ str_free 0 0 0 0 ret end
         fa @ fn @ 10 index_of_byte
         with e1 in
-            fa @ 12 + e1 @ 12 - parse_int not if drop 0 end
+            fa @ 12 + e1 @ 12 - parse_int not if drop 0 end as Pid
             # (its file's path on the second line, then the text)
             fa @ e1 @ + 1 + fn @ e1 @ - 1 - 10 index_of_byte e1 @ + 1 +
             with e2 in
@@ -6324,7 +6324,7 @@ global g_rec_pid                # in the process a crash writes a copy with: lev
 # The pid of the lev whose recovery copies these are.
 word rec-pid g_rec_pid @ dup 0 == if drop getpid end end
 
-#rec-other? [* | pid] -> [* | flag]
+#rec-other? [* | pid:Pid] -> [* | flag]
 # Whether the pid is another lev's that still runs.
 word rec-other? dup rec-pid != over 0 > and if 0 kill 0 == else drop 0 end end
 

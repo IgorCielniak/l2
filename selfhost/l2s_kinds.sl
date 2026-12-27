@@ -1266,7 +1266,7 @@ word kf-tb-cells
                         # (`_9` is what l2s_effect.sl calls one without a name)
                         c kf-short let na nn in nn 1 > if na u8@ '_' == na 1 + u8@ '0' - 10 u< and else 0 end not if na nn tb-append end end
                         # (code: with its effect, as it is written)
-                        c.kind@ kc-id kd-code? c.item@ and if e c.item@ ef-code-of else 0 end
+                        c.kind@ kc-id kd-code? c.item@ 0 != and if e c.item@ ef-code-of else 0 end
                         dup if
                             ct-tb-n @ 1 - ct-tb + u8@ ' ' != if ':' tb-byte end
                             c.kind@ kc-id kd-name "Quot" s= not if "ptr" tb-append end

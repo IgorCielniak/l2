@@ -325,7 +325,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field arg_cell i32 6    # the argument cells it loads (0: the top)
     field arg_reg i32 6     # the registers (ir_regs) they go into
     field out_from i32 16   # each result cell (0: the top): the argument cell it is, -1: the
-                            # result register
+                            # result register, -2: the second one
     field out_reg i32       # the register its result is in (-1: none)
     field code ptr          # the instructions between, a line each
     field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
@@ -338,6 +338,7 @@ struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm
     field vmask i32         # ... the arguments that are vectors (bit 15: the result)
     field mods i32          # ... the xmm registers the code writes
     field lines i32         # ... and its lines
+    field out2 i32          # 1 + the general register of a second result (0: none)
 end
 
 struct IrValue
@@ -2670,7 +2671,7 @@ end
 # A call of an :asm word that declares its operands, as the form's copies of
 # :asm bodies are (ir_asm_regs_read's record): its body copied in (mid)
 # when it may be, else wr_NAME called; the inputs in their registers, at most
-# 6, one new value left (0: not so; kept in the record).
+# 6, one or two new values left (0: not so; kept in the record).
 word ssa-decl-ra
     dup AsmDecl.ra@ as ptr dup if nip dup -1 == if drop 0 end ret end drop
     let r:AsmDecl in
@@ -2709,11 +2710,11 @@ word ssa-decl-ra
                         it.input@ 0 >= if
                             k it.input@ ra.out_from![]
                         else
-                            c 1 >= if ra c-free 0 ret end
+                            c 2 >= if ra c-free 0 ret end
                             it.gen@ ssa-decl-reg
                             dup 0 < if drop ra c-free 0 ret end
-                            ra.out_reg!
-                            k -1 ra.out_from![]
+                            c if 1 + ra.out2! else ra.out_reg! end
+                            k -1 c - ra.out_from![]
                             c 1 + c!
                         end
                     end
@@ -2736,10 +2737,11 @@ word ssa-decl-ra
                         end
                     end
                     ra.out_reg@ 0 >= if m 1 ra.out_reg@ shl bor m! end
+                    ra.out2@ if m 1 ra.out2@ 1 - shl bor m! end
                     m ra.clobbers!
                 end
             end
-            r.flags@ 4 band if r ra ir_fp_decl end
+            r.flags@ 4 band ra.out2@ 0 == and if r ra ir_fp_decl end
             ra as int r.ra!
             ra
         end

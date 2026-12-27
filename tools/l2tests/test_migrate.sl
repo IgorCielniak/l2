@@ -1227,6 +1227,15 @@ test "with the rule bytes, over files"
     out "p/use.sl:1:54: order: undecided: containers of two kinds have this name" assert-contains
 end
 
+test "a call in a Markdown text whose inputs are not known"
+    "p" scratch-path mkdir_p drop
+    "p/t.md" "`da_set` is `a 5 2 da_set`, not `a code here da_set` or `code da_set`.\n" write-scratch 2drop
+    scratch "--rule order --write p/t.md" gv-tool-in
+    "p/t.md" read-scratch "`da_set_at` is `a 2 5 da_set_at`, not `a code here da_set` or `code da_set`.\n" assert-str=
+    code 2 assert=
+    out "p/t.md:1:46: order: undecided: the last two inputs have changed places: write the call by hand" assert-contains
+end
+
 # A program before and after: the same is printed.
 test "the program does the same"
     "import stdlib.sl\nimport dyn_arr.sl\nimport arr.sl\nword main\n    4 da_new 5 da_push 6 da_push 7 da_push let a in\n        a 50 0 da_set a dup 1 da_get 1 + 1 da_set 70 a swap 2 da_set\n        3 for i in a i da_get puti cr end\n    end\n    [ 1 2 3 ] let l in l 9 1 arr_set 1 l arr_item_ptr @ puti cr end\n    0\nend\n"

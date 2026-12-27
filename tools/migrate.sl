@@ -3109,10 +3109,12 @@ end
 # Markdown's text the name alone is renamed, and a span in backticks with more
 # in it is read as code.
 #
-# Not decided: the address of a word whose order changed, and a NAME.set
-# whose `make` is in none of the files.
+# Not decided: the address of a word whose order changed, a NAME.set whose
+# `make` is in none of the files, and a call in such a span with inputs that
+# are none of the above.
 
 const OD_WHY_ADDRESS "`&` of a word whose last two inputs have changed places: write it by hand"
+const OD_WHY_SPAN "the last two inputs have changed places: write the call by hand"
 const OD_WHY_UNKNOWN "its `make` is in none of the files given: a Vec's or Soa's is `set_at` with the index before the value now, a Queue's `set_at`"
 const OD_WHY_TWO "containers of two kinds have this name in the files given: write it by hand (Vec, Soa: `set_at`, the index before the value; Queue: `set_at`)"
 
@@ -3149,6 +3151,7 @@ global od_names     # the names in scope: address, length each
 global od_marks     # for each open block: how many cells od_names had, and od_floor
 global od_floor     # where the names a quotation sees start
 global od_dup       # the token `dup` of the expression just read (-1: none)
+global od_span      # 1: a span in backticks is read (od-prose)
 global od_done      # the file's offsets of the names the walk has seen
 
 #od-new [*, addr | len] -> [*, new:str | what:OdWord]
@@ -3640,6 +3643,9 @@ word od-token
                         what OdWord.unknown == if o OD_WHY_UNKNOWN undecided 1 ret end
                         what OdWord.two == if o OD_WHY_TWO undecided 1 ret end
                         what OdWord.turned == amp and if o OD_WHY_ADDRESS undecided 1 ret end
+                        what OdWord.turned == od_span @ and if
+                            i 1 - i od-near? if i od-clear? not else 0 end if o OD_WHY_SPAN undecided 1 ret end
+                        end
                         what OdWord.turned == bt_part @ not i od-clear? or od-in-word? or and if i od-turn end
                         o a amp + n amp - od-named
                     end
@@ -3701,7 +3707,7 @@ word od-prose
                                 what OdWord.none == what OdWord.unknown == or p od-seen? or not if
                                     from to p od-span let s e in
                                         e bt_part @ not and if
-                                            bt_file @ s + e s - s 1 bt-inner
+                                            1 od_span! bt_file @ s + e s - s 1 bt-inner 0 od_span!
                                         end
                                     end
                                     p od-seen? not if

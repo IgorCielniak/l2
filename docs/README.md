@@ -88,6 +88,7 @@ The [examples](../examples/README.md) are larger programs to read and change.
 | You want to know | Look at |
 |---|---|
 | the exact rule of a word like `for`, `struct`, `extern` | the [language reference](reference/README.md) |
+| which of several ways to take | [The recommended ways](recommended.md), one page |
 | which word does something | `l2 find '3 4 -> 7'` ([by an example](reference/find.md)), `l2 docs`, or `l2s --docs --docs-query TEXT` |
 | which module of the standard library to import | [Standard library modules](reference/stdlib.md) |
 | what a word of compile-time code does | [The compile-time API](reference/compile_time_api.md) |

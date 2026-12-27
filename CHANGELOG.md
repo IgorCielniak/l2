@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- [docs/recommended.md](docs/recommended.md): one page with the recommended way for each job.
 - lev: `g[` (or `:effect`) writes the effect of the word at the cursor above it, as the compiler finds it.
 - `l2 stack`, lev's stack line and the language server show the types of numbers, texts and `let` names too: `[p:ptr n:int 1.5:float]`.
 - `l2 db --fail FILE` runs a program many times, each with another system call that fails (no such file, a full disk, no memory, half a write), and tells where it crashes, hangs, or ends as if nothing had happened. `--save`, for it and `--order`, makes a test of what was found.

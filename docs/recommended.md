@@ -1,0 +1,138 @@
+# The recommended ways
+
+L2 often has more than one word for a job, some because they are older, some because they are
+the small steps the others are made of. This page names the one to take first. The other
+documents and the examples use it too.
+
+## In a word
+
+| Job | Take | Rather than |
+|---|---|---|
+| say what a word takes and leaves | its effect on the line above, with types: `[*, text:str \| n:int] -> [* \| bool]` | a comment, or none |
+| hold a value for more than two or three steps | `let a b in ... end` | `rot`, `pick`, `>r` |
+| change it | `v x!`, `1 n+!` | a global |
+| hand on its address | `&x` | a cell of `alloc` |
+| choose one of two or three | `if ... elif ... else ... end` | `if` in `else` |
+| choose by a value, a text or a variant | `match` | many `==` |
+| ask whether it is one of a few | `c is? ['a'..'z' \| '_']` | `==` and `or` |
+| go on only when the first is true | `a and-if b end`, `a or-if b end` | `and`, which runs both |
+| count | `n for i in ... end`; `a b range i in ... end` from a up to b | a `while` with a counter |
+| repeat while something holds | `while ... do ... end` | `begin` with `break` at its top |
+| repeat until the middle says so | `begin ... again` with `break` | a flag |
+| give back what was taken, on every way out | `defer ... end` | the same line before each `ret` |
+| give it back only when the word fails | `defer on-failure ... end` | a flag |
+
+## Data
+
+| Job | Take |
+|---|---|
+| a text | `str`: `let s:str in`, `s.len`; two cells, the bytes are not copied |
+| put a text together | `sprintf` (`fmt.sl`) for a line, a `strbuf` for more |
+| things that belong together | `struct`, and `let p:Point in p.x@` |
+| one of several shapes | `variant`, with `match` |
+| a row of values that grows | `dyn_arr.sl` (`da_`); of texts: `strlist` |
+| look up by a text | `smap.sl`; by a number: `hashmap.sl` |
+| memory of its own | `halloc` and `hfree` |
+| much memory that goes at the same time | `arena-scope` |
+| a block that is there all the time | `sized_global NAME BYTES` |
+
+## What goes wrong
+
+| Job | Take |
+|---|---|
+| a word that can fail | leave a number below zero, and say so: `-> [* \| fd:Fd\|Errno]` |
+| a search that may find nothing | leave 0, and say so: `-> [* \| p:ptr\|0]` |
+| hand the failure on | `?ret` |
+| throw it away on purpose | `ignore` (`drop` warns) |
+| a failure far down, handled far up | `throw`, and `try ... catch ... end` |
+| find out what breaks when a call fails | `l2 db --fail FILE` |
+
+## Code as a value
+
+| Job | Take |
+|---|---|
+| hand a word to another | `&name` |
+| the same with values of its own | `q( a b \| ... )`, freed with `qfree` |
+| the same few lines in many places | a word; it is written into its caller when that is faster |
+| a new piece of syntax | a macro, and a `compile-time` word when a macro cannot do it |
+
+## At the same time
+
+| Job | Take |
+|---|---|
+| wait for many things | tasks: `task-group ... end` (`taskgroup.sl`) |
+| use more than one CPU | threads: `thread_spawn` and `thread_join` (`threads.sl`) |
+| hand values from one to another | a channel (`chan_new`, `chan_put`, `chan_get`) |
+| share a value | `mutex_lock` around it; `atomic_add` and its kind for one number |
+
+## All of it at work
+
+```l2
+import stdlib.sl
+import str.sl
+import fmt.sl
+import fs.sl
+import smap.sl
+import is.sl
+import short_circuit.sl
+
+# Whether the byte is one of a word's.
+[* | c:int] -> [* | bool]
+word word-byte? is? ['a'..'z' | 'A'..'Z'] end
+
+# Adds one to what the map has for the text.
+[*, m:ptr | key:str] -> [* | m:ptr]
+word count-one
+    let m key:str in
+        m key smap_find not if drop 0 end let n:int in m key n 1 + smap_set end
+    end
+end
+
+# How often each word is in the text.
+[* | text:str] -> [* | own m:ptr]
+word count-words
+    16 smap_new 0 0 let text:str m from at in
+        while at text.len <= do
+            at text.len < and-if text.ptr at + u8@ word-byte? end not if
+                at from > if m text.ptr from + at from - count-one m! end
+                at 1 + from!
+            end
+            1 at+!
+        end
+        m
+    end
+end
+
+# The words of the file, counted; an error when it cannot be read.
+[* | path:str] -> [* | words:int|Errno]
+word report
+    file_read not if nip ret end
+    let text:str in
+        defer text str_free end
+        text count-words let m in
+            defer m smap_free end
+            m "the" smap_find drop "the: %d\n" printf
+            m smap_len
+        end
+    end
+end
+
+word main
+    "/tmp/l2-recommended.txt" let path:str in
+        path "the cat and the dog and the bird" file_write 0 < if "cannot write" eputs 1 ret end
+        defer path unlink ignore end
+        path report let n in
+            n 0 < if "cannot read" eputs 1 ret end
+            n "%d different words\n" printf
+        end
+        "/tmp/l2-no-such-file" report 0 < if "that one is not there" puts end
+    end
+    0
+end
+```
+
+```output
+the: 3
+5 different words
+that one is not there
+```

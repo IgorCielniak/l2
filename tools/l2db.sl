@@ -3694,6 +3694,10 @@ word polled-signal
         monotonic_ns g_asked_at @ - 1000000000 > if sig if sig else SIGTERM end wait-ends end
         # (theirs stays readable)
         1000 sleep_us
+        # (it stopped, or has something else to say)
+        g_sigbuf @ 0 !
+        0 0 g_sigbuf @ WAIT_ALL WNOHANG bor 0x1000006 bor 0 syscall.waitid drop
+        g_sigbuf @ i32@ if ret end
     end
 end
 

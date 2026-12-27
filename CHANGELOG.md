@@ -30,6 +30,7 @@ l2c's said `(l2c)`).
 - `--check-threads` names the line that uses a global's `NAME@`; it named the global's own line, and with `--debug` a struct's for its fields' words.
 - `l2 db`: `rstack` of a thread that had just started could say `underflow` with a huge number while recording.
 - `l2 db`: SIGINT that came while the program stood still between two steps (`finish` and `next` over much, a condition to be computed) was lost, and the debugger ran on.
+- `l2 db`: Ctrl-C was lost while recording when it came just as a thread went into a system call that waits; the next one ended the debugger ("the program does not answer"). A second Ctrl-C soon after the first also waited a second and ended it, though the program had stopped.
 - `until LINE` in `l2 db` left breakpoints behind when the line was at several places (a macro's): the program stopped there later without a word.
 - `-O3` and the words `-O2` writes in this form call an `:asm` word with two results with both in registers, as one with one result: 19 words of the stdlib, among them `u/mod`, `um*`, `checked+`, `parse_base`, `uint>str`, the probe of `hashmap.sl` and the numbers of `json.sl`.
 - `hashmap.sl`: growing a map is no longer copied into the loop that fills it (`hm_set` at `-O3` 4% faster).

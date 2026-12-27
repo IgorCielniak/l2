@@ -550,12 +550,19 @@ end
 word rt-wait
     0 thr-at
     let t:Thr in
-        1 t.run! -1 wait-look 0 t.run!
+        # (one that went into its call as Ctrl-C came may not have heard it)
+        rt-ask
+        1 t.run! g_ctl_stop @ if 10 else -1 end wait-look 0 t.run!
         # (the one that ended does not hear it)
-        g_ctl_stop @ if
-            g_rt @ da_len for i in g_rt @ i da_get let o:Rt in o.st@ RT_CALL == if PT_INTERRUPT o.tid@ 0 0 pt drop end end end
-        end
+        rt-ask
     end
+end
+
+#rt-ask [*] -> [*]
+# The stop asked for, told to each thread that waits.
+word rt-ask
+    g_ctl_stop @ not if ret end
+    g_rt @ da_len for i in g_rt @ i da_get let o:Rt in o.st@ RT_CALL == if PT_INTERRUPT o.tid@ 0 0 pt drop end end end
 end
 
 #rt-to [*, rt, from | how] -> [* | why]
@@ -1251,7 +1258,7 @@ word rt-call
         t rt-xs-get
         class t.class! nr t.nr! sum t.sum!
         t rt-moves
-        PT_SYSCALL 0 rc-resume RT_CALL t.st!
+        rc-ask-again PT_SYSCALL 0 rc-resume RT_CALL t.st!
         monotonic_ns g_rt_order @ if RT_SETTLE else RT_QUICK end +
         let until in
             begin

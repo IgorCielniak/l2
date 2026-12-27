@@ -852,6 +852,47 @@ test "defer.sl's funcs become words with defer blocks"
     end
 end
 
+suite "else-if"
+
+const ELSE_IF_OLD "import stdlib.sl
+import short_circuit.sl
+#pick [*, a:int | b:int] -> [* | n:int]
+word pick let a b in
+    a 1 == if 1 else b a and-if b end if 2 else 3 end end
+    a 2 == if 1
+    else b 2 == if 2
+    else b a == if 3 else 4 end
+    end
+    end +
+    a if 1 elif b if 2 else a not if 3 else 4 end end +
+    a if 1 else b if 2 else 3 end 3 + end +
+    a if 1 else b if 0 else 1 end if 2 else 3 end end +
+    a if 1 else
+        b if 2 else 3 end
+    end +
+end end
+word main 3 for i in 3 for j in i j pick puti end end cr 0 end
+"
+
+test "else A if B end end becomes elif"
+    "ei.sl" ELSE_IF_OLD write-scratch 2drop "ei0.sl" ELSE_IF_OLD write-scratch 2drop
+    scratch "--rule else-if --write ei.sl" gv-tool-in
+    code 0 assert=
+    "ei.sl" read-scratch "    a 1 == if 1 elif b a and-if b end if 2 else 3 end
+    a 2 == if 1
+    elif b 2 == if 2
+    elif b a == if 3 else 4 end
+    +
+    a if 1 elif b if 2 elif a not if 3 else 4 end +
+    a if 1 else b if 2 else 3 end 3 + end +
+    a if 1 else b if 0 else 1 end if 2 else 3 end end +
+    a if 1 else
+        b if 2 else 3 end
+    end +
+" assert-contains
+    "ei0.sl" gv-output "ei.sl" gv-output assert-str=
+end
+
 suite "short"
 
 const SHORT_OLD "# conditions

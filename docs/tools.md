@@ -715,6 +715,13 @@ same code:
 - A file that changes gets `import short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
   or uses control.sl, stays as it is.
 
+### `else A if B end end` as `elif`
+
+`l2 migrate --rule else-if --write .` writes what the warning `else-if` tells: `else A if B end end`
+is `elif A if B end` when nothing follows the inner `if` and A has none in it. After the rule `short`
+there are many: a condition that was an `if` itself is an `and-if` now. It runs only when it is named,
+and an `if` on a later line than its `else` stays.
+
 ### `V x+!` for `x V + x!`
 
 The rule `add` runs only when it is named, after `with` when both are:

@@ -5723,7 +5723,7 @@ word wt-draft
         in_reals @ k strlist_get file_read not if 2drop "" str_copy end cur_text_n! cur_text!
         1 t_quiet!
         r_names @ strlist_len for r in
-            r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short " 2swap wt-listed? not r_on @ r da_get and or if
+            r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short else-if " 2swap wt-listed? not r_on @ r da_get and or if
                 r cur_rule! lex
                 r_file @ r da_get call
                 rule-made drop
@@ -5916,6 +5916,7 @@ global sc_close     # per token: the token that ends its block (an if's end), -1
 global sc_else      # per if: its one else, -1: none, -2: it has an elif
 global sc_open      # per end: the token that opened its block, -1
 global sc_in        # per token: the opener of the block around it, -1
+global sc_openers   # the words that open blocks, the files' and the stdlib's (an smap)
 
 #sc-comments [* | text:str] -> [*]
 # The words whose comment `#NAME [...] -> [* | X:flag]` gives one result, a
@@ -5963,7 +5964,7 @@ end
 # The block openers, and the words that leave a flag: the files' and those of
 # the stdlib (of L2_ROOT, else of the installation this program is in).
 word sc-prepare
-    lt-prepare
+    lt-prepare lt_open @ sc_openers!
     64 smap_new sc_flags!
     in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
     "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "stdlib" path_join
@@ -6151,9 +6152,59 @@ word sc-file
         i "control-override" tok= i "control.sl" tok= or if ret end
         i 0 > if i 1 - "word macro :asm" sc-word-in? i "if else end and-if or-if dup swap @ !" sc-word-in? and if ret end end
     end
-    sc-blocks
+    sc_openers @ lt_open! sc-blocks
     nedits ntoks for i in i "if" tok= if i sc-if end end
     nedits < if sc-import end
+    sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
+end
+
+# ---------------------------------------------------------------------------
+#  The rule else-if: else A if ... end end as elif A if ... end
+# ---------------------------------------------------------------------------
+#
+# What the lint else-if tells: `else A if B end end` is `elif A if B end`, when
+# the if and its end are the last of the else's code and A has no if in it (an
+# elif's own is the first).  The rule short leaves many: before it, A had one.
+# The `end` that goes is the outer if's.  An if on a later line than its else
+# stays, as the lint lets it.
+
+#ei-else [* | j] -> [*]
+# The else at token j.
+word ei-else
+    let j in
+        sc_in @ j da_get let x in
+            x 0 < or-if x "if" tok= not end if ret end
+            sc_close @ x da_get j 1 + let e k in
+                e 0 < if ret end
+                while k e < and-if k tok-code? not or-if k "if" tok= not end end do 1 k+! end
+                k e == or-if sc_in @ k da_get x != sc_close @ k da_get 1 + e != or end if ret end
+                cur_text @ j tok-off + k tok-off j tok-off - 10 index_of_byte 0 >= if ret end
+                j tok-off 4 "elif" "else A if B end end -> elif A if B end" edit
+                e tok-off e tok-off 3 + let from to in
+                    while from 0 > and-if cur_text @ from + 1 - u8@ ' ' == end do -1 from+! end
+                    # (alone on its line: the line; the first of it: the blanks after it)
+                    from 0 > and-if cur_text @ from + 1 - u8@ 10 == end if
+                        to cur_text_n @ >= or-if cur_text @ to + u8@ 10 == end if 1 to+!
+                        else
+                            e tok-off from!
+                            while to cur_text_n @ < and-if cur_text @ to + u8@ ' ' == end do 1 to+! end
+                        end
+                    end
+                    from to cur_text_n @ min over - "" "(the outer if's end)" edit
+                end
+            end
+        end
+    end
+end
+
+#ei-prepare [*] -> [*]
+word ei-prepare sc_openers @ 0 == if lt-prepare lt_open @ sc_openers! end end
+
+#ei-file [*] -> [*]
+word ei-file
+    ntoks 0 == if ret end
+    sc_openers @ lt_open! sc-blocks
+    ntoks for j in j "else" tok= if j ei-else end end
     sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
 end
 
@@ -6993,6 +7044,8 @@ word rules
     &wt-prepare &range-file add-rule
     "short" "conditions `A if B else 0 end` and `A if 1 else B end` written with short_circuit.sl's and-if and or-if (those that give a value stay)"
     &sc-prepare &sc-file add-rule
+    "else-if" "else A if ... end end, the if the last of the else's code and none in A, written elif A if ... end (what l2s -W else-if tells)"
+    &ei-prepare &ei-file add-rule
     "add" "x V + x! and x V - x! (V a number), x a let name or a field of the struct in one, written V x+! (in Markdown files too)"
     &wt-prepare &add-file add-rule
     "is" "c A == c B == or, and c A >= c B <= and in it, where c is a local, a field of one or a value dup and over give again, written c is? [A | C..D] (is.sl, which the file gets an import of)"
@@ -7197,7 +7250,7 @@ end
 # works as it is.
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif short add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
+        r_names @ strlist_len for r in " elif short else-if add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
         1 ret
     end
     o_rules @ strlist_len for j in

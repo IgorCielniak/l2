@@ -892,7 +892,8 @@ word rp-extern
     end
 end
 
-# :stack: <depth> and the values (a negative or large cell with its hex too).
+# :stack: <depth> and the values (a negative or large cell with its hex too),
+# each with its type behind it when that is known.
 [*] -> [*]
 word rp-show-stack
     ct-sp @ ct-stack - 16 /
@@ -903,25 +904,28 @@ word rp-show-stack
             "\e[2m" tb-rp-c '<' tb-byte nv tb-dec '>' tb-byte "\e[0m" tb-rp-c
             nv for
                 # (a struct, a name, a text by the cell's kind)
-                nv r@ - ko-show if continue end
-                ct-stack nv r@ - Value.[]
-                let v:Value in
-                    ' ' tb-byte
-                    v.kind@ 0 == if
-                        v.payload@
-                        let x in
-                            x 0 < x 0xffff > or if
-                                x tb-rp-udec " (0x" tb-append x tb-rp-uhex ')' tb-byte
+                nv r@ - ct-tb-n @ let i from in
+                    i ko-show if i from ko-show-type continue end
+                    ct-stack i Value.[]
+                    let v:Value in
+                        ' ' tb-byte
+                        v.kind@ 0 == if
+                            v.payload@
+                            let x in
+                                x 0 < x 0xffff > or if
+                                    x tb-rp-udec " (0x" tb-append x tb-rp-uhex ')' tb-byte
+                                else
+                                    x tb-dec
+                                end
+                            end
+                        else
+                            v.kind@ 1 == if
+                                '"' tb-byte v.payload@ str-text tb-append '"' tb-byte
                             else
-                                x tb-dec
+                                "<value>" tb-append
                             end
                         end
-                    else
-                        v.kind@ 1 == if
-                            '"' tb-byte v.payload@ str-text tb-append '"' tb-byte
-                        else
-                            "<value>" tb-append
-                        end
+                        i from ko-show-type
                     end
                 end
             end

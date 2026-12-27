@@ -1768,7 +1768,7 @@ test "programs in windows: :term, :run, :repl, a place's line, :doc"
     out "\n3\n" assert-contains
     # (the stack after each line, when there is one)
     "t.txt" "x\n" ":repl\r\ni1 2\r" "16x60" lev
-    out "\n<2> 1 2\n" assert-contains
+    out "\n<2> 1:int 2:int\n" assert-contains
     # :send: the definition at the cursor, then a line, typed to the REPL
     # (started for it; the cursor stays in the file's window)
     "s.sl" "import stdlib.sl\n\nword sq\n    dup *\nend\n\n7 sq puti cr\n" "4G:send\r7G:send\r" "24x60" lev

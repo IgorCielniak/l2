@@ -147,7 +147,7 @@ test "a damaged file is refused, and the session stays"
     "7 8\n:open d.l2i\n:open nofile\n:load s.l2i\n:open\n:save\n:stack\n" typed
     out "[repl] cannot open d.l2i: it is damaged (cut short, or longer than it was)\nl2> [repl] cannot open nofile: No such file or directory\n" assert-contains
     out "[repl] s.l2i is a saved session: :open goes on with it\n" assert-contains
-    out "[repl] usage: :open <file>\nl2> [repl] usage: :save <file>\nl2> <2> 7 8\n" assert-contains
+    out "[repl] usage: :open <file>\nl2> [repl] usage: :save <file>\nl2> <2> 7:int 8:int\n" assert-contains
 end
 
 test "another build of l2s, options beside the file, files that are something else"

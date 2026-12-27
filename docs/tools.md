@@ -824,8 +824,8 @@ after it, as its documentation (`:doc`). The commands:
 
 The stack has a value as its kind says, when the compiler knows it: the address of a struct
 or a variant as what is there (`Point(x: 1, y: 2)`, `Shape.rect(w: 3, h: 4)`, three deep), an
-enum's or bits type's name, a float, a `str` as its text in the place of its two cells. A word
-whose effect gives no kinds has those found in its code:
+enum's or bits type's name, a float, a `str` as its text in the place of its two cells. Its
+type stands behind it, where the text does not begin with that. A word whose effect gives no kinds has those found in its code:
 
 ```
 l2> import enum.sl
@@ -835,7 +835,7 @@ l2> Point.size alloc as Point
 l2> dup 3 Point.x! dup Color.blue Point.c!
 l2> Color.green "hi" 7
 l2> :stack
-<5> Point(x: 3, y: 0, c: Color.blue) Color.green "hi" 7
+<5> Point(x: 3, y: 0, c: Color.blue) Color.green "hi":str 7:int
 ```
 
 On a terminal the line is edited in place (`stdlib/linedit.sl`): the arrows, Home and End, Ctrl-A/E, Ctrl-B/F, Alt-B/F, Ctrl-K/U/W, Ctrl-L,

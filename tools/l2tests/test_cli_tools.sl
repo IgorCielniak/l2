@@ -530,7 +530,7 @@ test "--check-integrity, --docs and the REPL"
     "--repl" comp-cmd cache-env
     "word sq\n  dup *\nend\n5 sq puti cr\n7 8\n:stack\n:doc puts\n:effect strlen\n:quit\n" cmd_stdin run
     out "25" assert-contains
-    out "<2> 7 8" assert-contains
+    out "<2> 7:int 8:int" assert-contains
     out "puts [*, addr:ptr | len:int] -> [*]" assert-contains
     out "l2> [* | addr:ptr:rsi] -> [* | len:int:rax]" assert-contains
 end

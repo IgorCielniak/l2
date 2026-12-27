@@ -22,15 +22,15 @@ test "editing a line and the history"
         p 127 pty-key
         p "4\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<2> 5 6\n" assert-contains
+        p pty-text "<2> 5:int 6:int\n" assert-contains
         # (Ctrl-A goes to the start, Ctrl-E to the end, Ctrl-U deletes to
         # the start, Ctrl-W the word before the cursor)
         p "10 20" pty-send p 1 pty-key p "7 " pty-send p 5 pty-key p " +\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<4> 5 6 7 30\n" assert-contains
+        p pty-text "<4> 5:int 6:int 7:int 30:int\n" assert-contains
         p "junk" pty-send p 21 pty-key p "1 2 junk" pty-send p 23 pty-key p "+\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<5> 5 6 7 30 3\n" assert-contains
+        p pty-text "<5> 5:int 6:int 7:int 30:int 3:int\n" assert-contains
         p pty-end 0 assert=
     end
     "build/repl_history" scratch-path exists? assert-true
@@ -60,7 +60,7 @@ test "the stack after each line (:autostack)"
         p ":autostack\r" pty-send
         p pty-text "the stack after each line: on" assert-contains
         p "2 3\r" pty-send
-        p pty-text "<2> 2 3\n" assert-contains
+        p pty-text "<2> 2:int 3:int\n" assert-contains
         p "word sq dup * end\r" pty-send
         p "+ sq\r" pty-send
         p pty-text "<1> 25\n" assert-contains
@@ -108,7 +108,7 @@ test "the history kept between sessions"
     let p in
         p "\e[A\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<1> 42\n" assert-contains
+        p pty-text "<1> 42:int\n" assert-contains
         p pty-end 0 assert=
     end
 end
@@ -123,7 +123,7 @@ test "Tab completion"
         p pty-text "zzalpha  zzbeta" assert-contains
         p "b\t\r" pty-send
         p ":sta\t\r" pty-send
-        p pty-text "<1> 2\n" assert-contains
+        p pty-text "<1> 2:int\n" assert-contains
         p pty-end 0 assert=
     end
 end
@@ -137,7 +137,7 @@ test "Ctrl-C drops what is being typed"
         p "7\r" pty-send
         p ":stack\r" pty-send
         p pty-text "^C\n" assert-contains
-        p pty-text "<1> 7\n" assert-contains
+        p pty-text "<1> 7:int\n" assert-contains
         p ":words half\r" pty-send
         p pty-text "no matching words" assert-contains
         p pty-end 0 assert=
@@ -151,7 +151,7 @@ test "a line's code after its definitions, compile-time lines, '#' and :type and
         p "word sq dup * end 3 sq\r" pty-send
         p "word five 5 end five five +\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<2> 9 10\n" assert-contains
+        p pty-text "<2> 9 10:int\n" assert-contains
         # (a compile-time line; :effect then shows the effect it declared, as it was given)
         p "word decl \"sq\" 1 1 ct-definition-set-effect drop end\r" pty-send
         p "compile-time decl\r" pty-send
@@ -166,11 +166,11 @@ test "a line's code after its definitions, compile-time lines, '#' and :type and
         p "word hash '#' '\"' + end\r" pty-send
         p "hash\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<3> 9 10 69\n" assert-contains
+        p pty-text "<3> 9 10:int 69:int\n" assert-contains
         # (nor a # after an escaped quote in a string)
         p "word qq \"a\\\"#\" 2drop 1 end qq\r" pty-send
         p ":stack\r" pty-send
-        p pty-text "<4> 9 10 69 1\n" assert-contains
+        p pty-text "<4> 9 10:int 69:int 1:int\n" assert-contains
         p ":type ct-definition-set-effect\r" pty-send
         p pty-text "ct-definition-set-effect  builtin\n" assert-contains
         p "extern long (*lp)(long a, const char *b)\r" pty-send
@@ -306,11 +306,11 @@ drop drop 1 picks 3
 "
     let s sn in l2s "--repl" cmd_arg s sn cmd_stdin run end
     err "" assert-str=
-    out "<6> Color.green 7 1.5 \"a\\n\" Perm.r|Perm.x\n" assert-contains
+    out "<6> Color.green 7:int 1.5:float \"a\\n\":str Perm.r|Perm.x\n" assert-contains
     out "<1> Thing(name: \"bob\", name_len: 3, c: Color.red, tags: [0, 0, 0], sh: Shape.rect(w: 2, c: Color.red, v: Vec(x: 0.5, y: 0.0)), pay: <5 bytes>)\n" assert-contains
     out "<3> Thing(nil) Vec(<cannot read 0x10>) Color(9)\n" assert-contains
     out "<2> Thing(nil) Color(9)\n" assert-contains
-    out "<3> Color.blue Color.red 3\n" assert-contains
+    out "<3> Color.blue Color.red 3:int\n" assert-contains
 end
 
 test ":mark and :forget: definitions, values, the stack, imports, kinds"
@@ -351,8 +351,8 @@ C.x puti cr
 " piped
     out "[repl] mark a set; :forget goes back to it\n" assert-contains
     out "l2>   2\n  a  5 definitions, 1 import since\n" assert-contains
-    out "[repl] back at mark 2: nothing was defined since\nl2> <5> 1 2 7 8 " assert-contains
-    out "[repl] back at mark a: 5 definitions, 1 import forgotten\nl2> <2> 1 2\nl2> 5\nl2> 16\nl2> 32\nl2> no matching words\n" assert-contains
+    out "[repl] back at mark 2: nothing was defined since\nl2> <5> 1:int 2:int 7:int 8:int " assert-contains
+    out "[repl] back at mark a: 5 definitions, 1 import forgotten\nl2> <2> 1:int 2:int\nl2> 5\nl2> 16\nl2> 32\nl2> no matching words\n" assert-contains
     err "unknown word 'cube'" assert-contains
     err "unknown word 'C.y'" assert-contains
     out "l2> 2\nl2> import stdlib.sl\nimport gvars.sl\nimport enum.sl\nglobal g\nword sq dup * end\nword twice sq 2 * end\nenum C z y x end\n" assert-contains
@@ -417,7 +417,7 @@ test "the history and :autostack stay when the session goes back; no process is 
         end
         # (Up: :forget, the word, :mark, :autostack, the sum)
         p "\e[A\e[A\e[A\e[A\e[A\r" pty-send
-        p pty-text "<1> 42\n" assert-contains
+        p pty-text "<1> 42:int\n" assert-contains
         p pty-end 0 assert=
     end
     "build/repl_history" read-scratch "40 2 +\n:autostack on\n:mark\nword up 1 end\n:forget 1\n40 2 +\n" assert-contains

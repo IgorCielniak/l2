@@ -463,6 +463,26 @@ word ko-show
     end
 end
 
+# `:TYPE` said for the stack's cell i (from the bottom): not for one that is not
+# known, a str's second cell, nor one whose text (in ct-tb, from there on) begins
+# with the type's name, as a struct's and an enum's.
+[*, i:int | from:int] -> [*]
+word ko-show-type
+    let i from in
+        ko-depth ko-n @ != if ret end
+        ct-stack i Value.[] Value.kind@ if ret end
+        ko-kinds @ i 8 * + @ let c in
+            c kc-id let id in
+                id 0 == c 16 shr 255 band 0 != or if ret end
+                id kd-shown let a n in
+                    ct-tb from + 1 + ct-tb-n @ from - 1 - a n starts_with? if ret end
+                    "\e[2m" tb-rp-c ':' tb-byte a n tb-append "\e[0m" tb-rp-c
+                end
+            end
+        end
+    end
+end
+
 # A str's cell: its text for the first, nothing more for the second; as
 # numbers when there is no such text.
 [*, i:int | part:int] -> [* | shown:bool]

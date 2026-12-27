@@ -226,7 +226,7 @@ word none match [1] => 5 end end
 word brk 3 for i in i match [1] => break [*] => i puti end end cr end
 brk\n" cmd_stdin run
     out "l2> end\n" assert-contains
-    out "<5> 10 20 30 70 30\n" assert-contains
+    out "<5> 10:int 20:int 30:int 70:int 30:int\n" assert-contains
     out "33\n" assert-contains
     out "0\n" assert-contains
     err "error" assert-not-contains

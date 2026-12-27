@@ -162,6 +162,6 @@ type-of Nope
 " write-scratch let p pn in
         scratch l2s-in "--repl" cmd_arg p pn file_read drop cmd_stdin run
     end
-    out "Pt(x: 0, y: 5)\n" assert-contains out "Col.blue\n" assert-contains out "<2> 2 2" assert-contains
+    out "Pt(x: 0, y: 5)\n" assert-contains out "Col.blue\n" assert-contains out "<2> 2:int 2:int" assert-contains
     out+err "'Nope' is no struct" assert-contains
 end

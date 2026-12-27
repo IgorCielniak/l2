@@ -97,6 +97,10 @@ l2c's said `(l2c)`).
   instead of 69, `l2db` 231 instead of 313. `L2_PREFIX_IMAGE=off` does without, `L2_PREFIX_IMAGE=check` compares with a compile from
   nothing, `L2_PREFIX_IMAGE=why` (and `-v 1`) tells why an image is used or not. See "The cache" in docs/compiler.md.
 - Fixed: with `async_uring.sl`, `--debug` or `--check-rstack`, a read given up just as its bytes came lost them; `--check-threads` reported the rings of two threads as a race.
+- `async.sl`, `taskgroup.sl`: a task that starts, ends, is cancelled or has a time limit costs about the same however many others wait. With 5000 idle connections `examples/http_server_async.sl` takes 0.1 ms of processor time for a request on a new connection, 3 ms before.
+- `ev_sched_run` (`evloop.sl`) costs what `sched_run` does, a third to a half of before, and goes over to `epoll` as it does. A task may wait for a descriptor that the loop watches too.
+- The servers in `examples/` let 4096 clients wait to be accepted (`tcp_listen`'s backlog; 16 to 128 before). When more came at once than fit, the rest were kept waiting for a second.
+- Fixed: with `--check-memory`, a program could crash when a task ended from outside freed memory in its outermost word.
 - `async.sl`: `sched_run` goes over from `poll` to `epoll` by itself when many tasks wait and few are ready at a time. A server with 5000 connections of which 50 are busy takes a quarter of the processor time for a request. Nothing changes for few descriptors.
 - Fixed: a test that hung stayed for ever when the runner was killed (`test.sl`).
 - Fixed: a program did not assemble at `-O3` when compile-time code cloned or renamed an `:asm` word of the library (`symbol ... not defined`).

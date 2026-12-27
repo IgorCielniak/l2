@@ -3140,7 +3140,7 @@ end
 global od_on        # 1: bt-walk runs for this rule
 global od_made      # NAME of each `make NAME CONTAINER(` of the files (a smap): an OdWord
 global od_here      # the same of this file
-global od_words     # the words NAME.set the files define (a smap)
+global od_words     # the words NAME.set the files define, and an enum's value set (a smap)
 global od_files     # each file's name (without its directory): a smap of its OdFile
 global od_zero      # what this file and the files it imports define that pushes one value
                     # and does nothing else (a smap): 1 a global, 2 a const or an enum's value
@@ -3348,6 +3348,12 @@ word order-prepare
                             i 1 + tok-text let a n in
                                 a n ".set" ends_with? if
                                     f.words@ a n smap_has? nip if od_words @ a n 1 smap_set drop end
+                                end
+                                i "enum" tok= if
+                                    a n ".set" str_cat let v vn in
+                                        f.zero@ v vn smap_has? nip if od_words @ v vn 1 smap_set drop end
+                                        v vn str_free
+                                    end
                                 end
                             end
                         end

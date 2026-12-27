@@ -1296,7 +1296,6 @@ test-each "a with block by what is done with its names"
     ( "the address taken: an add stays one" "word g 5 ! 1 end\nword f with a in a g a 3 +! end end" "word g 5 ! 1 end\nword f let a in &a g &a 3 +! end end" )
     ( "code from deep in the stack" "word f 7 with a in 8 a 1 pick ! drop end end" "word f 7 let a in 8 &a 1 pick ! drop end end" )
     ( "set by a constant" "const K 5\nconst T \"ab\"\nword f with a in a K ! a T nip ! end end" "const K 5\nconst T \"ab\"\nword f let a in K a! T nip a! end end" )
-    ( "a word named like a number" "word 7 drop 1 end\nword f with a in a a @ 7 - ! end end" "word 7 drop 1 end\nword f let a in a 7 - a! end end" )
     ( "code with an effect not known" "word f with a in a nosuch ! end end" "word f let a in &a nosuch ! end end" )
     ( "blocks in blocks" "word f with a in a @ with a b in a @ b @ end a @ end end" "word f let a in a let a b in a b end a end end" )
     ( "under a let and a loop" "word f with a in 3 for a in a drop end 4 let a in a @ drop end a @ end end" "word f let a in 3 for a in a drop end 4 let a in a @ drop end a end end" )

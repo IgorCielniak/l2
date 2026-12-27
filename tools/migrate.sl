@@ -4334,8 +4334,6 @@ word wt-step
             i "if" tok= if d 1 < if -1 0 else i 1 + d 1 - wt-chain end ret end
             i lt-quote? if i 1 + wt-close-of dup 0 < if 0 else 1 + d 1 + end ret end
             a u8@ '&' == n 1 > and if i 1 + d 1 + ret end
-            # (a number, before the words: some program has one of its name)
-            a u8@ '0' - 10 u< n 1 > a u8@ '-' == and if a 1 + u8@ '0' - 10 u< else 0 end or if i 1 + d 1 + ret end
             " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
             # (a number is one, whatever another file names a word)
             a n am-number? if wt_mine @ if wt_mine @ a n smap_contains? not else 1 end if i 1 + d 1 + ret end end
@@ -5682,7 +5680,7 @@ word wt-learn-const
         i 1 + tok-kind let kind in
             kind Kind.string == if drop 2 end
             kind Kind.char == if drop 1 end
-            kind Kind.plain == if i 1 + tok-text drop dup u8@ '-' == if 1 + end u8@ '0' - 10 u< if drop 1 end end
+            kind Kind.plain == if i 1 + tok-text am-number? if drop 1 end end
         end
         let e in e if wt_all @ i tok-text e wt-learn drop end end
     end

@@ -122,6 +122,12 @@ test-each "a wrong effect is an error"
     end
 end
 
+test "a type there is not, of an :asm word nobody calls too"
+    "[n:foo -> ]\nword w drop end\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+    "[int:foo -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+    "[n:foo:rax -> ]\n:asm w { } ;\nword main 0 end\n" "error[warning-kinds]: 'foo' is no type" says
+end
+
 test-each "what is no effect"
     ( "[int int]" "an effect above a word has a `->`" )
     ( "[int -> int -> int]" "a second -> in the effect" )

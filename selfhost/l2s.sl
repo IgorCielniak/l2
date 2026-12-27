@@ -5962,6 +5962,7 @@ word fx-analyse
     opt-eff @ 4 == if kx-rounds ret end
     dfr-check-bodies
     "warning: stack effect: word '" 48 "warning-stack-effect" fx-report
+    ef-types-known
     kw-report
     mz-report-all
 end

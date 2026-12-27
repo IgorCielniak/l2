@@ -3641,7 +3641,10 @@ word kw-tb-item
         let a n in
             # (an item without a name: its type; `_1` is what l2s_effect.sl calls one)
             n 1 > if a c@ '_' == a 1 + c@ '0' - 10 u< and else 0 end if
-                a n ':' index_of_byte dup 0 < if drop 0 end dup a + a! n swap - n!
+                a n ':' index_of_byte dup 0 < if
+                    drop c.kind@ kc-id dup if kd-name tb-append ret end drop 0
+                end
+                dup a + a! n swap - n!
             end
             n if a c@ ':' == if a 1 + a! n 1 - n! end end
             a n tb-append

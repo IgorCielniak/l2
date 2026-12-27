@@ -643,6 +643,22 @@ end
 
 global ef-miss                  # -W effect-missing (1), --no-effects (2)
 
+#ef-types-known [*] -> [*]
+# The types in the effects of the program's own words that no check has read (an
+# :asm word that nobody calls): one that there is not is an error too.
+word ef-types-known
+    kd-off @ kf-tab @ 0 == or if ret end
+    kf-tabn @ nwords @ min for i in
+        kf-tab @ i 8 * + @ 0 == if
+            dict i Entry.[] let e:Entry in
+                e lw-rec let r:Def in
+                    r.effect@ if r.file@ own-file? else 0 end if e kf-of drop end
+                end
+            end
+        end
+    end
+end
+
 #ef-missing [*] -> [*]
 # The words of the program's own files without an effect: a warning a file.
 word ef-missing

@@ -217,7 +217,20 @@ word hab-effect?
         a addr-file dup 0 == if ret end
         File.start@ let from in
             a while dup from > if dup 1 - c@ '\n' != else 0 end do 1 - end
-            dup a over - "word " text-starts? swap a over - "[*" has-text? and
+            from!
+            from a over - "word " text-starts? not if 0 ret end
+            # (the [ right after the name, and a -> before its ])
+            from 5 + from!
+            while from a < if from c@ ' ' != else 0 end do from 1 + from! end
+            while from a < if from c@ ' ' == else 0 end do from 1 + from! end
+            from a < if from c@ '[' == else 0 end not if 0 ret end
+            from 1 +
+            while dup c@ dup ']' != swap dup '\n' != swap 0 != and and do
+                dup c@ '-' == if dup 1 + c@ '>' == if drop 1 ret end end
+                1 +
+            end
+            # (`[*, a | b] -> [* | c]`)
+            drop from 1 + c@ '*' ==
         end
     end
 end
@@ -227,7 +240,7 @@ end
 # text to write (either may be none; both: it is no such word).
 word hab-word
     let a n in
-        n 1 == if a c@ dup ',' == swap '|' == or else 0 end if
+        n 1 == if a c@ dup ',' == swap '|' == or else a n ':' index_of_byte 0 >= a n "->" s= or a n kd-find-last 0 >= or end if
             a hab-effect? if "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" "" ret end
         end
         a n match

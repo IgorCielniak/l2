@@ -49,6 +49,7 @@ const LU_FIELD 4        # NAME.field@, NAME.len
 const LU_QUOT 5         # q( NAME | ... )
 const LU_STORE 6        # a ! on the address of a with local that is on the stack
 const LU_PTR 7          # &NAME of a let's name
+const LU_ADD 8          # NAME+!
 
 const LR_BODY 0         # the word's own body
 const LR_BRANCH 1       # an if's branch or a match's clause
@@ -1642,13 +1643,13 @@ word __lx_name
         end
         a n __lx_find
         let l:LxLocal in l if l __lx_read 1 ret end end
-        n 1 > if a n + 1 - c@ 33 == else 0 end if
-            a n 1 - __lx_find
+        a n ll_local_set for cut in
+            a n 1 - cut - __lx_find
             let l:LxLocal in
                 l if l.how@ LX_LET == else 0 end if
                     l __lx_str? if "" "" __lx_take drop "" "" __lx_take drop
-                    else "" "" __lx_take l swap __lx_kind_of! end
-                    l LU_SET __lx_use 1 ret
+                    else "" "" __lx_take cut if drop else l swap __lx_kind_of! end end
+                    l cut if LU_ADD else LU_SET end __lx_use 1 ret
                 end
             end
         end
@@ -1665,7 +1666,7 @@ word __lx_name
                     l LU_FIELD __lx_use 1 ret
                 end
                 l.kindn@ 0 == if 0 ret end
-                l.kind@ l.kindn@ a bn + n bn - str_cat 2dup ll_find -rot str_free
+                l.kind@ l.kindn@ a bn + n bn - ll_field_find
                 let d in
                     d 0 < if 0 ret end
                     d l __lx_call l LU_FIELD __lx_use
@@ -2067,9 +2068,18 @@ word __lx_tally
     end
 end
 
+#__lx_sets? [*, name:ptr, name_len:int | l:LxLocal] -> [* | flag:flag]
+# The text is NAME! or NAME+! of the local's name.
+word __lx_sets?
+    let a n l:LxLocal in
+        a n ll_local_set for cut in a n 1 - cut - l.name@ l.namen@ streq if 1 ret end end
+        0
+    end
+end
+
 #__lx_uses [*, l:LxLocal, b0:int | b1:int] -> [* | n:int]
 # How many times the tokens name the local.
-word __lx_uses let l b0 b1 in l b0 b1 LU_PTR __lx_tally 6 for i in l b0 b1 i __lx_tally + end end end
+word __lx_uses let l b0 b1 in l b0 b1 LU_PTR __lx_tally l b0 b1 LU_ADD __lx_tally + 6 for i in l b0 b1 i __lx_tally + end end end
 
 #__lx_use_at [* | k:int] -> [*, l:LxLocal | how:int]
 # The local token k uses, and how (0 -1: none).
@@ -2111,7 +2121,7 @@ word __lx_pass_locals
                     elif l.esc@ if
                         "the address of '" l.name@ l.namen@ str_cat "' is taken (&" __lx_cat l.name@ l.namen@ __lx_cat
                         "): the new word would have a copy of it" __lx_cat p -rot __lx_no
-                    elif l b0 b1 LU_SET __lx_tally if
+                    elif l b0 b1 LU_SET __lx_tally l b0 b1 LU_ADD __lx_tally or if
                         l b0 b1 __lx_live? if
                             1 l.out!
                             __lx_rets @ 0 >= if
@@ -2331,7 +2341,7 @@ end
 # before.
 word __lx_kept_kind?
     let l:LxLocal in
-        l __lx_s0 @ __lx_s1 @ LU_SET __lx_tally 0 == l.kind@ l.kindn@ "int byte flag float" __lx_in? or
+        l __lx_s0 @ __lx_s1 @ LU_SET __lx_tally l __lx_s0 @ __lx_s1 @ LU_ADD __lx_tally or 0 == l.kind@ l.kindn@ "int byte flag float" __lx_in? or
     end
 end
 
@@ -2807,7 +2817,7 @@ word lx_plan
             p.why@ not if
                 __lx_locals @ da_len for i in
                     __lx_locals @ i da_get
-                    let l:LxLocal in l.name@ l.namen@ na nn streq na nn l.name@ l.namen@ starts_with? nn l.namen@ 1 + == and if na nn + 1 - c@ '!' == else 0 end or if p "the word has a local of that name" __lx_say_no end end
+                    let l:LxLocal in l.name@ l.namen@ na nn streq na nn l __lx_sets? or if p "the word has a local of that name" __lx_say_no end end
                 end
             end
             __lx_walk_end
@@ -2835,7 +2845,7 @@ word __lx_binding
                             b1 b0 - 1 + for j in
                                 b0 j + __lx_text
                                 let a n in
-                                    n l.namen@ 1 + == if a n l.name@ l.namen@ starts_with? a n + 1 - c@ '!' == and if b0 j + hidden! end end
+                                    a n l __lx_sets? if b0 j + hidden! end
                                 end
                             end
                         end

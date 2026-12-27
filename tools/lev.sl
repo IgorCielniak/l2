@@ -9952,11 +9952,11 @@ word local-name
 end
 
 #local-use [*, addr | len] -> [*, addr | len]
-# The local a word names: NAME of NAME!, NAME.ptr and NAME.len (a let
+# The local a word names: NAME of NAME! and NAME+!, NAME.ptr and NAME.len (a let
 # local set, a str's parts), else the word.
 word local-use
     let a n in
-        n 1 > if a n + 1 - c@ 33 == else 0 end if a n 1 - ret end
+        a n ll_local_set dup if a n rot - ret end drop
         n 4 > if a n + 4 - 4 ".ptr" streq a n + 4 - 4 ".len" streq or else 0 end if a n 4 - ret end
         a n
     end
@@ -11019,6 +11019,38 @@ word effect-chosen
     end
 end
 
+#rename-at [*, buf, at:ptr, name_len, new | new_len] -> [* | count]
+# The places of the buffer's text (a dyn_arr in order, freed) that have a name
+# of that length given the new one: one change for u.  How many.
+word rename-at
+    let b:Buf at nn ra rn in
+        at da_len
+        let count in
+            count if
+                b.tb@ tb_group_begin
+                # (from the end: the places before stay where they are)
+                count for k in b.tb@ at count 1 - k - da_get nn ra rn tb_replace end
+                b.tb@ tb_group_end
+            end
+            at da_free
+            count
+        end
+    end
+end
+
+#rename-local [*, new:ptr | new_len:int] -> [* | count]
+# The local at the cursor renamed in its word (0: there is none).
+word rename-local
+    0 cpos ll_local_places let ra rn places in
+        places 0 == if 0 ret end
+        places 1 da_get 16 da_new let nn at in
+            places da_len 2 / for k in at places k 2 * da_get da_push at! end
+            places da_free
+            cbuf at nn ra rn rename-at
+        end
+    end
+end
+
 #rename-in [*, buf, name, name_len, new | new_len] -> [* | count]
 # Each token NAME (and &NAME) of the buffer's text renamed: one change for
 # u.  How many.
@@ -11054,22 +11086,7 @@ word rename-in
                 end
                 drop
                 at @ da_sort at swap !
-                # (from the end: the places before stay where they are)
-                at @ da_len
-                let count in
-                    count if
-                        b.tb@ tb_group_begin
-                        count
-                        while dup 0 > do
-                            1 -
-                            b.tb@ at @ 2 pick da_get nn ra rn tb_replace
-                        end
-                        drop
-                        b.tb@ tb_group_end
-                    end
-                    at @ da_free
-                    count
-                end
+                b at @ nn ra rn rename-at
             end
             ta tn str_free
         end
@@ -11087,6 +11104,14 @@ word ex-rename
     ex-arg dup 0 == if 2drop "rename: a new name" say-err ret end
     str_copy
     analyse drop
+    2dup rename-local let count in
+        count if
+            str_free
+            64 strbuf_new "renamed " strbuf_append count strbuf_append_int " in 1 buffer" strbuf_append
+            dup strbuf_str str_copy say-str strbuf_free
+            ret
+        end
+    end
     name-at-cursor
     # (&NAME: the name)
     over c@ 38 == over 1 > and if
@@ -11166,13 +11191,10 @@ end command "fmt"
 # checkout's selfhost/l2s, an install's l2s), then l2s on the PATH.
 word find-compiler
     g_compiler @ if ret end
-    "selfhost/l2s" "l2s"
-    2 upto
-        drop
-        ll_root @ ll_root_n @ 2swap path_join
-        2dup is_file? if g_compiler_n! g_compiler! ret end
-        str_free
-    end
+    ll_root @ ll_root_n @ "selfhost/l2s" path_join 2dup is_file? if g_compiler_n! g_compiler! ret end
+    str_free
+    ll_root @ ll_root_n @ "l2s" path_join 2dup is_file? if g_compiler_n! g_compiler! ret end
+    str_free
     "l2s" str_copy g_compiler_n! g_compiler!
 end
 
@@ -15110,6 +15132,35 @@ word qf-key
     0
 end
 
+#ref-add [*, path, path_len, text, text_len | at] -> [*]
+# The place of the text on the quickfix list, with its line.
+word ref-add
+    let pa pn ta tn at in
+        ta tn at line-end-of
+        at while dup 0 > if ta over 1 - + c@ 10 != else 0 end do 1 - end
+        let le ls in
+            0 ta at ls do-count-lines
+            let ln in
+                pa pn ln 1 + at ls - 1 + ta ls + le ls - qf-add
+            end
+        end
+    end
+end
+
+#local-refs [*] -> [* | done]
+# The places of the local at the cursor on the quickfix list (0: it is none).
+word local-refs
+    0 cpos ll_local_places let places in
+        places 0 == if 0 ret end
+        cbuf buf-abs cbuf Buf.tb@ tb_text let fa fn ta tn in
+            places da_len 2 / for k in fa fn ta tn places k 2 * da_get ref-add end
+            ta tn str_free fa fn str_free
+        end
+        places da_free
+        1
+    end
+end
+
 #refs-in [*, path, path_len, text, text_len, name | name_len] -> [*]
 # The tokens NAME (and &NAME) of the text on the quickfix list.
 word refs-in
@@ -15120,19 +15171,7 @@ word refs-in
             while dup toks ll_ntoks < do
                 toks over 4 ll_tok LK_WORD == if
                     ta tn toks 3 pick ll_text na nn _ls_name_skip
-                    dup 0 >= if
-                        toks 2 pick 0 ll_tok +
-                        let at in
-                            ta tn at line-end-of
-                            at while dup 0 > if ta over 1 - + c@ 10 != else 0 end do 1 - end
-                            let le ls in
-                                0 ta at ls do-count-lines
-                                let ln in
-                                    pa pn ln 1 + at ls - 1 + ta ls + le ls - qf-add
-                                end
-                            end
-                        end
-                    else drop end
+                    dup 0 >= if toks 2 pick 0 ll_tok + let at in pa pn ta tn at ref-add end else drop end
                 end
                 1 +
             end
@@ -15166,7 +15205,8 @@ word c-references
     with na nn in
         nn @ 0 == if "no word at the cursor" say-err na @ nn @ str_free ret end
         "references of " na @ nn @ str_cat 2dup qf-clear str_free
-        cbuf l2-file? analyse and if
+        cbuf l2-file? analyse and dup if local-refs else 0 end if drop
+        elif if
             # (the files analysed, a buffer's text for one open)
             ll_paths @ strlist_len upto
                 with i in

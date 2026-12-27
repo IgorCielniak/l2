@@ -500,7 +500,7 @@ other clauses.
 Stack code gets hard to read when a word juggles three or four values. `let`
 takes values off the stack and gives them names. The last name gets the top of
 the stack. Inside the block a name pushes its value. `NAME!` gives it a new
-value:
+value, and `NAME+!` adds to it: `3 n+!` is `n 3 + n!`:
 
 ```l2
 import stdlib.sl
@@ -743,7 +743,7 @@ word sum-to
 end
 ```
 
-Worth keeping: `sum x + sum!` adds x to the local `sum`.
+Worth keeping: `sum x + sum!` adds x to the local `sum`. `x sum+!` is the same, shorter.
 
 </details>
 

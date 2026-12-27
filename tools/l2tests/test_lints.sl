@@ -531,6 +531,7 @@ end
 test-each "local-hides-word: NAME! sets a local where a word NAME! is"
     ( "a word before it" "word tally! drop end\nword f let tally in 1 tally! tally 2 tally! end end" "3:23 3:38" )
     ( "a word after it, its first place" "word f let tally in 1 tally! tally 2 tally! end end\nword tally! drop end" "2:23" )
+    ( "words after them, the second's local not the first" "word f let v in 1 v! end end\nword g let tally cut in 1 tally! 2 cut! end end\nword tally! drop end\nword cut! drop end" "3:27 3:36" )
     ( "a library's word" "word f let cell in 1 cell! cell end end" "2:22" )
     ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
     ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )

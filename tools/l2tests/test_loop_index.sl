@@ -413,6 +413,13 @@ end
 " "1246 1201 840 840 1246 \n0 13 \n" same-in-modes
 end
 
+test "loop-index takes a literal: no other token, after a word whose body has one"
+    "li.sl" "import stdlib.sl\nword main 3 for cr 1.5 loop-index drop end 0 end\n" write-scratch 2drop
+    scratch l2s-in "--check --no-cache li.sl" args run
+    code 1 assert=
+    err "'loop-index' takes the loop's number, a literal right before it" assert-contains
+end
+
 test "a read in an inline word reaches the word's own loops"
     "import stdlib.sl
 #show [*] -> [*]

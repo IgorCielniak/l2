@@ -1,0 +1,7 @@
+re:^\s+add qword \[rbp - \d+\], 2001$
+re:^\s+add qword \[rbp - \d+\], -2002$
+re:^\s+add qword \[rbp - \d+\], 1$
+re:^\s+add \[rbp - \d+\], r\w+$
+re:^\s+add qword \[r\w+\], 2006$
+re:^\s+add qword \[rbp - \d+\], -2007$
+re:^\s+add r\w+, 2004$

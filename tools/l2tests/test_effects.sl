@@ -390,6 +390,66 @@ word main 1 2 turn puti puti \"a\" plus puti u8@ puti 3 4 later puti 0 end
 " "122974" prints
 end
 
+const LETTERED "import float.sl
+type Metre int
+[a a -> bool]
+word same == end
+[a b a -> b]
+word mid drop nip end
+[a -> a a]
+word twice dup end
+[x:any y:any -> bool]
+word loose == end
+[a:rax a:rcx -> bool:rax]
+:asm eq {
+    cmp rax, rcx
+    sete al
+    movzx rax, al
+} ;
+[int -> int]
+word next 1 + end
+word main CODE 0 end
+"
+
+#lettered [*, code, code_len, want | want_len] -> [*]
+# What the call of a word with letters says (empty: nothing).
+word lettered
+    let c cn w wn in
+        LETTERED "CODE" c cn replace "" compiled ok
+        wn if err w wn assert-contains else err "" assert-str= end
+    end
+end
+
+test-each "one letter is one type, at a call"
+    ( "1.5 3 same drop" "'same' takes values of one type for each 'a', but gets a float and an int" )
+    ( "1 1.5 2.5 mid drop" "'mid' takes values of one type for each 'a', but gets an int and a float" )
+    ( "1.5 3 eq drop" "'eq' takes values of one type for each 'a', but gets a float and an int" )
+    ( "8 alloc argc same drop" "but gets a ptr and an int" )
+    ( "argc 5 as Metre same drop" "but gets an int and a Metre" )
+    ( "1.5 twice next 2drop" "'next' takes int, but gets a float" )
+    ( "1 1.5 2 mid next drop" "'next' takes int, but gets a float" )
+    # (a literal, 0 for an address, unknown, any)
+    ( "5 as Metre 3 same drop 8 alloc 0 same drop 1.5 0 same drop" "" )
+    ( "8 alloc @ 1.5 same drop" "" )
+    ( "1.5 3 loose drop" "" )
+    lettered
+end
+
+test "what leaves another type than its letter's"
+    "[a -> a]\nword size drop 8 end\nword main 1 size drop 0 end\n"
+    "error[effect-wrong]: 'size' leaves an int for its output 'a', the type of an input, whatever that is\n" says
+    err "p.sl:3:7" assert-contains
+end
+
+test-each "the type of what a ptr or a container holds is not read yet"
+    ( "[ptr(float) -> int]" "3:2" ) ( "[int xs:List(int) -> int]" "3:6" )
+    let e en at atn in
+        e en "\nword f 2drop 1 end\nword main 0 end\n" str_cat
+        "the type of what a ptr or a container holds cannot be written yet: leave out the brackets" says
+        err at atn assert-contains
+    end
+end
+
 test "a type of the program: type NAME BASE"
     "type Count int
 type Range (ptr int)

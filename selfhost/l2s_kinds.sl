@@ -470,7 +470,7 @@ word b-kind-info
     end
 end
 
-#kd-as [*] -> [* | id]
+#kd-as [*] -> [* | id:int]
 # The kind after `as` (the token), read.
 word kd-as
     kd-init

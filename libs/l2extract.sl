@@ -1381,8 +1381,9 @@ end
 
 #__lx_is_one [*] -> [*]
 # The is? at the token (is.sl): its value for a flag; a local among the
-# elements is read.
+# elements is read.  The elements are no code, as a match's pattern is none.
 word __lx_is_one
+    LR_HEAD __lx_k @ __lx_enter
     __lx_k @ 2 + __lx_step_to
     __lx_toks @ __lx_k @ 4 ll_tok LK_STRING == if 2 else 1 end for "" "" __lx_take drop end
     while __lx_k @ __lx_to @ < if __lx_k @ "]" __lx_is? not else 0 end do
@@ -1390,6 +1391,7 @@ word __lx_is_one
         __lx_pass
     end
     "flag" "int" __lx_cell __lx_push
+    __lx_leave
     __lx_pass
 end
 

@@ -446,7 +446,7 @@ end
 word __diff_kept
     let sb mark a n in
         sb mark strbuf_append_char a n strbuf_append
-        n if a n + 1 - c@ 10 == else 0 end not if "\n\\ No newline at end of file\n" strbuf_append end
+        n if a n + 1 - u8@ 10 == else 0 end not if "\n\\ No newline at end of file\n" strbuf_append end
     end
 end
 

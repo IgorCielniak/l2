@@ -36,7 +36,7 @@ end
 word text
     let n f fl in
         area @ AREA + n - let a in
-            n upto a + f fl rnd + c@ c! end
+            n upto a + f fl rnd + u8@ u8! end
             a
         end
     end
@@ -51,7 +51,7 @@ word find
         start
         while dup m + n <= do
             0
-            while dup m < if s 2 pick + over + c@ p 2 pick + c@ == else 0 end do 1 + end
+            while dup m < if s 2 pick + over + u8@ p 2 pick + u8@ == else 0 end do 1 + end
             m >= if ret end
             1 +
         end
@@ -75,7 +75,7 @@ end
 #searches [*, n:int | m:int] -> [*]
 word searches
     let n m in
-        area @ m upto let j in area @ j + "ab" drop 2 rnd + c@ c! end end drop
+        area @ m upto let j in area @ j + "ab" drop 2 rnd + u8@ u8! end end drop
         n "aab" text let s in
             # (now and then the pattern is in the text)
             n m >= 3 rnd 0 == and if s n m - 1 + rnd + area @ m memmove end
@@ -83,7 +83,7 @@ word searches
                 s n area @ m start index_of_from s n area @ m start find != if n "index_of_from" fail end
             end
             s n area @ m last_index_of s n area @ m find-last != if n "last_index_of" fail end
-            0 n upto s + c@ 'a' == + end
+            0 n upto s + u8@ 'a' == + end
             s n 'a' count_byte != if n "count_byte" fail end
             s n 353 count_byte s n -1 count_byte bor if n "count_byte of no byte" fail end
         end
@@ -98,20 +98,20 @@ word letters
         n LETTERS @ 15 text let s in
             s n str_copy let t tn in
                 t tn to_upper! 2drop
-                n upto let i in t i + c@ s i + c@ char_upper != if n "to_upper!" fail end end end
+                n upto let i in t i + u8@ s i + u8@ char_upper != if n "to_upper!" fail end end end
                 # and compare: the same but for the case, then one byte off
                 s n t tn strcasecmp s n t tn streq_ci 1 != or if n "strcasecmp" fail end
                 n if
                     n rnd let i in
-                        t i + dup c@ 1 bxor c!
-                        s i + c@ char_lower t i + c@ char_lower -
+                        t i + dup u8@ 1 bxor u8!
+                        s i + u8@ char_lower t i + u8@ char_lower -
                         s n t tn strcasecmp != if n "strcasecmp" fail end
                     end
                     s n t tn 1 - strcasecmp t tn 1 - s n strcasecmp neg != if n "strcasecmp" fail end
                 end
                 s t n memmove
                 t tn to_lower! 2drop
-                n upto let i in t i + c@ s i + c@ char_lower != if n "to_lower!" fail end end end
+                n upto let i in t i + u8@ s i + u8@ char_lower != if n "to_lower!" fail end end end
                 t tn str_free
             end
         end
@@ -127,7 +127,7 @@ word fields
         n if
             n "ab " text let s in
                 n rnd n rnd let at k in
-                    s at + 5 c!
+                    s at + 5 u8!
                     s k _plain_len at k min != if k "_plain_len" fail end
                 end
             end
@@ -135,7 +135,7 @@ word fields
         n ESCAPED @ 11 text let s in
             s n str_escape let e en in
                 # no byte of it is one a literal cannot hold
-                en upto e + c@ dup 32 < swap 127 == or if n "str_escape" fail end end
+                en upto e + u8@ dup 32 < swap 127 == or if n "str_escape" fail end end
                 e en str_unescape let u un ok in
                     u un s n streq ok and not if n "str_unescape" fail end
                     u un str_free
@@ -143,7 +143,7 @@ word fields
                 e en str_free
             end
             # the run a string takes as it is
-            0 while dup n < if s over + c@ dup 32 >= over 34 != and swap 92 != and else 0 end do 1 + end
+            0 while dup n < if s over + u8@ dup 32 >= over 34 != and swap 92 != and else 0 end do 1 + end
             dup s n _plain_len != if n "_plain_len" fail end
             n 1 + rnd let k in k min s k _plain_len != if k "_plain_len" fail end end
             # the fields: no white space in one, and all of the rest
@@ -151,11 +151,11 @@ word fields
                 0 l strlist_len upto l swap strlist_get
                     let f fn in
                         fn 0 == if n "split_ws" fail end
-                        fn upto f + c@ is_space? if n "split_ws" fail end end
+                        fn upto f + u8@ is_space? if n "split_ws" fail end end
                         fn +
                     end
                 end
-                0 n upto s + c@ is_space? 0 == + end
+                0 n upto s + u8@ is_space? 0 == + end
                 != if n "split_ws" fail end
                 l strlist_free
             end
@@ -173,7 +173,7 @@ word put-digits
         let count in
             n
             count for
-                dup base u% dup 10 < if 48 + else 87 + end buf r@ 1 - + swap c!
+                dup base u% dup 10 < if 48 + else 87 + end buf r@ 1 - + swap u8!
                 base u/
             end
             drop
@@ -197,12 +197,12 @@ word number
                 not swap x != or if base "parse_base" fail end
             end end
             # in decimal
-            b 100 + 45 c!
+            b 100 + 45 u8!
             x 0 < if b 101 + x neg 10 0 put-digits else b 100 + x 10 0 put-digits end b 100 + - let k in
                 x int>str b 100 + k streq not if k "int>str" fail end
                 16 strbuf_new "x" strbuf_append x strbuf_append_int "y" strbuf_append
                 dup strbuf_str let s sn in
-                    sn k 2 + != s 1 + b 100 + k memeq not or s k 1 + + c@ 'y' != or if k "strbuf_append_int" fail end
+                    sn k 2 + != s 1 + b 100 + k memeq not or s k 1 + + u8@ 'y' != or if k "strbuf_append_int" fail end
                 end
                 strbuf_free
                 b 100 + k parse_int not swap x != or if k "parse_int" fail end
@@ -240,7 +240,7 @@ wrapping
 word decode
     let s n in
         n 0 == if -1 0 ret end
-        s c@ dup 128 < if 1 ret end
+        s u8@ dup 128 < if 1 ret end
         dup 224 band 192 == if
             31 band 2 128
         elif dup 240 band 224 == if
@@ -254,7 +254,7 @@ word decode
             size n > if 65533 1 ret end
             cp
             size 1 - upto
-                1 + s + c@
+                1 + s + u8@
                 dup 192 band 128 != if 2drop 65533 1 ret end
                 63 band swap 6 shl bor
             end
@@ -279,11 +279,11 @@ word utf8
         256 upto let b0 in
             [ 0 0x7f 0x80 0x8f 0x90 0x9f 0xa0 0xbf 0xc0 0xff ] let l in
                 l foreach let b1 in
-                    s b0 c! s 1 + b1 c!
-                    s 2 + 0x80 c! s 3 + 0xbf c!
+                    s b0 u8! s 1 + b1 u8!
+                    s 2 + 0x80 u8! s 3 + 0xbf u8!
                     5 upto s swap same-decode end
-                    s 2 + 0xc0 c! s 4 same-decode
-                    s 2 + 0xbf c! s 3 + 0x7f c! s 4 same-decode
+                    s 2 + 0xc0 u8! s 4 same-decode
+                    s 2 + 0xbf u8! s 3 + 0x7f u8! s 4 same-decode
                 end end
                 l arr_free
             end
@@ -296,7 +296,7 @@ word utf8
         end
         n 8 + "az09" text let s in
             s n 8 + utf8_valid? 1 != if n "utf8_valid?" fail end
-            s n 8 + rnd + 0x80 c!
+            s n 8 + rnd + 0x80 u8!
             s n 8 + utf8_valid? 0 != if n "utf8_valid?" fail end
         end
     end end

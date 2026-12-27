@@ -668,7 +668,7 @@ word c-memchr
     let p c n in
         0
         while dup n < do
-            p over + c@ c 255 band == if p + ret end
+            p over + u8@ c 255 band == if p + ret end
             1 +
         end
         drop 0
@@ -678,7 +678,7 @@ end
 #c-strlen [* | s:ptr] -> [* | n:int]
 word c-strlen
     dup
-    while dup c@ 0 != do 1 + end
+    while dup u8@ 0 != do 1 + end
     swap -
 end
 
@@ -686,7 +686,7 @@ end
 word c-strcmp
     let a b in
         begin
-            a c@ b c@
+            a u8@ b u8@
             over over != if - ret end
             drop 0 == if 0 ret end
             a 1 + a! b 1 + b!
@@ -699,7 +699,7 @@ word c-strncmp
     let a b n in
         0
         while dup n < do
-            a over + c@ b 2 pick + c@
+            a over + u8@ b 2 pick + u8@
             over over != if - nip ret end
             drop 0 == if drop 0 ret end
             1 +
@@ -716,7 +716,7 @@ word c-strncasecmp
     let a b n in
         0
         while dup n < do
-            a over + c@ c-tolower b 2 pick + c@ c-tolower
+            a over + u8@ c-tolower b 2 pick + u8@ c-tolower
             over over != if - nip ret end
             drop 0 == if drop 0 ret end
             1 +
@@ -733,8 +733,8 @@ word c-strrchr
     let s c in
         0 s
         begin
-            dup c@ c 255 band == if nip dup end
-            dup c@ 0 == if drop ret end
+            dup u8@ c 255 band == if nip dup end
+            dup u8@ 0 == if drop ret end
             1 +
         again
     end
@@ -768,8 +768,8 @@ word c-strchr
     let s c in
         s
         begin
-            dup c@ c 255 band == if ret end
-            dup c@ 0 == if drop 0 ret end
+            dup u8@ c 255 band == if ret end
+            dup u8@ 0 == if drop 0 ret end
             1 +
         again
     end
@@ -784,7 +784,7 @@ word c-strstr
             s
             begin
                 dup t n c-strncmp 0 == if ret end
-                dup c@ 0 == if drop 0 ret end
+                dup u8@ 0 == if drop 0 ret end
                 1 +
             again
         end
@@ -795,7 +795,7 @@ end
 word c-strcspn
     let s r in
         0
-        while s over + c@ dup 0 != if r swap c-strchr 0 == else drop 0 end do 1 + end
+        while s over + u8@ dup 0 != if r swap c-strchr 0 == else drop 0 end do 1 + end
     end
 end
 
@@ -820,19 +820,19 @@ end
 word c-strtol
     let s e b in
         s
-        while dup c@ c-isspace do 1 + end
+        while dup u8@ c-isspace do 1 + end
         0
         let p neg in
-            p c@ '-' == if 1 neg! p 1 + p! elif p c@ '+' == if p 1 + p! end
+            p u8@ '-' == if 1 neg! p 1 + p! elif p u8@ '+' == if p 1 + p! end
             b 0 == b 16 == or if
-                p c@ '0' == p 1 + c@ 32 bor 'x' == and p 2 + c@ 16 c-digit 0 >= and if
+                p u8@ '0' == p 1 + u8@ 32 bor 'x' == and p 2 + u8@ 16 c-digit 0 >= and if
                     p 2 + p! 16 b!
                 end
             end
-            b 0 == if p c@ '0' == if 8 else 10 end b! end
+            b 0 == if p u8@ '0' == if 8 else 10 end b! end
             0 p
             let v q in
-                while q c@ b c-digit dup 0 >= if v b * + v! 1 else drop 0 end do
+                while q u8@ b c-digit dup 0 >= if v b * + v! 1 else drop 0 end do
                     q 1 + q!
                 end
                 e if e q p == if s else q end ! end
@@ -1001,7 +1001,7 @@ word tx-string
     let t:CBuf in
         t.len@ 1 + ca-alloc
         dup t.data@ t.len@ memmove
-        dup t.len@ + 0 c!
+        dup t.len@ + 0 u8!
     end
     tx-n tx-n @ 1 - !
 end
@@ -1012,7 +1012,7 @@ word tx-into
     let b s t:CBuf in
         s 0 > if
             b t.data@ t.len@ s 1 - min memmove
-            b t.len@ s 1 - min + 0 c!
+            b t.len@ s 1 - min + 0 u8!
         end
         t.len@
     end
@@ -1050,31 +1050,31 @@ word c-sscanf
     let s f args ai count failed width conv ss se d k in 0 with p in
         p s !
         begin
-            f c@ 0 == if break end
-            f c@ c-isspace if
-                while p @ c@ c-isspace do p p @ 1 + ! end
+            f u8@ 0 == if break end
+            f u8@ c-isspace if
+                while p @ u8@ c-isspace do p p @ 1 + ! end
                 f 1 + f!
                 continue
             end
-            f c@ '%' != if
-                p @ c@ f c@ != if break end
+            f u8@ '%' != if
+                p @ u8@ f u8@ != if break end
                 p p @ 1 + ! f 1 + f!
                 continue
             end
             f 1 + f!
             0 width!
-            while f c@ c-isdigit do width 10 * f c@ '0' - + width! f 1 + f! end
-            while f c@ 'l' == f c@ 'h' == or do f 1 + f! end
-            f c@ conv!
+            while f u8@ c-isdigit do width 10 * f u8@ '0' - + width! f 1 + f! end
+            while f u8@ 'l' == f u8@ 'h' == or do f 1 + f! end
+            f u8@ conv!
             f 1 + f!
             conv 'n' == if
                 args ai 8 * + @ p @ s - !
                 ai 1 + ai!
                 continue
             end
-            p @ c@ 0 == if count 0 == if -1 count! end break end
+            p @ u8@ 0 == if count 0 == if -1 count! end break end
             conv 'c' == if
-                args ai 8 * + @ p @ c@ c!
+                args ai 8 * + @ p @ u8@ u8!
                 p p @ 1 + ! ai 1 + ai! count 1 + count!
                 continue
             end
@@ -1088,19 +1088,19 @@ word c-sscanf
             end
             conv '[' != if break end
             f ss!
-            while f c@ ']' != do f 1 + f! end
+            while f u8@ ']' != do f 1 + f! end
             f se!
             f 1 + f!
             args ai 8 * + @ d!
             0 k!
             while
-                width 0 == k width < or if p @ c@ ss se c-in-set else 0 end
+                width 0 == k width < or if p @ u8@ ss se c-in-set else 0 end
             do
-                d k + p @ c@ c!
+                d k + p @ u8@ u8!
                 p p @ 1 + ! k 1 + k!
             end
             k 0 == if break end
-            d k + 0 c!
+            d k + 0 u8!
             ai 1 + ai! count 1 + count!
         again
         args ca-free
@@ -1114,11 +1114,11 @@ word c-in-set
     let c s e in
         c 0 == if 0 ret end
         while s e < do
-            s 2 + e < if s 1 + c@ '-' == else 0 end if
-                c s c@ >= c s 2 + c@ <= and if 1 ret end
+            s 2 + e < if s 1 + u8@ '-' == else 0 end if
+                c s u8@ >= c s 2 + u8@ <= and if 1 ret end
                 s 3 + s!
             else
-                s c@ c == if 1 ret end
+                s u8@ c == if 1 ret end
                 s 1 + s!
             end
         end
@@ -1134,7 +1134,7 @@ word c-str-of
     let a n in
         n 1 + ca-alloc
         dup a n memmove
-        dup n + 0 c!
+        dup n + 0 u8!
     end
 end
 
@@ -1176,13 +1176,13 @@ word ssa-string
                 h 0x5353415f4c495431 !
                 h 8 + k !
                 h 16 + a n memmove
-                h 16 + n + 0 c!
+                h 16 + n + 0 u8!
                 h 16 +
             end
             0
             let s i in
                 while i n < do
-                    s i + c@ 0 == if s i + 255 c! end
+                    s i + u8@ 0 == if s i + 255 u8! end
                     i 1 + i!
                 end
                 s
@@ -1364,7 +1364,7 @@ word ssa-list-end?
                 # (the je's label: up to the line's end)
                 24
                 let k in
-                    while k bn < if b k + c@ '\n' != else 0 end do k 1 + k! end
+                    while k bn < if b k + u8@ '\n' != else 0 end do k 1 + k! end
                     b k + bn k - ssa-le-b s=
                 end
             end
@@ -1390,18 +1390,18 @@ word ssa-label-word
         n 1 + ca-alloc 0 0
         let s k j in
             while j n < do
-                a j + c@ '_' == j 2 + n < and if
-                    a j + 1 + c@ ssa-hex-value a j + 2 + c@ ssa-hex-value
+                a j + u8@ '_' == j 2 + n < and if
+                    a j + 1 + u8@ ssa-hex-value a j + 2 + u8@ ssa-hex-value
                     let h l in
                         h 0 >= l 0 >= and if
-                            s k + h 4 shl l bor c!
+                            s k + h 4 shl l bor u8!
                             k 1 + k! j 3 + j!
                         else
-                            s k + '_' c! k 1 + k! j 1 + j!
+                            s k + '_' u8! k 1 + k! j 1 + j!
                         end
                     end
                 else
-                    s k + a j + c@ c! k 1 + k! j 1 + j!
+                    s k + a j + u8@ u8! k 1 + k! j 1 + j!
                 end
             end
             # (the decoded name's word when it has a label of its own: a
@@ -1546,7 +1546,7 @@ word ssa-text-ops
                 a @ m @ "    call w_" starts_with? if
                     9
                     let j in
-                        while j m @ < if a @ j + c@ '\n' != else 0 end do j 1 + j! end
+                        while j m @ < if a @ j + u8@ '\n' != else 0 end do j 1 + j! end
                         j m @ < if
                             a @ 9 + j 9 - ssa-label-word
                             let e:Entry in
@@ -1561,7 +1561,7 @@ word ssa-text-ops
                 end
                 # (a word's address: the whole text, the push of it next)
                 a @ m @ "    lea rax, [rel " starts_with? m @ 19 > and if
-                    a @ m @ + 2 - c@ ']' == a @ m @ + 1 - c@ '\n' == and
+                    a @ m @ + 2 - u8@ ']' == a @ m @ + 1 - u8@ '\n' == and
                     i 1 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 1 == else 0 end and if
                         a @ 18 + m @ 20 - ssa-label-word
                         let e:Entry in
@@ -1782,11 +1782,11 @@ word ssa-dec-at
     let pa pm v neg j in
         pa @ pm @
         let a m in
-            m 0 > if a c@ '-' == else 0 end if 1 neg! 1 j! end
+            m 0 > if a u8@ '-' == else 0 end if 1 neg! 1 j! end
             j
             let j0 in
-                while j m < if a j + c@ dup '0' >= swap '9' <= and else 0 end do
-                    v 10 * a j + c@ '0' - + v!
+                while j m < if a j + u8@ dup '0' >= swap '9' <= and else 0 end do
+                    v 10 * a j + u8@ '0' - + v!
                     j 1 + j!
                 end
                 j j0 == if 0 0 ret end
@@ -1856,8 +1856,8 @@ word ssa-user-label
             a m "L_" starts_with? if
                 0
                 let j in
-                    while j m < if a j + c@ ssa-lab-char? else 0 end do j 1 + j! end
-                    j 2 + m <= if a j + c@ ':' == a j + 1 + c@ '\n' == and else 0 end if
+                    while j m < if a j + u8@ ssa-lab-char? else 0 end do j 1 + j! end
+                    j 2 + m <= if a j + u8@ ':' == a j + 1 + u8@ '\n' == and else 0 end if
                         4 def ssa-push-kind a j c-str-of Op.data!
                         pa a j + 2 + ! pm m j - 2 - !
                         1 ret
@@ -1867,8 +1867,8 @@ word ssa-user-label
             a m "    jmp L_" starts_with? if
                 8
                 let j in
-                    while j m < if a j + c@ ssa-lab-char? else 0 end do j 1 + j! end
-                    j m < if a j + c@ '\n' == else 0 end if
+                    while j m < if a j + u8@ ssa-lab-char? else 0 end do j 1 + j! end
+                    j m < if a j + u8@ '\n' == else 0 end if
                         3 def ssa-push-kind a 8 + j 8 - c-str-of Op.data!
                         pa a j + 1 + ! pm m j - 1 - !
                         1 ret
@@ -1891,7 +1891,7 @@ word ssa-label-push
         a 11 + a! n 11 - n!
         0
         let l in
-            while l n < if a l + c@ '\n' != else 0 end do l 1 + l! end
+            while l n < if a l + u8@ '\n' != else 0 end do l 1 + l! end
             l 0 == l n >= or if a0 n0 0 ret end
             a l + 1 + n l - 1 -
             let b bn in
@@ -2110,17 +2110,17 @@ word line-keys-make
     dup File.path@ dup c-strlen
     let f:File nm nn in
         # (the name without its directories)
-        nn while dup 0 > if dup 1 - nm + c@ '/' != else 0 end do 1 - end
+        nn while dup 0 > if dup 1 - nm + u8@ '/' != else 0 end do 1 - end
         0xcbf29ce484222325 nm 2 pick + nn 3 pick - fnv-bytes nip
         f.start@ f.end@ 1
         let h0 p e n in
-            p while dup e < do dup c@ '\n' == if n 1 + n! end 1 + end drop
+            p while dup e < do dup u8@ '\n' == if n 1 + n! end 1 + end drop
             16 while dup n 2 * < do 2 * end
             n 1 + 8 * c-zalloc over KeySlot.size * c-zalloc 1
             let cap keys tab ln in
                 keys n !
                 while ln n <= do
-                    p while dup e < if dup c@ '\n' != else 0 end do 1 + end
+                    p while dup e < if dup u8@ '\n' != else 0 end do 1 + end
                     let q in
                         h0 p q trim-span over - fnv-bytes
                         let h in
@@ -2290,12 +2290,12 @@ word ssa-line-of
         g_ir_lf @ f == g_ir_ll @ ln <= and if drop drop g_ir_lp @ g_ir_ll @ end
         let p k in
             while k ln < if p f.end@ < else 0 end do
-                p c@ '\n' == if k 1 + k! end
+                p u8@ '\n' == if k 1 + k! end
                 p 1 + p!
             end
             g_ir_lf f ! g_ir_ll k ! g_ir_lp p !
             p
-            while dup f.end@ < if dup c@ '\n' != else 0 end do 1 + end
+            while dup f.end@ < if dup u8@ '\n' != else 0 end do 1 + end
             p - p swap
         end
     end
@@ -2306,12 +2306,12 @@ end
 # under it.
 word tx-path
     g_ir_cwd @ 0 == if
-        256 c-zalloc dup 256 syscall.getcwd 0 > not if dup 0 c! end g_ir_cwd swap !
+        256 c-zalloc dup 256 syscall.getcwd 0 > not if dup 0 u8! end g_ir_cwd swap !
     end
     file-abs-path norm-path str-text
     g_ir_cwd @ dup c-strlen
     let pa pn ca cn in
-        cn 0 > pn cn > and if pa cn ca cn s= pa cn + c@ '/' == and else 0 end if
+        cn 0 > pn cn > and if pa cn ca cn s= pa cn + u8@ '/' == and else 0 end if
             pa cn + 1 + pa! pn cn - 1 - pn!
         end
         pa pn tx-append
@@ -2346,8 +2346,8 @@ word ssa-annot-text
         ':' tx-char ln tx-int
         f ln ssa-line-of
         let la lk in
-            while lk 0 > if la c@ dup 32 == swap 9 == or else 0 end do la 1 + la! lk 1 - lk! end
-            while lk 0 > if la lk + 1 - c@ dup 32 == over 9 == or swap 13 == or else 0 end do lk 1 - lk! end
+            while lk 0 > if la u8@ dup 32 == swap 9 == or else 0 end do la 1 + la! lk 1 - lk! end
+            while lk 0 > if la lk + 1 - u8@ dup 32 == over 9 == or swap 13 == or else 0 end do lk 1 - lk! end
             lk if "  " tx-append la lk tx-append end
         end
         tx-string
@@ -2438,7 +2438,7 @@ word ssa-chk-say
                     let c in g_chk_txt g_chk_txt @ c c-xrealloc ! g_chk_cap c ! end
                 end
                 g_chk_txt @ g_chk_n @ + s n memmove
-                g_chk_txt @ g_chk_n @ + n + 10 c!
+                g_chk_txt @ g_chk_n @ + n + 10 u8!
                 g_chk_n g_chk_n @ n + 1 + !
             end
         else out s c-emit_line end
@@ -2467,7 +2467,7 @@ word ssa-chk-db
         let a n in
             0
             let i in
-                while i n < do a i + c@ tx-int "," tx-append i 1 + i! end
+                while i n < do a i + u8@ tx-int "," tx-append i 1 + i! end
             end
         end
         "10" tx-append tx-string out swap ssa-chk-say
@@ -2579,7 +2579,7 @@ word ssa-op-field?
         p i CodeOp.[] p j CodeOp.[] let a:CodeOp b:CodeOp in
             a.kind@ 7 == b.kind@ 7 == and a.y@ b.y@ == and a.y@ 1 > and not if 0 ret end
             a.x@ b.x@ let g:ptr s:ptr in
-                g a.y@ + 1 - c@ '@' == s b.y@ + 1 - c@ '!' == and not if 0 ret end
+                g a.y@ + 1 - u8@ '@' == s b.y@ + 1 - u8@ '!' == and not if 0 ret end
                 g a.y@ 1 - s b.y@ 1 - s=
             end
         end
@@ -2716,7 +2716,7 @@ end
 # caller).
 word ssa-decl-reg
     dup 0 < over 15 > or if drop -1 ret end
-    "819---23456-----" drop + c@
+    "819---23456-----" drop + u8@
     dup '-' == if drop -1 else '0' - end
 end
 
@@ -2841,7 +2841,7 @@ end
 word ssa-num
     0 0
     let s v k in
-        while s k + c@ c-isdigit do v 10 * s k + c@ '0' - + v! k 1 + k! end
+        while s k + u8@ c-isdigit do v 10 * s k + u8@ '0' - + v! k 1 + k! end
         v k 0 >
     end
 end
@@ -2867,7 +2867,7 @@ word ssa-with-word
             a 5 + ssa-num not if drop 0 ret end
             dup w.with_a!
             a 5 +
-            while dup c@ '_' != do 1 + end
+            while dup u8@ '_' != do 1 + end
             1 + ssa-num not if 2drop 0 ret end
             dup w.with_b!
             3 w.with_op!
@@ -3008,9 +3008,9 @@ word ssa-word-label-new
     dup c-strlen 0
     let a n i in
         n 0 == if "a" tx-append tx-string ret end
-        a c@ c-isdigit if "_" tx-append end
+        a u8@ c-isdigit if "_" tx-append end
         while i n < do
-            a i + c@
+            a i + u8@
             dup is_alnum? over '_' == or if
                 tx-char
             else
@@ -3055,7 +3055,7 @@ end
 word ssa-lit-of
     let l in
         l 0 == if -1 ret end
-        l c@ 'S' != if -1 ret end
+        l u8@ 'S' != if -1 ret end
         l 1 + ssa-num not if drop -1 ret end
         let k in
             k ssa-scap @ >= if -1 ret end
@@ -3108,7 +3108,7 @@ word ir_literal_load
                         0
                         size for
                             8 shl
-                            at r@ + 1 - dup n < if a + c@ else drop 0 end bor
+                            at r@ + 1 - dup n < if a + u8@ else drop 0 end bor
                         end
                         out swap !
                     end
@@ -3195,11 +3195,11 @@ word c-emit_asm_inline_from
             drop
             d.body@
             begin
-                dup c@ 0 == if drop break end
+                dup u8@ 0 == if drop break end
                 dup
-                while dup c@ dup 0 != swap '\n' != and do 1 + end
+                while dup u8@ dup 0 != swap '\n' != and do 1 + end
                 let from to in from to from - type nl to end
-                dup c@ if 1 + end
+                dup u8@ if 1 + end
             again
         end
         bld swap ssa-capture
@@ -3449,7 +3449,7 @@ word hot-pick
                 p.queue@ k 8 * + @ 0xffffff band
                 let i in
                     p.words@ i HotWord.[] HotWord.ops@
-                    dup room <= if room swap - room! taken 1 + taken! hot-tab @ i + 1 c! else drop end
+                    dup room <= if room swap - room! taken 1 + taken! hot-tab @ i + 1 u8! else drop end
                 end
             end
             taken
@@ -3476,11 +3476,11 @@ word hot-plan
         p hot-pick 0 == if 0 hot-tab! ret end
         # (those another one calls: with their arguments in registers)
         nwords @ for i in
-            hot-tab @ i + c@ if
+            hot-tab @ i + u8@ if
                 p.words@ i HotWord.[]
                 let w:HotWord in
                     w.ncalls@ for k in
-                        hot-tab @ p.calls@ w.calls@ k + HotCall.[] HotCall.to@ + dup c@ if 2 c! else drop end
+                        hot-tab @ p.calls@ w.calls@ k + HotCall.[] HotCall.to@ + dup u8@ if 2 u8! else drop end
                     end
                 end
             end
@@ -3490,7 +3490,7 @@ end
 
 #hot-called? [* | entry:Entry] -> [* | flag:flag]
 # One of the words chosen that another of them calls.
-word hot-called? dict - Entry.size / hot-tab @ + c@ 2 == end
+word hot-called? dict - Entry.size / hot-tab @ + u8@ 2 == end
 
 global hot-wrs          # the :asm words whose register entries they call,
 global hot-nwr          # how many
@@ -3535,7 +3535,7 @@ end
 
 #hot-only? [* | entry:Entry] -> [* | flag:flag]
 # The form writes the words chosen alone, and the word is none.
-word hot-only? hot-tab @ if dict - Entry.size / hot-tab @ + c@ not else drop 0 end end
+word hot-only? hot-tab @ if dict - Entry.size / hot-tab @ + u8@ not else drop 0 end end
 
 #hot-inside? [* | entry:Entry] -> [* | flag:flag]
 # A word of code known to leave its caller's return stack alone (rc-rs-pre).
@@ -3548,7 +3548,7 @@ end
 word ssa-word?
     ssa-on? not if drop 0 ret end
     opt-o3 @ if drop 1 ret end
-    dict - Entry.size / hot-tab @ + c@
+    dict - Entry.size / hot-tab @ + u8@
 end
 
 #ssa-on? [*] -> [* | flag:flag]

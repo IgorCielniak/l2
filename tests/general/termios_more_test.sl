@@ -52,7 +52,7 @@ word vmin_vtime
     64 alloc
     let t in
         0 TCGETS t syscall.ioctl drop
-        t 23 + c@ 256 * t 22 + c@ +
+        t 23 + u8@ 256 * t 22 + u8@ +
         t 64 free
     end
 end
@@ -80,7 +80,7 @@ word take
         dup 0 < if puti else
             buf swap
             for
-                dup c@
+                dup u8@
                 dup 13 == if drop "\\r" write_buf else
                 dup 10 == if drop "\\n" write_buf else putc end end
                 1 +

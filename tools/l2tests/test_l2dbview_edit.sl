@@ -538,7 +538,7 @@ test "damaged files: an error or not, but no crash"
         path file_read assert-true let whole_:str in
             400 for i in
                 whole_ str_copy let text:str in
-                    6 for k in text.ptr k 2 < if 100 below else text.len below end + 256 below c! end
+                    6 for k in text.ptr k 2 < if 100 below else text.len below end + 256 below u8! end
                     hurt text file_write 0 > assert-true
                     text str_free
                 end

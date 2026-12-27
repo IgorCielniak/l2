@@ -139,7 +139,7 @@ word compile
     code_new 0
     let src:str code:Code at in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             match
                 ['+'] => code Op.add 1 add_op
                 ['-'] => code Op.add -1 add_op
@@ -213,9 +213,9 @@ HIH
 1. The loop is `while pc code code_len < do ... pc 1 + pc! steps 1 + steps! end`.
 2. In it, get the cell's address and the argument: `tape at +` and `code.args@ pc da_get`. Then
    `match` on `code.kinds@ pc da_get`.
-3. `[Op.add] => cell cell c@ arg + 255 band c!`
+3. `[Op.add] => cell cell u8@ arg + 255 band u8!`
 4. `[Op.move] => at arg + TAPE_SIZE floormod at!`
-5. `[Op.in] => cell getc 0 max c!` makes a 0 of the -1.
+5. `[Op.in] => cell getc 0 max u8!` makes a 0 of the -1.
 6. In `main`: `",+.>,+.<." compile`, then `code run cr "%d steps\n" printf`.
 
 </details>
@@ -236,10 +236,10 @@ word run
             let cell arg in
                 code.kinds@ pc da_get
                 match
-                    [Op.add] => cell cell c@ arg + 255 band c!
+                    [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
-                    [Op.out] => cell c@ putc
-                    [Op.in] => cell getc 0 max c!       # (-1 is the end of the input)
+                    [Op.out] => cell u8@ putc
+                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
                     [_] =>
                 end
             end
@@ -323,9 +323,9 @@ end
 1. `open` is a `dyn_arr` with an index for each open `[`. At a `[` add one:
    `open code code_len da_push open!`, and then `code Op.jz 0 add_op`. The 0 is filled in later.
 2. `da_pop` leaves the array and the last element; `nip` drops the array.
-3. In `close_loop`, `code code_len` is the index the `]` will have. `da_set` takes the array, the
-   value and then the index: `code.args@ code code_len start da_set`. Do that before `add_op`.
-4. `[Op.jz] => cell c@ 0 == if arg pc! end`. The `pc 1 +` after it goes behind the bracket.
+3. In `close_loop`, `code code_len` is the index the `]` will have. `da_set_at` takes the array, the
+   value and then the index: `code.args@ code code_len start da_set_at`. Do that before `add_op`.
+4. `[Op.jz] => cell u8@ 0 == if arg pc! end`. The `pc 1 +` after it goes behind the bracket.
 
 </details>
 
@@ -339,7 +339,7 @@ word close_loop
     let code:Code open in
         open da_pop nip
         let start in
-            code.args@ code code_len start da_set
+            code.args@ start code code_len da_set_at
             code Op.jnz start add_op
         end
     end
@@ -351,7 +351,7 @@ word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             match
                 ['+'] => code Op.add 1 add_op
                 ['-'] => code Op.add -1 add_op
@@ -384,12 +384,12 @@ word run
             let cell arg in
                 code.kinds@ pc da_get
                 match
-                    [Op.add] => cell cell c@ arg + 255 band c!
+                    [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
-                    [Op.out] => cell c@ putc
-                    [Op.in] => cell getc 0 max c!       # (-1 is the end of the input)
-                    [Op.jz] => cell c@ 0 == if arg pc! end
-                    [Op.jnz] => cell c@ if arg pc! end
+                    [Op.out] => cell u8@ putc
+                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.jz] => cell u8@ 0 == if arg pc! end
+                    [Op.jnz] => cell u8@ if arg pc! end
                     [_] =>
                 end
             end
@@ -461,7 +461,7 @@ word close_loop
         open da_len 0 == if "unmatched ']'" die end
         open da_pop nip
         let start in
-            code.args@ code code_len start da_set
+            code.args@ start code code_len da_set_at
             code Op.jnz start add_op
         end
     end
@@ -474,7 +474,7 @@ word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             match
                 ['+'] => code Op.add 1 add_op
                 ['-'] => code Op.add -1 add_op
@@ -584,7 +584,7 @@ word fold
     0
     let src:str at up down sum in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             let c in
                 c up == if sum 1 + sum!
                 elif c down == if sum 1 - sum!
@@ -604,7 +604,7 @@ word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             match
                 ['+' | '-'] => src at '+' '-' fold at! code Op.add rot add_op
                 ['>' | '<'] => src at '>' '<' fold at! code Op.move rot add_op
@@ -676,7 +676,7 @@ end
    first characters.
 2. In the line for `[`: `src at clear? if ... else ... end`. The `Op.clear` stands for three
    characters.
-3. `[Op.clear] => cell 0 c!`. Now all kinds have a line, and `[_] =>` can go.
+3. `[Op.clear] => cell 0 u8!`. Now all kinds have a line, and `[_] =>` can go.
 
 </details>
 
@@ -701,7 +701,7 @@ word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             match
                 ['+' | '-'] => src at '+' '-' fold at! code Op.add rot add_op
                 ['>' | '<'] => src at '>' '<' fold at! code Op.move rot add_op
@@ -738,13 +738,13 @@ word run
             let cell arg in
                 code.kinds@ pc da_get
                 match
-                    [Op.add] => cell cell c@ arg + 255 band c!
+                    [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
-                    [Op.out] => cell c@ putc
-                    [Op.in] => cell getc 0 max c!       # (-1 is the end of the input)
-                    [Op.clear] => cell 0 c!
-                    [Op.jz] => cell c@ 0 == if arg pc! end
-                    [Op.jnz] => cell c@ if arg pc! end
+                    [Op.out] => cell u8@ putc
+                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.clear] => cell 0 u8!
+                    [Op.jz] => cell u8@ 0 == if arg pc! end
+                    [Op.jnz] => cell u8@ if arg pc! end
                 end
             end
             pc 1 + pc!
@@ -832,7 +832,7 @@ racecar a ,stressed desserts
 word count_commands
     0
     let src:str n in
-        src.len for i in src.ptr i + c@ command? n + n! end
+        src.len for i in src.ptr i + u8@ command? n + n! end
         n
     end
 end

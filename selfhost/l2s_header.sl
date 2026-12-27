@@ -58,8 +58,8 @@ end
 # --emit-header-prefix's P: what begins a C name.
 word hd-set-prefix
     let a n in
-        n 0 == if 1 else a c@ digit-value 10 < end
-        n for i in a i + c@ c-ident-char? not or end
+        n 0 == if 1 else a u8@ digit-value 10 < end
+        n for i in a i + u8@ c-ident-char? not or end
         if "--emit-header-prefix takes the start of a C name (letters, digits and _)" die-opt end
         hd-prefix a ! hd-prefixn n !
     end
@@ -558,7 +558,7 @@ word hd-member
         e.kind@ 1 != e.seen@ 0 == or if 0 0 ret end
         e.name@ e.name_len@ k kd-name
         let a n ka kn in
-            n kn 1 + > if a kn ka kn s= a kn + c@ '.' == and else 0 end if
+            n kn 1 + > if a kn ka kn s= a kn + u8@ '.' == and else 0 end if
                 a kn + 1 + n kn - 1 -
                 2dup "." has-text? if 2drop 0 0 end
             else 0 0 end
@@ -670,9 +670,9 @@ word hd-written?
         let f p in
             p 0 == if 0 ret end
             p addr-file f != if 0 ret end
-            while p c@ c-space? not if p c@ 0 != else 0 end do p 1 + p! end
-            while p c@ c-space? do p 1 + p! end
-            p e.name_len@ e.name@ e.name_len@ s= p e.name_len@ + c@ c-space? and
+            while p u8@ c-space? not if p u8@ 0 != else 0 end do p 1 + p! end
+            while p u8@ c-space? do p 1 + p! end
+            p e.name_len@ e.name@ e.name_len@ s= p e.name_len@ + u8@ c-space? and
         end
     end
 end
@@ -784,10 +784,10 @@ word hd-name-words
             i hd-fn dup HdFn.name@ swap HdFn.name_len@ 0
             let a n same in
                 hd-n @ for j in j hd-fn dup HdFn.name@ swap HdFn.name_len@ a n s= same + same! end
-                twice i + same 1 > a n hd-taken? or c!
+                twice i + same 1 > a n hd-taken? or u8!
             end
         end
-        hd-n @ for i in i hd-fn twice i + c@ hd-name-word end
+        hd-n @ for i in i hd-fn twice i + u8@ hd-name-word end
         twice hfree
     end
 end
@@ -803,7 +803,7 @@ word hd-name-word
                 a!
                 f.entry@ dup Entry.name@ swap Entry.name_len@
                 let wa wn in
-                    wn for j in wa j + c@ dup 4 shr hex_char pool-byte 15 band hex_char pool-byte end
+                    wn for j in wa j + u8@ dup 4 shr hex_char pool-byte 15 band hex_char pool-byte end
                 end
                 while a pool-free @ over - hd-taken? do '_' pool-byte end
                 pool-free @ a - n!
@@ -920,8 +920,8 @@ end
 word hd-comment
     let a n in
         n for i in
-            a i + c@
-            dup '/' == i 0 > and if a i + 1 - c@ '*' == if ' ' emit end end
+            a i + u8@
+            dup '/' == i 0 > and if a i + 1 - u8@ '*' == if ' ' emit end end
             emit
         end
     end

@@ -780,7 +780,7 @@ word uleb_decode
     0 0 0
     with a n v shift i in
         while i @ n @ < do
-            a @ i @ + c@
+            a @ i @ + u8@
             shift @ 63 > if drop 0 0 ret end
             dup 127 band shift @ shl v @ bor v swap !
             shift 7 +!
@@ -799,7 +799,7 @@ word sleb_decode
     0 0 0
     with a n v shift i in
         while i @ n @ < do
-            a @ i @ + c@
+            a @ i @ + u8@
             shift @ 63 > if drop 0 0 ret end
             dup 127 band shift @ shl v @ bor v swap !
             shift 7 +!

@@ -369,7 +369,7 @@ word __bracket
                     y.col@ used >= if col y.col! ret end
                     all p y.line@ y.col@ __char index_of_byte let k in
                         k 0 >= if
-                            all.ptr k + c@ all.ptr k 1 bxor + c@ 0 let this other deep in
+                            all.ptr k + u8@ all.ptr k 1 bxor + u8@ 0 let this other deep in
                                 200000 for
                                     p y.line@ y.col@ __char let ch in
                                         ch this == if deep 1 + deep! elif ch other == if deep 1 - deep! end
@@ -593,7 +593,7 @@ word mux_copy_hits
                                 y.cells@ i cells + @ 0xffffffff band if
                                     p t n i __match i - 0 max for k in
                                         y.places@ i k + cells + @ let at in
-                                            at 16 shr y.top@ - let r in r p.rows@ u< if y.hits@ r p.cols@ * + at 0xffff band + 1 c! end end
+                                            at 16 shr y.top@ - let r in r p.rows@ u< if y.hits@ r p.cols@ * + at 0xffff band + 1 u8! end end
                                         end
                                     end
                                 end
@@ -713,7 +713,7 @@ inline word __paint 32 shl over @ 0xffffffff band bor ! end
 word mux_copy_marks
     let p:MuxPane row to selected found in
         p mux_copy let y:MuxCopy in
-            y.hits@ if p.cols@ for i in y.hits@ row p.cols@ * + i + c@ if to i cells + found __paint end end end
+            y.hits@ if p.cols@ for i in y.hits@ row p.cols@ * + i + u8@ if to i cells + found __paint end end end
             y.sel@ MuxSelection.none != if
                 y y.top@ row + p.cols@ p __bounds __bounds_at let from end_ in
                     end_ p.cols@ min from - 0 max for i in to from i + cells + selected __paint end

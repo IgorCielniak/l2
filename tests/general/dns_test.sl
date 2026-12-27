@@ -19,11 +19,11 @@ word hex>bytes
     0 0
     with s n buf i k in
         while i @ n @ < do
-            s @ i @ + c@ 32 == if
+            s @ i @ + u8@ 32 == if
                 i i @ 1 + !
             else
                 buf @ k @ +
-                s @ n @ i @ _hex_at 4 shl s @ n @ i @ 1 + _hex_at bor c!
+                s @ n @ i @ _hex_at 4 shl s @ n @ i @ 1 + _hex_at bor u8!
                 k k @ 1 + !
                 i i @ 2 + !
             end
@@ -36,7 +36,7 @@ end
 # Prints the bytes as hex.
 word put_hex
     for
-        dup c@ dup 4 shr hex_char putc 15 band hex_char putc
+        dup u8@ dup 4 shr hex_char putc 15 band hex_char putc
         1 +
     end
     drop cr
@@ -144,7 +144,7 @@ end
 #fake_answer [*, msg, n, qtype, rdata | rdlen] -> [* | len]
 word fake_answer
     let msg n qtype rd rl in
-        msg 2 + 129 c! msg 3 + 128 c!
+        msg 2 + 129 u8! msg 3 + 128 u8!
         msg 6 + 1 be16!
         msg n +
         dup 49164 be16! 2 +
@@ -206,7 +206,7 @@ word long_name
     let labels ll buf in
         buf 1024 97 memset
         0 while dup labels < do
-            dup 0 > if buf over ll 1 + * + 1 - 46 c! end
+            dup 0 > if buf over ll 1 + * + 1 - 46 u8! end
             1 +
         end
         drop
@@ -216,7 +216,7 @@ word long_name
             msg id na nl qt dns_query_build puti
             # nothing written past the longest query (12 + 255 + 4 bytes)
             0 msg 271 + dup DNS_MSG_SIZE + 271 - swap
-            while 2dup > do dup c@ 0 != if rot 1 + -rot end 1 + end 2drop
+            while 2dup > do dup u8@ 0 != if rot 1 + -rot end 1 + end 2drop
             32 putc puti cr
             msg DNS_MSG_SIZE free
         end
@@ -292,7 +292,7 @@ word truncating_server
     let ufd lfd buf from in
         ufd buf DNS_MSG_SIZE from sock_recvfrom
         let n in
-            buf 2 + 131 c! buf 3 + 128 c!
+            buf 2 + 131 u8! buf 3 + 128 u8!
             ufd buf n from sock_sendto ignore
         end
         lfd tcp_accept

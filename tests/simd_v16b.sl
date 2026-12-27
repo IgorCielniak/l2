@@ -42,9 +42,9 @@ macro each (name op ref) `
     0 0
     let i bad in
         while i 1024 < do
-            va i 1 * + c@ vb i 1 * + c@ vc i 1 * + c@
+            va i 1 * + u8@ vb i 1 * + u8@ vc i 1 * + u8@
             let x y z in $ref end as int
-            vo i 1 * + c@ != if bad 1 + bad! end
+            vo i 1 * + u8@ != if bad 1 + bad! end
             i 1 + i!
         end
         $name bad told
@@ -84,9 +84,9 @@ word fill
     0
     let i in
         while i 1024 < do
-            va i 1 * + i number c!
-            vb i 1 * + i 5 % if i 7 * 3 + else i end number c!
-            vc i 1 * + i 13 * 5 + 3 / number c!
+            va i 1 * + i number u8!
+            vb i 1 * + i 5 % if i 7 * 3 + else i end number u8!
+            vc i 1 * + i 13 * 5 + 3 / number u8!
             i 1 + i!
         end
     end
@@ -130,22 +130,22 @@ word part_3
     each "v16b_andnot" `let x:v16b y:v16b z:v16b in x y v16b_andnot end` `x y bnot band`
     each "v16b_not" `let x:v16b y:v16b z:v16b in x v16b_not end` `x bnot 255 band`
     each "v16b_select" `let x:v16b y:v16b z:v16b in x y v16b> z y v16b_select end` `x y > if z else y end`
-    each "v16b_splat" `let x:v16b y:v16b z:v16b in x 5 v16b_lane v16b_splat end` `va i 16 / 16 * + 5 + c@`
-    each "v16b_set" `let x:v16b y:v16b z:v16b in x y 11 v16b_lane i 15 band v16b_set end` `i 15 band i 16 / 15 band == if vb i 16 / 16 * + 11 + else va i + end c@`
-    each "v16b_zip_lo" `let x:v16b y:v16b z:v16b in x y v16b_zip_lo end` `i 1 band if vb else va end i 16 / 16 * + i 15 band 2 / + c@`
+    each "v16b_splat" `let x:v16b y:v16b z:v16b in x 5 v16b_lane v16b_splat end` `va i 16 / 16 * + 5 + u8@`
+    each "v16b_set_lane" `let x:v16b y:v16b z:v16b in x y 11 v16b_lane i 15 band swap v16b_set_lane end` `i 15 band i 16 / 15 band == if vb i 16 / 16 * + 11 + else va i + end u8@`
+    each "v16b_zip_lo" `let x:v16b y:v16b z:v16b in x y v16b_zip_lo end` `i 1 band if vb else va end i 16 / 16 * + i 15 band 2 / + u8@`
 end
 wrapping
 
 #part_4 [*] -> [*]
 word part_4
-    each "v16b_zip_hi" `let x:v16b y:v16b z:v16b in x y v16b_zip_hi end` `i 1 band if vb else va end i 16 / 16 * + i 15 band 2 / 8 + + c@`
-    whole "v16b_lane" `i 15 band v16b_lane` `p i 15 band + c@`
-    whole "v16b_mask" `v16b_mask` `0 0 let r j in while j 16 < do p j + c@ 7 shr j shl r bor r! j 1 + j! end r end`
-    whole "v16b_sum" `v16b_sum` `0 0 let r j in while j 16 < do p j + c@ r + r! j 1 + j! end r end`
-    whole "v16b_diff" `vb i 16 * + v16b@ v16b_diff` `0 0 let r j in while j 16 < do p j + c@ vb i 16 * + j + c@ - dup 0 < if neg end r + r! j 1 + j! end r end`
-    whole "v16b_diffs" `vb i 16 * + v16b@ v16b_diffs v2i_sum` `0 0 let r j in while j 16 < do p j + c@ vb i 16 * + j + c@ - dup 0 < if neg end r + r! j 1 + j! end r end`
-    whole "v16b_diffs v2i_1" `vb i 16 * + v16b@ v16b_diffs v2i_1` `0 0 let r j in 8 j! while j 16 < do p j + c@ vb i 16 * + j + c@ - dup 0 < if neg end r + r! j 1 + j! end r end`
-    each "v16b>v4i" `let x:v16b y:v16b z:v16b in x v16b>v4i as v16b end` `i 3 band if 0 else va i 16 / 16 * + i 15 band 4 / + c@ end`
+    each "v16b_zip_hi" `let x:v16b y:v16b z:v16b in x y v16b_zip_hi end` `i 1 band if vb else va end i 16 / 16 * + i 15 band 2 / 8 + + u8@`
+    whole "v16b_lane" `i 15 band v16b_lane` `p i 15 band + u8@`
+    whole "v16b_mask" `v16b_mask` `0 0 let r j in while j 16 < do p j + u8@ 7 shr j shl r bor r! j 1 + j! end r end`
+    whole "v16b_sum" `v16b_sum` `0 0 let r j in while j 16 < do p j + u8@ r + r! j 1 + j! end r end`
+    whole "v16b_diff" `vb i 16 * + v16b@ v16b_diff` `0 0 let r j in while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r + r! j 1 + j! end r end`
+    whole "v16b_diffs" `vb i 16 * + v16b@ v16b_diffs v2i_sum` `0 0 let r j in while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r + r! j 1 + j! end r end`
+    whole "v16b_diffs v2i_1" `vb i 16 * + v16b@ v16b_diffs v2i_1` `0 0 let r j in 8 j! while j 16 < do p j + u8@ vb i 16 * + j + u8@ - dup 0 < if neg end r + r! j 1 + j! end r end`
+    each "v16b>v4i" `let x:v16b y:v16b z:v16b in x v16b>v4i as v16b end` `i 3 band if 0 else va i 16 / 16 * + i 15 band 4 / + u8@ end`
 end
 wrapping
 

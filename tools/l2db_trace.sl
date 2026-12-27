@@ -224,21 +224,21 @@ word tr-insn
     let p start small wide in
         0 g_in_two! 0 g_in_rel! 0 g_in_mod!
         begin
-            p c@ let b in
+            p u8@ let b in
                 b 0x66 == if 1 small!
                 elif b 0xf2 == b 0xf3 == or b 0x2e == or b 0x3e == or b 0x64 == or b 0x65 == or b 0xf0 == or if
                 else break end
             end
             p 1 + p!
         again
-        p c@ 0xf0 band 0x40 == if p c@ 8 band wide! p 1 + p! end
+        p u8@ 0xf0 band 0x40 == if p u8@ 8 band wide! p 1 + p! end
         p g_in_op!
-        p c@ let op in
+        p u8@ let op in
             op 0x62 == op 0xc4 == or op 0xc5 == or if 0 ret end
             0
             let more in
                 op 0x0f == if
-                    1 g_in_two! p 1 + p! p c@ op!
+                    1 g_in_two! p 1 + p! p u8@ op!
                     op 0x38 == op 0x3a == or if
                         # (three bytes: all have a modrm)
                         op 0x3a == if 1 more! end
@@ -250,7 +250,7 @@ word tr-insn
                 let r_no in
                     op g_in_two @ tr-modrm? if
                         p g_in_mod!
-                        p c@ let m in
+                        p u8@ let m in
                             p 1 + p!
                             m 3 shr 7 band r_no!
                             m 6 shr m 7 band let mod rm in
@@ -258,7 +258,7 @@ word tr-insn
                                     mod 0 == rm 5 == and if p g_in_rel! p 4 + p!
                                     else
                                         rm 4 == if
-                                            p c@ 7 band 5 == mod 0 == and if p 4 + p! end
+                                            p u8@ 7 band 5 == mod 0 == and if p 4 + p! end
                                             p 1 + p!
                                         end
                                         mod 1 == if p 1 + p! elif mod 2 == if p 4 + p! end
@@ -282,7 +282,7 @@ word tr-near? let x in x -0x80000000 >= x 0x7fffffff <= and end end
 #tr-call-by? [*, op | two] -> [* | flag]
 # The instruction is a call by a register or from memory.
 word tr-call-by?
-    0 == swap 0xff == and if g_in_mod @ c@ 3 shr 7 band dup 2 == swap 3 == or else 0 end
+    0 == swap 0xff == and if g_in_mod @ u8@ 3 shr 7 band dup 2 == swap 3 == or else 0 end
 end
 
 # A slot: at most 32 bytes of code, then a cell it may read.
@@ -298,33 +298,33 @@ word tr-slot
         s TR_SLOT + g_tr_slots_end @ > if 0 ret end
         code tr-insn not if 0 ret end
         b TR_SLOT 0xcc memset_bytes
-        a g_in_len @ + g_in_op @ c@ g_in_two @
+        a g_in_len @ + g_in_op @ u8@ g_in_two @
         let next op two in
             0
             let n in
                 two 0 == op 0xe8 == and if
                     # (a call: the return address is the one it has there)
-                    b 0x35ff u16! b 2 + 26 u32! b 6 + 0xe9 c!
+                    b 0x35ff u16! b 2 + 26 u32! b 6 + 0xe9 u8!
                     b 7 + next g_in_op @ 1 + i32@ + s 11 + - u32!
                     b 32 + next !
                     11 n!
                 elif two 0 == op 0xe9 == op 0xeb == or and if
-                    b 0xe9 c!
+                    b 0xe9 u8!
                     b 1 + next op 0xe9 == if g_in_op @ 1 + i32@ else g_in_op @ 1 + i8@ end + s 5 + - u32!
                     5 n!
                 elif two 0 == op 0x70 >= and op 0x7f <= and two op 0x80 >= and op 0x8f <= and or if
                     # (a branch: taken from here, or on to the jump back)
-                    b 0x0f c! b 1 + op 15 band 0x80 bor c!
+                    b 0x0f u8! b 1 + op 15 band 0x80 bor u8!
                     b 2 + next two if g_in_op @ 2 + i32@ else g_in_op @ 1 + i8@ end + s 6 + - u32!
                     6 n!
                 elif two 0 == op 0xe0 >= and op 0xe3 <= and if 0 ret
                 elif op two tr-call-by? if
                     # (a call by a register or from memory: the return address, then a jump)
-                    g_in_mod @ c@ let m in
+                    g_in_mod @ u8@ let m in
                         m 0xc0 band 0xc0 != m 7 band 4 == and m 3 shr 7 band 3 == or if 0 ret end
                         b 0x35ff u16! b 2 + 26 u32!
                         b 6 + code g_in_len @ memcpy 2drop
-                        b 6 + g_in_mod @ code - + m 16 + c!
+                        b 6 + g_in_mod @ code - + m 16 + u8!
                         b 32 + next !
                         g_in_rel @ if
                             next g_in_rel @ i32@ + s 6 + g_in_len @ + - let d in
@@ -347,7 +347,7 @@ word tr-slot
                 # (and back)
                 next s n 5 + + - let d in
                     d tr-near? not if 0 ret end
-                    b n + 0xe9 c! b n 1 + + d u32!
+                    b n + 0xe9 u8! b n 1 + + d u32!
                 end
             end
         end
@@ -462,7 +462,7 @@ word tr-point-new
             g_tr_points @ a p hm_set drop
             # (in g_bps too, with its byte: what takes breakpoints out takes it out)
             a -1 0 bp-add
-            g_bps @ g_tr_buf @ c@ bp-count 1 - 4 * 2 + da_set
+            g_bps @ g_tr_buf @ u8@ bp-count 1 - 4 * 2 + swap da_set_at
             a g_tr_buf @ tr-slot p.slot!
             a 204 tr-byte! drop
             p
@@ -511,7 +511,7 @@ word tr-info-read
             found at addr >= and at addr size + < and not if ret end
             g_elf @ elf_data off + at addr - +
         end
-        dup 0 while over over + c@ do 1 + end nip
+        dup 0 while over over + u8@ do 1 + end nip
         lines g_tr_info!
     end
 end
@@ -523,7 +523,7 @@ word tr-info
         g_tr_info @ not if 0 ret end
         g_tr_info @ strlist_len for i in
             g_tr_info @ i strlist_get let la ln in
-                ln 2 > if la c@ sort == else 0 end if
+                ln 2 > if la u8@ sort == else 0 end if
                     la ln 9 split_char let f in
                         f strlist_len 4 > if f 1 strlist_get a n streq if f ret end end
                         f strlist_free
@@ -544,7 +544,7 @@ word tr-defines?
             0
             f strlist_len 1 - for i in
                 f i strlist_get let wa wn in
-                    wa c@ '#' == if break end
+                    wa u8@ '#' == if break end
                     wa wn "word" streq wa wn ":asm" streq or if f i 1 + strlist_get a n streq if drop 1 break end end
                 end
             end
@@ -602,7 +602,7 @@ word tr-source-effect
                         l 1 < if "" ret end
                         sl l 1 - strlist_get trim let la ln in
                             ln 0 == if "" ret end
-                            la c@ '#' != if "" ret end
+                            la u8@ '#' != if "" ret end
                             la ln ha hn starts_with? if la hn 1 - + ln hn 1 - - ret end
                         end
                     again
@@ -635,7 +635,7 @@ word tr-kind-source
                             la ln "kind " starts_with? if
                                 la 5 + ln 5 - trim let ka kn in
                                     ka kn a n starts_with? kn n > and if
-                                        ka n + c@ 32 == if ka n + kn n - trim ret end
+                                        ka n + u8@ 32 == if ka n + kn n - trim ret end
                                     end
                                 end
                             end
@@ -685,7 +685,7 @@ word tr-kind
                             # (a type the debug information does not have: an address, or a number)
                             a n tr-struct-named? if TR_HEX else TR_ANY end it.form! ret
                         end
-                        ba c@ '(' == if
+                        ba u8@ '(' == if
                             ba 1 + bn 1 - 2dup ")" index_of dup 0 < if drop else nip end split_ws let ps in
                                 ps strlist_len 1 max it.cells!
                                 ps strlist_len 2 == if ps 0 strlist_get "ptr" streq ps 1 strlist_get "int" streq and else 0 end
@@ -757,7 +757,7 @@ word tr-items
         a n "R:" index_of dup 0 > if n! else drop end
         a n "|" index_of 0 < if a n trim "*" streq if items 0 else items -1 end ret end
         a n "," " " replace let sa sn in
-            sn for k in sa k + c@ '|' == if sa k + 32 c! end end
+            sn for k in sa k + u8@ '|' == if sa k + 32 u8! end end
             sa sn split_ws let ws in
                 ws strlist_len for i in
                     ws i strlist_get let wa wn in
@@ -1649,7 +1649,7 @@ word tr-find-words
                 g_tr_args @ strlist_len for i in
                     g_tr_args @ i strlist_get let pa pn in
                         a n pa pn glob_match? a n tr-plain-name pa pn glob_match? or if
-                            g_tr_found @ 1 i da_set
+                            g_tr_found @ i 1 da_set_at
                             a n g_elf @ g_syms @ k da_get elf_sym_value sa sn "wr_" starts_with? tr-word-at
                             break
                         end

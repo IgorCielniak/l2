@@ -22,7 +22,7 @@ v2i_shr by 7
 v2i_mul32
 v2i_splat
 v2i_make
-v2i_set
+v2i_set_lane
 v2i_swap
 v2i_zip_lo
 v2i_zip_hi

@@ -801,8 +801,8 @@ word thunk
     dup code-next @ < if "[error] eval: the code region is full" l2s-die end
     dup thunk-lo swap !
     let a t in
-        t 0x49 c! t 1 + 0xbb c! t 2 + a !
-        t 10 + 0x41 c! t 11 + 0xff c! t 12 + 0xe3 c!
+        t 0x49 u8! t 1 + 0xbb u8! t 2 + a !
+        t 10 + 0x41 u8! t 11 + 0xff u8! t 12 + 0xe3 u8!
         t
     end
 end
@@ -1056,7 +1056,7 @@ word lib-dirs
     pool-free @
     let a n start in
         a n pool-append
-        n 0 > if a n + 1 - c@ '/' != if "/" pool-str end end
+        n 0 > if a n + 1 - u8@ '/' != if "/" pool-str end end
         pool-free @ start -
         let dn in
             0 incs entry dup start Text.at! dn Text.len!
@@ -1078,7 +1078,7 @@ word l2s-exe
         ct-tb-n @
         let s in
             a n tb-append
-            n 0 > if a n + 1 - c@ '/' != if '/' tb-byte end end
+            n 0 > if a n + 1 - u8@ '/' != if '/' tb-byte end end
             "selfhost/l2s" tb-append 0 tb-byte
             s tb-take str-text drop
         end
@@ -1596,7 +1596,7 @@ word ev-check-refs
             i refs entry
             let e:Ref in
                 e.why@ 2 == e.by@ 0 != and if
-                    reached e.by@ entry-no + c@ i m-nrefs @ >= or if
+                    reached e.by@ entry-no + u8@ i m-nrefs @ >= or if
                         dg-emit e.by@ !
                         dg-col e.col@ ! dg-len 1 ! dg-line e.line@ !
                         ct-tb-n @
@@ -1631,7 +1631,7 @@ word ev-reach
     let base cbase in
         reached base + nwords @ base - 0 memset_bytes
         top-cnt @ for
-            top-list @ top-cnt @ r@ - 8 * + @ entry-no reached + 1 c!
+            top-list @ top-cnt @ r@ - 8 * + @ entry-no reached + 1 u8!
         end
         1
         let more in
@@ -1642,14 +1642,14 @@ word ev-reach
                     while i ncalls @ < do
                         cl-tab i CallSite.[]
                         let s:CallSite in
-                            s.by@ as Entry entry-no dup base >= if reached + c@ else drop 0 end if
+                            s.by@ as Entry entry-no dup base >= if reached + u8@ else drop 0 end if
                                 s.name@ s.name_len@ find-name
                                 let t in
                                     # (an immediate word ran as the text was read: no
                                     # call, but its address, as in reach-call)
                                     t 0 != if t entry-no base >= t Entry.flags@ 0x1000001 band 1 != and else 0 end if
-                                        reached t entry-no + c@ not if
-                                            reached t entry-no + 1 c! 1 more!
+                                        reached t entry-no + u8@ not if
+                                            reached t entry-no + 1 u8! 1 more!
                                         end
                                     end
                                 end
@@ -1673,7 +1673,7 @@ word ev-check-taints
         while i nwords @ < do
             taints i Taint.[]
             let t:Taint in
-                t.has@ if reached i + c@ else 0 end if
+                t.has@ if reached i + u8@ else 0 end if
                     t.name@ t.name_len@ find-name
                     let c in
                         c 0 == if 1 else taints c entry-no Taint.[] Taint.has@ not end if
@@ -1706,7 +1706,7 @@ word ev-put-literals
             k strings entry dup Text.at@ swap Text.len@
             let a n in
                 n for
-                    a n + r@ - c@ put-dec "," type
+                    a n + r@ - u8@ put-dec "," type
                 end
             end
             "0" say
@@ -1763,8 +1763,8 @@ word ev-epilogue
             al.name@ str-text put-name ":" say "    jmp " type
             obuf @ al.entry@ Entry.label@ +
             let p in
-                while p c@ ':' != do
-                    p c@ emit p 1 + p!
+                while p u8@ ':' != do
+                    p u8@ emit p 1 + p!
                 end
             end
             nl
@@ -1843,8 +1843,8 @@ end
 word ev-stack-ref
     let at start na nn in
         at
-        while dup start > if dup 1 - c@ '\n' != else 0 end do 1 - end
-        while dup at < if dup c@ 33 < else 0 end do 1 + end
+        while dup start > if dup 1 - u8@ '\n' != else 0 end do 1 - end
+        while dup at < if dup u8@ 33 < else 0 end do 1 + end
         let q in
             q "lea " drop 4 memeq not if ret end
             q "mov" drop 3 memmove
@@ -2381,7 +2381,7 @@ word ev-release
             b.labels@ i +
             let l in
                 l pv-lmc @ < if pv-lm @ l 8 * + 0 ! end
-                l li-mcap @ < if li-marks @ l + 0 c! end
+                l li-mcap @ < if li-marks @ l + 0 u8! end
             end
         end
         labels b.labels@ ! pv-lab b.pv_lab@ !

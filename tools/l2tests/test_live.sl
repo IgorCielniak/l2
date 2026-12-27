@@ -115,8 +115,8 @@ word next-line
         begin
             g_out @ POLLIN 10000 wait_fd 0 <= if break end
             g_out @ b 1 read 1 != if break end
-            b c@ 10 == if break end
-            sb b c@ strbuf_append_char drop
+            b u8@ 10 == if break end
+            sb b u8@ strbuf_append_char drop
         again
         b 8 free
         sb strbuf_detach
@@ -265,7 +265,7 @@ test "where unshare is refused, as in a container"
 import linux.sl
 #insn [*, at, code, jt, jf | k] -> [* | at]
 word insn
-    let p code jt jf k in p code u16! p 2 + jt c! p 3 + jf c! p 4 + k u32! p 8 + end
+    let p code jt jf k in p code u16! p 2 + jt u8! p 3 + jf u8! p 4 + k u32! p 8 + end
 end
 word main
     64 alloc

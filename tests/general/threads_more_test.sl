@@ -157,8 +157,8 @@ word printer
     16 thread_halloc
     dup 16 77 memset_bytes
     8192 thread_hrealloc
-    dup 15 + c@ 77 == swap
-    dup 8191 + 1 c!
+    dup 15 + u8@ 77 == swap
+    dup 8191 + 1 u8!
     thread_hfree
 end
 

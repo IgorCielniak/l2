@@ -27,10 +27,10 @@ word below bw-rng@ swap rng_below end
 # Says one of the words, separated by spaces.
 word one-of
     let s:str in
-        1 s.len for i in s.ptr i + c@ ' ' == if 1 + end end below let k in
+        1 s.len for i in s.ptr i + u8@ ' ' == if 1 + end end below let k in
             0 0 let at n in
                 s.len 1 + for i in
-                    i s.len == if 1 else s.ptr i + c@ ' ' == end if
+                    i s.len == if 1 else s.ptr i + u8@ ' ' == end if
                         n k == if s.ptr at + i at - say " " say ret end
                         n 1 + n! i 1 + at!
                     end
@@ -79,10 +79,10 @@ end
 # Says one of the parts, separated by |.
 word a-part
     let s:str in
-        1 s.len for i in s.ptr i + c@ '|' == if 1 + end end below let k in
+        1 s.len for i in s.ptr i + u8@ '|' == if 1 + end end below let k in
             0 0 let at n in
                 s.len 1 + for i in
-                    i s.len == if 1 else s.ptr i + c@ '|' == end if
+                    i s.len == if 1 else s.ptr i + u8@ '|' == end if
                         n k == if s.ptr at + i at - say " " say ret end
                         n 1 + n! i 1 + at!
                     end
@@ -98,10 +98,10 @@ word a-line
     let d in
         "\n        " say
         d 0 > if 9 else 4 end below match
-            [0 | 1] => 3 an-expr "a! b! c!" one-of
+            [0 | 1] => 3 an-expr "a! b! u8!" one-of
             [2] => "m " say 4 below 8 * int>str say " + " say 2 an-expr "! +!" one-of
             [3] => "m " say 8 below 4 * int>str say " + " say 2 an-expr "u32!" say
-                "\n        m " say 8 below 4 * int>str say " + " say "u32@ i32@ u16@ u8@" one-of "a! b! c!" one-of
+                "\n        m " say 8 below 4 * int>str say " + " say "u32@ i32@ u16@ u8@" one-of "a! b! u8!" one-of
             [4] => 2 an-expr "if " say d 1 - a-line 2 below if "else " say d 1 - a-line end "end " say
             [5 | 6 | 7] =>
                 bw-loops@ bw-names@ let loops names in

@@ -262,7 +262,7 @@ word arena_strdup
     let a p n in
         a n 1 + arena_alloc
         dup 0 == if 0 else
-            dup p n memcpy + 0 c!
+            dup p n memcpy + 0 u8!
             n
         end
     end

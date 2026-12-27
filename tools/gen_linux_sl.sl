@@ -182,20 +182,20 @@ word alias-name
     let a n in
         64 strbuf_new
         n upto
-            a swap + c@
+            a swap + u8@
             with c in
                 c @ is_alnum? c @ 95 == or not if c 95 ! end
                 c @ 95 == if
                     # (none at the start, one for a run)
-                    dup strbuf_len 0 == if 1 else dup strbuf_str + 1 - c@ 95 == end
+                    dup strbuf_len 0 == if 1 else dup strbuf_str + 1 - u8@ 95 == end
                     not if 95 strbuf_append_char end
                 else
                     c @ strbuf_append_char
                 end
             end
         end
-        dup strbuf_len 0 > if dup strbuf_str + 1 - c@ 95 == if dup strbuf_len 1 - strbuf_truncate end end
-        dup strbuf_len 0 > if dup strbuf_data c@ is_digit? if 0 "n_" strbuf_insert end end
+        dup strbuf_len 0 > if dup strbuf_str + 1 - u8@ 95 == if dup strbuf_len 1 - strbuf_truncate end end
+        dup strbuf_len 0 > if dup strbuf_data u8@ is_digit? if 0 "n_" strbuf_insert end end
         strbuf_detach
     end
 end

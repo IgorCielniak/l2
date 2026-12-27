@@ -67,26 +67,26 @@ word __lf_blank? dup 32 == swap 9 == or end
 #__lf_rstrip [*, addr | len] -> [*, addr | len]
 # Without its trailing whitespace.
 word __lf_rstrip
-    while dup 0 > if 2dup + 1 - c@ __lf_ws? else 0 end do 1 - end
+    while dup 0 > if 2dup + 1 - u8@ __lf_ws? else 0 end do 1 - end
 end
 
 #__lf_lstrip_blank [*, addr | len] -> [*, addr | len]
 # Without its leading spaces and tabs.
 word __lf_lstrip_blank
-    while dup 0 > if over c@ __lf_blank? else 0 end do 1 - swap 1 + swap end
+    while dup 0 > if over u8@ __lf_blank? else 0 end do 1 - swap 1 + swap end
 end
 
 #__lf_rstrip_blank [*, addr | len] -> [*, addr | len]
 # Without its trailing spaces and tabs.
 word __lf_rstrip_blank
-    while dup 0 > if 2dup + 1 - c@ __lf_blank? else 0 end do 1 - end
+    while dup 0 > if 2dup + 1 - u8@ __lf_blank? else 0 end do 1 - end
 end
 
 #__lf_strip [*, addr | len] -> [*, addr | len]
 # Without whitespace at either end.
 word __lf_strip
     __lf_rstrip
-    while dup 0 > if over c@ __lf_ws? else 0 end do 1 - swap 1 + swap end
+    while dup 0 > if over u8@ __lf_ws? else 0 end do 1 - swap 1 + swap end
 end
 
 #__lf_rfind [*, hay, hay_len, needle | needle_len] -> [* | index]
@@ -106,7 +106,7 @@ end
 # Whether byte i of the text (if it has one) is that byte.
 word __lf_at?
     let a n i b in
-        i n < i 0 >= and dup if drop a i + c@ b == end
+        i n < i 0 >= and dup if drop a i + u8@ b == end
     end
 end
 
@@ -123,10 +123,10 @@ word __lf_has_byte? index_of_byte 0 >= end
 word __lf_closing
     with a n i q in
         while i @ n @ < do
-            a @ i @ + c@ q @ == if i @ ret end
+            a @ i @ + u8@ q @ == if i @ ret end
             # (34 a double quote, 92 a backslash: written as numbers, so
             # that the formatter's own text has no quotations in it)
-            q @ 34 == a @ i @ + c@ 92 == and if i i @ 2 + ! else i i @ 1 + ! end
+            q @ 34 == a @ i @ + u8@ 92 == and if i i @ 2 + ! else i i @ 1 + ! end
         end
         -1
     end
@@ -158,13 +158,13 @@ end
 # or 0.
 word __lf_char_len
     let a n i in
-        i 2 + n < if a i + 2 + c@ 39 == if 3 ret end end
-        i 3 + n < if a i + 1 + c@ 92 == a i + 3 + c@ 39 == and if 4 ret end end
-        i 5 + n < if a i + 1 + c@ 92 == a i + 2 + c@ dup 'x' == swap 'u' == or and else 0 end if
+        i 2 + n < if a i + 2 + u8@ 39 == if 3 ret end end
+        i 3 + n < if a i + 1 + u8@ 92 == a i + 3 + u8@ 39 == and if 4 ret end end
+        i 5 + n < if a i + 1 + u8@ 92 == a i + 2 + u8@ dup 'x' == swap 'u' == or and else 0 end if
             i 5 +
             let j in
-                while j n < if a j + c@ 39 != j i - 12 < and else 0 end do j 1 + j! end
-                j n < if a j + c@ 39 == if j 1 + i - ret end end
+                while j n < if a j + u8@ 39 != j i - 12 < and else 0 end do j 1 + j! end
+                j n < if a j + u8@ 39 == if j 1 + i - ret end end
             end
         end
         0
@@ -196,26 +196,26 @@ word __lf_split
                 end
                 continue
             end
-            a @ i @ + c@ __lf_ws? if
+            a @ i @ + u8@ __lf_ws? if
                 i i @ 1 + ! continue
             end
-            a @ i @ + c@ '#' == if i @ ret end
+            a @ i @ + u8@ '#' == if i @ ret end
             # (a token runs to whitespace; a string or quotation starting
             # inside it is part of it)
             i @
             let start in
                 # (a character literal: '"' and '`' start no string)
-                a @ i @ + c@ 39 == if a @ n @ i @ __lf_char_len i swap i @ + ! end
-                while i @ n @ < if a @ i @ + c@ __lf_ws? not else 0 end do
+                a @ i @ + u8@ 39 == if a @ n @ i @ __lf_char_len i swap i @ + ! end
+                while i @ n @ < if a @ i @ + u8@ __lf_ws? not else 0 end do
                     # (a character literal right after a bracket, a token of its own: ['"' | '`'])
-                    i @ start > if a @ i @ + c@ 39 == a @ i @ + 1 - c@ __lf_bracket? and else 0 end if
+                    i @ start > if a @ i @ + u8@ 39 == a @ i @ + 1 - u8@ __lf_bracket? and else 0 end if
                         a @ n @ i @ __lf_char_len dup if i swap i @ + ! continue end drop
                     end
                     # (a double quote, 34, or a backtick, 96)
-                    a @ i @ + c@ dup 34 == swap 96 == or if
-                        a @ n @ i @ 1 + a @ i @ + c@ __lf_closing
+                    a @ i @ + u8@ dup 34 == swap 96 == or if
+                        a @ n @ i @ 1 + a @ i @ + u8@ __lf_closing
                         dup 0 < if
-                            drop a @ i @ + c@ __lf_quote!
+                            drop a @ i @ + u8@ __lf_quote!
                             0 start n @ start - __lf_piece -1 ret
                         end
                         i swap !
@@ -343,7 +343,7 @@ word __lf_clause_start
         la over __lf_text
         let f t tn in
             t tn __lf_end? if __lf_pop ret end
-            t c@ '[' != if ret end
+            t u8@ '[' != if ret end
             f
             while dup __lf_npieces < do
                 dup __lf_kind 0 == if
@@ -386,7 +386,7 @@ word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
         __lf_is @ 0 __lf_is! if a n "[" streq if ']' __lf_push ret end end
-        __lf_top ']' == if a n + 1 - c@ ']' == if __lf_pop end ret end
+        __lf_top ']' == if a n + 1 - u8@ ']' == if __lf_pop end ret end
         a n "is?" streq if 1 __lf_is! ret end
         __lf_top 'N' == if a n __lf_end? if __lf_pop end ret end
         # (enum.sl's forms, at the top level: a word of that name opens none)
@@ -423,7 +423,7 @@ word __lf_track
         a n __lf_opener? if 'e' __lf_push ret end
         a n "macro" streq if ';' __lf_push ret end
         a n "{" streq
-        n 1 > if a n + 1 - c@ '{' == a n + 2 - c@ ')' == and or end
+        n 1 > if a n + 1 - u8@ '{' == a n + 2 - u8@ ')' == and or end
         if '}' __lf_push ret end
         __lf_quot @ if
             a n "q(" streq if ')' __lf_push ret end
@@ -433,7 +433,7 @@ word __lf_track
         a n __lf_end? if __lf_elif_take drop __lf_end ret end
         a n "again" streq if __lf_top dup 'b' == swap 'e' == or if __lf_pop end ret end
         a n ";" streq if ';' __lf_pop_if ret end
-        a n "}" streq n 1 > a c@ '}' == and or if '}' __lf_pop_if end
+        a n "}" streq n 1 > a u8@ '}' == and or if '}' __lf_pop_if end
     end
 end
 
@@ -450,17 +450,17 @@ word __lf_side
         n 2 * 8 + strbuf_new 0 0
         with t i mark in
             while i @ n < do
-                a i @ + c@ ',' == if
+                a i @ + u8@ ',' == if
                     # (the whitespace before it, back to the last comma's)
-                    while t @ strbuf_len mark @ > if t @ strbuf_data t @ strbuf_len + 1 - c@ __lf_ws? else 0 end do
+                    while t @ strbuf_len mark @ > if t @ strbuf_data t @ strbuf_len + 1 - u8@ __lf_ws? else 0 end do
                         t @ t @ strbuf_len 1 - strbuf_truncate drop
                     end
                     t @ ", " strbuf_append drop
                     t @ strbuf_len mark swap !
                     i i @ 1 + !
-                    while i @ n < if a i @ + c@ __lf_ws? else 0 end do i i @ 1 + ! end
+                    while i @ n < if a i @ + u8@ __lf_ws? else 0 end do i i @ 1 + ! end
                 else
-                    t @ a i @ + c@ strbuf_append_char drop
+                    t @ a i @ + u8@ strbuf_append_char drop
                     i i @ 1 + !
                 end
             end
@@ -469,11 +469,11 @@ word __lf_side
             0 0
             with s sn k gap in
                 while k @ sn @ < do
-                    s @ k @ + c@ __lf_ws? if
+                    s @ k @ + u8@ __lf_ws? if
                         gap 1 !
                     else
                         gap @ if sb 32 strbuf_append_char drop gap 0 ! end
-                        sb s @ k @ + c@ strbuf_append_char drop
+                        sb s @ k @ + u8@ strbuf_append_char drop
                     end
                     k k @ 1 + !
                 end
@@ -525,26 +525,26 @@ word __lf_effect_comment
     with c n i g1 g2 g3 g2e in
         # (#, a name, whitespace, then [)
         n @ 2 < if c @ n @ str_copy ret end
-        c @ c@ '#' != if c @ n @ str_copy ret end
-        while i @ n @ < if c @ i @ + c@ __lf_ws? not else 0 end do i i @ 1 + ! end
+        c @ u8@ '#' != if c @ n @ str_copy ret end
+        while i @ n @ < if c @ i @ + u8@ __lf_ws? not else 0 end do i i @ 1 + ! end
         i @ 1 == if c @ n @ str_copy ret end
         i @ g1 swap !
         i @ n @ < not if c @ n @ str_copy ret end
-        while i @ n @ < if c @ i @ + c@ __lf_ws? else 0 end do i i @ 1 + ! end
+        while i @ n @ < if c @ i @ + u8@ __lf_ws? else 0 end do i i @ 1 + ! end
         g1 @ i @ == if c @ n @ str_copy ret end
         i @ n @ >= if c @ n @ str_copy ret end
-        c @ i @ + c@ '[' != if c @ n @ str_copy ret end
+        c @ i @ + u8@ '[' != if c @ n @ str_copy ret end
         i @ g2 swap !
         # (the first ] after which come whitespace, ->, whitespace and [)
         while g3 @ 0 == do
             i @ n @ >= if c @ n @ str_copy ret end
-            c @ i @ + c@ ']' == if
+            c @ i @ + u8@ ']' == if
                 i @ 1 +
                 with k in
-                    while k @ n @ < if c @ k @ + c@ __lf_ws? else 0 end do k k @ 1 + ! end
+                    while k @ n @ < if c @ k @ + u8@ __lf_ws? else 0 end do k k @ 1 + ! end
                     c @ n @ k @ '-' __lf_at? c @ n @ k @ 1 + '>' __lf_at? and if
                         k k @ 2 + !
-                        while k @ n @ < if c @ k @ + c@ __lf_ws? else 0 end do k k @ 1 + ! end
+                        while k @ n @ < if c @ k @ + u8@ __lf_ws? else 0 end do k k @ 1 + ! end
                         c @ n @ k @ '[' __lf_at? if
                             g2e i @ 1 + ! g3 k @ !
                         end
@@ -560,14 +560,14 @@ word __lf_effect_comment
         with r rn rs rb k in
             k 0 !
             while k @ rn @ < do
-                r @ k @ + c@ __lf_ws? if
+                r @ k @ + u8@ __lf_ws? if
                     k @
                     let s in
-                        while k @ rn @ < if r @ k @ + c@ __lf_ws? else 0 end do k k @ 1 + ! end
+                        while k @ rn @ < if r @ k @ + u8@ __lf_ws? else 0 end do k k @ 1 + ! end
                         r @ rn @ k @ 'R' __lf_at? r @ rn @ k @ 1 + ':' __lf_at? and if
                             k @ 2 +
                             with m in
-                                while m @ rn @ < if r @ m @ + c@ __lf_ws? else 0 end do m m @ 1 + ! end
+                                while m @ rn @ < if r @ m @ + u8@ __lf_ws? else 0 end do m m @ 1 + ! end
                                 r @ rn @ m @ '[' __lf_at? if
                                     rs s ! rb m @ !
                                 end
@@ -653,7 +653,7 @@ word __lf_asm_closes?
     0 0
     with a n q i in
         while i @ n @ < do
-            a @ i @ + c@
+            a @ i @ + u8@
             let c in
                 q @ if
                     c q @ == if q 0 ! end
@@ -679,7 +679,7 @@ word __lf_format_line
         __lf_asm @ 1 == if
             ra rn __lf_rstrip __lf_line
             ra rn __lf_asm_closes?
-            ra rn __lf_strip dup 0 > if drop c@ '}' == else 2drop 0 end
+            ra rn __lf_strip dup 0 > if drop u8@ '}' == else 2drop 0 end
             or if 0 __lf_asm! end
             ret
         end
@@ -720,7 +720,7 @@ word __lf_format_line
                     if __lf_depth 0 > if level __lf_open_level ! end end
                     # (an :asm word's head going on: one level in, but its `{`)
                     __lf_asm @ 2 == if
-                        t tn __lf_head_ends? if 0 __lf_asm! elif t c@ '{' != if level level @ 1 + ! end
+                        t tn __lf_head_ends? if 0 __lf_asm! elif t u8@ '{' != if level level @ 1 + ! end
                     end
                 end
             end
@@ -797,11 +797,11 @@ word __lf_universal
         n 1 + strbuf_new 0
         with sb i in
             while i @ n < do
-                a i @ + c@ 13 == if
+                a i @ + u8@ 13 == if
                     sb @ 10 strbuf_append_char drop
-                    i @ 1 + n < if a i @ + 1 + c@ 10 == if i i @ 1 + ! end end
+                    i @ 1 + n < if a i @ + 1 + u8@ 10 == if i i @ 1 + ! end end
                 else
-                    sb @ a i @ + c@ strbuf_append_char drop
+                    sb @ a i @ + u8@ strbuf_append_char drop
                 end
                 i i @ 1 + !
             end
@@ -824,14 +824,14 @@ word __lf_effect_line
                 m if __lf_depth __lf_level 4 * 1 + s m __lf_eff_out else "" __lf_line end 1 ret
             end
             m 0 == __lf_asm @ or __lf_quote @ or if 0 ret end
-            s c@ '[' != if 0 ret end
+            s u8@ '[' != if 0 ret end
             a n s a - _ll_effect_at
             let stop in
                 stop 0 < if 0 ret end
                 # (the rest of its last line: nothing, or a comment)
                 stop
-                while dup n < if a over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
-                dup n < if a swap + c@ dup 10 == swap '#' == or else drop 1 end not if 0 ret end
+                while dup n < if a over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
+                dup n < if a swap + u8@ dup 10 == swap '#' == or else drop 1 end not if 0 ret end
                 __lf_depth __lf_level 4 *
                 let by in
                     a stop + s m + <= if
@@ -909,8 +909,8 @@ word l2fmt_format
         __lf_out @
         let sb in
             while sb strbuf_len 0 > if
-                sb strbuf_data sb strbuf_len + 1 - c@ 10 ==
-                sb strbuf_len 1 == if 1 else sb strbuf_data sb strbuf_len + 2 - c@ 10 == end and
+                sb strbuf_data sb strbuf_len + 1 - u8@ 10 ==
+                sb strbuf_len 1 == if 1 else sb strbuf_data sb strbuf_len + 2 - u8@ 10 == end and
             else 0 end do
                 sb sb strbuf_len 1 - strbuf_truncate drop
             end
@@ -959,8 +959,8 @@ word __lf_extras
                 let k in
                     # (the string just before it: `"NAME" ct-parser-...`)
                     k 2 - dup 0 >= if
-                        a over + c@ 34 == if
-                            dup 1 - while dup 0 >= if a over + c@ 34 != else 0 end do 1 - end
+                        a over + u8@ 34 == if
+                            dup 1 - while dup 0 >= if a over + u8@ 34 != else 0 end do 1 - end
                             let q e in
                                 e 0 >= if a n a e + 1 + q e - 1 - __lf_extra_add end
                             end
@@ -978,9 +978,9 @@ word __lf_extras
                 at @ + 13 +
                 let k in
                     # (`block-opener NAME`, at a line's start or after a space)
-                    k 13 - dup 0 == if drop 1 else 1 - a swap + c@ __lf_ws? end if
+                    k 13 - dup 0 == if drop 1 else 1 - a swap + u8@ __lf_ws? end if
                         k
-                        while dup n < if a over + c@ __lf_ws? not else 0 end do 1 + end
+                        while dup n < if a over + u8@ __lf_ws? not else 0 end do 1 + end
                         let e in a n a k + e k - __lf_extra_add end
                     end
                     at k !
@@ -998,11 +998,11 @@ word __lf_defines?
     let a n da dn in
         0
         while dup n < do
-            while dup n < if a over + c@ dup 32 == swap 9 == or else 0 end do 1 + end
+            while dup n < if a over + u8@ dup 32 == swap 9 == or else 0 end do 1 + end
             dup n >= if drop 0 ret end
             a over + n 2 pick - da dn starts_with? if
                 dup dn + n >= if drop 1 ret end
-                a over + dn + c@ dup 32 == swap 10 == or if drop 1 ret end
+                a over + dn + u8@ dup 32 == swap 10 == or if drop 1 ret end
             end
             a over + n 2 pick - 10 index_of_byte
             dup 0 < if 2drop 0 ret end

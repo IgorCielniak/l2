@@ -51,7 +51,7 @@ inline word fv-rec FormatCall.size * fv-tab @ + as FormatCall end
 # Past the flags and digits at i.
 word fv-after
     let a n i in
-        while i n < if a i + c@ match [48..57 | '-' | '+' | ' ' | '#'] => 1 [_] => 0 end else 0 end do i 1 + i! end
+        while i n < if a i + u8@ match [48..57 | '-' | '+' | ' ' | '#'] => 1 [_] => 0 end else 0 end do i 1 + i! end
         i
     end
 end
@@ -62,12 +62,12 @@ end
 word fv-next
     0 let a n i stars in
         a n i fv-after i!
-        i n < if a i + c@ '*' == else 0 end if i 1 + i! stars 1 + stars! end
-        i n < if a i + c@ '.' == else 0 end if
+        i n < if a i + u8@ '*' == else 0 end if i 1 + i! stars 1 + stars! end
+        i n < if a i + u8@ '.' == else 0 end if
             i 1 + i!
-            i n < if a i + c@ '*' == else 0 end if i 1 + i! stars 1 + stars! else a n i fv-after i! end
+            i n < if a i + u8@ '*' == else 0 end if i 1 + i! stars 1 + stars! else a n i fv-after i! end
         end
-        while i n < if a i + c@ match ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => 1 [_] => 0 end else 0 end do i 1 + i! end
+        while i n < if a i + u8@ match ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => 1 [_] => 0 end else 0 end do i 1 + i! end
         stars i i 1 + n min
     end
 end
@@ -89,17 +89,17 @@ word fv-scan
     0 0 0 0
     let a n to i cells shown count in
         while i n < do
-            a i + c@ '%' == if
+            a i + u8@ '%' == if
                 a n i 1 + fv-next
                 let stars at next in
                     stars for
-                        to if to count + '*' c! end
+                        to if to count + '*' u8! end
                         count 1 + count! cells 1 + cells!
                     end
-                    at n < if a at + c@ else 0 end
+                    at n < if a at + u8@ else 0 end
                     let letter in
                         letter fv-takes dup if
-                            to if to count + letter c! end
+                            to if to count + letter u8! end
                             count 1 + count!
                             letter 'v' == if shown 1 + shown! end
                         end
@@ -249,7 +249,7 @@ word fv-effect
         r.cells@ 0
         let takes st in
             fx-inn @ 1 + for i in
-                i fx-inn @ == if 1 else fx-ina @ i + c@ dup ',' == swap '|' == or end if
+                i fx-inn @ == if 1 else fx-ina @ i + u8@ dup ',' == swap '|' == or end if
                     fx-ina @ st + i st - fx-trim
                     let a n in
                         n 0 == a n "*" s= or a n "..." has-text? or not if a n kd-item-cells takes + takes! end
@@ -291,7 +291,7 @@ word fv-see
         let k in
             while k do
                 k 1 - k!
-                r.args@ k + c@
+                r.args@ k + u8@
                 let c in
                     c 's' == if
                         d 2 - d!
@@ -331,7 +331,7 @@ word fv-cells
     let r:FormatCall in
         0
         r.count@ for k in
-            r.args@ k + c@
+            r.args@ k + u8@
             let c in
                 c '*' == if 1
                 elif c 'v' == if r k fv-seen dup 0 > if kd-cells else drop 1 end
@@ -423,7 +423,7 @@ word fv-helper
         nwords @ for i in
             dict i Entry.[]
             let e:Entry in
-                e.name_len@ n > if e.name@ e.name_len@ + n - n a n s= if e.name@ e.name_len@ n - 1 - + c@ '.' == else 0 end else 0 end if
+                e.name_len@ n > if e.name@ e.name_len@ + n - n a n s= if e.name@ e.name_len@ n - 1 - + u8@ '.' == else 0 end else 0 end if
                     e.name@ e.name_len@ ct-str ret
                 end
             end
@@ -500,11 +500,11 @@ word fv-place
         r.lit@ 1 + r.lit_len@ 2 - 0
         let a n i in
             while i n < do
-                a i + c@ '%' == if
+                a i + u8@ '%' == if
                     a n i 1 + fv-next
                     let stars at next in
                         k stars - k!
-                        at n < if a at + c@ fv-takes else 0 end if
+                        at n < if a at + u8@ fv-takes else 0 end if
                             k 0 <= if a i + 1 + a at + ret end
                             k 1 - k!
                         end
@@ -593,7 +593,7 @@ word fv-make
         r.own@ fv-dead? if 1 bad!
         else
             r.count@ for k in
-                r.args@ k + c@ 'v' == if
+                r.args@ k + u8@ 'v' == if
                     r k fv-seen
                     let id in
                         id 0 > if id fv-how else 0 0 end
@@ -603,7 +603,7 @@ word fv-make
                             w id 0 > and if id kc-root K-FLOAT == else 0 end if
                                 r k fv-place over - "." has-text? if 'f' letter! 0 w! end
                             end
-                            r.args@ k + letter c!
+                            r.args@ k + letter u8!
                             r.kinds@ k 8 * + w !
                             w if 1 words! end
                         end
@@ -621,8 +621,8 @@ word fv-make
                 let q in
                     r.lit@ r.lit_len@ tb-append
                     r.count@ for k in
-                        r.args@ k + c@ dup '*' == if drop else
-                            r k fv-place nip r.lit@ - q + ct-tb swap + swap c!
+                        r.args@ k + u8@ dup '*' == if drop else
+                            r k fv-place nip r.lit@ - q + ct-tb swap + swap u8!
                         end
                     end
                 end
@@ -647,9 +647,9 @@ word fv-shuffle
         0
         let c in
             r.count@ for k in
-                r.args@ k + c@ dup '*' == if drop 1 else fv-takes end
+                r.args@ k + u8@ dup '*' == if drop 1 else fv-takes end
                 for " x" tb-append c tb-dec c 1 + c! end
-                r.args@ k + c@ 'v' == if " &" tb-append r.kinds@ k 8 * + @ str-text tb-append end
+                r.args@ k + u8@ 'v' == if " &" tb-append r.kinds@ k 8 * + @ str-text tb-append end
             end
         end
         " " tb-append

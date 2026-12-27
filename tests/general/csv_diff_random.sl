@@ -34,7 +34,7 @@ end
 word of
     let n set m in
         n 1 + strbuf_new
-        n upto drop set m rnd + c@ strbuf_append_char end
+        n upto drop set m rnd + u8@ strbuf_append_char end
         strbuf_detach
     end
 end
@@ -47,7 +47,7 @@ word parsed
                 row strlist_len upto
                     row swap strlist_get let s:str in
                         out @ s strbuf_append "|" strbuf_append drop
-                        s + c@ if "a field without its NUL" puts end
+                        s + u8@ if "a field without its NUL" puts end
                     end
                 end
                 out @ row csv_append_row drop
@@ -82,7 +82,7 @@ end
 word main
     3 seed!
     1024 strbuf_new out!
-    8000 for 18 rnd "ab,;\"\"\n\r\n" of 7 rnd "xx,;\n\"a" drop + c@ parsed end
+    8000 for 18 rnd "ab,;\"\"\n\r\n" of 7 rnd "xx,;\n\"a" drop + u8@ parsed end
     "csv " told
     500 for 40 rnd 6 rnd 1 + numbers 40 rnd 6 rnd 1 + numbers 4 rnd 1 - compared end
     300 40 numbers 310 40 numbers 2 compared

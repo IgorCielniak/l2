@@ -229,7 +229,7 @@ word slug
         nn strbuf_new 1
         with sb gap in
             nn upto
-                na + c@
+                na + u8@
                 dup is_alnum? if
                     gap @ sb @ strbuf_len 0 > and if sb @ 95 strbuf_append_char drop end
                     gap 0 !
@@ -274,7 +274,7 @@ word add-build-dirs
             m_cmds @ i da_get
             dup corpus? if
                 "--build-dir" strlist_push i build-dir strlist_push
-                m_cmds @ swap i da_set
+                m_cmds @ i rot da_set_at
             else
                 drop
             end
@@ -475,7 +475,7 @@ end
 # is what will be tested; 0 when its passing says nothing of a commit.
 word note-commit
     let i in
-        m_commit @ 0 i da_set
+        m_commit @ i 0 da_set_at
         i tier-name tier-paths
         let p pn in
             pn 0 == m_env @ or if ret end
@@ -483,7 +483,7 @@ word note-commit
             rtrim
             let c cn in
                 c cn p pn differs nip 0 == if
-                    l2s-current? if m_commit @ c cn str_copy drop i da_set end
+                    l2s-current? if m_commit @ c cn str_copy drop i swap da_set_at end
                 end
             end
         end
@@ -643,23 +643,23 @@ end
 word print-output
     dup 0 == if 2drop ret end
     2dup write_buf
-    + 1 - c@ 10 != if cr end
+    + 1 - u8@ 10 != if cr end
 end
 
 #finished [* | i] -> [*]
 # Suite i has ended: its time, its output, and the report of it.
 word finished
     let i in
-        m_state @ 2 i da_set
-        m_ns @ monotonic_ns m_start @ i da_get - i da_set
+        m_state @ i 2 da_set_at
+        m_ns @ monotonic_ns m_start @ i da_get - i swap da_set_at
         i log-path
         let la ln in
             # (one that did not start has none: an old one may be there)
             m_err @ i da_get if 0 0 0 else la ln file_read end
             if
-                m_out @ rot i da_set m_out_n @ swap i da_set
+                m_out @ rot i swap da_set_at m_out_n @ i rot da_set_at
             else
-                2drop m_out @ "" str_copy drop i da_set m_out_n @ 0 i da_set
+                2drop m_out @ "" str_copy drop i swap da_set_at m_out_n @ i 0 da_set_at
             end
             128 strbuf_new "[" strbuf_append i status strbuf_append 6 32 strbuf_pad_to
             "] " strbuf_append m_names @ i strlist_get strbuf_append " (" strbuf_append
@@ -704,9 +704,9 @@ end
 word start
     let i in
         "[RUN ] " m_names @ i strlist_get str_cat 2dup puts str_free
-        m_state @ 1 i da_set
+        m_state @ i 1 da_set_at
         i note-commit
-        m_start @ monotonic_ns i da_set
+        m_start @ monotonic_ns i swap da_set_at
         "build/matrix/logs" mkdir_p drop
         i log-path
         let la ln in
@@ -714,7 +714,7 @@ word start
             # (no log, no run: what it says would be lost, or in between the others' lines)
             dup 0 < if
                 "cannot write " write_buf la ln write_buf ": " write_buf dup strerror puts
-                m_err @ swap i da_set la ln str_free i finished ret
+                m_err @ i rot da_set_at la ln str_free i finished ret
             end
             la ln str_free
         end
@@ -739,9 +739,9 @@ word start
             swap cmd_free
             fd close ignore
             dup 0 < if
-                m_err @ swap i da_set i finished
+                m_err @ i rot da_set_at i finished
             else
-                m_pid @ swap i da_set
+                m_pid @ i rot da_set_at
             end
         end
     end
@@ -762,7 +762,7 @@ word reap
         m_pid @ da_len upto
             let i in
                 m_pid @ i da_get pid == m_state @ i da_get 1 == and if
-                    m_code @ st exit_code i da_set
+                    m_code @ st exit_code i swap da_set_at
                     i finished
                 end
             end
@@ -780,7 +780,7 @@ word check-time
             let i in
                 m_state @ i da_get 1 == m_late @ i da_get not and if
                     now m_start @ i da_get - m_timeout @ 1000000000 * > if
-                        m_late @ 1 i da_set
+                        m_late @ i 1 da_set_at
                         m_pid @ i da_get SIGKILL kill ignore
                     end
                 end
@@ -867,7 +867,7 @@ end
 word digits
     let a n in
         0
-        while dup n < if a over + c@ is_digit? else 0 end do 1 + end
+        while dup n < if a over + u8@ is_digit? else 0 end do 1 + end
     end
 end
 
@@ -969,7 +969,7 @@ word word-count?
         a n digits
         let d in
             d 0 > d n < and if
-                a d + c@ 32 == a d + 1 + n d - 1 - wa wn streq and
+                a d + u8@ 32 == a d + 1 + n d - 1 - wa wn streq and
             else
                 0
             end
@@ -984,10 +984,10 @@ word lower-word-count?
         a n digits
         let d in
             d 0 > d 1 + n < and not if 0 ret end
-            a d + c@ 32 != if 0 ret end
+            a d + u8@ 32 != if 0 ret end
             1
             n d - 1 - upto
-                a d + 1 + + c@ dup 97 >= swap 122 <= and and
+                a d + 1 + + u8@ dup 97 >= swap 122 <= and and
             end
         end
     end
@@ -1007,7 +1007,7 @@ word time-tail?
             let ra rn in
                 ra rn digits
                 let d in
-                    d 0 > d 1 + rn == and ra d + c@ 41 == and
+                    d 0 > d 1 + rn == and ra d + u8@ 41 == and
                 end
             end
         end

@@ -1068,7 +1068,7 @@ word initials
   split_ws 8 strbuf_new
   let words sb in
     words strlist_foreach
-      drop c@ char_upper sb swap strbuf_append_char sb!
+      drop u8@ char_upper sb swap strbuf_append_char sb!
     end
     words strlist_free
     sb strbuf_detach
@@ -1081,7 +1081,7 @@ word palindrome?
     0 s.len 1 -
     let i j in
       while i j < do
-        s.ptr i + c@ s.ptr j + c@
+        s.ptr i + u8@ s.ptr j + u8@
         let a b in
           a is_alnum? not if i 1 + i! continue end
           b is_alnum? not if j 1 - j! continue end

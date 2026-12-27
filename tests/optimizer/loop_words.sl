@@ -93,7 +93,7 @@ end noinline
 word mean let a n in 0.0 n for i in a i 8 * + @ int>float f+ end n int>float f/ end end noinline
 
 #by-digits [*, a | b] -> [* | order]
-word by-digits c@ digits swap c@ digits swap - end
+word by-digits u8@ digits swap u8@ digits swap - end
 callback int by-digits(const void* a, const void* b)
 
 
@@ -114,9 +114,9 @@ word main
     5 levels puti cr
     2 hop
     nums 8 mean fputln
-    8 for i in bytes i + i 7 * 13 % 9 * c! end
+    8 for i in bytes i + i 7 * 13 % 9 * u8! end
     bytes 8 1 by-digits.cb qsort
-    8 for i in bytes i + c@ digits puti space end cr
+    8 for i in bytes i + u8@ digits puti space end cr
     nums 64 free bytes 8 free
     end
     0

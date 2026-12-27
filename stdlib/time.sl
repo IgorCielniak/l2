@@ -190,12 +190,12 @@ word utc_format
     unix>utc
     let buf y mo d h mi s in
         buf
-        y 0 < if dup 45 c! 1 + y neg else y end 4 10 swap uint>buf
-        dup 45 c! 1 + mo 2 10 swap uint>buf
-        dup 45 c! 1 + d 2 10 swap uint>buf
-        dup 32 c! 1 + h 2 10 swap uint>buf
-        dup 58 c! 1 + mi 2 10 swap uint>buf
-        dup 58 c! 1 + s 2 10 swap uint>buf
+        y 0 < if dup 45 u8! 1 + y neg else y end 4 10 swap uint>buf
+        dup 45 u8! 1 + mo 2 10 swap uint>buf
+        dup 45 u8! 1 + d 2 10 swap uint>buf
+        dup 32 u8! 1 + h 2 10 swap uint>buf
+        dup 58 u8! 1 + mi 2 10 swap uint>buf
+        dup 58 u8! 1 + s 2 10 swap uint>buf
         buf tuck -
     end
 end
@@ -250,7 +250,7 @@ word __tm_name
     let sb i names max in
         names i 9 * +
         9
-        while dup 0 > if 2dup + 1 - c@ 32 == else 0 end do 1 - end
+        while dup 0 > if 2dup + 1 - u8@ 32 == else 0 end do 1 - end
         max min
         sb -rot strbuf_append
     end
@@ -295,12 +295,12 @@ word strbuf_append_time
             0
             with i in
                 while i @ fn @ < do
-                    f @ i @ + c@
+                    f @ i @ + u8@
                     dup 37 != i @ 1 + fn @ >= or if
                         sb @ swap strbuf_append_char drop i 1 +! continue
                     end
                     drop i 1 +!
-                    f @ i @ + c@ i 1 +!
+                    f @ i @ + u8@ i 1 +!
                     sb @ swap
                     dup 89 == if drop y @ 4 __tm_num
                     elif dup 109 == if drop mo @ 2 __tm_num
@@ -328,7 +328,7 @@ word strbuf_append_time
                     elif dup 116 == if drop 9 strbuf_append_char
                     elif dup 37 == if drop 37 strbuf_append_char
                     elif dup 58 == i @ fn @ < and if
-                        f @ i @ + c@ 122 == if drop i 1 +! off @ 1 __tm_offset
+                        f @ i @ + u8@ 122 == if drop i 1 +! off @ 1 __tm_offset
                         else swap 37 strbuf_append_char swap strbuf_append_char end
                     else
                         swap 37 strbuf_append_char swap strbuf_append_char
@@ -365,7 +365,7 @@ word __tm_digits
     let a len i n in
         i n + len > if -1 ret end
         0 n upto
-            a i + + c@ 48 - dup 10 u< not if 2drop -1 ret end
+            a i + + u8@ 48 - dup 10 u< not if 2drop -1 ret end
             swap 10 * +
         end
     end
@@ -383,28 +383,28 @@ word iso8601>unix
         0 0 0 0 10
         with y mo d h mi s off i in
             y @ 0 < mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
-            a 4 + c@ 45 != or a 7 + c@ 45 != or if 0 0 ret end
+            a 4 + u8@ 45 != or a 7 + u8@ 45 != or if 0 0 ret end
             # the day must exist in its month
             y @ mo @ d @ days_from_civil civil_from_days d @ != nip nip if 0 0 ret end
             i @ n < if
-                a i @ + c@ dup 84 == over 116 == or swap 32 == or not n 16 < or if 0 0 ret end
+                a i @ + u8@ dup 84 == over 116 == or swap 32 == or not n 16 < or if 0 0 ret end
                 a n 11 2 __tm_digits h swap !
                 a n 14 2 __tm_digits mi swap !
                 h @ 0 < h @ 23 > or mi @ 0 < or mi @ 59 > or
-                a 13 + c@ 58 != or if 0 0 ret end
+                a 13 + u8@ 58 != or if 0 0 ret end
                 i 16 !
-                i @ n < if a i @ + c@ 58 == else 0 end if
+                i @ n < if a i @ + u8@ 58 == else 0 end if
                     a n 17 2 __tm_digits s swap !
                     s @ 0 < s @ 60 > or if 0 0 ret end
                     i 19 !
-                    i @ n < if a i @ + c@ dup 46 == swap 44 == or else 0 end if
+                    i @ n < if a i @ + u8@ dup 46 == swap 44 == or else 0 end if
                         i 1 +!
-                        i @ n < if a i @ + c@ 48 - 10 u< else 0 end not if 0 0 ret end
-                        while i @ n < if a i @ + c@ 48 - 10 u< else 0 end do i 1 +! end
+                        i @ n < if a i @ + u8@ 48 - 10 u< else 0 end not if 0 0 ret end
+                        while i @ n < if a i @ + u8@ 48 - 10 u< else 0 end do i 1 +! end
                     end
                 end
                 i @ n < if
-                    a i @ + c@
+                    a i @ + u8@
                     dup 90 == over 122 == or if
                         drop i 1 +!
                     elif dup 43 == over 45 == or if
@@ -414,7 +414,7 @@ word iso8601>unix
                             dup 0 < over 23 > or if drop 0 0 ret end
                             3600 * off swap !
                             i 3 +!
-                            i @ n < if a i @ + c@ 58 == if i 1 +! end end
+                            i @ n < if a i @ + u8@ 58 == if i 1 +! end end
                             i @ n < if
                                 a n i @ 2 __tm_digits
                                 dup 0 < over 59 > or if drop 0 0 ret end

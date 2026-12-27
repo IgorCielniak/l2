@@ -274,7 +274,7 @@ word ir-local
                 0.5 g-chance if
                     sb @ part "v" +s cell +n " bumpp v" +s cell +n " @" +s drop
                 else
-                    sb @ part "v" +s cell +n " " +s consts8 g-pick +s " c! v" +s cell +n " @" +s drop
+                    sb @ part "v" +s cell +n " " +s consts8 g-pick +s " u8! v" +s cell +n " @" +s drop
                 end
                 d 1 +!
             elif d @ 1 >= if
@@ -310,7 +310,7 @@ word ir-mem
                 let o1 in
                     o1 o1 8 g-below + 8 g-below 8 * 3 g-below pick3
                     let o2 in
-                        o2 8 % 0 == if "! ! c!" g-pick else "c!" end
+                        o2 8 % 0 == if "! ! u8!" g-pick else "u8!" end
                         let st stn in
                             sb @ part "mem @ dup " +s o1 +n " + @ over " +s o2 +n " + " +s "300 -2 7" g-pick +s
                             " " +s st stn +s " swap " +s o1 +n " + @ +" +s drop
@@ -326,13 +326,13 @@ word ir-mem
                         0.7 g-chance if
                             sb @ part n +n " for mem @ r@ 1 - 8 * + @ + end" +s drop
                         else
-                            sb @ part n +n " for mem @ r@ 1 - + c@ + end" +s drop
+                            sb @ part n +n " for mem @ r@ 1 - + u8@ + end" +s drop
                         end
                     else
                         0.7 g-chance if
                             sb @ part n +n " for mem @ r@ 1 - 8 * + over ! end" +s drop
                         else
-                            sb @ part n +n " for mem @ r@ 1 - + over c! end" +s drop
+                            sb @ part n +n " for mem @ r@ 1 - + over u8! end" +s drop
                         end
                     end
                 end
@@ -342,7 +342,7 @@ word ir-mem
                     0.75 g-chance if
                         sb @ part "mem @ " +s 8 g-below 8 * +n " + @" +s drop
                     else
-                        sb @ part "mem @ " +s 64 g-below +n " + c@" +s drop
+                        sb @ part "mem @ " +s 64 g-below +n " + u8@" +s drop
                     end
                     d 1 +!
                 else
@@ -353,7 +353,7 @@ word ir-mem
                     0.75 g-chance if
                         sb @ part "mem @ " +s 8 g-below 8 * +n " + swap !" +s drop
                     else
-                        sb @ part "mem @ " +s 64 g-below +n " + swap c!" +s drop
+                        sb @ part "mem @ " +s 64 g-below +n " + swap u8!" +s drop
                     end
                     d -1 +!
                 else
@@ -519,14 +519,14 @@ word ir-closed
                         0.7 g-chance if
                             sb part n nn +s " for mem @ r@ 1 - 8 * + over ! end" +s drop
                         else
-                            sb part n nn +s " for mem @ r@ 1 - + over c! end" +s drop
+                            sb part n nn +s " for mem @ r@ 1 - + over u8! end" +s drop
                         end
                     elif r 0.35 f< if
                         # (the block's address read once, not again after each store)
                         0.7 g-chance if
                             sb part "mem @ " +s n nn +s " for dup r@ 1 - 8 * + 2 pick ! end drop" +s drop
                         else
-                            sb part "mem @ " +s n nn +s " for dup r@ 1 - + 2 pick c! end drop" +s drop
+                            sb part "mem @ " +s n nn +s " for dup r@ 1 - + 2 pick u8! end drop" +s drop
                         end
                     elif r 0.6 f< if
                         # a copy within the block going up (the ways overlapping too)
@@ -540,14 +540,14 @@ word ir-closed
                             0 48 g-int 0 48 g-int
                             let src dst in
                                 sb part "dup 15 band mem @ swap dup for over " +s dst +n " + over r@ - + 2 pick " +s
-                                src +n " + 2 pick r@ - + c@ c! end 2drop" +s drop
+                                src +n " + 2 pick r@ - + u8@ u8! end 2drop" +s drop
                             end
                         end
                     else
                         0.7 g-chance if
                             sb part n nn +s " for mem @ 64 + r@ 8 * - over ! end" +s drop
                         else
-                            sb part n nn +s " for mem @ r@ + 7 + over c! end" +s drop
+                            sb part n nn +s " for mem @ r@ + 7 + over u8! end" +s drop
                         end
                     end
                 end

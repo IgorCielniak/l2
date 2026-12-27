@@ -114,7 +114,7 @@ word __tls_cstr
     dup 1 + alloc
     with s n c in
         c @ s @ n @ memcpy 2drop
-        c @ n @ + 0 c!
+        c @ n @ + 0 u8!
         c @
     end
 end

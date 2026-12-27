@@ -9,7 +9,7 @@ import ../../stdlib/hma.sl
 # there either.)
 
 #peek [* | addr] -> [* | byte]
-# The byte at addr, as c@ reads it without the checks.
+# The byte at addr, as u8@ reads it without the checks.
 :asm peek {
     mov rax, [r12]
     movzx eax, byte [rax]

@@ -336,7 +336,7 @@ end
 # How many digits it begins with.
 word __digits
     let s:str in
-        s.len for i in s.ptr i + c@ dup '0' < swap '9' > or if i ret end end
+        s.len for i in s.ptr i + u8@ dup '0' < swap '9' > or if i ret end end
         s.len
     end
 end
@@ -589,7 +589,7 @@ word __bpf_load
             attr 48 + p BpfProg.name@ p BpfProg.name_len@ 15 min memcpy 2drop
             # (a name has letters, digits, _ and . only)
             15 for i in attr 48 + i + let at in
-                at c@ if at c@ is_alnum? at c@ '.' == or not if at '_' c! end end
+                at u8@ if at u8@ is_alnum? at u8@ '.' == or not if at '_' u8! end end
             end end
             attr 68 + p _bpf_section "cgroup/egress" streq u32!
             5 attr 120 __bpf_sys
@@ -620,7 +620,7 @@ word bpf_load
                     fd 0 < if
                         # once more, for what it has to say
                         1048576 map_alloc let log in
-                            log 0 c!
+                            log 0 u8!
                             p code log 1048576 __bpf_load let twice in
                                 twice 0 >= if twice syscall.close drop end
                             end

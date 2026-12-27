@@ -316,7 +316,7 @@ word code-kinds
     from_hex drop 0 0 0
     with b bn i rel vs in
         while i @ bn @ < do
-            b @ i @ + c@ i i @ 1 + !
+            b @ i @ + u8@ i i @ 1 + !
             let c in
                 c 1 >= c 4 <= and if i i @ c + !
                 elif c 8 >= c 11 <= and c 121 >= c 123 <= and or if i i @ 1 + !
@@ -437,11 +437,11 @@ word error-lines
         while t @ tn @ ": error" pos @ index_of_from dup 0 >= do
             dup
             with p j in
-                while j @ 0 > if t @ j @ + 1 - c@ is_digit? else 0 end do j j @ 1 - ! end
-                j @ p @ < j @ 0 > and if t @ j @ + 1 - c@ ':' == else 0 end if
+                while j @ 0 > if t @ j @ + 1 - u8@ is_digit? else 0 end do j j @ 1 - ! end
+                j @ p @ < j @ 0 > and if t @ j @ + 1 - u8@ ':' == else 0 end if
                     1 any swap !
                     t @ j @ + p @ j @ - parse_int drop 2 -
-                    dup 0 >= over fl @ da_len < and if fl @ 1 rot da_set else drop end
+                    dup 0 >= over fl @ da_len < and if fl @ swap 1 da_set_at else drop end
                 end
                 p @ 7 + pos swap !
             end
@@ -454,7 +454,7 @@ end
 # The index past the run of uppercase hexadecimal digits at i.
 word hex-run
     with a n i in
-        while i @ n @ < if a @ i @ + c@ dup is_digit? swap dup 'A' >= swap 'F' <= and or else 0 end do
+        while i @ n @ < if a @ i @ + u8@ dup is_digit? swap dup 'A' >= swap 'F' <= and or else 0 end do
             i i @ 1 + !
         end
         i @
@@ -468,25 +468,25 @@ end
 word listing-row
     0
     with a n i in
-        while i @ n @ < if a @ i @ + c@ is_space? else 0 end do i i @ 1 + ! end
+        while i @ n @ < if a @ i @ + u8@ is_space? else 0 end do i i @ 1 + ! end
         i @
-        while i @ n @ < if a @ i @ + c@ is_digit? else 0 end do i i @ 1 + ! end
+        while i @ n @ < if a @ i @ + u8@ is_digit? else 0 end do i i @ 1 + ! end
         let s in
             i @ s == if 0 0 0 0 ret end
             a @ s + i @ s - parse_int drop
         end
         let no in
             i @ n @ >= if 0 0 0 0 ret end
-            a @ i @ + c@ 32 != if 0 0 0 0 ret end
+            a @ i @ + u8@ 32 != if 0 0 0 0 ret end
             a @ n @ i @ 1 + hex-run i @ 9 + != if 0 0 0 0 ret end
             i @ 9 + n @ >= if 0 0 0 0 ret end
-            a @ i @ 9 + + c@ 32 != if 0 0 0 0 ret end
+            a @ i @ 9 + + u8@ 32 != if 0 0 0 0 ret end
             a @ n @ i @ 10 + hex-run
             dup i @ 10 + == if drop 0 0 0 0 ret end
             let e in
                 e
-                dup n @ < if a @ over + c@ '-' == if 1 + end end
-                dup n @ >= if drop 0 else a @ swap + c@ is_space? end
+                dup n @ < if a @ over + u8@ '-' == if 1 + end end
+                dup n @ >= if drop 0 else a @ swap + u8@ is_space? end
                 if no a @ i @ 10 + + e i @ 10 + - 1 else 0 0 0 0 end
             end
         end
@@ -543,7 +543,7 @@ word nasm-bytes
                                 let orig in
                                     out orig da_get dup 0 == if drop 16 strbuf_new end
                                     h hn to_lower strbuf_append
-                                    out swap orig da_set
+                                    out orig rot da_set_at
                                 end
                             else drop end
                         end

@@ -213,7 +213,7 @@ word __link_say let l:MuxLink kind s:str in l.out@ kind s mux_append_frame l.out
 # The client's exit status, and the end.
 word __link_exit
     let l:MuxLink code in
-        8 halloc let b in b code c! l MuxSays.exit b 1 __link_say b hfree end
+        8 halloc let b in b code u8! l MuxSays.exit b 1 __link_say b hfree end
         1 l.over!
     end
 end
@@ -693,7 +693,7 @@ word __self_frame
         kind as MuxSays match
             [MuxSays.out] => s write_buf
             [MuxSays.err] => "l2 mux: " ewrite_buf s ewrite_buf
-            [MuxSays.exit] => s.len if s.ptr c@ else 1 end me.code!
+            [MuxSays.exit] => s.len if s.ptr u8@ else 1 end me.code!
             [MuxSays.attached] =>
                 1 me.attached!
                 # signals are for the server from now on

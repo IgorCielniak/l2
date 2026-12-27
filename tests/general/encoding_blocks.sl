@@ -27,7 +27,7 @@ wrapping
 # The two results are the same (both strings freed).
 word same
     let a n ok b m ok2 name:str in
-        a n b m streq ok ok2 == and a n + c@ 0 == and not if
+        a n b m streq ok ok2 == and a n + u8@ 0 == and not if
             bad @ 9 < if name write_buf " " write_buf n puti cr end
             bad 1 +!
         end
@@ -45,7 +45,7 @@ end
 # n random bytes at the area's end, often 0xfb to 0xff (62 and 63 in base64).
 word random
     let n in
-        n upto area @ AREA + n - + 3 rnd if 256 else 5 end dup rnd swap 5 == if 251 + end c! end
+        n upto area @ AREA + n - + 3 rnd if 256 else 5 end dup rnd swap 5 == if 251 + end u8! end
         area @ AREA + n - n
     end
 end
@@ -56,14 +56,14 @@ word hex-put
 end
 
 word slow-hex
-    let a n in 8 strbuf_new n upto a + c@ let b in b 4 shr hex-put b 15 band hex-put end end strbuf_detach end
+    let a n in 8 strbuf_new n upto a + u8@ let b in b 4 shr hex-put b 15 band hex-put end end strbuf_detach end
 end
 
 word slow-unhex
     let a n in
         8 strbuf_new 0
         while dup 2 * 1 + n < do
-            a over 2 * + dup c@ hex_digit_value swap 1 + c@ hex_digit_value
+            a over 2 * + dup u8@ hex_digit_value swap 1 + u8@ hex_digit_value
             2dup bor 0 < if 2drop drop strbuf_detach 0 ret end
             swap 16 * + rot swap strbuf_append_char swap 1 +
         end
@@ -78,13 +78,13 @@ word slow-b64
         8 strbuf_new 0
         with sb i in
             while i @ n < do
-                0 3 upto i @ + dup n < if a + c@ else drop 0 end swap 8 shl bor end
+                0 3 upto i @ + dup n < if a + u8@ else drop 0 end swap 8 shl bor end
                 let v in
                     4 upto let k in
                         i @ k + n > if
                             url not if sb @ '=' strbuf_append_char drop end
                         else
-                            sb @ DIGITS @ url 64 * + v 18 k 6 * - shr 63 band + c@ strbuf_append_char drop
+                            sb @ DIGITS @ url 64 * + v 18 k 6 * - shr 63 band + u8@ strbuf_append_char drop
                         end
                     end end
                 end
@@ -98,7 +98,7 @@ end
 word digit
     let c in
         c 0 == if -1 ret end
-        64 upto let i in DIGITS @ i + c@ c == DIGITS @ i + 64 + c@ c == or if i ret end end end
+        64 upto let i in DIGITS @ i + u8@ c == DIGITS @ i + 64 + u8@ c == or if i ret end end end
         -1
     end
 end
@@ -108,10 +108,10 @@ word slow-unb64
         8 strbuf_new 0 0 0 1
         with sb acc bits i ok in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 dup '=' == if
                     drop
-                    while i @ n < if a i @ + c@ '=' == else 0 end do i 1 +! end
+                    while i @ n < if a i @ + u8@ '=' == else 0 end do i 1 +! end
                     i @ n < if ok 0 ! end
                     break
                 end
@@ -133,13 +133,13 @@ end
 word slow-url
     let a n in
         8 strbuf_new
-        n upto a + c@ let b in
+        n upto a + u8@ let b in
             b is_alnum? "-._~" b index_of_byte 0 >= or if
                 b strbuf_append_char
             else
                 '%' strbuf_append_char
-                b 16 / "0123456789ABCDEF" drop + c@ strbuf_append_char
-                b 16 % "0123456789ABCDEF" drop + c@ strbuf_append_char
+                b 16 / "0123456789ABCDEF" drop + u8@ strbuf_append_char
+                b 16 % "0123456789ABCDEF" drop + u8@ strbuf_append_char
             end
         end end
         strbuf_detach
@@ -151,11 +151,11 @@ word slow-unurl
         8 strbuf_new 0 1
         with sb i ok in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 dup '%' == if
                     drop
                     i @ 2 + n >= if ok 0 ! break end
-                    a i @ + 1 + c@ hex_digit_value a i @ + 2 + c@ hex_digit_value
+                    a i @ + 1 + u8@ hex_digit_value a i @ + 2 + u8@ hex_digit_value
                     2dup bor 0 < if 2drop ok 0 ! break end
                     swap 16 * + sb @ swap strbuf_append_char drop
                     i 3 +!
@@ -186,10 +186,10 @@ word broken
         n if
             3 for
                 n rnd a + let p in
-                    p c@
-                    p 4 rnd match [0] => 256 rnd [1] => '=' [2] => '/' [_] => 128 256 rnd bor end c!
+                    p u8@
+                    p 4 rnd match [0] => 256 rnd [1] => '=' [2] => '/' [_] => 128 256 rnd bor end u8!
                     a n decoders
-                    p swap c!
+                    p swap u8!
                 end
             end
         end
@@ -223,8 +223,8 @@ word main
     8 for 71 upto length end end
     # each byte in a text of 16 of one digit
     256 upto let b in
-        40 upto area @ AREA + 40 - + 'A' c! end
-        area @ AREA + 27 - b c!
+        40 upto area @ AREA + 40 - + 'A' u8! end
+        area @ AREA + 27 - b u8!
         area @ AREA + 40 - 40 decoders
         area @ AREA + 39 - 39 decoders
     end end

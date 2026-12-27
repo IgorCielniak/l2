@@ -167,7 +167,7 @@ wrapping
 
 #part_6 [*] -> [*]
 word part_6
-    each "v4f_set" `let x:v4f y:v4f z:v4f in x y v4f_1 i 3 band v4f_set end` `i 3 band i 4 / 3 band == if vb i 4 / 16 * + 4 + else va i 4 * + end u32@`
+    each "v4f_set_lane" `let x:v4f y:v4f z:v4f in x y v4f_1 i 3 band swap v4f_set_lane end` `i 3 band i 4 / 3 band == if vb i 4 / 16 * + 4 + else va i 4 * + end u32@`
     whole "v4f_0" `v4f_0` `p 0 + f32@`
     whole "v4f_1" `v4f_1` `p 4 + f32@`
     whole "v4f_2" `v4f_2` `p 8 + f32@`

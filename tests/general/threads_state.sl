@@ -90,7 +90,7 @@ word round
         i int>str "^[0-9]+$" regex_matches? check
         # floats
         i int>float 0.5 f+ f>str
-        drop c@ '0' >= check
+        drop u8@ '0' >= check
         # the heaps
         64 halloc dup i ! dup @ i == check hfree
         40 slab_alloc dup i ! dup @ i == check slab_free

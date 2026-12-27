@@ -468,7 +468,7 @@ word rec-steps
             r @ da_len
             let k in
                 k if r @ k 3 - da_get W_STEPS == else 0 end if
-                    r @ r @ k 1 - da_get n + k 1 - da_set ret
+                    r @ k 1 - r @ k 1 - da_get n + da_set_at ret
                 end
             end
             r r @ W_STEPS 0 n way-add !
@@ -521,7 +521,7 @@ word rec-at
             at 0 < if g_rc_seen @ da_len at! g_rc_seen @ a da_push 0 da_push g_rc_seen! end
             g_rc_seen @ at 1 + da_get 1 +
             let c in
-                g_rc_seen @ c at 1 + da_set
+                g_rc_seen @ at 1 + c da_set_at
                 g_rc_seen0 @ rec-cut
                 rec-ways
                 let r in
@@ -672,8 +672,8 @@ word kb-of
                 let k in
                     k 0 < if a n str_free 0 ret end
                     k nn + k!
-                    while a k + c@ 32 == do k 1 + k! end
-                    0 while a k + c@ dup 48 >= swap 57 <= and do 10 * a k + c@ 48 - + k 1 + k! end
+                    while a k + u8@ 32 == do k 1 + k! end
+                    0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + k 1 + k! end
                     a n str_free
                 end
             end
@@ -708,8 +708,8 @@ word mem-left
         let k in
             k 0 < if a n str_free -1 1 shr ret end
             k 13 + k!
-            while a k + c@ 32 == do k 1 + k! end
-            0 while a k + c@ dup 48 >= swap 57 <= and do 10 * a k + c@ 48 - + k 1 + k! end
+            while a k + u8@ 32 == do k 1 + k! end
+            0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + k 1 + k! end
             a n str_free 1024 *
         end
     end
@@ -882,11 +882,11 @@ const AGAIN "9 10 11 12 13 14 15 25 28 131 158 218 273 334"
 #rc-class-init [*] -> [*]
 word rc-class-init
     512 alloc g_rc_class!
-    512 for i in g_rc_class @ i + C_CUT c! end
-    KEPT split_ws let l in l strlist_len for i in g_rc_class @ l i strlist_get parse_int drop + C_KEEP c! end l strlist_free end
-    AGAIN split_ws let l in l strlist_len for i in g_rc_class @ l i strlist_get parse_int drop + C_AGAIN c! end l strlist_free end
-    g_rc_class @ 60 + C_EXIT c! g_rc_class @ 231 + C_EXIT c!
-    g_rc_class @ 59 + C_END c! g_rc_class @ 322 + C_END c! g_rc_class @ 425 + C_END c!
+    512 for i in g_rc_class @ i + C_CUT u8! end
+    KEPT split_ws let l in l strlist_len for i in g_rc_class @ l i strlist_get parse_int drop + C_KEEP u8! end l strlist_free end
+    AGAIN split_ws let l in l strlist_len for i in g_rc_class @ l i strlist_get parse_int drop + C_AGAIN u8! end l strlist_free end
+    g_rc_class @ 60 + C_EXIT u8! g_rc_class @ 231 + C_EXIT u8!
+    g_rc_class @ 59 + C_END u8! g_rc_class @ 322 + C_END u8! g_rc_class @ 425 + C_END u8!
 end
 
 #sys-kept [*] -> [* | class]
@@ -913,7 +913,7 @@ word sys-kept
         nr 247 == nr 51 == nr 52 == or or if C_CUT ret end
         # (memory taken from copies: never)
         nr 28 == c 10 == and if C_KEEP ret end
-        g_rc_class @ nr + c@
+        g_rc_class @ nr + u8@
     end
 end
 
@@ -1214,8 +1214,8 @@ word sig-in?
             a n na nn index_of
             let k in
                 0 k 8 + k!
-                while a k + c@ 32 > do
-                    16 * a k + c@ dup 58 < if 48 - else 87 - end + k 1 + k!
+                while a k + u8@ 32 > do
+                    16 * a k + u8@ dup 58 < if 48 - else 87 - end + k 1 + k!
                 end
                 a n str_free
                 sig 1 - shr 1 band
@@ -1604,7 +1604,7 @@ word cpu-one
         g_cpu_one @ 128 memzero
         g_cell @ 0 ! g_cell @ 0 0 syscall.getcpu drop
         g_cell @ @ 0xffffffff band
-        let cpu in g_cpu_one @ cpu 8 / + 1 cpu 7 band shl c! end
+        let cpu in g_cpu_one @ cpu 8 / + 1 cpu 7 band shl u8! end
         0 128 g_cpu_one @ syscall.sched_setaffinity drop
     end
     # (a short turn: when l2db wakes up it need not wait for the process's to end)
@@ -1642,7 +1642,7 @@ word rp-event
             # (it waits there, and another thread goes on)
             nr EV_SWITCH == if sum 8 shr R_ORIG reg != if "another system call" rp-off-way else rc-rewind rp-turn end ret end
             nr R_ORIG reg != rip at != nr 15 != and or sys-sum sum != or if "another system call" rp-off-way ret end
-            g_rc_class @ nr + c@ C_AGAIN == if
+            g_rc_class @ nr + u8@ C_AGAIN == if
                 r rp-again
             else
                 mem if
@@ -2321,7 +2321,7 @@ word rv-steps-of
                     g_rv_who @ g_rv_new @ k 1 - j - 3 * 2 + da_get da_push g_rv_who!
                 end
             end
-            g_rv_chain @ rv-steps i 3 * 2 + da_set
+            g_rv_chain @ rv-steps i 3 * 2 + swap da_set_at
             i g_rv_i!
             1
         end
@@ -2996,10 +2996,10 @@ end
 
 #hot-mark [*] -> [*]
 # The instruction the process is at was run.
-word hot-mark rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + 1 c! end end end
+word hot-mark rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + 1 u8! end end end
 
 #hot-new? [*] -> [* | flag]
-word hot-new? rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + c@ 0 == else 0 end end end
+word hot-new? rip g_text_lo @ - let o in o 0 >= o g_rc_text_n @ < and if g_hot_seen @ o + u8@ 0 == else 0 end end end
 
 #it-hot [*, address | n] -> [* | found]
 # The place looked for goes back to the last one before it (after the instruction that writes); 0: it could not be done so.
@@ -3087,7 +3087,7 @@ word hot-place
                 x HOT times-at rp-end
                 let late in
                     # (often: not that one)
-                    g_hot_seen @ x g_text_lo @ - + 1 c!
+                    g_hot_seen @ x g_text_lo @ - + 1 u8!
                     late 0 < if 2 ret end
                     g_it_ck @ 1 rv-start
                     x HOT times-at rp-end
@@ -3214,7 +3214,7 @@ word it-stops
                             let at in
                                 seen da_len 2 / for i in seen i 2 * da_get a == if i 2 * at! end end
                                 at 0 < if seen da_len at! seen a da_push 0 da_push seen! end
-                                seen at 1 + da_get 1 + dup seen swap at 1 + da_set
+                                seen at 1 + da_get 1 + dup seen at 1 + rot da_set_at
                             end
                         end
                         let c in
@@ -3668,12 +3668,12 @@ word rc-look-maps
                             "0x" r 0 strlist_get str_cat parse_int drop "0x" r 1 strlist_get str_cat parse_int drop
                             f 1 strlist_get
                             let lo hi pa pn in
-                                pa 1 + c@ 119 == pa 3 + c@ 115 == and if
+                                pa 1 + u8@ 119 == pa 3 + u8@ 115 == and if
                                     "the program has memory it shares with others (what they write there cannot be known): it cannot be recorded" say
                                     r strlist_free f strlist_free l strlist_free a n str_free 0 ret
                                 end
                                 l i strlist_get "[vdso]" ends_with? if lo hi vdso-calls end
-                                pa 2 + c@ 120 == g_rc_sys @ 0 == and l i strlist_get "[" index_of 0 < and if lo hi sys-find end
+                                pa 2 + u8@ 120 == g_rc_sys @ 0 == and l i strlist_get "[" index_of 0 < and if lo hi sys-find end
                             end
                             r strlist_free
                         end
@@ -3701,7 +3701,7 @@ word sys-find
                 let n in
                     n 2 < if break end
                     n 1 - for i in
-                        b i + c@ 0x0f == b i + 1 + c@ 5 == and if lo i + g_rc_sys! b 65536 free ret end
+                        b i + u8@ 0x0f == b i + 1 + u8@ 5 == and if lo i + g_rc_sys! b 65536 free ret end
                     end
                     lo n + 1 - lo!
                     n 65536 < if break end
@@ -3784,8 +3784,8 @@ word thread-count
     let a n in
         a n "Threads:" index_of 8 +
         let k in
-            while a k + c@ 33 < do k 1 + k! end
-            0 while a k + c@ dup 48 >= swap 57 <= and do 10 * a k + c@ 48 - + k 1 + k! end
+            while a k + u8@ 33 < do k 1 + k! end
+            0 while a k + u8@ dup 48 >= swap 57 <= and do 10 * a k + u8@ 48 - + k 1 + k! end
             a n str_free
         end
     end

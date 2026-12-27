@@ -1042,8 +1042,8 @@ end
 word hist_time
     let text:str now in
         text trim text!
-        text.len 2 > if text.ptr c@ '-' == else 0 end if
-            text.ptr 1 + text.len 2 - parse_int text.ptr text.len 1 - + c@ let n ok unit in
+        text.len 2 > if text.ptr u8@ '-' == else 0 end if
+            text.ptr 1 + text.len 2 - parse_int text.ptr text.len 1 - + u8@ let n ok unit in
                 unit match ['s'] => 1 ['m'] => 60 ['h'] => 3600 ['d'] => 86400 [_] => 0 end let each in
                     ok n 0 >= and n 100000000 < and each and if now n each * - 1 else 0 0 end ret
                 end

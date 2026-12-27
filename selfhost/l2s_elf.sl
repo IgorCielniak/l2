@@ -477,7 +477,7 @@ word msg-dec
         let i in
             begin
                 i 1 - i!
-                b i + x 10 u% '0' + c!
+                b i + x 10 u% '0' + u8!
                 x 10 u/ x!
                 x 0 == if break end
             again
@@ -575,7 +575,7 @@ word lk-path
     let d dn a n in
         dn n + 2 + lk-z lk-hold
         dup d dn memcpy 2drop
-        dup dn + '/' c!
+        dup dn + '/' u8!
         dup dn + 1 + a n memcpy 2drop
     end
 end
@@ -890,8 +890,8 @@ word lk-atoi
     let a n in
         0 0
         let x i in
-            while i n < if a i + c@ dup '0' >= swap '9' <= and else 0 end do
-                x 10 * a i + c@ '0' - + x!
+            while i n < if a i + u8@ dup '0' >= swap '9' <= and else 0 end do
+                x 10 * a i + u8@ '0' - + x!
                 i 1 + i!
             end
             x
@@ -1091,13 +1091,13 @@ word lk-script-tokens
         16 vec-new 0
         let v i in
             while i n < do
-                a i + c@
+                a i + u8@
                 let c in
                     c lk-ws? c ',' == or if i 1 + i! continue end
                     c '/' == i 1 + n < and if
-                        a i + 1 + c@ '*' == if
+                        a i + 1 + u8@ '*' == if
                             i 2 + i!
-                            while i 1 + n < if a i + c@ '*' != a i + 1 + c@ '/' != or else 0 end do
+                            while i 1 + n < if a i + u8@ '*' != a i + 1 + u8@ '/' != or else 0 end do
                                 i 1 + i!
                             end
                             i 2 + i!
@@ -1107,7 +1107,7 @@ word lk-script-tokens
                     i
                     let b in
                         c lk-word-char? if
-                            while i n < if a i + c@ lk-word-char? else 0 end do i 1 + i! end
+                            while i n < if a i + u8@ lk-word-char? else 0 end do i 1 + i! end
                         else
                             i 1 + i!
                         end
@@ -1145,7 +1145,7 @@ word lk-script
                     ta tn ")" streq if
                         sp 0 > if sp 1 - sp! end
                         i 1 + i!
-                    elif tn 1 == ta c@ lk-word-char? not and if
+                    elif tn 1 == ta u8@ lk-word-char? not and if
                         "a linker script beyond GROUP, INPUT, AS_NEEDED and OUTPUT_FORMAT" lk-unsupported
                     elif v i 1 + "(" lk-tok= if
                         sp 7 >= if
@@ -1187,7 +1187,7 @@ end
 # directory, else in the library directories (as ld looks for it).
 word lk-script-input
     let a n depth in
-        a c@ '/' == a n "-l" lk-starts? or if a n depth lk-arg-input ret end
+        a u8@ '/' == a n "-l" lk-starts? or if a n depth lk-arg-input ret end
         a n lk-cstring lk-there? if a n depth lk-arg-input ret end
         a n lk-find
         dup 0 == if drop a n depth lk-arg-input ret end
@@ -1229,7 +1229,7 @@ word lk-add-dirs
             while i n < do
                 i
                 let b in
-                    while i n < if a i + c@ ':' != else 0 end do i 1 + i! end
+                    while i n < if a i + u8@ ':' != else 0 end do i 1 + i! end
                     i b > if
                         lk-ldirs @ vec-add lk-ldirs @ swap vec-at as LkText
                         dup a b + LkText.a! i b - LkText.n!
@@ -1264,7 +1264,7 @@ end
 # libNAME.a, in each directory in turn; :FILE's FILE.
 word lk-lib
     let a n depth in
-        a c@ ':' == if
+        a u8@ ':' == if
             a 1 + n 1 -
             let fa fn in
                 fa fn lk-find
@@ -1388,7 +1388,7 @@ word lk-sec-sym
             a p + n p -
             let na nn in
                 nn 0 == if 0 ret end
-                na c@ '.' == if 0 ret end
+                na u8@ '.' == if 0 ret end
                 0
                 let i in
                     while i lk-nsecs @ vec-n < do
@@ -1521,8 +1521,8 @@ end
 word lk-branch?
     rc.data @ rc.off @ +
     let p in
-        rc.off @ 1 >= if p 1 - c@ dup 0xe8 == swap 0xe9 == or if 1 ret end end
-        rc.off @ 2 >= if p 2 - c@ 0x0f == p 1 - c@ 0xf0 band 0x80 == and if 1 ret end end
+        rc.off @ 1 >= if p 1 - u8@ dup 0xe8 == swap 0xe9 == or if 1 ret end end
+        rc.off @ 2 >= if p 2 - u8@ 0x0f == p 1 - u8@ 0xf0 band 0x80 == and if 1 ret end end
         0
     end
 end
@@ -1603,13 +1603,13 @@ word lk-tls-relax?
             dup if o 8 + lk-skip! end
         elif ty 20 == if
             o 3 >= o 10 + sz <= and if
-                p 3 - u16@ 0x8d48 == p 1 - c@ 0x3d == and
-                p 4 + c@ 0xe8 == if dup if o 5 + lk-skip! end
+                p 3 - u16@ 0x8d48 == p 1 - u8@ 0x3d == and
+                p 4 + u8@ 0xe8 == if dup if o 5 + lk-skip! end
                 elif p 4 + u16@ 0x15ff == if dup if o 6 + lk-skip! end
                 else drop 0 end
             else 0 end
         elif ty 34 == if
-            o 3 >= if p 3 - c@ 0xfb band 0x48 == p 2 - c@ 0x8d == and p 1 - c@ 0xc7 band 5 == and else 0 end
+            o 3 >= if p 3 - u8@ 0xfb band 0x48 == p 2 - u8@ 0x8d == and p 1 - u8@ 0xc7 band 5 == and else 0 end
         elif ty 35 == if
             o 2 + sz <= if p u16@ 0x10ff == else 0 end
         else 1 end
@@ -1686,20 +1686,20 @@ word lk-tls-do
                 ret
             end
             ty 20 == if
-                rc.data @ rc.off @ + 4 + c@ 0xe8 == if q 3 - "66666664488b042500000000" lk-hex
+                rc.data @ rc.off @ + 4 + u8@ 0xe8 == if q 3 - "66666664488b042500000000" lk-hex
                 else q 3 - "6666666664488b042500000000" lk-hex end
                 ret
             end
             # (GOTPC32_TLSDESC: lea to mov $off, or to mov from the GOT)
             dyn if
-                q 2 - 0x8b c!
+                q 2 - 0x8b u8!
                 1 lk-rc-got-k a + p - 1 lk-put32
             else
-                rc.data @ rc.off @ + 3 - dup c@ swap 2 + c@
+                rc.data @ rc.off @ + 3 - dup u8@ swap 2 + u8@
                 let rex modrm in
-                    q 3 - rex 2 shr 1 band 0x48 bor c!
-                    q 2 - 0xc7 c!
-                    q 1 - modrm 3 shr 7 band 0xc0 bor c!
+                    q 3 - rex 2 shr 1 band 0x48 bor u8!
+                    q 2 - 0xc7 u8!
+                    q 1 - modrm 3 shr 7 band 0xc0 bor u8!
                 end
                 s lk-tpoff 1 lk-put32
             end
@@ -2126,8 +2126,8 @@ word lk-init-prio
         let v i in
             n 12 == if 65536 ret end
             while i n < do
-                a i + c@ dup '0' < swap '9' > or v 65535 > or if 65536 ret end
-                v 10 * a i + c@ + '0' - v!
+                a i + u8@ dup '0' < swap '9' > or v 65535 > or if 65536 ret end
+                v 10 * a i + u8@ + '0' - v!
                 i 1 + i!
             end
             v
@@ -2537,7 +2537,7 @@ word lk-elf-hash
         0 0
         let h i in
             while i n < do
-                h 4 shl a i + c@ + h!
+                h 4 shl a i + u8@ + h!
                 h 0xf0000000 band
                 let t in
                     t if h t 24 shr bxor h! end
@@ -3120,7 +3120,7 @@ word lk-gnu-hash
         5381 0
         let h i in
             while i n < do
-                h 33 * a i + c@ + 0xffffffff band h!
+                h 33 * a i + u8@ + 0xffffffff band h!
                 i 1 + i!
             end
             h
@@ -3430,8 +3430,8 @@ word lk-plt-write
                                 gv js 3 + 8 * +
                                 let slot in
                                     ed 2 + slot e 6 + - u32!
-                                    ed 6 + 0x68 c! ed 7 + js u32!
-                                    ed 11 + 0xe9 c! ed 12 + pv e 16 + - u32!
+                                    ed 6 + 0x68 u8! ed 7 + js u32!
+                                    ed 11 + 0xe9 u8! ed 12 + pv e 16 + - u32!
                                     gd js 3 + 8 * + e 6 + !
                                     rp js ElfRela.[]
                                     slot g lk-g LkSym.dynsym@ 32 shl 7 bor 0 elf-rela!
@@ -3453,8 +3453,8 @@ word lk-hex
         0
         let i in
             while i 1 + n < do
-                a i + c@ lk-hexdig 4 shl a i + 1 + c@ lk-hexdig bor
-                d i 2 / + swap c!
+                a i + u8@ lk-hexdig 4 shl a i + 1 + u8@ lk-hexdig bor
+                d i 2 / + swap u8!
                 i 2 + i!
             end
         end
@@ -3515,7 +3515,7 @@ word lk-hex-ws
         0 0
         let t i m in
             while i n < do
-                a i + c@ 32 != if t m + a i + c@ c! m 1 + m! end
+                a i + u8@ 32 != if t m + a i + u8@ u8! m 1 + m! end
                 i 1 + i!
             end
             d t m lk-hex
@@ -3557,7 +3557,7 @@ end
 
 #lk-leb-skip [* | p] -> [* | p']
 # The address after the LEB128 number.
-word lk-leb-skip while dup c@ 128 band do 1 + end 1 + end
+word lk-leb-skip while dup u8@ 128 band do 1 + end 1 + end
 
 #lk-eh-size [* | enc:int] -> [* | bytes:int]
 # How many bytes a DW_EH_PE_* encoding's value has (0: not a fixed size).
@@ -3573,21 +3573,21 @@ end
 # How the CIE's FDEs have their function's address (DW_EH_PE_*); -1 when
 # it cannot be told.
 word lk-eh-enc
-    dup 8 + c@ swap 9 + dup dup strlen + 1 +
+    dup 8 + u8@ swap 9 + dup dup strlen + 1 +
     let ver aug p in
         ver 1 != ver 3 != and if -1 ret end
-        aug c@ 0 == if 0 ret end
-        aug c@ 'z' != if -1 ret end
+        aug u8@ 0 == if 0 ret end
+        aug u8@ 'z' != if -1 ret end
         p lk-leb-skip lk-leb-skip p!
         ver 1 == if p 1 + else p lk-leb-skip end p!
         p lk-leb-skip p!
-        while aug 1 + aug! aug c@ do
-            aug c@ 'R' == if p c@ ret end
-            aug c@ 'L' == if p 1 + p!
-            elif aug c@ 'P' == if
-                p c@ lk-eh-size dup 0 == if drop -1 ret end
+        while aug 1 + aug! aug u8@ do
+            aug u8@ 'R' == if p u8@ ret end
+            aug u8@ 'L' == if p 1 + p!
+            elif aug u8@ 'P' == if
+                p u8@ lk-eh-size dup 0 == if drop -1 ret end
                 p + 1 + p!
-            elif aug c@ 'S' != aug c@ 'B' != and if -1 ret end
+            elif aug u8@ 'S' != aug u8@ 'B' != and if -1 ret end
         end
         0
     end
@@ -3686,7 +3686,7 @@ word lk-eh-write
                 i 1 + i!
             end
             last if last dup u32@ LK_EHFRAME lk-os LkOsec.size@ 4 - pend - + u32! end
-            hd 1 c! hd 1 + 0x1b c!
+            hd 1 u8! hd 1 + 0x1b u8!
             hd 4 + ea ha 4 + - u32!
             bad if
                 hd 2 + 0xffff u16!
@@ -4021,12 +4021,12 @@ word lk-split
         16 vec-new 1 vec-new 0 0 0
         let v t:LkVec i q has in
             while i n <= do
-                i n == if 32 else a i + c@ end
+                i n == if 32 else a i + u8@ end
                 let c in
                     q if
                         c '\'' == if 0 q! else t c lk-byte end
                     elif c '\'' == if 1 q! 1 has!
-                    elif c '\\' == i 1 + n < and if i 1 + i! t a i + c@ lk-byte 1 has!
+                    elif c '\\' == i 1 + n < and if i 1 + i! t a i + u8@ lk-byte 1 has!
                     elif c 32 == c 9 == or c 10 == or if
                         has if
                             v vec-add v swap vec-at
@@ -4049,7 +4049,7 @@ end
 # A byte appended to the byte vector.
 word lk-byte
     let v:LkVec x in
-        v 1 buf-zeros v swap buf-ptr x c!
+        v 1 buf-zeros v swap buf-ptr x u8!
     end
 end
 
@@ -4059,7 +4059,7 @@ end
 word lk-opt-value
     let v i a n pl in
         n pl > if
-            a pl + c@ '=' == if a pl + 1 + n pl - 1 - i ret end
+            a pl + u8@ '=' == if a pl + 1 + n pl - 1 - i ret end
             a pl + n pl - i ret
         end
         i 1 + v vec-n < if
@@ -4078,7 +4078,7 @@ word lk-rpath-add
         let ra rn in
             rn n + 2 + lk-z lk-hold
             dup ra rn memcpy 2drop
-            dup rn + ':' c!
+            dup rn + ':' u8!
             dup rn + 1 + a n memcpy 2drop
             lk-rpath!
         end
@@ -4097,13 +4097,13 @@ word lk-wl
                     oa on "-rpath-link" lk-starts? oa on "--rpath-link" lk-starts? or if
                         v i oa on 99 lk-opt-value i! 2drop
                     elif oa on "-rpath" lk-starts? oa on "--rpath" lk-starts? or oa on "-R" streq or if
-                        v i oa on oa c@ '-' == oa 1 + c@ '-' == and if 7 elif oa 1 + c@ 'R' == if 2 else 6 end
+                        v i oa on oa u8@ '-' == oa 1 + u8@ '-' == and if 7 elif oa 1 + u8@ 'R' == if 2 else 6 end
                         lk-opt-value i! lk-rpath-add
                     elif oa on "-soname" lk-starts? oa on "--soname" lk-starts? or oa on "-h" streq or if
-                        v i oa on oa 1 + c@ 'h' == if 2 elif oa 1 + c@ '-' == if 8 else 7 end
+                        v i oa on oa 1 + u8@ 'h' == if 2 elif oa 1 + u8@ '-' == if 8 else 7 end
                         lk-opt-value i! lk-cstring lk-soname!
                     elif oa on "-dynamic-linker" lk-starts? oa on "--dynamic-linker" lk-starts? or if
-                        v i oa on oa 1 + c@ '-' == if 16 else 15 end
+                        v i oa on oa 1 + u8@ '-' == if 16 else 15 end
                         lk-opt-value i! lk-cstring lk-interp!
                     elif oa on "-z" lk-starts? if
                         v i oa on 2 lk-opt-value i! lk-zopt
@@ -4113,7 +4113,7 @@ word lk-wl
                     elif oa on "-l" streq oa on "-L" streq or if
                         i 1 + v vec-n < if
                             i 1 + i!
-                            oa 1 + c@ 'l' == if v i vec-text 0 lk-lib end
+                            oa 1 + u8@ 'l' == if v i vec-text 0 lk-lib end
                         end
                     elif oa on "-l" lk-starts? if oa 2 + on 2 - 0 lk-lib
                     elif oa on "-L" lk-starts? if
@@ -4214,7 +4214,7 @@ word lk-commas
             while i n <= do
                 i
                 let b in
-                    while i n < if a i + c@ ',' != else 0 end do i 1 + i! end
+                    while i n < if a i + u8@ ',' != else 0 end do i 1 + i! end
                     v vec-add v swap vec-at as LkText dup a b + LkText.a! i b - LkText.n!
                     i 1 + i!
                 end
@@ -4266,7 +4266,7 @@ word lk-lib-seen
     let files:LkVec a n in
         n 0 == if ret end
         # (libNAME.so and libNAME.a, or FILE)
-        a c@ ':' == if a 1 + n 1 - 1 else a n 2 end
+        a u8@ ':' == if a 1 + n 1 - 1 else a n 2 end
         let na nn kinds in
             kinds for k in
                 n 7 + lk-z lk-hold
@@ -4425,7 +4425,7 @@ word lk-ar-hdr
         let h:ArHdr in
             h ArHdr.size 32 memset_bytes
             h a n memcpy 2drop
-            h.date.addr '0' c! h.uid.addr '0' c! h.gid.addr '0' c!
+            h.date.addr '0' u8! h.uid.addr '0' u8! h.gid.addr '0' u8!
             h.mode.addr m mn memcpy 2drop
             lk-msg @ vec-empty sz msg-dec
             h.len.addr lk-msg @ @ lk-msg @ vec-n memcpy 2drop
@@ -4470,7 +4470,7 @@ word elf-ar
                     let pa pn in
                         pn
                         let b in
-                            while b 0 > if pa b 1 - + c@ '/' != else 0 end do b 1 - b! end
+                            while b 0 > if pa b 1 - + u8@ '/' != else 0 end do b 1 - b! end
                             pa b + pn b -
                         end
                     end
@@ -4507,7 +4507,7 @@ word elf-ar
                                     v "/0" "644" n lk-ar-hdr
                                 else
                                     mn 1 + lk-z
-                                    dup ma mn memcpy 2drop dup mn + '/' c!
+                                    dup ma mn memcpy 2drop dup mn + '/' u8!
                                     dup v swap mn 1 + "644" n lk-ar-hdr
                                     hfree
                                 end
@@ -4550,7 +4550,7 @@ word lk-choice
     lk-mode @ if lk-mode @ ret end
     "L2_LINKER" oa-getenv
     dup 0 == if drop 0 ret end
-    dup c@ 0 == if drop 0 ret end
+    dup u8@ 0 == if drop 0 ret end
     dup dup strlen
     let v a n in
         a n "own" streq if 1 ret end
@@ -4742,7 +4742,7 @@ word lk-ct-link
         pn 3 + halloc
         let ob in
             ob pa pn memcpy 2drop
-            ob pn + ".o" memcpy 2drop ob pn + 2 + 0 c!
+            ob pn + ".o" memcpy 2drop ob pn + 2 + 0 u8!
             0 lk-kind! 0 lk-pie! 0 lk-strip! 0 lk-libc! 0 lk-buildid! pa lk-out!
             ct-tb-n @
             let s in

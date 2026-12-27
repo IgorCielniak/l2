@@ -499,7 +499,7 @@ word fuzz_maps
     let a n in
         sm_new 1 hm_new 1 iset_new let sm hm st in
             n 2 / for i in
-                a i 2 * + c@ a i 2 * 1 + + c@ let op k in
+                a i 2 * + u8@ a i 2 * 1 + + u8@ let op k in
                     op 3 % 0 == if
                         sm k sm_remove nip hm k hm_remove nip != if "remove differs" die end
                         st k iset_remove 2drop
@@ -526,7 +526,7 @@ word fuzz_strmaps
         1 smap_new 1 sset_new intern_new let m s t in
             0 let i in
                 while i n < do
-                    a i + c@ 5 % n i - min let k in
+                    a i + u8@ 5 % n i - min let k in
                         k 1 band if
                             m a i + k smap_remove nip s a i + k sset_remove nip != if "remove differs" die end
                         else
@@ -549,7 +549,7 @@ word fuzz_deque
     let a n in
         1 dq_new 1 da_new let q d in
             n for i in
-                a i + c@ let c in
+                a i + u8@ let c in
                     c 5 % let op in
                         op 0 == if q c dq_push_front q! d 0 c da_insert d!
                         elif op 1 == if d da_len if q dq_pop_front swap q! d 0 da_remove swap d! != if "front" die end end
@@ -569,7 +569,7 @@ end
 word fuzz_pq
     let a n in
         pq_new let q in
-            n for i in q a i + c@ i pq_push q! end
+            n for i in q a i + u8@ i pq_push q! end
             -1 -1 let p v in
                 n for i in q pq_pop let np nv in q! np p < np p == nv v < and or if "order" die end np p! nv v! end end
             end
@@ -583,7 +583,7 @@ word fuzz_bitset
     let a k n in
         n 300 min 1 max n!
         n bitset_new let b in
-            k for i in a i + c@ n % let j in b j bitset_flip end end
+            k for i in a i + u8@ n % let j in b j bitset_flip end end
             0 b 0 bitset_next let c i in
                 while i 0 >= do c 1 + c! b i 1 + bitset_next i! end
                 c b bitset_count != if "count" die end
@@ -651,8 +651,8 @@ word fuzz_text
             0 let i in
                 while i 3 + n < do
                     t tb_len 1 + let k in
-                        a i + c@ k % let p in
-                            t p a i 1 + + c@ 4 % t tb_len p - min a i 2 + + a i + c@ 3 % n i 2 + - min tb_replace
+                        a i + u8@ k % let p in
+                            t p a i 1 + + u8@ 4 % t tb_len p - min a i 2 + + a i + u8@ 3 % n i 2 + - min tb_replace
                         end
                     end
                     i 3 + i!

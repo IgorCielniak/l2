@@ -135,7 +135,7 @@ end
 <summary>Hints</summary>
 
 1. `n 2 max alloc` gives the bytes, and `memzero` clears them.
-2. `i` goes from 2 up to `n`. When `flags i + c@` is 0, count one, and let `j` go from `i i *` in
+2. `i` goes from 2 up to `n`. When `flags i + u8@` is 0, count one, and let `j` go from `i i *` in
    steps of `i`.
 3. Give the bytes back with `free`, which wants the size again.
 
@@ -153,10 +153,10 @@ word sieve_count
     let n flags count i j in
         flags n 2 max memzero
         while i n < do
-            flags i + c@ 0 == if
+            flags i + u8@ 0 == if
                 count 1 + count!
                 i i * j!
-                while j n < do flags j + 1 c! j i + j! end
+                while j n < do flags j + 1 u8! j i + j! end
             end
             i 1 + i!
         end

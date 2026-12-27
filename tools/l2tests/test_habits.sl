@@ -43,7 +43,7 @@ end
 word place-of
     let line col in
         0 while line 1 > do
-            dup g_text @ + c@ 10 == if line 1 - line! end 1 +
+            dup g_text @ + u8@ 10 == if line 1 - line! end 1 +
         end
         col + 1 -
     end

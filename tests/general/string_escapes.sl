@@ -17,8 +17,8 @@ macro twice (s) `$s $s` emit ;
 #bytes [* | s:str] -> [*]
 word bytes
     let s:str in
-        s.len for i in s.ptr i + c@ puti space end
-        s.len puti space s.ptr s.len + c@ puti cr      # its length, and the NUL after it
+        s.len for i in s.ptr i + u8@ puti space end
+        s.len puti space s.ptr s.len + u8@ puti cr     # its length, and the NUL after it
     end
 end
 

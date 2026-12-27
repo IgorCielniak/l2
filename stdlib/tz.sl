@@ -30,8 +30,8 @@ word __tz_num
     with a n i in
         0 0
         with v k in
-            while i @ n @ < if a @ i @ + c@ 48 - 10 u< k @ 3 < and else 0 end do
-                v @ 10 * a @ i @ + c@ 48 - + v swap ! i 1 +! k 1 +!
+            while i @ n @ < if a @ i @ + u8@ 48 - 10 u< k @ 3 < and else 0 end do
+                v @ 10 * a @ i @ + u8@ 48 - + v swap ! i 1 +! k 1 +!
             end
             v @ i @ k @ 0 >
         end
@@ -43,15 +43,15 @@ end
 word __tz_hms
     with a n i in
         1 i @ n @ < if
-            a @ i @ + c@ dup 45 == if 2drop -1 i 1 +! elif 43 == if i 1 +! end
+            a @ i @ + u8@ dup 45 == if 2drop -1 i 1 +! elif 43 == if i 1 +! end
         end
         let sign in
             a @ n @ i @ __tz_num not if 2drop 0 i @ 0 ret end
             i swap ! 3600 *
-            i @ 1 + n @ < if a @ i @ + c@ 58 == else 0 end if
+            i @ 1 + n @ < if a @ i @ + u8@ 58 == else 0 end if
                 a @ n @ i @ 1 + __tz_num not if 2drop drop 0 i @ 0 ret end
                 i swap ! 60 * +
-                i @ 1 + n @ < if a @ i @ + c@ 58 == else 0 end if
+                i @ 1 + n @ < if a @ i @ + u8@ 58 == else 0 end if
                     a @ n @ i @ 1 + __tz_num not if 2drop drop 0 i @ 0 ret end
                     i swap ! +
                 end
@@ -65,11 +65,11 @@ end
 # Skips a zone name at i: letters, or <...>.
 word __tz_name
     with a n i in
-        i @ n @ < if a @ i @ + c@ 60 == else 0 end if
-            while i @ n @ < if a @ i @ + c@ 62 != else 0 end do i 1 +! end
+        i @ n @ < if a @ i @ + u8@ 60 == else 0 end if
+            while i @ n @ < if a @ i @ + u8@ 62 != else 0 end do i 1 +! end
             i @ n @ < if i @ 1 + else i @ end ret
         end
-        while i @ n @ < if a @ i @ + c@ 32 bor dup 97 >= swap 122 <= and else 0 end do i 1 +! end
+        while i @ n @ < if a @ i @ + u8@ 32 bor dup 97 >= swap 122 <= and else 0 end do i 1 +! end
         i @
     end
 end
@@ -78,7 +78,7 @@ end
 # A '.' at i, then a number.
 word __tz_dotnum
     let a n i in
-        i n < if a i + c@ 46 == else 0 end not if 0 i 0 ret end
+        i n < if a i + u8@ 46 == else 0 end not if 0 i 0 ret end
         a n i 1 + __tz_num
     end
 end
@@ -90,7 +90,7 @@ word __tz_date
     with tz fld a n i in
         tz @ fld @ + 32 + 7200 !
         i @ n @ >= if -1 ret end
-        a @ i @ + c@
+        a @ i @ + u8@
         dup 77 == if
             drop tz @ fld @ + 0 !
             a @ n @ i @ 1 + __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
@@ -103,7 +103,7 @@ word __tz_date
             drop tz @ fld @ + 2 !
             a @ n @ i @ __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
         end
-        i @ n @ < if a @ i @ + c@ 47 == else 0 end if
+        i @ n @ < if a @ i @ + u8@ 47 == else 0 end if
             a @ n @ i @ 1 + __tz_hms not if 2drop -1 ret end i swap !
             tz @ fld @ + 32 + swap !
         end
@@ -132,14 +132,14 @@ word __tz_rule
             # M3.2.0,M11.1.0 (the US rule) when none is given
             tz 72 + 0 ! tz 80 + 3 ! tz 88 + 2 ! tz 96 + 0 ! tz 104 + 7200 !
             tz 112 + 0 ! tz 120 + 11 ! tz 128 + 1 ! tz 136 + 0 ! tz 144 + 7200 !
-            i @ n < if a i @ + c@ 44 != else 0 end if
+            i @ n < if a i @ + u8@ 44 != else 0 end if
                 a n i @ __tz_hms not if 2drop 0 ret end
                 i swap ! neg tz 56 + swap !
             end
             i @ n >= if 1 ret end
-            a i @ + c@ 44 != if 0 ret end
+            a i @ + u8@ 44 != if 0 ret end
             tz 72 a n i @ 1 + __tz_date dup 0 < if drop 0 ret end i swap !
-            i @ n < if a i @ + c@ 44 == else 0 end not if 0 ret end
+            i @ n < if a i @ + u8@ 44 == else 0 end not if 0 ret end
             tz 112 a n i @ 1 + __tz_date dup 0 < if drop 0 ret end
             n ==
         end
@@ -216,7 +216,7 @@ word tz_offset
                     dup cells times + @ t <= if rot drop swap else nip end
                 end
                 drop
-                tz 16 + @ + c@ cells tz 24 + @ + @
+                tz 16 + @ + u8@ cells tz 24 + @ + @
             end
         end
     end
@@ -259,7 +259,7 @@ word tz_from_tzif
         n 44 < if 0 ret end
         a "TZif" drop 4 memeq not if 0 ret end
         a n __tz_counts? not if 0 ret end
-        a 4 + c@ 
+        a 4 + u8@ 
         0 4 0
         with ver p tsize footer in
             ver @ 50 >= if
@@ -296,9 +296,9 @@ word tz_from_tzif
                             swap cells tz 8 + @ + swap !
                         end
                         tcnt upto
-                            dup q tcnt tsize @ * + + c@
+                            dup q tcnt tsize @ * + + u8@
                             dup tycnt >= if 2drop tz hfree 0 ret end
-                            swap tz 16 + @ + swap c!
+                            swap tz 16 + @ + swap u8!
                         end
                         tycnt upto
                             dup 6 * q + tcnt tsize @ 1 + * + __tz_be32
@@ -306,7 +306,7 @@ word tz_from_tzif
                         end
                         # the footer: \n rule \n
                         ver @ 50 >= footer @ a n + < and if
-                            footer @ c@ 10 == if
+                            footer @ u8@ 10 == if
                                 footer @ 1 + a n + over - 10 index_of_byte
                                 dup 0 > if
                                     tz footer @ 1 + rot __tz_rule not if tz 40 + 0 ! end
@@ -344,7 +344,7 @@ end
 word tz_local
     "TZ" getenv if
         dup 0 == if 2drop "UTC0" tz_parse ret end
-        over c@ 58 == if 1 - swap 1 + swap end
+        over u8@ 58 == if 1 - swap 1 + swap end
         2dup tz_load dup if nip nip ret end drop
         2dup tz_parse dup if nip nip ret end drop
         2drop

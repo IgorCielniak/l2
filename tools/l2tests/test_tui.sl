@@ -765,7 +765,7 @@ end
         parts 4 strlist_get "38;5;251mc" assert-contains
         # (each ended by BEL)
         parts 5 strlist_get "\e]2;ab" assert-contains
-        parts 5 strlist_get + 1 - c@ 7 assert=
+        parts 5 strlist_get + 1 - u8@ 7 assert=
         parts 5 strlist_get nip 7 assert=
         parts 6 strlist_get "\e]52;c;aGk=" assert-contains
         parts 6 strlist_get nip 12 assert=
@@ -1123,7 +1123,7 @@ test "l2docs: the detail view (the stack columns, references, links)"
     out "Stack         takes (top first)  leaves" assert-contains
     out "\n                len2:int           len:int\n" assert-contains
     out "\n                addr:ptr\n" assert-contains
-    out "Calls (6)\n  max  halloc  dup  memcpy  2drop  c!\n" assert-contains
+    out "Calls (6)\n  max  halloc  dup  memcpy  2drop  u8!\n" assert-contains
     out "Called by (" assert-contains out "In the same file (" assert-contains
     out "│ word str_cat" assert-contains
     # (Tab selects a link, Enter follows it, Backspace goes back; the

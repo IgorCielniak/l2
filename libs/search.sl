@@ -163,7 +163,7 @@ end
 # Where the letters from pos on end.
 word __search_run
     let a n i in
-        while i n < if a i + c@ __search_letter? else 0 end do i 1 + i! end
+        while i n < if a i + u8@ __search_letter? else 0 end do i 1 + i! end
         i
     end
 end
@@ -172,7 +172,7 @@ end
 # Where the text from pos to the next space ends.
 word __search_item
     let a n i in
-        while i n < if a i + c@ 32 > else 0 end do i 1 + i! end
+        while i n < if a i + u8@ 32 > else 0 end do i 1 + i! end
         i
     end
 end
@@ -196,14 +196,14 @@ end
 word __search_mod
     let a n in
         n 1 == if
-            a c@ char_lower
+            a u8@ char_lower
             dup 99 == if ret end
             dup 115 == if ret end
             dup 97 == over 109 == or if drop 97 ret end
             drop 0 ret
         end
         __SEARCH_MODS a n __search_word_in? not if 0 ret end
-        a c@ char_lower
+        a u8@ char_lower
         dup 109 == over 111 == or if drop 97 end
     end
 end
@@ -219,7 +219,7 @@ word __search_key_name
         a n "pgup" streq_ci if "pageup" strbuf_append ret end
         a n "pgdn" streq_ci if "pagedown" strbuf_append ret end
         a n "ins" streq_ci if "insert" strbuf_append ret end
-        n for i in a i + c@ char_lower strbuf_append_char end
+        n for i in a i + u8@ char_lower strbuf_append_char end
     end
 end
 
@@ -228,7 +228,7 @@ end
 word __search_named_key?
     let a n in
         __SEARCH_KEYS a n __search_word_in? if 1 ret end
-        n 2 >= n 3 <= and if a c@ char_lower 102 == a 1 + c@ is_digit? and else 0 end
+        n 2 >= n 3 <= and if a u8@ char_lower 102 == a 1 + u8@ is_digit? and else 0 end
     end
 end
 
@@ -241,26 +241,26 @@ word __search_key
         i from!
         i n >= if -1 ret end
         # (^W)
-        typed a i + c@ 94 == and i 1 + n < and if
-            a n i 1 + __search_item i 2 + ==  a i 1 + + c@ 32 > and if
-                ix.buf@ strbuf_reset "<c-" strbuf_append a i 1 + + c@ char_lower strbuf_append_char 62 strbuf_append_char drop
+        typed a i + u8@ 94 == and i 1 + n < and if
+            a n i 1 + __search_item i 2 + ==  a i 1 + + u8@ 32 > and if
+                ix.buf@ strbuf_reset "<c-" strbuf_append a i 1 + + u8@ char_lower strbuf_append_char 62 strbuf_append_char drop
                 i 2 + ret
             end
             -1 ret
         end
-        a i + c@ 60 == if 1 angle! i 1 + i! end
+        a i + u8@ 60 == if 1 angle! i 1 + i! end
         # the modifiers, each with a - or + after it (or, typed, a space)
         while 1 do
             a n i __search_run let e in
                 e i == e n >= or if break end
                 a i + e i - __search_mod let m in
                     m 0 == if break end
-                    a e + c@ let sep in
+                    a e + u8@ let sep in
                         sep 45 == sep 43 == or sep 32 == typed and angle not and e i - 1 > and or not if break end
                         # (one letter is a modifier in <C-w>, or typed)
                         e i - 1 == angle typed or not and if break end
                         sep 32 == if
-                            e 1 + while dup n < if a over + c@ 32 == else 0 end do 1 + end
+                            e 1 + while dup n < if a over + u8@ 32 == else 0 end do 1 + end
                             let k in
                                 k n >= if break end
                                 a n k __search_item let ke in
@@ -282,11 +282,11 @@ word __search_key
         # the key: a name, or one character
         a n i __search_run let e in
             e i - 1 > if a i + e i - __search_named_key? not if -1 ret end end
-            e i == if a i + c@ 32 <= if -1 ret end i 1 + e! end
+            e i == if a i + u8@ 32 <= if -1 ret end i 1 + e! end
             ix.buf@ strbuf_reset 60 strbuf_append_char
             c if "c-" strbuf_append end  alt if "a-" strbuf_append end  shift if "s-" strbuf_append end
             a i + e i - __search_key_name 62 strbuf_append_char drop
-            angle if e n < if a e + c@ 62 == else 0 end if e 1 + e! else -1 ret end end
+            angle if e n < if a e + u8@ 62 == else 0 end if e 1 + e! else -1 ret end end
             e
         end
     end
@@ -298,7 +298,7 @@ end
 word __search_next
     let ix:SearchIndex a n i in
         while i n < do
-            a i + c@ let c in
+            a i + u8@ let c in
                 c 60 == c __search_letter? or if
                     # (a key starts with < or with a modifier's letter)
                     c 60 == c 32 bor dup 99 == over 97 == or over 115 == or over 109 == or swap 111 == or or if
@@ -307,7 +307,7 @@ word __search_next
                     c 60 != if
                         a n i __search_run let e in
                             ix.buf@ strbuf_reset
-                            e i - for k in a i + k + c@ char_lower strbuf_append_char end
+                            e i - for k in a i + k + u8@ char_lower strbuf_append_char end
                             drop i e ret
                         end
                     end
@@ -408,7 +408,7 @@ end
 # Whether a capital is in it.
 word __search_upper?
     let a n in
-        n for i in a i + c@ dup 65 >= swap 90 <= and if 1 ret end end
+        n for i in a i + u8@ dup 65 >= swap 90 <= and if 1 ret end end
         0
     end
 end
@@ -424,7 +424,7 @@ word __search_name
                 ix.buf@ strbuf_reset a 1 + n 2 - __search_key_name drop 1 ret
             end
         end
-        ix.buf@ strbuf_reset n for k in a k + c@ char_lower strbuf_append_char end drop
+        ix.buf@ strbuf_reset n for k in a k + u8@ char_lower strbuf_append_char end drop
         a n 0 __search_run n ==
     end
 end
@@ -438,7 +438,7 @@ word search_add
         ix.entries@ da_len 2 / let e in
             0 let i in
                 while i nn < do
-                    na i + c@ 32 <= if
+                    na i + u8@ 32 <= if
                         i 1 + i!
                     else
                         na nn i __search_item let t in
@@ -469,7 +469,7 @@ end
 # The entry's weight made that much of what it was.
 word search_boost
     let ix:SearchIndex e per in
-        ix.entries@ e 2 * da_get per * 100 / let w in ix.entries@ w e 2 * da_set end
+        ix.entries@ e 2 * da_get per * 100 / let w in ix.entries@ e 2 * w da_set_at end
     end
 end
 
@@ -495,10 +495,10 @@ word __search_stem
         n 4 < if n ret end
         a n "ies" ends_with? n 5 >= and if n 3 - ret end
         a n "ing" ends_with? n 6 >= and if
-            n 3 - let k in k 1 - a + c@ k 2 - a + c@ == k 4 >= and if k 1 - else k end end ret
+            n 3 - let k in k 1 - a + u8@ k 2 - a + u8@ == k 4 >= and if k 1 - else k end end ret
         end
         a n "ed" ends_with? n 5 >= and if
-            n 2 - let k in k 1 - a + c@ k 2 - a + c@ == k 4 >= and if k 1 - else k end end ret
+            n 2 - let k in k 1 - a + u8@ k 2 - a + u8@ == k 4 >= and if k 1 - else k end end ret
         end
         a n "ches" ends_with? a n "shes" ends_with? or a n "xes" ends_with? or a n "sses" ends_with? or if n 2 - ret end
         a n "s" ends_with? a n "ss" ends_with? not and if n 1 - ret end
@@ -516,7 +516,7 @@ word __search_form?
         a n b m starts_with? if 75 ret end
         # (write: writing; copy: copies)
         b m "e" ends_with? n m 1 - > and if a n b m 1 - starts_with? a n "ing" ends_with? and n m 2 + == and if 75 ret end end
-        b m "y" ends_with? n m 1 - > and if a n b m 1 - starts_with? a m 1 - + c@ 105 == and if 75 ret end end
+        b m "y" ends_with? n m 1 - > and if a n b m 1 - starts_with? a m 1 - + u8@ 105 == and if 75 ret end end
         0
     end
 end
@@ -619,10 +619,10 @@ word __search_nearest
             # (a short word is near with fewer: `eol` is not `epoll`)
             dup m 2 * 5 / 1 max > if drop ba bn best ret end
             # (a wrong first letter: two letters swapped, or a long word with one mistake)
-            a c@ w c@ != if
-                dup 1 > n 6 < or a c@ w 1 + c@ == a 1 + c@ w c@ == and not and if drop ba bn best ret end
+            a u8@ w u8@ != if
+                dup 1 > n 6 < or a u8@ w 1 + u8@ == a 1 + u8@ w u8@ == and not and if drop ba bn best ret end
             end
-            4 * a c@ w c@ != if 2 + end  n m != if 1 + end
+            4 * a u8@ w u8@ != if 2 + end  n m != if 1 + end
             let d in
                 d best < if w m 0 __search_run m == else 0 end if
                     sa sn w m __search_word_in? not if w m d ret end
@@ -716,7 +716,7 @@ end
 word __search_parse
     0 let ix:SearchIndex a n all i in
         while i n < do
-            a i + c@ 32 <= if i 1 + i! continue end
+            a i + u8@ 32 <= if i 1 + i! continue end
             ix a n i 1 __search_key let e in
                 e 0 > if
                     ix.buf@ strbuf_str str_copy let ka kn in ix ka kn __search_add_term ka kn str_free end
@@ -744,7 +744,7 @@ word __search_parse
                                 # nothing
                             elif plain ix ka kn __search_is_name? or if
                                 # (a key's name, <Esc>, is a word; else as typed, for its capitals)
-                                b c@ 60 == plain and if ix ka kn else ix b m end __search_add_term
+                                b u8@ 60 == plain and if ix ka kn else ix b m end __search_add_term
                             else
                                 0 let j in
                                     while 1 do
@@ -951,7 +951,7 @@ word __search_mark_words
                             elif w.text@ w.len@ t.text@ t.len@ starts_with? w.len@ t.len@ > and if t.len@
                             else -1 end
                             ix.marked@ wi da_get let part had in
-                                part 0 < had 0 < or if ix.marked@ -1 wi da_set else ix.marked@ part had max wi da_set end
+                                part 0 < had 0 < or if ix.marked@ wi -1 da_set_at else ix.marked@ wi part had max da_set_at end
                             end
                         end
                     end
@@ -1019,7 +1019,7 @@ word search_marks
     0 let ix:SearchIndex pairs a n i in
         ix.marked@ da_len 0 == if pairs ret end
         while i n < do
-            a i + c@ 32 <= if i 1 + i! continue end
+            a i + u8@ 32 <= if i 1 + i! continue end
             a n i __search_item let e in
                 # a name as a whole, else its words
                 ix a i + e i - __search_name drop

@@ -179,7 +179,7 @@ end
 <summary>Hints</summary>
 
 1. `0 let s:str step state in`, and a loop `s.len for i in`.
-2. `state s.ptr i + c@ step call state!` is a step.
+2. `state s.ptr i + u8@ step call state!` is a step.
 3. When the machine is stuck it does not go on: `state STUCK == if STUCK ret end`.
 4. In `number_label` three lines have a text, and `[_] => ""` is the rest.
 
@@ -195,7 +195,7 @@ word run
     0
     let s:str step state in
         s.len for i in
-            state s.ptr i + c@ step call state!
+            state s.ptr i + u8@ step call state!
             state STUCK == if STUCK ret end
         end
         state
@@ -363,7 +363,7 @@ word trace
     let s:str state in
         s write_buf ": " write_buf state print_state
         s.len for i in
-            state s.ptr i + c@ number_step state!
+            state s.ptr i + u8@ number_step state!
             " -> " write_buf state print_state
             state STUCK == if break end
         end
@@ -416,10 +416,10 @@ import test.sl
 
 test "what is in it"
     &number_step Number.count table_new let table in
-        table Number.start 256 * + '7' + c@ Number.int assert=
-        table Number.exp 256 * + '7' + c@ Number.exp assert=
-        table Number.exp 256 * + 255 + c@ 255 assert=
-        table 0 + c@ 255 assert=
+        table Number.start 256 * + '7' + u8@ Number.int assert=
+        table Number.exp 256 * + '7' + u8@ Number.exp assert=
+        table Number.exp 256 * + 255 + u8@ 255 assert=
+        table 0 + u8@ 255 assert=
         table hfree
     end
 end
@@ -439,8 +439,8 @@ end
 <summary>Hints</summary>
 
 1. Two loops: `states for s in 256 for c in`. Then `s c step call` is the next state.
-2. `next STUCK == if TABLE_STUCK else next end` is what `c!` stores at `table s 256 * + c +`.
-3. `table_run` is `run` with `table state 256 * + s.ptr i + c@ + c@` for the step.
+2. `next STUCK == if TABLE_STUCK else next end` is what `u8!` stores at `table s 256 * + c +`.
+3. `table_run` is `run` with `table state 256 * + s.ptr i + u8@ + u8@` for the step.
 
 </details>
 
@@ -458,7 +458,7 @@ word table_new
             256 for c in
                 s c step call
                 let next in
-                    table s 256 * + c + next STUCK == if TABLE_STUCK else next end c!
+                    table s 256 * + c + next STUCK == if TABLE_STUCK else next end u8!
                 end
             end
         end
@@ -472,7 +472,7 @@ word table_run
     0
     let s:str table state in
         s.len for i in
-            table state 256 * + s.ptr i + c@ + c@ state!
+            table state 256 * + s.ptr i + u8@ + u8@ state!
             state TABLE_STUCK == if STUCK ret end
         end
         state

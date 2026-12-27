@@ -31,8 +31,8 @@ end
 word show_hex
     let p k in
         0 while dup k < do
-            p over + c@ dup 4 shr "0123456789abcdef" drop + c@ putc
-            15 band "0123456789abcdef" drop + c@ putc
+            p over + u8@ dup 4 shr "0123456789abcdef" drop + u8@ putc
+            15 band "0123456789abcdef" drop + u8@ putc
             1 +
         end drop cr
     end

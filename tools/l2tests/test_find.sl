@@ -31,7 +31,7 @@ word names
         l strlist_len for i in
             l i strlist_get let a n in
                 n 0 == if continue end
-                a c@ dup ' ' == swap '(' == or if continue end
+                a u8@ dup ' ' == swap '(' == or if continue end
                 sb strbuf_len if sb "|" strbuf_append drop end
                 sb a n a n "  " index_of dup 0 < if drop else nip end strbuf_append drop
             end

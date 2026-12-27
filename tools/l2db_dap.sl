@@ -289,7 +289,7 @@ end
 word dap-whole
     let a n in
         n 3 min for i in
-            a n + i - 1 - c@
+            a n + i - 1 - u8@
             let c in
                 c 128 < if n ret end
                 c 0xc0 >= if
@@ -1734,7 +1734,7 @@ word dap-write-memory
         let a da dn ok in
             ok not if m "data is not base64" dap-fail ret end
             0 let k in
-                while k dn < do a k + 1 da k + c@ mem-store not if break end k 1 + k! end
+                while k dn < do a k + 1 da k + u8@ mem-store not if break end k 1 + k! end
                 k dn < m "allowPartial" dap-arg json_bool not and if m "the memory cannot be written there" dap-fail ret end
                 m json_new_object "bytesWritten" k j-int dap-reply
             end
@@ -1762,7 +1762,7 @@ word insn-line?
     let a n in
         a n 9 index_of_byte let k in
             k 2 < if 0 0 ret end
-            a k 1 - + c@ ':' != if 0 0 ret end
+            a k 1 - + u8@ ':' != if 0 0 ret end
             a k 1 - trim parse_hex
         end
     end

@@ -278,14 +278,14 @@ end
 # The next byte of the pattern, -1 at its end or after a mistake.
 word __re_peek
     _re_error @ 0 > __re_i @ __re_n @ >= or if -1 ret end
-    __re_p @ __re_i @ + c@
+    __re_p @ __re_i @ + u8@
 end
 
 #__re_peek2 [*] -> [* | c:int]
 # The byte after the next one, or -1.
 word __re_peek2
     _re_error @ 0 > __re_i @ 1 + __re_n @ >= or if -1 ret end
-    __re_p @ __re_i @ + 1 + c@
+    __re_p @ __re_i @ + 1 + u8@
 end
 
 #__re_adv [*] -> [*]
@@ -303,9 +303,9 @@ word __re_newset 256 halloc dup 256 memzero end
 # Adds a byte to the set being built (and its other case with
 # REGEX_ICASE).
 word __re_set_add1
-    dup __re_set @ + 1 c!
+    dup __re_set @ + 1 u8!
     __re_flags @ REGEX_ICASE band if
-        dup __re_isalpha if dup 32 bxor __re_set @ + 1 c! end
+        dup __re_isalpha if dup 32 bxor __re_set @ + 1 u8! end
     end
     drop
 end
@@ -417,7 +417,7 @@ word __re_class
     again
     if
         0 while dup 256 < do
-            __re_set @ over + dup c@ 1 bxor c!
+            __re_set @ over + dup u8@ 1 bxor u8!
             1 +
         end drop
     end
@@ -880,8 +880,8 @@ end
 # set): queues an instruction not yet seen.
 word __re_fs_visit
     let st pc in
-        st @ pc + dup c@ 0 == if
-            1 c!
+        st @ pc + dup u8@ 0 == if
+            1 u8!
             st 8 + @ st 16 + @ 8 * + pc !
             st 16 + dup @ 1 + !
         else
@@ -894,7 +894,7 @@ end
 # Puts a byte in the set.
 word __re_fs_bit
     let st b in
-        st 24 + @ b 3 shr + dup c@ 1 b 7 band shl bor c!
+        st 24 + @ b 3 shr + dup u8@ 1 b 7 band shl bor u8!
     end
 end
 
@@ -932,7 +932,7 @@ word __re_first_set
                                 elif op __RE_CHAR == if st ins 8 + @ __re_fs_bit
                                 elif op __RE_CLASS == if
                                     256 for ch in
-                                        ins 8 + @ ch + c@ if st ch __re_fs_bit end
+                                        ins 8 + @ ch + u8@ if st ch __re_fs_bit end
                                     end
                                 else bad 1 ! end
                             end
@@ -1131,13 +1131,13 @@ end
 # The byte at a position of the chunked text.
 word __rx_cbyte
     dup __rx_cent
-    let p e in p e @ - e 8 + @ + c@ end
+    let p e in p e @ - e 8 + @ + u8@ end
 end
 
 #__rx_byte [* | pos:int] -> [* | c:int]
 # The byte at a position of the text (0 to its length - 1).
 inline word __rx_byte
-    __rx_ch @ if __rx_cbyte else __rx_t @ + c@ end
+    __rx_ch @ if __rx_cbyte else __rx_t @ + u8@ end
 end
 
 #__rx_slow [* | pos:int] -> [* | c:int]
@@ -1207,7 +1207,7 @@ word __rx_step
             [__RE_CHAR] => __rx_cur a == __rx_adv
             [__RE_ANY] => __rx_cur dup 0 >= swap 10 != and __rx_adv
             [__RE_ANYNL] => __rx_cur 0 >= __rx_adv
-            [__RE_CLASS] => __rx_cur dup 0 >= if a + c@ else drop 0 end __rx_adv
+            [__RE_CLASS] => __rx_cur dup 0 >= if a + u8@ else drop 0 end __rx_adv
             [__RE_BOL] => __rx_sp @ 0 == a if __rx_prev 10 == or end __rx_zw
             [__RE_EOL] =>
                 __rx_sp @ __rx_n @ == if
@@ -1288,9 +1288,9 @@ word __rx_run
             op __RE_CLASS <= if
                 # an instruction that takes a byte
                 sp lo - size u< if
-                    text sp + c@ c!
+                    text sp + u8@ c!
                     op __RE_CHAR == if c ins 8 + @ ==
-                    elif op __RE_CLASS == if ins 8 + @ c + c@
+                    elif op __RE_CLASS == if ins 8 + @ c + u8@
                     elif op __RE_ANY == if c 10 !=
                     else 1 end
                     if sp 1 + sp! ins 24 + ins! continue end
@@ -1307,7 +1307,7 @@ word __rx_run
                     ins 4 + u32@ op!
                     op if
                         sp lo - size u< if
-                            text sp + c@ 1 + c!
+                            text sp + u8@ 1 + c!
                             op 65535 band if
                                 op 65535 band c != if prog ins 16 + @ 24 * + ins! continue end
                             end
@@ -1343,18 +1343,18 @@ word __rx_run
                 sp 0 == if ins 24 + ins! continue end
                 ins 8 + @ if
                     sp 1 - lo - size u>= if re sp ins top steps 4 __rx_leave ret end
-                    text sp + 1 - c@ 10 == if ins 24 + ins! continue end
+                    text sp + 1 - u8@ 10 == if ins 24 + ins! continue end
                 end
             elif op __RE_WORDB == op __RE_NWORDB == or if
                 sp lo <= sp lo - size >= or if re sp ins top steps 4 __rx_leave ret end
-                text sp + c@ __re_isword text sp + 1 - c@ __re_isword == op __RE_WORDB == != if
+                text sp + u8@ __re_isword text sp + 1 - u8@ __re_isword == op __RE_WORDB == != if
                     ins 24 + ins! continue
                 end
             elif op __RE_EOL == if
                 sp re 136 + @ == if ins 24 + ins! continue end
                 ins 8 + @ sp 1 + re 136 + @ == or if
                     sp lo - size u>= if re sp ins top steps 4 __rx_leave ret end
-                    text sp + c@ 10 == if ins 24 + ins! continue end
+                    text sp + u8@ 10 == if ins 24 + ins! continue end
                 end
             else
                 re sp ins top steps 4 __rx_leave ret
@@ -1616,7 +1616,7 @@ word __rx_skip
             dup 0 < if drop __rx_n @ 1 + else p + end
         else
             p 0 == if 0 ret end
-            __rx_t @ p + 1 - c@ 10 == if p ret end
+            __rx_t @ p + 1 - u8@ 10 == if p ret end
             __rx_t @ p + __rx_n @ p - 10 index_of_byte
             dup 0 < if drop __rx_n @ 1 + else p + 1 + end
         end
@@ -1821,19 +1821,19 @@ word __re_expand
     with sb re t r rn i in
         begin
             i @ rn @ >= if break end
-            r @ i @ + c@ i @ 1 + i swap !
+            r @ i @ + u8@ i @ 1 + i swap !
             dup '\\' == i @ rn @ < and if
-                drop r @ i @ + c@ i @ 1 + i swap !
+                drop r @ i @ + u8@ i @ 1 + i swap !
                 dup __re_isdigit if
                     '0' - >r sb @ re @ t @ r> __re_repl_group drop
                 else
                     dup 'g' == if
                         drop 0
                         i @ rn @ < if
-                            r @ i @ + c@ '<' == if
+                            r @ i @ + u8@ '<' == if
                                 i @ 1 + i swap !
-                                while i @ rn @ < if r @ i @ + c@ __re_isdigit else 0 end do
-                                    10 * r @ i @ + c@ '0' - + i @ 1 + i swap !
+                                while i @ rn @ < if r @ i @ + u8@ __re_isdigit else 0 end do
+                                    10 * r @ i @ + u8@ '0' - + i @ 1 + i swap !
                                 end
                                 i @ rn @ < if i @ 1 + i swap ! end
                             end
@@ -1871,7 +1871,7 @@ word regex_replace
                     sb @ t pos @ + ms pos @ - strbuf_append drop
                     sb @ re t r rn __re_expand drop
                     me ms == if
-                        me n < if sb @ t me + c@ strbuf_append_char drop end
+                        me n < if sb @ t me + u8@ strbuf_append_char drop end
                         me 1 + pos swap !
                     else
                         me pos swap !
@@ -1904,7 +1904,7 @@ word regex_escape
     let a n in
         n 2 * 1 + strbuf_new
         n upto
-            a + c@
+            a + u8@
             dup __re_special? if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end

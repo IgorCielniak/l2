@@ -191,13 +191,13 @@ word live-nth-line
         0
         let i in
             while k 1 > do
-                while i n < if t i + c@ '\n' != else 0 end do i 1 + i! end
+                while i n < if t i + u8@ '\n' != else 0 end do i 1 + i! end
                 i n >= if 0 0 0 ret end
                 i 1 + i! k 1 - k!
             end
             i
             let e in
-                while e n < if t e + c@ '\n' != else 0 end do e 1 + e! end
+                while e n < if t e + u8@ '\n' != else 0 end do e 1 + e! end
                 t i + e i - 1
             end
         end
@@ -360,12 +360,12 @@ end
 # The program's file of the path sent (0: none), its main one for a text
 # that is not of a file (<repl>).
 word live-file-of
-    live-path-n @ 1 > if live-path-a @ 1 + c@ '<' == else 0 end if main-file @ ret end
+    live-path-n @ 1 > if live-path-a @ 1 + u8@ '<' == else 0 end if main-file @ ret end
     nfiles @ for i in
         i files entry
         let f:File in
             f.path_len@ if
-                f.path@ c@ '<' != if
+                f.path@ u8@ '<' != if
                     f.path@ f.path_len@ live-path str-text live-path-a @ live-path-n @ s= if f ret end
                 end
             end
@@ -399,7 +399,7 @@ word live-rename-file
             rn e s - + 1 + ct-alloc
             let b in
                 ra b rn copy-bytes
-                b rn + '\n' c!
+                b rn + '\n' u8!
                 s b rn + 1 + e s - copy-bytes
                 b rn + 1 + e + s -
                 let be in
@@ -427,13 +427,13 @@ word live-compile-text
         old if old.ino@ else 0 end rec.ino!
         old if old.alias@ else 0 end rec.alias!
         old if old.alias_len@ else 0 end rec.alias_len!
-        own-c nfiles @ + 0 c!
+        own-c nfiles @ + 0 u8!
         nfiles nfiles @ 1 + !
-        src-free @ 0 c! src-free src-free @ 1 + !
+        src-free @ 0 u8! src-free src-free @ 1 + !
         src-free @
         let start in
             # (its lines numbered as the file's)
-            live-line @ 1 - 0 max for src-free @ '\n' c! src-free src-free @ 1 + ! end
+            live-line @ 1 - 0 max for src-free @ '\n' u8! src-free src-free @ 1 + ! end
             live-text @ src-free @ live-text-n @ copy-bytes
             src-free src-free @ live-text-n @ + !
             src-free @ rec.end! start rec.start!
@@ -532,7 +532,7 @@ end
 # or cunion: a struct's name is there.
 word struct-name-at?
     let p in
-        while p 1 - c@ c-space? do p 1 - p! end
+        while p 1 - u8@ c-space? do p 1 - p! end
         p 6 - 6 "struct" s= p 6 - 6 "cunion" s= or
     end
 end
@@ -717,7 +717,7 @@ word live-check-room
             while i n < do
                 i
                 let e in
-                    while e n < if b e + c@ '\n' != else 0 end do e 1 + e! end
+                    while e n < if b e + u8@ '\n' != else 0 end do e 1 + e! end
                     b i + e i -
                     let l k in
                         l k ':' index_of_byte
@@ -753,7 +753,7 @@ word live-line-of
             while i n < do
                 i
                 let e in
-                    while e n < if t e + c@ '\n' != else 0 end do e 1 + e! end
+                    while e n < if t e + u8@ '\n' != else 0 end do e 1 + e! end
                     e i - k >= if t i + k a k s= if t i + e i - ret end end
                     e 1 + i!
                 end
@@ -916,7 +916,7 @@ word livepatch
         live-text req.text@ ! live-text-n req.text_len@ !
         # (<repl> is no file: /<repl>, a name none has, taken as the program's
         # own)
-        req.path@ req.path_len@ over c@ '<' == if
+        req.path@ req.path_len@ over u8@ '<' == if
             ct-tb-n @ -rot '/' tb-byte tb-append tb-take
         else live-path end
         str-text live-path-n swap ! live-path-a swap !

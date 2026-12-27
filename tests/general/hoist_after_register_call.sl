@@ -8,7 +8,7 @@ import stdlib.sl
 word starts-x?
     let a n in
         n 1 < if 0 ret end
-        a c@ 'x' ==
+        a u8@ 'x' ==
     end
 end noinline
 
@@ -20,7 +20,7 @@ word find-x
         with i in
             while i @ tn @ < found @ 0 == and do
                 i @
-                while dup tn @ < if ta @ over + c@ '\n' != else 0 end do 1 + end
+                while dup tn @ < if ta @ over + u8@ '\n' != else 0 end do 1 + end
                 let e in
                     ln ln @ 1 + !
                     ta @ i @ + e i @ - starts-x? if found ln @ ! end

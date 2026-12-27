@@ -81,7 +81,7 @@ test "a cell lives where it was set, and only there"
         b 3 2 1 set_cell
         b 3 2 cell 1 assert=
         b 2 3 cell 0 assert=
-        b 2 WIDTH * 3 + + c@ 1 assert=
+        b 2 WIDTH * 3 + + u8@ 1 assert=
         b 3 2 0 set_cell
         b 3 2 cell 0 assert=
         b board_free
@@ -104,8 +104,8 @@ end
 
 1. Four things have to be true: `x` is 0 or more, `x` is below `WIDTH`, and the same for `y` and
    `HEIGHT`. `and` joins them.
-2. The address of the cell is `board y WIDTH * + x +`. `c@` reads a byte.
-3. `address value c!` writes one.
+2. The address of the cell is `board y WIDTH * + x +`. `u8@` reads a byte.
+3. `address value u8!` writes one.
 
 </details>
 
@@ -124,7 +124,7 @@ end
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
 word cell
     let board x y in
-        x y on_board? if board y WIDTH * + x + c@ else 0 end
+        x y on_board? if board y WIDTH * + x + u8@ else 0 end
     end
 end
 
@@ -132,7 +132,7 @@ end
 # Beyond the edge it does nothing.
 word set_cell
     let board x y alive in
-        x y on_board? if board y WIDTH * + x + alive c! end
+        x y on_board? if board y WIDTH * + x + alive u8! end
     end
 end
 ```
@@ -388,7 +388,7 @@ word seed
         x
         let at in
             shape.len for i in
-                shape.ptr i + c@
+                shape.ptr i + u8@
                 let mark in
                     mark ' ' == if
                         y 1 + y! x at!

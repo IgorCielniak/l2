@@ -35,7 +35,7 @@ end
 # The bytes written, an ESC as ^[.
 word vis
     let a n in
-        n upto a swap + c@ dup 27 == if drop "^[" write_buf else putc end end
+        n upto a swap + u8@ dup 27 == if drop "^[" write_buf else putc end end
     end
 end
 
@@ -43,7 +43,7 @@ end
 # One byte (those a string cannot hold).
 word feedb
     8 alloc
-    let v b p in p b c! v p 1 vt_feed p 8 free end
+    let v b p in p b u8! v p 1 vt_feed p 8 free end
 end
 
 word main

@@ -32,7 +32,7 @@ word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
 # Bytes of the stream: they count up.
 word take
     let b n in
-        n for i in b i + c@ got @ 251 % != if wrong @ 1 + wrong! end got @ 1 + got! end
+        n for i in b i + u8@ got @ 251 % != if wrong @ 1 + wrong! end got @ 1 + got! end
     end
 end
 
@@ -45,7 +45,7 @@ word send_stream
         while at n < do
             n at - at 7 * 13 % 1 + min
             let k in
-                k for i in b i + at i + 251 % c! end
+                k for i in b i + at i + 251 % u8! end
                 fd b k async_write_all ignore
                 at k + at!
             end
@@ -89,13 +89,13 @@ word test_many
             600 for i in
                 pair fds i 16 * + swap ! as int fds i 16 * + 8 + swap !
                 q( fds i | 8 halloc let b in
-                    fds @ i @ 16 * + @ as Fd b 8 async_read 1 == b c@ i @ 255 band == and if done @ 1 + done! end
+                    fds @ i @ 16 * + @ as Fd b 8 async_read 1 == b u8@ i @ 255 band == and if done @ 1 + done! end
                     b hfree
                 end ) task_start
             end
             q( fds | 8 halloc let b in
                 600 for i in
-                    b i 7 * 600 % 255 band c!
+                    b i 7 * 600 % 255 band u8!
                     fds @ i 7 * 600 % 16 * + 8 + @ as Fd b 1 async_write_all ignore
                 end
                 b hfree
@@ -111,7 +111,7 @@ end
 word test_large
     pair 1000000 halloc 40000 halloc
     let x y from to in
-        1000000 for i in from i + i 251 % c! end
+        1000000 for i in from i + i 251 % u8! end
         0 got! 0 wrong! 0 done!
         task-group
             q( y from | y @ from @ 1000000 async_write_all done! y @ close ignore ) task_start
@@ -259,7 +259,7 @@ word test_fork
                         end
                     end
                     2 async_sleep_ms
-                    b c@ 'c' == if 7 else 1 end exit
+                    b u8@ 'c' == if 7 else 1 end exit
                 end
                 pid wait_code 7 == "a child's tasks" say
             end

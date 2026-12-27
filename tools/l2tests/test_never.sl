@@ -76,7 +76,7 @@ test "every option gives the same answer"
     # (memory words, exit, a caught error, an allocator's cells: what the
     # options add code to)
     "global nn
-word mem nn@ 1 + nn! &nn @ drop &nn 1 +! &nn c@ drop &nn 7 c! end
+word mem nn@ 1 + nn! &nn @ drop &nn 1 +! &nn u8@ drop &nn 7 u8! end
 word kept mem try 1 throw catch drop end 0 exit end no-alloc never puts never hfree
 word quiet mem 3 4 + drop end never syscall"
     let s sn in
@@ -198,7 +198,7 @@ word words-of
         "stdlib/" m mn str_cat ".sl" str_cat file_read assert-true "\n" split let ls in
             ls strlist_len for i in
                 ls i strlist_get let l ln in
-                    ln 2 > if l c@ '#' == l 1 + c@ ' ' != and l ln " [" contains? and else 0 end if
+                    ln 2 > if l u8@ '#' == l 1 + u8@ ' ' != and l ln " [" contains? and else 0 end if
                         l 1 + ln 1 - over over ' ' index_of_byte nip let w wn in
                             w wn "_" starts_with? not if
                                 t tn "word p" str_cat i int>str str_cat " " str_cat w wn str_cat " end no-alloc\n" str_cat tn! t!

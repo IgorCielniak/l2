@@ -134,7 +134,7 @@ word main
             # would remove b)
             bn 2 + alloc let z in
                 z b bn memcpy 2drop
-                z bn + 0 c! z bn + 1 + 'x' c!
+                z bn + 0 u8! z bn + 1 + 'x' u8!
                 z bn 2 + unlink puti cr
                 z bn 2 + free
             end

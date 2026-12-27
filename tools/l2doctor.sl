@@ -110,7 +110,7 @@ word in-home?
     let p:str in
         home nip 1 > if p home starts_with? else 0 end not if 0 ret end
         p.len g_home_n @ == if 1 ret end
-        p.ptr g_home_n @ + c@ '/' ==
+        p.ptr g_home_n @ + u8@ '/' ==
     end
 end
 
@@ -129,7 +129,7 @@ word hide-home home nip 1 > if home "~" replace end end
 word plain?
     let w:str in
         w.len for i in
-            w.ptr i + c@ let c in c is_alnum? "-_./+," c index_of_byte 0 >= or not if 0 ret end end
+            w.ptr i + u8@ let c in c is_alnum? "-_./+," c index_of_byte 0 >= or not if 0 ret end end
         end
         w.len 0 >
     end
@@ -1211,7 +1211,7 @@ word look
     "" proc_new g_reader!
     syscall.geteuid g_uid!
     "HOME" getenv drop let h:str in
-        while h.len 1 > if h.ptr h.len + 1 - c@ '/' == else 0 end do h.ptr h.len 1 - h! end
+        while h.len 1 > if h.ptr h.len + 1 - u8@ '/' == else 0 end do h.ptr h.len 1 - h! end
         h g_home_n! g_home!
     end
     set-root

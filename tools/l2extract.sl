@@ -379,10 +379,10 @@ end
 word asm-name
     let sb a n in
         n for i in
-            a i + c@
+            a i + u8@
             let c in
                 c is_alnum? c 95 == or if sb c strbuf_append_char
-                else sb 95 strbuf_append_char "0123456789abcdef" drop c 16 / + c@ strbuf_append_char "0123456789abcdef" drop c 15 band + c@ strbuf_append_char end sb!
+                else sb 95 strbuf_append_char "0123456789abcdef" drop c 16 / + u8@ strbuf_append_char "0123456789abcdef" drop c 15 band + u8@ strbuf_append_char end sb!
             end
         end
         sb
@@ -402,7 +402,7 @@ word read-asm
         a.lines@ strlist_len for i in
             a.lines@ i strlist_get
             let b m in
-                m if b c@ 32 != else 0 end if
+                m if b u8@ 32 != else 0 end if
                     b m ':' index_of_byte let k in k 0 > if a.labels@ b k i smap_set a.labels! end end
                 end
             end
@@ -449,8 +449,8 @@ word code-line
         while i n < do
             i
             let j in
-                while j n < if b j + c@ label-char? else 0 end do j 1 + j! end
-                j i == if sb b i + c@ strbuf_append_char sb! i 1 + i! continue end
+                while j n < if b j + u8@ label-char? else 0 end do j 1 + j! end
+                j i == if sb b i + u8@ strbuf_append_char sb! i 1 + i! continue end
                 b i + j i -
                 let t m in
                     t m "L_" starts_with? if
@@ -526,7 +526,7 @@ word with-old
                         sb "#" strbuf_append was wasn strbuf_append a 1 + v.name_len@ + n 1 - v.name_len@ - strbuf_append
                         10 strbuf_append_char sb!
                     end
-                    n if a c@ 35 != else 0 end if sb a n strbuf_append 32 strbuf_append_char sb! end
+                    n if a u8@ 35 != else 0 end if sb a n strbuf_append 32 strbuf_append_char sb! end
                 end
             end
             sb old.text@ v.kw@ + v.name_at@ v.kw@ - strbuf_append was wasn strbuf_append
@@ -578,7 +578,7 @@ word runs-in
             i 0 <= if 0 ret end
             i
             let j in
-                while j 0 > if a j 1 - + c@ is_digit? else 0 end do j 1 - j! end
+                while j 0 > if a j 1 - + u8@ is_digit? else 0 end do j 1 - j! end
                 a j + i j - parse_int drop
             end
         end

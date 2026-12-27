@@ -356,7 +356,7 @@ end
 # value, a match in a loop; 5 values 10 times apart stay a chain)
 # (the string is written when -O3 names only a place in it)
 test "-O3: a string literal read at an offset only"
-    "at.sl" "import stdlib.sl\nword at \"abcdefgh\" drop + c@ end\nword main \"abcdefgh\" drop 2 + c@ puti cr argc 4 + \"xyzuvwst\" drop + c@ puti cr 0 end\n" write-scratch
+    "at.sl" "import stdlib.sl\nword at \"abcdefgh\" drop + u8@ end\nword main \"abcdefgh\" drop 2 + u8@ puti cr argc 4 + \"xyzuvwst\" drop + u8@ puti cr 0 end\n" write-scratch
     let src srcn in
         src srcn "at" scratch-path "-O3" compile
         "at" scratch-path stdout-of "99\n119\n" assert-str=
@@ -366,14 +366,14 @@ end
 # (its text and NUL: what is outside them is read as it is)
 test "-O3: a load of a string literal's bytes is the constant"
     "lit.sl" "import stdlib.sl
-word first \"abcdefgh\" drop c@ end noinline
+word first \"abcdefgh\" drop u8@ end noinline
 word cell \"abcdefgh\" drop @ end noinline
 word nul \"abcdefgh\" drop 1 + @ end noinline
-word last \"zy\" drop dup c@ swap 2 + c@ end noinline
+word last \"zy\" drop dup u8@ swap 2 + u8@ end noinline
 word past \"q1w2e3r4\" drop 2 + @ drop end noinline
-word after \"q\" drop 2 + c@ end noinline
-word at \"abcdefgh\" drop + c@ end noinline
-word digit? let s n in s c@ '7' == if n else 0 n - end end end
+word after \"q\" drop 2 + u8@ end noinline
+word at \"abcdefgh\" drop + u8@ end noinline
+word digit? let s n in s u8@ '7' == if n else 0 n - end end end
 word seven \"7up\" digit? end noinline
 word main first puti cr cell puti cr nul puti cr last puti cr puti cr past after drop 3 at puti cr seven puti cr 0 end
 " write-scratch
@@ -399,7 +399,7 @@ end
 # (SIGSEGV at the store, at each level and in a library)
 test-each "a store into a string literal faults" ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "-O2 --small" ) ( "-O2 --debug" )
     let o on in
-        "wl.sl" "import stdlib.sl\nword main \"abc\" drop argc 1 > if dup 65 c! end 3 puts 1.5 drop 0 end\n" write-scratch
+        "wl.sl" "import stdlib.sl\nword main \"abc\" drop argc 1 > if dup 65 u8! end 3 puts 1.5 drop 0 end\n" write-scratch
         let src srcn in
             src srcn "wl" scratch-path o on compile
             "wl" scratch-path stdout-of "abc\n" assert-str=
@@ -624,7 +624,7 @@ word brk 0 swap for i in i 5 == if break end i 2 % if continue end i + end end n
 word iret 0 swap for i in dup 20 > if i 100 * + ret end i + 4 for dup 1000 > if ret end end end end noinline
 word two for i in i 3 == if i ret end end -1 end
 word calls 0 swap for i in i two + i 1 + for j in j + end end end noinline
-word stringy with a n in 0 n @ for i in a @ i + c@ '0' - i 1 + * + end end end noinline
+word stringy with a n in 0 n @ for i in a @ i + u8@ '0' - i 1 + * + end end end noinline
 word main
     10 sumsq puti cr 6 nest puti cr 7 mix puti cr
     [ 4 8 15 16 23 42 ] dup 8 + 6 16 find puti cr dup 8 + 6 17 find puti cr drop
@@ -732,7 +732,7 @@ test "-O3: a register an :asm word called does not write is kept across the call
     "am.sl" "import stdlib.sl
 word f
     with a n in
-        0 n @ for a @ r@ + a @ 1 + n @ 7 - memmove a @ r@ + c@ + end
+        0 n @ for a @ r@ + a @ 1 + n @ 7 - memmove a @ r@ + u8@ + end
     end
 end noinline
 word main 16 alloc dup 16 0 memset dup 10 f puti cr 16 free 0 end
@@ -811,8 +811,8 @@ word main
     g1 @ 2 * g2 swap !
     g2 3 +!
     g1 @ puti cr g2 @ puti cr g2 show
-    gbuf 65 c! gbuf 1 + 66 c!
-    gbuf c@ puti cr gbuf 1 + c@ puti cr
+    gbuf 65 u8! gbuf 1 + 66 u8!
+    gbuf u8@ puti cr gbuf 1 + u8@ puti cr
     g1 if 1 else 0 end puti cr
     g1 g2 == puti cr g1 g1 == puti cr
     g1 with p in p @ @ puti cr end
@@ -948,7 +948,7 @@ word classes
     0 0 0 let p n a b c in
         while n 0 > do
             n 1 - n!
-            p n + c@ let x in
+            p n + u8@ let x in
                 x 32 == if a 1 + a! continue end
                 x 48 >= if x 57 <= if b x + b! continue end end
                 x 97 >= if x 122 <= if c 3 * x + 1000003 % c! else c 1 - c! end end
@@ -968,9 +968,9 @@ word line-address
     let a n in
         0 0
         let v i in
-            while i n < if a i + c@ 32 == else 0 end do i 1 + i! end
+            while i n < if a i + u8@ 32 == else 0 end do i 1 + i! end
             while i n < do
-                a i + c@
+                a i + u8@
                 dup ':' == if drop v ret end
                 dup '0' >= over '9' <= and if '0' - elif dup 'a' >= over 'f' <= and if 'a' - 10 + else drop -1 ret end
                 v 16 * + v!
@@ -986,7 +986,7 @@ end
 word jump-target
     let a n in
         0
-        while dup n < if a over + c@ 32 == else 0 end do 1 + end
+        while dup n < if a over + u8@ 32 == else 0 end do 1 + end
         a over + n rot - 2dup " " index_of dup 0 < if drop else nip end
         "0x" 2swap str_cat parse_int drop
     end
@@ -1063,7 +1063,7 @@ end
 # (its table's jump at the end of each case that has no call)
 test "-O3: the cases of a match in a loop go on through its table"
     "vm.sl" "import stdlib.sl
-word vm let p n in 0 0 while dup n < do dup p + c@ match
+word vm let p n in 0 0 while dup n < do dup p + u8@ match
     [0] => swap 1 + swap [1] => swap 2 * swap [2] => swap 3 - swap [3] => swap 7 bxor swap
     [4] => over puti [5] => swap neg swap [_] => 1 + end 1 + end drop end end noinline
 word main argc if \"abc\" vm puti cr end 0 end
@@ -1154,7 +1154,7 @@ end
 test "-O3: flags are joined in their bytes, a branch's compare is its last work"
     "fl.sl" "import stdlib.sl
 word f let a b c in a 1 == b 2 == bor c 3 == bor end end noinline
-word g let p n in p c@ n < p 1 + c@ let less c in less if c else c 5 + end end end end noinline
+word g let p n in p u8@ n < p 1 + u8@ let less c in less if c else c 5 + end end end end noinline
 word main 1 5 5 f puti 1 5 3 f puti 4 5 6 f puti \"az\" drop dup 98 g puti 97 g puti cr 0 end
 " write-scratch
     let src srcn in
@@ -1171,8 +1171,8 @@ end
 
 test "-O3: a sum in a loop: what does not change in it is made before it"
     "rg.sl" "import stdlib.sl
-word f 0 0 let p w y n s i in while i n < do y w * i + p + c@ s + s! i 1 + i! end s end end noinline
-word main 64 alloc let a in 64 for r@ a r@ 1 - + swap c! end a 8 3 8 f puti cr a 64 free end 0 end
+word f 0 0 let p w y n s i in while i n < do y w * i + p + u8@ s + s! i 1 + i! end s end end noinline
+word main 64 alloc let a in 64 for r@ a r@ 1 - + swap u8! end a 8 3 8 f puti cr a 64 free end 0 end
 " write-scratch
     let src srcn in
         src srcn "rg" scratch-path "-O3" compile

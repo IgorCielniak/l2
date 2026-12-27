@@ -169,7 +169,7 @@ word nat 1 + nat 1 + end noinline
 :asm under { add r12, 8256
     mov rax, [r12] } ;
 word go
-    argv 16 + @ c@
+    argv 16 + @ u8@
     match
         ['r'] => over-r
         ['d'] => over-d
@@ -183,7 +183,7 @@ word th drop go 0 end
 word body go 1 gen_yield end
 callback void* th(void* arg)
 word main
-    argv 8 + @ c@
+    argv 8 + @ u8@
     match
         ['m'] => go
         ['t'] => &th 0 thread_spawn thread_join drop
@@ -266,7 +266,7 @@ import str.sl
 global zero
 word get 8 + @ end
 word through 0 get 1 + end
-word literal \"hello\" drop 'x' c! end
+word literal \"hello\" drop 'x' u8! end
 word wild 0x6162636465666768 5 ! end
 word below 0 8 - @ drop end
 word divide 7 zero @ / drop end
@@ -438,7 +438,7 @@ end
 
 const MC_SOURCE "import stdlib.sl
 import hma.sl
-word over1 16 halloc dup 16 + 7 c! hfree end noinline
+word over1 16 halloc dup 16 + 7 u8! hfree end noinline
 word twice 8 halloc dup hfree hfree end noinline
 word stale 32 halloc dup hfree 99 ! end noinline
 word main
@@ -495,7 +495,7 @@ memcheck: 1 error
             e en "a" run-with
             rc 1 assert=
             err "memcheck: overrun: a write of 1 byte to a block of 16 bytes from halloc, at byte 16
-  written by c! in over1 <- main
+  written by u8! in over1 <- main
 " assert-contains
             e en "a b c" run-with
             rc 1 assert=
@@ -517,13 +517,13 @@ extern void* c_dup(char* s)
 extern void c_free(void* p)
 extern void c_threads()
 word mk 16 malloc end noinline
-word over1 mk dup 16 + 7 c! free end noinline
+word over1 mk dup 16 + 7 u8! free end noinline
 word twice mk dup c_free free end noinline
 word stale mk dup free 5 ! end noinline
 word c-over \"hello\" drop c_dup c_free end noinline
 word main
     argc 1 == if
-        mk dup 5 ! 100 realloc dup @ puti dup 99 + 1 c! free
+        mk dup 5 ! 100 realloc dup @ puti dup 99 + 1 u8! free
         10 10 calloc dup 92 + @ puti free
         0 malloc free 0 free 0 10 realloc 0 realloc puti cr
         c_threads mk drop
@@ -567,7 +567,7 @@ test-each "--check-memory with C's malloc" ( "" ) ( "=full" ) ( " --backend nasm
             e en "a" run-with
             rc 1 assert=
             err "  allocated by malloc in mk <- over1 <- main\n" assert-contains
-            err f fn "=full" starts_with? if "  written by c! in over1 <- main\n" else "  found when freed by free in over1 <- main\n" end assert-contains
+            err f fn "=full" starts_with? if "  written by u8! in over1 <- main\n" else "  found when freed by free in over1 <- main\n" end assert-contains
             e en "a b" run-with
             rc 1 assert=
             err "memcheck: double free: a block of 16 bytes from malloc freed again
@@ -625,7 +625,7 @@ sized_global pad "
     mov [r12], rax
 }
 ;
-word main pad 1 ! stack-top 4095 band puti cr 16 halloc dup 15 + 7 c! hfree 0 end
+word main pad 1 ! stack-top 4095 band puti cr 16 halloc dup 15 + 7 u8! hfree 0 end
 "
         with tail tail_n in
             head @ head_n @ "8" str_cat tail @ tail_n @ str_cat "page" "--check-memory" build-mc

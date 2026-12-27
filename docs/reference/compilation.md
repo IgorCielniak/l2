@@ -258,8 +258,8 @@ word would have (locals it reads are inputs) and how many tokens it saves:
 warning[warning-repeated]: 19 tokens that are here 3 times: a word `[*, n | a] -> [* | y]` saves 21
   --> scan.sl:12:5
      |
-  12 |     0 while dup n < if a over + c@ '/' != else 0 end do 1 + end puti cr
-     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  12 |     0 while dup n < if a over + u8@ '/' != else 0 end do 1 + end puti cr
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      | = note: also at 40:5, text.sl:8:9
 ```
 

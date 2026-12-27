@@ -12,7 +12,7 @@ word twice let x in x x + end end noinline
 word restored with x in x @ x 5 ! x @ + end end noinline
 
 # A byte of the slot changed.
-word byte_store with x in x @ x 0 c! x @ + end end noinline
+word byte_store with x in x @ x 0 u8! x @ + end end noinline
 
 # A store through a pointer that holds the slot's address.
 word through_pointer

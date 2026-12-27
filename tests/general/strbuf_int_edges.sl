@@ -11,7 +11,7 @@ word digits
     let to n in
         1 n while dup 10 u>= do 10 u/ swap 1 + swap end drop
         let count in
-            count for i in to count i - 1 - + n 10 u% 48 + c! n 10 u/ n! end
+            count for i in to count i - 1 - + n 10 u% 48 + u8! n 10 u/ n! end
             count
         end
     end
@@ -29,9 +29,9 @@ word in-room
             64 room - let at in
                 sb strbuf_len at len + 1 + ==
                 sb strbuf_data at + want len memeq and
-                sb strbuf_data at + len + c@ 33 == and
+                sb strbuf_data at + len + u8@ 33 == and
                 sb strbuf_cap sb strbuf_len >= and
-                at for i in sb strbuf_data i + c@ 120 == and end
+                at for i in sb strbuf_data i + u8@ 120 == and end
             end
             sb strbuf_free
         end
@@ -43,7 +43,7 @@ end
 word bad-rooms
     let n signed in
         32 alloc let want in
-            signed n 0 < and if want 45 c! want 1 + n neg digits 1 + else want n digits end
+            signed n 0 < and if want 45 u8! want 1 + n neg digits 1 + else want n digits end
             0 let len bad in
                 25 for room in want len room n signed in-room not if bad 1 + bad! end end
                 want 32 free

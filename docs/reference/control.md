@@ -80,7 +80,7 @@ import short_circuit.sl
 #comment? [*, a:ptr | n:int] -> [* | yes:int]
 # The first byte is read only when there is one.
 word comment?
-  let a n in n 0 > and-if a c@ '#' == end end
+  let a n in n 0 > and-if a u8@ '#' == end end
 end
 
 word main

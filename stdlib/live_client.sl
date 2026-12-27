@@ -46,9 +46,9 @@ word __live_connect
                 dup 0 < if fd syscall.close drop ret end drop
                 # (the request's first line, where the path was)
                 sa "L2LIVE 1 " memcpy 2drop
-                sa 9 + pn __live_digits dup ' ' c! 1 +
-                line __live_digits dup ' ' c! 1 +
-                tn __live_digits dup '\n' c! 1 +
+                sa 9 + pn __live_digits dup ' ' u8! 1 +
+                line __live_digits dup ' ' u8! 1 +
+                tn __live_digits dup '\n' u8! 1 +
                 fd sa rot sa - __live_put_all
                 fd path pn __live_put_all and
                 fd text tn __live_put_all and
@@ -65,7 +65,7 @@ end
 word __live_digits
     let a n in
         n 9 > if a n 10 / __live_digits a! end
-        a n 10 % '0' + c!
+        a n 10 % '0' + u8!
         a 1 +
     end
 end

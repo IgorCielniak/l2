@@ -20,7 +20,7 @@ import stdlib.sl
 word count-words
     0 0 let text:str n inside in
         text.len for i in
-            text.ptr i + c@ 32 == if
+            text.ptr i + u8@ 32 == if
                 0 inside!
             elif inside not if
                 n 1 + n!
@@ -123,7 +123,7 @@ hook count-words
 word right
   0 0 let text:str n inside in
     text.len for i in
-      text.ptr i + c@ 32 <= if 0 inside!
+      text.ptr i + u8@ 32 <= if 0 inside!
       elif inside not if n 1 + n! 1 inside! end
     end
     n
@@ -142,7 +142,7 @@ word not-empty 2dup nip 0 == if 2drop 1 else right end end
 word gaps
   let text:str in
     text.len 0 == if 0 ret end
-    1 text.len for i in text.ptr i + c@ 32 == if 1 + end end
+    1 text.len for i in text.ptr i + u8@ 32 == if 1 + end end
   end
 end
 
@@ -443,7 +443,7 @@ import str.sl
 word initials
     16 strbuf_new let text:str sb in
         text.len for i in
-            text.ptr i + c@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
+            text.ptr i + u8@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
             i 0 == if sb text.ptr 1 strbuf_append sb! end
         end
         sb strbuf_str str_copy sb strbuf_free
@@ -491,7 +491,7 @@ import str.sl
 word initials
   16 strbuf_new let text:str sb in
     text.len for i in
-      text.ptr i + c@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
+      text.ptr i + u8@ 32 == if sb text.ptr i 1 + + 1 strbuf_append sb! end
       i 0 == if sb text.ptr 1 strbuf_append sb! end
     end
     sb strbuf_str str_copy sb strbuf_free
@@ -520,8 +520,8 @@ end
 2. The test for a letter that counts:
 
    ```
-   text.ptr i + c@ 32 != if
-     i 0 == if 1 else text.ptr i 1 - + c@ 32 == end if ... end
+   text.ptr i + u8@ 32 != if
+     i 0 == if 1 else text.ptr i 1 - + u8@ 32 == end if ... end
    end
    ```
 
@@ -538,8 +538,8 @@ import str.sl
 word initials
   16 strbuf_new let text:str sb in
     text.len for i in
-      text.ptr i + c@ 32 != if
-        i 0 == if 1 else text.ptr i 1 - + c@ 32 == end if
+      text.ptr i + u8@ 32 != if
+        i 0 == if 1 else text.ptr i 1 - + u8@ 32 == end if
           sb text.ptr i + 1 strbuf_append sb!
         end
       end
@@ -988,7 +988,7 @@ import test.sl
 word count-words
     0 0 let text:str n inside in
         text.len for i in
-            text.ptr i + c@ 32 <= if 0 inside!
+            text.ptr i + u8@ 32 <= if 0 inside!
             elif inside not if n 1 + n! 1 inside! end
         end
         n

@@ -78,8 +78,8 @@ end
 # 16777216, and the index after them.
 word __fmt_size
     0 let fa fl i n in
-        while i fl < if fa i + c@ '0' - 10 u< else 0 end do
-            n 10 * fa i + c@ '0' - + 16777216 min n!
+        while i fl < if fa i + u8@ '0' - 10 u< else 0 end do
+            n 10 * fa i + u8@ '0' - + 16777216 min n!
             i 1 + i!
         end
         i n
@@ -97,7 +97,7 @@ word __fmt_parse
     0 0 -1 0 let fa fl i opts width prec c in
         begin
             i fl >= if i 0 opts width prec ret end
-            fa i + c@ c!
+            fa i + u8@ c!
             # (most: no flag, no width)
             c '0' > if break end
             c __fmt_flag_bit dup 0 == if drop break end
@@ -109,9 +109,9 @@ word __fmt_parse
         elif c '0' - 10 u< if
             fa fl i __fmt_size width! i!
         end
-        i fl < if fa i + c@ '.' == else 0 end if
+        i fl < if fa i + u8@ '.' == else 0 end if
             i 1 + i!
-            i fl < if fa i + c@ '*' == else 0 end if
+            i fl < if fa i + u8@ '*' == else 0 end if
                 -2 prec! i 1 + i!
             else
                 fa fl i __fmt_size prec! i!
@@ -119,7 +119,7 @@ word __fmt_parse
         end
         begin
             i fl >= if i 0 opts width prec ret end
-            fa i + c@ c!
+            fa i + u8@ c!
             i 1 + i!
             c match
                 ['h' | 'l' | 'L' | 'q' | 'j' | 'z' | 't'] => continue
@@ -145,7 +145,7 @@ end
 word fmt_cells
     0 0 with fa fl i n in
         while i @ fl @ < do
-            fa @ i @ + c@ 37 == if
+            fa @ i @ + u8@ 37 == if
                 fa @ fl @ i @ 1 + __fmt_parse
                 let next conv opts width prec in
                     i next !
@@ -210,7 +210,7 @@ word __fmt_put_digits
             # (uint>buf writes lowercase letters)
             letter 55 == if
                 count for
-                    dup r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
+                    dup r@ 1 - + dup u8@ dup 97 >= over 122 <= and if 32 - end u8!
                 end
             end
             drop
@@ -310,7 +310,7 @@ word __fmt_float
         let a n in
             conv @ 97 < if
                 n for
-                    a r@ 1 - + dup c@ dup 97 >= over 122 <= and if 32 - end c!
+                    a r@ 1 - + dup u8@ dup 97 >= over 122 <= and if 32 - end u8!
                 end
             end
             x @ 0 < if 45 elif opts @ 4 band if 43 elif opts @ 8 band if 32 else 0 end
@@ -400,7 +400,7 @@ word _fmt_into
             i @ + i swap !
             i @ fl @ < if
                 # (a plain %d or %s, as most are, at once)
-                i @ 1 + fl @ < if fa @ i @ 1 + + c@ else 0 end
+                i @ 1 + fl @ < if fa @ i @ 1 + + u8@ else 0 end
                 dup 'd' == if
                     drop
                     sb @ n @ k @ 1 __fmt_arg strbuf_append_int drop
@@ -498,7 +498,7 @@ word bprintf
         cap 0 > if
             sb strbuf_len cap 1 - min
             buf sb strbuf_data 2 pick memcpy 2drop
-            buf + 0 c!
+            buf + 0 u8!
         end
         sb strbuf_len
         sb strbuf_free

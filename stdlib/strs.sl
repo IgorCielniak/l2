@@ -41,7 +41,7 @@ word __strs_copy
     let sl s:str in
         sl da_allocator 0 == if s str_copy ret end
         sl da_allocator s.len 1 + a_alloc let p in
-            p s memcpy 2drop  p s.len + 0 c!
+            p s memcpy 2drop  p s.len + 0 u8!
             p s.len
         end
     end
@@ -71,7 +71,7 @@ word strs_own
     let sl in
         sl strlist_len for i in
             sl sl i strlist_get __strs_copy let s:str in
-                sl s.ptr i 2 * da_set  sl s.len i 2 * 1 + da_set
+                sl i 2 * s.ptr da_set_at  sl i 2 * 1 + s.len da_set_at
             end
         end
         sl
@@ -125,7 +125,7 @@ end
 word strs_set_own
     let sl i s:str in
         sl sl i strlist_get let old:str in
-            sl s.ptr i 2 * da_set  sl s.len i 2 * 1 + da_set
+            sl i 2 * s.ptr da_set_at  sl i 2 * 1 + s.len da_set_at
             old __strs_drop
         end
     end

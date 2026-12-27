@@ -111,7 +111,7 @@ word changed
     let name name_len at n in
         "s.l2i" read-scratch str_copy
         let a len in
-            at 0 >= if a at + dup c@ 32 bxor c! end
+            at 0 >= if a at + dup u8@ 32 bxor u8! end
             name name_len a n if n else len end write-scratch 2drop
         end
     end
@@ -256,7 +256,7 @@ word b 2 puti cr end
     # (damaged: refused)
     "prog" read-scratch str_copy
     let a n in
-        a n + 5000 - dup c@ 1 bxor c!
+        a n + 5000 - dup u8@ 1 bxor u8!
         "prog" a n write-scratch 2drop
     end
     "prog" scratch-path cmd_new run

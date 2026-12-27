@@ -228,7 +228,7 @@ word __id-put-text
             m i bytes list-length __id-put
             m i 1 + n __id-put
             m "texts" __id-get i list-append drop
-            n for k in bytes a k + c@ list-append drop end
+            n for k in bytes a k + u8@ list-append drop end
         end
     end
 end
@@ -873,8 +873,8 @@ word __sn_ini
                 d _data_line let a n indent in
                     indent 0 < if 1 ret end
                     d.line@ let line in
-                        a c@ '[' == if
-                            a n + 1 - c@ ']' != if d a DATA_ERR_SECTION _data_err 0 ret end
+                        a u8@ '[' == if
+                            a n + 1 - u8@ ']' != if d a DATA_ERR_SECTION _data_err 0 ret end
                             root 0 a 1 + a n + 1 - _data_trim __sn_field s!
                             s.objects@ 0 == if s __sn_object end
                         else
@@ -943,11 +943,11 @@ const __ID_ASCII " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\
 # taken from the file's text.
 word __id-char
     let m p n in
-        p c@ let b in
+        p u8@ let b in
             b 32 < b 127 == or if "import: a control character in a field's name" m "token" __id-get __id-fail end
             b 127 < if __ID_ASCII b 32 - b 31 - string-slice 1 ret end
             1 let k in
-                while k n < if p k + c@ 0xc0 band 0x80 == else 0 end do k 1 + k! end
+                while k n < if p k + u8@ 0xc0 band 0x80 == else 0 end do k 1 + k! end
                 m "sample" __id-get dup __id-cells let text a len in
                     0 0 let i chars in
                         begin
@@ -955,7 +955,7 @@ word __id-char
                                 "import: write the characters of a field's name themselves, not as \\u escapes" m "token" __id-get __id-fail
                             end
                             a i + k p k streq if break end
-                            a i + c@ 0xc0 band 0x80 != if chars 1 + chars! end
+                            a i + u8@ 0xc0 band 0x80 != if chars 1 + chars! end
                             i 1 + i!
                         again
                         text chars chars 1 + string-slice k
@@ -976,7 +976,7 @@ word __id-names
             while i s.key_len@ < do
                 m s.key@ i + s.key_len@ i - __id-char let ch k in
                     key ch string-append key!
-                    s.key@ i + c@ let b in
+                    s.key@ i + u8@ let b in
                         b 32 bor dup 'a' >= swap 'z' <= and b '_' == or b 127 > or if name ch string-append
                         elif b '0' >= b '9' <= and b '-' == or if
                             i if name else "_" end ch string-append
@@ -1271,7 +1271,7 @@ word _data-import
                     sample __id-cells DataText.size halloc let m a n d:DataText in
                         # (a copy: the strings are decoded where they stand)
                         n 1 + halloc let copy in
-                            copy a n memcpy 2drop copy n + 0 c!
+                            copy a n memcpy 2drop copy n + 0 u8!
                             d copy n _data_open
                             m name d file __id-guess let root:Seen in
                                 root.kinds@ __SEEN_OBJECT == if root.first@ else 0 end if m root type "" __id-struct

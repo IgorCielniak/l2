@@ -43,7 +43,7 @@ word power let base n in 1 n for base * end end end pure
 word fnv1a
   let s:str in
     0xcbf29ce484222325
-    s.len for i in s.ptr i + c@ bxor 0x100000001b3 * end
+    s.len for i in s.ptr i + u8@ bxor 0x100000001b3 * end
   end
 end
 wrapping

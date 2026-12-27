@@ -7,7 +7,7 @@ import stdlib.sl
 # Prints the 12 bytes at addr, a zero byte as '.'.
 word show
     12 for
-        dup c@ dup 0 == if drop 46 end putc 1 +
+        dup u8@ dup 0 == if drop 46 end putc 1 +
     end
     drop cr
 end

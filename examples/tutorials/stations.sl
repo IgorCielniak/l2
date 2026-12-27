@@ -47,11 +47,11 @@ end
 word tenths
   let s:str in
     0 s.len for i in
-      s.ptr i + c@ let c in
+      s.ptr i + u8@ let c in
         c '0' >= c '9' <= and if 10 * c '0' - + end
       end
     end
-    s.ptr c@ '-' == if neg end
+    s.ptr u8@ '-' == if neg end
   end
 end
 

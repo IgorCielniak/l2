@@ -622,7 +622,7 @@ end
 word append_plain
     let text:str in
         text.len 200 min for i in
-            text.ptr i + c@ dup 33 < over 126 > or if drop '?' end strbuf_append_char
+            text.ptr i + u8@ dup 33 < over 126 > or if drop '?' end strbuf_append_char
         end
         text.len 200 > if "..." strbuf_append end
     end

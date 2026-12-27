@@ -17,8 +17,8 @@ end noinline
 word count_pct
     0 0 with a l i n in
         while i @ l @ < do
-            a @ i @ + c@ 37 == if
-                n n @ a @ i @ + 1 + c@ 115 == if 2 else 1 end + !
+            a @ i @ + u8@ 37 == if
+                n n @ a @ i @ + 1 + u8@ 115 == if 2 else 1 end + !
             end
             i i @ 1 + !
         end

@@ -108,8 +108,8 @@ word word-at
     let a n o in
         o o
         with s e in
-            while s @ 0 > if a s @ 1 - + c@ word-byte? else 0 end do s s @ 1 - ! end
-            while e @ n < if a e @ + c@ word-byte? else 0 end do e e @ 1 + ! end
+            while s @ 0 > if a s @ 1 - + u8@ word-byte? else 0 end do s s @ 1 - ! end
+            while e @ n < if a e @ + u8@ word-byte? else 0 end do e e @ 1 + ! end
             s @ e @
         end
     end
@@ -127,8 +127,8 @@ end
 # Whether the bytes are a whole word (no word byte just before or after).
 word whole?
     let a n at k in
-        at 0 > if a at 1 - + c@ word-byte? if 0 ret end end
-        at k + n < if a at k + + c@ word-byte? if 0 ret end end
+        at 0 > if a at 1 - + u8@ word-byte? if 0 ret end end
+        at k + n < if a at k + + u8@ word-byte? if 0 ret end end
         1
     end
 end
@@ -319,8 +319,8 @@ word signature-help
     let a n o in
         o 0
         with i commas in
-            while i @ 0 > if a i @ 1 - + c@ 40 != else 0 end do
-                a i @ 1 - + c@ 44 == if commas commas @ 1 + ! end
+            while i @ 0 > if a i @ 1 - + u8@ 40 != else 0 end do
+                a i @ 1 - + u8@ 44 == if commas commas @ 1 + ! end
                 i i @ 1 - !
             end
             json_new_object
@@ -510,7 +510,7 @@ word formatting
                 a i @ + n i @ - 10 index_of_byte dup 0 < if drop n i @ - end i @ +
                 let le in
                     le
-                    while dup i @ > if a over 1 - + c@ 32 == else 0 end do 1 - end
+                    while dup i @ > if a over 1 - + u8@ 32 == else 0 end do 1 - end
                     let ts in
                         ts le < if json_new_object "range" a n ts le range-of json_set "newText" "" json_new_str json_set json_push end
                     end
@@ -551,14 +551,14 @@ word semantic-tokens
         json_new_array 0 0 0
         with arr pl pc i in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 let b in
-                    i @ 0 > if a i @ 1 - + c@ word-byte? else 0 end
+                    i @ 0 > if a i @ 1 - + u8@ word-byte? else 0 end
                     if
                         i i @ 1 + !
                     elif b is_digit? if
                         i @
-                        while i @ n < if a i @ + c@ is_digit? else 0 end do i i @ 1 + ! end
+                        while i @ n < if a i @ + u8@ is_digit? else 0 end do i i @ 1 + ! end
                         let st in
                             a n st lsp_position
                             let l c in arr @ l c pl @ pc @ i @ st - 1 sem-push pc swap ! pl swap ! drop end
@@ -587,7 +587,7 @@ word symbols-of
             a n "def " 4 pick index_of_from
             dup 0 < if 2drop arr ret end
             nip
-            dup 0 > if a over 1 - + c@ 10 == else 1 end if
+            dup 0 > if a over 1 - + u8@ 10 == else 1 end if
                 dup 4 + a n rot word-at
                 let s e in
                     a s + e s - qa qn contains? e s > and if

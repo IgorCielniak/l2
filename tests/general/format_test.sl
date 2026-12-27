@@ -80,7 +80,7 @@ end
 # ---- Values by hand
 
 #hex [*, a:ptr | n:int] -> [*]
-word hex let a n in 2 n * 1 + strbuf_new let sb in n for i in a i + c@ let c in c 16 < if sb "0" strbuf_append drop end sb c strbuf_append_hex drop end end sb strbuf_str puts sb strbuf_free end end end
+word hex let a n in 2 n * 1 + strbuf_new let sb in n for i in a i + u8@ let c in c 16 < if sb "0" strbuf_append drop end sb c strbuf_append_hex drop end end sb strbuf_str puts sb strbuf_free end end end
 
 #show_head [* | h:Head] -> [*]
 word show_head 256 strbuf_new swap Head.show dup strbuf_str puts strbuf_free end
@@ -106,9 +106,9 @@ word fixed
         sb strbuf_data let p in
             p Head.size 1 - Head.at as int puti " " write_buf format_error puts
             p 20 Head.at as int puti " " write_buf format_error puts
-            p 1 + 0 c! p Head.size Head.at as int puti " " write_buf format_error puts p 1 + 255 c!
-            p 8 + 4 c! p Head.size Head.at as int puti " " write_buf format_error puts p 8 + 3 c!
-            p 20 + 4 c! p Head.size Head.at as int puti " " write_buf format_error puts
+            p 1 + 0 u8! p Head.size Head.at as int puti " " write_buf format_error puts p 1 + 255 u8!
+            p 8 + 4 u8! p Head.size Head.at as int puti " " write_buf format_error puts p 8 + 3 u8!
+            p 20 + 4 u8! p Head.size Head.at as int puti " " write_buf format_error puts
             p as Head Head.seal p Head.size Head.at p == puti cr
         end
         h Head.free sb strbuf_free
@@ -132,7 +132,7 @@ wrapping
 word at_end let a n in g_page @ 65536 + n - dup a n memcpy 2drop n end end
 
 #text [*, buf:ptr | most:int] -> [*, buf:ptr | n:int]
-word text 1 + dice let b n in n for i in b i + 26 dice 'a' + c! end b n end end
+word text 1 + dice let b n in n for i in b i + 26 dice 'a' + u8! end b n end end
 
 #item [* | buf:ptr] -> [* | it:Item]
 word item
@@ -142,7 +142,7 @@ word item
 end
 
 #pairs [* | n:int] -> [* | p:Pair]
-word pairs let n in n 1 max Pair.size * halloc as Pair let p in n for i in p i Pair.[] let q:Pair in 256 dice q.a! 1000 dice -500 + q.b! 0 q as ptr 9 + swap c! end end p end end end
+word pairs let n in n 1 max Pair.size * halloc as Pair let p in n for i in p i Pair.[] let q:Pair in 256 dice q.a! 1000 dice -500 + q.b! 0 q as ptr 9 + swap u8! end end p end end end
 
 #head [*] -> [* | h:Head]
 word head
@@ -254,10 +254,10 @@ word one
             n for i in a i bytes_ok if g_cut_ok 1 +! end end
             60 for i in
                 n dice n dice let p q in
-                    a p + c@ a q + c@ let old1 old2 in
-                        a p + 256 dice c!  a q + i 1 band if 255 else 256 dice end c!
+                    a p + u8@ a q + u8@ let old1 old2 in
+                        a p + 256 dice u8!  a q + i 1 band if 255 else 256 dice end u8!
                         a n bytes_ok if g_bad_ok 1 +! end
-                        a q + old2 c!  a p + old1 c!
+                        a q + old2 u8!  a p + old1 u8!
                     end
                 end
             end

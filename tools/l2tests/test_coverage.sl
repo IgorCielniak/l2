@@ -60,7 +60,7 @@ word point-lines
                             f 1 strlist_get parse_int drop
                             let line in
                                 line 0 >= line 64 < and if
-                                    i cn < if c i + c@ 0 != else 0 end
+                                    i cn < if c i + u8@ 0 != else 0 end
                                     seen line cells + @ 1 == or
                                     seen line cells + swap !
                                 end

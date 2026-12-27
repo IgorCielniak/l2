@@ -157,9 +157,9 @@ word show " " join end
 word __dbg_esc
     let a n at in
         at 3 + n > if -1 ret end
-        a at + c@ 95 != if -1 ret end
+        a at + u8@ 95 != if -1 ret end
         a at + 1 + 2 parse_hex not if drop -1 ret end
-        a at + 1 + c@ is_upper? a at + 2 + c@ is_upper? or if drop -1 end
+        a at + 1 + u8@ is_upper? a at + 2 + u8@ is_upper? or if drop -1 end
     end
 end
 
@@ -180,22 +180,22 @@ word word-name
                     sb @ b strbuf_append_char drop at at @ 3 + !
                 else b 194 >= if
                     b 224 < if 2 else b 240 < if 3 else 4 end end
-                    8 alloc dup b c! 1 at @ 3 +
+                    8 alloc dup b u8! 1 at @ 3 +
                     with need seq got follow in
                         while got @ need @ < do
                             a @ n @ follow @ __dbg_esc
                             dup 128 < over 192 >= or if drop break end
-                            seq @ got @ + swap c!
+                            seq @ got @ + swap u8!
                             got got @ 1 + ! follow follow @ 3 + !
                         end
                         got @ need @ == seq @ got @ utf8_valid? and if
                             sb @ seq @ got @ strbuf_append drop at follow @ !
                         else
-                            sb @ a @ at @ + c@ strbuf_append_char drop at at @ 1 + !
+                            sb @ a @ at @ + u8@ strbuf_append_char drop at at @ 1 + !
                         end
                     end
                 else
-                    sb @ a @ at @ + c@ strbuf_append_char drop at at @ 1 + !
+                    sb @ a @ at @ + u8@ strbuf_append_char drop at at @ 1 + !
                 end end
             end
         end
@@ -217,7 +217,7 @@ word words-of
                 parts strlist_len 3 == if
                     parts 1 strlist_get
                     let k kn in
-                        kn 1 == k c@ 116 == k c@ 84 == or and
+                        kn 1 == k u8@ 116 == k u8@ 84 == or and
                     end
                     parts 2 strlist_get
                     let s sn in

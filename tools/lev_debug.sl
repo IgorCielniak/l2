@@ -169,7 +169,7 @@ word bp-drop
         p.num@ if p bp-unsend end
         # (an answer about it may be on its way)
         g_dbg_waits @ da_len 3 / for i in
-            g_dbg_waits @ i 3 * 2 + da_get p == if g_dbg_waits @ 0 i 3 * 2 + da_set end
+            g_dbg_waits @ i 3 * 2 + da_get p == if g_dbg_waits @ i 3 * 2 + 0 da_set_at end
         end
         p.buf@ Buf.tb@ p.mark@ tb_mark_free
         p.cond@ if p.cond@ p.condn@ str_free end
@@ -335,7 +335,7 @@ word same-start
     let a b n in
         0
         while dup 8 + n <= if a over + @ b 2 pick + @ == else 0 end do 8 + end
-        while dup n < if a over + c@ b 2 pick + c@ == else 0 end do 1 + end
+        while dup n < if a over + u8@ b 2 pick + u8@ == else 0 end do 1 + end
     end
 end
 
@@ -345,7 +345,7 @@ word same-end
     let a b n in
         0
         while dup 8 + n <= if a over - 8 - @ b 2 pick - 8 - @ == else 0 end do 8 + end
-        while dup n < if a over - 1 - c@ b 2 pick - 1 - c@ == else 0 end do 1 + end
+        while dup n < if a over - 1 - u8@ b 2 pick - 1 - u8@ == else 0 end do 1 + end
     end
 end
 
@@ -364,7 +364,7 @@ word dsrc-map
             ta sa tn sn min same-start
             # (from a line's start; at both ends a whole number of lines)
             let p in
-                while p 0 > if ta p + 1 - c@ 10 != else 0 end do p 1 - p! end
+                while p 0 > if ta p + 1 - u8@ 10 != else 0 end do p 1 - p! end
                 ta tn + sa sn + tn sn min p - same-end
                 let q in
                     ta tn + q - q 10 index_of_byte dup 0 < if drop 0 q! else 1 + q swap - q! end
@@ -515,8 +515,8 @@ end
 word trim-access
     let a n in
         a n 58 index_of_byte dup 0 > if n! else drop end
-        while n 1 > if "!@" a n 1 - + c@ index_of_byte 0 >= else 0 end do n 1 - n! end
-        n 1 > if a n 1 - + c@ 43 == if n 1 - n! end end
+        while n 1 > if "!@" a n 1 - + u8@ index_of_byte 0 >= else 0 end do n 1 - n! end
+        n 1 > if a n 1 - + u8@ 43 == if n 1 - n! end end
         a n
     end
 end
@@ -533,8 +533,8 @@ word dbg-write-here
     let ta tn from in
         from
         let to in
-            while from 0 > if ta from 1 - + c@ name-end? not else 0 end do from 1 - from! end
-            while to tn < if ta to + c@ name-end? not else 0 end do to 1 + to! end
+            while from 0 > if ta from 1 - + u8@ name-end? not else 0 end do from 1 - from! end
+            while to tn < if ta to + u8@ name-end? not else 0 end do to 1 + to! end
             ta from + to from - trim-access dbg-last-write
         end
         ta tn str_free
@@ -921,7 +921,7 @@ end
 # follows the name.
 word note-name
     let a n in
-        0 while dup n < if a over + c@ ".:!@+" rot index_of_byte 0 < else 0 end do 1 + end
+        0 while dup n < if a over + u8@ ".:!@+" rot index_of_byte 0 < else 0 end do 1 + end
         let k in a k end
     end
 end
@@ -935,17 +935,17 @@ word line-names?
             0
             let i in
                 begin
-                    while i n < if a i + c@ 33 < else 0 end do i 1 + i! end
+                    while i n < if a i + u8@ 33 < else 0 end do i 1 + i! end
                     i n >= if break end
-                    a i + c@ 35 == if break end
+                    a i + u8@ 35 == if break end
                     i
                     let from in
-                        a i + c@ 34 == if
+                        a i + u8@ 34 == if
                             i 1 + i!
-                            while i n < if a i + c@ 34 != else 0 end do a i + c@ 92 == if i 2 + i! else i 1 + i! end end
+                            while i n < if a i + u8@ 34 != else 0 end do a i + u8@ 92 == if i 2 + i! else i 1 + i! end end
                             i 1 + i!
                         else
-                            while i n < if a i + c@ 32 > else 0 end do i 1 + i! end
+                            while i n < if a i + u8@ 32 > else 0 end do i 1 + i! end
                             a from + i from - note-name na nn streq if a n str_free 1 ret end
                         end
                     end
@@ -996,7 +996,7 @@ word dbg-note-add
                 g_dbg_notes @ i 3 * 1 + da_get g_dbg_notes @ i 3 * 2 + da_get
                 let oa on in
                     64 strbuf_new oa on strbuf_append "  " strbuf_append a n strbuf_append oa on str_free a n str_free strbuf_detach
-                    let xa xn in g_dbg_notes @ xa i 3 * 1 + da_set g_dbg_notes @ xn i 3 * 2 + da_set end
+                    let xa xn in g_dbg_notes @ i 3 * 1 + xa da_set_at g_dbg_notes @ i 3 * 2 + xn da_set_at end
                 end
                 ret
             end

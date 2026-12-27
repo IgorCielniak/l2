@@ -533,7 +533,7 @@ word __ti-assemble
                     elif l ":" string-ends-with? if labels l 0 -1 string-slice at map-set drop
                     elif l "e: db 0" string-ends-with? if
                         labels l 0 -6 string-slice at map-set drop
-                        to if to at + 0 c! end at 1 + at!
+                        to if to at + 0 u8! end at 1 + at!
                     elif l string-strip "align 4" string-equal? if at 3 + 4 / 4 * at!
                     else
                         l string-strip dup 0 3 string-slice swap 3 over string-length string-slice ", " string-split

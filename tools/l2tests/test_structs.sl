@@ -76,7 +76,7 @@ word main
         d 2.5 as Meters Deep.s.len!
         d -3 Deep.b!
         d early show d Deep.s.pos.x@ show d Deep.s.next@ Shape.pos.y@ show
-        d 1 + 4 + c@ 0 == show d 6 + i32@ show cr
+        d 1 + 4 + u8@ 0 == show d 6 + i32@ show cr
         d Deep.s.fd@ show d Deep.b@ show d Deep.a@ show cr
         d Deep.s.w@ d Deep.s.len@ f* 100.0 f* float>int show cr
         d Deep.s.pos.y.addr d - show d Deep.s.addr d - show d Deep.s.raw.addr d - show

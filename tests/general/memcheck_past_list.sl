@@ -10,7 +10,7 @@ import ../../stdlib/hma.sl
 :asm put-byte [*, addr:ptr:rax | byte:rcx] -> [*] { mov [rax], cl } ;
 
 #make [*] -> [* | addr]
-word make [ 1 2 3 ] 8 + @ puti cr 16 halloc dup 0 c! end noinline
+word make [ 1 2 3 ] 8 + @ puti cr 16 halloc dup 0 u8! end noinline
 
 word main
     make

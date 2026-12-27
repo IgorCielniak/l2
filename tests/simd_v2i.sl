@@ -141,7 +141,7 @@ wrapping
 
 #part_4 [*] -> [*]
 word part_4
-    each "v2i_set" `let x:v2i y:v2i z:v2i in x y v2i_0 i 1 band v2i_set end` `i 1 band i 2 / 1 band == if vb i 2 / 16 * + else va i 8 * + end @`
+    each "v2i_set_lane" `let x:v2i y:v2i z:v2i in x y v2i_0 i 1 band swap v2i_set_lane end` `i 1 band i 2 / 1 band == if vb i 2 / 16 * + else va i 8 * + end @`
     each "v2i_swap" `let x:v2i y:v2i z:v2i in x v2i_swap end` `va i 1 bxor 8 * + @`
     each "v2i_zip_lo" `let x:v2i y:v2i z:v2i in x y v2i_zip_lo end` `i 1 band if vb else va end i 2 / 16 * + @`
     each "v2i_zip_hi" `let x:v2i y:v2i z:v2i in x y v2i_zip_hi end` `i 1 band if vb else va end i 2 / 16 * + 8 + @`

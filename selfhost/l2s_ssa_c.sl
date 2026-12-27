@@ -526,9 +526,9 @@ word cglob-init
     ir_lower_word__argreg 3 ! ir_lower_word__argreg 8 + 2 ! ir_lower_word__argreg 16 + 9 ! ir_lower_word__argreg 24 + 6 ! ir_lower_word__argreg 32 + 4 ! ir_lower_word__argreg 40 + 5 !
     x86_size_word__words "byte" drop ! x86_size_word__words 8 + 8 ! x86_size_word__words 16 + "word" drop ! x86_size_word__words 24 + 16 ! x86_size_word__words 32 + "dword" drop ! x86_size_word__words 40 + 32 ! x86_size_word__words 48 + "qword" drop ! x86_size_word__words 56 + 64 ! x86_size_word__words 64 + "tword" drop ! x86_size_word__words 72 + 80 ! x86_size_word__words 80 + "oword" drop ! x86_size_word__words 88 + 128 ! x86_size_word__words 96 + "yword" drop ! x86_size_word__words 104 + 256 ! x86_size_word__words 112 + "zword" drop ! x86_size_word__words 120 + 512 !
     x86_prefix_word__words "lock" drop ! x86_prefix_word__words 8 + 2 ! x86_prefix_word__words 16 + 2 ! x86_prefix_word__words 24 + "rep" drop ! x86_prefix_word__words 32 + 1 ! x86_prefix_word__words 40 + 3 ! x86_prefix_word__words 48 + "repe" drop ! x86_prefix_word__words 56 + 1 ! x86_prefix_word__words 64 + 4 ! x86_prefix_word__words 72 + "repz" drop ! x86_prefix_word__words 80 + 1 ! x86_prefix_word__words 88 + 4 ! x86_prefix_word__words 96 + "repne" drop ! x86_prefix_word__words 104 + 1 ! x86_prefix_word__words 112 + 5 ! x86_prefix_word__words 120 + "repnz" drop ! x86_prefix_word__words 128 + 1 ! x86_prefix_word__words 136 + 5 ! x86_prefix_word__words 144 + "xacquire" drop ! x86_prefix_word__words 152 + 1 ! x86_prefix_word__words 160 + 6 ! x86_prefix_word__words 168 + "xrelease" drop ! x86_prefix_word__words 176 + 1 ! x86_prefix_word__words 184 + 7 ! x86_prefix_word__words 192 + "bnd" drop ! x86_prefix_word__words 200 + 1 ! x86_prefix_word__words 208 + 8 ! x86_prefix_word__words 216 + "nobnd" drop ! x86_prefix_word__words 224 + 1 ! x86_prefix_word__words 232 + 9 ! x86_prefix_word__words 240 + "wait" drop ! x86_prefix_word__words 256 + 1 ! x86_prefix_word__words 264 + "a16" drop ! x86_prefix_word__words 272 + 5 ! x86_prefix_word__words 280 + 10 ! x86_prefix_word__words 288 + "a32" drop ! x86_prefix_word__words 296 + 5 ! x86_prefix_word__words 304 + 11 ! x86_prefix_word__words 312 + "a64" drop ! x86_prefix_word__words 320 + 5 ! x86_prefix_word__words 328 + 12 ! x86_prefix_word__words 336 + "asp" drop ! x86_prefix_word__words 344 + 5 ! x86_prefix_word__words 352 + 13 ! x86_prefix_word__words 360 + "o16" drop ! x86_prefix_word__words 368 + 4 ! x86_prefix_word__words 376 + 14 ! x86_prefix_word__words 384 + "o32" drop ! x86_prefix_word__words 392 + 4 ! x86_prefix_word__words 400 + 15 ! x86_prefix_word__words 408 + "o64" drop ! x86_prefix_word__words 416 + 4 ! x86_prefix_word__words 424 + 16 ! x86_prefix_word__words 432 + "osp" drop ! x86_prefix_word__words 440 + 4 ! x86_prefix_word__words 448 + 17 ! x86_prefix_word__words 456 + "{rex}" drop ! x86_prefix_word__words 464 + 6 ! x86_prefix_word__words 472 + 18 ! x86_prefix_word__words 480 + "{vex}" drop ! x86_prefix_word__words 488 + 6 ! x86_prefix_word__words 496 + 19 ! x86_prefix_word__words 504 + "{vex2}" drop ! x86_prefix_word__words 512 + 6 ! x86_prefix_word__words 520 + 20 ! x86_prefix_word__words 528 + "{vex3}" drop ! x86_prefix_word__words 536 + 6 ! x86_prefix_word__words 544 + 21 ! x86_prefix_word__words 552 + "{evex}" drop ! x86_prefix_word__words 560 + 6 ! x86_prefix_word__words 568 + 22 ! x86_prefix_word__words 576 + "es" drop ! x86_prefix_word__words 584 + 3 ! x86_prefix_word__words 592 + 23 ! x86_prefix_word__words 600 + "cs" drop ! x86_prefix_word__words 608 + 3 ! x86_prefix_word__words 616 + 24 ! x86_prefix_word__words 624 + "ss" drop ! x86_prefix_word__words 632 + 3 ! x86_prefix_word__words 640 + 25 ! x86_prefix_word__words 648 + "ds" drop ! x86_prefix_word__words 656 + 3 ! x86_prefix_word__words 664 + 26 ! x86_prefix_word__words 672 + "fs" drop ! x86_prefix_word__words 680 + 3 ! x86_prefix_word__words 688 + 27 ! x86_prefix_word__words 696 + "gs" drop ! x86_prefix_word__words 704 + 3 ! x86_prefix_word__words 712 + 28 !
-    x86_disp8n__fv_n 16 c! x86_disp8n__fv_n 1 + 32 c! x86_disp8n__fv_n 2 + 64 c! x86_disp8n__fv_n 3 + 4 c! x86_disp8n__fv_n 4 + 4 c! x86_disp8n__fv_n 5 + 4 c! x86_disp8n__fv_n 6 + 16 c! x86_disp8n__fv_n 7 + 32 c! x86_disp8n__fv_n 8 + 64 c! x86_disp8n__fv_n 9 + 8 c! x86_disp8n__fv_n 10 + 8 c! x86_disp8n__fv_n 11 + 8 c!
-    x86_disp8n__hv_n 8 c! x86_disp8n__hv_n 1 + 16 c! x86_disp8n__hv_n 2 + 32 c! x86_disp8n__hv_n 3 + 4 c! x86_disp8n__hv_n 4 + 4 c! x86_disp8n__hv_n 5 + 4 c!
-    x86_disp8n__dup_n 8 c! x86_disp8n__dup_n 1 + 32 c! x86_disp8n__dup_n 2 + 64 c!
+    x86_disp8n__fv_n 16 u8! x86_disp8n__fv_n 1 + 32 u8! x86_disp8n__fv_n 2 + 64 u8! x86_disp8n__fv_n 3 + 4 u8! x86_disp8n__fv_n 4 + 4 u8! x86_disp8n__fv_n 5 + 4 u8! x86_disp8n__fv_n 6 + 16 u8! x86_disp8n__fv_n 7 + 32 u8! x86_disp8n__fv_n 8 + 64 u8! x86_disp8n__fv_n 9 + 8 u8! x86_disp8n__fv_n 10 + 8 u8! x86_disp8n__fv_n 11 + 8 u8!
+    x86_disp8n__hv_n 8 u8! x86_disp8n__hv_n 1 + 16 u8! x86_disp8n__hv_n 2 + 32 u8! x86_disp8n__hv_n 3 + 4 u8! x86_disp8n__hv_n 4 + 4 u8! x86_disp8n__hv_n 5 + 4 u8!
+    x86_disp8n__dup_n 8 u8! x86_disp8n__dup_n 1 + 32 u8! x86_disp8n__dup_n 2 + 64 u8!
 end
 
 #hash_str [* | text:ptr] -> [* | r:int]
@@ -536,8 +536,8 @@ word hash_str
     0
     let text hash in
         1469598103934665603 hash!
-        while text c@ sx8 do
-            hash text text 1 + text! c@ sx8 255 band bxor hash!
+        while text u8@ sx8 do
+            hash text text 1 + text! u8@ sx8 255 band bxor hash!
             hash 1099511628211 * hash!
         end
         hash ret
@@ -595,11 +595,11 @@ end
 #strmap_key_eq [*, a:ptr | b:ptr] -> [* | r:flag]
 word strmap_key_eq
     let a b in
-        while a c@ sx8 if a c@ sx8 b c@ sx8 == else 0 end do
+        while a u8@ sx8 if a u8@ sx8 b u8@ sx8 == else 0 end do
             a 1 + a!
             b 1 + b!
         end
-        a c@ sx8 b c@ sx8 == ret
+        a u8@ sx8 b u8@ sx8 == ret
     end
 end
 
@@ -702,7 +702,7 @@ word ct_strndup
     let s n out_ in
         n 1 + c-xmalloc out_!
         out_ s n c-memcpy drop
-        out_ n + 0 c!
+        out_ n + 0 u8!
         out_ ret
     end
 end
@@ -716,7 +716,7 @@ word cbuf_putn
         end
         b.data@ b.len@ + s n c-memcpy drop
         b.len@ n + b.len!
-        b.data@ b.len@ + 0 c!
+        b.data@ b.len@ + 0 u8!
     end
 end
 
@@ -735,7 +735,7 @@ word asm_body_key
         n 1 + c-xmalloc out_!
         0 k!
         body p!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol else p p c-strlen + end end_!
             p 59 end_ p - c-memchr semi!
@@ -744,26 +744,26 @@ word asm_body_key
             0 space!
             p ch!
             while ch stop u< do
-                ch c@ sx8 255 band c-isspace if
+                ch u8@ sx8 255 band c-isspace if
                     k line_start u> space!
                 else
                     space if
-                        out_ k k 1 + k! + 32 c!
+                        out_ k k 1 + k! + 32 u8!
                     end
                     0 space!
-                    out_ k k 1 + k! + ch c@ sx8 c!
+                    out_ k k 1 + k! + ch u8@ sx8 u8!
                 end
                 ch 1 + ch!
             end
             k line_start u> if
-                out_ k k 1 + k! + 10 c!
+                out_ k k 1 + k! + 10 u8!
             end
             eol if eol 1 + else end_ end p!
         end
-        k if out_ k 1 - + c@ sx8 10 == else 0 end if
+        k if out_ k 1 - + u8@ sx8 10 == else 0 end if
             k 1 - k!
         end
-        out_ k + 0 c!
+        out_ k + 0 u8!
         out_ ret
     end
 end
@@ -886,12 +886,12 @@ end
 word ao_is_gpr64
     0
     let name i in
-        name c@ sx8 114 != if
+        name u8@ sx8 114 != if
             0 ret
         end
         0 i!
         while i 128 8 u/ u< do
-            ao_is_gpr64__regs i 3 shl + @ 1 + c@ sx8 name 1 + c@ sx8 == if ao_is_gpr64__regs i 3 shl + @ name c-strcmp 0 == else 0 end if
+            ao_is_gpr64__regs i 3 shl + @ 1 + u8@ sx8 name 1 + u8@ sx8 == if ao_is_gpr64__regs i 3 shl + @ name c-strcmp 0 == else 0 end if
                 1 ret
             end
             i 1 + i!
@@ -908,7 +908,7 @@ end
 word ao_reg_family
     0 0 0 0 0 0
     let name c i k i_2 n rest in
-        name c@ sx8 255 band c-tolower sx8 c!
+        name u8@ sx8 255 band c-tolower sx8 c!
         c 114 != if c 101 != else 0 end if c 97 != else 0 end if c 98 != else 0 end if c 99 != else 0 end if c 100 != else 0 end if c 115 != else 0 end if 1 else name c-strlen 4 u> end if
             0 ret
         end
@@ -916,7 +916,7 @@ word ao_reg_family
         while i 320 40 u/ u< do
             0 k!
             while k 5 < do
-                ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] c@ sx8 c == else 0 end if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] name c-strncasecmp_all 0 == else 0 end if
+                ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] u8@ sx8 c == else 0 end if ao_reg_family__fam i AoFamily.[] k AoFamily.names@[] name c-strncasecmp_all 0 == else 0 end if
                     ao_reg_family__fam i AoFamily.[] 0 AoFamily.names@[] ret
                 end
                 k 1 + k!
@@ -930,7 +930,7 @@ word ao_reg_family
                 i_2 1 + i_2! continue
             end
             name n + rest!
-            rest c@ sx8 not if 1 else rest c@ sx8 100 == if 1 else rest c@ sx8 119 == end if 1 else rest c@ sx8 98 == end if 1 else rest c@ sx8 68 == end if 1 else rest c@ sx8 87 == end if 1 else rest c@ sx8 66 == end if rest 1 + c@ sx8 not else 0 end end if
+            rest u8@ sx8 not if 1 else rest u8@ sx8 100 == if 1 else rest u8@ sx8 119 == end if 1 else rest u8@ sx8 98 == end if 1 else rest u8@ sx8 68 == end if 1 else rest u8@ sx8 87 == end if 1 else rest u8@ sx8 66 == end if rest 1 + u8@ sx8 not else 0 end end if
                 ao_reg_family__high i_2 3 shl + @ ret
             end
             i_2 1 + i_2!
@@ -945,7 +945,7 @@ word asm_returns_early
     let body seen_ret p eol n code a b in
         0 seen_ret!
         body if body else "" drop end p!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             p ";\n" drop c-strcspn code!
@@ -954,10 +954,10 @@ word asm_returns_early
             end
             0 a!
             code b!
-            while a b u< if p a + c@ sx8 255 band c-isspace 0 != else 0 end do
+            while a b u< if p a + u8@ sx8 255 band c-isspace 0 != else 0 end do
                 a 1 + a!
             end
-            while b a u> if p b 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
+            while b a u> if p b 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
                 b 1 - b!
             end
             b a u> if
@@ -979,14 +979,14 @@ word asm_label_prefix
     0 0
     let line n start a e in
         0 a!
-        while a n u< if line a + c@ sx8 255 band c-isspace 0 != else 0 end do
+        while a n u< if line a + u8@ sx8 255 band c-isspace 0 != else 0 end do
             a 1 + a!
         end
         a e!
-        while e n u< if line e + c@ sx8 ao_label_char 0 != else 0 end do
+        while e n u< if line e + u8@ sx8 ao_label_char 0 != else 0 end do
             e 1 + e!
         end
-        e a == if 1 else e n u>= end if 1 else line e + c@ sx8 58 != end if
+        e a == if 1 else e n u>= end if 1 else line e + u8@ sx8 58 != end if
             0 ret
         end
         start if
@@ -1004,9 +1004,9 @@ word asm_line_rsp
     0 0 0 0 0
     let line semi a comma m op in
         line 59 c-strchr semi!
-        semi if semi 0 c! end
+        semi if semi 0 u8! end
         line a!
-        while a c@ dup 32 == swap 9 == or do a 1 + a! end
+        while a u8@ dup 32 == swap 9 == or do a 1 + a! end
         a 44 c-strchr comma!
         a "[rsp" drop c-strstr m!
         m if comma if m comma u> else 0 end else 0 end if 1 ret end
@@ -1016,10 +1016,10 @@ word asm_line_rsp
         a "enter" drop 5 c-strncmp 0 == if 2 ret end
         a "leave" drop 5 c-strncmp 0 == if 2 ret end
         a op!
-        while op c@ dup 0 != swap dup 32 != swap 9 != and and do op 1 + op! end
-        while op c@ dup 32 == swap 9 == or do op 1 + op! end
+        while op u8@ dup 0 != swap dup 32 != swap 9 != and and do op 1 + op! end
+        while op u8@ dup 32 == swap 9 == or do op 1 + op! end
         op "rsp" drop 3 c-strncmp 0 == if
-            op 3 + c@ dup 0 == over 44 == or over 32 == or swap 9 == or if 2 ret end
+            op 3 + u8@ dup 0 == over 44 == or over 32 == or swap 9 == or if 2 ret end
         end
         0
     end
@@ -1056,7 +1056,7 @@ word asm_saves_return
         text not if 0 ret end
         text asm_has_rsp_operand not if 0 ret end
         text p!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             p n ct_strndup line!
@@ -1130,15 +1130,15 @@ word asm_auto_inline_ok_read
         end
         0 count!
         def.body@ p!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             0 a!
             n b!
-            while a b u< if p a + c@ sx8 255 band c-isspace 0 != else 0 end do
+            while a b u< if p a + u8@ sx8 255 band c-isspace 0 != else 0 end do
                 a 1 + a!
             end
-            while b a u> if p b 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
+            while b a u> if p b 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
                 b 1 - b!
             end
             b a u> if b a - 3 == if p a + "ret" drop 3 c-strncmp 0 == else 0 end not else 0 end if
@@ -1146,7 +1146,7 @@ word asm_auto_inline_ok_read
                     0 ret
                 end
                 # (a jump out of the body)
-                p a + c@ dup 'j' == swap 'J' == or if
+                p a + u8@ dup 'j' == swap 'J' == or if
                     0 ret
                 end
                 a k!
@@ -1713,7 +1713,7 @@ word ir_copy_restart
     let b:IrBuilder label_ n d k i name word_:Word seen in
         label_ c-strlen n!
         n d!
-        while d 0 u> if label_ d 1 - + c@ sx8 48 >= else 0 end if label_ d 1 - + c@ sx8 57 <= else 0 end do
+        while d 0 u> if label_ d 1 - + u8@ sx8 48 >= else 0 end if label_ d 1 - + u8@ sx8 57 <= else 0 end do
             d 1 - d!
         end
         d n == if 1 else d 4 u< end if 1 else label_ d + 4 - "__ir" drop 4 c-strncmp 0 != end if
@@ -1722,7 +1722,7 @@ word ir_copy_restart
         0 k!
         d i!
         while i n u< if k b.inl_names.len@ u<= else 0 end do
-            k 10 * label_ i + c@ sx8 48 - + k!
+            k 10 * label_ i + u8@ sx8 48 - + k!
             i 1 + i!
         end
         k b.inl_names.len@ u>= if
@@ -2556,7 +2556,7 @@ end
 # Whether the program names the word in one place only (and leaves its code out
 # once that call has a copy of it).
 word ir_called_once?
-    Word.l2s_entry@ dup if dict - Entry.size / reached + c@ 1 == end
+    Word.l2s_entry@ dup if dict - Entry.size / reached + u8@ 1 == end
 end
 
 #ir_once_in_loop? [*, word_:Word, body:OpVec | i:int] -> [* | flag:flag]
@@ -2951,7 +2951,7 @@ word ir_body_label
             n 0 u> plain!
             0 i!
             while i n u< do
-                key hl i + + c@ sx8 ao_label_char not if
+                key hl i + + u8@ sx8 ao_label_char not if
                     0 plain!
                 end
                 i 1 + i!
@@ -2985,13 +2985,13 @@ word ir_body_store_label
         len 41 - n!
         0
         let i in
-            while i n u< if key 35 + i + c@ sx8 ao_label_char else 0 end do i 1 + i! end
+            while i n u< if key 35 + i + u8@ sx8 ao_label_char else 0 end do i 1 + i! end
             i n != if key 35 + n ir_offset_label? not if 0 ret end end
         end
         n 2 + c-xmalloc
-        dup kc c!
+        dup kc u8!
         dup 1 + key 35 + n c-memcpy drop
-        dup n 1 + + 0 c!
+        dup n 1 + + 0 u8!
     end
 end
 
@@ -3002,15 +3002,15 @@ end
 word ir_offset_label?
     0 0 
     let s n i p in 0 with e in
-        while i n < if s i + c@ sx8 ao_label_char else 0 end do i 1 + i! end
+        while i n < if s i + u8@ sx8 ao_label_char else 0 end do i 1 + i! end
         i 0 == if 0 ret end
         i 4 + n > if 0 ret end
-        s i + c@ 32 != if 0 ret end
-        s i + 1 + c@ '+' != if 0 ret end
-        s i + 2 + c@ 32 != if 0 ret end
+        s i + u8@ 32 != if 0 ret end
+        s i + 1 + u8@ '+' != if 0 ret end
+        s i + 2 + u8@ 32 != if 0 ret end
         s i + 3 + p!
-        p c@ c-isdigit not if 0 ret end
-        p c@ '0' == if p 1 + c@ 32 bor 'x' != if 0 ret end end
+        p u8@ c-isdigit not if 0 ret end
+        p u8@ '0' == if p 1 + u8@ 32 bor 'x' != if 0 ret end end
         p e 0 c-strtol
         e @ s n + != if drop 0 ret end
         2147483648 u< ret
@@ -3022,9 +3022,9 @@ end
 word ir_label_offset
     let s in
         s
-        while dup c@ dup 0 != swap 32 != and do 1 + end
-        dup c@ 0 == if drop 0 ret end
-        dup 0 c! 3 + 0 0 c-strtol ret
+        while dup u8@ dup 0 != swap 32 != and do 1 + end
+        dup u8@ 0 == if drop 0 ret end
+        dup 0 u8! 3 + 0 0 c-strtol ret
     end
 end
 
@@ -3055,7 +3055,7 @@ word asm_def_info
         key fold_body_index 1 + def.info_fold!
         key c-strlen len!
         len 4 u>= if key len + 4 - "\nret" drop c-strcmp 0 == else 0 end if
-            key len 4 - + 0 c!
+            key len 4 - + 0 u8!
         end
         key sc_body_op def.info_sc_op!
         key ir_known_body def.info_ir_known!
@@ -3226,44 +3226,44 @@ word ir_asm_contained
             0 cstk fr ! ret
         end
         body if body else "" drop end p!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             0 k!
             0 i!
-            while i n u< if p i + c@ sx8 59 != else 0 end do
+            while i n u< if p i + u8@ sx8 59 != else 0 end do
                 k 1 + 256 u>= if
                     0 cstk fr ! ret
                 end
-                fr.line.addr k k 1 + k! + p i + c@ sx8 255 band c-tolower sx8 c!
+                fr.line.addr k k 1 + k! + p i + u8@ sx8 255 band c-tolower sx8 u8!
                 i 1 + i!
             end
-            fr.line.addr k + 0 c!
+            fr.line.addr k + 0 u8!
             eol if eol 1 + else p n + end p!
             fr.line.addr a!
-            while a c@ sx8 255 band c-isspace do
+            while a u8@ sx8 255 band c-isspace do
                 a 1 + a!
             end
             a c-strlen al!
-            while al if a al 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
-                a al 1 - al! al + 0 c!
+            while al if a al 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
+                a al 1 - al! al + 0 u8!
             end
             al not if
                 continue
             end
             called if
-                a c@ sx8 46 == if a al 1 - + c@ sx8 58 == else 0 end if
+                a u8@ sx8 46 == if a al 1 - + u8@ sx8 58 == else 0 end if
                     continue
                 end
-                a c@ sx8 106 == if 1 else a "loop" drop 4 c-strncmp 0 == end if
+                a u8@ sx8 106 == if 1 else a "loop" drop 4 c-strncmp 0 == end if
                     a t!
-                    while t c@ sx8 if t c@ sx8 255 band c-isspace not else 0 end do
+                    while t u8@ sx8 if t u8@ sx8 255 band c-isspace not else 0 end do
                         t 1 + t!
                     end
-                    while t c@ sx8 255 band c-isspace do
+                    while t u8@ sx8 255 band c-isspace do
                         t 1 + t!
                     end
-                    t c@ sx8 46 != if 1 else t 32 c-strchr 0 != end if 1 else t 44 c-strchr 0 != end if
+                    t u8@ sx8 46 != if 1 else t 32 c-strchr 0 != end if 1 else t 44 c-strchr 0 != end if
                         0 cstk fr ! ret
                     end
                     continue
@@ -3272,7 +3272,7 @@ word ir_asm_contained
                     continue
                 end
             end
-            a al 1 - + c@ sx8 58 == if 1 else a c@ sx8 106 == end if 1 else a c@ sx8 46 == end if 1 else a c@ sx8 37 == end if 1 else a "call" drop 4 c-strncmp 0 == end if 1 else a "ret" drop 3 c-strncmp 0 == end if 1 else a "loop" drop 4 c-strncmp 0 == end if
+            a al 1 - + u8@ sx8 58 == if 1 else a u8@ sx8 106 == end if 1 else a u8@ sx8 46 == end if 1 else a u8@ sx8 37 == end if 1 else a "call" drop 4 c-strncmp 0 == end if 1 else a "ret" drop 3 c-strncmp 0 == end if 1 else a "loop" drop 4 c-strncmp 0 == end if
                 0 cstk fr ! ret
             end
             a "r13" drop c-strstr if 1 else a "rbp" drop c-strstr 0 != end if 1 else a "ebp" drop c-strstr 0 != end if
@@ -3293,38 +3293,38 @@ word ir_asm_contained
             end
             a "r12" drop c-strstr r!
             while r do
-                r 3 + c@ sx8 255 band c-isalnum if 1 else r 3 + c@ sx8 95 == end if
+                r 3 + u8@ sx8 255 band c-isalnum if 1 else r 3 + u8@ sx8 95 == end if
                     0 cstk fr ! ret
                 end
                 r q!
-                while q a u> if q -1 + c@ sx8 255 band c-isspace 0 != else 0 end do
+                while q a u> if q -1 + u8@ sx8 255 band c-isspace 0 != else 0 end do
                     q 1 - q!
                 end
-                q a == if 1 else q -1 + c@ sx8 91 != end if
+                q a == if 1 else q -1 + u8@ sx8 91 != end if
                     0 cstk fr ! ret
                 end
                 r 3 + t_2!
-                while t_2 c@ sx8 255 band c-isspace do
+                while t_2 u8@ sx8 255 band c-isspace do
                     t_2 1 + t_2!
                 end
                 0 offset!
-                t_2 c@ sx8 43 == if 1 else t_2 c@ sx8 45 == end if
-                    t_2 c@ sx8 45 == if -1 else 1 end sign!
+                t_2 u8@ sx8 43 == if 1 else t_2 u8@ sx8 45 == end if
+                    t_2 u8@ sx8 45 == if -1 else 1 end sign!
                     t_2 1 + t_2!
-                    while t_2 c@ sx8 255 band c-isspace do
+                    while t_2 u8@ sx8 255 band c-isspace do
                         t_2 1 + t_2!
                     end
-                    t_2 c@ sx8 255 band c-isdigit not if
+                    t_2 u8@ sx8 255 band c-isdigit not if
                         0 cstk fr ! ret
                     end
                     e 0 !
                     sign t_2 e 0 c-strtol * offset!
                     e @ t_2!
-                    while t_2 c@ sx8 255 band c-isspace do
+                    while t_2 u8@ sx8 255 band c-isspace do
                         t_2 1 + t_2!
                     end
                 end
-                t_2 c@ sx8 93 != if
+                t_2 u8@ sx8 93 != if
                     0 cstk fr ! ret
                 end
                 moved offset + position!
@@ -3361,7 +3361,7 @@ word ir_reg_part
         bytes 8 == if reg str_dup ret end
         bytes 1 == if reg ir_byte_of str_dup ret end
         tx-begin
-        reg 1 + c@ c-isdigit if
+        reg 1 + u8@ c-isdigit if
             reg tx-cstr bytes 4 == if "d" else "w" end tx-append
         else
             bytes 4 == if "e" tx-append end reg 1 + tx-cstr
@@ -3380,7 +3380,7 @@ end
 # The size of the part of a general register NAME (n characters) is.
 word ir_name_bytes
     let name n in
-        name c@ 32 bor name n 1 - + c@ 32 bor
+        name u8@ 32 bor name n 1 - + u8@ 32 bor
         let first last in
             last 'l' == last 'b' == or if 1 ret end
             last 'w' == n 2 == or if first 'r' == if last c-isdigit if 8 ret end end 2 ret end
@@ -3410,19 +3410,19 @@ word ir_sized_op_read
         ra.out2@ if -1 ret end
         ra.nargs@ 1 < ra.nargs@ 2 > or ra.fp@ 0 != or if -1 ret end
         ra.code@ m!
-        while m c@ 32 == m c@ 9 == or do m 1 + m! end
-        while m mn + c@ 'a' >= m mn + c@ 'z' <= and do mn 1 + mn! end
+        while m u8@ 32 == m u8@ 9 == or do m 1 + m! end
+        while m mn + u8@ 'a' >= m mn + u8@ 'z' <= and do mn 1 + mn! end
         m mn + d!
-        while d c@ 32 == do d 1 + d! end
-        while d dn + c@ dup ',' != over 32 > and swap 0 != and d c@ '[' == d dn + c@ 32 == and or do dn 1 + dn! end
-        d dn + c@ ',' != if -1 ret end
+        while d u8@ 32 == do d 1 + d! end
+        while d dn + u8@ dup ',' != over 32 > and swap 0 != and d u8@ '[' == d dn + u8@ 32 == and or do dn 1 + dn! end
+        d dn + u8@ ',' != if -1 ret end
         d dn + 1 + s!
-        while s c@ 32 == do s 1 + s! end
-        while s sn + c@ dup 10 != over 59 != and swap 0 != and do sn 1 + sn! end
+        while s u8@ 32 == do s 1 + s! end
+        while s sn + u8@ dup 10 != over 59 != and swap 0 != and do sn 1 + sn! end
         # (one line, no more)
         s sn +
-        while dup c@ 10 == over c@ 32 == or do 1 + end c@ if -1 ret end
-        while sn if s sn + 1 - c@ 32 == else 0 end do sn 1 - sn! end
+        while dup u8@ 10 == over u8@ 32 == or do 1 + end u8@ if -1 ret end
+        while sn if s sn + 1 - u8@ 32 == else 0 end do sn 1 - sn! end
         m mn "rol" s= m mn "ror" s= or if
             # rol X, cl
             s sn "cl" s= ra.nargs@ 2 == and ra.out_reg@ 0 >= and if
@@ -3431,15 +3431,15 @@ word ir_sized_op_read
                     d dn ir_name_bytes 8 == c ra.arg_reg@[] 1 == and
                     1 1 c - ra.arg_reg@[] shl d dn ir_reg_name_bit == and
                     1 ra.out_reg@ shl d dn ir_reg_name_bit == and
-                    if m 2 + c@ 'r' == 1 band c 2 * + 0x400 + ret end
+                    if m 2 + u8@ 'r' == 1 band c 2 * + 0x400 + ret end
                 end
             end
             -1 ret
         end
-        d c@ '[' == if
+        d u8@ '[' == if
             # mov [A], X
             m mn "mov" s= not ra.nargs@ 2 != or ra.out_reg@ 0 >= or dn 4 < or if -1 ret end
-            d dn + 1 - c@ ']' != if -1 ret end
+            d dn + 1 - u8@ ']' != if -1 ret end
             d 1 + dn 2 - ir_reg_name_bit dup 0 == if drop -1 ret end
             s sn ir_reg_name_bit
             let abit xbit in
@@ -3451,7 +3451,7 @@ word ir_sized_op_read
                     abit xbit == if -1 ret end
                     s sn ir_name_bytes bytes!
                     # (ah, ch, dh, bh are no low parts)
-                    s sn 1 - + c@ 'h' == bytes 8 == or if -1 ret end
+                    s sn 1 - + u8@ 'h' == bytes 8 == or if -1 ret end
                     bytes 1 == if 0 elif bytes 2 == if 2 else 4 end 0x101 +
                     addr if 0x40 + end ret
                 end
@@ -3466,11 +3466,11 @@ word ir_sized_op_read
             s sn "byte [" starts? if 1 bytes! s 6 + s! sn 6 - sn!
             elif s sn "word [" starts? if 2 bytes! s 6 + s! sn 6 - sn!
             elif s sn "dword [" starts? if 4 bytes! s 7 + s! sn 7 - sn!
-            elif s c@ '[' == if mv if sz bytes! elif sxd if 4 bytes! else -1 ret end s 1 + s! sn 1 - sn!
+            elif s u8@ '[' == if mv if sz bytes! elif sxd if 4 bytes! else -1 ret end s 1 + s! sn 1 - sn!
             else
                 # a sign extension of a register's low part
                 sx sxd or sz 8 == and if s sn ir_reg_name_bit 1 0 ra.arg_reg@[] shl == else 0 end if
-                    s sn 1 - + c@ 'h' == if -1 ret end
+                    s sn 1 - + u8@ 'h' == if -1 ret end
                     s sn ir_name_bytes bytes!
                     bytes 8 == if -1 ret end
                     0x200 64 bytes 8 * - + ret
@@ -3478,7 +3478,7 @@ word ir_sized_op_read
                 -1 ret
             end
             sn 3 < if -1 ret end
-            s sn + 1 - c@ ']' != if -1 ret end
+            s sn + 1 - u8@ ']' != if -1 ret end
             s sn 1 - ir_reg_name_bit 1 0 ra.arg_reg@[] shl != if -1 ret end
             s sn 1 - ir_name_bytes 8 != if -1 ret end
             bytes 8 == if -1 ret end
@@ -3723,24 +3723,24 @@ word ir_asm_rstack
     let body p eol n k i a ml t ol fr:IrAsmRstackFrame in
         cstk @ fr! cstk fr IrAsmRstackFrame.size + !
         body if body else "" drop end p!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             0 k!
             0 i!
-            while i n u< if p i + c@ sx8 59 != else 0 end if k 1 + 256 u< else 0 end do
-                fr.line.addr k k 1 + k! + p i + c@ sx8 255 band c-tolower sx8 c!
+            while i n u< if p i + u8@ sx8 59 != else 0 end if k 1 + 256 u< else 0 end do
+                fr.line.addr k k 1 + k! + p i + u8@ sx8 255 band c-tolower sx8 u8!
                 i 1 + i!
             end
-            fr.line.addr k + 0 c!
+            fr.line.addr k + 0 u8!
             eol if eol 1 + else p n + end p!
             fr.line.addr a!
-            while a c@ sx8 255 band c-isspace do
+            while a u8@ sx8 255 band c-isspace do
                 a 1 + a!
             end
             a " \t" drop c-strcspn ml!
             a ml + t!
-            while t c@ sx8 255 band c-isspace do
+            while t u8@ sx8 255 band c-isspace do
                 t 1 + t!
             end
             t " \t" drop c-strcspn ol!
@@ -3754,11 +3754,11 @@ word ir_asm_rstack
                 end
             end
             # (a word's address in memory: as one in a register)
-            fr.op.addr c@ '[' == if fr.op.addr "rax" drop 4 c-memcpy drop end
+            fr.op.addr u8@ '[' == if fr.op.addr "rax" drop 4 c-memcpy drop end
             ml 4 == if a "call" drop 4 c-strncmp not else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
                 1 cstk fr ! ret
             end
-            a c@ sx8 106 == if t c@ sx8 0 != else 0 end if t c@ sx8 46 != else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
+            a u8@ sx8 106 == if t u8@ sx8 0 != else 0 end if t u8@ sx8 46 != else 0 end if fr.op.addr ao_is_gpr64 not else 0 end if
                 1 cstk fr ! ret
             end
         end
@@ -4378,7 +4378,7 @@ word ir_word
         pushed if
             # (a global's NAME! and NAME+!: a store to the label's cell, an
             # add to it; ir_body_store_label's ! and + before the label)
-            pushed c@ dup '!' == swap '+' == or if pushed c@ else 0 end
+            pushed u8@ dup '!' == swap '+' == or if pushed u8@ else 0 end
             let kc in
                 kc if pushed 1 + str_dup pushed c-free pushed! end
                 b 21 -1 -1 0 ir_insn v_2!
@@ -7292,13 +7292,13 @@ word ir_pass_off
             g_ir_off_read 1 !
         end
         g_ir_off @ off!
-        off not if 1 else off c@ sx8 not end if
+        off not if 1 else off u8@ sx8 not end if
             0 ret
         end
         name c-strlen n!
         off at!
         while at name c-strstr dup at! 0 != do
-            at off == if 1 else at -1 + c@ sx8 44 == end if at n + c@ sx8 0 == if 1 else at n + c@ sx8 44 == end else 0 end if
+            at off == if 1 else at -1 + u8@ sx8 44 == end if at n + u8@ sx8 0 == if 1 else at n + u8@ sx8 44 == end else 0 end if
                 1 ret
             end
             at n + at!
@@ -7595,7 +7595,7 @@ word ir_gvn_block
                 14 fr.key_2.kind!
                 table fr.key_2.addr ir_gvn_find found!
                 15 fr.key_2.kind!
-                found 0 < if g_ir_gvn_mod_div @ 0 != else 0 end if g_ir_gvn_mod_div @ id + c@ sx8 0 != else 0 end if
+                found 0 < if g_ir_gvn_mod_div @ 0 != else 0 end if g_ir_gvn_mod_div @ id + u8@ sx8 0 != else 0 end if
                     b 14 v.a@ v.b@ 0 ir_value q!
                     b.values.data@ q IrValue.[] blk IrValue.block!
                     t.insns.addr -1 vec-push
@@ -8043,10 +8043,10 @@ word ir_gvn
                 i_3 1 + i_3! continue
             end
             0 j!
-            while j b.values.len@ u< if mod_div i_3 + c@ sx8 not else 0 end do
+            while j b.values.len@ u< if mod_div i_3 + u8@ sx8 not else 0 end do
                 b.values.data@ j IrValue.[] q!
                 q.kind@ 14 == if q.a@ m.a@ == else 0 end if q.b@ m.b@ == else 0 end if
-                    mod_div i_3 + 1 c!
+                    mod_div i_3 + 1 u8!
                 end
                 j 1 + j!
             end
@@ -8403,8 +8403,8 @@ word ir_param_nonzero
             d.npnz@ 1 + 1 ir_calloc d.pnz!
         end
         p d.npnz@ u< if d.pnz@ p + else 0 end memo!
-        memo if memo c@ sx8 0 != else 0 end if
-            memo c@ sx8 1 == ret
+        memo if memo u8@ sx8 0 != else 0 end if
+            memo u8@ sx8 1 == ret
         end
         d.preds@ y IntVec.[] IntVec.len@ 0 u> ok!
         0 i!
@@ -8431,7 +8431,7 @@ word ir_param_nonzero
             i 1 + i!
         end
         memo if
-            memo ok if 1 else 2 end sx8 c!
+            memo ok if 1 else 2 end sx8 u8!
         end
         ok ret
     end
@@ -9485,7 +9485,7 @@ word ir_way_added
         end
         while i t.params.len@ u< do
             t.params.data@ i 3 shl + @ p!
-            p d.npnz@ u< if d.pnz@ p + c@ not else 0 end if d.pnz@ p + 2 c! end
+            p d.npnz@ u< if d.pnz@ p + u8@ not else 0 end if d.pnz@ p + 2 u8! end
             i 1 + i!
         end
     end
@@ -9519,7 +9519,7 @@ end
 #ir_past_reader [*, marks:ptr, bits:ptr | v:int] -> [*]
 word ir_past_reader
     let marks bits v in
-        v 0 >= if marks v + c@ if bits @ 1 marks v + c@ 1 - shl bor bits swap ! end end
+        v 0 >= if marks v + u8@ if bits @ 1 marks v + u8@ 1 - shl bor bits swap ! end end
     end
 end
 
@@ -9543,14 +9543,14 @@ word ir_past_readers
         b.nblocks@ 1 + 8 ir_calloc r!
         b.values.len@ 1 + 1 ir_calloc marks!
         while i past.len@ u< do
-            marks past.data@ i 3 shl + @ + i 63 min 1 + c!
+            marks past.data@ i 3 shl + @ + i 63 min 1 + u8!
             i 1 + i!
         end
         0 i!
         while i b.order.len@ u< do
             b.order.data@ i 3 shl + @ ui!
             i 1 + i!
-            ui join == if 1 else under ui + c@ not end if continue end
+            ui join == if 1 else under ui + u8@ not end if continue end
             b.blocks@ ui IrBlock.[] u!
             r ui 3 shl + bits!
             0 k!
@@ -9763,13 +9763,13 @@ word ir_thread_known
                         b.nblocks@ 1 + 1 ir_calloc under!
                         0 x_4!
                         while x_4 b.nblocks@ u< do
-                            under x_4 + x_4 fr.d.nb@ u>= if 1 else fr.d.rpo@ x_4 3 shl + @ 0 < end 255 band c!
+                            under x_4 + x_4 fr.d.nb@ u>= if 1 else fr.d.rpo@ x_4 3 shl + @ 0 < end 255 band u8!
                             x_4 1 + x_4!
                         end
                         0 x_5!
                         while x_5 fr.d.order.len@ u< do
                             fr.d.order.data@ x_5 3 shl + @ y!
-                            under y + y ji == if 1 else y entry != if fr.d.idom@ y 3 shl + @ 0 >= else 0 end if fr.d.idom@ y 3 shl + @ y != else 0 end if under fr.d.idom@ y 3 shl + @ + c@ 0 != else 0 end end 255 band c!
+                            under y + y ji == if 1 else y entry != if fr.d.idom@ y 3 shl + @ 0 >= else 0 end if fr.d.idom@ y 3 shl + @ y != else 0 end if under fr.d.idom@ y 3 shl + @ + u8@ 0 != else 0 end end 255 band u8!
                             x_5 1 + x_5!
                         end
                         b fr.past.addr under ji ir_past_readers readers!
@@ -9790,7 +9790,7 @@ word ir_thread_known
                             0 pj_2!
                             while pj_2 b.order.len@ u< do
                                 b.order.data@ pj_2 3 shl + @ ui!
-                                readers ui 3 shl + @ bit band not if 1 elif ui ji == if 1 else under ui + c@ not end if
+                                readers ui 3 shl + @ bit band not if 1 elif ui ji == if 1 else under ui + u8@ not end if
                                     pj_2 1 + pj_2! continue
                                 end
                                 b.blocks@ ui IrBlock.[] u!
@@ -13396,7 +13396,7 @@ end
 word ir_sums_mark
     let r:IrSumLoop seen v how in
         v 0 < if ret end
-        r v ir_sum_before? r.b@ v 0 ir_is_const not and if seen v + dup c@ how bor c! end
+        r v ir_sum_before? r.b@ v 0 ir_is_const not and if seen v + dup u8@ how bor u8! end
     end
 end
 
@@ -13447,7 +13447,7 @@ word ir_sums_fit?
                 oi 1 + oi!
             end
             b.values.len@ for
-                seen r@ 1 - + c@ dup 1 band was + was! 2 band 1 shr is + is!
+                seen r@ 1 - + u8@ dup 1 band was + was! 2 band 1 shr is + is!
             end
             seen c-free
             r.nbases@ is + is!
@@ -14247,11 +14247,11 @@ end
 # The operand text at p starts with rsp (alone).
 word ir_operand_rsp?
     let p e in
-        while p e u< if p c@ dup 32 == swap 9 == or else 0 end do p 1 + p! end
+        while p e u< if p u8@ dup 32 == swap 9 == or else 0 end do p 1 + p! end
         e p - 3 < if 0 ret end
-        p c@ 32 bor 114 != p 1 + c@ 32 bor 115 != or p 2 + c@ 32 bor 112 != or if 0 ret end
+        p u8@ 32 bor 114 != p 1 + u8@ 32 bor 115 != or p 2 + u8@ 32 bor 112 != or if 0 ret end
         p 3 + e == if 1 ret end
-        p 3 + c@ dup 32 == over 9 == or swap 44 == or
+        p 3 + u8@ dup 32 == over 9 == or swap 44 == or
     end
 end
 
@@ -14265,12 +14265,12 @@ word ir_asm_switches_stack?
         let xchg in
             xchg m "mov" drop c-strcmp 0 == or m "movabs" drop c-strcmp 0 == or
             m "lea" drop c-strcmp 0 == or m "pop" drop c-strcmp 0 == or
-            m c@ 99 == m 1 + c@ 109 == and m 2 + c@ 111 == and m 3 + c@ 118 == and or
+            m u8@ 99 == m 1 + u8@ 109 == and m 2 + u8@ 111 == and m 3 + u8@ 118 == and or
             not if 0 ret end
             o e ir_operand_rsp? if 1 ret end
             xchg not if 0 ret end
             o
-            while dup e u< if dup c@ 44 != else 0 end do 1 + end
+            while dup e u< if dup u8@ 44 != else 0 end do 1 + end
             dup e u< if 1 + e ir_operand_rsp? else drop 0 end
         end
     end
@@ -14311,7 +14311,7 @@ end
 word ir_has_operands?
     let p e in
         while p e u< do
-            p c@ 32 > if 1 ret end
+            p u8@ 32 > if 1 ret end
             p 1 + p!
         end
         0
@@ -14329,7 +14329,7 @@ word ir_asm_text_clobbers
     let p called mask eol len semi q end_ colon t m mn rep i known i_2 t_2 i_3 operands in_word t_3 w fr:IrAsmTextClobbersFrame in
         cstk @ fr! cstk fr IrAsmTextClobbersFrame.size + !
         0 mask!
-        while p c@ sx8 do
+        while p u8@ sx8 do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end len!
             p 59 len c-memchr semi!
@@ -14339,7 +14339,7 @@ word ir_asm_text_clobbers
             p q!
             p len + end_!
             eol if eol 1 + else p p c-strlen + end p!
-            while q end_ u< if q c@ sx8 255 band c-isspace 0 != else 0 end do
+            while q end_ u< if q u8@ sx8 255 band c-isspace 0 != else 0 end do
                 q 1 + q!
             end
             q end_ == if
@@ -14349,18 +14349,18 @@ word ir_asm_text_clobbers
             # (a segment's in an address, [gs:8], is no label's)
             colon if q 91 colon q - c-memchr if 0 colon! end end
             colon if
-                called not if 1 else q c@ sx8 46 != end if 1 else q 1 + colon == end if
+                called not if 1 else q u8@ sx8 46 != end if 1 else q 1 + colon == end if
                     1023 cstk fr ! ret
                 end
                 q 1 + t!
                 while t colon u< do
-                    t c@ sx8 255 band c-isalnum not if t c@ sx8 95 != else 0 end if
+                    t u8@ sx8 255 band c-isalnum not if t u8@ sx8 95 != else 0 end if
                         1023 cstk fr ! ret
                     end
                     t 1 + t!
                 end
                 colon 1 + q!
-                while q end_ u< if q c@ sx8 255 band c-isspace 0 != else 0 end do
+                while q end_ u< if q u8@ sx8 255 band c-isspace 0 != else 0 end do
                     q 1 + q!
                 end
                 q end_ == if
@@ -14368,18 +14368,18 @@ word ir_asm_text_clobbers
                 end
             end
             q m!
-            while q end_ u< if q c@ sx8 255 band c-isalnum 0 != else 0 end do
+            while q end_ u< if q u8@ sx8 255 band c-isalnum 0 != else 0 end do
                 q 1 + q!
             end
             q m - mn!
             0 rep!
             mn 3 == if m "rep" drop 3 c-strncasecmp 0 == else 0 end if 1 elif mn 4 == if m "repe" drop 4 c-strncasecmp 0 == if 1 else m "repz" drop 4 c-strncasecmp 0 == end if 1 else m "lock" drop 4 c-strncasecmp 0 == end else 0 end if 1 elif mn 5 == if m "repne" drop 5 c-strncasecmp 0 == if 1 else m "repnz" drop 5 c-strncasecmp 0 == end else 0 end if
                 mn 4 != if 1 else m "lock" drop 4 c-strncasecmp 0 != end rep!
-                while q end_ u< if q c@ sx8 255 band c-isspace 0 != else 0 end do
+                while q end_ u< if q u8@ sx8 255 band c-isspace 0 != else 0 end do
                     q 1 + q!
                 end
                 q m!
-                while q end_ u< if q c@ sx8 255 band c-isalnum 0 != else 0 end do
+                while q end_ u< if q u8@ sx8 255 band c-isalnum 0 != else 0 end do
                     q 1 + q!
                 end
                 q m - mn!
@@ -14389,10 +14389,10 @@ word ir_asm_text_clobbers
             end
             0 i!
             while i mn u< do
-                fr.mnem.addr i + m i + c@ sx8 255 band c-tolower sx8 c!
+                fr.mnem.addr i + m i + u8@ sx8 255 band c-tolower sx8 u8!
                 i 1 + i!
             end
-            fr.mnem.addr mn + 0 c!
+            fr.mnem.addr mn + 0 u8!
             0 known!
             0 i_2!
             while ir_asm_text_clobbers__plain i_2 3 shl + @ if known not else 0 end do
@@ -14418,17 +14418,17 @@ word ir_asm_text_clobbers
                 else
                     0 fr.mnem@[] sx8 106 == if fr.mnem.addr "jrcxz" drop c-strcmp 0 != else 0 end if fr.mnem.addr "jecxz" drop c-strcmp 0 != else 0 end if
                         q t_2!
-                        while t_2 end_ u< if t_2 c@ sx8 255 band c-isspace 0 != else 0 end do
+                        while t_2 end_ u< if t_2 u8@ sx8 255 band c-isspace 0 != else 0 end do
                             t_2 1 + t_2!
                         end
-                        t_2 end_ == if 1 else t_2 c@ sx8 46 != end if
+                        t_2 end_ == if 1 else t_2 u8@ sx8 46 != end if
                             1023 cstk fr ! ret
                         end
                         t_2 1 + t_2!
-                        while t_2 end_ u< if t_2 c@ sx8 255 band c-isalnum if 1 else t_2 c@ sx8 95 == end else 0 end do
+                        while t_2 end_ u< if t_2 u8@ sx8 255 band c-isalnum if 1 else t_2 u8@ sx8 95 == end else 0 end do
                             t_2 1 + t_2!
                         end
-                        while t_2 end_ u< if t_2 c@ sx8 255 band c-isspace 0 != else 0 end do
+                        while t_2 end_ u< if t_2 u8@ sx8 255 band c-isspace 0 != else 0 end do
                             t_2 1 + t_2!
                         end
                         t_2 end_ != if
@@ -14459,16 +14459,16 @@ word ir_asm_text_clobbers
             0 in_word!
             q t_3!
             while t_3 end_ u< do
-                t_3 c@ sx8 44 == if
+                t_3 u8@ sx8 44 == if
                     operands 1 + operands!
                 end
-                t_3 c@ sx8 255 band c-isalnum if 1 else t_3 c@ sx8 95 == end if
+                t_3 u8@ sx8 255 band c-isalnum if 1 else t_3 u8@ sx8 95 == end if
                     in_word if
                         t_3 1 + t_3! continue
                     end
                     1 in_word!
                     t_3 w!
-                    while w end_ u< if w c@ sx8 255 band c-isalnum if 1 else w c@ sx8 95 == end else 0 end do
+                    while w end_ u< if w u8@ sx8 255 band c-isalnum if 1 else w u8@ sx8 95 == end else 0 end do
                         w 1 + w!
                     end
                     mask t_3 w t_3 - ir_reg_name_bit bor t_3 w t_3 - ir_xmm_bit bor mask!
@@ -14562,53 +14562,53 @@ word ir_asm_regs_read
         fr.code.addr "" drop cbuf_puts
         body p!
         1 ok!
-        while p c@ sx8 if ok 0 != else 0 end do
+        while p u8@ sx8 if ok 0 != else 0 end do
             p 10 c-strchr eol!
             eol if eol p - else p c-strlen end n!
             0 k!
             0 i_3!
-            while i_3 n u< if p i_3 + c@ sx8 59 != else 0 end do
+            while i_3 n u< if p i_3 + u8@ sx8 59 != else 0 end do
                 k 1 + 256 u>= if
                     0 ok!
                     break
                 end
-                fr.line.addr k k 1 + k! + p i_3 + c@ sx8 c!
+                fr.line.addr k k 1 + k! + p i_3 + u8@ sx8 u8!
                 i_3 1 + i_3!
             end
             eol if eol 1 + else p n + end p!
             ok not if
                 break
             end
-            fr.line.addr k + 0 c!
-            while k if fr.line.addr k 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
-                fr.line.addr k 1 - k! k + 0 c!
+            fr.line.addr k + 0 u8!
+            while k if fr.line.addr k 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
+                fr.line.addr k 1 - k! k + 0 u8!
             end
             fr.line.addr a!
-            while a c@ sx8 255 band c-isspace do
+            while a u8@ sx8 255 band c-isspace do
                 a 1 + a!
             end
-            a c@ sx8 not if 1 else a "ret" drop c-strcmp 0 == end if
+            a u8@ sx8 not if 1 else a "ret" drop c-strcmp 0 == end if
                 continue
             end
             0 ci!
             a t!
-            while t c@ sx8 if t c@ sx8 255 band c-isspace not else 0 end do
-                fr.c.addr ci ci 1 + ci! + t t 1 + t! c@ sx8 255 band c-tolower sx8 c!
+            while t u8@ sx8 if t u8@ sx8 255 band c-isspace not else 0 end do
+                fr.c.addr ci ci 1 + ci! + t t 1 + t! u8@ sx8 255 band c-tolower sx8 u8!
             end
-            t c@ sx8 if
-                fr.c.addr ci ci 1 + ci! + 32 c!
+            t u8@ sx8 if
+                fr.c.addr ci ci 1 + ci! + 32 u8!
             end
-            while t c@ sx8 do
-                t c@ sx8 255 band c-isspace not if
-                    fr.c.addr ci ci 1 + ci! + t c@ sx8 255 band c-tolower sx8 c!
+            while t u8@ sx8 do
+                t u8@ sx8 255 band c-isspace not if
+                    fr.c.addr ci ci 1 + ci! + t u8@ sx8 255 band c-tolower sx8 u8!
                 end
                 t 1 + t!
             end
-            fr.c.addr ci + 0 c!
+            fr.c.addr ci + 0 u8!
             imm 0 !
             rn 0 !
             end_ 0 !
-            end_ 0 ! fr.c.addr "mov %15[a-z0-9],[r12]%n" drop fr.reg.addr end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if 1 else end_ 0 ! fr.c.addr "mov %15[a-z0-9],[r12+%li]%n" drop fr.reg.addr imm end_ 3 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn swap ! 0 >= else 0 end if
+            end_ 0 ! fr.c.addr "mov %15[a-z0-9],[r12]%n" drop fr.reg.addr end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + u8@ sx8 0 == else 0 end if 1 else end_ 0 ! fr.c.addr "mov %15[a-z0-9],[r12+%li]%n" drop fr.reg.addr imm end_ 3 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + u8@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn swap ! 0 >= else 0 end if
                 off imm @ + at!
                 at 8 / sx32 ce!
                 state 0 != if 1 else at 8 % 0 != end if 1 else ce 0 < end if 1 else ce in_ >= end if 1 else ce 16 + fr.cell@[] -3 != end if 1 else fr.r.nargs@ 6 >= end if
@@ -14629,16 +14629,16 @@ word ir_asm_regs_read
                 rn @ ce fr.holds![]
                 continue
             end
-            end_ 0 ! fr.c.addr "add r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if
+            end_ 0 ! fr.c.addr "add r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + u8@ sx8 0 == else 0 end if
                 off imm @ + off!
                 continue
             end
-            end_ 0 ! fr.c.addr "sub r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if
+            end_ 0 ! fr.c.addr "sub r12,%li%n" drop imm end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + u8@ sx8 0 == else 0 end if
                 off imm @ - off!
                 continue
             end
             imm 0 !
-            end_ 0 ! fr.c.addr "mov [r12],%15[a-z0-9]%n" drop fr.reg.addr end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end if 1 else end_ 0 ! fr.c.addr "mov [r12+%li],%15[a-z0-9]%n" drop imm fr.reg.addr end_ 3 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + c@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn swap ! 0 >= else 0 end if
+            end_ 0 ! fr.c.addr "mov [r12],%15[a-z0-9]%n" drop fr.reg.addr end_ 2 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + u8@ sx8 0 == else 0 end if 1 else end_ 0 ! fr.c.addr "mov [r12+%li],%15[a-z0-9]%n" drop imm fr.reg.addr end_ 3 c-sscanf drop end_ @ 0 > if fr.c.addr end_ @ + u8@ sx8 0 == else 0 end 0 != end if fr.reg.addr ir_reg64 dup rn swap ! 0 >= else 0 end if
                 off imm @ + at_2!
                 at_2 8 / sx32 ce_2!
                 at_2 8 % if 1 else ce_2 -16 < end if 1 else ce_2 in_ >= end if 1 else ce_2 16 + 40 >= end if
@@ -14866,10 +14866,10 @@ word ir_intervals
                 dk 0 !
                 iv.kind@ 14 == if 1 else iv.kind@ 15 == end if b iv.b@ dk ir_is_const 0 != else 0 end if dk @ ir_neg_pow2 if dk dk @ neg ! end dk @ 2 >= else 0 end if dk @ 2147483647 <= else 0 end if dk @ dk @ 1 - band 0 == else 0 end if
                     bi L.cur_blk!
-                    L.div_shift@ v_2 + L iv.a@ ir_nonneg_here if 1 else 2 end 255 band c!
+                    L.div_shift@ v_2 + L iv.a@ ir_nonneg_here if 1 else 2 end 255 band u8!
                     b.values.data@ v_2 IrValue.[] iv!
                 end
-                L.div_shift@ v_2 + c@ 1 == if 0 elif L.div_shift@ v_2 + c@ 2 == if 256 else iv ir_clobbers end mask!
+                L.div_shift@ v_2 + u8@ 1 == if 0 elif L.div_shift@ v_2 + u8@ 2 == if 256 else iv ir_clobbers end mask!
                 mask if
                     L.clobber_at.addr pos vec-push
                     L.clobber_mask.addr mask vec-push
@@ -15670,7 +15670,7 @@ word ir_stress_forbid
     let regmode e mask i in
         ir_stress_forbid__n @ -2 == if
             "L2_IR_REGS" drop c-getenv e!
-            ir_stress_forbid__n e if e c@ sx8 0 != else 0 end if e c-atoi else -1 end !
+            ir_stress_forbid__n e if e u8@ sx8 0 != else 0 end if e c-atoi else -1 end !
         end
         ir_stress_forbid__n @ 0 < if 1 else ir_stress_forbid__n @ 10 >= end if
             0 ret
@@ -16025,17 +16025,17 @@ word ir_scratch_holds?
             let rn sn in
                 while i 1 + i! i 16 <= i text.len@ <= and do
                     text.data@ text.len@ i - 8 * + @ a!
-                    a c@ ';' == if continue end
+                    a u8@ ';' == if continue end
                     a "    " c-strncmp if 0 ret end
                     a 4 + a!
-                    a c@ ';' == if continue end
+                    a u8@ ';' == if continue end
                     a " " drop c-strcspn n!
-                    a n + dup c@ if 1 + end o!
+                    a n + dup u8@ if 1 + end o!
                     # (one line, written as the compiler writes: no body of
                     # an asm word)
-                    a 10 c-strchr o c@ ' ' == or o c@ 'A' >= o c@ 'Z' <= and or if 0 ret end
+                    a 10 c-strchr o u8@ ' ' == or o u8@ 'A' >= o u8@ 'Z' <= and or if 0 ret end
                     # (a jump on, not taken)
-                    a c@ 'j' == if a n "jmp" s= if 0 ret end continue end
+                    a u8@ 'j' == if a n "jmp" s= if 0 ret end continue end
                     a n "cmp" s= a n "test" s= or if continue end
                     a n "mov" s= if
                         o scratch rn c-strncmp 0 == if o rn + ", " c-strncmp 0 == o rn + 2 + slot c-strcmp 0 == and ret end
@@ -16044,7 +16044,7 @@ word ir_scratch_holds?
                     a n ir_plain_op? not if 0 ret end
                     # (its first operand is what it writes; imul's of one
                     # writes others)
-                    a n "imul" s= if o "," drop c-strcspn o + c@ 0 == if 0 ret end end
+                    a n "imul" s= if o "," drop c-strcspn o + u8@ 0 == if 0 ret end end
                     o scratch rn c-strncmp 0 == o "rsp" c-strncmp 0 == or if 0 ret end
                     o "," drop c-strcspn n!
                     n sn >= if o n + sn - sn slot sn s= if 0 ret end end
@@ -16420,7 +16420,7 @@ word ir_flags_hold
             end
             at 4 + at!
             # (--annotate-asm's notes: no code)
-            at c@ 59 == if back 1 + back! sk 1 + sk! continue end
+            at u8@ 59 == if back 1 + back! sk 1 + sk! continue end
             at " " drop c-strcspn m!
             m 3 == if at "mov" drop 3 c-strncmp not if 1 else at "lea" drop 3 c-strncmp not end else 0 end if 1 elif m 5 u>= if at "movzx" drop 5 c-strncmp not else 0 end if 1 elif m 5 u>= if at "movsx" drop 5 c-strncmp not else 0 end move!
             move not if
@@ -16428,16 +16428,16 @@ word ir_flags_hold
                 break
             end
             at m + dst!
-            while dst c@ sx8 32 == do
+            while dst u8@ sx8 32 == do
                 dst 1 + dst!
             end
-            dst c@ sx8 91 != if dst "byte " drop 5 c-strncmp 0 != else 0 end if dst "word " drop 5 c-strncmp 0 != else 0 end if dst "dword " drop 6 c-strncmp 0 != else 0 end if dst "qword " drop 6 c-strncmp 0 != else 0 end if
+            dst u8@ sx8 91 != if dst "byte " drop 5 c-strncmp 0 != else 0 end if dst "word " drop 5 c-strncmp 0 != else 0 end if dst "dword " drop 6 c-strncmp 0 != else 0 end if dst "qword " drop 6 c-strncmp 0 != else 0 end if
                 dst "," drop c-strcspn dn!
                 dn 16 u>= if
                     0 cstk fr ! ret
                 end
                 fr dst dn c-memcpy drop
-                fr dn + 0 c!
+                fr dn + 0 u8!
                 fr ao_reg_family fam!
                 fam not if 1 else fam reg c-strcmp 0 == end if
                     0 cstk fr ! ret
@@ -16477,12 +16477,12 @@ word ir_flags_hold
             cstk fr ! ret
         end
         reg c-strlen r!
-        line n + reg r c-strncmp 0 != if 1 elif line n r + + c@ sx8 44 != if line n r + + c@ sx8 0 != else 0 end if
+        line n + reg r c-strncmp 0 != if 1 elif line n r + + u8@ sx8 44 != if line n r + + u8@ sx8 0 != else 0 end if
             0 cstk fr ! ret
         end
-        line n r + + c@ sx8 44 == if
+        line n r + + u8@ sx8 44 == if
             line n + r + 1 + k!
-            while k c@ sx8 32 == do
+            while k u8@ sx8 32 == do
                 k 1 + k!
             end
             k "0" drop c-strcmp not if 1 else k "0x0" drop c-strcmp not end if
@@ -16843,7 +16843,7 @@ word ir_emit_div
         k 0 !
         # by -2^s: x % -2^s is x % 2^s, x / -2^s the negated x / 2^s
         L.b@ val.b@ k ir_is_const if k @ ir_neg_pow2 if k k @ neg ! mod not negk! end k @ 2 >= else 0 end if k @ ir_imm32 0 != else 0 end if
-            L.div_shift@ v + c@ 1 == if 1 else L val.a@ ir_nonneg_here 0 != end pos!
+            L.div_shift@ v + u8@ 1 == if 1 else L val.a@ ir_nonneg_here 0 != end pos!
             L val.a@ "r11" drop ir_src x!
             x "rax" drop c-strcmp not in_rax!
             in_rax if 1 else x "rdx" drop c-strcmp not end if 1 else L.b@ val.a@ 0 ir_is_const 0 != end if
@@ -16880,7 +16880,7 @@ word ir_emit_div
                     L.out@ tx-begin "    sar " tx-append t tx-cstr ", 63" tx-append tx-string c-emit_line
                 end
                 L.out@ tx-begin "    shr " tx-append t tx-cstr ", " tx-append 64 s - tx-int tx-string c-emit_line
-                x c@ sx8 91 == if
+                x u8@ sx8 91 == if
                     L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
                     L.out@ tx-begin "    add " tx-append d tx-cstr ", " tx-append t tx-cstr tx-string c-emit_line
                 else
@@ -16917,7 +16917,7 @@ word ir_emit_div
                     shift 0 !
                     k @ multiplier shift division_magic
                     L.out@ tx-begin "    mov rax, " tx-append multiplier @ tx-int tx-string c-emit_line
-                    L.out@ tx-begin "    imul " tx-append x c@ sx8 91 == if "qword " drop else "" drop end tx-cstr x tx-cstr tx-string c-emit_line
+                    L.out@ tx-begin "    imul " tx-append x u8@ sx8 91 == if "qword " drop else "" drop end tx-cstr x tx-cstr tx-string c-emit_line
                     multiplier @ 0 < if
                         L.out@ tx-begin "    add rdx, " tx-append x tx-cstr tx-string c-emit_line
                     end
@@ -17335,7 +17335,7 @@ word ir_emit_insn
                     i_3 1 + i_3!
                 end
                 ra.code@ q!
-                while q if q c@ sx8 0 != else 0 end do
+                while q if q u8@ sx8 0 != else 0 end do
                     q 10 c-strchr eol!
                     eol if eol q - else q c-strlen end n_2!
                     L.out@ tx-begin "    " tx-append q n_2 sx32 tx-append tx-string c-emit_line
@@ -17973,7 +17973,7 @@ word ir_place_stub
         0 st!
         while st L.stubs.len@ u< do
             st 1 + e!
-            while e L.stubs.len@ u< if L.stubs.data@ e 3 shl + @ c@ sx8 32 == else 0 end do
+            while e L.stubs.len@ u< if L.stubs.data@ e 3 shl + @ u8@ sx8 32 == else 0 end do
                 e 1 + e!
             end
             e st - 2 u>= if L.stubs.data@ e 1 - 3 shl + @ jmp_ c-strcmp not else 0 end if
@@ -19571,14 +19571,14 @@ word ir_joined?
         let op in
             op 0x74736574 == op 0x20646e61 == or not if
                 op 0x20706d63 == op 0x20646461 == or op 0x20627573 == or not if 0 ret end
-                cond c@ dup 'n' == if drop cond 1 + c@ end
+                cond u8@ dup 'n' == if drop cond 1 + u8@ end
                 dup 's' == over 'p' == or swap 'o' == or if 0 ret end
             end
         end
         line '[' c-strchr dup if
             ',' c-strchr dup if
-                while dup 1 + c@ 32 == do 1 + end
-                1 + c@ dup '0' >= over '9' <= and swap '-' == or not ret
+                while dup 1 + u8@ 32 == do 1 + end
+                1 + u8@ dup '0' >= over '9' <= and swap '-' == or not ret
             end
         end
         drop 1
@@ -19595,7 +19595,7 @@ word ir_place_jumps
         "ir_place_jumps" drop ir_pass_off if ret end
         L.out@ FunctionEmitter.text@ text!
         while from text.len@ < do
-            text.data@ from 3 shl + @ i32@ 0x20202020 == if text.data@ from 3 shl + @ 4 + c@ 'j' == else 0 end if
+            text.data@ from 3 shl + @ i32@ 0x20202020 == if text.data@ from 3 shl + @ 4 + u8@ 'j' == else 0 end if
                 from at!
                 at 0 > if
                     text.data@ at 1 - 3 shl + @ text.data@ at 3 shl + @ 5 + ir_joined? if at 1 - at! end
@@ -19634,7 +19634,7 @@ end
 # Whether the line from there on is the label of n characters, and no more.
 word ir_label_at?
     let s l n in
-        s l n c-strncmp 0 == if s n + c@ 0 == else 0 end
+        s l n c-strncmp 0 == if s n + u8@ 0 == else 0 end
     end
 end
 
@@ -19647,11 +19647,11 @@ word ir_starts? c-strncmp 0 == end
 # of its own).
 word ir_straight?
     let s in
-        s "    " ir_starts? if s 4 + c@ dup 'a' >= swap 'z' <= and else 0 end not if 0 ret end
+        s "    " ir_starts? if s 4 + u8@ dup 'a' >= swap 'z' <= and else 0 end not if 0 ret end
         s "    call" ir_starts? s "    ret" ir_starts? or s "    syscall" ir_starts? or
         s "    rep" ir_starts? or s "    times" ir_starts? or
-        s 4 + c@ 'd' == s 5 + c@ 'a' >= and s 6 + c@ 32 == and or
-        s 4 + c@ 'j' == if s '.' c-strchr 0 != or end
+        s 4 + u8@ 'd' == s 5 + u8@ 'a' >= and s 6 + u8@ 32 == and or
+        s 4 + u8@ 'j' == if s '.' c-strchr 0 != or end
         not
     end
 end
@@ -19669,14 +19669,14 @@ word ir_spread_code
         i 1 + i!
         while i text.len@ < n 16 < and do
             text.data@ i 3 shl + @ s!
-            s c@ c!
+            s u8@ c!
             c ';' == if sp.out_.addr s str_dup vec-push i 1 + i! continue end
             c 32 != if
                 # (a label: gone on past)
-                s s c-strlen + 1 - c@ ':' != if 0 ret end
+                s s c-strlen + 1 - u8@ ':' != if 0 ret end
                 i 1 + i! continue
             end
-            s 4 + c@ c!
+            s 4 + u8@ c!
             c ';' == s "    align " ir_starts? or if i 1 + i! continue end
             n 1 + n!
             s ir_straight? not if 0 ret end
@@ -19697,7 +19697,7 @@ word ir_spread_code
                         q 12 == i 1 + text.len@ >= or if 0 ret end
                         text.data@ i 1 + 3 shl + @ s!
                         tx-begin "    j" tx-append ir_cc ir_invert q 3 shl + @ 3 shl + @ tx-cstr " " tx-append
-                        s c@ 'L' == if s s c-strlen 1 - tx-append
+                        s u8@ 'L' == if s s c-strlen 1 - tx-append
                         else
                             "L_ir" tx-append sp.word_@ tx-int "_x" tx-append i tx-int
                             sp.needs.addr i ir_ivec_add
@@ -19743,8 +19743,8 @@ word ir_spread_ways
                 i 1 - j!
                 while j sp.from@ >= i j - 16 < and do
                     text.data@ j 3 shl + @ s!
-                    s c@ 'L' == if sp.ways.addr j ir_ivec_add
-                    elif s c@ ';' == s "    align " ir_starts? or if
+                    s u8@ 'L' == if sp.ways.addr j ir_ivec_add
+                    elif s u8@ ';' == s "    align " ir_starts? or if
                     elif s ir_straight? not s "    jmp " ir_starts? or if break end
                     j 1 - j!
                 end
@@ -19770,7 +19770,7 @@ word ir_spread_way
                 i 1 - j!
                 while j sp.from@ >= i j - 24 < and do
                     text.data@ j 3 shl + @ s!
-                    s c@ 'L' == if break end
+                    s u8@ 'L' == if break end
                     s "    call" ir_starts? if 0 ret end
                     j 1 - j!
                 end
@@ -19866,7 +19866,7 @@ word ir_spread_match
         -1 sp.head!
         from i!
         while i text.len@ < do
-            text.data@ i 3 shl + @ label_ m c-strncmp 0 == if text.data@ i 3 shl + @ m + c@ ':' == else 0 end if i sp.head! break end
+            text.data@ i 3 shl + @ label_ m c-strncmp 0 == if text.data@ i 3 shl + @ m + u8@ ':' == else 0 end if i sp.head! break end
             i 1 + i!
         end
         label_ c-free
@@ -21449,7 +21449,7 @@ end
 #ir_use_mark [*, use | marks] -> [*]
 word ir_use_mark
     swap ci32@ dup 0 < if 2drop ret end
-    + 1 c!
+    + 1 u8!
 end
 
 #ir_use_swap [*, use | pair:IrSwap] -> [*]
@@ -21483,7 +21483,7 @@ word ir_add_marked
     let from:IntVec to marks i in
         while i from.len@ u< do
             from.data@ i 3 shl + @
-            dup marks + c@ if to swap vec-push else drop end
+            dup marks + u8@ if to swap vec-push else drop end
             i 1 + i!
         end
     end
@@ -21500,7 +21500,7 @@ word ir_unroll_exit
         b bi &ir_use_mark marks ir_uses_after
         b.blocks@ bi IrBlock.[] IrBlock.else_e.args.addr args!
         while i args.len@ u< do
-            args.data@ i 3 shl + @ dup 0 >= if marks + 1 c! else drop end
+            args.data@ i 3 shl + @ dup 0 >= if marks + 1 u8! else drop end
             i 1 + i!
         end
         # (the loop's: its parameters, its values)
@@ -22926,13 +22926,13 @@ word ir_skipped
     0 0 0
     let name skip n q in
         "L2_IR_SKIP" drop c-getenv skip!
-        skip not if 1 else skip c@ sx8 not end if
+        skip not if 1 else skip u8@ sx8 not end if
             0 ret
         end
         name c-strlen n!
         skip q!
         while q name c-strstr dup q! 0 != do
-            q skip == if 1 else q -1 + c@ sx8 44 == end if q n + c@ sx8 44 == if 1 else q n + c@ sx8 0 == end else 0 end if
+            q skip == if 1 else q -1 + u8@ sx8 44 == end if q n + u8@ sx8 44 == if 1 else q n + u8@ sx8 0 == end else 0 end if
                 1 ret
             end
             q n + q!
@@ -23489,11 +23489,11 @@ end
 #asm_trim [*, s:ptr | n:int] -> [* | r:ptr]
 word asm_trim
     let s n in
-        while n if s c@ sx8 255 band c-isspace 0 != else 0 end do
+        while n if s u8@ sx8 255 band c-isspace 0 != else 0 end do
             s 1 + s!
             n 1 - n!
         end
-        while n if s n 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
+        while n if s n 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
             n 1 - n!
         end
         s n ct_strndup ret
@@ -23516,12 +23516,12 @@ word asm_terms
         0 depth!
         quote 0 !
         text p!
-        while p c@ sx8 do
-            p c@ sx8 ch!
+        while p u8@ sx8 do
+            p u8@ sx8 ch!
             0 has!
             0 i!
-            while fr.cur.data@ if fr.cur.data@ i + c@ sx8 0 != else 0 end do
-                fr.cur.data@ i + c@ sx8 255 band c-isspace not if
+            while fr.cur.data@ if fr.cur.data@ i + u8@ sx8 0 != else 0 end do
+                fr.cur.data@ i + u8@ sx8 255 band c-isspace not if
                     1 has!
                 end
                 i 1 + i!
@@ -23529,12 +23529,12 @@ word asm_terms
             quote @ if
                 fr.cur.addr p 1 cbuf_putn
                 ch quote @ == if
-                    quote 0 c!
+                    quote 0 u8!
                 end
                 p 1 + p! continue
             end
             ch 39 == if 1 else ch 34 == end if 1 else ch 96 == end if
-                quote ch c!
+                quote ch u8!
                 fr.cur.addr p 1 cbuf_putn
             else
                 ch 40 == if
@@ -23552,7 +23552,7 @@ word asm_terms
                                 count 1 + count!
                             end
                             0 fr.cur.len!
-                            fr.cur.data@ 0 c!
+                            fr.cur.data@ 0 u8!
                             ch 43 == if 1 else -1 end sign!
                         else
                             ch 43 == if 1 else ch 45 == end if depth 0 == else 0 end if
@@ -23570,8 +23570,8 @@ word asm_terms
         end
         0 has_2!
         0 i_2!
-        while fr.cur.data@ if fr.cur.data@ i_2 + c@ sx8 0 != else 0 end do
-            fr.cur.data@ i_2 + c@ sx8 255 band c-isspace not if
+        while fr.cur.data@ if fr.cur.data@ i_2 + u8@ sx8 0 != else 0 end do
+            fr.cur.data@ i_2 + u8@ sx8 255 band c-isspace not if
                 1 has_2!
             end
             i_2 1 + i_2!
@@ -23590,12 +23590,12 @@ end
 word asm_is_symbol
     0
     let t p in
-        t c@ sx8 not if 1 else t c@ sx8 255 band c-isalpha if 1 else "_.$?@" drop t c@ sx8 c-strchr 0 != end not end if
+        t u8@ sx8 not if 1 else t u8@ sx8 255 band c-isalpha if 1 else "_.$?@" drop t u8@ sx8 c-strchr 0 != end not end if
             0 ret
         end
         t 1 + p!
-        while p c@ sx8 do
-            p c@ sx8 255 band c-isalnum if 1 else "_.$?@#~" drop p c@ sx8 c-strchr 0 != end not if
+        while p u8@ sx8 do
+            p u8@ sx8 255 band c-isalnum if 1 else "_.$?@#~" drop p u8@ sx8 c-strchr 0 != end not if
                 0 ret
             end
             p 1 + p!
@@ -23614,10 +23614,10 @@ word asm_split_operands
         text start!
         text p!
         begin
-            p c@ sx8 ch!
+            p u8@ sx8 ch!
             quote @ if
                 ch quote @ == if
-                    quote 0 c!
+                    quote 0 u8!
                 end
                 ch if
                     p 1 + p! continue
@@ -23634,7 +23634,7 @@ word asm_split_operands
                 p 1 + p! continue
             end
             ch 39 == if 1 else ch 34 == end if 1 else ch 96 == end if
-                quote ch c!
+                quote ch u8!
             else
                 ch 91 == if
                     depth 1 + depth!
@@ -23646,7 +23646,7 @@ word asm_split_operands
             end
             p 1 + p!
         again
-        count 1 == if out_ @ c@ sx8 not else 0 end if
+        count 1 == if out_ @ u8@ sx8 not else 0 end if
             out_ @ c-free
             0 count!
         end
@@ -23666,12 +23666,12 @@ word x86_number
     0 0
     let p base q v in
         p @ q!
-        while q c@ sx8 32 == do
+        while q u8@ sx8 32 == do
             q 1 + q!
         end
         0 v!
-        while q c@ sx8 255 band c-isxdigit if base 16 == if 1 else q c@ sx8 255 band c-isdigit 0 != end else 0 end do
-            v base * q q 1 + q! c@ sx8 x86_hex + v!
+        while q u8@ sx8 255 band c-isxdigit if base 16 == if 1 else q u8@ sx8 255 band c-isdigit 0 != end else 0 end do
+            v base * q q 1 + q! u8@ sx8 x86_hex + v!
         end
         p q !
         v ret
@@ -23684,8 +23684,8 @@ word x86_count_lines
     let text n p in
         0 n!
         text p!
-        while p c@ sx8 do
-            p c@ sx8 10 == if
+        while p u8@ sx8 do
+            p u8@ sx8 10 == if
                 n 1 + n!
             end
             p 1 + p!
@@ -23713,7 +23713,7 @@ word x86_load
             g_x86_reg @ i X86Reg.[] r!
             p @ 32 c-strchr p @ - n!
             r p @ n c-memcpy drop
-            r n + 0 c!
+            r n + 0 u8!
             p p @ n + !
             p 16 x86_number r.flags!
             p 10 x86_number sx32 r.num!
@@ -23731,12 +23731,12 @@ word x86_line_order
     let q m n in
         0
         while dup n < do
-            q over + c@ m 2 pick + c@ -
+            q over + u8@ m 2 pick + u8@ -
             dup 0 != if nip ret end
             drop 1 +
         end
         drop
-        q n + c@ 32 != if 1 else 0 end
+        q n + u8@ 32 != if 1 else 0 end
     end
 end
 
@@ -23750,7 +23750,7 @@ word x86_first_line
         # hi on are not)
         while lo hi < do
             lo hi + 1 shr
-            while dup lo > if t over + 1 - c@ 10 != else 0 end do 1 - end
+            while dup lo > if t over + 1 - u8@ 10 != else 0 end do 1 - end
             t over + m n x86_line_order 0 < if
                 t + 10 c-strchr 1 + t - lo!
             else
@@ -23780,17 +23780,17 @@ word x86_template
             k 1 + k!
         end
         p 16 x86_number zx32 t.iflags!
-        while p @ c@ 32 == do
+        while p @ u8@ 32 == do
             p dup @ 1 + !
         end
         p @ 10 c-strchr p @ - 2 u/ len!
         len 1 + c-xmalloc t.code!
         0 k!
         while k len u< do
-            t.code@ k + p @ 2 k * + c@ sx8 x86_hex 16 * p @ 2 k * 1 + + c@ sx8 x86_hex + 255 band c!
+            t.code@ k + p @ 2 k * + u8@ sx8 x86_hex 16 * p @ 2 k * 1 + + u8@ sx8 x86_hex + 255 band u8!
             k 1 + k!
         end
-        t.code@ len + 0 c!
+        t.code@ len + 0 u8!
         p dup @ 10 c-strchr 1 + !
     end
 end
@@ -23847,7 +23847,7 @@ word x86_register
         end
         0 i!
         while i n u<= do
-            fr.low.addr i + name i + c@ sx8 255 band c-tolower sx8 c!
+            fr.low.addr i + name i + u8@ sx8 255 band c-tolower sx8 u8!
             i 1 + i!
         end
         x86_load
@@ -23928,21 +23928,21 @@ word x86_word
     0 0
     let s w cap n i in
         0 n!
-        while s n + c@ sx8 if s n + c@ sx8 255 band c-isalnum if 1 else s n + c@ sx8 95 == end else 0 end do
+        while s n + u8@ sx8 if s n + u8@ sx8 255 band c-isalnum if 1 else s n + u8@ sx8 95 == end else 0 end do
             n 1 + n!
         end
         n not if 1 else n cap u>= end if
-            w 0 c!
+            w 0 u8!
             s ret
         end
         0 i!
         while i n u< do
-            w i + s i + c@ sx8 255 band c-tolower sx8 c!
+            w i + s i + u8@ sx8 255 band c-tolower sx8 u8!
             i 1 + i!
         end
-        w n + 0 c!
+        w n + 0 u8!
         s n + s!
-        while s c@ sx8 32 == if 1 else s c@ sx8 9 == end do
+        while s u8@ sx8 32 == if 1 else s u8@ sx8 9 == end do
             s 1 + s!
         end
         s ret
@@ -23960,10 +23960,10 @@ word x86_braces
         cstk @ fr! cstk fr X86BracesFrame.size + !
         begin
             text c-strlen n!
-            while n if text n 1 - + c@ sx8 255 band c-isspace 0 != else 0 end do
-                text n 1 - n! n + 0 c!
+            while n if text n 1 - + u8@ sx8 255 band c-isspace 0 != else 0 end do
+                text n 1 - n! n + 0 u8!
             end
-            n not if 1 else text n 1 - + c@ sx8 125 != end if
+            n not if 1 else text n 1 - + u8@ sx8 125 != end if
                 1 cstk fr ! ret
             end
             text 123 c-strrchr open!
@@ -23972,14 +23972,14 @@ word x86_braces
             end
             0 bl!
             open 1 + p!
-            while p c@ sx8 if p c@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
-                p c@ sx8 32 != if
-                    fr.body.addr bl bl 1 + bl! + p c@ sx8 255 band c-tolower sx8 c!
+            while p u8@ sx8 if p u8@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
+                p u8@ sx8 32 != if
+                    fr.body.addr bl bl 1 + bl! + p u8@ sx8 255 band c-tolower sx8 u8!
                 end
                 p 1 + p!
             end
-            fr.body.addr bl + 0 c!
-            open 0 c!
+            fr.body.addr bl + 0 u8!
+            open 0 u8!
             0 fr.body@[] sx8 107 == if 1 fr.body@[] sx8 48 >= else 0 end if 1 fr.body@[] sx8 55 <= else 0 end if 2 fr.body@[] sx8 not else 0 end if
                 deco deco @ -16 band 1 fr.body@[] sx8 48 - zx32 bor !
             else
@@ -24022,15 +24022,15 @@ word x86_mref
             0 fr.w@[] sx8 not if
                 break
             end
-            rest c@ sx8 58 == if fr.w.addr "es" drop c-strcmp not if 1 else fr.w.addr "cs" drop c-strcmp not end if 1 else fr.w.addr "ss" drop c-strcmp not end if 1 else fr.w.addr "ds" drop c-strcmp not end if 1 else fr.w.addr "fs" drop c-strcmp not end if 1 else fr.w.addr "gs" drop c-strcmp not end else 0 end if
+            rest u8@ sx8 58 == if fr.w.addr "es" drop c-strcmp not if 1 else fr.w.addr "cs" drop c-strcmp not end if 1 else fr.w.addr "ss" drop c-strcmp not end if 1 else fr.w.addr "ds" drop c-strcmp not end if 1 else fr.w.addr "fs" drop c-strcmp not end if 1 else fr.w.addr "gs" drop c-strcmp not end else 0 end if
                 seg fr.w.addr "es" drop c-strcmp not if 23 elif fr.w.addr "cs" drop c-strcmp not if 24 elif fr.w.addr "ss" drop c-strcmp not if 25 elif fr.w.addr "ds" drop c-strcmp not if 26 elif fr.w.addr "fs" drop c-strcmp not if 27 else 28 end !
                 rest 1 + p!
-                while p c@ sx8 32 == do
+                while p u8@ sx8 32 == do
                     p 1 + p!
                 end
                 continue
             end
-            rest p == if 1 else rest c@ sx8 43 == end if 1 else rest c@ sx8 45 == end if 1 else rest c@ sx8 42 == end if 1 else rest c@ sx8 93 == end if 1 else rest c@ sx8 not end if
+            rest p == if 1 else rest u8@ sx8 43 == end if 1 else rest u8@ sx8 45 == end if 1 else rest u8@ sx8 42 == end if 1 else rest u8@ sx8 93 == end if 1 else rest u8@ sx8 not end if
                 break
             end
             fr.w.addr "rel" drop c-strcmp not if
@@ -24077,9 +24077,9 @@ word x86_mref
         while t k u< do
             0 lk!
             t fr.terms@[] ch!
-            while ch c@ sx8 if lk 1 + 96 u< else 0 end do
-                ch c@ sx8 32 != if
-                    lk lk 1 + lk! ch c@ sx8 255 band c-tolower sx8 fr.low![]
+            while ch u8@ sx8 if lk 1 + 96 u< else 0 end do
+                ch u8@ sx8 32 != if
+                    lk lk 1 + lk! ch u8@ sx8 255 band c-tolower sx8 fr.low![]
                 end
                 ch 1 + ch!
             end
@@ -24088,7 +24088,7 @@ word x86_mref
             mult 1 !
             fr.low.addr 42 c-strchr star!
             star if
-                star 0 c!
+                star 0 u8!
                 fr.low.addr x86_register ra!
                 star 1 + x86_register rb!
                 ra 0 >= if equs star 1 + mult c-asm_value 0 != else 0 end if
@@ -24098,7 +24098,7 @@ word x86_mref
                         rb reg!
                     end
                 end
-                star 42 c!
+                star 42 u8!
             else
                 fr.low.addr x86_register reg!
             end
@@ -24180,16 +24180,16 @@ word x86_operand
         cstk @ fr! cstk fr X86OperandFrame.size + !
         raw raw c-strlen asm_trim text!
         1 ok!
-        text c@ sx8 123 == if
+        text u8@ sx8 123 == if
             0 bl!
             text 1 + ch!
-            while ch c@ sx8 if ch c@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
-                ch c@ sx8 32 != if
-                    fr.body.addr bl bl 1 + bl! + ch c@ sx8 255 band c-tolower sx8 c!
+            while ch u8@ sx8 if ch u8@ sx8 125 != else 0 end if bl 1 + 16 u< else 0 end do
+                ch u8@ sx8 32 != if
+                    fr.body.addr bl bl 1 + bl! + ch u8@ sx8 255 band c-tolower sx8 u8!
                 end
                 ch 1 + ch!
             end
-            fr.body.addr bl + 0 c!
+            fr.body.addr bl + 0 u8!
             fr.body.addr "rn-sae" drop c-strcmp not if 0 elif fr.body.addr "rd-sae" drop c-strcmp not if 1 elif fr.body.addr "ru-sae" drop c-strcmp not if 2 elif fr.body.addr "rz-sae" drop c-strcmp not if 3 elif fr.body.addr "sae" drop c-strcmp not if 4 else -1 end rm!
             rm 0 < if 1 else ins.nops@ not end if
                 text c-free
@@ -24216,7 +24216,7 @@ word x86_operand
         0 setsize!
         begin
             p fr.w.addr 16 x86_word rest!
-            0 fr.w@[] sx8 not if 1 else rest c@ sx8 not end if 1 else rest p == end if
+            0 fr.w@[] sx8 not if 1 else rest u8@ sx8 not end if 1 else rest p == end if
                 break
             end
             fr.w.addr x86_size_word bits!
@@ -24256,7 +24256,7 @@ word x86_operand
         p c-strlen n!
         seg 0 !
         p fr.w_2.addr 16 x86_word after!
-        0 fr.w_2@[] sx8 if after c@ sx8 58 == else 0 end if after 1 + c@ sx8 91 == else 0 end if fr.w_2.addr x86_register 0 >= else 0 end if
+        0 fr.w_2@[] sx8 if after u8@ sx8 58 == else 0 end if after 1 + u8@ sx8 91 == else 0 end if fr.w_2.addr x86_register 0 >= else 0 end if
             fr.w_2.addr x86_register sr!
             17179869697 g_x86_reg @ sr X86Reg.[] X86Reg.flags@ x86_is_class not if
                 0 ok!
@@ -24266,8 +24266,8 @@ word x86_operand
             after 1 + p!
             p c-strlen n!
         end
-        n 2 u>= if p c@ sx8 91 == else 0 end if p n 1 - + c@ sx8 93 == else 0 end if
-            p n 1 - + 0 c!
+        n 2 u>= if p u8@ sx8 91 == else 0 end if p n 1 - + u8@ sx8 93 == else 0 end if
+            p n 1 - + 0 u8!
             p 1 + op equs scope seg x86_mref not if
                 0 ok!
             end
@@ -24404,11 +24404,11 @@ word x86_parse
         -1 ins.evex_brerop!
         line p!
         begin
-            while p c@ sx8 32 == if 1 else p c@ sx8 9 == end do
+            while p u8@ sx8 32 == if 1 else p u8@ sx8 9 == end do
                 p 1 + p!
             end
             0 n!
-            while p n + c@ sx8 if p n + c@ sx8 32 != else 0 end if p n + c@ sx8 9 != else 0 end do
+            while p n + u8@ sx8 if p n + u8@ sx8 32 != else 0 end if p n + u8@ sx8 9 != else 0 end do
                 n 1 + n!
             end
             n not if 1 else n cap u>= end if
@@ -24419,13 +24419,13 @@ word x86_parse
             end
             0 i!
             while i n u< do
-                fr.w.addr i + p i + c@ sx8 255 band c-tolower sx8 c!
+                fr.w.addr i + p i + u8@ sx8 255 band c-tolower sx8 u8!
                 i 1 + i!
             end
-            fr.w.addr n + 0 c!
+            fr.w.addr n + 0 u8!
             slot 0 !
             fr.w.addr slot x86_prefix_word value!
-            value if p n + c@ sx8 0 != else 0 end if
+            value if p n + u8@ sx8 0 != else 0 end if
                 slot @ ins.prefixes@[] if slot @ ins.prefixes@[] value != else 0 end if
                     0 cstk fr ! ret
                 end
@@ -24437,10 +24437,10 @@ word x86_parse
             p n + p!
             break
         again
-        while p c@ sx8 32 == if 1 else p c@ sx8 9 == end do
+        while p u8@ sx8 32 == if 1 else p u8@ sx8 9 == end do
             p 1 + p!
         end
-        p c@ sx8 not if
+        p u8@ sx8 not if
             1 cstk fr ! ret
         end
         p fr.parts.addr 8 asm_split_operands n_2!
@@ -24682,7 +24682,7 @@ word x86_matches
         t.iflags@ 131072 band if 1 ins.prefixes@[] 6 == if 1 else 1 ins.prefixes@[] 7 == end else 0 end if
             9 cstk fr ! ret
         end
-        t.code@ c@ -2 band 248 == if
+        t.code@ u8@ -2 band 248 == if
             15 cstk fr ! ret
         end
         t.iflags@ 262144 band not if 1 ins.prefixes@[] 8 == if 1 else 1 ins.prefixes@[] 9 == end else 0 end if
@@ -24732,7 +24732,7 @@ end
 word x86_jmp_match
     0 0 0 0
     let ins:X86Insn t:X86Tpl o:X86Out c isize target delta in 0 with known in
-        t.code@ c@ c!
+        t.code@ u8@ c!
         c -2 band 248 != if 1 else ins.op.addr X86Opnd.type@ 64 band 0 != end if 1 else ins.long_jump@ 0 != end if
             0 ret
         end
@@ -25089,10 +25089,10 @@ word x86_disp8n
         end end end end end end end end end end end
         sw!
         sw 0 == if
-            x86_disp8n__fv_n w 6 * + b 3 * + vl + c@ ret
+            x86_disp8n__fv_n w 6 * + b 3 * + vl + u8@ ret
         end
         sw 1 == if
-            x86_disp8n__hv_n b 3 * + vl + c@ ret
+            x86_disp8n__hv_n b 3 * + vl + u8@ ret
         end
         sw 2 == if
             1 vl 4 + shl ret
@@ -25119,7 +25119,7 @@ word x86_disp8n
             16 ret
         end
         sw 10 == if
-            x86_disp8n__dup_n vl + c@ ret
+            x86_disp8n__dup_n vl + u8@ ret
         end
         0 ret
     end
@@ -25162,7 +25162,7 @@ word x86_process_ea
         0 out_.rip!
         0 out_.disp8!
         out_.rex@ rfield rflags 204 x86_rexflags bor out_.rex!
-        ins.evex_p.addr dup c@ rfield 0 16 0 x86_evexflags 255 band bor 255 band c!
+        ins.evex_p.addr dup u8@ rfield 0 16 0 x86_evexflags 255 band bor 255 band u8!
         1 input.type@ x86_is_class if
             input.basereg@ 0 < if 1 else 5 g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.flags@ x86_is_class not end if
                 0 ret
@@ -25171,7 +25171,7 @@ word x86_process_ea
                 0 ret
             end
             out_.rex@ input 201 x86_op_rexflags bor out_.rex!
-            ins.evex_p.addr dup c@ input 64 0 x86_op_evexflags 255 band bor 255 band c!
+            ins.evex_p.addr dup u8@ input 64 0 x86_op_evexflags 255 band bor 255 band u8!
             0 out_.sib_present!
             0 out_.bytes!
             192 rfield 7 band 3 shl bor g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.num@ 7 band bor out_.modrm!
@@ -25464,8 +25464,8 @@ word x86_size
         4 ins.prefixes@[] 16 == if
             ins.rex@ 8 bor ins.rex!
         end
-        while codes c@ do
-            codes codes 1 + codes! c@ ch!
+        while codes u8@ do
+            codes codes 1 + codes! u8@ ch!
             ch 3 band sx32 opex 1 band 2 shl + op1!
             ch 3 shr 3 band sx32 opex 2 band 1 shl + op2!
             ins.op.addr op1 X86Opnd.[] opx!
@@ -25601,7 +25601,7 @@ word x86_size
                 -1 sw!
             end
             sw 15 == if
-                codes codes 1 + codes! c@ cc!
+                codes codes 1 + codes! u8@ cc!
                 op2 -4 band cc 3 shr 3 band bor op2!
                 ins.rex@ ins.op.addr op2 X86Opnd.[] 204 x86_op_rexflags bor ins.rex!
                 length 1 + length!
@@ -25620,17 +25620,17 @@ word x86_size
                 ins.rex@ 1024 bor ins.rex!
                 g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
                 2 2 ins.evex_p@[] opx 8 2 x86_op_evexflags 255 band bor 255 band ins.evex_p![]
-                codes codes 1 + codes! c@ ins.vex_cm!
-                codes codes 1 + codes! c@ ins.vex_wlp!
-                codes codes 1 + codes! c@ 192 - ins.evex_tuple!
+                codes codes 1 + codes! u8@ ins.vex_cm!
+                codes codes 1 + codes! u8@ ins.vex_wlp!
+                codes codes 1 + codes! u8@ 192 - ins.evex_tuple!
                 -1 sw!
             end
             sw 19 == if
                 ins.rex@ 1024 bor ins.rex!
                 0 ins.vexreg!
-                codes codes 1 + codes! c@ ins.vex_cm!
-                codes codes 1 + codes! c@ ins.vex_wlp!
-                codes codes 1 + codes! c@ 192 - ins.evex_tuple!
+                codes codes 1 + codes! u8@ ins.vex_cm!
+                codes codes 1 + codes! u8@ ins.vex_wlp!
+                codes codes 1 + codes! u8@ 192 - ins.evex_tuple!
                 -1 sw!
             end
             sw 20 == if
@@ -25640,15 +25640,15 @@ word x86_size
             sw 21 == if
                 ins.rex@ 256 bor ins.rex!
                 g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
-                codes codes 1 + codes! c@ ins.vex_cm!
-                codes codes 1 + codes! c@ ins.vex_wlp!
+                codes codes 1 + codes! u8@ ins.vex_cm!
+                codes codes 1 + codes! u8@ ins.vex_wlp!
                 -1 sw!
             end
             sw 22 == if
                 ins.rex@ 256 bor ins.rex!
                 0 ins.vexreg!
-                codes codes 1 + codes! c@ ins.vex_cm!
-                codes codes 1 + codes! c@ ins.vex_wlp!
+                codes codes 1 + codes! u8@ ins.vex_cm!
+                codes codes 1 + codes! u8@ ins.vex_wlp!
                 -1 sw!
             end
             sw 23 == if
@@ -26096,8 +26096,8 @@ word x86_gencode
         0 eat!
         rex_done 0 !
         ins o x86_emit_prefixes
-        while codes c@ do
-            codes codes 1 + codes! c@ ch!
+        while codes u8@ do
+            codes codes 1 + codes! u8@ ch!
             ch 3 band sx32 opex 1 band 2 shl + op1!
             ch 3 shr 3 band sx32 opex 2 band 1 shl + op2!
             ins.op.addr op1 X86Opnd.[] opx!
@@ -26154,7 +26154,7 @@ word x86_gencode
                 ins o rex_done x86_emit_rex
                 0 k!
                 while k ch u< do
-                    o codes k + c@ x86_byte
+                    o codes k + u8@ x86_byte
                     k 1 + k!
                 end
                 codes ch + codes!
@@ -26166,7 +26166,7 @@ word x86_gencode
             end
             sw 2 == if
                 ins o rex_done x86_emit_rex
-                o codes codes 1 + codes! c@ g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
+                o codes codes 1 + codes! u8@ g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
                 -1 sw!
             end
             sw 3 == if
@@ -26217,7 +26217,7 @@ word x86_gencode
                 15 sw!
             end
             sw 15 == if
-                codes codes 1 + codes! c@ cc!
+                codes codes 1 + codes! u8@ cc!
                 op2 -4 band cc 3 shr 3 band bor op2!
                 g_x86_reg @ ins.op.addr op2 X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r!
                 o cc -57 band r 7 band 3 shl zx32 bor sx32 x86_byte
@@ -26225,7 +26225,7 @@ word x86_gencode
             end
             sw 16 == if
                 6 ins.prefixes@[] 22 == if 7 else 15 end mask!
-                codes codes 1 + codes! c@ cc_2!
+                codes codes 1 + codes! u8@ cc_2!
                 ins.op.addr cc_2 3 shr X86Opnd.[] reg!
                 ins.op.addr cc_2 7 band X86Opnd.[] imm!
                 imm.symbol@ if
@@ -26236,7 +26236,7 @@ word x86_gencode
                 goto sw_end_x86_gencode_1
             end
             sw 17 == if
-                codes codes 1 + codes! c@ cc_3!
+                codes codes 1 + codes! u8@ cc_3!
                 g_x86_reg @ ins.op.addr cc_3 4 shr X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r_3!
                 o r_3 4 shl r_3 16 band 1 sar bor cc_3 15 band sx32 bor x86_byte
                 goto sw_end_x86_gencode_1

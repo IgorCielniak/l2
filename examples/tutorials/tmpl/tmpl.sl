@@ -27,7 +27,7 @@ word __set-place
     err not if ret end
     1 1 let line column in
       at for i in
-        text.ptr i + c@ '\n' == if line 1 + line! 1 column! else column 1 + column! end
+        text.ptr i + u8@ '\n' == if line 1 + line! 1 column! else column 1 + column! end
       end
       line err.line!  column err.column!
     end

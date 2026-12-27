@@ -21,11 +21,11 @@ word main
     hfree
     0 24 hrealloc 0 hrealloc as int puti cr     # a block and its free: 0
     # sma
-    10 salloc dup 9 + 65 c! 4000 srealloc dup 9 + c@ puti cr sfree   # 65
+    10 salloc dup 9 + 65 u8! 4000 srealloc dup 9 + u8@ puti cr sfree # 65
     # blk: a small block grown into a mapping and back
-    100 blk_alloc dup 99 + 1 c!
-    100 500000 blk_realloc dup 99 + c@ puti cr                       # 1
-    dup 499999 + 2 c!
+    100 blk_alloc dup 99 + 1 u8!
+    100 500000 blk_realloc dup 99 + u8@ puti cr                      # 1
+    dup 499999 + 2 u8!
     500000 50 blk_realloc 50 blk_free
     # containers
     4 da_new
@@ -42,13 +42,13 @@ word main
     # arenas
     1024 arena_new_heap
     dup arena_mark
-    over 2000 arena_zalloc 1999 + c@ puti cr                          # 0
+    over 2000 arena_zalloc 1999 + u8@ puti cr                         # 0
     over swap arena_release
     dup "text" arena_strdup puts
     arena_free
     arena-scope
         1 arena_redirect
-        64 alloc dup 63 + 5 c! 64 free
+        64 alloc dup 63 + 5 u8! 64 free
         100 for 32 arena_current swap arena_alloc drop end
     end
     halloc_count puti cr                 # 0

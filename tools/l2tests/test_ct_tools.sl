@@ -50,7 +50,7 @@ word digits?
     let a n x in
         n 0 == if 0 ret end
         1 n upto
-            a + c@ dup is_digit? swap x == or and
+            a + u8@ dup is_digit? swap x == or and
         end
     end
 end
@@ -64,7 +64,7 @@ word profile-calls
         sl @ strlist_len upto
             sl @ swap strlist_get
             let l ln in
-                ln 0 > if l c@ is_space? else 0 end if
+                ln 0 > if l u8@ is_space? else 0 end if
                     l ln split_ws
                     let w in
                         w strlist_len 3 == if

@@ -54,7 +54,7 @@ end
 word board_set
     >r
     xy_idx
-    r> swap 1 - arr_set
+    r> swap 1 - swap arr_set_at
 end
 
 #state_dir@ [* | state] -> [* | dir]
@@ -148,16 +148,16 @@ word init_snake
         WIDTH 2 /
         HEIGHT 2 /
         let cx cy in
-            xs 0 cx swap 1 - arr_set
-            ys 0 cy swap 1 - arr_set
+            xs 0 cx swap 1 - swap arr_set_at
+            ys 0 cy swap 1 - swap arr_set_at
             b cx cy 1 board_set
 
-            xs 1 cx 1 - swap 1 - arr_set
-            ys 1 cy swap 1 - arr_set
+            xs 1 cx 1 - swap 1 - swap arr_set_at
+            ys 1 cy swap 1 - swap arr_set_at
             b cx 1 - cy 1 board_set
 
-            xs 2 cx 2 - swap 1 - arr_set
-            ys 2 cy swap 1 - arr_set
+            xs 2 cx 2 - swap 1 - swap arr_set_at
+            ys 2 cy swap 1 - swap arr_set_at
             b cx 2 - cy 1 board_set
         end
     end
@@ -250,7 +250,7 @@ word read_input
             drop
         else
             drop
-            ibuf c@
+            ibuf u8@
 
             dup CH_Q == if
                 drop
@@ -372,16 +372,16 @@ word step_game
                                 end
                                 while dup 0 > do
                                     dup >r
-                                    xs r@ xs r@ 2 - arr_get swap 1 - arr_set
-                                    ys r@ ys r@ 2 - arr_get swap 1 - arr_set
+                                    xs r@ xs r@ 2 - arr_get swap 1 - swap arr_set_at
+                                    ys r@ ys r@ 2 - arr_get swap 1 - swap arr_set_at
                                     rdrop
                                     1 -
                                 end
                                 drop
 
                                 # write new head
-                                xs 0 nx swap 1 - arr_set
-                                ys 0 ny swap 1 - arr_set
+                                xs 0 nx swap 1 - swap arr_set_at
+                                ys 0 ny swap 1 - swap arr_set_at
                                 b nx ny 1 board_set
 
                                 grow if

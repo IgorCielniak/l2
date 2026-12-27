@@ -52,7 +52,7 @@ end
 word __dbo_blob
     let sb v:SqValue in
         sb "x'" strbuf_append v.n@ 2 * strbuf_reserve sb!
-        v.n@ for i in v.v@ as ptr i + c@ let b in sb b 16 < if '0' strbuf_append_char end b strbuf_append_hex sb! end end
+        v.n@ for i in v.v@ as ptr i + u8@ let b in sb b 16 < if '0' strbuf_append_char end b strbuf_append_hex sb! end end
         sb "'" strbuf_append
     end
 end
@@ -109,7 +109,7 @@ word dbq_text
         v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.n!  v.n@ cell.total!
         v.kind@ SqKind.text == v.n@ most > and if
             # (not in the middle of a character)
-            while most 0 > if v.v@ as ptr most + c@ 0xc0 band 0x80 == else 0 end do most 1 - most! end
+            while most 0 > if v.v@ as ptr most + u8@ 0xc0 band 0x80 == else 0 end do most 1 - most! end
             most cell.n!
         end
         sb cell dbv_cell_text
@@ -167,7 +167,7 @@ end
 # The line's end, without the blanks before it.
 word __dbo_line
     let sb in
-        while sb strbuf_len if sb strbuf_str + 1 - c@ ' ' == else 0 end do sb sb strbuf_len 1 - strbuf_truncate sb! end
+        while sb strbuf_len if sb strbuf_str + 1 - u8@ ' ' == else 0 end do sb sb strbuf_len 1 - strbuf_truncate sb! end
         sb '\n' strbuf_append_char
     end
 end

@@ -82,7 +82,7 @@ word fold
     0
     let src:str at up down sum in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             let c in
                 c up == if sum 1 + sum!
                 elif c down == if sum 1 - sum!
@@ -112,7 +112,7 @@ word close_loop
         open da_len 0 == if "unmatched ']'" die end
         open da_pop nip
         let start in
-            code.args@ code code_len start da_set
+            code.args@ start code code_len da_set_at
             code Op.jnz start add_op
         end
     end
@@ -125,7 +125,7 @@ word compile
     code_new 8 da_new 0
     let src:str code:Code open at in
         while at src.len < do
-            src.ptr at + c@
+            src.ptr at + u8@
             match
                 ['+' | '-'] => src at '+' '-' fold at! code Op.add rot add_op
                 ['>' | '<'] => src at '>' '<' fold at! code Op.move rot add_op
@@ -162,13 +162,13 @@ word run
             let cell arg in
                 code.kinds@ pc da_get
                 match
-                    [Op.add] => cell cell c@ arg + 255 band c!
+                    [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
-                    [Op.out] => cell c@ putc
-                    [Op.in] => cell getc 0 max c!       # (-1 is the end of the input)
-                    [Op.clear] => cell 0 c!
-                    [Op.jz] => cell c@ 0 == if arg pc! end
-                    [Op.jnz] => cell c@ if arg pc! end
+                    [Op.out] => cell u8@ putc
+                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.clear] => cell 0 u8!
+                    [Op.jz] => cell u8@ 0 == if arg pc! end
+                    [Op.jnz] => cell u8@ if arg pc! end
                 end
             end
             pc 1 + pc!
@@ -183,7 +183,7 @@ end
 word count_commands
     0
     let src:str n in
-        src.len for i in src.ptr i + c@ command? n + n! end
+        src.len for i in src.ptr i + u8@ command? n + n! end
         n
     end
 end

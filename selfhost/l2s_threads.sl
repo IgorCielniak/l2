@@ -63,7 +63,7 @@ word tc-text
     tc-names @ 0 == if tc-names 262144 16 * zero-pages ! tc-names-cap 262144 ! tc-hash 524288 8 * zero-pages ! end
     let a n m in
         1469598103
-        n for i in a i + c@ bxor 0x100000001b3 * end
+        n for i in a i + u8@ bxor 0x100000001b3 * end
         dup 32 shr bxor 524287 band
         let h in
             while tc-hash @ h 8 * + @ do
@@ -94,7 +94,7 @@ word tc-plain-name
     dup Entry.name@ swap Entry.name_len@
     let a n in
         n 1 - 0 max for i in
-            a i + c@ ':' == a i + 1 + c@ '_' == and if a i + 1 + n i - 1 - ret end
+            a i + u8@ ':' == a i + 1 + u8@ '_' == and if a i + 1 + n i - 1 - ret end
         end
         a n
     end
@@ -212,7 +212,7 @@ word tc-field?
         e 0 == if 0 ret end
         e.kind@ 0 != e.kind@ 2 != and e.flags@ 16 band 0 != or if 0 ret end
         e.name_len@ 2 < if 0 ret end
-        e.name@ e.name_len@ + 1 - c@ dup '@' == swap '!' == or not if 0 ret end
+        e.name@ e.name_len@ + 1 - u8@ dup '@' == swap '!' == or not if 0 ret end
         e tc-inner
         let p n in
             n 2 < n 6 > or if 0 ret end
@@ -250,10 +250,10 @@ word tc-store-of
         e.name_len@
         let n in
             n 2 < if 0 ret end
-            e.name@ n + 1 - c@ '!' != if 0 ret end
+            e.name@ n + 1 - u8@ '!' != if 0 ret end
             e.asmtext@ str-text "_global], rax" has-text? not if 0 ret end
             n 1 - n!
-            e.name@ n + 1 - c@ '+' == n 1 > and if n 1 - n! end
+            e.name@ n + 1 - u8@ '+' == n 1 > and if n 1 - n! end
             e.name@ n find-name
         end
     end
@@ -420,7 +420,7 @@ end
 word tc-checked?
     let i e:Entry in
         e tc-fn? if 1 ret end
-        reached i + c@ e.flags@ 16 band 0 == and if e rc-rec CodeOps.count@ 0 != else 0 end if
+        reached i + u8@ e.flags@ 16 band 0 == and if e rc-rec CodeOps.count@ 0 != else 0 end if
             e lw-rec Def.file@ tc-exempt? not e tc-caller? or
         else 0 end
     end
@@ -497,7 +497,7 @@ end
 #tc-digits [* | p:ptr] -> [* | n:int]
 word tc-digits
     0 let p v in
-        while p c@ dup '0' >= swap '9' <= and do v 10 * p c@ '0' - + v! p 1 + p! end
+        while p u8@ dup '0' >= swap '9' <= and do v 10 * p u8@ '0' - + v! p 1 + p! end
         v
     end
 end
@@ -546,7 +546,7 @@ word tc-tables
     nwords @ for i in
         dict i Entry.[]
         let e:Entry in
-            reached i + c@ e.seen@ 0 != and if e tc-global-name else 0 0 end
+            reached i + u8@ e.seen@ 0 != and if e tc-global-name else 0 0 end
             let a n in
                 n if a n tc-size else 0 end if
                     "dq " type a n type ", " type a n tc-size put-dec ", " type e tc-plain-name 0 tc-text put-dec nl

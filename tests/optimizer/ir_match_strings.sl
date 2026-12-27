@@ -27,12 +27,12 @@ word main
                 b n which puti 58 putc
                 # (each byte changed in turn)
                 0 n for
-                    b r@ 1 - + dup c@ 128 bxor c!
+                    b r@ 1 - + dup u8@ 128 bxor u8!
                     b n which +
-                    b r@ 1 - + dup c@ 128 bxor c!
-                    b r@ 1 - + dup c@ 1 + c!
+                    b r@ 1 - + dup u8@ 128 bxor u8!
+                    b r@ 1 - + dup u8@ 1 + u8!
                     b n which +
-                    b r@ 1 - + dup c@ 1 - c!
+                    b r@ 1 - + dup u8@ 1 - u8!
                 end
                 puti 32 putc
             end

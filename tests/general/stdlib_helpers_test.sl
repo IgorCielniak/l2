@@ -32,9 +32,9 @@ end
 word main
     # byte order and cells
     16 alloc let b in
-        b 0x1234 be16! b c@ p b 1 + c@ p b be16@ p
-        b 0x01020304 be32! b be32@ p b c@ p
-        b 0x0102030405060708 be64! b be64@ p b 7 + c@ p cr
+        b 0x1234 be16! b u8@ p b 1 + u8@ p b be16@ p
+        b 0x01020304 be32! b be32@ p b u8@ p
+        b 0x0102030405060708 be64! b be64@ p b 7 + u8@ p cr
         b 11 ! b 8 + 22 ! b dup 8 + cells_swap b @ p b 8 + @ p cr
         b 16 free
     end

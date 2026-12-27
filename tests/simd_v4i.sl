@@ -166,7 +166,7 @@ word part_6
     each "v4i_lows" `let x:v4i y:v4i z:v4i in x y v4i_lows end` `i 2 band if vb else va end i 4 / 16 * + i 1 band 4 * + u32@`
     each "v4i_highs" `let x:v4i y:v4i z:v4i in x y v4i_highs end` `i 2 band if vb else va end i 4 / 16 * + i 1 band 2 + 4 * + u32@`
     each "v4i_make" `let x:v4i y:v4i z:v4i in x v4i_3 y v4i_0 x v4i_1 z v4i_2 v4i_make end` `i 3 band match [0] => va 12 + [1] => vb [2] => va 4 + [_] => vc 8 + end i 4 / 16 * + u32@`
-    each "v4i_set" `let x:v4i y:v4i z:v4i in x y v4i_1 i 3 band v4i_set end` `i 3 band i 4 / 3 band == if vb i 4 / 16 * + 4 + else va i 4 * + end u32@`
+    each "v4i_set_lane" `let x:v4i y:v4i z:v4i in x y v4i_1 i 3 band swap v4i_set_lane end` `i 3 band i 4 / 3 band == if vb i 4 / 16 * + 4 + else va i 4 * + end u32@`
     whole "v4i_0" `v4i_0` `p 0 + i32@`
     whole "v4i_1" `v4i_1` `p 4 + i32@`
 end

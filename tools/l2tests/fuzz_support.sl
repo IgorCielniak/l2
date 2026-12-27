@@ -66,7 +66,7 @@ word char-tail
         an @
         while dup 0 > k @ 0 > and do
             1 -
-            a @ over + c@ 192 band 128 != if k @ 1 - k swap ! end
+            a @ over + u8@ 192 band 128 != if k @ 1 - k swap ! end
         end
         a @ over + an @ rot -
     end

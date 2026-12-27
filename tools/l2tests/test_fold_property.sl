@@ -290,12 +290,12 @@ end
 word arith?
     let a n in
         n 0 == if 0 ret end
-        a c@ is_space? not if 0 ret end
+        a u8@ is_space? not if 0 ret end
         a n ltrim
         # the mnemonic: letters, digits and _
         let b bn in
             0
-            while dup bn < if b over + c@ dup is_alnum? swap 95 == or else 0 end do 1 + end
+            while dup bn < if b over + u8@ dup is_alnum? swap 95 == or else 0 end do 1 + end
             b swap
             let m mn in
                 m mn "imul idiv div rol ror sar shr shl neg not" 32 split_char
@@ -332,7 +332,7 @@ word folded-left
             al @ strlist_len upto
                 al @ swap strlist_get
                 let l ln in
-                    ln 0 > if l c@ is_space? not else 0 end
+                    ln 0 > if l u8@ is_space? not else 0 end
                     if
                         l ln rtrim ":" ends_with? if
                             l ln 58 str_cut drop 2drop

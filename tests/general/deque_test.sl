@@ -23,7 +23,7 @@ word main
     dump_dq                                    # 4: -1 0 1 2
     dup dq_front puti 32 putc dup dq_back puti cr      # -1 2
     dup 2 dq_get puti cr                       # 1
-    dup 2 100 dq_set dump_dq                   # 4: -1 0 100 2
+    dup 2 100 dq_set_at dump_dq                # 4: -1 0 100 2
     dq_pop_front puti cr                       # -1
     dq_pop_back puti cr                        # 2
     dump_dq                                    # 2: 0 100

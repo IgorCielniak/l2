@@ -19,7 +19,7 @@ import regex.sl
 # Whether the string has a byte i, and it is in lo..hi.
 word __pt_in?
     let s n i lo hi in
-        i n < if s i + c@ dup lo >= swap hi <= and else 0 end
+        i n < if s i + u8@ dup lo >= swap hi <= and else 0 end
     end
 end
 
@@ -30,7 +30,7 @@ end
 # least one byte: -1 to -3).
 word __pt_seq
     let s n i in
-        s i + c@
+        s i + u8@
         let c in
             c 128 < if 1 ret end
             c 194 < c 244 > or if -1 ret end
@@ -66,7 +66,7 @@ word py-text
         n @ 16 + strbuf_new sb swap !
         begin
             i @ n @ >= if break end
-            s @ i @ + c@ 13 == if
+            s @ i @ + u8@ 13 == if
                 sb @ 10 strbuf_append_char drop
                 i i @ 1 + !
                 s @ n @ i @ 10 10 __pt_in? if i i @ 1 + ! end
@@ -91,7 +91,7 @@ end
 # 0.
 word __pt_eol
     let s n i in
-        s i + c@
+        s i + u8@
         let c in
             c 13 == if s n i 1 + 10 10 __pt_in? if 2 else 1 end ret end
             c 10 == c 11 == or c 12 == or c 28 >= c 30 <= and or if 1 ret end
@@ -151,7 +151,7 @@ word py-rstrip
             # (back to the start of the last character)
             begin
                 dup 0 == if break end
-                dup s @ + c@ 192 band 128 != if break end
+                dup s @ + u8@ 192 band 128 != if break end
                 1 -
             again
             let j in

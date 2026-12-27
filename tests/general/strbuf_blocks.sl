@@ -20,14 +20,14 @@ end
 word one
     let src fill len in
         16 strbuf_new let sb in
-            fill for i in sb 200 i + 255 band strbuf_append_char drop want @ i + 200 i + 255 band c! end
+            fill for i in sb 200 i + 255 band strbuf_append_char drop want @ i + 200 i + 255 band u8! end
             sb src len strbuf_append drop
-            len for i in src i + c@ want @ fill + i + swap c! end
+            len for i in src i + u8@ want @ fill + i + swap u8! end
             sb fill len + "a copy" check
             # a part of the buffer after itself
             sb strbuf_len 2 / let half in
                 sb sb strbuf_data half + half strbuf_append drop
-                half for i in want @ half + i + c@ want @ fill + len + i + swap c! end
+                half for i in want @ half + i + u8@ want @ fill + len + i + swap u8! end
                 sb fill len + half + "a part of itself" check
             end
             sb strbuf_free
@@ -38,7 +38,7 @@ end
 word main
     256 halloc want!
     64 halloc let from in
-        64 for i in from i + i 7 * 3 + c! end
+        64 for i in from i + i 7 * 3 + u8! end
         41 for len in 8 for at in 20 for fill in from at + fill len one end end end
         from hfree
     end

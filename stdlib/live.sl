@@ -68,7 +68,7 @@ end
 #__live_put_int [* | n] -> [*]
 word __live_put_int
     dup 9 > if dup 10 / __live_put_int end
-    10 % '0' + __live_sa 2 + __live_sa_n @ + swap c!
+    10 % '0' + __live_sa 2 + __live_sa_n @ + swap u8!
     __live_sa_n 1 +!
 end
 
@@ -123,11 +123,11 @@ word __live_field
     0 0
     let i n k v found in
         while i n < k 0 > and do
-            __live_buf i + c@ ' ' == if k 1 - k! end
+            __live_buf i + u8@ ' ' == if k 1 - k! end
             i 1 + i!
         end
-        while i n < if __live_buf i + c@ '0' - dup 0 >= swap 10 < and else 0 end do
-            v 10 * __live_buf i + c@ + '0' - v!
+        while i n < if __live_buf i + u8@ '0' - dup 0 >= swap 10 < and else 0 end do
+            v 10 * __live_buf i + u8@ + '0' - v!
             1 found! i 1 + i!
         end
         found if v else -1 end
@@ -148,10 +148,10 @@ word __live_ended
             # (past the name, which may hold anything)
             n 1 -
             let i in
-                while i 0 > if __live_buf i + c@ ')' != else 0 end do i 1 - i! end
+                while i 0 > if __live_buf i + u8@ ')' != else 0 end do i 1 - i! end
                 i 0 <= if -1 ret end
                 i 2 + i!
-                __live_buf i + c@ 'Z' != if -1 ret end
+                __live_buf i + u8@ 'Z' != if -1 ret end
                 # (the state is the 3rd field, how many threads there are the
                 # 20th, the exit code the 52nd)
                 i n 17 __live_field 2 > if -1 ret end
@@ -190,8 +190,8 @@ end
 word __live_num
     0 0
     let p v k in
-        while p c@ '0' - dup 0 >= swap 10 < and k 12 < and do
-            v 10 * p c@ + '0' - v!
+        while p u8@ '0' - dup 0 >= swap 10 < and k 12 < and do
+            v 10 * p u8@ + '0' - v!
             p 1 + p! k 1 + k!
         end
         k 0 == if -1 else v end p 1 +
@@ -230,10 +230,10 @@ word __live_request
             begin
                 k 80 >= if ret end
                 fd __live_buf k + 1 __live_read not if ret end
-                __live_buf k + c@ '\n' == if break end
+                __live_buf k + u8@ '\n' == if break end
                 k 1 + k!
             again
-            __live_buf k + 0 c!
+            __live_buf k + 0 u8!
             k 9 < if ret end
             __live_buf "L2LIVE 1 " memeq not if fd "error\nlive: another version of the protocol\n" __live_send ret end
         end

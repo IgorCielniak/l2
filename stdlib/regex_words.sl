@@ -137,16 +137,16 @@ end
 word __rxw_expand
     0 0 let sb m size r rn i c in
         while i rn < do
-            r i + c@ c! i 1 + i!
+            r i + u8@ c! i 1 + i!
             c '\\' == i rn < and not if sb c strbuf_append_char drop continue end
-            r i + c@ c! i 1 + i!
+            r i + u8@ c! i 1 + i!
             c '0' >= c '9' <= and if sb m size c '0' - __rxw_group continue end
             c 'g' == if
                 0 let g in
-                    i rn < if r i + c@ '<' == else 0 end if
+                    i rn < if r i + u8@ '<' == else 0 end if
                         i 1 + i!
-                        while i rn < if r i + c@ dup '0' >= swap '9' <= and else 0 end do
-                            g 10 * r i + c@ '0' - + g! i 1 + i!
+                        while i rn < if r i + u8@ dup '0' >= swap '9' <= and else 0 end do
+                            g 10 * r i + u8@ '0' - + g! i 1 + i!
                         end
                         i rn < if i 1 + i! end
                     end
@@ -169,7 +169,7 @@ word _rxw_replace
                 sb m size r rn __rxw_expand
                 at len + pos!
                 len 0 == if
-                    pos n < if sb t pos + c@ strbuf_append_char drop end
+                    pos n < if sb t pos + u8@ strbuf_append_char drop end
                     pos 1 + pos!
                 end
             end
@@ -276,11 +276,11 @@ word __rg-b 24 * __rg_prog @ + 16 + @ end
 compile-only
 
 #__rg-mark [*, pc:int | bit:int] -> [*]
-word __rg-mark let pc bit in __rg_marks @ pc + dup c@ bit bor c! end end
+word __rg-mark let pc bit in __rg_marks @ pc + dup u8@ bit bor u8! end end
 compile-only
 
 #__rg-mark? [*, pc:int | bit:int] -> [* | flag:flag]
-word __rg-mark? let pc bit in __rg_marks @ pc + c@ bit band 0 != end end
+word __rg-mark? let pc bit in __rg_marks @ pc + u8@ bit band 0 != end end
 compile-only
 
 #__rg-back? [* | pc:int] -> [* | flag:flag]
@@ -386,10 +386,10 @@ compile-only
 word __rg-add
     let s pc in
         pc __rg-op let op in
-            op __RG_CHAR == if s pc __rg-a + 1 c! ret end
+            op __RG_CHAR == if s pc __rg-a + 1 u8! ret end
             op __RG_CLASS == if s pc __rg-a 0 __rg-join-set ret end
             __rg-set let none in
-                op __RG_ANY == if none 10 + 1 c! end
+                op __RG_ANY == if none 10 + 1 u8! end
                 s none 1 __rg-join-set
                 none hfree
             end
@@ -407,18 +407,18 @@ word __rg-walk
     let s seen pc in
         begin
             pc __rg_np @ >= if ret end
-            seen pc + c@ if ret end
-            seen pc + 1 c!
+            seen pc + u8@ if ret end
+            seen pc + 1 u8!
             pc __rg-op let op in
                 pc __rg-byte? if s pc __rg-add ret end
                 op __RG_SPLIT == if 0 __rg_quiet! s seen pc __rg-a __rg-walk pc __rg-b pc!
                 elif op __RG_JMP == if pc __rg-a pc!
                 elif op __RG_PROGRESS == if s seen pc __rg-b __rg-walk pc 1 + pc!
                 elif op __RG_LOOKI == if 0 __rg_quiet! pc __rg-a pc!
-                elif op __RG_EOL == if s 10 + 1 c! s 256 + 1 c! ret
-                elif op __RG_STREND == if s 256 + 1 c! ret
+                elif op __RG_EOL == if s 10 + 1 u8! s 256 + 1 u8! ret
+                elif op __RG_STREND == if s 256 + 1 u8! ret
                 elif op __RG_MATCH == op __RG_LOOKEND == or op __RG_BREF == or if
-                    s s 1 __rg-join-set s 256 + 1 c! ret
+                    s s 1 __rg-join-set s 256 + 1 u8! ret
                 else pc 1 + pc! end
             end
         again
@@ -704,7 +704,7 @@ compile-only
 # registers are taken.
 word __rg-vectors?
     0 let m s size in
-        256 for b in s b + c@ size + size! end
+        256 for b in s b + u8@ size + size! end
         size 128 < if 0 ret end
         s 0 __rg-ranges let r in
             r list-length 6 > if 0 ret end
@@ -737,7 +737,7 @@ compile-only
 word __rg-scan
     __rg-label __rg-label __rg-label __rg-label let m s next scalar found done in
         s 256 __rg-all? if m nil "mov rdi, r8" __rg-put ret end
-        s 0 __rg-ranges list-length 2 == if s 0 __rg-ranges 1 list-get 255 == s c@ 0 == and else 0 end if ret end
+        s 0 __rg-ranges list-length 2 == if s 0 __rg-ranges 1 list-get 255 == s u8@ 0 == and else 0 end if ret end
         m s __rg-vectors? if
             m nil next ":" __rg-put
             m nil "lea rax, [rdi + 16]" __rg-put
@@ -794,7 +794,7 @@ compile-only
 # The bytes that are not in the set (and the end).
 word __rg-less
     __rg-set let s t in
-        257 for b in s b + c@ 0 == if t b + 1 c! end end
+        257 for b in s b + u8@ 0 == if t b + 1 u8! end end
         t
     end
 end
@@ -883,7 +883,7 @@ word __rg-greedy
     dup 1 + __rg-bytes over 3 + __rg-first 0 let m pc s f tells in
         # (tells: a place to go on from has a byte of f, or it is the end)
         f __rg-usable? tells!
-        s 256 + 0 c!
+        s 256 + 0 u8!
         # (when a byte of the loop cannot follow it, it can only end at its end)
         s f __rg-share? not tells and
         m __rg-count pc 3 + __rg-at
@@ -1004,10 +1004,10 @@ compile-only
 word __rg-lazy
     dup 1 + __rg-bytes over 3 + __rg-first 0 __rg-set let m pc s f tells stop in
         f __rg-usable? tells!
-        s 256 + 0 c!
+        s 256 + 0 u8!
         # (stop: the bytes where it may go on, or can take no more)
         257 for b in
-            tells if f b + c@ else 1 end s b + c@ 0 == or if stop b + 1 c! end
+            tells if f b + u8@ else 1 end s b + u8@ 0 == or if stop b + 1 u8! end
         end
         m __rg-count pc 3 + __rg-at
         __rg-label __rg-label __rg-label __rg-label __rg-label
@@ -1051,7 +1051,7 @@ word __rg-lazy
                 m nil end_ ":" __rg-put
                 # (at the text's end)
                 __rg_head @ pc == if m __rg-tried end
-                tells if f 256 + c@ else 1 end if
+                tells if f 256 + u8@ else 1 end if
                     m nil "jmp " on __rg-put
                 else
                     m nil "jmp " m __rg-fail __rg-put
@@ -1106,12 +1106,12 @@ word __rg-split
                             m a pc 1 + __rg-goto
                             m __rg-swap
                             m nil end_ ":" __rg-put
-                            m nil "jmp " fa 256 + c@ if a else b end __rg-at __rg-put
+                            m nil "jmp " fa 256 + u8@ if a else b end __rg-at __rg-put
                             m __rg-swap
                             ret
                         end
                         tb if m fb 0 a __rg-at __rg-test end
-                        ta if fa 256 + c@ else 1 end tb if fb 256 + c@ else 1 end let ea eb in
+                        ta if fa 256 + u8@ else 1 end tb if fb 256 + u8@ else 1 end let ea eb in
                             ea eb and if
                                 m nil end_ ":" __rg-put
                             else
@@ -1250,7 +1250,7 @@ compile-only
 word __rg-word-set
     __rg-set let s in
         256 for b in
-            b 'a' >= b 'z' <= and b 'A' >= b 'Z' <= and or b '0' >= b '9' <= and or b '_' == or if s b + 1 c! end
+            b 'a' >= b 'z' <= and b 'A' >= b 'Z' <= and or b '0' >= b '9' <= and or b '_' == or if s b + 1 u8! end
         end
         s
     end
@@ -1630,7 +1630,7 @@ word __rg-find
                 m nil "je .start" __rg-put
                 m nil "cmp byte [rdi - 1], 10" __rg-put
                 m nil "je .start" __rg-put
-                __rg-set let s in s 10 + 1 c! m s __rg-less __rg-scan end
+                __rg-set let s in s 10 + 1 u8! m s __rg-less __rg-scan end
                 m nil "cmp rdi, r8" __rg-put
                 m nil "jae .none" __rg-put
                 m nil "inc rdi" __rg-put
@@ -1638,7 +1638,7 @@ word __rg-find
                 m pc n __rg-find-bytes
             elif __rg_kind @ 1 == __rg_kind @ 4 == or usable or f 257 __rg-all? not and if
                 m f __rg-less __rg-scan
-                f 256 + c@ 0 == if
+                f 256 + u8@ 0 == if
                     m nil "cmp rdi, r8" __rg-put
                     m nil "jae .none" __rg-put
                 end
@@ -2076,17 +2076,17 @@ compile-only
 # Writes a character's bytes.
 word __rg-utf8
     let p u in
-        u 0x80 < if p u c! 1 ret end
-        u 0x800 < if p u 6 shr 0xc0 bor c! p 1 + u 63 band 0x80 bor c! 2 ret end
-        u 0x10000 < if p u 12 shr 0xe0 bor c! p 1 + u 6 shr 63 band 0x80 bor c! p 2 + u 63 band 0x80 bor c! 3 ret end
-        p u 18 shr 0xf0 bor c! p 1 + u 12 shr 63 band 0x80 bor c! p 2 + u 6 shr 63 band 0x80 bor c! p 3 + u 63 band 0x80 bor c! 4
+        u 0x80 < if p u u8! 1 ret end
+        u 0x800 < if p u 6 shr 0xc0 bor u8! p 1 + u 63 band 0x80 bor u8! 2 ret end
+        u 0x10000 < if p u 12 shr 0xe0 bor u8! p 1 + u 6 shr 63 band 0x80 bor u8! p 2 + u 63 band 0x80 bor u8! 3 ret end
+        p u 18 shr 0xf0 bor u8! p 1 + u 12 shr 63 band 0x80 bor u8! p 2 + u 6 shr 63 band 0x80 bor u8! p 3 + u 63 band 0x80 bor u8! 4
     end
 end
 compile-only
 
 #__rg-byte [*, addr:ptr | b:int] -> [* | n:int]
 # Writes a byte of a \xHH.
-word __rg-byte c! 1 end
+word __rg-byte u8! 1 end
 compile-only
 
 #__rg-read [* | tokens] -> [*, text:ptr, len:int | places]
@@ -2168,22 +2168,22 @@ compile-only
 word __rg-names
     list-new 0 let t n toks places names i in
         while i n < do
-            t i + c@ let c in
+            t i + u8@ let c in
                 c '\\' == if i 2 + i!
                 elif c '[' == if
                     # (a "]" right at its start is one of the set)
                     i 1 + i!
-                    i n < if t i + c@ '^' == else 0 end if i 1 + i! end
-                    i n < if t i + c@ ']' == else 0 end if i 1 + i! end
-                    while i n < if t i + c@ ']' != else 0 end do i t i + c@ '\\' == if 2 else 1 end + i! end
+                    i n < if t i + u8@ '^' == else 0 end if i 1 + i! end
+                    i n < if t i + u8@ ']' == else 0 end if i 1 + i! end
+                    while i n < if t i + u8@ ']' != else 0 end do i t i + u8@ '\\' == if 2 else 1 end + i! end
                     i 1 + i!
                 elif c '(' == if
                     i 1 + i!
-                    i n < if t i + c@ '?' == else 0 end if
-                        t i + 1 + c@ 'P' == if
+                    i n < if t i + u8@ '?' == else 0 end if
+                        t i + 1 + u8@ 'P' == if
                             i 3 + i!
                             i let from in
-                                while t i + c@ '>' != do i 1 + i! end
+                                while t i + u8@ '>' != do i 1 + i! end
                                 t from + i from - cells>string let name in
                                     name identifier? not if nil "a group's name is a field: " name " cannot be one" __rg-join toks places from __rg-place __rg-error end
                                     names name list-contains? name "all" string-equal? or if

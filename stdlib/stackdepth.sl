@@ -258,7 +258,7 @@ word __sd_index
     let a n b m in
         0 let i in
             while i m + n <= do
-                a i + n i - m - 1 + b c@ index_of_byte dup 0 < if ret end
+                a i + n i - m - 1 + b u8@ index_of_byte dup 0 < if ret end
                 i + i!
                 a i + m b m streq if i ret end
                 i 1 + i!
@@ -546,7 +546,7 @@ word __sd_names_add
                 a e __sd_word_end let q in
                     a q a - __sd_pack dup if bit bxor end       # (0: too long)
                     q 1 + a! 0
-                    while a c@ 32 != do 10 * a c@ + 48 - a 1 + a! end
+                    while a u8@ 32 != do 10 * a u8@ + 48 - a 1 + a! end
                     a 1 + a!
                     let key v in key if key __sd_name_slot key over swap ! 8 + v 1 + ! end end
                 end
@@ -608,10 +608,10 @@ word __sd_scan
     __sd Sd.text@ dup __sd Sd.len@ + 0
     let p e last:SdLabel in
         while p e < do
-            p c@ dup 'A' >= swap '?' == or if
+            p u8@ dup 'A' >= swap '?' == or if
                 p e __sd_word_end
                 let q in
-                    q p > if q e < if q c@ ':' == else 0 end else 0 end if
+                    q p > if q e < if q u8@ ':' == else 0 end else 0 end if
                         p q p - q 1 + last __sd_add_label last!
                     end
                 end
@@ -627,14 +627,14 @@ end
 word __sd_number
     0 let a n v in
         n 0 <= if 0 0 ret end
-        a c@ dup '\'' == swap '"' == or if
-            n 3 == if a 1 + c@ 1 else 0 0 end ret
+        a u8@ dup '\'' == swap '"' == or if
+            n 3 == if a 1 + u8@ 1 else 0 0 end ret
         end
-        a c@ dup '0' < swap '9' > or if 0 0 ret end
-        n 2 > if a c@ '0' == a 1 + c@ 32 bor 'x' == and else 0 end if
+        a u8@ dup '0' < swap '9' > or if 0 0 ret end
+        n 2 > if a u8@ '0' == a 1 + u8@ 32 bor 'x' == and else 0 end if
             2 let i in
                 while i n < do
-                    a i + c@ dup '_' == if drop else
+                    a i + u8@ dup '_' == if drop else
                         dup '9' <= if 48 - else 32 bor 87 - end
                         dup 0 < over 15 > or if drop 0 0 ret end
                         v 4 shl bor v!
@@ -645,7 +645,7 @@ word __sd_number
             v 1 ret
         end
         n for i in
-            a i + c@ dup '0' < over '9' > or if drop 0 0 ret end
+            a i + u8@ dup '0' < over '9' > or if drop 0 0 ret end
             48 - v 10 * + v!
         end
         v 1
@@ -684,7 +684,7 @@ word __sd_terms
         begin
             p e __sd_skip p!
             p e >= if ret end
-            p c@
+            p u8@
             let c in
                 c '+' == if p 1 + p! continue end
                 c '-' == if sign neg sign! p 1 + p! continue end
@@ -695,7 +695,7 @@ word __sd_terms
                     q p - 3 == if p 3 __sd_pack 0x747277 == if ret end end      # wrt
                     q e __sd_skip
                     let t in
-                        t e < if t c@ '*' == else 0 end if
+                        t e < if t u8@ '*' == else 0 end if
                             # a product: of numbers, or a scaled index
                             t 1 + e __sd_skip
                             let u in
@@ -729,12 +729,12 @@ end
 word __sd_arg
     let r:SdArg p e in
         -1 r.reg!
-        while e p > if e 1 - c@ 32 == e 1 - c@ 9 == or else 0 end do e 1 - e! end
+        while e p > if e 1 - u8@ 32 == e 1 - u8@ 9 == or else 0 end do e 1 - e! end
         # the words before it: a size, short, rel
         begin
             p e __sd_skip p!
             p e >= if ret end
-            p c@ '[' == if
+            p u8@ '[' == if
                 SD_M r.form!
                 r p 1 + e 1 - __sd_terms ret
             end
@@ -745,7 +745,7 @@ word __sd_arg
                     g 512 >= if
                         g 517 <= if g 513 == if 8 elif g 514 == if 4 elif g 515 == if 2 elif g 516 == if 1 else 16 end r.size! end
                         # (gs:[..], as gs [..])
-                        q p! p e < if p c@ ':' == else 0 end if p 1 + p! end
+                        q p! p e < if p u8@ ':' == else 0 end if p 1 + p! end
                         continue
                     end
                     g 0 >= q e == and if
@@ -789,7 +789,7 @@ word __sd_read_ins
         again
         op 0 < if
             SD_O_OTHER op!
-            p c@ 32 bor 'j' == if SD_O_JCC op!
+            p u8@ 32 bor 'j' == if SD_O_JCC op!
             elif q p - 8 > if
                 p 7 __sd_pack let mm in
                     mm 0x67686378706d63 == if SD_O_CPUID op!        # cmpxchg16b
@@ -850,9 +850,9 @@ word __sd_read
                             s z >= if break end
                             s z __sd_word_end
                             let q in
-                                q z < if q c@ ':' == q s > and else 0 end not if break end
+                                q z < if q u8@ ':' == q s > and else 0 end not if break end
                                 # (..@ labels leave the local ones alone)
-                                s c@ '.' == if s 1 + c@ '.' == else 0 end not if
+                                s u8@ '.' == if s 1 + u8@ '.' == else 0 end not if
                                     l prev s SD_O_LABEL __sd_new_ins
                                     dup SdIns.local.addr s ! dup SdIns.local_len.addr q s - !
                                     prev!
@@ -860,7 +860,7 @@ word __sd_read
                                 q 1 + z __sd_skip s!
                             end
                         again
-                        s z < if s c@ '%' != else 0 end if l prev s z s __sd_read_ins prev! end
+                        s z < if s u8@ '%' != else 0 end if l prev s z s __sd_read_ins prev! end
                     end
                     z e z - '\n' index_of_byte dup 0 < if drop e p! else z + 1 + p! end
                 end
@@ -1127,7 +1127,7 @@ word __sd_label_of
     let g:SdArg in
         g.label@ if g.label@ ret end
         g.name@ 0 == if 0 ret end
-        g.name@ c@ '.' == if 0 ret end
+        g.name@ u8@ '.' == if 0 ret end
         g.name@ g.len@ __sd_named
         dup g.label!
     end
@@ -1355,7 +1355,7 @@ const SD_CHECK_NATIVE 256
 word __sd_word?
     let l:SdLabel in
         l.len@ 2 < if 0 ret end
-        l.name@ c@ dup '_' == swap 'w' == l.name@ 1 + c@ dup '_' == swap 'r' == or and or
+        l.name@ u8@ dup '_' == swap 'w' == l.name@ 1 + u8@ dup '_' == swap 'r' == or and or
     end
 end
 
@@ -1733,10 +1733,10 @@ word __sd_oom_set?
             p e p - "oom_handler_global" __sd Sd.str.addr __sd_text __sd_index dup 0 < if drop 0 ret end
             p + p!
             # a load: `    mov REG, [rel ...`
-            p while dup 1 - c@ dup '\n' != swap ',' != and do 1 - end 1 - c@ ',' ==
+            p while dup 1 - u8@ dup '\n' != swap ',' != and do 1 - end 1 - u8@ ',' ==
             p 6 - 6 " [rel " __sd Sd.str.addr __sd_text streq and
-            p while dup 1 - c@ '\n' != do 1 - end p over - 'm' index_of_byte 0 >= and
-            p 18 + e < if p 18 + c@ ':' == else 0 end or
+            p while dup 1 - u8@ '\n' != do 1 - end p over - 'm' index_of_byte 0 >= and
+            p 18 + e < if p 18 + u8@ ':' == else 0 end or
             l if p l SdLabel.at@ >= to if p to SdLabel.at@ < else 1 end and else 0 end or
             not if 1 ret end
             p 18 + p!
@@ -1938,7 +1938,7 @@ end
 # A jump to the name: inside the word's code, or a last call.
 word __sd_goto
     let run:SdRun g:SdArg in
-        g.name@ if g.name@ c@ '.' == else 0 end if
+        g.name@ if g.name@ u8@ '.' == else 0 end if
             run.ins@ g.name@ g.len@ __sd_local dup if run swap __sd_reach else drop run SD_H_UNKNOWN 0 0 __sd_hole end
             ret
         end
@@ -2062,10 +2062,10 @@ word __sd_compare
                 run a size __sd_arg@ run b size __sd_arg@
                 let f l h f2 l2 h2 in
                     0 run.cmp!
-                    i.text@ c@ 32 bor 't' == if
+                    i.text@ u8@ 32 bor 't' == if
                         a.form@ SD_R == b.form@ SD_R == and a.reg@ b.reg@ == and not if ret end
                         0 l2!
-                    elif i.text@ c@ 32 bor 'c' != i.text@ 3 + c@ 32 > or if ret end
+                    elif i.text@ u8@ 32 bor 'c' != i.text@ 3 + u8@ 32 > or if ret end
                     f SD_INT == f2 SD_INT == and h 0 == and h2 0 == and size 4 >= and if
                         i run.cmp!
                         l l2 < if -1 elif l l2 > if 1 else 0 end run.order!
@@ -2132,7 +2132,7 @@ word __sd_exec
                     run b __sd_addr let f l h in
                         f SD_LAB == h 0 == and if
                             # (the code of a defer, which a throw runs)
-                            l SdLabel.name@ c@ 'L' == l SdLabel.outside@ not and l __sd_checks? not and if
+                            l SdLabel.name@ u8@ 'L' == l SdLabel.outside@ not and l __sd_checks? not and if
                                 l __sd_read __sd_after dup if SdIns.op@ SD_O_DATA != end if
                                     run.fun@ let fn:SdFun in fn.defers@ l __sd_link fn.defers! end
                                 end
@@ -2186,7 +2186,7 @@ word __sd_exec
                     end
                     run 0 __sd_top! run 1 __sd_top! run 11 __sd_top!
                 elif mm 19 == if
-                    i.text@ 1 + c@ 32 bor 'c' == if
+                    i.text@ 1 + u8@ 32 bor 'c' == if
                         run a 8 __sd_arg@ run b 8 __sd_arg@ let f l h f2 l2 h2 in
                             run f2 l2 h2 a 8 __sd_arg! run f l h b 8 __sd_arg!
                         end
@@ -2376,7 +2376,7 @@ word __sd_know
                     a q a - let name len in
                         q 1 + a!
                         4 for i in
-                            a c@ '-' == dup a + a! a e __sd_word_end let less to in
+                            a u8@ '-' == dup a + a! a e __sd_word_end let less to in
                                 v i 8 * + a to a - __sd_number drop less if neg end !
                                 to 1 + a!
                             end
@@ -2399,20 +2399,20 @@ word sd_text __sd Sd.str.addr __sd_text end
 word sd_label
     let a n reg in
         n 3 * 8 + __sd_new_rec 0 let b k in
-            b 'w' c! 1 k!
-            reg if b 1 + 'r' c! 2 k! end
-            b k + '_' c! k 1 + k!
-            n 0 == if b k + 'a' c! b k 1 + ret end
-            a c@ dup '0' >= swap '9' <= and if b k + '_' c! k 1 + k! end
+            b 'w' u8! 1 k!
+            reg if b 1 + 'r' u8! 2 k! end
+            b k + '_' u8! k 1 + k!
+            n 0 == if b k + 'a' u8! b k 1 + ret end
+            a u8@ dup '0' >= swap '9' <= and if b k + '_' u8! k 1 + k! end
             n for i in
-                a i + c@ let ch in
+                a i + u8@ let ch in
                     ch '0' >= ch '9' <= and ch 'a' >= ch 'z' <= and or ch 'A' >= ch 'Z' <= and or ch '_' == or if
-                        b k + ch c! k 1 + k!
+                        b k + ch u8! k 1 + k!
                     else
-                        b k + '_' c!
+                        b k + '_' u8!
                         2 for j in
                             ch j if 15 band else 4 shr end dup 10 < if 48 + else 87 + end
-                            b k + 1 + j + swap c!
+                            b k + 1 + j + swap u8!
                         end
                         k 3 + k!
                     end
@@ -2558,7 +2558,7 @@ word __sd_put_int
     32 __sd_new_rec 32 let n b at in
         n 0 < if "-" __sd_say n neg n! end
         begin
-            at 1 - at! b at + n 10 % 48 + c! n 10 / n!
+            at 1 - at! b at + n 10 % 48 + u8! n 10 / n!
             n 0 == if break end
         again
         b at + 32 at - __sd_put
@@ -2570,7 +2570,7 @@ end
 word __sd_hex
     0 let p v in
         2 for i in
-            p i + c@ let c in
+            p i + u8@ let c in
                 c '0' >= c '9' <= and if c 48 - elif c 'a' >= c 'f' <= and if c 87 - else -1 ret end
                 v 16 * + v!
             end
@@ -2583,16 +2583,16 @@ end
 # The word a label is: without w_ or wr_, _XX the byte it stands for.
 word __sd_put_name
     let l:SdLabel in
-        l.name@ l.len@ + l.name@ 1 + c@ '_' == if 2 else 3 end l.name@ + 0 let e p b in
-            l __sd_word? not if l.name@ c@ '$' == if l.name@ 1 + p! else l.name@ p! end end
+        l.name@ l.len@ + l.name@ 1 + u8@ '_' == if 2 else 3 end l.name@ + 0 let e p b in
+            l __sd_word? not if l.name@ u8@ '$' == if l.name@ 1 + p! else l.name@ p! end end
             8 __sd_new_rec b!
             # (a name that starts with a digit has a _ before it)
-            p 1 + e < if p c@ '_' == p 1 + c@ '0' >= and p 1 + c@ '9' <= and else 0 end if
+            p 1 + e < if p u8@ '_' == p 1 + u8@ '0' >= and p 1 + u8@ '9' <= and else 0 end if
                 p p 3 + e < if p 1 + __sd_hex else -1 end 32 > not if 1 + p! else p! end
             end
             while p e < do
-                p c@ '_' == p 2 + e < and if p 1 + __sd_hex else -1 end
-                dup 32 > over 127 < and if b swap c! b 1 __sd_put p 3 + p!
+                p u8@ '_' == p 2 + e < and if p 1 + __sd_hex else -1 end
+                dup 32 > over 127 < and if b swap u8! b 1 __sd_put p 3 + p!
                 else drop p 1 __sd_put p 1 + p! end
             end
         end
@@ -2610,8 +2610,8 @@ word __sd_same?
         l m == if 1 ret end
         l __sd_word? m __sd_word? and not if 0 ret end
         l.name@ l.len@ m.name@ m.len@ let a n b k in
-            a 1 + c@ 'r' == if a 1 + a! n 1 - n! end
-            b 1 + c@ 'r' == if b 1 + b! k 1 - k! end
+            a 1 + u8@ 'r' == if a 1 + a! n 1 - n! end
+            b 1 + u8@ 'r' == if b 1 + b! k 1 - k! end
             a 1 + n 1 - b 1 + k 1 - streq
         end
     end
@@ -2801,7 +2801,7 @@ compile-only
 word sd-string
     list-new let a n out in
         n for i in
-            a i + c@ let c in
+            a i + u8@ let c in
                 out c 10 == if "\n" elif c 32 >= c 126 <= and if __sd-ascii c 32 - dup 1 + string-slice else "?" end list-append drop
             end
         end

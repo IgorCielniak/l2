@@ -42,7 +42,7 @@ word past_store dup @ over 8 + 9 ! swap 8 + @ + end noinline
 #tests [*, p | i] -> [* | v]
 word tests
     over @ if 1 else 2 end
-    2 pick 2 pick + c@ if 10 + else 20 + end
+    2 pick 2 pick + u8@ if 10 + else 20 + end
     2 pick 8 + @ dup if 100 * + else drop 300 + end
     nip nip
 end noinline

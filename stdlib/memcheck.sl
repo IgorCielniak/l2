@@ -21,7 +21,7 @@
 #     freed by another allocator's free);
 #   - when a block leaves the quarantine, and at exit: its 0xfd bytes and
 #     guards (a write after its free); at exit, every live block's guards;
-#   - with =full, every @, !, c@, c! and +! through a heap block's guard or
+#   - with =full, every @, !, u8@, u8! and +! through a heap block's guard or
 #     a freed block (a read or write out of bounds or after the free), and
 #     the memory a system call reads or fills (see _mc_sys_look).
 #
@@ -360,7 +360,7 @@ end
 word _mc_n
     dup 0 < if "-" _mc_s neg end
     dup 9 > if dup 10 / _mc_n end
-    10 % '0' + _mc_out _mc_st 152 + @ + swap c!
+    10 % '0' + _mc_out _mc_st 152 + @ + swap u8!
     _mc_st 152 + dup @ 1 + !
 end
 
@@ -409,7 +409,7 @@ word _mc_own?
         0
         with i in
             while i @ 2 + n < do
-                a i @ + c@ ':' == a i @ + 1 + c@ '_' == and a i @ + 2 + c@ '_' == and if 1 ret end
+                a i @ + u8@ ':' == a i @ + 1 + u8@ '_' == and a i @ + 2 + u8@ '_' == and if 1 ret end
                 i i @ 1 + !
             end
         end
@@ -943,7 +943,7 @@ end
 
 ifdef __L2_CHECK_MEMORY_FULL
 #_mc_access [*, addr:ptr | info] -> [*]
-# core.sl's @, !, c@, c! and +! on a marked page: info the access's size,
+# core.sl's @, !, u8@, u8! and +! on a marked page: info the access's size,
 # plus 256 for a write (512: a system call's).  (They mark the thread busy while
 # it runs.)
 word _mc_access
@@ -1431,7 +1431,7 @@ word _mc_sys_init
     let l in
         l @ 0
         while 2dup > do
-            l over 1 + 8 * + @ _mc_sys_nrs + 1 c!
+            l over 1 + 8 * + @ _mc_sys_nrs + 1 u8!
             1 +
         end
         2drop

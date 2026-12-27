@@ -47,7 +47,7 @@ end noinline
 
 #bytes [*, a | n] -> [* | s]
 word bytes
-    let a n in 0 n for a r@ + c@ + end end
+    let a n in 0 n for a r@ + u8@ + end end
 end noinline
 
 #odd [*, a | n] -> [* | s]

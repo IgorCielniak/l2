@@ -317,7 +317,7 @@ word __dbe_kept
         bare aff SqAffinity.blob == and if
             v.v@ as ptr v.n@ _sq_number_text let n real all in
                 # (a number, but not one with blanks around it)
-                n v.n@ == all and v.n@ 0 > and if v.v@ as ptr c@ 33 >= else 0 end if real if SqAffinity.real else SqAffinity.numeric end aff! end
+                n v.n@ == all and v.n@ 0 > and if v.v@ as ptr u8@ 33 >= else 0 end if real if SqAffinity.real else SqAffinity.numeric end aff! end
             end
         end
         v aff sb _sq_apply
@@ -345,7 +345,7 @@ end
 # after a `=` it is an expression.
 word dbe_typed
     let f:DbvFile col:SqColumn text:str in
-        text.len 0 > if text.ptr c@ '=' == else 0 end not if col text __dbe_line_value ret end
+        text.len 0 > if text.ptr u8@ '=' == else 0 end not if col text __dbe_line_value ret end
         "SELECT " text.ptr 1 + text.len 1 - str_cat let sql:str in
             defer sql str_free end
             f sql dbq_new let q:DbQuery in
@@ -368,7 +368,7 @@ end
 word __dbe_hex
     let sb s:str in
         sb "x'" strbuf_append sb!
-        s.len for i in s.ptr i + c@ let b in sb b 16 < if '0' strbuf_append_char end b strbuf_append_hex sb! end end
+        s.len for i in s.ptr i + u8@ let b in sb b 16 < if '0' strbuf_append_char end b strbuf_append_hex sb! end end
         sb "'" strbuf_append
     end
 end
@@ -380,7 +380,7 @@ word __dbe_quoted
         s utf8_valid? s 0 index_of_byte 0 < and not if sb "CAST(" strbuf_append s __dbe_hex " AS TEXT)" strbuf_append ret end
         0 0 let open parts in
             s.len for i in
-                s.ptr i + c@ let b in
+                s.ptr i + u8@ let b in
                     b 32 < b 127 == or if
                         open if sb "'" strbuf_append sb! 0 open! end
                         sb parts if " || " strbuf_append end "char(" strbuf_append b strbuf_append_int ")" strbuf_append sb!
@@ -409,7 +409,7 @@ word dbe_text
             v.kind@ as int cell.kind!  v.v@ cell.v!  v.n@ cell.total!
             v.n@ 256 > v.kind@ SqKind.text >= and if
                 256 let n in
-                    v.kind@ SqKind.text == if while v.v@ as ptr n + c@ 0xc0 band 0x80 == n 250 > and do n 1 - n! end end
+                    v.kind@ SqKind.text == if while v.v@ as ptr n + u8@ 0xc0 band 0x80 == n 250 > and do n 1 - n! end end
                     n cell.n!
                 end
             else v.n@ cell.n! end
@@ -438,8 +438,8 @@ word dbe_plain
             0 let clear in
                 one strbuf_str let s:str in
                     s utf8_valid? clear!
-                    s.len 0 > if s.ptr c@ '=' == if 0 clear! end end
-                    s.len for k in s.ptr k + c@ let b in b 32 < b 127 == or if 0 clear! break end end end
+                    s.len 0 > if s.ptr u8@ '=' == if 0 clear! end end
+                    s.len for k in s.ptr k + u8@ let b in b 32 < b 127 == or if 0 clear! break end end end
                     clear if col s __dbe_line_value let back:SqValues in back 0 vs i dbe_exact? clear! back sq_values_free end end
                     clear if sb s strbuf_append ret end
                 end

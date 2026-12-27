@@ -217,7 +217,7 @@ word loopback
     2 2 0 syscall.socket let s in
         s 0 < if ret end
         64 halloc let r in
-            r 64 0 memset r "lo" memcpy 2drop r 16 + 0x41 c!
+            r 64 0 memset r "lo" memcpy 2drop r 16 + 0x41 u8!
             s 0x8914 r syscall.ioctl ignore
             r hfree
         end
@@ -312,7 +312,7 @@ word copy_locals
                     # (embed NAME "path")
                     l i strlist_get "embed" streq if 2 else 1 end i + l strlist_len 1 - min let k in
                         l k strlist_get let p:str in
-                            p.ptr c@ '"' == p.len 2 > and if p.ptr 1 + p.len 2 - p.len! p.ptr! end
+                            p.ptr u8@ '"' == p.len 2 > and if p.ptr 1 + p.len 2 - p.len! p.ptr! end
                             p is_absolute? not d p path_join is_file? and if
                                 to p path_join exists? not if
                                     d p path_join to p path_join copy_in
@@ -528,8 +528,8 @@ word json-text
             l q index_of let i in
                 i 0 < if "" ret end
                 i q.len + i! i let e in
-                    while e l.len < if l.ptr e + c@ '"' != else 0 end do
-                        l.ptr e + c@ '\\' == if e 2 + else e 1 + end e!
+                    while e l.len < if l.ptr e + u8@ '"' != else 0 end do
+                        l.ptr e + u8@ '\\' == if e 2 + else e 1 + end e!
                     end
                     l.ptr i + e l.len min i -
                 end
@@ -544,9 +544,9 @@ word without-numbers
     let s:str in
         s.len 8 + strbuf_new let sb in
             s.len for i in
-                s.ptr i + c@ is_digit? if
-                    i 0 == if 1 else s.ptr i + 1 - c@ is_digit? not end if sb "#" strbuf_append drop end
-                else sb s.ptr i + c@ strbuf_append_char drop end
+                s.ptr i + u8@ is_digit? if
+                    i 0 == if 1 else s.ptr i + 1 - u8@ is_digit? not end if sb "#" strbuf_append drop end
+                else sb s.ptr i + u8@ strbuf_append_char drop end
             end
             sb strbuf_detach
         end
@@ -1027,7 +1027,7 @@ word count-text let n one:str in n int>str " " str_cat one str_cat n 1 != if "s"
 word names-kept
     strlist_new g_chain @ strlist_extend
     g_reason @ g_reasonn @ str_copy let s:str in
-        s.len for i in s.ptr i + c@ dup is_alnum? over '_' == or over '-' == or over '?' == or swap 127 > or not if s.ptr i + ' ' c! end end
+        s.len for i in s.ptr i + u8@ dup is_alnum? over '_' == or over '-' == or over '?' == or swap 127 > or not if s.ptr i + ' ' u8! end end
         s split_ws strlist_extend
     end
 end

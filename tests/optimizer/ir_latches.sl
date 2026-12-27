@@ -10,7 +10,7 @@ word runs
     over + 0 1 2
     let p e x y z in
         while p e < do
-            p c@
+            p u8@
             let c in
                 c 'a' < if x 1 + x! p 1 + p!
                 elif c 'n' < if y c + 1009 % y! p 1 + p!

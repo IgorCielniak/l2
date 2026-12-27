@@ -29,7 +29,7 @@ word main
         a da_len puti cr               # a is unchanged: 5
 
         a q( square ) da_map show
-        a 3 0 da_set                   # 3 20 30 40 50
+        a 0 3 da_set_at                # 3 20 30 40 50
         a q( odd? ) da_filter show         # 3
         a q( 25 > ) da_filter show
         a q( drop 0 ) da_filter show

@@ -55,7 +55,7 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
   (`f32`, `f64`), a `ptr` or a `byte` (`u8`); one given by a width (`field x 8`) has none.
 - A `let` or `with` name without a kind has that of what is stored in it.
 - An address that is certainly 0 (a literal, a const, a local that holds nothing else, a pointer in the branch where it was
-  found to be 0) is told where a word surely reads or writes there: `@`, `!`, `c@`, `c!` and the like, `+!`, `cell@`, `memcpy`,
+  found to be 0) is told where a word surely reads or writes there: `@`, `!`, `u8@`, `u8!` and the like, `+!`, `cell@`, `memcpy`,
   `memset`, a struct's field (`warning-address-zero`). A 0 that is passed on is not: `0 free`. Dividing by such a 0 is
   `warning-divide-by-zero`. Where it is meant, `0 as ptr @` and `0 as int /` are not checked.
 - `!` takes [addr value]. An address stored at a number is told as swapped, with what to write: `0 total !` is `total 0 !` or

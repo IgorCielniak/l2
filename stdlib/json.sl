@@ -130,7 +130,7 @@ word __json_text_node
         dup 8 + over 32 + !
         dup 16 + k !
         dup 24 + 0 !
-        dup 32 + p k memcpy + 0 c!
+        dup 32 + p k memcpy + 0 u8!
     end
 end
 
@@ -139,7 +139,7 @@ end
 word __json_copy
     dup 1 + halloc
     dup 2swap let d p n in
-        d p n memcpy + 0 c!
+        d p n memcpy + 0 u8!
     end
 end
 
@@ -567,7 +567,7 @@ word __json_drop_items swap 72 + swap ! end
 #__json_peek [* | ps:ptr] -> [* | byte:byte]
 # The byte at the position, -1 at the end.
 word __json_peek
-    dup 16 + @ swap 8 + @ over > if c@ else drop -1 end
+    dup 16 + @ swap 8 + @ over > if u8@ else drop -1 end
 end
 
 #__json_advance [* | ps:ptr] -> [*]
@@ -734,7 +734,7 @@ word __json_number
                     # not an integer that fits: keep the text
                     drop let p k in
                         ps k 1 + JSON_NUMBER 0 __json_new
-                        dup 32 + p k memcpy + 0 c!
+                        dup 32 + p k memcpy + 0 u8!
                         dup 8 + over 32 + !
                         dup 16 + k !
                     end
@@ -752,7 +752,7 @@ word __json_string_end
         begin
             q @ e @ q @ - _plain_len q @ + q swap !
             q @ e @ >= if 0 break end
-            q @ c@ dup 34 == if drop q @ break end
+            q @ u8@ dup 34 == if drop q @ break end
             92 == if q q @ 1 + ! end
             q q @ 1 + !
         again
@@ -837,24 +837,24 @@ end
 word __json_put_utf8
     let d cp in
         cp 128 < if
-            d cp c!
+            d cp u8!
             d 1 +
         else
             cp 2048 < if
-                d cp 6 shr 192 bor c!
-                d 1 + cp 63 band 128 bor c!
+                d cp 6 shr 192 bor u8!
+                d 1 + cp 63 band 128 bor u8!
                 d 2 +
             else
                 cp 65536 < if
-                    d cp 12 shr 224 bor c!
-                    d 1 + cp 6 shr 63 band 128 bor c!
-                    d 2 + cp 63 band 128 bor c!
+                    d cp 12 shr 224 bor u8!
+                    d 1 + cp 6 shr 63 band 128 bor u8!
+                    d 2 + cp 63 band 128 bor u8!
                     d 3 +
                 else
-                    d cp 18 shr 240 bor c!
-                    d 1 + cp 12 shr 63 band 128 bor c!
-                    d 2 + cp 6 shr 63 band 128 bor c!
-                    d 3 + cp 63 band 128 bor c!
+                    d cp 18 shr 240 bor u8!
+                    d 1 + cp 12 shr 63 band 128 bor u8!
+                    d 2 + cp 6 shr 63 band 128 bor u8!
+                    d 3 + cp 63 band 128 bor u8!
                     d 4 +
                 end
             end
@@ -917,7 +917,7 @@ word __json_read_key
                 dup 0 < if
                     drop 0 0
                 else
-                    buf over + 0 c!
+                    buf over + 0 u8!
                     ps __json_advance
                     buf swap
                 end
@@ -941,7 +941,7 @@ word __json_string_node
                 else
                     n 8 + n 32 + !
                     n 16 + over !
-                    n 32 + + 0 c!
+                    n 32 + + 0 u8!
                     ps __json_advance
                     n
                 end
@@ -1092,7 +1092,7 @@ word __json_report
             # line and column, counted from 1
             1 ps @ ps @ with line p sol in
                 while p @ ps 40 + @ < do
-                    p @ c@ 10 == if
+                    p @ u8@ 10 == if
                         line line @ 1 + !
                         sol p @ 1 + !
                     end
@@ -1219,7 +1219,7 @@ word json_emit_string
             dup p @ + p swap !
             k @ swap - k swap !
             k @ 0 == if break end
-            sb @ p @ c@ match
+            sb @ p @ u8@ match
                 [34] => "\\\"" strbuf_append
                 [92] => "\\\\" strbuf_append
                 [10] => "\\n" strbuf_append
@@ -1229,8 +1229,8 @@ word json_emit_string
                 [12] => "\\f" strbuf_append
                 [_] =>
                     "\\u00" strbuf_append
-                    p @ c@ 4 shr hex_char strbuf_append_char
-                    p @ c@ 15 band hex_char strbuf_append_char
+                    p @ u8@ 4 shr hex_char strbuf_append_char
+                    p @ u8@ 15 band hex_char strbuf_append_char
             end
             drop
             p p @ 1 + !

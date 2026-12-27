@@ -215,7 +215,7 @@ word __heap_inner?
     let p:HeapPlace in
         p.std@ not if 0 ret end
         p.name@ p.name_len@ ':' index_of_byte 1 +
-        let k in k p.name_len@ < if p.name@ k + c@ '_' == else 0 end end
+        let k in k p.name_len@ < if p.name@ k + u8@ '_' == else 0 end end
     end
 end
 
@@ -346,7 +346,7 @@ word heap_free
     let h:Heap in
         h.places@ if
             h.places@ hm_cap for i in
-                h.places@ hm_flags i + c@ 1 == if h.places@ hm_vals i 8 * + @ let p:HeapPlace in p.name@ p.name_len@ str_free p hfree end end
+                h.places@ hm_flags i + u8@ 1 == if h.places@ hm_vals i 8 * + @ let p:HeapPlace in p.name@ p.name_len@ str_free p hfree end end
             end
             h.places@ hm_free
         end
@@ -381,7 +381,7 @@ word heap_open
         h 8 __heap_cell swap - h.slide!
         # (another build's profile: its addresses are not this one's; only a
         # position independent program runs elsewhere than its file says)
-        h.slide@ h.elf@ Elf.data@ 16 + c@ 3 == if 4095 band end
+        h.slide@ h.elf@ Elf.data@ 16 + u8@ 3 == if 4095 band end
         h.elf@ "__l2_text_end" elf_sym_find if h.slide@ + h 104 __heap_cell != else drop 1 end or if
             h heap_free fa fn " is of another build of " str_cat pa pn str_cat " (run it again)" str_cat __heap_fail ret
         end
@@ -392,7 +392,7 @@ word heap_open
         h __heap_find_std
         # (the places read before the directory was known)
         h.places@ hm_cap for i in
-            h.places@ hm_flags i + c@ 1 == if
+            h.places@ hm_flags i + u8@ 1 == if
                 h.places@ hm_vals i 8 * + @ let q:HeapPlace in h h q heap_place_file __heap_std? q.std! end
             end
         end

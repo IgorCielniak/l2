@@ -36,14 +36,14 @@ word main
     # every length 0..129 (the length as the seed), xored; and a seed
     256 alloc 0 0
     with buf acc i in
-        200 for buf @ i @ + i @ 7 * 3 + 255 band c! i i @ 1 + ! end
+        200 for buf @ i @ + i @ 7 * 3 + 255 band u8! i i @ 1 + ! end
         0 i swap !
         130 for
             i @ buf @ i @ xxh64_seed acc @ bxor acc swap !
             i i @ 1 + !
         end
         acc @ putu cr
-        200 for buf @ 200 r@ - + 200 r@ - 255 band c! end
+        200 for buf @ 200 r@ - + 200 r@ - 255 band u8! end
         12345 buf @ 200 xxh64_seed putu cr
         buf @ 256 free
     end

@@ -118,7 +118,7 @@ word getc
         dup -4 ==
     do drop end
     dup 1 == if
-        drop getc_buffer c@
+        drop getc_buffer u8@
     elif dup 0 == if
         drop -1
     end
@@ -487,9 +487,9 @@ end
 word arg_commented?
     with a n in
         n @ 2 < if 0 ret end
-        a @ c@ '-' != if 0 ret end
-        a @ 1 + c@ '/' == if 1 ret end
-        n @ 3 >= if a @ 1 + c@ '-' == a @ 2 + c@ '/' == and else 0 end
+        a @ u8@ '-' != if 0 ret end
+        a @ 1 + u8@ '/' == if 1 ret end
+        n @ 3 >= if a @ 1 + u8@ '-' == a @ 2 + u8@ '/' == and else 0 end
     end
 end
 
@@ -500,12 +500,12 @@ end
 word arg_comments_out?
     with a n o on in
         a @ n @ arg_commented? not if 0 ret end
-        a @ 1 + c@ '/' == if 1 else 2 end
+        a @ 1 + u8@ '/' == if 1 else 2 end
         with d in
             n @ on @ 1 + != if 0 ret end
             on @ d @ <= if 0 ret end
             a @ o @ d @ memeq not if 0 ret end
-            o @ d @ + c@ '-' == if 0 ret end
+            o @ d @ + u8@ '-' == if 0 ret end
             a @ d @ + 1 + o @ d @ + on @ d @ - memeq
         end
     end
@@ -566,9 +566,9 @@ word env_lookup
                 # "NAME=value": the name, then '=' (a byte at a time: the
                 # variable may be shorter than the name)
                 0
-                while dup nl @ < if s @ over + c@ na @ 2 pick + c@ == else 0 end do 1 + end
+                while dup nl @ < if s @ over + u8@ na @ 2 pick + u8@ == else 0 end do 1 + end
                 nl @ >= if
-                    s @ nl @ + c@ 61 == if
+                    s @ nl @ + u8@ 61 == if
                         s @ nl @ + 1 + dup strlen 1 ret
                     end
                 end

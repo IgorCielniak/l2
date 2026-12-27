@@ -98,7 +98,7 @@ word files
             path "" file_write ignore  path 3 Node.open refused
             all str_copy let cut:str in
                 path cut.ptr 1 + cut.len 1 - file_write ignore  path 3 Node.open refused
-                cut.ptr 64 + 9 c!  path cut file_write ignore
+                cut.ptr 64 + 9 u8!  path cut file_write ignore
                 path 3 Node.open dup 0 > show rel_close
                 path 3 Node.open_checked refused
                 cut str_free
@@ -132,9 +132,9 @@ word reach
         n.id@ n.left@ deep 1 - reach + n.right@ deep 1 - reach + sum!
         n.far@ dup if Late.back@ deep 1 - reach end sum + sum!
         3 for i in i n.kids@[] deep 1 - reach sum + sum! end
-        n.label.text@ for i in dup i + c@ sum + sum! end drop
+        n.label.text@ for i in dup i + u8@ sum + sum! end drop
         n.items@ for i in dup i Item.[] Item.a@ sum + sum! end drop
-        n.labels@ for i in dup i Label.[] Label.text@ for i in dup i + c@ sum + sum! end drop end drop
+        n.labels@ for i in dup i Label.[] Label.text@ for i in dup i + u8@ sum + sum! end drop end drop
         n.one@ dup if u16@ end sum + sum!
         sum
     end
@@ -152,7 +152,7 @@ word damaged
                 page room + n - 0 0 let at good bad in
                     3000 for
                         at a n memcpy 2drop
-                        3 random 1 + for at n 64 - random 64 + + 3 random if 256 random else 0 end c! end
+                        3 random 1 + for at n 64 - random 64 + + 3 random if 256 random else 0 end u8! end
                         at n 3 Node.at let m in
                             m 0 < if bad 1 + bad!
                             elif m Node.verify if good 1 + good! m Node.root 4 reach drop

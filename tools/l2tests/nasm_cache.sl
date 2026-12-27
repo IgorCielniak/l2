@@ -192,10 +192,10 @@ word reads-more?
         0
         with i in
             while i @ n < do
-                a i @ + c@
+                a i @ + u8@
                 dup '%' == if
                     drop i @ 1 + n < if
-                        a i @ + 1 + c@
+                        a i @ + 1 + u8@
                         dup '!' == if drop 1 ret end
                         32 bor dup 'i' == over 'd' == or swap 'p' == or if
                             a i @ + n i @ - 12 min to_lower
@@ -205,8 +205,8 @@ word reads-more?
                     end
                 elif 32 bor 'i' == if
                     a i @ + n i @ - 6 min to_lower "incbin" streq if 1 ret end
-                elif a i @ + c@ '_' == i @ 1 + n < and if
-                    a i @ + 1 + c@ '_' == if
+                elif a i @ + u8@ '_' == i @ 1 + n < and if
+                    a i @ + 1 + u8@ '_' == if
                         a i @ + 2 + n i @ - 2 - 0 max
                         2dup "?" starts_with? if 1 - swap 1 + swap end
                         2dup "DATE" starts_with? 2 pick 2 pick "TIME" starts_with? or
@@ -225,7 +225,7 @@ end
 word zeros?
     let a n in
         n 8 / upto 8 * a + @ if 0 ret end end
-        n 8 % upto a + n 8 / 8 * + c@ if 0 ret end end
+        n 8 % upto a + n 8 / 8 * + u8@ if 0 ret end end
         1
     end
 end

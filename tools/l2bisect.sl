@@ -641,7 +641,7 @@ word subject
         c cn 10 min "  " str_cat "log -1 --format=%s " c cn str_cat git-out
         # (cut at a character's start)
         let a n in
-            n 72 > if 72 n! while a n + c@ 192 band 128 == do n 1 - n! end end
+            n 72 > if 72 n! while a n + u8@ 192 band 128 == do n 1 - n! end end
             a n str_cat
         end
     end

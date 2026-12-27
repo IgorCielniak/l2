@@ -975,7 +975,7 @@ word cmd-add
                 let ga gn in
                     ga gn file_read if
                         2dup "deps/" contains? not if
-                            dup if 2dup + 1 - c@ 10 != if ga gn "\n" file_append drop end end
+                            dup if 2dup + 1 - u8@ 10 != if ga gn "\n" file_append drop end end
                             ga gn "deps/\n" file_append drop
                         end
                         str_free
@@ -1763,7 +1763,7 @@ word def-tokens
                     k @ ls strlist_len >= if break end
                     ls k @ strlist_get trim
                     let a an in
-                        an 0 > if a c@ '#' != else 0 end if
+                        an 0 > if a u8@ '#' != else 0 end if
                             a an split_ws
                             let u in
                                 u strlist_len upto u swap strlist_get out @ -rot strlist_push out swap ! end
@@ -1852,9 +1852,9 @@ word commented-above?
                 ls k @ 1 - strlist_get trim
                 let a an in
                     an 0 == if 0 ret end
-                    a c@ '#' != if 0 ret end
+                    a u8@ '#' != if 0 ret end
                     a 1 + an 1 - " " strip_prefix drop let b bn in
-                        bn nn > if b nn na nn streq b nn + c@ 32 == and if 1 ret end end
+                        bn nn > if b nn na nn streq b nn + u8@ 32 == and if 1 ret end end
                     end
                 end
                 k k @ 1 - !
@@ -1908,7 +1908,7 @@ word block-top
         begin
             dup 1 <= if ret end
             ls over 2 - strlist_get trim
-            let a an in an 0 > if a c@ '#' == else 0 end end
+            let a an in an 0 > if a u8@ '#' == else 0 end end
             not if ret end
             1 -
         again
@@ -1930,7 +1930,7 @@ word effects-text
                         ci if
                             0
                             with k in
-                                while k @ ln < if la k @ + c@ dup 32 == swap 9 == or else 0 end do k k @ 1 + ! end
+                                while k @ ln < if la k @ + u8@ dup 32 == swap 9 == or else 0 end do k k @ 1 + ! end
                                 la k @ strbuf_append
                             end
                             cs ci 1 - strlist_get strbuf_append 10 strbuf_append_char
@@ -2186,7 +2186,7 @@ word live-program
         "/proc/" pid int>str str_cat "/cmdline" str_cat file_read not if 2drop ret end
         let line n in
             # (a 0 after each argument)
-            n for i in line i + c@ 0 == if line i + ' ' c! end end
+            n for i in line i + u8@ 0 == if line i + ' ' u8! end end
             pid puti " " write_buf line n trim puts
         end
     end
@@ -2306,7 +2306,7 @@ word entries
                 let a n in
                     n 0 == if 0 of! end
                     a n "    l2 " starts_with? if
-                        a 4 + n 4 - ca cn starts_with? n 4 cn + == if 1 else a 4 cn + + c@ 32 == end and of!
+                        a 4 + n 4 - ca cn starts_with? n 4 cn + == if 1 else a 4 cn + + u8@ 32 == end and of!
                     end
                     of if a 4 + n 4 - puts end
                 end

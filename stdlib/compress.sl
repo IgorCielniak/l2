@@ -43,7 +43,7 @@ const __INF_OFFS 5424
 # The input's next byte put above the bits waiting.
 inline word __inf_more
     let s in
-        s @ s 16 + @ + c@ s 32 + @ shl s 24 + @ bor s 24 + swap !
+        s @ s 16 + @ + u8@ s 32 + @ shl s 24 + @ bor s 24 + swap !
         s 16 + 1 +!
         s 32 + 8 +!
     end
@@ -197,7 +197,7 @@ word __inf_run
                     n k 8 * + n!
                 else
                     while n 48 < p end_ < and do
-                        p c@ n shl bits bor bits!
+                        p u8@ n shl bits bor bits!
                         p 1 + p!
                         n 8 + n!
                     end
@@ -215,7 +215,7 @@ word __inf_run
             n 0 < if break end
             bits k shr bits!
             sym 256 < if
-                out sym c!
+                out sym u8!
                 out 1 + out!
                 continue
             end
@@ -265,7 +265,7 @@ word __inf_run
                 len out!
             else
                 begin
-                    out from c@ c!
+                    out from u8@ u8!
                     from 1 + from!
                     out 1 + out!
                     out len >= if break end
@@ -449,7 +449,7 @@ end
 word zlib_decompress
     let a n in
         n 6 < if 0 0 0 ret end
-        a c@ a 1 + c@
+        a u8@ a 1 + u8@
         let cmf flg in
             cmf 15 band 8 != cmf 4 shr 7 > or
             cmf 8 shl flg + 31 % 0 != or flg 32 band or if 0 0 0 ret end
@@ -469,8 +469,8 @@ end
 word __gz_member
     let sb a n in
         n 18 < if 0 ret end
-        a c@ 31 != a 1 + c@ 139 != or a 2 + c@ 8 != or if 0 ret end
-        a 3 + c@ 10
+        a u8@ 31 != a 1 + u8@ 139 != or a 2 + u8@ 8 != or if 0 ret end
+        a 3 + u8@ 10
         with flg i in
             flg @ 4 band if
                 i @ 2 + n > if 0 ret end
@@ -894,7 +894,7 @@ word __def_same
         0
         let n in
             while n 8 + m <= if a n + @ b n + @ == else 0 end do n 8 + n! end
-            while n m < if a n + c@ b n + c@ == else 0 end do n 1 + n! end
+            while n m < if a n + u8@ b n + u8@ == else 0 end do n 1 + n! end
             n
         end
     end
@@ -913,7 +913,7 @@ word __def_find
                 while at 0 > if i at - 32767 < tries 0 > and else 0 end do
                     at 1 -
                     let p in
-                        a p + best + c@ a i + best + c@ == if
+                        a p + best + u8@ a i + best + u8@ == if
                             a p + a i + max __def_same
                             let l in l best > if l best! i p - dist! l max == if break end end end
                         end
@@ -971,7 +971,7 @@ word __deflate_onto
                     l 1 - for k in a i k + 1 + n head prev __def_note end
                     i l + i!
                 else
-                    s a i + c@ __def_put
+                    s a i + u8@ __def_put
                     i 1 + i!
                 end
             end

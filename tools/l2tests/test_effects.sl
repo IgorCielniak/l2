@@ -386,7 +386,7 @@ test "an :asm word's output without a register is the input of its letter or nam
 :asm plus { inc rax } ;
 [a:rbx a:rax -> a:rax]
 :asm later { } ;
-word main 1 2 turn puti puti \"a\" plus puti c@ puti 3 4 later puti 0 end
+word main 1 2 turn puti puti \"a\" plus puti u8@ puti 3 4 later puti 0 end
 " "122974" prints
 end
 
@@ -499,7 +499,7 @@ global room
 word rest 7 band end
 word inner + 1 + end
 word through 8 inner end
-word filled over + 1 - 7 c! end
+word filled over + 1 - 7 u8! end
 word count 7 band end
 word main
     room rest puti room through ignore 16 alloc dup 16 filled drop 16 free 5 count puti

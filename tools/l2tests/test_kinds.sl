@@ -69,7 +69,7 @@ word main
     3 as Fd \"hi\" fd-puts
     \"xyz\" 4 as Fd 5 as Point
     let s:Span n:Fd p:Point in
-        s puts s.len puti s.ptr c@ puti n as int puti p as int puti cr
+        s puts s.len puti s.ptr u8@ puti n as int puti p as int puti cr
         \"q\" s! s puts 8 n! n as int puti cr
     end
     both let sp:str fd in sp puts fd as int puti cr end
@@ -322,7 +322,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "1 if mk else 0 end point" ) ( "1 2 < if 1 else mk end drop" )
     ( "0 let i in while i 9 < do i num i 1 + i! end end" ) ( "mk 5 for dup point 8 + end addr" )
     ( "1.5 2.5 f+ 0.0 f< num" ) ( "mk Point.r@ let r in r r f* f>s 2drop end" ) ( "5 untold point" )
-    ( "&main addr 'a' num" ) ( "1.5 2.5 * 0.5 < num" ) ( "\"abc\" for dup c@ num 1 + end drop" )
+    ( "&main addr 'a' num" ) ( "1.5 2.5 * 0.5 < num" ) ( "\"abc\" for dup u8@ num 1 + end drop" )
     ( "mk 4 shr 7 % num mk 16 % num mk -16 band addr mk 15 band num 15 mk band num mk 1 bor addr" )
     ( "Same_eleven 1 + num Eleven num" )
     ( "3 as Fd dup 3 == swap dup == 2drop" ) ( "mk as int num mk as Other other" )
@@ -868,7 +868,7 @@ test-each "what fits a C function"
     ( "1.5 twice 2.0 * fputln" ) ( "RED next_color hue drop" ) ( "7 next_color GREEN == drop" )
     ( "5 1 + next_color 3 + drop" ) ( "SQUARE next_shape ROUND == drop" ) ( "RED GREEN bor next_color drop" )
     ( "RED SQUARE == drop" ) ( "mk px mk py + drop" ) ( "mk 8 + px drop" ) ( "0 px drop" ) ( "\"abc\" drop len 1 - drop" )
-    ( "RED is_red if RED name_of c@ drop end" ) ( "8 alloc as Size mk area drop" ) ( "mk size_of mk area drop" ) ( "1 1.5 1 sum 1.0 + fputln" ) ( "\"a\" drop 1 2 2 log_to 1 + drop" ) ( "1 2 1.5 \"a\" 4 sum fputln drop" )
+    ( "RED is_red if RED name_of u8@ drop end" ) ( "8 alloc as Size mk area drop" ) ( "mk size_of mk area drop" ) ( "1 1.5 1 sum 1.0 + fputln" ) ( "\"a\" drop 1 2 2 log_to 1 + drop" ) ( "1 2 1.5 \"a\" 4 sum fputln drop" )
     let b bn in
         b bn c-body
         err "" assert-str=
@@ -1182,9 +1182,9 @@ test-each "address 0 and division by 0, where it is certain"
     ( "0 @ drop" "address-zero" "'@' at address 0, where nothing is: the program stops there (`0 as ptr` is not checked)" )
     ( "NUL @ drop" "address-zero" "'@' at address 0" )
     ( "0 0 !" "address-zero" "'!' at address 0" )
-    ( "0 dup c@ + drop" "address-zero" "'c@' at address 0" )
+    ( "0 dup u8@ + drop" "address-zero" "'u8@' at address 0" )
     ( "0 let p in p @ drop end" "address-zero" "'@' at address 0" )
-    ( "0 5 c!" "address-zero" "'c!' at address 0" )
+    ( "0 5 u8!" "address-zero" "'u8!' at address 0" )
     ( "0 5 +!" "address-zero" "'+!' at address 0" )
     ( "0 P.a@ drop" "address-zero" "'P.a@' at address 0" )
     ( "0 5 P.a!" "address-zero" "'P.a!' at address 0" )
@@ -1207,7 +1207,7 @@ test-each "a 0 that is meant, only passed on, or not certain"
     ( "0 free 0 0 == drop x 0 == drop" )
     ( "0 gh 0 memcpy 2drop 0 0 5 memset gh 0 !" )
     ( "gh 0 P.next! 0 let p in n if gh p! end p @ drop end" )
-    ( "0 let p in p if p @ drop end p 0 != if p c@ drop end p 0 == if else p @ drop end end" )
+    ( "0 let p in p if p @ drop end p 0 != if p u8@ drop end p 0 == if else p @ drop end end" )
     ( "0 dup if @ drop else drop end 0 dup 0 == if drop else @ drop end" )
     ( "0 let d in d if n d / drop end end n 0 - drop 0 n / drop" )
     ( "x as P let p:P in p 0 == if gh as P let o:P in p if o.a@ p.a@ > else 1 end if o p! end end end p.a@ drop end" )
@@ -1223,7 +1223,7 @@ test-each "a store with address and value swapped"
     ( "0 gh !" "!" "gets an int and a ptr: write `gh 0 !` or `0 gh!`" "\"replacement\":\"gh 0 !\",\"certain\":true" )
     ( "5 gh !" "!" "gets an int and a ptr: write `gh 5 !` or `5 gh!`" "\"replacement\":\"gh 5 !\"" )
     ( "n gh !" "!" "gets an int and a ptr: write `gh n !` or `n gh!`" "\"replacement\":\"gh n !\"" )
-    ( "65 gh c!" "c!" "gets an int and a ptr: write `gh 65 c!`" "\"replacement\":\"gh 65 c!\"" )
+    ( "65 gh u8!" "u8!" "gets an int and a ptr: write `gh 65 u8!`" "\"replacement\":\"gh 65 u8!\"" )
     ( "n 1 + gh !" "!" "gets an int and a ptr\"" "\"fixes\":[]" )
     ( "0 \"abc\" drop !" "!" "gets an int and a ptr\"" "\"fixes\":[]" )
     let b bn w wn m mn f fn in
@@ -1240,7 +1240,7 @@ test-each "a text where a number is asked, texts compared with =="
     ( "\"abc\" text-left" "'text-left' takes a number, and this is a text: its length is taken, its address stays on the stack\"" "\"fixes\":[]" )
     ( "\"abc\" \"abd\" == 2drop drop" "'==' has the address and the length of one text: to compare texts use `streq`" "\"replacement\":\"streq\",\"certain\":true" )
     ( "\"abc\" \"abd\" != 2drop drop" "to compare texts use `streq not`" "\"replacement\":\"streq not\"" )
-    ( "\"abc\" puti c@ puti \"abc\" text-left drop \"abc\" nip puti" "" "" )
+    ( "\"abc\" puti u8@ puti \"abc\" text-left drop \"abc\" nip puti" "" "" )
     let b bn m mn f fn in
         b bn small-program
         mn 0 == if err "warning-kinds" assert-not-contains ret end

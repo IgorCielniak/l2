@@ -62,7 +62,7 @@ word main
         b 1 7 cell! b 1 cell@ puti space 3 cells puti cr
         b 0x8001 u16! b u16@ puti space b i16@ puti space
         b 0xfffffffe u32! b u32@ puti space b i32@ puti space
-        b 0xff c! b i8@ puti space b c@ puti cr
+        b 0xff u8! b i8@ puti space b u8@ puti cr
         0x1ff sext8 puti space 0x18000 sext16 puti space
         0x180000000 sext32 puti space -1 zext32 puti cr
         b 16 free

@@ -125,7 +125,7 @@ end
 wrapping
 
 #put [*, a:ptr | n:int] -> [*]
-word put let a n in n for i in a i + 1 i 3 % 0 == band c! end end end
+word put let a n in n for i in a i + 1 i 3 % 0 == band u8! end end end
 
 #wraps [* | page:ptr] -> [*]
 # Every kind of size in Wrap, with those numbers and few bytes after them.
@@ -138,7 +138,7 @@ word wraps
                         page n - let a in
                             3 for j in
                                 a n put
-                                a tag c!  a 1 + j 2 * 1 + c!
+                                a tag u8!  a 1 + j 2 * 1 + u8!
                                 a 2 + h hostile !
                                 a 10 + h 7 * j + HOSTILE % hostile !
                                 a n &Wrap.fields &Wrap.parse &Wrap.free &Wrap.show tried
@@ -157,7 +157,7 @@ word fars
             4 for m in
                 page 40 - let a in
                     a 40 put
-                    a m c!  a 1 + h hostile !
+                    a m u8!  a 1 + h hostile !
                     a 40 &Far.fields &Far.parse &Far.free &Far.show tried
                 end
             end
@@ -183,7 +183,7 @@ end
 #said [*, tag:int, m:int, n:int | k:int] -> [*]
 word said
     64 halloc let tag m n k a in
-        a 40 put a tag c! a 1 + m c! a 2 + n ! a 10 + k !
+        a 40 put a tag u8! a 1 + m u8! a 2 + n ! a 10 + k !
         a 40 Wrap.parse let w in w if "read, " write_buf w Wrap.used puti cr w Wrap.free else format_error puts end end
         a hfree
     end

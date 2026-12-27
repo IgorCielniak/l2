@@ -42,7 +42,7 @@ end
 # 1 for a living cell, 0 for a dead one and for every place beyond the edge.
 word cell
     let board x y in
-        x y on_board? if board y WIDTH * + x + c@ else 0 end
+        x y on_board? if board y WIDTH * + x + u8@ else 0 end
     end
 end
 
@@ -50,7 +50,7 @@ end
 # Beyond the edge it does nothing.
 word set_cell
     let board x y alive in
-        x y on_board? if board y WIDTH * + x + alive c! end
+        x y on_board? if board y WIDTH * + x + alive u8! end
     end
 end
 
@@ -103,7 +103,7 @@ word seed
         x
         let at in
             shape.len for i in
-                shape.ptr i + c@
+                shape.ptr i + u8@
                 let mark in
                     mark ' ' == if
                         y 1 + y! x at!

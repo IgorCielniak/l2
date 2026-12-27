@@ -14,9 +14,9 @@ word ctl-keys
     0 let a n i in
         n strbuf_new
         while i n < do
-            a i + c@ let c in
+            a i + u8@ let c in
                 c 94 == i 1 + n < and if
-                    i 1 + i! a i + c@ dup 94 != if 64 - end
+                    i 1 + i! a i + u8@ dup 94 != if 64 - end
                 else c end
                 strbuf_append_char
             end

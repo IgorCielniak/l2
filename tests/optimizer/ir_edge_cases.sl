@@ -63,7 +63,7 @@ end
 word bump dup @ 1 + ! end
 
 #locals [* | x] -> [* | r]
-word locals with x in x bump x @ x 0 c! x @ + end end
+word locals with x in x bump x @ x 0 u8! x @ + end end
 
 word main
     5 3 shifts puti cr -1000 70 shifts puti cr

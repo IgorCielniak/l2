@@ -418,18 +418,18 @@ end
 word __vl_rune
     let rng to in
         rng 12 rng_below match
-            [0] => to 0xc3 c! to 1 + 0xa9 c! 2                              # e with an accent
-            [1] => to 0xe2 c! to 1 + 0x82 c! to 2 + 0xac c! 3               # the euro sign
-            [2] => to 0xf0 c! to 1 + 0x9f c! to 2 + 0x98 c! to 3 + 0x80 c! 4    # an emoji
-            [3] => to 0xcc c! to 1 + 0x81 c! 2                              # a combining accent
-            [4] => to 0xed c! to 1 + 0xa0 c! to 2 + 0x80 c! 3               # a surrogate
-            [5] => to 0xc0 c! to 1 + 0x80 c! 2                              # too long a form
-            [6] => to 0xf4 c! to 1 + 0x90 c! to 2 + 0x80 c! to 3 + 0x80 c! 4    # past the last
-            [7] => to 0xe2 c! to 1 + 0x82 c! 2                              # cut short
-            [8] => to 0xef c! to 1 + 0xbb c! to 2 + 0xbf c! 3               # a byte order mark
-            [9] => to rng 0x80 0xff rng_range c! 1
-            [10] => to 0xff c! 1
-            [_] => to 0xc4 c! to 1 + 0xb0 c! 2                              # I with a dot
+            [0] => to 0xc3 u8! to 1 + 0xa9 u8! 2                            # e with an accent
+            [1] => to 0xe2 u8! to 1 + 0x82 u8! to 2 + 0xac u8! 3            # the euro sign
+            [2] => to 0xf0 u8! to 1 + 0x9f u8! to 2 + 0x98 u8! to 3 + 0x80 u8! 4 # an emoji
+            [3] => to 0xcc u8! to 1 + 0x81 u8! 2                            # a combining accent
+            [4] => to 0xed u8! to 1 + 0xa0 u8! to 2 + 0x80 u8! 3            # a surrogate
+            [5] => to 0xc0 u8! to 1 + 0x80 u8! 2                            # too long a form
+            [6] => to 0xf4 u8! to 1 + 0x90 u8! to 2 + 0x80 u8! to 3 + 0x80 u8! 4 # past the last
+            [7] => to 0xe2 u8! to 1 + 0x82 u8! 2                            # cut short
+            [8] => to 0xef u8! to 1 + 0xbb u8! to 2 + 0xbf u8! 3            # a byte order mark
+            [9] => to rng 0x80 0xff rng_range u8! 1
+            [10] => to 0xff u8! 1
+            [_] => to 0xc4 u8! to 1 + 0xb0 u8! 2                            # I with a dot
         end
     end
 end
@@ -449,15 +449,15 @@ word __vl_piece
             k 5 < vs.numbers@ da_len and if
                 # (a character the program compares with, or a number)
                 vs.numbers@ rng __vl_known da_get let v in
-                    v 0 >= v 256 < and if to v c! 1 ret end
+                    v 0 >= v 256 < and if to v u8! 1 ret end
                     v int>str room min let a n in to a n memcpy 2drop n ret end
                 end
             end
             k 6 == if rng to __vl_rune ret end
             k 7 == if vs rng __vl_number int>str let a n in to a n memcpy 2drop n ret end end
-            k 8 == if to rng 256 rng_below c! 1 ret end
+            k 8 == if to rng 256 rng_below u8! 1 ret end
             rng 1 8 rng_range let n in
-                n for i in to i + rng 32 126 rng_range c! end
+                n for i in to i + rng 32 126 rng_range u8! end
                 n
             end
         end
@@ -475,19 +475,19 @@ word __vl_write
             # (one that repeats a part)
             rng 10 __vl_odds want 32 >= and if
                 vs rng to want __vl_piece n!
-                n 0 == if to 'a' c! 1 n! end
-                while n want < do to n + to c@ c! to 1 + to! want 1 - want! room 1 - room! end
+                n 0 == if to 'a' u8! 1 n! end
+                while n want < do to n + to u8@ u8! to 1 + to! want 1 - want! room 1 - room! end
                 n ret
             end
-            rng 4 __vl_odds if want for i in to i + rng rng_next c! end want ret end
+            rng 4 __vl_odds if want for i in to i + rng rng_next u8! end want ret end
             # (of the characters and numbers the program compares with)
             vs.numbers@ da_len if rng 4 __vl_odds else 0 end if
-                want for i in to i + vs.numbers@ rng __vl_known da_get c! end want ret
+                want for i in to i + vs.numbers@ rng __vl_known da_get u8! end want ret
             end
             begin
                 n want >= if want ret end
                 want n - 32 < if
-                    while n want < do to n + rng 32 126 rng_range c! n 1 + n! end want ret
+                    while n want < do to n + rng 32 126 rng_range u8! n 1 + n! end want ret
                 end
                 n vs rng to n + want n - __vl_piece + n!
                 rng 8 __vl_odds if n ret end
@@ -514,7 +514,7 @@ word __vl_draw_part
                         t.kind@ VAL_BYTES == if
                             p t.room@ !
                             vs cs i vals_bytes_at let a n in
-                                rng 4 __vl_odds if a n memzero else n for j in a j + rng rng_next c! end end
+                                rng 4 __vl_odds if a n memzero else n for j in a j + rng rng_next u8! end end
                             end
                         else
                             p vs rng vs cs i vals_bytes_at drop t.room@ __vl_write !
@@ -542,10 +542,10 @@ word __vl_edit
         rng n rng_below let at in
             rng 14 rng_below match
                 [0] => # a bit
-                    a at + dup c@ 1 rng 8 rng_below shl bxor c! n
+                    a at + dup u8@ 1 rng 8 rng_below shl bxor u8! n
                 [1] => # a byte
-                    a at + rng rng_next c! n
-                [2] => a at + dup c@ rng 3 rng_below 1 - + c! n
+                    a at + rng rng_next u8! n
+                [2] => a at + dup u8@ rng 3 rng_below 1 - + u8! n
                 [3 | 4] => # a part taken away
                     rng 1 n at - rng 2 rng_below if 4 min end rng_range let k in
                         a at + a at + k + n at - k - memmove n k -
@@ -556,9 +556,9 @@ word __vl_edit
                     end
                 [6] => # the same byte many times
                     rng 1 rng 8 __vl_odds if room else 64 end rng_range room n - min let k in
-                        a at + c@ let b in
+                        a at + u8@ let b in
                             a at + k + a at + n at - memmove
-                            k for i in a at + i + b c! end
+                            k for i in a at + i + b u8! end
                         end
                         n k +
                     end
@@ -573,7 +573,7 @@ word __vl_edit
                     end
                 [9] => # two bytes changed over
                     rng n rng_below let q in
-                        a at + c@ a q + c@ a at + swap c! a q + swap c!
+                        a at + u8@ a q + u8@ a at + swap u8! a q + swap u8!
                     end
                     n
                 [_] => # something put in, or over what is there
@@ -638,7 +638,7 @@ word vals_mutate
                             end
                         end
                     elif t.kind@ VAL_BYTES == if
-                        vs cs i vals_bytes_at let a n in a rng n rng_below + rng rng_next c! end
+                        vs cs i vals_bytes_at let a n in a rng n rng_below + rng rng_next u8! end
                     elif t.kind@ VAL_INT == rng 2 rng_below and if
                         p vs cs rng p @ __vl_near t.lo@ t.hi@ rng __vl_fit !
                     else
@@ -708,7 +708,7 @@ word vals_pipe __vl_pipe end
 word __vl_store
     let at w v in
         w match
-            [8] => at v ! [4] => at v u32! [2] => at v u16! [1] => at v c!
+            [8] => at v ! [4] => at v u32! [2] => at v u16! [1] => at v u8!
             [_] => at v as float f32!
         end
     end
@@ -925,9 +925,9 @@ word __vl_shrink_text
             s.best@ i _vals_cell @ 64 min for j in
                 "a 0bz~" let plain pn in
                     pn for q in
-                        a j + c@ plain q + c@ == if break end
-                        a j + c@ 128 < plain q + c@ ' ' == plain q + c@ '~' == or and if continue end
-                        a j + plain q + c@ c!
+                        a j + u8@ plain q + u8@ == if break end
+                        a j + u8@ 128 < plain q + u8@ ' ' == plain q + u8@ '~' == or and if continue end
+                        a j + plain q + u8@ u8!
                         s __vl_try if 1 better! break end
                     end
                 end
@@ -948,11 +948,11 @@ word __vl_shrink_part
             t.kind@ VAL_BYTES == if
                 s.vs@ s.best@ i vals_bytes_at 0 let a n better in
                     s.vs@ s.cand@ i vals_bytes_at memzero
-                    0 n for j in a j + c@ bor end 0 == if s.vs@ s.cand@ s.best@ vals_copy 0 ret end
+                    0 n for j in a j + u8@ bor end 0 == if s.vs@ s.cand@ s.best@ vals_copy 0 ret end
                     s __vl_try if 1 ret end
                     n 256 min for j in
-                        a j + c@ if
-                            s.vs@ s.cand@ i vals_bytes_at drop j + 0 c!
+                        a j + u8@ if
+                            s.vs@ s.cand@ i vals_bytes_at drop j + 0 u8!
                             s __vl_try if 1 better! end
                         end
                     end
@@ -1033,7 +1033,7 @@ word vals_quote
         a n utf8_valid? let text in
             sb '"' strbuf_append_char drop
             n for i in
-                a i + c@ let b in
+                a i + u8@ let b in
                     b match
                         [10] => "\\n" [9] => "\\t" [13] => "\\r" [0] => "\\0" [27] => "\\e"
                         ['"'] => "\\\""
@@ -1066,7 +1066,7 @@ end
 # The name of a struct's local: p.next is p_next.
 word __vl_name
     let sb t:ValPart in
-        t.name_len@ for i in t.name@ i + c@ dup is_alnum? not if drop '_' end sb swap strbuf_append_char drop end
+        t.name_len@ for i in t.name@ i + u8@ dup is_alnum? not if drop '_' end sb swap strbuf_append_char drop end
         sb
     end
 end
@@ -1119,7 +1119,7 @@ word __vl_zero?
     let vs:Vals c i in
         vs i vals_part ValPart.kind@ let k in
             k VAL_TEXT == k VAL_FD == or if 0 ret end
-            k VAL_BYTES == if 0 vs c i vals_bytes_at let a n in n for j in a j + c@ bor end end 0 == ret end
+            k VAL_BYTES == if 0 vs c i vals_bytes_at let a n in n for j in a j + u8@ bor end end 0 == ret end
             k VAL_STRUCT == if vs c i __vl_shown? not ret end
             vs c i vals_value 0 ==
         end
@@ -1233,7 +1233,7 @@ word vals_show
                     t.kind@ VAL_BYTES == if sb p t.room@ vals_quote drop continue end
                     t.width@ match
                         [8] => p @ [4] => t.lo@ 0 < if p i32@ else p u32@ end [2] => t.lo@ 0 < if p i16@ else p u16@ end
-                        [1] => t.lo@ 0 < if p i8@ else p c@ end [_] => p f32@ as int
+                        [1] => t.lo@ 0 < if p i8@ else p u8@ end [_] => p f32@ as int
                     end x!
                     t.kind@ match
                         [2] => sb x __vl_real_text drop

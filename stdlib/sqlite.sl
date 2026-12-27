@@ -282,19 +282,19 @@ word _sq_varint_long
     let p x in
         x 127 band x!
         7 for i in
-            p i 1 + + c@ let b in
+            p i 1 + + u8@ let b in
                 x 7 shl b 127 band bor x!
                 b 128 < if x p i 2 + + ret end
             end
         end
-        x 8 shl p 8 + c@ bor p 9 +
+        x 8 shl p 8 + u8@ bor p 9 +
     end
 end
 
 #_sq_varint [* | p:ptr] -> [*, x | p:ptr]
 # The number at p, of 1 to 9 bytes, and what is after it.
 word _sq_varint
-    let p in p c@ let x in x 128 < if x p 1 + else p x _sq_varint_long end end end
+    let p in p u8@ let x in x 128 < if x p 1 + else p x _sq_varint_long end end end
 end
 wrapping
 
@@ -722,7 +722,7 @@ word _sq_tree_page
     let db:Sqlite p:SqPage keyed in
         p.kind@ 0 == if
             p.data@ p.number@ 1 == if 100 else 0 end + let h in
-                h c@ let k in
+                h u8@ let k in
                     k 2 == k 5 == or let inner in
                         inner k 10 == or k 13 == or not if db p.number@ "it is no page of a tree" _sq_page_damaged end
                         h inner if 12 else 8 end + p.table!
@@ -861,7 +861,7 @@ word __sq_wal_listed
         db.wal_head.addr let h in
             db.shm_fd@ h _SQ_WAL_HEAD 0 _sq_pread _SQ_WAL_HEAD < if 0 ret end
             h h 48 + 48 memeq not if 0 ret end
-            h u32@ 3007000 != h 12 + c@ 0 == or if 0 ret end
+            h u32@ 3007000 != h 12 + u8@ 0 == or if 0 ret end
             h 40 0 0 0 __sq_wal_sum h 44 + u32@ == swap h 40 + u32@ == and not if 0 ret end
             h 14 + u16@ dup 1 == if drop 65536 end db.page_size@ != if 0 ret end
             h 16 + u32@ h 96 + u32@ let last copied in
@@ -1001,7 +1001,7 @@ word _sq_hot?
                         head be32@ let n in
                             n 0 == n 1000 > or n 16 + size > or if 1 ret end
                             fd as Fd head n size 16 - n - _sq_pread n < if 1 ret end
-                            head n + 0 c!  head 0 syscall.access 0 ==
+                            head n + 0 u8!  head 0 syscall.access 0 ==
                         end
                     end
                 end
@@ -1022,10 +1022,10 @@ word _sq_head_take
                 db.kept@ if db.path@ SQ_LOCKED "its pages have another size than before" str_copy _sq_fail end
             end
             size db.page_size!
-            size h 20 + c@ - db.usable!
+            size h 20 + u8@ - db.usable!
             db.usable@ 480 < if db "too many bytes of its pages are reserved" str_copy _sq_damaged end
         end
-        h 19 + c@ let v in
+        h 19 + u8@ let v in
             v 2 > v 1 < or if db.path@ SQ_UNSUPPORTED v "its format is %d, a newer one" sprintf _sq_fail end
             v 2 == db.wal!
         end
@@ -1431,8 +1431,8 @@ word _sq_here
             db p c.depth@ c.at@[] _sq_cell let a in
                 p.kind@ 2 == if a 4 + a! end
                 # (mostly a short one: all of it is there, whatever the page's size)
-                a c@ 90 <= c.keyed@ and if
-                    a c@ let n in
+                a u8@ 90 <= c.keyed@ and if
+                    a u8@ let n in
                         a 1 + n + p.data@ db.usable@ + u> if db p.number@ "a row goes over its end" _sq_page_damaged end
                         a 1 + c.rec!  n c.total!  n c.have!
                         0 c.parsed!  0 c.head_end!
@@ -1656,7 +1656,7 @@ word _sq_text_order
         how SqCollation.nocase == if
             a.len b.len min 0 let n i in
                 while i n < do
-                    a.ptr i + c@ b.ptr i + c@ let x y in
+                    a.ptr i + u8@ b.ptr i + u8@ let x y in
                         x 'A' - 26 u< if x 32 + x! end
                         y 'A' - 26 u< if y 32 + y! end
                         x y != if x y - _sq_sign ret end
@@ -1670,8 +1670,8 @@ word _sq_text_order
         end
         how SqCollation.rtrim == if
             a.ptr a.len b.ptr b.len let p n q m in
-                while n if p n + 1 - c@ ' ' == else 0 end do n 1 - n! end
-                while m if q m + 1 - c@ ' ' == else 0 end do m 1 - m! end
+                while n if p n + 1 - u8@ ' ' == else 0 end do n 1 - n! end
+                while m if q m + 1 - u8@ ' ' == else 0 end do m 1 - m! end
                 p n a!  q m b!
             end
         end
@@ -1836,7 +1836,7 @@ end
 word __sq_quick_order
     let db:Sqlite p:SqPage i e:SqValue in
         db p i _sq_cell p.kind@ 2 == if 4 + end _sq_varint let total rec in
-            rec c@ rec 1 + _sq_varint drop let h t in
+            rec u8@ rec 1 + _sq_varint drop let h t in
                 # (a whole record in the page, with a header that is not long)
                 total db.usable@ 2 sar 26 - u> rec total + p.data@ db.usable@ + > or h 128 >= or h 2 < or h total > or if 2 ret end
                 rec h + let v in
@@ -1892,7 +1892,7 @@ word __sq_int_place
                             a low - room u> if -1 ret end
                             a skip + a!
                             # its length, that of its header, the first type
-                            a c@ a 1 + c@ a 2 + c@ let total h t in
+                            a u8@ a 1 + u8@ a 2 + u8@ let total h t in
                                 total 90 > h total > or h 2 < or t 9 > or a total + end_ >= or if -1 ret end
                                 h t _sq_size_of + total > if -1 ret end
                                 a 1 + h + let v in
@@ -2358,7 +2358,7 @@ word __sq_next_short
             p.table@ p.data@ c.db@ Sqlite.usable@ + let table end_ in
                 table i 2 * + be16@ p.data@ + let a in
                     a table p.cells@ 2 * + u< a end_ 4 - u> or if 0 ret end
-                    a c@ a 1 + let n rec in
+                    a u8@ a 1 + let n rec in
                         n 90 > if 0 ret end
                         c.keyed@ not if rec _sq_varint rec! c.rowid! end
                         rec n + end_ u> if 0 ret end
@@ -2369,7 +2369,7 @@ word __sq_next_short
                         c.to@ 0 == if 1 ret end
                         c.edged@ 3 >= if
                             # (the record's first number is at hand)
-                            rec c@ rec 1 + c@ let h t in
+                            rec u8@ rec 1 + u8@ let h t in
                                 t 1 - 4 u< h 128 < and if h t + n <= else 0 end if
                                     rec h + let v in
                                         t match [1] => v i8@ [2] => v be16@ sext16 [3] => v be32@ sext32 8 sar [_] => v be32@ sext32 end
@@ -2749,13 +2749,13 @@ word _sq_slot_to
         c.db@ Sqlite.encoding@ 1 == if
             slot 1 shr 7 u< c.parsed@ 0 == and if
                 # (one of the first: the types before it, when they are short, say where)
-                c.rec@ dup c@ slot 1 shr let rec at k in
+                c.rec@ dup u8@ slot 1 shr let rec at k in
                     at k 1 + > at 128 < and if
-                        rec 1 + c@ let t in
+                        rec 1 + u8@ let t in
                             1 k 1 + range i in
                                 t 127 > if break end
                                 at t _sq_size_of + at!
-                                rec i 1 + + c@ t!
+                                rec i 1 + + u8@ t!
                             end
                             t 1 - 7 u< t 12 - 116 u< or if t _sq_size_of at + c.have@ <= else 0 end if
                                 to rec at + t _sq_value_read
@@ -2899,7 +2899,7 @@ word sq_start
                     s.len most > if
                         most s.len!
                         v.kind@ SqKind.text == if
-                            while s.len 0 > if s.ptr s.len + c@ 0xc0 band 0x80 == else 0 end do s.len 1 - s.len! end
+                            while s.len 0 > if s.ptr s.len + u8@ 0xc0 band 0x80 == else 0 end do s.len 1 - s.len! end
                         end
                     end
                     s total

@@ -19,7 +19,7 @@ word fill
 end
 
 #make [*] -> [* | addr]
-word make 16 halloc dup 0 c! end noinline
+word make 16 halloc dup 0 u8! end noinline
 
 word main
     make

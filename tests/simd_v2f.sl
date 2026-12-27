@@ -147,7 +147,7 @@ wrapping
 word part_4
     each "v2f_zip_lo" `let x:v2f y:v2f z:v2f in x y v2f_zip_lo end` `i 1 band if vb else va end i 2 / 16 * + @`
     each "v2f_zip_hi" `let x:v2f y:v2f z:v2f in x y v2f_zip_hi end` `i 1 band if vb else va end i 2 / 16 * + 8 + @`
-    each "v2f_set" `let x:v2f y:v2f z:v2f in x y v2f_0 i 1 band v2f_set end` `i 1 band i 2 / 1 band == if vb i 2 / 16 * + else va i 8 * + end @`
+    each "v2f_set_lane" `let x:v2f y:v2f z:v2f in x y v2f_0 i 1 band swap v2f_set_lane end` `i 1 band i 2 / 1 band == if vb i 2 / 16 * + else va i 8 * + end @`
     each "v2f_make" `let x:v2f y:v2f z:v2f in x v2f_1 y v2f_0 v2f_make end` `i 1 band if vb i 2 / 16 * + else va i 8 * + 8 + end @`
     whole "v2f_0" `v2f_0` `p @`
     whole "v2f_1" `v2f_1` `p 8 + @`

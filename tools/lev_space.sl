@@ -58,7 +58,7 @@ word ws-read
                     k 0 < if t hfree 0 ret end
                     while j n < do
                         # (a comma after the signs ends them)
-                        a j + c@ 44 == count 0 > and if break end
+                        a j + u8@ 44 == count 0 > and if break end
                         a j + n j - utf8_decode let cp size in
                             a j + size tui_width 1 != count k WS_TAB == if 3 else 1 end >= or if t hfree 0 ret end
                             t k count + cells + cp !
@@ -136,9 +136,9 @@ end
 # The line's text looked at before it is drawn.
 word ws-line
     0 let a n i in
-        while i n < if a i + c@ dup 32 == swap 9 == or else 0 end do i 1 + i! end
+        while i n < if a i + u8@ dup 32 == swap 9 == or else 0 end do i 1 + i! end
         i g_ws_lead!
-        while n i > if a n + 1 - c@ dup 32 == swap 9 == or else 0 end do n 1 - n! end
+        while n i > if a n + 1 - u8@ dup 32 == swap 9 == or else 0 end do n 1 - n! end
         # (a line of nothing else has them all after its text)
         i n == if 0 else n end g_ws_trail!
     end
@@ -156,15 +156,15 @@ end
 # The sign for the space at off, 0 for none (or for what is no space).
 word ws-char
     let a n p in
-        a p + c@ let c in
+        a p + u8@ let c in
             c 32 == if
                 p g_ws_trail @ >= if WS_TRAIL elif p g_ws_lead @ < if WS_LEAD else WS_SPACE end
                 g_ws @ swap cells + @ dup if ret end drop
                 g_ws @ WS_SPACE cells + @ ret
             end
             # (U+00A0 and U+202F)
-            c 194 == p 1 + n < and if a p + 1 + c@ 160 == if g_ws @ WS_NBSP cells + @ ret end end
-            c 226 == p 2 + n < and if a p + 1 + c@ 128 == a p + 2 + c@ 175 == and if g_ws @ WS_NBSP cells + @ ret end end
+            c 194 == p 1 + n < and if a p + 1 + u8@ 160 == if g_ws @ WS_NBSP cells + @ ret end end
+            c 226 == p 2 + n < and if a p + 1 + u8@ 128 == a p + 2 + u8@ 175 == and if g_ws @ WS_NBSP cells + @ ret end end
             0
         end
     end

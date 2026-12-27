@@ -228,9 +228,9 @@ end
 word __find_session
     let m:Mux name:str in
         name.len 0 == if 0 as MuxSession ret end
-        name.ptr c@ '=' == let exact in
+        name.ptr u8@ '=' == let exact in
             exact if name.ptr 1 + name.len 1 - name! end
-            name.ptr c@ '$' == name.len 1 > and if
+            name.ptr u8@ '$' == name.len 1 > and if
                 name.ptr 1 + name.len 1 - parse_int let id ok in
                     ok if m.sessions@ da_len for i in m i mux_session_at let s:MuxSession in s.id@ id == if s ret end end end end
                 end
@@ -258,7 +258,7 @@ word __find_window
             ["^" | "{start}"] => s 0 mux_window_at ret
             ["$" | "{end}"] => s s.windows@ da_len 1 - mux_window_at ret
         end
-        name.ptr c@ '@' == name.len 1 > and if
+        name.ptr u8@ '@' == name.len 1 > and if
             name.ptr 1 + name.len 1 - parse_int let id ok in
                 ok if s.windows@ da_len for i in s i mux_window_at let w:MuxWindow in w.id@ id == if w ret end end end end
             end
@@ -312,7 +312,7 @@ word mux_aim
         end
         k.m@ let m:Mux in
             # a pane or a window by its own number
-            target.len 1 > if target.ptr c@ else 0 end let kind in
+            target.len 1 > if target.ptr u8@ else 0 end let kind in
                 kind '%' == if
                     target.ptr 1 + target.len 1 - parse_int if m swap mux_pane_id else drop 0 as MuxPane end let p:MuxPane in
                         p if k p.w@ MuxWindow.s@ p.w@ p __point_at 1 ret end
@@ -412,7 +412,7 @@ end
 
 #__byte_at [*, s:str | i:int] -> [* | byte:int]
 # 0 after the end.
-word __byte_at let s:str i in i s.len < if s.ptr i + c@ else 0 end end end
+word __byte_at let s:str i in i s.len < if s.ptr i + u8@ else 0 end end end
 
 #mux_split_words [* | text:str] -> [*, words:ptr, rest:str | ok:flag]
 # The words of the text's first command (strs_free), and the text after it: a
@@ -422,11 +422,11 @@ word mux_split_words
         strlist_new 0 64 strbuf_new 0 0 let l i sb in_word quote in
             begin
                 i text.len >= if break end
-                text.ptr i + c@ let ch in
+                text.ptr i + u8@ let ch in
                     quote if
                         ch quote == if 0 quote!
                         elif ch '\\' == quote '"' == and i 1 + text.len < and if
-                            i 1 + i! text.ptr i + c@ let e in
+                            i 1 + i! text.ptr i + u8@ let e in
                                 sb e match ['n'] => '\n' ['e'] => 27 ['t'] => 9 [_] => e end strbuf_append_char sb!
                             end
                         else sb ch strbuf_append_char sb! end
@@ -434,13 +434,13 @@ word mux_split_words
                     elif ch '\\' == i 1 + text.len < and if
                         i 1 + i!
                         # (a line goes on after a backslash)
-                        text.ptr i + c@ '\n' != if sb text.ptr i + c@ strbuf_append_char sb! 1 in_word! end
+                        text.ptr i + u8@ '\n' != if sb text.ptr i + u8@ strbuf_append_char sb! 1 in_word! end
                     elif ch ' ' == ch 9 == or ch '\n' == or ch ';' == or if
                         in_word if l sb strbuf_str str_copy strlist_push l! sb strbuf_reset drop 0 in_word! end
                         ch '\n' == ch ';' == or if i 1 + i! break end
                     # (#{...} begins no comment)
                     elif ch '#' == in_word not and text i 1 + __byte_at '{' != and if
-                        while i text.len < if text.ptr i + c@ '\n' != else 0 end do i 1 + i! end
+                        while i text.len < if text.ptr i + u8@ '\n' != else 0 end do i 1 + i! end
                         i 1 + i! break
                     else sb ch strbuf_append_char sb! 1 in_word! end
                 end
@@ -467,20 +467,20 @@ word __options
                 k.first@ k.words@ strlist_len >= if break end
                 k.words@ k.first@ strlist_get let s:str in
                     s.len 2 < if break end
-                    s.ptr c@ '-' != if break end
+                    s.ptr u8@ '-' != if break end
                     s "--" streq if k.first@ 1 + k.first! break end
                     # (-5 is a number, unless the command has such an option)
-                    s.ptr 1 + c@ is_digit? if q.opts@ s.ptr 1 + c@ index_of_byte 0 < if break end end
+                    s.ptr 1 + u8@ is_digit? if q.opts@ s.ptr 1 + u8@ index_of_byte 0 < if break end end
                     1 let i in
                         while i s.len < do
-                            s.ptr i + c@ let ch in
+                            s.ptr i + u8@ let ch in
                                 q.opts@ ch index_of_byte let at in
                                     at 0 < ch ':' == or if
                                         32 strbuf_new "there is no option -" strbuf_append ch strbuf_append_char strbuf_detach let t:str in k t mux_fail t str_free end
                                         0 ret
                                     end
                                     q.opts@ let opts:str in
-                                        at 1 + opts.len < if opts.ptr at + 1 + c@ ':' == else 0 end if
+                                        at 1 + opts.len < if opts.ptr at + 1 + u8@ ':' == else 0 end if
                                             i 1 + s.len < if
                                                 ch s.ptr i + 1 + k.opts![]
                                             else
@@ -877,7 +877,7 @@ word __bind_lines
         text '\n' split_char let l in
             l strlist_len for i in
                 l i strlist_get ' ' str_cut drop let name:str command:str in
-                    name.len 1 > if name.ptr c@ '*' == else 0 end let repeat in
+                    name.len 1 > if name.ptr u8@ '*' == else 0 end let repeat in
                         repeat if name.ptr 1 + name.len 1 - name! end
                         name mux_key_parse let key in
                             key 0 == if "mux: no key " name str_cat die end
@@ -1680,7 +1680,7 @@ word mux_mouse
             l strlist_len 3 != if ret end
             l 0 strlist_get parse_int l 1 strlist_get parse_int l 2 strlist_get parse_int let code ok1 col ok2 row ok3 in
                 ok1 ok2 and ok3 and not if ret end
-                s.ptr s.len + 1 - c@ 'm' == code 32 band 0 != let release moved in
+                s.ptr s.len + 1 - u8@ 'm' == code 32 band 0 != let release moved in
                     code 32 bnot band let button in
                         c_ row 1 - 0 max c_.rows@ 1 - min col 1 - 0 max c_.cols@ 1 - min button release if VT_MOUSE_RELEASE elif moved if VT_MOUSE_MOVE else VT_MOUSE_PRESS end __mouse_at
                     end
@@ -2379,7 +2379,7 @@ word __do_swap_window
                 a.s@ b.s@ != if k "the windows are of two sessions" mux_fail ret end
                 a.s@ let s:MuxSession in
                     s.windows@ a da_find s.windows@ b da_find a.index@ b.index@ let ia ib na nb in
-                        s.windows@ b ia da_set s.windows@ a ib da_set nb a.index! na b.index!
+                        s.windows@ ia b da_set_at s.windows@ ib a da_set_at nb a.index! na b.index!
                     end
                 end
                 k 'd' mux_opt? not if b mux_window_select end
@@ -3049,7 +3049,7 @@ word mux_quoted
     let s:str in
         0 let odd in
             s.len 0 == if 1 odd! end
-            s.len for i in s.ptr i + c@ let ch in ch 33 < ch '#' == or ch ';' == or ch '\'' == or ch '"' == or ch '\\' == or if 1 odd! end end end
+            s.len for i in s.ptr i + u8@ let ch in ch 33 < ch '#' == or ch ';' == or ch '\'' == or ch '"' == or ch '\\' == or if 1 odd! end end end
             odd not if s str_copy ret end
         end
         s "\\" "\\\\" replace let a:str in
@@ -3183,7 +3183,7 @@ end
 word __append_short
     let sb path:str in
         "HOME" getenv let home:str has in
-            has home.len 1 > and if path home starts_with? path.len home.len > and else 0 end if path.ptr home.len + c@ '/' == else 0 end if
+            has home.len 1 > and if path home starts_with? path.len home.len > and else 0 end if path.ptr home.len + u8@ '/' == else 0 end if
                 sb '~' strbuf_append_char path.ptr home.len + path.len home.len - strbuf_append
             else sb path strbuf_append end
         end

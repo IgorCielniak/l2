@@ -201,7 +201,7 @@ word kx-compare
         a kx-arg? not if a b a! b! end
         a kx-arg? b kc-id 0 != and not if ret end
         b KC-LIT band if
-            o.a@ c@ dup '<' == swap '>' == or if a K-INT 1 kx-used end
+            o.a@ u8@ dup '<' == swap '>' == or if a K-INT 1 kx-used end
         else a b kc-id 2 kx-used end
     end
 end
@@ -315,8 +315,8 @@ word kx-stored
         let n in
             n 0 == n 200 > or if 0 ret end
             e.name@ kx-name n copy-bytes
-            e.name@ n 1 - + c@ '@' == if n 1 - n! end
-            kx-name n + '!' c!
+            e.name@ n 1 - + u8@ '@' == if n 1 - n! end
+            kx-name n + '!' u8!
             kx-name n 1 + find-name
             let w:Entry in
                 w if w kf-of else 0 end

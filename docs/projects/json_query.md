@@ -77,7 +77,7 @@ end
 2. In an L2 string, `"\\n"` is a backslash and an `n`.
 3. The two digits are `c 4 shr hex_char` and `c 15 band hex_char`.
 4. In `bw_json_string` the writer stays on the stack: `bw '"' bw_char`, then the loop
-   `s.len for i in s.ptr i + c@ bw_json_char end`, then the other quote.
+   `s.len for i in s.ptr i + u8@ bw_json_char end`, then the other quote.
 
 </details>
 
@@ -108,7 +108,7 @@ end
 word bw_json_string
     let bw s:str in
         bw '"' bw_char
-        s.len for i in s.ptr i + c@ bw_json_char end
+        s.len for i in s.ptr i + u8@ bw_json_char end
         '"' bw_char
     end
 end

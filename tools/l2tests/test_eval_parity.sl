@@ -194,7 +194,7 @@ end
 # test.py compares.
 word normalize
     "\r\n" "\n" replace
-    while dup 0 > if 2dup + 1 - c@ 10 == else 0 end do 1 - end
+    while dup 0 > if 2dup + 1 - u8@ 10 == else 0 end do 1 - end
 end
 
 #first-error [*] -> [*, addr | len]

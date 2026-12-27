@@ -49,7 +49,7 @@ word __elf_u16 swap Elf.data@ + u16@ end
 word __elf_cstr
     let e o in
         e Elf.data@ o +
-        0 while dup o + e Elf.len@ < if over over + c@ 0 != else 0 end do 1 + end
+        0 while dup o + e Elf.len@ < if over over + u8@ 0 != else 0 end do 1 + end
     end
 end
 
@@ -63,7 +63,7 @@ word elf_open
     file_read not if 2drop 0 ret end
     let a n in
         n 64 < if a n str_free 0 ret end
-        a u32@ 0x464c457f != a 4 + c@ 2 != or a 18 + u16@ 62 != or if a n str_free 0 ret end
+        a u32@ 0x464c457f != a 4 + u8@ 2 != or a 18 + u16@ 62 != or if a n str_free 0 ret end
         Elf.size alloc
         let e in
             e a Elf.data! e n Elf.len!
@@ -179,7 +179,7 @@ word elf_sym_code?
     let e i in
         e i __elf_sym
         let s in
-            e Elf.data@ s + 4 + c@ 15 band 3 >= if 0 ret end
+            e Elf.data@ s + 4 + u8@ 15 band 3 >= if 0 ret end
             e s 6 + __elf_u16
             let x in
                 x 0 == x e Elf.shnum@ >= or if 0 ret end
@@ -272,7 +272,7 @@ word __elf_sleb dup 16 sleb_decode rot + end
 
 #__elf_skip_str [* | p] -> [* | p]
 # Past the NUL-ended string at p.
-word __elf_skip_str while dup c@ do 1 + end 1 + end
+word __elf_skip_str while dup u8@ do 1 + end 1 + end
 
 #__elf_line_unit [*, lines, p | end] -> [*]
 # A line number program (its unit's bytes from p, after its length, to
@@ -284,20 +284,20 @@ word __elf_line_unit
         let ver in
             p 6 + p 2 + u32@ +
             let prog in
-                p 6 + c@ p 7 +
+                p 6 + u8@ p 7 +
                 ver 4 >= if 1 + end
                 let mininst q in
-                    q 1 + c@ dup 128 >= if 256 - end q 2 + c@ q 3 + c@
+                    q 1 + u8@ dup 128 >= if 256 - end q 2 + u8@ q 3 + u8@
                     let lbase lrange obase in
                         q 4 +
                         # (the standard opcodes' lengths, then the directories)
                         obase 1 - +
-                        while dup c@ do __elf_skip_str end 1 +
+                        while dup u8@ do __elf_skip_str end 1 +
                         # (the files)
                         t ElfLines.files@ strlist_len
                         let fbase in
-                            while dup c@ do
-                                dup dup 0 while 2dup + c@ do 1 + end nip
+                            while dup u8@ do
+                                dup dup 0 while 2dup + u8@ do 1 + end nip
                                 t ElfLines.files@ -rot strlist_push t swap ElfLines.files!
                                 __elf_skip_str __elf_uleb nip __elf_uleb nip __elf_uleb nip
                             end
@@ -306,7 +306,7 @@ word __elf_line_unit
                             prog 0 1 1
                             with pc addr file line in
                                 while pc @ e < do
-                                    pc @ c@ pc pc @ 1 + !
+                                    pc @ u8@ pc pc @ 1 + !
                                     let op in
                                         op obase >= if
                                             op obase -
@@ -319,7 +319,7 @@ word __elf_line_unit
                                             op 0 == if
                                                 pc @ __elf_uleb
                                                 let len at in
-                                                    at c@
+                                                    at u8@
                                                     let sub in
                                                         sub 1 == if
                                                             t addr @ file @ fbase + line @ 1 __elf_row
@@ -339,7 +339,7 @@ word __elf_line_unit
                                                 op 9 == if addr addr @ pc @ u16@ + ! pc pc @ 2 + ! end
                                                 # (an opcode this reader does not know: its arguments skipped)
                                                 op 12 > if
-                                                    q 4 + op 1 - + c@ for pc @ __elf_uleb pc swap ! drop end
+                                                    q 4 + op 1 - + u8@ for pc @ __elf_uleb pc swap ! drop end
                                                 end
                                             end
                                         end
@@ -515,7 +515,7 @@ word __elf_die
         let a in
             a 0 == if 0 ret end
             a __elf_uleb a! d swap __ElfDie.tag!
-            d a c@ __ElfDie.children! a 1 + a!
+            d a u8@ __ElfDie.children! a 1 + a!
             begin
                 a __elf_uleb __elf_uleb a!
                 let at form in
@@ -524,7 +524,7 @@ word __elf_die
                         [1] => p @ p 8 + p!
                         [7] => p @ p 8 + p!
                         [8] => p p __elf_skip_str p!
-                        [11] => p c@ p 1 + p!
+                        [11] => p u8@ p 1 + p!
                         [5] => p u16@ p 2 + p!
                         [13] => p __elf_sleb p!
                         [15] => p __elf_uleb p!
@@ -620,7 +620,7 @@ word __elf_inline_unit
                                     d __ElfDie.at@ da_push d __ElfDie.at_len@ da_push
                                     t swap ElfInlines.vars!
                                     t ElfInlines.blocks@ dup da_len 1 -
-                                    let bs k in bs dup k da_get 1 + k da_set end
+                                    let bs k in bs k over k da_get 1 + da_set_at end
                                 elif d __ElfDie.children@ if open in_ da_push open! end
                             end
                         end
@@ -674,7 +674,7 @@ word elf_move
             e i __elf_sym e.data@ +
             let s in
                 # (not one that is elsewhere, a number, or in a thread's own block)
-                s 6 + u16@ let x in x 0 != x 0xff00 < and s 4 + c@ 15 band 6 != and end if s 8 + by +! end
+                s 6 + u16@ let x in x 0 != x 0xff00 < and s 4 + u8@ 15 band 6 != and end if s 8 + by +! end
             end
         end
         t if t elf_line_count for i in t ElfLines.rows@ da_data i 32 * + by +! end end
@@ -896,11 +896,11 @@ end
 word __elf_hex2
     let a n at in
         at 3 + n > if -1 ret end
-        a at + c@ 95 != if -1 ret end
+        a at + u8@ 95 != if -1 ret end
         0 1
         with v k in
             while k @ 3 < do
-                a at + k @ + c@
+                a at + k @ + u8@
                 let c in
                     c 48 >= c 57 <= and if
                         v v @ 16 * c 48 - + !
@@ -938,10 +938,10 @@ end
 # 4 bytes).
 word __elf_utf8?
     let s n in
-        s c@ __elf_need
+        s u8@ __elf_need
         n != if 0 ret end
-        s c@ 244 > if 0 ret end
-        s c@ s 1 + c@
+        s u8@ 244 > if 0 ret end
+        s u8@ s 1 + u8@
         let b0 b1 in
             b0 224 == b1 160 < and if 0 ret end
             b0 237 == b1 159 > and if 0 ret end
@@ -958,12 +958,12 @@ end
 # where the text after them starts.
 word __elf_seq
     let a n at b seq need in
-        seq b c! 1 at 3 +
+        seq b u8! 1 at 3 +
         with got follow in
             while got @ need < do
                 a n follow @ __elf_hex2
                 dup 128 < over 191 > or if drop got @ follow @ ret end
-                seq got @ + swap c!
+                seq got @ + swap u8!
                 got got @ 1 + ! follow follow @ 3 + !
             end
             got @ follow @
@@ -1009,7 +1009,7 @@ word elf_word_name
                     end
                 end
                 done @ not if
-                    sb @ a @ at @ + c@ strbuf_append_char sb swap !
+                    sb @ a @ at @ + u8@ strbuf_append_char sb swap !
                     at at @ 1 + !
                 end
             end

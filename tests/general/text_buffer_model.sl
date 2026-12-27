@@ -105,7 +105,7 @@ word check
                     tb from len tb_slice
                     let t tn in
                         t tn model @ from + model_n @ from - len min streq not if "slice" fail end
-                        t tn + c@ 0 != if "a slice's end" fail end
+                        t tn + u8@ 0 != if "a slice's end" fail end
                         t tn str_free
                     end
                 end
@@ -120,7 +120,7 @@ word check
             model_n @ upto
                 let i in
                     tb i tb_line_of line @ != if "line of" fail end
-                    model @ i + c@ 10 == if
+                    model @ i + u8@ 10 == if
                         line line @ 1 + !
                         tb line @ tb_line_start i 1 + != if "line start" fail end
                     end

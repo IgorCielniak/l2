@@ -107,7 +107,7 @@ word _data_open
     let d:DataText a n in
         d DataText.size memzero
         a d.start! a n + d.end!
-        n 3 >= if a c@ 0xef == a 1 + c@ 0xbb == and a 2 + c@ 0xbf == and if a 3 + a! end end
+        n 3 >= if a u8@ 0xef == a 1 + u8@ 0xbb == and a 2 + u8@ 0xbf == and if a 3 + a! end end
         a d.p!
     end
 end
@@ -142,7 +142,7 @@ word _data_hex4
     let p e in
         p 4 + e > if -1 ret end
         0 4 for i in
-            p i + c@ let ch in
+            p i + u8@ let ch in
                 ch '0' >= ch '9' <= and if ch '0' - elif
                 ch 32 bor dup 'a' >= swap 'f' <= and if ch 32 bor 'a' - 10 + else drop -1 ret end
             end
@@ -155,21 +155,21 @@ end
 # The code point's bytes written: past them.
 word _data_utf8
     let q ch in
-        ch 0x80 < if q ch c! q 1 + ret end
+        ch 0x80 < if q ch u8! q 1 + ret end
         ch 0x800 < if
-            q ch 6 shr 0xc0 bor c!
+            q ch 6 shr 0xc0 bor u8!
         else
             ch 0x10000 < if
-                q ch 12 shr 0xe0 bor c!
+                q ch 12 shr 0xe0 bor u8!
             else
-                q ch 18 shr 0xf0 bor c!
+                q ch 18 shr 0xf0 bor u8!
                 q 1 + q!
-                q ch 12 shr 63 band 0x80 bor c!
+                q ch 12 shr 63 band 0x80 bor u8!
             end
             q 1 + q!
-            q ch 6 shr 63 band 0x80 bor c!
+            q ch 6 shr 63 band 0x80 bor u8!
         end
-        q 1 + ch 63 band 0x80 bor c!
+        q 1 + ch 63 band 0x80 bor u8!
         q 2 +
     end
 end
@@ -180,13 +180,13 @@ word _data_escape
     let d:DataText q in
         d.p@ let p in
             p 2 + d.end@ > if d p DATA_ERR_STRING _data_err 0 ret end
-            p 1 + c@ let ch in
+            p 1 + u8@ let ch in
                 ch 'u' == if
                     p 2 + d.end@ _data_hex4 let u in
                         p 6 + d.p!
                         u 0xd800 >= u 0xdfff <= and if
                             # (the second half of a pair after the first)
-                            u 0xdc00 < if p 8 + d.end@ <= if p 6 + c@ 92 == p 7 + c@ 'u' == and else 0 end else 0 end
+                            u 0xdc00 < if p 8 + d.end@ <= if p 6 + u8@ 92 == p 7 + u8@ 'u' == and else 0 end else 0 end
                             if p 8 + d.end@ _data_hex4 else -1 end
                             let v in
                                 v 0xdc00 >= v 0xdfff <= and if
@@ -202,7 +202,7 @@ word _data_escape
                 p 2 + d.p!
                 ch '"' == ch 92 == or ch '/' == or if ch elif ch 'n' == if 10 elif ch 't' == if 9 elif ch 'r' == if 13
                 elif ch 'b' == if 8 elif ch 'f' == if 12 else d p DATA_ERR_ESCAPE _data_err 0 ret end
-                q swap c!
+                q swap u8!
                 q 1 +
             end
         end
@@ -223,9 +223,9 @@ word _data_string
                     d.p@ n + d.p!
                 end
                 d.p@ d.end@ >= if d s 1 - DATA_ERR_STRING _data_err 0 -1 ret end
-                d.p@ c@ let ch in
+                d.p@ u8@ let ch in
                     ch '"' == if
-                        q 0 c!
+                        q 0 u8!
                         d.p@ 1 + d.p!
                         s q s - ret
                     end
@@ -259,21 +259,21 @@ end
 # fraction nor an exponent; 0 0 when it is none.
 word _data_number
     let p e in
-        p e < if p c@ '-' == if p 1 + p! end end
+        p e < if p u8@ '-' == if p 1 + p! end end
         p e _data_digits let q in
             q p == if 0 0 ret end
             # (no digits after a first 0)
-            p c@ '0' == q p - 1 > and if 0 0 ret end
+            p u8@ '0' == q p - 1 > and if 0 0 ret end
             1 let whole in
-                q e < if q c@ '.' == if
+                q e < if q u8@ '.' == if
                     0 whole!
                     q 1 + e _data_digits dup q 1 + == if drop 0 0 ret end
                     q!
                 end end
-                q e < if q c@ 32 bor 'e' == if
+                q e < if q u8@ 32 bor 'e' == if
                     0 whole!
                     q 1 + q!
-                    q e < if q c@ dup '+' == swap '-' == or if q 1 + q! end end
+                    q e < if q u8@ dup '+' == swap '-' == or if q 1 + q! end end
                     q e _data_digits dup q == if drop 0 0 ret end
                     q!
                 end end
@@ -292,10 +292,10 @@ word _data_int
         a a n + _data_number let q whole in
             whole not q a n + != or if 0 0 ret end
         end
-        a c@ '-' == let neg in
+        a u8@ '-' == let neg in
             0 n neg - for i in
                 # (down from 0: the least int has no positive)
-                a neg + i + c@ '0' - let v ch in
+                a neg + i + u8@ '0' - let v ch in
                     v -922337203685477580 < v -922337203685477580 == ch 8 > and or if 0 0 ret end
                     v 10 * ch -
                 end
@@ -315,7 +315,7 @@ wrapping
 word _data_flag
     let a n in
         n 4 == if a u32@ 0x65757274 == if 1 ret end end
-        n 5 == if a u32@ 0x736c6166 == a 4 + c@ 'e' == and if 0 ret end end
+        n 5 == if a u32@ 0x736c6166 == a 4 + u8@ 'e' == and if 0 ret end end
         -1
     end
 end
@@ -383,7 +383,7 @@ word _data_skip
                     begin
                         d.p@ d.end@ over - _plain_len d.p@ + d.p!
                         d.p@ d.end@ >= if d s DATA_ERR_STRING _data_err 0 ret end
-                        d.p@ c@ let b in
+                        d.p@ u8@ let b in
                             b '"' == if d.p@ 1 + d.p! 1 ret end
                             b 92 != if d d.p@ DATA_ERR_CONTROL _data_err 0 ret end
                         end
@@ -452,26 +452,26 @@ end
 word _data_cell
     let d:DataText in
         d.p@ let s in
-            s d.end@ < if s c@ '"' == else 0 end if
+            s d.end@ < if s u8@ '"' == else 0 end if
                 s 1 + dup let p q in
                     begin
                         p d.end@ >= if d s DATA_ERR_QUOTE _data_err 0 0 -1 ret end
-                        p c@ let ch in
+                        p u8@ let ch in
                             ch '"' == if
                                 p 1 + p!
-                                p d.end@ < if p c@ '"' != else 1 end if break end
+                                p d.end@ < if p u8@ '"' != else 1 end if break end
                             end
                             ch 10 == if d.line@ 1 + d.line! end
-                            q ch c!
+                            q ch u8!
                         end
                         q 1 + q! p 1 + p!
                     again
                     # (what follows the quote up to the comma is the field's too)
                     begin
                         p d.end@ >= if break end
-                        p c@ let ch in
+                        p u8@ let ch in
                             ch ',' == ch 10 == or ch 13 == or if break end
-                            q ch c!
+                            q ch u8!
                         end
                         q 1 + q! p 1 + p!
                     again
@@ -482,10 +482,10 @@ word _data_cell
                 s d.end@ _data_plain s - let n in s n + d.p! s n end
             end
             d.p@ d.end@ >= if 0 ret end
-            d.p@ c@ let ch in
+            d.p@ u8@ let ch in
                 d.p@ 1 + d.p!
                 ch ',' == if 1 ret end
-                ch 13 == d.p@ d.end@ < and if d.p@ c@ 10 == if d.p@ 1 + d.p! end end
+                ch 13 == d.p@ d.end@ < and if d.p@ u8@ 10 == if d.p@ 1 + d.p! end end
                 0
             end
         end
@@ -496,8 +496,8 @@ end
 # The text between without the blanks around it.
 word _data_trim
     let s e in
-        while s e < if s c@ 32 <= else 0 end do s 1 + s! end
-        while s e < if e 1 - c@ 32 <= else 0 end do e 1 - e! end
+        while s e < if s u8@ 32 <= else 0 end do s 1 + s! end
+        while s e < if e 1 - u8@ 32 <= else 0 end do e 1 - e! end
         s e s -
     end
 end
@@ -516,7 +516,7 @@ word _data_line
                     k 0 < if d.end@ else s k + end let e in
                         e k 0 < if 0 else 1 end + d.p!
                         s e _data_trim let a n in
-                            n 0 > if a c@ dup ';' == swap '#' == or not else 0 end if a n a s - ret end
+                            n 0 > if a u8@ dup ';' == swap '#' == or not else 0 end if a n a s - ret end
                         end
                     end
                 end
@@ -533,7 +533,7 @@ word _data_pair
         0 let k in
             begin
                 k n >= if 0 -1 0 0 ret end
-                a k + c@ dup '=' == swap ':' == or if break end
+                a k + u8@ dup '=' == swap ':' == or if break end
                 k 1 + k!
             again
             a a k + _data_trim
@@ -541,7 +541,7 @@ word _data_pair
                 begin
                     d.p@ d.line@ d _data_line let p line b bn indent in
                         indent 0 > not if p d.p! line d.line! break end
-                        v vn + 10 c!
+                        v vn + 10 u8!
                         v vn + 1 + b bn memmove
                         vn bn + 1 + vn!
                     end
@@ -668,7 +668,7 @@ end
 #__dl_store_int [*, dest:ptr, width:int | n:int] -> [*]
 word __dl_store_int
     swap match
-        [1] => c!
+        [1] => u8!
         [2] => u16!
         [4] => u32!
         [_] => !
@@ -705,8 +705,8 @@ word __dl_number_at
                 a n _data_int if dup 0 < if drop 0 ret end dest swap ! else
                     # (one past 2^63 - 1: digits that give it again)
                     drop
-                    a c@ '-' == n 20 > or if 0 ret end
-                    0 n for i in 10 * a i + c@ '0' - dup 0 < over 9 > or if 2drop 0 ret end + end
+                    a u8@ '-' == n 20 > or if 0 ret end
+                    0 n for i in 10 * a i + u8@ '0' - dup 0 < over 9 > or if 2drop 0 ret end + end
                     dup uint>str a n streq not if drop 0 ret end
                     dest swap !
                 end
@@ -760,7 +760,7 @@ word __dl_missing
     let d:DataText table:DataTable at seen in
         table.count@ for i in
             i table.rows[] let r:DataRow in
-                r.there@ 0 < d.seen@ seen + i + c@ 0 == and if
+                r.there@ 0 < d.seen@ seen + i + u8@ 0 == and if
                     d at "the field '" __dl_fail
                     d.msg@ d.table@ r.key@ + r.key_len@ strbuf_append "' is missing: " strbuf_append r d.table@ __dl_expected drop
                     0 ret
@@ -805,7 +805,7 @@ word __dl_object
                                 else
                                     i 1 + next!
                                     next table.count@ == if 0 next! end
-                                    d.seen@ seen + i + 1 c!
+                                    d.seen@ seen + i + 1 u8!
                                     d i table.rows[] dest __dl_there not if d a n __dl_step 0 ret end
                                 end
                             end
@@ -947,7 +947,7 @@ word __dl_text
         st row.offset@ + let dest in
             row.tag@ match
                 [DATA_TAG_STR] =>
-                    n 0 == if "" n! a! else a n + 0 c! end
+                    n 0 == if "" n! a! else a n + 0 u8! end
                     dest a ! dest 8 + n ! 1
                 [DATA_TAG_FLAG] =>
                     a n _data_flag dup 0 < if
@@ -994,7 +994,7 @@ word __dl_csv_head
                             d.strict@ if d t at a m __dl_unknown 0 -1 ret end
                             cols n 8 * + 0 !
                         else
-                            d.seen@ seen + i + 1 c!
+                            d.seen@ seen + i + 1 u8!
                             cols n 8 * + i t.rows[] !
                         end
                     end
@@ -1079,15 +1079,15 @@ word __dl_ini
                     d.p@ d _data_line let from a n indent in
                         indent 0 < if break end
                         d.line@ let line in
-                            a c@ '[' == if
-                                a n + 1 - c@ ']' != if d a DATA_ERR_SECTION _data_err 0 ret end
+                            a u8@ '[' == if
+                                a n + 1 - u8@ ']' != if d a DATA_ERR_SECTION _data_err 0 ret end
                                 a 1 + a n + 1 - _data_trim let name m in
                                     top d.table@ name m 0 __dl_field let i in
                                         i 0 >= if i top.rows[] else 0 end let r:DataRow in
                                             r if r.tag@ DATA_TAG_STRUCT == else 0 end known!
                                             known if
                                                 r sect!
-                                                d.seen@ i + 1 c!
+                                                d.seen@ i + 1 u8!
                                                 r.there@ 0 >= if root r.there@ + 1 ! end
                                                 d.table@ r.a@ + t! root r.offset@ + st!
                                                 top d.table@ i __dl_ini_seen seen!
@@ -1102,7 +1102,7 @@ word __dl_ini
                                         t d.table@ k kn 0 __dl_field let i in
                                             i 0 >= if i t.rows[] DataRow.tag@ DATA_TAG_STRUCT == if -1 i! end end
                                             i 0 >= if
-                                                d.seen@ seen + i + 1 c!
+                                                d.seen@ seen + i + 1 u8!
                                                 d i t.rows[] st v vn __dl_text not if
                                                     line d.line!
                                                     sect if d d.table@ sect DataRow.key@ + sect DataRow.key_len@ __dl_step end
@@ -1125,7 +1125,7 @@ word __dl_ini
             d top d.end@ 0 __dl_missing not if 0 ret end
             top.count@ for i in
                 i top.rows[] let r:DataRow in
-                    r.tag@ DATA_TAG_STRUCT == d.seen@ i + c@ and if
+                    r.tag@ DATA_TAG_STRUCT == d.seen@ i + u8@ and if
                         d d.table@ r.a@ + d.end@ top d.table@ i __dl_ini_seen __dl_missing not if
                             d d.table@ r.key@ + r.key_len@ __dl_step 0 ret
                         end
@@ -1259,7 +1259,7 @@ word __dl_get_int
     let row:DataRow at in
         row.a@ 0 < let signed in
             row.width@ match
-                [1] => at signed if i8@ else c@ end
+                [1] => at signed if i8@ else u8@ end
                 [2] => at signed if i16@ else u16@ end
                 [4] => at signed if i32@ else u32@ end
                 [_] => at @
@@ -1373,7 +1373,7 @@ word __dl_csv_field
         a a n + _data_plain a n + == a n '"' index_of_byte 0 < and if sb a n strbuf_append ret end
         sb '"' strbuf_append_char drop
         n for i in
-            sb a i + c@ dup '"' == if swap 34 strbuf_append_char swap end strbuf_append_char drop
+            sb a i + u8@ dup '"' == if swap 34 strbuf_append_char swap end strbuf_append_char drop
         end
         sb '"' strbuf_append_char
     end

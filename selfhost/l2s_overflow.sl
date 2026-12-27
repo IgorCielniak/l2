@@ -168,7 +168,7 @@ end
 word ov-number
     let a n in
         7 for
-            a r@ + 1 - n 10 % '0' + c!
+            a r@ + 1 - n 10 % '0' + u8!
             n 10 / n!
         end
     end
@@ -182,7 +182,7 @@ word ov-text
         let t in
             t len !
             t 8 + a len memmove
-            t 8 + len + 0 c!
+            t 8 + len + 0 u8!
             0
             let i in
                 while i 12 + len <= do
@@ -258,7 +258,7 @@ word ov-apply
             let e:Entry in
                 e rc-rec dup CodeOps.at@ swap CodeOps.count@
                 let p n in
-                    n 0 != if opt-lib @ if 1 else reached i + c@ end else 0 end
+                    n 0 != if opt-lib @ if 1 else reached i + u8@ end else 0 end
                     e.flags@ 16 band 0 == and
                     if e ov-wraps? not else 0 end if
                         0
@@ -305,7 +305,7 @@ word ov-put-report
                 0
                 let i in
                     while i len < do
-                        a i + c@ dup '@' == if drop 1 elif dup '$' == if drop 2 end tb-byte
+                        a i + u8@ dup '@' == if drop 1 elif dup '$' == if drop 2 end tb-byte
                         i 1 + i!
                     end
                 end
@@ -331,8 +331,8 @@ word ov-reports
             a @ 0xffffffffff band 0x5f564f324c == if
                 a 5 + a!
                 0
-                while a c@ dup '0' >= swap '9' <= and do 10 * a c@ '0' - + a 1 + a! end
-                dup ov-n @ < if seen + 1 c! else drop end
+                while a u8@ dup '0' >= swap '9' <= and do 10 * a u8@ '0' - + a 1 + a! end
+                dup ov-n @ < if seen + 1 u8! else drop end
             else
                 a 1 + a!
             end
@@ -340,7 +340,7 @@ word ov-reports
         0
         let i in
             while i ov-n @ < do
-                seen i + c@ if i ov-put-report end
+                seen i + u8@ if i ov-put-report end
                 i 1 + i!
             end
         end

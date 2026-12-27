@@ -159,7 +159,7 @@ end
 # Appends the byte when the buffer has room for it.
 word __sb_put_char
     over 8 + @ 2 pick 16 + @ >= if 2drop 0 ret end
-    over dup @ swap 8 + @ + swap c!
+    over dup @ swap 8 + @ + swap u8!
     8 + 1 +!
     1
 end

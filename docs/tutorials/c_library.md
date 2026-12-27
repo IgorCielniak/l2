@@ -23,7 +23,7 @@ import stdlib.sl
 # The number of { in the text.
 word count-names
   let text:str in
-    0 text.len for i in text.ptr i + c@ '{' == if 1 + end end
+    0 text.len for i in text.ptr i + u8@ '{' == if 1 + end end
   end
 end
 ```
@@ -93,7 +93,7 @@ import str.sl
 word c-name
   str_copy let copy:str in
     copy.len for i in
-      copy.ptr i + c@ let b in
+      copy.ptr i + u8@ let b in
         # your code goes here
       end
     end
@@ -115,7 +115,7 @@ end
 
 1. `b is_alnum?` is 1 for a letter or a digit. What is left to ask is whether b is '_' already,
    and that makes no difference: '_' becomes '_'.
-2. Writing a byte takes the address first: `copy.ptr i + '_' c!`.
+2. Writing a byte takes the address first: `copy.ptr i + '_' u8!`.
 
 </details>
 
@@ -130,8 +130,8 @@ import str.sl
 word c-name
   str_copy let copy:str in
     copy.len for i in
-      copy.ptr i + c@ let b in
-        b is_alnum? not if copy.ptr i + '_' c! end
+      copy.ptr i + u8@ let b in
+        b is_alnum? not if copy.ptr i + '_' u8! end
       end
     end
     copy
@@ -249,7 +249,7 @@ word __set-place
     err not if ret end
     1 1 let line column in
       at for i in
-        text.ptr i + c@ '\n' == if line 1 + line! 1 column! else column 1 + column! end
+        text.ptr i + u8@ '\n' == if line 1 + line! 1 column! else column 1 + column! end
       end
       line err.line!  column err.column!
     end
@@ -459,7 +459,7 @@ import test.sl
 test "C writes over its memory"
   "Ann" str_copy let text:str in
     text remember
-    text.ptr 'x' c!
+    text.ptr 'x' u8!
     remembered "Ann" assert-str=
     text str_free
   end
@@ -758,7 +758,7 @@ tmpl_render
 
    ```l2
    # docs:skip-check (a part of a word)
-   at 1 + text.len < if text.ptr at + 1 + c@ '{' == else 0 end if
+   at 1 + text.len < if text.ptr at + 1 + u8@ '{' == else 0 end if
      sb "{" strbuf_append sb!  at 2 + at!  continue
    end
    ```

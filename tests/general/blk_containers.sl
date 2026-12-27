@@ -16,8 +16,8 @@ word main
     100 BLK_BIG 3 * blk_realloc dup @ puti cr
     BLK_BIG 3 * BLK_BIG 6 * blk_realloc dup @ puti cr
     BLK_BIG 6 * blk_free
-    BLK_BIG 2 + blk_alloc0 dup BLK_BIG 1 + + c@ puti cr BLK_BIG 2 + blk_free
-    64 blk_alloc0 dup 63 + c@ puti cr 64 blk_free
+    BLK_BIG 2 + blk_alloc0 dup BLK_BIG 1 + + u8@ puti cr BLK_BIG 2 + blk_free
+    64 blk_alloc0 dup 63 + u8@ puti cr 64 blk_free
 
     # dynamic array: 100000 cells is 800 KB
     4 da_new
@@ -50,7 +50,7 @@ word main
     # its own contents appended: the source follows the buffer when it moves
     dup dup strbuf_str strbuf_append drop
     dup strbuf_len puti cr
-    strbuf_detach dup puti 32 putc over c@ puti 32 putc 2dup + 1 - c@ puti cr
+    strbuf_detach dup puti 32 putc over u8@ puti 32 putc 2dup + 1 - u8@ puti cr
     str_free
     0
 end

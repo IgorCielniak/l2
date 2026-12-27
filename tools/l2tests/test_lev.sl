@@ -24,14 +24,14 @@ word ctl-keys
         0
         with i in
             while i @ n < do
-                a i @ + c@ 94 == i @ 1 + n < and if
-                    a i @ + 1 + c@
+                a i @ + u8@ 94 == i @ 1 + n < and if
+                    a i @ + 1 + u8@
                     dup 94 == if drop 94 else dup 63 == if drop 127 else 64 - end end
                     strbuf_append_char
                     i i @ 2 + !
                     continue
                 end
-                a i @ + c@ strbuf_append_char
+                a i @ + u8@ strbuf_append_char
                 i i @ 1 + !
             end
         end
@@ -1241,7 +1241,7 @@ end
 word last-row
     out
     with a n in
-        n @ 0 > if a @ n @ + 1 - c@ 10 == if n n @ 1 - ! end end
+        n @ 0 > if a @ n @ + 1 - u8@ 10 == if n n @ 1 - ! end end
         a @ n @ 10 last_index_of_byte
         dup 0 < if drop a @ n @ else 1 + a @ over + n @ rot - end
         rtrim
@@ -2279,7 +2279,7 @@ word fuzz-pieces
     # (_ a space inside a piece)
     dup strlist_len upto
         over swap strlist_get
-        let a n in n upto a swap + dup c@ 95 == if 32 c! else drop end end end
+        let a n in n upto a swap + dup u8@ 95 == if 32 u8! else drop end end end
     end
 end
 

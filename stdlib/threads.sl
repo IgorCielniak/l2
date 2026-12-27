@@ -1196,3 +1196,6 @@ word thread_note_races 2drop 2drop end
 ifdef __L2_CHECK_THREADS
 import threadcheck.sl
 endif
+ifdef __L2_ORDER_THREADS
+import threadorder.sl
+endif

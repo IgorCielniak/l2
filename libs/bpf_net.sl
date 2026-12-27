@@ -107,7 +107,7 @@ end
 #net_unwatch [*] -> [*]
 word net_unwatch _net_on_send_bpf bpf_detach _net_on_receive_bpf bpf_detach end
 
-#net_use [* | pid:int] -> [*, sent:int, received:int | found:flag]
+#net_use [* | pid:Pid] -> [*, sent:int, received:int | found:flag]
 # What the process sent and received since net_watch, or since it began.
 word net_use
     let pid in
@@ -116,7 +116,7 @@ word net_use
 end
 
 #net_each [* | body:Quot] -> [*]
-# Calls body [*, pid:int, sent:int | received:int] -> [*] for each process.
+# Calls body [*, pid:Pid, sent:int | received:int] -> [*] for each process.
 word net_each
     let body in
     q( body | swap u32@ swap dup NetUse.sent@ swap NetUse.received@ body @ qcall ) let q in
@@ -125,13 +125,13 @@ word net_each
     end
 end
 
-#net_there? [* | pid:int] -> [* | flag:flag]
+#net_there? [* | pid:Pid] -> [* | flag:flag]
 # Whether there is a process of this number.
 word net_there?
     "/proc/%d" sprintf let path:str in path.ptr 0 syscall.access 0 == path str_free end
 end
 
-#net_forget [* | pid:int] -> [*]
+#net_forget [* | pid:Pid] -> [*]
 # Takes the process out: when it ended, for its number may be given again.
 word net_forget let pid in &pid _net_uses bpf_delete drop end end
 

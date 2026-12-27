@@ -105,6 +105,7 @@ byte int int 1 -
 str tuple str 2 ptr,int
 WordAddr pointer ptr 1 -
 Fd distinct int 1 -
+Pid distinct int 1 -
 Span tuple Span 2 ptr,int
 Both tuple Both 3 ptr,int,Fd
 Point pointer ptr 1 -

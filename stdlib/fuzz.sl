@@ -118,7 +118,7 @@ struct Fuzz
     field err_text ptr      # what it wrote there
     field err_len i64
     field single i64        # the child runs only the case cur
-    field pid i64
+    field pid Pid
     # the options
     field seed i64
     field seeded i64

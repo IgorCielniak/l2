@@ -1626,7 +1626,7 @@ word __l2t_shared
     0 swap 3 33 -1 0 mmap
 end
 
-#__l2t_wait [* | pid:int] -> [* | status:int]
+#__l2t_wait [* | pid:Pid] -> [* | status:int]
 # Waits for the child: its wait status.
 word __l2t_wait
     let pid in
@@ -3348,7 +3348,7 @@ word __l2t_free_job
     drop 0
 end
 
-#__l2t_by_pid [* | pid:int] -> [* | job:ptr]
+#__l2t_by_pid [* | pid:Pid] -> [* | job:ptr]
 # The job of a process, or 0.
 word __l2t_by_pid
     0 while dup __l2t_jobs @ < do

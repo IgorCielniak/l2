@@ -132,7 +132,7 @@ struct Compilation
     field expected ptr
     field failure ptr
     field failure_len i64
-    field pid i64
+    field pid Pid
     field started i64
     field outfd Fd
     field errfd Fd
@@ -918,7 +918,7 @@ word __build_ready
     end
 end
 
-#__build_run_command [*, c:ptr, told:flag, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
+#__build_run_command [*, c:ptr, told:flag, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
 # Starts the compiler in the compilation's directory (-1: the program's own
 # stdin, stdout, stderr).  It ends when the script does; with an in_fd of
 # its own it is a process group too (the terminal's Ctrl-C does not reach
@@ -1081,7 +1081,7 @@ word build-jobs
     end
 end
 
-#__build_running [*, list:ptr, from:int, to:int | pid:int] -> [* | c:ptr]
+#__build_running [*, list:ptr, from:int, to:int | pid:Pid] -> [* | c:ptr]
 # The compilation of the list (from index from, before index to) running as
 # pid, or 0.
 word __build_running
@@ -1248,7 +1248,7 @@ word __build_reap
             0
             to from - for i in
                 list from i + da_get
-                dup Compilation.pid@ if pid __build_finish 1 + else drop end
+                dup Compilation.pid@ if pid as int __build_finish 1 + else drop end
             end
         end
     end

@@ -116,8 +116,8 @@ end
 make TopUsers Vec(TopUser)
 
 struct TopProc
-    field pid i64
-    field parent i64
+    field pid Pid
+    field parent Pid
     field start i64             # with the pid the process's own: a pid is used again
     field fd i64                # its stat file, open; -1: opened for each read
     field user TopUser*
@@ -152,7 +152,7 @@ struct TopProc
     field placed flag
 end
 make ProcList Vec(TopProc)
-make ProcMap Map(int TopProc)
+make ProcMap Map(Pid TopProc)
 
 struct TopSource
     field name ptr
@@ -712,7 +712,7 @@ word __top_proc_stat
     end
 end
 
-#__top_proc [*, t:Top, pid:int | s:ProcStat] -> [* | p:TopProc]
+#__top_proc [*, t:Top, pid:Pid | s:ProcStat] -> [* | p:TopProc]
 # Reads one process; 0 when it is gone.
 word __top_proc
     let t:Top pid s:ProcStat in
@@ -742,7 +742,7 @@ word __top_proc
             s.name@ s.name_len@ p.name@ p.name_len@ streq not p.command@ 0 == or let other in
                 other if s.name@ s.name_len@ p.name@ p.name_len@ __top_keep p.name_len! p.name! end
                 # (once in a while also when nothing seems to have changed)
-                other p.reads@ pid + 32 % 0 == or if t p __top_identity end
+                other p.reads@ pid as int + 32 % 0 == or if t p __top_identity end
             end
             t.io@ if t p __top_proc_io else 0 p.io! -1 p.read_rate! -1 p.write_rate! end
             p.reads@ 1 + p.reads!
@@ -893,7 +893,7 @@ word top_forget
     end
 end
 
-#top_add [*, t:Top, pid:int, user:str, name:str | command:str] -> [* | p:TopProc]
+#top_add [*, t:Top, pid:Pid, user:str, name:str | command:str] -> [* | p:TopProc]
 # One more process, all its numbers 0 and nothing known of the disks.
 word top_add
     let t:Top pid user:str name:str command:str in
@@ -938,7 +938,7 @@ word top_add_net
     end
 end
 
-#top_find [*, t:Top | pid:int] -> [* | p:TopProc]
+#top_find [*, t:Top | pid:Pid] -> [* | p:TopProc]
 # The process with the number, or 0.
 word top_find
     let t:Top pid in t.by_pid@ pid ProcMap.get if else drop 0 as TopProc end swap t.by_pid! end
@@ -1428,7 +1428,7 @@ word top_json
         "processes" json_new_array rows ProcList.len most min for i in
             rows i ProcList.get let p:TopProc in
                 json_new_object
-                "pid" p.pid@ json_new_int json_set "parent" p.parent@ t __of_now json_set
+                "pid" p.pid@ as int json_new_int json_set "parent" p.parent@ as int t __of_now json_set
                 "user" p.user@ TopUser.name@ p.user@ TopUser.name_len@ json_new_str json_set
                 "state" t.at@ if json_new_null else p.state.addr 1 json_new_str end json_set
                 "cpu" p.cpu@ __percent json_set

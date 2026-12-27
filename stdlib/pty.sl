@@ -74,7 +74,7 @@ word pty_size
     end
 end
 
-#pty_spawn [*, cmd:ptr, rows:int | cols:int] -> [*, pid:int | master:Fd]
+#pty_spawn [*, cmd:ptr, rows:int | cols:int] -> [*, pid:Pid | master:Fd]
 # Starts the command (process.sl's cmd_new ...) on a new pseudo-terminal
 # of the size: its pid (wait for it with wait_code) and the master, or 0
 # and a negative errno.  The command's environment, working directory

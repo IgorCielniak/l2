@@ -71,7 +71,7 @@ struct App
     field moved flag            # the selection was moved: it stays on its process
     field filter ptr            # a tui input
     # one of them: in the details, or to get a signal
-    field pid i64
+    field pid Pid
     field start i64
     field details ptr           # a tui view
     field signals ptr           # a tui list
@@ -1286,7 +1286,7 @@ word app-new
             table "RECV/s" 6 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "TIME" 9 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "COMMAND" 20 TUI_COL_REST tui_table_column
-            q( app | app @ swap proc-at let p:TopProc in p.pid@ 48 shl p.start@ bxor end ) table.keys!
+            q( app | app @ swap proc-at let p:TopProc in p.pid@ as int 48 shl p.start@ bxor end ) table.keys!
             q( app | app @ proc-shown? ) table.where!
             q( app | app @ proc-look ) table.style!
             q( app | let by dir in app @ as App let app:App in by app.by! dir app.dir! app arrange end end ) table.sorter!

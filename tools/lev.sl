@@ -390,7 +390,7 @@ end
 # A program on a pseudo-terminal, its output drawn on its screen (vt.sl),
 # the buffer's text the lines that went off it, then the screen's.
 struct Term
-    field pid 8
+    field pid Pid
     field fd 8                  # the master (-1 once its output ended)
     field w 8                   # the loop's watchers of the master and of the program's end
     field cw 8
@@ -11520,7 +11520,7 @@ struct Ls
     field conf 8
     field root 8                # the project's directory (a string it owns)
     field rootn 8
-    field pid 8
+    field pid Pid
     field infd 8                # its stdin, stdout and stderr (-1: closed)
     field outfd 8
     field errfd 8
@@ -12365,7 +12365,7 @@ word lsp-init-params
         s.root@ s.rootn@ lsp_path_to_uri
         let ua un in
             json_new_object
-            "processId" getpid json_new_int json_set
+            "processId" getpid as int json_new_int json_set
             "clientInfo" json_new_object "name" "lev" json_new_str json_set json_set
             "rootUri" ua un json_new_str json_set
             "rootPath" s.root@ s.rootn@ json_new_str json_set
@@ -19268,7 +19268,7 @@ word live-pids
                 2dup "l2-live-" starts_with? if 8 - swap 8 + swap parse_int else 2drop 0 0 end
                 if
                     # (not one whose program was killed)
-                    dup 0 kill 0 < if drop else pid! k 1 + k! end
+                    dup as Pid 0 kill 0 < if drop else pid! k 1 + k! end
                 else drop end
             end
             dl dl_free

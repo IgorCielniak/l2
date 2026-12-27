@@ -56,7 +56,7 @@ const W_END 255                 # (no more)
 
 # A copy
 struct Ck
-    field pid 8
+    field pid Pid
     field ev 8                  # the next system call's number
     field from 8                # the copy before (0: none), and
     field ways 8                # the way from it to this one,

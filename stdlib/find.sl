@@ -1103,7 +1103,7 @@ word _find_shared
     0 swap 3 0x4021 -1 0 mmap dup 0 < if "l2 find: no memory\n" ewrite_buf 2 exit end
 end
 
-#_find_wait [*, pid:int | until:int] -> [* | status:int]
+#_find_wait [*, pid:Pid | until:int] -> [* | status:int]
 # The child's exit status; -1 when a signal ended it, -2 when the time was over.
 word _find_wait
     let pid until in

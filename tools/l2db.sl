@@ -279,7 +279,7 @@ word say-hex "0x" put int>hex put end
 #  The process
 # ---------------------------------------------------------------------------
 
-#pt [*, request:int, pid:int, addr:any | data:any] -> [* | result:int]
+#pt [*, request:int, pid:Pid, addr:any | data:any] -> [* | result:int]
 word pt g_core @ if core-pt else syscall.ptrace end end
 
 #peek [* | addr] -> [* | cell]
@@ -328,7 +328,7 @@ end
 # which may wait for another.
 
 struct Thr
-    field tid int
+    field tid Pid
     field num int               # its number (thread N)
     field run int               # it runs (2: the main thread ended before the others)
     field sig int               # the signal it gets when it goes on
@@ -1115,7 +1115,7 @@ word thrs-seize
             let d in
                 d 0 < if drop -3 ret end
                 d dl_len for i in
-                    d i dl_name parse_int drop
+                    d i dl_name parse_int drop as Pid
                     let id in
                         id thr-find not if
                             # (refused: made by a traced one, and so traced already)
@@ -1185,7 +1185,7 @@ word cmd-attach
         pid "status" proc-path file_read not if 2drop "no process " put pid say-int "" say ret end
         "Tgid:" status-field parse_int drop
         let main_ in main_ pid != if pid say-int " is a thread of process " put main_ say-int ": attach " put main_ say-int "" say ret end end
-        pid getpid == if "that is l2db itself" say ret end
+        pid as Pid getpid == if "that is l2db itself" say ret end
         pid exe-of 2dup " (deleted)" ends_with? if 10 - end
         let xa xn in
             xn 0 == if pid -1 cannot-attach ret end

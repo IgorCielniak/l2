@@ -21,6 +21,9 @@ word header
 # A file descriptor: `kind Socket Fd` makes one of its own
 kind Fd int
 
+# A process id
+kind Pid int
+
 # File descriptor constants
 const FD_STDIN 0
 const FD_STDOUT 1

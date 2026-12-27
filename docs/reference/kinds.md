@@ -77,6 +77,9 @@ and stack words, and warns (`warning[warning-kinds]`) where one does not fit:
 - `linux.sl` (so `stdlib.sl`) has `kind Fd int`, a file descriptor, which the words of
   `io.sl`, `fs.sl`, `net.sl` and the others take and leave. A program's own descriptors are
   made over it: `kind Socket Fd`.
+- `linux.sl` also has `kind Pid int`, a process's or a thread's id: what `fork`,
+  `cmd_spawn` and `getpid` leave, `waitpid` and `kill` take. A number read from a
+  text or a file is one with `as Pid`.
 - A quotation is a `Quot` (quot.sl's struct), a word's address a `WordAddr`, and neither
   fits the other. `q( ... )`, `quot`, `curry` and `compose` make a `Quot`;
   `qcall`, `task_start`, `sort_by`, `da_each` and the others that take a quotation ask for one.

@@ -214,7 +214,7 @@ end
 # The process's number in the high 32 bits, the thread's in the low ones.
 word bpf_pid_tgid syscall.getpid 32 shl syscall.gettid bor end
 
-#bpf_pid [*] -> [* | pid:int]
+#bpf_pid [*] -> [* | pid:Pid]
 # The process this runs for.
 word bpf_pid bpf_pid_tgid 32 shr end
 

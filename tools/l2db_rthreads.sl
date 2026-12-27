@@ -60,7 +60,7 @@ const WT_FUTEX 'f'              # none of those: a futex
 # A thread
 struct Rt
     field num 8                 # its number (thread N)
-    field tid 8
+    field tid Pid
     field st 8                  # RT_...
     field pend 8                # what waitpid said of it
     field ctid 8                # the cell that is 0 when it ends (0: none)

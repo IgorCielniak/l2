@@ -240,7 +240,7 @@ end
 # ---- 5: rings, probes, full maps, cgroups -----------------------------------------------------
 
 struct Seen
-    field pid int
+    field pid Pid
     field size int
     field name 16
 end

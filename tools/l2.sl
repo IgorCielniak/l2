@@ -2160,8 +2160,8 @@ word live-list
                     let pid ok in
                         ok if
                             d dn a n path_join let p:str in
-                                p pid live_dead? if p unlink drop
-                                elif pid pid_gone? not if pid live-program end
+                                p pid as Pid live_dead? if p unlink drop
+                                elif pid as Pid pid_gone? not if pid live-program end
                             end
                         end
                     end

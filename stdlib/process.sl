@@ -193,11 +193,11 @@ __process_reserve
 #  The environment and process ids
 # ---------------------------------------------------------------------------
 
-#getpid [*] -> [* | pid:int]
+#getpid [*] -> [* | pid:Pid]
 # This program's process id.
 word getpid syscall.getpid end
 
-#getppid [*] -> [* | pid:int]
+#getppid [*] -> [* | pid:Pid]
 # The parent's process id.
 word getppid syscall.getppid end
 
@@ -205,7 +205,7 @@ word getppid syscall.getppid end
 #  Raw process calls
 # ---------------------------------------------------------------------------
 
-#fork [*] -> [* | pid:int]
+#fork [*] -> [* | pid:Pid]
 # 0 in the child, the child's pid in the parent, or a negative errno.
 word fork syscall.fork end
 must-use
@@ -216,7 +216,7 @@ must-use
 word execve syscall.execve end
 must-use
 
-#waitpid [*, pid:int | options:int] -> [*, pid:int | status:int]
+#waitpid [*, pid:Pid | options:int] -> [*, pid:Pid | status:int]
 # Waits for a child (pid -1: any child; options WNOHANG or 0): its pid (or
 # 0 with WNOHANG when none ended, or a negative errno) and its wait status.
 word waitpid
@@ -254,7 +254,7 @@ word exit_code
     dup wifexited if wexitstatus else wtermsig 128 + end
 end
 
-#wait_code [* | pid:int] -> [* | code:int]
+#wait_code [* | pid:Pid] -> [* | code:int]
 # Waits for the child and gives its exit code (a negative errno when the
 # wait fails).
 word wait_code
@@ -262,7 +262,7 @@ word wait_code
 end
 must-use
 
-#pidfd_open [* | pid:int] -> [* | fd:Fd]
+#pidfd_open [* | pid:Pid] -> [* | fd:Fd]
 # A descriptor for the child (close-on-exec): readable (POLLIN, EPOLLIN)
 # once it has ended, so a poller can wait for it; a negative errno.
 word pidfd_open 0 syscall.pidfd_open end
@@ -573,12 +573,12 @@ word _cmd_child
     else drop end
 end
 
-#_cmd_fork [* | cmd:ptr] -> [* | pid:int]
+#_cmd_fork [* | cmd:ptr] -> [* | pid:Pid]
 # fork for a command; a tied one's cell keeps this process's pid for
 # _cmd_child.
 word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
 
-#_cmd_fork3 [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
+#_cmd_fork3 [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
 # has one, for an in_fd of -1).  The child's pid, or a negative errno.
@@ -586,7 +586,7 @@ word _cmd_fork3
     with cmd in_fd out_fd err_fd in
         -1 in_fd @ 0 < if
             drop cmd @ __cmd_stdin_fd
-            dup 0 < if nip ret end
+            dup 0 < if nip as Pid ret end
             drop dup in_fd swap !
         end
         cmd @ _cmd_path cmd @ _cmd_argv cmd @ _cmd_envp
@@ -619,7 +619,7 @@ word _cmd_deadline
     48 + @ dup if 1000000 * monotonic_ns + end
 end
 
-#__cmd_kill [*, cmd:ptr | pid:int] -> [*]
+#__cmd_kill [*, cmd:ptr | pid:Pid] -> [*]
 # Kills the child with SIGKILL, and its whole process group when the
 # command has one.
 word __cmd_kill
@@ -627,7 +627,7 @@ word __cmd_kill
     9 syscall.kill drop
 end
 
-#__cmd_kill_wait [*, cmd:ptr | pid:int] -> [*]
+#__cmd_kill_wait [*, cmd:ptr | pid:Pid] -> [*]
 # Kills the child (and its group) and collects it.
 word __cmd_kill_wait
     dup >r __cmd_kill r> 0 waitpid ignore ignore
@@ -640,7 +640,7 @@ word __cmd_code
     dup 0 >= if exit_code end
 end
 
-#__cmd_wait_status [*, cmd:ptr, pid:int | deadline:int] -> [* | status:int]
+#__cmd_wait_status [*, cmd:ptr, pid:Pid | deadline:int] -> [* | status:int]
 # Waits for the child: its wait status; past the deadline (when not 0) it
 # is killed (with its group, when the command has one) and the status is
 # -110; a negative errno when the wait fails.
@@ -661,11 +661,11 @@ word __cmd_wait_status
     end
 end
 
-#__cmd_wait [*, cmd:ptr, pid:int | deadline:int] -> [* | code:int]
+#__cmd_wait [*, cmd:ptr, pid:Pid | deadline:int] -> [* | code:int]
 # __cmd_wait_status as an exit code.
 word __cmd_wait __cmd_wait_status __cmd_code end
 
-#__cmd_reap [*, cmd:ptr, pid:int, dl:int | res:int] -> [* | status:int]
+#__cmd_reap [*, cmd:ptr, pid:Pid, dl:int | res:int] -> [* | status:int]
 # Ends a command whose output was read with the result res (_cmd_read):
 # its wait status (as __cmd_wait_status gives it), or for a failed read
 # (res negative) the command is killed and res is the status.
@@ -708,17 +708,17 @@ word _cmd_read
     end
 end
 
-#__cmd_fork [*, cmd:ptr, in_fd:Fd | out_fd:Fd] -> [* | pid:int]
+#__cmd_fork [*, cmd:ptr, in_fd:Fd | out_fd:Fd] -> [* | pid:Pid]
 # _cmd_fork3 keeping the program's stderr.
 word __cmd_fork -1 _cmd_fork3 end
 
-#cmd_spawn [* | cmd:ptr] -> [* | pid:int]
+#cmd_spawn [* | cmd:ptr] -> [* | pid:Pid]
 # Starts the command with the program's stdin and stdout: its pid (wait
 # for it with wait_code), or a negative errno.
 word cmd_spawn -1 -1 __cmd_fork end
 must-use
 
-#cmd_spawn_fds [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:int]
+#cmd_spawn_fds [*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
 # Starts the command with the descriptors as its stdin, stdout and stderr
 # (-1 for the program's own; the command's stdin text, when it has one,
 # for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
@@ -735,7 +735,7 @@ word cmd_run
     swap __cmd_wait
 end
 
-#cmd_wait_status [*, cmd:ptr | pid:int] -> [* | status:int]
+#cmd_wait_status [*, cmd:ptr | pid:Pid] -> [* | status:int]
 # Waits for a command started with cmd_spawn_fds (or cmd_spawn) within its
 # time limit (counted from now): the wait status (wifsignaled, wtermsig
 # and wexitstatus read it); past the limit the command is killed, with its
@@ -769,7 +769,7 @@ word cmd_exec
 end
 must-use
 
-#cmd_spawn_pipes [* | cmd:ptr] -> [*, pid:int, stdin_fd:Fd | stdout_fd:Fd]
+#cmd_spawn_pipes [* | cmd:ptr] -> [*, pid:Pid, stdin_fd:Fd | stdout_fd:Fd]
 # Starts the command with pipes as its stdin and stdout: write its input
 # to stdin_fd (close it to end the input), read its output from stdout_fd,
 # then close it and wait for pid.  On failure pid is a negative errno and
@@ -890,12 +890,12 @@ end
 #  Signals
 # ---------------------------------------------------------------------------
 
-#kill [*, pid:int | sig:int] -> [* | res:int]
+#kill [*, pid:Pid | sig:int] -> [* | res:int]
 # Sends a signal to a process: 0 or a negative errno.
 word kill syscall.kill end
 must-use
 
-#process_cpu_ns [* | pid:int] -> [* | ns:int]
+#process_cpu_ns [* | pid:Pid] -> [* | ns:int]
 # The CPU time a process has used, in nanoseconds: its threads', not that of
 # the processes it started.  What waits, or waits for its turn on a busy
 # machine, uses none.  -1 for a process that is gone.
@@ -935,7 +935,7 @@ word __proc_thread_busy
         dir dirn "/children" __proc_read 2dup split_ws 0
         let a n pids busy in
             pids strlist_len for i in
-                busy not if pids i strlist_get parse_int drop 0 __proc_busy busy! end
+                busy not if pids i strlist_get parse_int drop as Pid 0 __proc_busy busy! end
             end
             pids strlist_free a n str_free
             busy
@@ -943,7 +943,7 @@ word __proc_thread_busy
     end
 end
 
-#__proc_busy [*, pid:int | zombie:flag] -> [* | flag:flag]
+#__proc_busy [*, pid:Pid | zombie:flag] -> [* | flag:flag]
 # __proc_thread_busy for one of the process's threads.
 word __proc_busy
     let pid zombie in
@@ -966,7 +966,7 @@ word __proc_busy
     end
 end
 
-#process_waits? [* | pid:int] -> [* | flag:flag]
+#process_waits? [* | pid:Pid] -> [* | flag:flag]
 # The process waits, with all its threads and the processes it started: none
 # runs, or would if the machine were less busy.  It is looked at three times
 # within 20 ms (one that works waits for a moment now and then).
@@ -983,7 +983,7 @@ end
 const PROCESS_WAITS 5
 const __PROCESS_LAST_MS 120000
 
-#process_late [*, pid:int, cpu_ms:int | start_ns:int] -> [*, why:int | again_ms:int]
+#process_late [*, pid:Pid, cpu_ms:int | start_ns:int] -> [*, why:int | again_ms:int]
 # Whether a process that may work CPU_MS milliseconds and began at START_NS
 # (monotonic_ns) has had its time, on a machine as busy as it may be.  WHY: 1
 # it worked so long, 2 PROCESS_WAITS times as long has passed and it waits
@@ -1002,7 +1002,7 @@ word process_late
     end
 end
 
-#kill_tree [*, pid:int | sig:int] -> [* | res:int]
+#kill_tree [*, pid:Pid | sig:int] -> [* | res:int]
 # Sends a signal to the process group whose id is pid (the pid of a
 # command started with cmd_group): every process of its tree, unless some
 # left the group.  0 or a negative errno.

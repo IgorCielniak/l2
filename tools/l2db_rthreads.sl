@@ -1486,13 +1486,14 @@ word rt-order-build? g_elf @ "w__tc_turn" elf_sym_find nip end
 word rt-try-end
     1 g_rt_result! 0 g_rt_tries!
     let why first many in
-        why Stop.ended != g_rt_only @ not g_rt_code @ 0 <= or and if report-bp rip show-place end
+        why Stop.ended != g_rt_only @ not g_rt_code @ g_want @ if 0 < else 0 <= end or and if report-bp rip show-place end
         "seed " put g_rt_seed @ say-int " of " put
         first 1 == if many say-int else first say-int " to " put first many + 1 - say-int end ": " put
         0
         g_wt_sum @ if
             "deadlock" put g_wt_sum @ strbuf_str let a n in n if ": " put a n put end end
             3 g_rt_result!
+        elif g_want @ g_rt_code @ 0 >= and if out-text g_want @ g_want_len @ 2swap first_difference put drop 1
         elif g_rt_code @ 0 > if "exit code " put g_rt_code @ say-int drop 1
         elif why Stop.ended == if
             g_end_sig @ if "ended by " put g_end_sig @ signal_name put else "exit code " put g_end_code @ say-int end drop 1
@@ -1537,10 +1538,10 @@ word rt-try
             g_wt_sum @ if g_wt_sum @ strbuf_free 0 g_wt_sum! end
             1 g_rt_trying! go 0 g_rt_trying!
             let why in
-                why Stop.signal == g_rc_over @ and g_rt_code @ 0 == and
+                why Stop.signal == g_rc_over @ and and-if g_want @ if out-wrong? not else g_rt_code @ 0 == end end
                 if
                     i 0 == g_rt @ not and if
-                        "the program ended with exit code 0 and had one thread only: there is no order to try" say
+                        "the program ended with exit code " put g_rt_code @ say-int " and had one thread only: there is no order to try" say
                         break
                     end
                     0 g_rt_result!

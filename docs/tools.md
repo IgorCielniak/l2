@@ -39,7 +39,7 @@ compiler):
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
 | `l2 effects [--write] FILE...` | an effect above each word of FILE that has none, of the types the compiler finds and the names of a leading `let` (`--write` writes them) |
-| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md), [many times](#tests-that-pass-only-sometimes) with `--stress`; create a project |
+| `l2 test`, `l2 new NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md), [many times](#tests-that-pass-only-sometimes) with `--stress`, in other orders of its threads with `--order`; create a project |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
 | `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/l2fmt.sl`); the language server (`tools/l2lsp.sl`) |
@@ -385,8 +385,21 @@ PASS tests/words.sl (100 runs)
 Of the first run that failed it shows why: the line that differs, or the exit code or signal
 with the last lines of its output. A run that takes 50 times as long as the first one (and at least
 10 seconds) is ended and counts as failed. The exit status is 0 when every run passed.
-For a test with threads, [`l2 db --order`](#going-back) then finds an order that fails and goes
-back in it, and [`--check-threads`](compiler.md#data-races-and-the-order-of-locks)
+
+What luck does not find, `l2 test --order 1:50` looks for: each test with threads runs in 50 orders
+of them, as with [`l2 db --order`](#going-back), which also goes back in the one that fails. Here
+the output is compared with `NAME.expected` too:
+
+```sh
+$ l2 test --order 1:50 tests/race.sl
+FAIL tests/race.sl
+200
+seed 3 of 50: line 1: expected 400, got 200
+(to go back in it: l2 db --check-threads=order tests/race.sl, then record order 3 and run)
+0 passed, 1 failed
+```
+
+A test with one thread runs once. And [`--check-threads`](compiler.md#data-races-and-the-order-of-locks)
 names the loads and stores that nothing orders.
 
 ## A small program that still fails

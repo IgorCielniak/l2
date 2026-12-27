@@ -1,5 +1,5 @@
 # `l2 test --stress` (tools/l2stress.sl): tests that pass always, sometimes
-# and never.  Run it with tools/l2tests/run.sh.
+# and never; `l2 test --order`: tests in other orders of their threads.  Run it with tools/l2tests/run.sh.
 
 import ./tools_support.sl
 
@@ -45,4 +45,32 @@ test "tests that pass sometimes, always and never"
     "test tests/b_good.sl" l2-here
     code 0 assert=
     out "PASS tests/b_good.sl\n1 passed, 0 failed\n" assert-str=
+end
+
+test "each test in other orders of its threads"
+    "selfhost/l2s" root-path "the l2 entry point's compiler" require
+    "tests" scratch-path mkdir_p drop
+    "import stdlib.sl
+import threads.sl
+global total
+global m
+[*] -> [*]
+word more total @ 1 + total! end
+[* | int] -> [* | int]
+word job " str_copy let head:str in
+        "\nend\nword main\n    &job 0 thread_spawn let t in 0 job drop t thread_join drop end\n    total @ putiln 0\nend\n" let tail:str in
+            "tests/a_race.sl" head "3 for more end" str_cat tail str_cat write-scratch 2drop
+            "tests/b_lock.sl" head "3 for m mutex_lock more m mutex_unlock end" str_cat tail str_cat write-scratch 2drop
+        end
+    end
+    "tests/a_race.expected" "6\n" write-scratch 2drop
+    "tests/b_lock.expected" "6\n" write-scratch 2drop
+    "tests/c_one.sl" "import stdlib.sl\nword main \"seen\" puts 4 end\n" write-scratch 2drop
+    "tests/c_one.expected" "seen\n" write-scratch 2drop
+    "test --order 1:20" l2-here
+    code 1 assert=
+    out "FAIL tests/a_race.sl\n" assert-contains
+    out ": line 1: expected 6, got " assert-contains
+    out "then record order " assert-contains
+    out "PASS tests/b_lock.sl (every order)\nPASS tests/c_one.sl (one thread)\n2 passed, 1 failed\n" assert-ends-with
 end

@@ -272,30 +272,57 @@ word put g_hidden @ if out-show end g_ctl @ g_tr @ or if g_text @ rot rot strbuf
 # first word about it.
 global g_hidden                    # that file (0: the program writes where l2db does)
 global g_hidden_at                 # so many bytes of it were shown
+global g_hidden_err                # --expect: another such file, for fd 2 (else 0)
+global g_hidden_err_at
+global g_want                      # --expect: the output each run is to have (0: any)
+global g_want_len
+
+[*] -> [* | fd:Fd|0]
+word out-file
+    "l2db-output" drop 1 syscall.memfd_create
+    let fd in
+        fd 0 < if 0 ret end
+        # (F_SETFL, O_APPEND: all who write go on after one another)
+        fd 4 1024 syscall.fcntl drop
+        fd
+    end
+end
 
 [*] -> [*]
 word out-hide
-    0 g_hidden_at!
+    0 g_hidden_at! 0 g_hidden_err_at!
+    g_hidden_err @ if g_hidden_err @ 0 syscall.ftruncate drop end
     g_hidden @ if g_hidden @ 0 syscall.ftruncate drop ret end
-    "l2db-output" drop 1 syscall.memfd_create
-    let fd in
-        fd 0 < if ret end
-        # (F_SETFL, O_APPEND: all who write go on after one another)
-        fd 4 1024 syscall.fcntl drop
-        fd g_hidden!
-    end
+    out-file g_hidden! g_want @ if out-file g_hidden_err! end
 end
+
+# Whether the run wrote something else than --expect's text.
+[*] -> [* | bool]
+word out-wrong?
+    g_want @ 0 == g_hidden @ 0 == or if 0 ret end
+    out-text let a n in a n g_want @ g_want_len @ streq not a n str_free end
+end
+
+# All that the run wrote on fd 1.
+[*] -> [* | own text:str]
+word out-text g_hidden @ 0 0 syscall.lseek drop g_hidden @ fd_read_all ignore end
 
 # What the program wrote since the last time.
 [*] -> [*]
 word out-show
+    g_hidden @ g_hidden_at out-show-file
+    g_hidden_err @ if g_hidden_err @ g_hidden_err_at out-show-file end
+end
+
+[*, fd:Fd | shown:ptr] -> [*]
+word out-show-file
     4096 alloc 10
-    let b last in
+    let fd shown b last in
         begin
-            g_hidden @ b 4096 g_hidden_at @ syscall.pread64
+            fd b 4096 shown @ syscall.pread64
             let n in
                 n 0 <= if break end
-                n g_hidden_at+!
+                shown n +!
                 b n write_buf
                 b n 1 - + u8@ last!
             end
@@ -387,6 +414,7 @@ import ./l2db_waits.sl
 import ./l2db_trace.sl
 import ./l2db_core.sl
 import ./l2db_dap.sl
+import ../libs/firstdiff.sl
 
 [*] -> [* | n:int]
 word thr-count g_thrs @ da_len end
@@ -1049,7 +1077,7 @@ word forked
             # (what --control blocks and ignores is l2db's own)
             g_ctl @ if SIGCHLD sig_unblock ignore SIGPIPE signal_default ignore end SIGINT signal_default ignore
             g_dap @ if dap-child end
-            g_hidden @ if g_hidden @ 1 syscall.dup2 drop g_hidden @ 2 syscall.dup2 drop end
+            g_hidden @ if g_hidden @ 1 syscall.dup2 drop g_hidden_err @ dup not if drop g_hidden @ end 2 syscall.dup2 drop end
             w close ignore
             r g_cell @ 1 read 1 != if 127 exit end
             g_prog @ cmd_exec ignore
@@ -3745,7 +3773,7 @@ end
 [*] -> [*, addr:ptr | len:int]
 word usage
     "usage: l2db [--control IN,OUT] PROGRAM [ARGS...]
-       l2db --order SEED:N PROGRAM [ARGS...]
+       l2db --order SEED:N [--expect FILE] PROGRAM [ARGS...]
        l2db --ct [--control IN,OUT] COMPILER [OPTIONS] FILE.sl
        l2db --attach PID
        l2db --core FILE [PROGRAM]
@@ -3757,7 +3785,8 @@ runs for FILE.sl (l2 db --ct FILE.sl).  --order: the program run in N orders
 of its threads, from SEED on, until one does not end with exit code 0 (l2 db
 --order SEED:N FILE.sl builds it for that and runs it).  The exit status: 0
 when all ended well, 1 when one did not, 3 when that was a deadlock, 2 when no
-order could be tried."
+order could be tried.  --expect: a run ends well when what it writes is
+FILE's text, whatever its exit code."
 end
 
 # The program's symbols and lines.
@@ -3804,6 +3833,10 @@ word main
         drop argc 4 < if usage eputs 2 ret end
         2 arg rt-order-set g_rt_tries @ 0 != and not if usage eputs 2 ret end
         1 g_rt_only! 3
+        argc 5 > and-if 3 arg "--expect" streq end if
+            drop 4 arg file_read not if 2drop "l2db: cannot read " put 4 arg say 2 ret end
+            g_want_len! g_want! 5
+        end
     end
     let first in
     first argc >= if

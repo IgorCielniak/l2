@@ -67,6 +67,7 @@ word usage
     l2 test --stress [--runs N] [PATH...]
                                        each test 100 (N) times, on all CPUs and on one, with
                                        and without load: which pass only sometimes
+    l2 test --order SEED:N [PATH...]   each test in N orders of its threads, from SEED on
     l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the types in its
                                        effect; --same OLD NEW compares two words, --laws tests the
                                        program's laws (--help)
@@ -1511,9 +1512,9 @@ end
 word cmd-test
     let args in
         args compiler-cmd
-        args "--stress" take-flag args "--runs" take-option drop str_copy let stressed runs:str in
+        args "--stress" take-flag args "--runs" take-option drop str_copy args "--order" take-option drop str_copy let stressed runs:str order:str in
         runs.len if 1 stressed! end
-        args strlist_len 0 == stressed not and if
+        args strlist_len 0 == stressed not and order.len 0 == and if
             find-project nip nip not "tools/l2test.sl" is_file? and if
                 strlist_new "bash" strlist_push "tools/l2tests/run.sh" strlist_push "tools/l2test.sl" strlist_push
                 "--" strlist_push "--compiler" strlist_push g_compiler @ 0 strlist_get strlist_push run-list ret
@@ -1538,6 +1539,7 @@ word cmd-test
                 end
                 files strlist_len g_laws_found @ + 0 == if "l2 test: no tests found" puts 1 ret end
                 stressed if files runs test-stress ret end
+                order.len if files order test-orders ret end
                 files strlist_len 0 let all failed in
                     files strlist_len for i in
                         files i strlist_get let fa fn in
@@ -1563,11 +1565,49 @@ word test-stress
         runs.len if list "--runs" strlist_push runs strlist_push list! end
         files strlist_len for i in
             files i strlist_get let pa pn in
-                pa pn build-test if list -rot strlist_push pa pn strlist_push list! else 2drop 1 bad! end
+                strlist_new pa pn build-test if list -rot strlist_push pa pn strlist_push list! else 2drop 1 bad! end
             end
         end
         list strlist_len runs.len if 2 - end 0 == if 1 ret end
         list "l2stress" cmd-tool bad max
+    end
+end
+
+# --order SEED:N: each test in N orders of its threads, one after the other (l2db
+# --order, in a build where they change at each load and store).
+[*, files:ptr | order:str] -> [* | code:int]
+word test-orders
+    "l2db" tool not if 2drop 2drop drop 1 ret end
+    0 let files order:str db:str bad in
+        files strlist_len for i in
+            files i strlist_get let pa pn in
+                strlist_new "--debug" strlist_push "-O0" strlist_push "--check-threads=order" strlist_push pa pn build-test if
+                    pa pn order db test-order bad+!
+                else 2drop 1 bad+! end
+            end
+        end
+        files strlist_len bad - int>str " passed, " str_cat bad int>str str_cat " failed" str_cat puts
+        bad 0 !=
+    end
+end
+
+[*, program:str, path:ptr, path_len:int, order:str | db:str] -> [* | failed:int]
+word test-order
+    let program:str pa pn order:str db:str in
+        db cmd_new "--order" cmd_arg order cmd_arg
+        pa pn 3 - ".expected" str_cat let xa xn in xa xn is_file? if "--expect" cmd_arg xa xn cmd_arg end end
+        program cmd_arg dup cmd_output let cmd out:str code in
+            cmd cmd_free
+            code
+            match
+                [0] => "PASS " pa pn str_cat " (every order)" str_cat puts 0
+                [2] when drop out "had one thread only" contains? => "PASS " pa pn str_cat " (one thread)" str_cat puts 0
+                [1 | 3] => "FAIL " pa pn str_cat puts out write_buf 1
+                [2] =>
+                    "FAIL " pa pn str_cat " (no order could be tried)" str_cat puts out write_buf 1
+                [_] => "FAIL " pa pn str_cat " (l2db ended with exit code " str_cat code int>str str_cat ")" str_cat puts 1
+            end
+        end
     end
 end
 
@@ -1595,12 +1635,12 @@ word test-files
     end
 end
 
-# Builds a test: its program, or FAIL is said.
-[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
+# Builds a test with the options: its program, or FAIL is said.
+[*, options:ptr, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word build-test
-    let pa pn in
+    let opts pa pn in
         pa pn str_copy g_filen! g_file! strlist_new g_opts! strlist_new g_rest! 0 g_cwd!
-        strlist_new build-for-run dup not if "FAIL " pa pn str_cat " (does not compile)" str_cat puts end
+        opts build-for-run dup not if "FAIL " pa pn str_cat " (does not compile)" str_cat puts end
     end
 end
 
@@ -1608,7 +1648,7 @@ end
 [*, path:ptr | path_len:int] -> [* | failed:int]
 word run-test
     let pa pn in
-        pa pn build-test not if 2drop 1 ret end
+        strlist_new pa pn build-test not if 2drop 1 ret end
         2dup cmd_new dup cmd_output
         let ea en cmd oa on code in
             cmd cmd_free
@@ -2101,7 +2141,7 @@ word simple-options
         "deps update remove new stack live version explain" ca cn one-of? if "--compiler --l2s --python --release" 1
         elif ca cn "add" streq if "--ref" 1
         elif ca cn "effects" streq if "--write --compiler --l2s --python --release" 1
-        elif ca cn "test" streq if "--stress --runs --compiler --l2s --python --release" 1
+        elif ca cn "test" streq if "--stress --runs --order --compiler --l2s --python --release" 1
         elif ca cn "clean" streq if "--cache --leftovers -n --dry-run --temp-dir --compiler --l2s --python --release" 1
         else "" 0 end
     end

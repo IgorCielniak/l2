@@ -24,6 +24,7 @@ import process.sl
 import threads.sl
 import time.sl
 import is.sl
+import ../libs/firstdiff.sl
 
 const RUNS 100
 const LOAD_PER_CPU 2
@@ -129,27 +130,6 @@ word show-tail
     end
 end
 
-# The first line that differs: what was wanted and what came.
-[*, want:str | out:str] -> [*]
-word show-difference
-    lines let out in
-        lines let want in
-            want strlist_len out strlist_len max for i in
-                i want strlist_len < if want i strlist_get else "(no more lines)" end
-                i out strlist_len < if out i strlist_get else "(no more lines)" end
-                let w:str o:str in
-                    w o streq not if
-                        "  line " write_buf i 1 + puti ": expected " write_buf w write_buf ", got " write_buf o puts
-                        break
-                    end
-                end
-            end
-            want strlist_free
-        end
-        out strlist_free
-    end
-end
-
 # The test, run g_runs times: whether a run failed.
 [*, program:str | test:str] -> [* | failed:bool]
 word stress
@@ -184,7 +164,7 @@ word stress
                         bad g_runs @ == if "every run failed" write_buf
                         else bad puti " of " write_buf g_runs @ puti " runs failed" write_buf end
                         "; run " write_buf first 1 + puti ", " write_buf first how write_buf ": " write_buf why puts
-                        why "its output differs" streq if want out show-difference else "its output:" out show-tail end
+                        why "its output differs" streq if "  " write_buf want out first_difference puts else "its output:" out show-tail end
                         "its stderr:" err show-tail
                     end
                     bad 0 !=

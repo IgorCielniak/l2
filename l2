@@ -12,5 +12,7 @@ if [ ! -x "$driver" ] || [ "$root/tools/l2.sl" -nt "$driver" ] || [ "$root/libs/
     fi
     # (in $root: a stdlib/ in the directory it is run in is not its own)
     (cd "$root" && ./selfhost/l2s tools/l2.sl --no-cache --temp-dir "$root/build/tools" -o "$driver" >/dev/null) || exit 1
+    # (a driver that comes out the same is left as it was, its time too)
+    touch "$driver"
 fi
 exec "$driver" "$@"

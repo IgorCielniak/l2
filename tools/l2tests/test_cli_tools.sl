@@ -574,6 +574,22 @@ test-each "the l2 entry point" ( "" ) ( "--release" )
     end
 end
 
+# The driver older than its source is built again, once, also when it comes
+# out the same and the compiler leaves the file as it is.
+test "the l2 script builds the driver once"
+    "cp" cmd_new "l2" root-path cmd_arg "." scratch-path cmd_arg run ok
+    "mkdir -p selfhost build tools libs
+echo > tools/l2.sl
+echo > libs/l2editor.sl
+printf '#!/bin/sh\\necho built >> log\\n' > selfhost/l2s
+printf '#!/bin/sh\\necho driver\\n' > build/l2
+chmod +x selfhost/l2s build/l2
+touch -d '2020-01-01' build/l2
+./l2
+./l2
+cat log" sh-ok out "driver\ndriver\nbuilt\n" assert-str=
+end
+
 test "a shebang script"
     require-l2s
     "hello.sl" "#!/usr/bin/env -S l2 run\nimport stdlib.sl\nword main argc puti cr 0 end\n" write-scratch

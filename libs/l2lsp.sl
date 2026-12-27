@@ -1327,8 +1327,7 @@ end
 # text (names ignored, `*` the rest), ok 0 when there is none or a side
 # is not known (`...`).
 word __ls_shape
-    # (as it stands above a word, or as in a comment)
-    ltrim 2dup 0 _ll_effect_at 0 > if str_copy else _ll_effect_in not if 2drop 0 0 0 ret end end
+    _ll_effect_in not if 2drop 0 0 0 ret end
     let a n in
         a n "" _ll_items
         let ins outs ok in

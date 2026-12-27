@@ -2817,8 +2817,8 @@ word docs-effect?
             st.open@ if a i + n i - docs-no-effect? else 0 end if 0 st.open! 0 st.above! 0 st.effect_len! 0 ret end
             st.open@ 0 == if
                 i n < if a i + u8@ '[' == else 0 end
-                # (a line of its own for the return stack's)
-                st.above@ i 1 + n < and if a i + 2 "R:" s= or end
+                # (a line that goes on, and one for the return stack's)
+                st.above@ i 1 + n < and if a i + 2 "->" s= a i + 2 "||" s= or a i + 2 "R:" s= or or end
                 not if 0 ret end
                 st.above@ 0 == if a i + st.effect! 1 st.above! end
             end
@@ -4603,9 +4603,9 @@ word fx-compare
                     elif expected net != if
                         "leaves " tb-append fd-in @ net + ef-tb-cells e fd-in @ net + ef-left-types
                         let types tn in
-                            tn if " (" tb-append types tn tb-append ')' tb-byte end
+                            tn if ", " tb-append types tn tb-append end
                             ", but its effect says " tb-append fd-out @ tb-dec
-                            tn fd-out @ 0 > and if " (" tb-append e lw-rec Def.effect@ 2 ef-side-text ef-one-line tb-append ')' tb-byte end
+                            tn if ", " tb-append e lw-rec Def.effect@ 2 ef-side-text ef-one-line tb-append end
                         end
                         net expected fx-tb-extra
                         e 2 fx-side!
@@ -57311,7 +57311,7 @@ word rp-doc
                 end
                 found if ret end
                 # (no comment: what compile-time code gave it)
-                eff if wa wn ks-find dup if dup GivenEffect.text@ swap GivenEffect.text_len@ else 0 end else e dc-find end
+                eff if wa wn ks-find dup if dup GivenEffect.written@ swap GivenEffect.written_len@ else 0 end else e dc-find end
                 dup if out-text "\n" out-text ret end 2drop
                 eff if e effect-of else 0 end
                 dup if
@@ -63496,7 +63496,7 @@ word top-form-check
             end if
             else
                 "only definitions (word, :asm, ...) may appear at the top level" note+
-                "[" tok= if "an effect above a word has a `->`: `[int int -> int]`, `[int -> ]` when it leaves nothing" help+ end
+                "[" tok= if "an effect above a word is written `[*, int | int] -> [* | int]`, with `[*]` for nothing" help+ end
             end
             # (the input's last token came from expansions: as deep)
             ltok-depth @ 47 shr dup 0 > if

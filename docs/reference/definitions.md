@@ -180,15 +180,15 @@ The effect above the word can say the same; the register stands last, behind the
 an output without one is the input of that type's letter, or of that name:
 
 ```l2
-[int:rbx int:rax -> int:rbx]
+[*, int:rbx | int:rax] -> [* | int:rbx]
 :asm add2 { add rbx, rax } ;
 
-[a:rbx b:rax -> b a]
+[*, a:rbx | b:rax] -> [*, b | a]
 :asm swap2 { } ;
 ```
 
 An `:asm` word with an empty body needs no register: its operands are the effect's cells,
-so `[any -> ]` above `:asm drop2 { } ;` drops one.
+so `[* | any] -> [*]` above `:asm drop2 { } ;` drops one.
 
 An input without a register is not loaded (`[* | x] -> [*]` drops it). An output
 written by an input's name alone is that input's value unchanged: stored from
@@ -244,15 +244,16 @@ backtick quotation per parameter from the input that follows, and the Syntax it
 ## Stack effects
 
 A word's effect stands on the line above it: the types of the cells it takes, `->`,
-and the types of those it leaves. The last one of a side is the top of the stack.
+and the types of those it leaves, each side in brackets. `*` is the rest of the stack, a
+comma stands between two cells, and ` | ` before the last one, the top of the stack.
 
 ```l2
 import stdlib.sl
 
-[int int -> int]
+[*, int | int] -> [* | int]
 word add2 + end
 
-[n:int -> bool]
+[* | n:int] -> [* | bool]
 word even? 2 % 0 == end
 
 word main
@@ -271,25 +272,27 @@ end
 |---|---|
 | `int`, `float`, `bool`, `str`, `ptr`, `any`, a struct, an enum, a kind | the type of a cell (`str` is two cells); one declared later in the file will do |
 | `n:int` | a name and its type; the name is for the reader and the tools. A name alone is an error |
-| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[a -> a a]`. So `1.5 3 same` with `[a a -> bool]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
-| `[ -> ]` | takes nothing, leaves nothing |
-| `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)` |
+| `a`, `b`, ... | a letter is any type, and the same letter is the same type: `[* \| a] -> [*, a \| a]`. So `1.5 3 same` with `[*, a \| a] -> [* \| bool]` is told (what may be compared with `==` goes together: a literal, 0 for an address), and `dup` of a float leaves two. A word that leaves an `int` where its effect has an input's letter has a wrong effect. `any` twice promises nothing |
+| `[*]` | nothing: `[*] -> [*]` takes nothing and leaves nothing |
+| `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)`. In these brackets are only types, a blank between them |
 | `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |
-| `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell. `T\|Errno` is for errnos only (`-2`): another error code is an `int` or a type of its own beside the value |
-| `[int -> ptr int \|\| int]` | leaves different numbers of cells |
-| `...`, `n...` | any number of cells, or as many as the input `n` says |
-| `R:[int -> int]` | behind the effect: what the word does to its caller's return stack (below); `R:?` not known |
+| `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell; no blanks around this `\|`. `T\|Errno` is for errnos only (`-2`): another error code is an `int` or a type of its own beside the value |
+| `[* \| int] -> [*, ptr \| int] \|\| [* \| int]` | leaves different numbers of cells |
+| `[*, ...]`, `[*, xs ... \| n:int]` | any number of cells; with the name of an input, as many as it says: `[*, n ... \| n:int]`. `xs:float ...` says what they are to the reader, it is not checked |
+| `R: [* \| int] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
 | `dst:ptr:rdi`, `ptr:rdi` | above an `:asm` word: the register the cell is in |
 
-An effect can take several lines and have `#` comments between its items. It stands above
+The commas, the `*` and the ` | ` are required: an effect without them, or with only
+one pair of brackets, is an error that shows the line written right. An effect can take
+several lines and have `#` comments between its items. It stands above
 `word`, `inline word`, `:asm` and their modifiers, also in a `template` or a `private` block.
 Above anything else it is an error (`effect-invalid`). Compile-time code that gives the
-parser tokens gives the effect as one token, `[int -> int]`, before the definition's.
+parser tokens gives the effect as one token, `[* | int] -> [* | int]`, before the definition's.
 
 What the compiler finds wrong in a word's own effect is an error, `effect-wrong`: the number
 of cells, an output that surely is of another type, a name that is no type. It marks the
 type, or the side of the effect, that is wrong. A loop that leaves cells, a number of times
-that is not written there, is one too: `[n:int -> ...]` says that a word leaves as many cells
+that is not written there, is one too: `[* | n:int] -> [*, ...]` says that a word leaves as many cells
 as it happens to. What the compiler cannot follow is believed. At a call, an argument that
 does not fit is the warning `warning-kinds`. The REPL checks each input: a word whose effect
 is wrong is not defined. A word of the standard library whose effect became wrong because the

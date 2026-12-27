@@ -109,8 +109,8 @@ test "the example"
 end
 
 test "effects above words"
-    "[ a:int   b:int->int ]   R:[int->]  # what\nword f\n0\nend\nprivate\n[->]\nword g end\n[x:int # one\n     y:(int->int)\n   ->   int]\nword h\n0\nend\nend\n" format
-    2dup "[a:int b:int -> int] R:[int -> ]  # what\nword f\n    0\nend\nprivate\n    [ -> ]\n    word g end\n    [x:int # one\n     y:(int->int)\n     ->   int]\n    word h\n        0\n    end\nend\n" assert-str=
+    "[*,a:int   |b:int]->[* | int ]   R:[*|int]->[*]  # what\nword f\n0\nend\nprivate\n[*]->[*]\nword g end\n[*, x:int # one\n     | y:(int->int)]\n   ->   [* | int]\nword h\n0\nend\nend\n" format
+    2dup "[*, a:int | b:int] -> [* | int]  R: [* | int] -> [*]  # what\nword f\n    0\nend\nprivate\n    [*] -> [*]\n    word g end\n    [*, x:int # one\n     | y:(int->int)]\n     ->   [* | int]\n    word h\n        0\n    end\nend\n" assert-str=
     2dup format assert-str=
 end
 

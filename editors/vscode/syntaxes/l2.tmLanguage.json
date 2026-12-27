@@ -80,8 +80,8 @@
     "effects": {
       "patterns": [
         {
-          "comment": "[int int -> int] above a word: its stack effect",
-          "match": "^\\s*(\\[(?!\\*)[^\"\\]#]*->[^\\]#]*\\](?:\\s*R:\\s*(?:\\[[^\\]#]*\\]|\\?))?)",
+          "comment": "[*, int | int] -> [* | int] above a word: its stack effect",
+          "match": "^\\s*(\\[\\s*\\*[^\\]#]*\\]\\s*->\\s*\\[\\s*\\*[^\\]#]*\\](?:\\s*\\|\\|\\s*\\[\\s*\\*[^\\]#]*\\])*(?:\\s*R:\\s*(?:\\[\\s*\\*[^\\]#]*\\]\\s*->\\s*\\[\\s*\\*[^\\]#]*\\]|\\?))?)",
           "captures": {
             "1": {
               "name": "meta.effect.l2",
@@ -91,7 +91,7 @@
                   "name": "keyword.operator.arrow.l2"
                 },
                 {
-                  "match": "\\.\\.\\.|\\|\\|?",
+                  "match": "\\.\\.\\.|\\|\\|?|\\*",
                   "name": "keyword.operator.effect.l2"
                 },
                 {

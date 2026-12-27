@@ -813,7 +813,7 @@ end
 global __lf_eff_end     # where the effect above a word ends that a line began
 
 #__lf_effect_line [*, text, text_len, line | len] -> [* | done]
-# A line of an effect above a word, `[int int -> int]`: single spaces, one
+# A line of an effect above a word, `[*, int | int] -> [* | int]`: single spaces, one
 # before `->` and one after; one over several lines keeps them, each but the
 # first a column further in.
 word __lf_effect_line
@@ -1054,7 +1054,7 @@ What it changes, and nothing else:
 - spacing: runs of spaces and tabs between tokens become one space; the
   spaces before a trailing comment are kept (at least one); trailing spaces
   go; the file ends with one newline.
-- effects above a word (`[int int -> int]`): one space between types and around
+- effects above a word (`[*, int | int] -> [* | int]`): one space between types and around
   `->`; one over several lines keeps them
 - effect comments (`#name [a, b | c] -> [d]`): one space around `->` and
   after each comma, single spaces elsewhere.

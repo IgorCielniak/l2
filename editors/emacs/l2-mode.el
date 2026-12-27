@@ -277,6 +277,9 @@
       (l2--asm-decl-end) nil
       (1 font-lock-variable-name-face)
       (2 font-lock-type-face nil t)))
+    ;; [*, a:int | int] -> [* | int] above a word
+    ("^[ \t]*\\(\\[\\*[^]\"#]*\\][ \t\n]*->[ \t\n]*\\[\\*.*\\)$"
+     (1 font-lock-type-face))
     ;; :asm NAME (effects ...)
     (,(concat "\\_<:asm\\_>[ \t]+" l2--name-re "[ \t]*(\\([^)\n]*\\))")
      (1 font-lock-builtin-face))

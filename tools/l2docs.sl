@@ -89,7 +89,7 @@ library's files and the examples.
                       all (every tab's entries at once), files, examples
     --query TEXT      the search to start with (as the QUERY arguments)
     --effect EFFECT   only the words whose stack effect has the shape of EFFECT,
-                      as '[ptr int -> int]': the same number of
+                      as '[*, ptr | int] -> [* | int]': the same number of
                       inputs and outputs (names are ignored, * is the rest,
                       spaces do not matter); the f filter's in: and out:
     --mouse           take mouse clicks and the wheel
@@ -4465,7 +4465,7 @@ word main
                             va vn effect-counts
                             let ni no in
                                 ni 0 < no 0 < and if
-                                    "l2docs: --effect takes a stack effect, as '[ptr int -> int]'" die
+                                    "l2docs: --effect takes a stack effect, as '[*, ptr | int] -> [* | int]'" die
                                 end
                                 g_fargs ni ! g_frets no !
                             end

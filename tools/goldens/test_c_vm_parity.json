@@ -395,7 +395,7 @@
  "token-column": "1\n",
  "token-comment": "# One,\n# two.\n\nnone\n\n1\n",
  "token-comment: of an origin": "# One.\nnone\n1\n",
- "token-effect": "[a:int -> int]\n# One.\nnone\nnone\n1\n",
+ "token-effect": "[* | a:int] -> [* | int]\n# One.\nnone\nnone\n1\n",
  "token-expansion-chain": "1\nmacro\n\nprobe_macro\n\n",
  "token-expansion-chain: plain token": "0\n",
  "token-from-origin": "abc\n\n3\n0\n4\n",

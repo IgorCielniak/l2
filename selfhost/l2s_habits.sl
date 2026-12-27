@@ -209,10 +209,9 @@ word hab-ends
     end
 end
 
-#hab-effect? [* | a:ptr] -> [* | form:int]
-# The , or | at a is in an effect written after the word's name, not in a
-# comment: `word get [*, a | b] -> [* | n]` (1), or as it stands above a word:
-# `word get [int -> int]` (2).
+#hab-effect? [* | a:ptr] -> [* | flag]
+# The , or | at a is in an effect written after the word's name, not above it:
+# `word get [*, a | b] -> [* | n]`.
 word hab-effect?
     let a in
         a addr-file dup 0 == if ret end
@@ -227,10 +226,9 @@ word hab-effect?
             from a < if from u8@ '[' == else 0 end not if 0 ret end
             from 1 +
             while dup u8@ dup ']' != swap dup '\n' != swap 0 != and and do
-                dup u8@ '-' == if dup 1 + u8@ '>' == if drop 2 ret end end
+                dup u8@ '-' == if dup 1 + u8@ '>' == if drop 1 ret end end
                 1 +
             end
-            # (`[*, a | b] -> [* | c]`)
             drop from 1 + u8@ '*' ==
         end
     end
@@ -242,12 +240,8 @@ end
 word hab-word
     let a n in
         n 1 == if a u8@ dup ',' == swap '|' == or else a n ':' index_of_byte 0 >= a n "->" s= or kd-init a n kd-find-last-exact 0 >= or end if
-            a hab-effect? let e in
-                e if
-                    e 1 == if "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`"
-                    else "an effect stands on the line above the word, types with a blank between them: `[a:int b:int -> int]`" end
-                    "" ret
-                end
+            a hab-effect? if
+                "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" "" ret
             end
         end
         a n match

@@ -526,32 +526,32 @@ test "effects written above words"
     begin-session
     "ws/above.sl" "import stdlib.sl
 # Adds the two.
-[a:int     # the first
- b:int -> int]
+[*, a:int     # the first
+  | b:int] -> [* | int]
 inline
 word plus2 + end
-[str -> bool]
+[* | str] -> [* | bool]
 word any? nip 0 > end
 word main 1 2 plus2 \"a\" any? 2drop 0 end
 " write-scratch 2drop
     "above.sl" open-doc
     2 "textDocument/hover" "above.sl" 8 15 at request
     3 "textDocument/signatureHelp" "above.sl" 8 19 at request
-    4 "workspace/symbol" "{\"query\":\"effect:[int int -> int]\"}" request
+    4 "workspace/symbol" "{\"query\":\"effect:[*, int | int] -> [* | int]\"}" request
     5 "textDocument/hover" "above.sl" 8 25 at request
     end-session
     2 result
-    2dup "plus2 [a:int b:int -> int]" assert-contains
+    2dup "plus2 [*, a:int | b:int] -> [* | int]" assert-contains
     2dup "Adds the two." assert-contains
     "the first" assert-not-contains
     3 result
-    2dup "plus2 [a:int b:int -> int]" assert-contains
+    2dup "plus2 [*, a:int | b:int] -> [* | int]" assert-contains
     "{\"label\":\"a:int\"}" assert-contains
     4 result
     2dup "\"name\":\"plus2\"" assert-contains
     # (a text is two cells)
     "\"name\":\"any?\"" assert-contains
-    5 result "any? [str -> bool]" assert-contains
+    5 result "any? [* | str] -> [* | bool]" assert-contains
 end
 
 test "symbols, formatting, completion, signature help, folding, tokens and hints"
@@ -690,7 +690,7 @@ word g if 1 end end
     2dup "\"title\":\"extract to a new word 'extracted'\",\"kind\":\"refactor.extract\"" assert-contains
     2dup "\"title\":\"extract to a new word 'extracted', in 2 places\"" assert-contains
     # (the new word goes above f's comment)
-    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"[a:int b:int -> x:int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
+    2dup "{\"range\":{\"start\":{\"line\":2,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"[*, a:int | b:int] -> [* | x:int]\\nword extracted * 1 + dup * end\\n\\n\"}" assert-contains
     "\"newText\":\"a b extracted\"" assert-contains
     3 result "[]" assert-str=
     4 result "[]" assert-str=

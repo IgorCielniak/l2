@@ -75,7 +75,7 @@ word __ll_punct?
     end
 end
 
-global __ll_forms        # an smap: an effect written above a word -> which of the texts is its form
+global __ll_forms        # an smap: an effect -> which of the texts is its form (-1: it is the form)
 global __ll_form_texts   # the texts, as comments have effects (a string list; freed by ll_free)
 global __ll_hole_t      # the token list with a hole (0: none)
 global __ll_hole_at     # the tokens before it
@@ -1946,18 +1946,19 @@ word ll_body
 end
 
 #__ll_kept_form [*, effect | len] -> [*, addr | len]
-# The effect in the comments' form, when that is another text (else 0 0).
+# The effect's form (ll_effect_form), when that is another text (else 0 0).
 word __ll_kept_form
     let a n in
-        n 1 > if a u8@ '[' == a 1 + u8@ '*' != and else 0 end not if 0 0 ret end
+        # (an extern's, `[long x] -> [long]`, is C's)
+        a n "[*" starts_with? not if 0 0 ret end
         __ll_forms @ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
         __ll_forms @ a n smap_get rot drop
-        if __ll_form_texts @ swap strlist_get ret end drop
+        if dup 0 < if drop 0 0 ret end __ll_form_texts @ swap strlist_get ret end drop
         a n ll_effect_form
         let fa fn in
-            fa fn a n streq if fa fn str_free 0 0 ret end
+            fa fn a n streq if __ll_forms @ a n -1 smap_set __ll_forms! fa fn str_free 0 0 ret end
             fa fn _ll_effect_in fa fn str_free
-            not if 2drop 0 0 ret end
+            not if 2drop __ll_forms @ a n -1 smap_set __ll_forms! 0 0 ret end
             let ga gn in
                 __ll_forms @ a n __ll_form_texts @ strlist_len smap_set __ll_forms!
                 __ll_form_texts @ ga gn strlist_push __ll_form_texts!
@@ -1987,8 +1988,7 @@ word _ll_items
             ret
         end
         drop
-        # (one written above a word: read in the comments' form, which is kept, the
-        # items point into it)
+        # (read in its form, which is kept: the items point into it)
         a n __ll_kept_form
         let fa fn in
             fa if fa fn na nn _ll_items ret end

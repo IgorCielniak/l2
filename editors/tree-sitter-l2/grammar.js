@@ -29,6 +29,9 @@
 // after it is a part of it (S.tags[], an element of an array).
 const WORD_BODY = /[^\s#"'`()\[\]{};,]+(\[\])?/;
 
+// [*, a | b] -> [* | c] || [*]
+const EFFECT_SIDES = /\[\s*\*[^\]]*\]\s*->\s*\[\s*\*[^\]]*\](\s*\|\|\s*\[\s*\*[^\]]*\])*/;
+
 module.exports = grammar({
   name: 'l2',
 
@@ -70,6 +73,7 @@ module.exports = grammar({
       $.format_definition,
       $.grammar_definition,
       $.modifier,
+      $.effect,
       $._atom,
       ']',
       ';',
@@ -77,6 +81,13 @@ module.exports = grammar({
 
     // ----------------------------------------------------------------
     // Definitions
+
+    // [*, a:int | int] -> [* | int], R: [*] -> [* | int] behind it: a word's
+    // stack effect, on the lines above it
+    effect: _ => token(prec(2, seq(
+      EFFECT_SIDES,
+      optional(seq(/\s*R:\s*/, choice(EFFECT_SIDES, '?'))),
+    ))),
 
     // word NAME ... end
     word_definition: $ => seq(

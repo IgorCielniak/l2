@@ -442,12 +442,12 @@ word kx-apply
     end
 end
 
-#kx-tb-cell [*, sig:Sig, i | found:Found] -> [*]
-# A cell's type: `+` for a text's second one, `=N` for the one of input N, `?`
+#kx-tb-cell [*, sig:Sig, i, found:Found | last:flag] -> [*]
+# A cell's type, `, ` or ` | ` before it: `+` for a text's second one, `=N` for the one of input N, `?`
 # when it is not known (`?int`: its callers give it ints); `|0` behind it when it may be none.
 word kx-tb-cell
+    ef-tb-part
     let s i f:Found in
-        ' ' tb-byte
         s i kf-cell
         let c:SigCell in
             c.kind@ 16 shr 255 band if '+' tb-byte ret end
@@ -466,8 +466,8 @@ word kx-tb-cell
 end
 
 #kx-emit-one [*, entry:Entry | i] -> [*]
-# A line of --emit-types: FILE:LINE, the name, the types it takes and those it
-# leaves, tabs between.
+# A line of --emit-types: FILE:LINE, the name and the effect with the types it
+# takes and those it leaves, tabs between.
 word kx-emit-one
     ct-tb-n @
     let e:Entry i s in
@@ -479,13 +479,15 @@ word kx-emit-one
         e.name@ e.name_len@ fx-source-name tb-append '\t' tb-byte
         i 8 * kf-tab @ + @ i 8 * kx-tab @ + @
         let sig:Sig fs in
-            sig 100 < if "?\t?" tb-append
+            sig 100 < if '?' tb-byte
             else
                 sig.ins@ 0xffffffff band sig.outs@
                 let nin nout in
-                    nin for k in sig k fs if fs k Found.[] else 0 end kx-tb-cell end
-                    '\t' tb-byte
-                    nout for k in sig nin k + fs if fs nin k + Found.[] else 0 end kx-tb-cell end
+                    "[*" tb-append
+                    nin for k in sig k fs if fs k Found.[] else 0 end k 1 + nin == kx-tb-cell end
+                    "] -> [*" tb-append
+                    nout for k in sig nin k + fs if fs nin k + Found.[] else 0 end k 1 + nout == kx-tb-cell end
+                    ']' tb-byte
                 end
             end
         end

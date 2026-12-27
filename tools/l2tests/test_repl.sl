@@ -73,12 +73,12 @@ end
 test "an effect above a word, over lines; a list is no effect"
     "--repl" pty-start
     let p in
-        p "[a:int  # one\r -> int]\r" pty-send
+        p "[* | a:int  # one\r]\r -> [* | int]\r" pty-send
         p "word i3 3 + end\r" pty-send
         p "4 i3 puti cr\r" pty-send
         p pty-text "7\n" assert-contains
         p ":effect i3\r" pty-send
-        p pty-text "[a:int -> int]\n" assert-contains
+        p pty-text "[* | a:int] -> [* | int]\n" assert-contains
         p "[ 7 8 ] 16 + @ puti cr\r" pty-send
         p pty-text "8\n" assert-contains
         p pty-end 0 assert=
@@ -152,11 +152,15 @@ test "a line's code after its definitions, compile-time lines, '#' and :type and
         p "word five 5 end five five +\r" pty-send
         p ":stack\r" pty-send
         p pty-text "<2> 9 10\n" assert-contains
-        # (a compile-time line; :effect then shows the effect it declared)
+        # (a compile-time line; :effect then shows the effect it declared, as it was given)
         p "word decl \"sq\" 1 1 ct-definition-set-effect drop end\r" pty-send
         p "compile-time decl\r" pty-send
         p ":effect sq\r" pty-send
         p pty-text "1 in -> 1 out\n" assert-contains
+        p "word given \"sq\" \"[* | int] -> [* | n:int]\" ct-definition-set-kinds drop end\r" pty-send
+        p "compile-time given\r" pty-send
+        p ":effect sq\r" pty-send
+        p pty-text "[* | int] -> [* | n:int]\n" assert-contains
         # ('#' and '"' are characters, not a comment or a string: the
         # definition ends on its line)
         p "word hash '#' '\"' + end\r" pty-send
@@ -567,31 +571,31 @@ end
 
 test "an effect above a word typed at the prompt, and its comment"
     "# Six times it.
-[n:int -> m:int]
+[* | n:int] -> [* | m:int]
 word sixfold 6 * end
 :doc sixfold
-[n:int -> m:int]
+[* | n:int] -> [* | m:int]
 # Seven times it.
 word sevenfold 7 * end
 :effect sevenfold
 6 sevenfold puti cr
 " piped
-    out "l2> [n:int -> m:int]\nSix times it.\nl2> " assert-contains
-    out "l2> [n:int -> m:int]\nl2> 42\n" assert-contains
+    out "l2> [* | n:int] -> [* | m:int]\nSix times it.\nl2> " assert-contains
+    out "l2> [* | n:int] -> [* | m:int]\nl2> 42\n" assert-contains
     err "error" assert-not-contains
 end
 
 test "what a word typed at the prompt does wrong is told there"
-    "[int -> int]
+    "[* | int] -> [* | int]
 word bad dup end
 4 bad
-[int -> int]
+[* | int] -> [* | int]
 word up 1 + end
 1.5 up drop
 4 up puti
 word down 1 - end 2.5 up drop 4 down puti
 " piped
-    err "error[effect-wrong]: 'bad' leaves 2 cells (int int), but its effect says 1 (int)\n" assert-contains
+    err "error[effect-wrong]: 'bad' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]\n" assert-contains
     err "unknown word 'bad'" assert-contains
     err "warning[warning-kinds]: 'up' takes int, but gets a float\n" count_of 2 assert=
     out "l2> 5" assert-contains

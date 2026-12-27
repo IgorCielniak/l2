@@ -7,11 +7,11 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- Stack effects are part of the language: `[dst:ptr src:ptr int -> ptr]` on the lines above a word, types with names where they help. A wrong
-  one is an error, as is a type that there is none of. `(int int -> int)` is code with its effect, `R:[ ... -> ... ]` the return stack's, `T|Errno`
+- Stack effects are part of the language: `[*, dst:ptr, src:ptr | int] -> [* | ptr]` on the lines above a word, types with names where they help. A wrong
+  one is an error, as is a type that there is none of, and one written otherwise is answered with the line written right. `(int int -> int)` is code with its effect, `R: [* | int] -> [*]` the return stack's, `T|Errno`
   a value or an error in one cell. A struct's field can be code too: `field done ptr(Table -> )`. `-W effect-missing` tells of the words without one, a line a file; `--no-effects`, or the line `no-effects` in the
   file, turns that off. Comments `#name [*, a | b] -> [* | c]` are still read.
-- A letter in an effect is one type: with `[a a -> bool]` above `same`, `1.5 3 same` is told, and a word that leaves an `int` for its input's `a` has a wrong effect. `ptr(float)` and `List(int)` say that they cannot be written yet.
+- A letter in an effect is one type: with `[*, a | a] -> [* | bool]` above `same`, `1.5 3 same` is told, and a word that leaves an `int` for its input's `a` has a wrong effect. `ptr(float)` and `List(int)` say that they cannot be written yet.
 - Errors of an effect are all `effect-wrong`, come in the order of the words and mark the type or the side that is wrong, with the types of what
   the word leaves. A loop of any number of rounds that leaves cells is told when the effect says how many (in a comment too: a warning); `...` is
   any number. The REPL checks each input: a word with a wrong effect is not defined, a call with a wrong type is a warning.
@@ -38,7 +38,7 @@ l2c's said `(l2c)`).
 - `build/bench_runtime --vs-c` compares the benchmarks with the same programs in C (`tools/bench/c`, now one for each), built with `gcc -O2` or the compiler `CC` names.
 - `l2 reduce FILE.sl -- COMMAND` makes a small program out of a large one that still fails in the same way; also `--error CODE`, `--crash`, `--hangs SECONDS`, `--differs -O0 -O3`, and `--fine-with L2S` for a compiler's bug. Each try runs where it can change no file and reach no other process. `l2 fuzz --save` tells the line for a crash it found. See [docs/tools.md](docs/tools.md#a-small-program-that-still-fails).
 - Fixed: `l2 extract` crashed when the code it was to take out had a list of values (`[1 2 3]`). `l2 fuzz` told the wrong number of a system call it has no name for.
-- `-W maybe` warns where a result that may be 0 or an error, as its word's effect says (`[key -> ptr|0]`, `[path -> Fd|Errno]`), is used before it was tested. `as T` says that it is there. Off by default and not in `-W all`. See "A result that may be missing" in docs/reference/compilation.md.
+- `-W maybe` warns where a result that may be 0 or an error, as its word's effect says (`[* | key:int] -> [* | ptr|0]`, `[* | path:str] -> [* | Fd|Errno]`), is used before it was tested. `as T` says that it is there. Off by default and not in `-W all`. See "A result that may be missing" in docs/reference/compilation.md.
 - Fixed: `gcore` in `l2 db` said that a core file was written when the program's memory could not be read; `l2 fuzz` went on without its stack when there was no memory for it; `tools/matrix.sl` and `l2 migrate` ran on when a log could not be written.
 - Fixed: an `:asm` word that has the buffer of a system call just below the stack pointer (`mov [rsp - 8], al`) wrote other bytes with `--check-memory=full`, and at compile time and at the prompt without it.
 - `--check-memory=full` looks at the memory a system call reads or fills, and at what `memcpy`, `memeq`, `strlen` and the like use. A text that was printed after its free wrote garbage and the program ended with 0; now it is told, with the system call's name.

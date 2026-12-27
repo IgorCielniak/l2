@@ -627,7 +627,7 @@ test-each "a program with other definitions put in"
     ( "word b 2 end\n" "" 0 "word b 2 end\n" )
     # (the comment above goes along; one that stands alone stays)
     ( "# alone\n\n#a [*] -> [*]\n# old\nword a\n    1\nend\n" "#a [*] -> [*]\nword a\n    2\nend" 0 "# alone\n\n#a [*] -> [*]\nword a\n    2\nend\n" )
-    ( "[int -> int]\nword a 1 + end\n[int\n -> int]\nR:[ -> int]\nword b 2 + end\n" "const X 1\n\n# more\n[int -> int]\nword b 3 + end" 0 "const X 1\n\n[int -> int]\nword a 1 + end\n\n# more\n[int -> int]\nword b 3 + end\n" )
+    ( "[* | int] -> [* | int]\nword a 1 + end\n[*\n | int] -> [* | int]\nR: [*] -> [* | int]\nword b 2 + end\n" "const X 1\n\n# more\n[* | int] -> [* | int]\nword b 3 + end" 0 "const X 1\n\n[* | int] -> [* | int]\nword a 1 + end\n\n# more\n[* | int] -> [* | int]\nword b 3 + end\n" )
     # (a string over lines, a quote and a # that begin nothing, end with a word after it)
     ( "const T \"x\nword a\n\"\n\nword a '\"' '#' drop drop end\n" "word a 1 end" 0 "const T \"x\nword a\n\"\n\nword a 1 end\n" )
     # (one that is not indented, with a comment in it; the next one may follow at once)

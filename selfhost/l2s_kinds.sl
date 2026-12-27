@@ -1113,6 +1113,8 @@ struct GivenEffect
     field next int          # the next of its hash chain (from 1, 0: none)
     field file File*        # where it was given: its kinds are named as there
     field codes ptr         # the code in it with an effect (GivenCode)
+    field written ptr       # as it was given
+    field written_len int
 end
 
 global ks-tab           # by name: GivenEffects
@@ -1147,7 +1149,7 @@ word ks-put
     let a n t tn in
         ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
         a n ks-find dup if let r:GivenEffect in
-            r.text.addr ev-keep-cell r.text_len.addr ev-keep-cell r.file.addr ev-keep-cell r.codes.addr ev-keep-cell
+            r.text.addr ev-keep-cell r.text_len.addr ev-keep-cell r.file.addr ev-keep-cell r.codes.addr ev-keep-cell r.written.addr ev-keep-cell r.written_len.addr ev-keep-cell
             t r.text! tn r.text_len! file @ r.file! 0 r.codes!
         end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
@@ -1209,21 +1211,26 @@ word b-def-set-kinds
     "ct-definition-set-kinds" cpop-string-for str-text
     let t tn a n in
         # (as it is written above a word, or as in a comment)
-        0 ef-codes!
-        t tn "[*" has-text? not if t tn ef-form dup if tn! t! else 2drop end end
-        fx-clear
-        t tn 0 fx-line-from drop
-        fx-ok @ 0 == if 0 cpush-int ret end
-        a n t tn ks-put a n ks-find ef-codes @ GivenEffect.codes!
-        a n find-name
-        let e:Entry in
-            e if
-                e ct-held-entry
-                # (what was known of it goes)
-                e fx-forget
-                e.flags@ 0xc00000000000 bnot band e.flags!
-                e entry-no dup ft-tabc @ < if ft-tab @ swap FloatSig.[] 0 FloatSig.key! else drop end
-                e.kind@ dup 1 == swap 4 == or if e ks-const end
+        t tn c-copy-n
+        let w wn in
+            0 ef-codes!
+            1 ef-loose! t tn ef-form 0 ef-loose!
+            dup if tn! t! else 2drop end
+            fx-clear
+            t tn 0 fx-line-from drop
+            fx-ok @ 0 == if 0 cpush-int ret end
+            a n t tn ks-put a n ks-find
+            let r:GivenEffect in ef-codes @ r.codes! w r.written! wn r.written_len! end
+            a n find-name
+            let e:Entry in
+                e if
+                    e ct-held-entry
+                    # (what was known of it goes)
+                    e fx-forget
+                    e.flags@ 0xc00000000000 bnot band e.flags!
+                    e entry-no dup ft-tabc @ < if ft-tab @ swap FloatSig.[] 0 FloatSig.key! else drop end
+                    e.kind@ dup 1 == swap 4 == or if e ks-const end
+                end
             end
         end
         1 cpush-int
@@ -2708,10 +2715,12 @@ word kw-left
         kw-e @ lw-rec Def.effect@ 0 == nin d + dup 1 < swap 8 > or or ef-left-of @ kw-e @ == or if ret end
         0 ct-tb-n @
         let known s in
+            "[*" tb-append
             nin d + for i in
-                i if ' ' tb-byte end
+                i 1 + nin d + == ef-tb-part
                 i nin - kw@ kc-part-id let k in k if 1 known! k kd-name else "any" end tb-append end
             end
+            ']' tb-byte
             known if s tb-take ef-left-text! kw-e @ ef-left-of! nin d + ef-left-n! else ct-tb-n s ! end
         end
     end
@@ -2946,7 +2955,7 @@ word kq-field-code
         f.type_len@ 5 > if f.type@ u8@ '(' == f.type@ 4 "ptr(" s= or else 0 end not if 0 0 ret end
         ct-tb-n @
         let s in
-            "[code:" tb-append f.type@ f.type_len@ tb-append " -> ]" tb-append
+            "[* | code:" tb-append f.type@ f.type_len@ tb-append "] -> [*]" tb-append
             s tb-take str-text ef-form nip
             0 == ef-codes @ 0 == or if 0 0 ret end
         end

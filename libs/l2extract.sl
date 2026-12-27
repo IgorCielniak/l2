@@ -2284,12 +2284,13 @@ word __lx_items
 end
 
 #__lx_side [*, sb:ptr, items:ptr | ins:ptr] -> [* | sb:ptr]
-# A side of an effect, `a:ptr n:int`.  An item without a type is the input of its
+# A side of an effect, `[*, a:ptr | n:int]`.  An item without a type is the input of its
 # name, or of any.
 word __lx_side
     let sb items ins in
+        sb "[*" strbuf_append drop
         items strlist_len for i in
-            i if sb 32 strbuf_append_char drop end
+            sb i 1 + items strlist_len == if " | " else ", " end strbuf_append drop
             items i strlist_get let a n in
                 sb a n strbuf_append drop
                 a n 58 index_of_byte 0 < if
@@ -2304,7 +2305,7 @@ word __lx_side
                 end
             end
         end
-        sb
+        sb "]" strbuf_append
     end
 end
 
@@ -2448,7 +2449,7 @@ word __lx_effect
         end
         in_ ik __lx_items on ok __lx_items
         let a b in
-            sb "[" strbuf_append a a __lx_side " -> " strbuf_append b a __lx_side "]" strbuf_append drop
+            sb a a __lx_side " -> " strbuf_append b a __lx_side drop
             a strlist_free b strlist_free
         end
         ik "," join p.sign! p.sig!

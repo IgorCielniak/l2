@@ -170,15 +170,15 @@ test "a word's own buffer is freed, or a literal"
 end
 
 test "own and tmp in an effect above the word"
-    "memory=all" "[ -> own p:ptr:rax]\n:asm mk { xor eax, eax } ;\n[own ptr:rax -> ]\n:asm eat { } ;\nword a mk eat end\nword b mk drop end" told
+    "memory=all" "[*] -> [* | own p:ptr:rax]\n:asm mk { xor eax, eax } ;\n[* | own ptr:rax] -> [*]\n:asm eat { } ;\nword a mk eat end\nword b mk drop end" told
     "7 the memory `mk` makes is never freed\n" assert-str=
     # (an own output of the type of an own input is that memory again)
-    "memory=all" "[own ptr int -> own ptr]\n:asm more { add r12, 8 } ;\nword a 8 halloc 1 more drop end\nword b 8 halloc let p in p 1 more p! p hfree end end" told
+    "memory=all" "[*, own ptr | int] -> [* | own ptr]\n:asm more { add r12, 8 } ;\nword a 8 halloc 1 more drop end\nword b 8 halloc let p in p 1 more p! p hfree end end" told
     "4 the memory `halloc` makes is never freed\n" assert-str=
     # (not when they have two names: it is another one)
-    "memory=all" "[own sb:ptr -> own text:ptr]\n:asm out { } ;\nword a 8 halloc out drop end" told
+    "memory=all" "[* | own sb:ptr] -> [* | own text:ptr]\n:asm out { } ;\nword a 8 halloc out drop end" told
     "4 the memory `out` makes is never freed\n" assert-str=
-    "memory" "[ -> tmp p:ptr:rax]\n:asm buf { xor eax, eax } ;\nword a buf hfree end" told
+    "memory" "[*] -> [* | tmp p:ptr:rax]\n:asm buf { xor eax, eax } ;\nword a buf hfree end" told
     "4 the result of `buf` (line 4) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
 end
 

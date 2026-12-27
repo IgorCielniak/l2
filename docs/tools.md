@@ -1501,7 +1501,7 @@ its name, effect or file and line (OSC 52), and the library's names in the
 references and the descriptions are links too. A terminal 150 columns wide or
 more shows the list and the selected entry side by side; `--theme light`, `--theme 16` (the
 terminal's bright 16-colour palette) and `--theme none` (the default when
-`NO_COLOR` is set) change the colours. `--effect '[ptr int -> int]'` lists the words whose declared
+`NO_COLOR` is set) change the colours. `--effect '[*, ptr | int] -> [* | int]'` lists the words whose declared
 effect has that shape (the same number of inputs and outputs; names are
 ignored, `*` is the rest, spaces do not matter). When stdout is not a terminal (or with `--list`) it prints the entries
 the query finds instead, a line each (`--tab lang`, `--tab ct` and `--tab all`
@@ -2143,7 +2143,7 @@ analysis of the file and its imports):
   each other by the annotations' lines, `:w` builds it again, and a build's
   errors show in the pane;
 - `:effect EFFECT` lists the words whose stack effect has EFFECT's shape
-  (`:effect [ptr int -> int]`: as many inputs and outputs, names
+  (`:effect [*, ptr | int] -> [* | int]`: as many inputs and outputs, names
   ignored) in a picker, from the files the analysis read, or from `l2 lsp`'s
   `effect:` workspace symbols with `:set l2lsp`.
 

@@ -480,7 +480,7 @@ function! GetL2Indent() abort
 endfunction
 
 " The line where the effect above a word starts that goes on in this one
-" (0: none does): `[dst:ptr src:ptr`, its next lines one blank further in.
+" (0: none does): `[*, dst:ptr, src:ptr`, its next lines one blank further in.
 function! s:Effect(lnum, level) abort
   let i = a:lnum - 1
   let text = ''

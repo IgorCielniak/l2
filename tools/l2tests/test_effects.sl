@@ -1,4 +1,4 @@
-# Stack effects written above a word, `[int int -> int]`
+# Stack effects written above a word, `[*, int | int] -> [* | int]`
 # (docs/reference/definitions.md, "Stack effects"): what they say to the
 # checks, wrong ones, and what they cannot be.
 #
@@ -39,21 +39,22 @@ end
 
 test "types, names with a type, letters, marks, comments between"
     "# Adds.
-[int int -> int]
+[*, int | int] -> [* | int]
 word add2 + end
 
-[own p:ptr
- n:int      # the bytes
- -> a:ptr int]
+[*, own p:ptr
+  | n:int]      # the bytes
+ -> [*, a:ptr
+      | int]
 word both end
 
-[a -> a a]
+[* | a] -> [*, a | a]
 word twice dup end
 
-[s:str -> bool]
+[* | s:str] -> [* | bool]
 word any? nip 0 > end
 
-[ -> ]
+[*] -> [*]
 word nothing end
 
 word main
@@ -64,11 +65,11 @@ end
 end
 
 test "code with its effect, checked where it is given"
-    "[xs:ptr n:int cmp:(int int -> int) -> int]
+    "[*, xs:ptr, n:int | cmp:(int int -> int)] -> [* | int]
 word fold let xs n f in 0 n for i in xs i 8 * + @ f qcall end end end
 word main 0 0 q( + ) fold puti 0 end
 " "0" prints
-    "[xs:ptr n:int cmp:(int int -> int) -> int]
+    "[*, xs:ptr, n:int | cmp:(int int -> int)] -> [* | int]
 word fold let xs n f in 0 n for i in xs i 8 * + @ f qcall end end end
 word main 0 0 q( drop drop ) fold puti 0 end
 " "--no-artifact --Werror" compiled
@@ -76,14 +77,14 @@ word main 0 0 q( drop drop ) fold puti 0 end
 end
 
 test "the return stack's effect, with a number of cells an input says"
-    "[n:int -> any] R:[n... any -> n... any]
+    "[* | n:int] -> [* | any]  R: [*, n ... | any] -> [*, n ... | any]
 word under rpick end
 word main 7 >r 8 >r 1 under puti r> r> + puti 0 end
 " "715" prints
 end
 
 test "the registers of an :asm word"
-    "[src:ptr:rsi int:rcx -> int:rax]
+    "[*, src:ptr:rsi | int:rcx] -> [* | int:rax]
 :asm byte-at { movzx rax, byte [rsi + rcx] } ;
 word main \"ABC\" drop 1 byte-at puti 0 end
 " "66" prints
@@ -93,17 +94,17 @@ test "a template's word, a private word, a word with modifiers"
     "import template.sl
 template Box(T)
     struct Box field v T end
-    [T -> Box]
+    [* | T] -> [* | Box]
     word Box.new Box.size alloc as Box let v b in b v Box.v! b end end
-    [b:Box -> T]
+    [* | b:Box] -> [* | T]
     word Box.get Box.v@ end
 end
 make Ints Box(int)
 private
-    [int -> int]
+    [* | int] -> [* | int]
     word up 1 + end
 end
-[int -> int]
+[* | int] -> [* | int]
 inline preserve
 word kept up end
 word main 5 Ints.new Ints.get kept puti 0 end
@@ -111,34 +112,34 @@ word main 5 Ints.new Ints.get kept puti 0 end
 end
 
 test-each "a wrong effect is an error"
-    ( "[int -> int]\nword w dup end\n" "'w' leaves 2 cells (int int), but its effect says 1 (int)" )
-    ( "[int -> ]\nword w drop drop end\n" "'w' takes 2 cells, but its effect says 1" )
-    ( "[int -> ]\nword w\n  puti\n  3 dup\n  puti\nend\n" "'w' leaves 1 cell (int), but its effect says 0; line 6 leaves it\n" )
-    ( "[float -> ptr]\nword w end\n" "'w' leaves a float for its output ptr" )
-    ( "[int -> nosuch]\nword w end\n" "'nosuch' is no type (a name needs one: nosuch:int)" )
-    ( "[count -> int]\nword w end\n" "'count' is no type (a name needs one: count:int)" )
+    ( "[* | int] -> [* | int]\nword w dup end\n" "'w' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]" )
+    ( "[* | int] -> [*]\nword w drop drop end\n" "'w' takes 2 cells, but its effect says 1" )
+    ( "[* | int] -> [*]\nword w\n  puti\n  3 dup\n  puti\nend\n" "'w' leaves 1 cell, [* | int], but its effect says 0, [*]; line 6 leaves it\n" )
+    ( "[* | float] -> [* | ptr]\nword w end\n" "'w' leaves a float for its output ptr" )
+    ( "[* | int] -> [* | nosuch]\nword w end\n" "'nosuch' is no type (a name needs one: nosuch:int)" )
+    ( "[* | count] -> [* | int]\nword w end\n" "'count' is no type (a name needs one: count:int)" )
     let t tn w wn in
         2048 strbuf_new t tn strbuf_append "word main 0 end\n" strbuf_append strbuf_detach w wn says
     end
 end
 
 test "a type there is not, of an :asm word nobody calls too"
-    "[n:foo -> ]\nword w drop end\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
-    "[int:foo -> ]\n:asm w { } ;\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
-    "[n:foo:rax -> ]\n:asm w { } ;\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
+    "[* | n:foo] -> [*]\nword w drop end\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
+    "[* | int:foo] -> [*]\n:asm w { } ;\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
+    "[* | n:foo:rax] -> [*]\n:asm w { } ;\nword main 0 end\n" "error[effect-wrong]: 'foo' is no type\n" says
 end
 
 test-each "the error marks the type, or the side that is wrong"
     # (the column and what is under it)
-    ( "[int -> strng]\nword w end\n" "3:9" "3 | [int -> strng]\n    |         ^^^^^\n" )
-    ( "[a:int b:strng -> int]\nword w drop end\n" "3:10" "^^^^^\n" )
-    ( "[int -> str]\nword w 1 end\n" "3:9" "^^^\n" )
-    ( "[int -> name:str]\nword w 1 end\n" "3:14" "^^^\n" )
-    ( "[int -> int ptr]\nword w dup end\n" "3:13" "^^^\n" )
-    ( "[(int -> strng) -> int]\nword w drop 1 end\n" "3:10" "^^^^^\n" )
-    ( "[int # one\n int\n -> int int]\nword w drop end\n" "5:5" "^^^^^^^\n" )
-    ( "[a:int b:int -> int]\nword w + + end\n" "3:2" "^^^^^^^^^^^\n" )
-    ( "[int -> ]\nword w end\n" "3:6" "^^\n" )
+    ( "[* | int] -> [* | strng]\nword w end\n" "3:19" "3 | [* | int] -> [* | strng]\n    |                   ^^^^^\n" )
+    ( "[*, a:int | b:strng] -> [* | int]\nword w drop end\n" "3:15" "^^^^^\n" )
+    ( "[* | int] -> [* | str]\nword w 1 end\n" "3:19" "^^^\n" )
+    ( "[* | int] -> [* | name:str]\nword w 1 end\n" "3:24" "^^^\n" )
+    ( "[* | int] -> [*, int | ptr]\nword w dup end\n" "3:24" "^^^\n" )
+    ( "[* | (int -> strng)] -> [* | int]\nword w drop 1 end\n" "3:14" "^^^^^\n" )
+    ( "[*, int # one\n | int]\n -> [*, int | int]\nword w drop end\n" "5:5" "^^^^^^^^^^^^^^\n" )
+    ( "[*, a:int | b:int] -> [* | int]\nword w + + end\n" "3:1" "^^^^^^^^^^^^^^^^^\n" )
+    ( "[* | int] -> [*]\nword w end\n" "3:14" "^^^\n" )
     let t tn at atn mark markn in
         2048 strbuf_new t tn strbuf_append "word main 0 end\n" strbuf_append strbuf_detach "error[effect-wrong]" says
         err "p.sl:" at atn str_cat "\n" str_cat assert-contains
@@ -150,9 +151,9 @@ test-each "a loop of any number of rounds that leaves cells: the effect cannot s
     ( "for i in 7 end" ) ( "for 7 end" ) ( "let n in while n 0 > do 7 n 1 - n! end end" )
     ( "for i in i match [1] => 5 puti [_] => end 7 end" )
     let b bn in
-        2048 strbuf_new "[int -> int]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
-        "'w' has a loop at line 4 that leaves 1 cell a round, so what the word leaves depends on how often it runs, but its effect says [int -> int] (`...` in it is any number of cells)" says
-        2048 strbuf_new "[int -> ...]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
+        2048 strbuf_new "[* | int] -> [* | int]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
+        "'w' has a loop at line 4 that leaves 1 cell a round, so what the word leaves depends on how often it runs, but its effect says [* | int] -> [* | int] (`...` in it is any number of cells)" says
+        2048 strbuf_new "[* | int] -> [*, ...]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
         "--no-artifact" compiled ok err "" assert-str=
         # (an old comment's: a warning)
         2048 strbuf_new "#w [* | n] -> [* | m]\nword w " strbuf_append b bn strbuf_append " end\nword main 0 end\n" strbuf_append strbuf_detach
@@ -161,18 +162,18 @@ test-each "a loop of any number of rounds that leaves cells: the effect cannot s
 end
 
 test "a loop whose rounds are known, and one that takes what another left"
-    "[int -> int]\nword a 3 for dup end + + + end\n[n:int -> int]\nword b let n in 0 n for i in i end n for + end end end\nword main 1 a puti 4 b puti 0 end\n" "46" prints
+    "[* | int] -> [* | int]\nword a 3 for dup end + + + end\n[* | n:int] -> [* | int]\nword b let n in 0 n for i in i end n for + end end end\nword main 1 a puti 4 b puti 0 end\n" "46" prints
 end
 
 test "the errors are told in the order of the words"
-    "[int -> int]\nword z dup end\n[int -> str]\nword y 1.5 swap end\n[int -> int]\nword b drop 1.5 end\n[int -> int]\nword a dup end\nword main 0 end\n" "4 error(s)" says
+    "[* | int] -> [* | int]\nword z dup end\n[* | int] -> [* | str]\nword y 1.5 swap end\n[* | int] -> [* | int]\nword b drop 1.5 end\n[* | int] -> [* | int]\nword a dup end\nword main 0 end\n" "4 error(s)" says
     err "'z' leaves" index_of err "'y' leaves" index_of err "'b' leaves" index_of err "'a' leaves" index_of
     let z y b a in z y < y b < and b a < and assert-true z 0 >= assert-true end
 end
 
 test "a body that compile-time code sets keeps the effect above the word"
-    "[ -> int]\nword v 1 end\n[ -> int]\nword w 1 end\nword fix \"v\" `1 2` ct-definition-set-body-by-name drop \"w\" `3` ct-definition-set-body-by-name drop end\ncompile-only\ncompile-time fix\nword main v w + end\n"
-    "error[effect-wrong]: 'v' leaves 2 cells (int int), but its effect says 1 (int)" says
+    "[*] -> [* | int]\nword v 1 end\n[*] -> [* | int]\nword w 1 end\nword fix \"v\" `1 2` ct-definition-set-body-by-name drop \"w\" `3` ct-definition-set-body-by-name drop end\ncompile-only\ncompile-time fix\nword main v w + end\n"
+    "error[effect-wrong]: 'v' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]" says
     err "'w'" assert-not-contains
 end
 
@@ -183,30 +184,73 @@ test "a word of the library whose callee the program made anew is a warning"
 end
 
 test-each "what is no effect"
-    ( "[int int]" "an effect above a word has a `->`" )
-    ( "[int -> int -> int]" "a second -> in the effect" )
-    ( "[*, a | b] -> [* | c]" "an effect above a word has only types" )
-    ( "[int, int -> int]" "an effect above a word has only types" )
-    ( "[int -> int" "the effect has no closing bracket" )
-    ( "[x: -> int]" "a name and a type: NAME:TYPE" )
-    ( "[int -> int)" "an unexpected bracket in the effect" )
-    ( "[int -> int] R: 5" "R: is followed by the return stack's effect" )
-    ( "[f(int -> int) -> int]" "an effect in brackets stands behind nothing, NAME: or ptr" )
-    ( "[int -> int]\n[int -> int]" "the effect stands above no word" )
-    ( "[int -> int]\nconst x 1" "the effect stands above no word" )
+    ( "[*, int | int]" "an effect is written [*, int | int] -> [* | int]" )
+    ( "[*, int | int -> int" "an effect is written [*, int | int] -> [* | int]" )
+    ( "[* | int] -> [* | int] -> [* | int]" "a second -> in the effect" )
+    ( "[* | f:(int -> int -> int)] -> [* | int]" "a second -> in the effect" )
+    ( "[* | f:(int, int -> int)] -> [* | int]" "code in an effect has only types, a blank between them: (int int -> int)" )
+    ( "[* | x:] -> [* | int]" "a name and a type: NAME:TYPE" )
+    ( "[* | count] -> [* | int]" "'count' is no type (a name needs one: count:int)" )
+    ( "[* | int] -> [* | int] R: 5" "R: is followed by the return stack's effect" )
+    ( "[* | f(int -> int)] -> [* | int]" "an effect in brackets stands behind nothing, NAME: or ptr" )
+    ( "[* | int] -> [* | int]\n[* | int] -> [* | int]" "the effect stands above no word" )
+    ( "[* | int] -> [* | int]\nconst x 1" "the effect stands above no word" )
+    ( "[*] -> [* | 0]" "a number is no type" )
     let t tn w wn in
         2048 strbuf_new t tn strbuf_append "\nword w end\nword main 0 end\n" strbuf_append strbuf_detach w wn says
     end
 end
 
+test-each "an effect written otherwise is answered with how it is written"
+    ( "[int int -> int]" "[*, int | int] -> [* | int]" )
+    ( "[ -> ]" "[*] -> [*]" )
+    ( "[a:int xs:ptr -> own ptr int]" "[*, a:int | xs:ptr] -> [*, own ptr | int]" )
+    ( "[* a:int b:int] -> [* c:int]" "[*, a:int | b:int] -> [* | c:int]" )
+    ( "[*, a:int, b:int] -> [*, c:int]" "[*, a:int | b:int] -> [* | c:int]" )
+    ( "[a:int | b:int] -> [int]" "[*, a:int | b:int] -> [* | int]" )
+    ( "[* | a:int | b:int] -> [*]" "[*, a:int | b:int] -> [*]" )
+    ( "[*, n:int ,] -> [*]" "[* | n:int] -> [*]" )
+    ( "[* | xs ...] -> [*]" "[*, xs ...] -> [*]" )
+    ( "[n:int f:(int -> int)   # two\n -> int]" "[*, n:int | f:(int -> int)] -> [* | int]" )
+    ( "[int -> int || int ptr] R:[n... int -> ?]" "[* | int] -> [* | int] || [*, int | ptr]  R: [*, n... | int] -> [* | ?]" )
+    ( "[int -> ] R:?" "[* | int] -> [*]  R: ?" )
+    let t tn w wn in
+        2048 strbuf_new t tn strbuf_append "\nword w end\nword main 0 end\n" strbuf_append strbuf_detach
+        "an effect is written " w wn str_cat "\n" str_cat says
+        err "p.sl:3:1" assert-contains
+    end
+end
+
+test-each "`T|0` has no blanks"
+    ( "[* | int] -> [* | ptr | 0]" "[* | int] -> [* | ptr|0]" )
+    ( "[* | int] -> [*, n:int | p:ptr | 0]" "[* | int] -> [*, n:int | p:ptr|0]" )
+    ( "[* | int] -> [* | n:int | Errno]" "[* | int] -> [* | n:int|Errno]" )
+    let t tn w wn in
+        t tn "\nword w end\nword main 0 end\n" str_cat
+        "`T|0` has no blanks around its `|` (with blanks it stands before the top of the stack): " w wn str_cat says
+    end
+end
+
+test "any number of cells: one a ..., with a name, or with a type"
+    "[*, cells ... | n:int] -> [*, ...]
+word some drop end
+[*, xs:float ...] -> [*]
+word many end
+[*, n... | n:int] -> [*]
+word gone for drop end end
+word main 1 2 3 3 gone 5 1 some puti many 0 end
+" "5" prints
+    "[*, xs:flat ... | int] -> [*, ...]\nword w end\nword main 0 end\n" "'flat' is no type" says
+end
+
 test "an effect at the end of the file"
-    "word main 0 end\n[int -> int]\n" "the effect stands above no word" says
+    "word main 0 end\n[* | int] -> [* | int]\n" "the effect stands above no word" says
 end
 
 #missing [*] -> [*, addr | len]
 word missing
 "import gvars.sl
-[int -> int]
+[* | int] -> [* | int]
 word has 1 + end
 # (a comment that says nothing of it)
 word hasnt 1 end
@@ -232,18 +276,19 @@ end
 test "a hook takes the effect above it"
     "import hook.sl
 # Runs last.
-[code:int
- -> ]
+[* | code:int]
+ -> [*]
 hook on-last
-[int -> ]
+[* | int] -> [*]
 word mine puti end
-hook on-more [int -> int]
-[int -> int]
+[* | int] -> [* | int]
+hook on-more
+[* | int] -> [* | int]
 word more 1 + end
 word main &mine is on-last &more is on-more 5 on-more on-last 0 end
 " "6" prints
     "import hook.sl
-[int -> int]
+[* | int] -> [* | int]
 hook on-one
 word mine drop end
 word main &mine is on-one 5 on-one puti 0 end
@@ -253,19 +298,26 @@ end
 
 test "a list at the top level of an eval is no effect"
     "import eval.sl
-word main \"import stdlib.sl\n[ 4 5 6 ] 16 + @ puti\" eval ignore \"[int -> int]\nword up 1 + end\n3 up puti\" eval ignore
-    \"7 puti\n[ -> int]\nword eight 8 end\n[ 9 ] 8 + @ puti eight puti\" eval ignore 0 end
+word main \"import stdlib.sl\n[ 4 5 6 ] 16 + @ puti\" eval ignore \"[* | int] -> [* | int]\nword up 1 + end\n3 up puti\" eval ignore
+    \"7 puti\n[*] -> [* | int]\nword eight 8 end\n[ 9 ] 8 + @ puti eight puti\" eval ignore 0 end
 " "54798" prints
 end
 
 test "--docs shows the effect above a word, on one line"
     "p.sl" "# Adds two.
-[a:int    # the first
- b:int -> int]
+[*, a:int    # the first
+  | b:int] -> [* | int]
 inline word adds2 + end
 
-    [ -> int]
+    [*] -> [* | int]
     word zz_seven 7 end
+
+[* | n:int]     # over more lines
+  -> [* | ptr]
+  || [*, ptr
+       | int]
+  R: ?
+word zz_six drop 7 end
 
 # (no effect's bracket: a character)
 word opens?
@@ -279,18 +331,20 @@ end
 word zz_eight 8 end
 " write-scratch 2drop
     "p.sl --docs adds2" comp
-    out "adds2                    [a:int b:int -> int]  [" assert-contains
+    out "adds2                    [*, a:int | b:int] -> [* | int]  [" assert-contains
     "p.sl --docs zz_seven" comp
-    out "[ -> int]" assert-contains
+    out "[*] -> [* | int]" assert-contains
+    "p.sl --docs zz_six" comp
+    out "[* | n:int] -> [* | ptr] || [*, ptr | int]  R: ?  [" assert-contains
     "p.sl --docs zz_eight" comp
     out "zz_eight                 [*] -> [* | n]  [" assert-contains
 end
 
 test "compile-time code gives a word an effect in the new form"
     "word more 1 + end
-word give \"more\" \"[n:int -> float]\" ct-definition-set-kinds drop
+word give \"more\" \"[* | n:int] -> [* | float]\" ct-definition-set-kinds drop
     \"more\" ct-definition-kinds puts
-    \"more\" \"[int -> \" ct-definition-set-kinds puti cr end immediate compile-only
+    \"more\" \"[* | int] -> \" ct-definition-set-kinds puti cr end immediate compile-only
 give
 word main 0 end
 " "--no-artifact" compiled ok
@@ -300,18 +354,18 @@ end
 
 test "a word with a printf is followed: its format says what it takes"
     "import fmt.sl
-[n:int -> int]
+[* | n:int] -> [* | int]
 word one dup \"n=%d\\n\" printf dup end
 word main 1 one drop 0 end
-" "'one' leaves 2 cells (int int), but its effect says 1 (int)" says
+" "'one' leaves 2 cells, [*, int | int], but its effect says 1, [* | int]" says
     "import fmt.sl
-[n:int -> ]
+[* | n:int] -> [*]
 word two \"%d of %s\\n\" printf end
 word main \"a\" 1 two 0 end
 " "'two' takes 3 cells, but its effect says 1" says
     # (its values have types, and dief does not come back)
     "import fmt.sl
-[n:int s:str -> int]
+[*, n:int | s:str] -> [* | int]
 word three
     let n s:str in
         n 0 < if n \"%d is below 0\" dief end
@@ -323,24 +377,24 @@ word main 7 \"th\" three puti cr 0 end
 end
 
 test "a word with a match is followed through each clause"
-    "[n:int -> int]
+    "[* | n:int] -> [* | int]
 word one match [1] => 5 [2] => 1 2 [_] => 0 end end
 word main 1 one drop 0 end
 " "'one' leaves the stack +0 on one path and +1 on another" says
-    "[s:str -> int]
+    "[* | s:str] -> [* | int]
 word two match [\"a\"] => 5 [_] => end end
 word main \"a\" two drop 0 end
 " "'two' leaves the stack -2 on one path and -1 on another" says
     # (past every clause: the value is gone and nothing is there for it)
-    "[n:int -> int]
+    "[* | n:int] -> [* | int]
 word three match [1] => 5 [2] => 6 end end
 word main 1 three drop 0 end
 " "'three' leaves the stack -1 on one path and +0 on another" says
     "import enum.sl
 enum Side left right end
-[s:Side -> int]
+[* | s:Side] -> [* | int]
 word turn match [Side.left] => -1 [Side.right] => 1 end end
-[n:int -> int]
+[* | n:int] -> [* | int]
 word more
     match
         [1] => 5
@@ -360,7 +414,7 @@ test "a field of a struct that is code says how it is called"
     field cell (sb:ptr row:int -> ptr)
     field done ptr(Table -> )
 end
-[t:Table -> ]
+[* | t:Table] -> [*]
 word fin Table.rows@ puti end
 word main
     Table.size alloc let t:Table in
@@ -380,11 +434,11 @@ word main 0 end
 end
 
 test "an :asm word's output without a register is the input of its letter or name"
-    "[a:rbx b:rax -> b a]
+    "[*, a:rbx | b:rax] -> [*, b | a]
 :asm turn { } ;
-[p:ptr:rdi int:rax -> p:ptr int:rax]
+[*, p:ptr:rdi | int:rax] -> [*, p:ptr | int:rax]
 :asm plus { inc rax } ;
-[a:rbx a:rax -> a:rax]
+[*, a:rbx | a:rax] -> [* | a:rax]
 :asm later { } ;
 word main 1 2 turn puti puti \"a\" plus puti u8@ puti 3 4 later puti 0 end
 " "122974" prints
@@ -392,21 +446,21 @@ end
 
 const LETTERED "import float.sl
 type Metre int
-[a a -> bool]
+[*, a | a] -> [* | bool]
 word same == end
-[a b a -> b]
+[*, a, b | a] -> [* | b]
 word mid drop nip end
-[a -> a a]
+[* | a] -> [*, a | a]
 word twice dup end
-[x:any y:any -> bool]
+[*, x:any | y:any] -> [* | bool]
 word loose == end
-[a:rax a:rcx -> bool:rax]
+[*, a:rax | a:rcx] -> [* | bool:rax]
 :asm eq {
     cmp rax, rcx
     sete al
     movzx rax, al
 } ;
-[int -> int]
+[* | int] -> [* | int]
 word next 1 + end
 word main CODE 0 end
 "
@@ -436,13 +490,13 @@ test-each "one letter is one type, at a call"
 end
 
 test "what leaves another type than its letter's"
-    "[a -> a]\nword size drop 8 end\nword main 1 size drop 0 end\n"
+    "[* | a] -> [* | a]\nword size drop 8 end\nword main 1 size drop 0 end\n"
     "error[effect-wrong]: 'size' leaves an int for its output 'a', the type of an input, whatever that is\n" says
-    err "p.sl:3:7" assert-contains
+    err "p.sl:3:17" assert-contains
 end
 
 test-each "the type of what a ptr or a container holds is not read yet"
-    ( "[ptr(float) -> int]" "3:2" ) ( "[int xs:List(int) -> int]" "3:6" )
+    ( "[* | ptr(float)] -> [* | int]" "3:6" ) ( "[*, int | xs:List(int)] -> [* | int]" "3:11" )
     let e en at atn in
         e en "\nword f 2drop 1 end\nword main 0 end\n" str_cat
         "the type of what a ptr or a container holds cannot be written yet: leave out the brackets" says
@@ -454,14 +508,14 @@ test "a type of the program: type NAME BASE"
     "type Count int
 type Range (ptr int)
 type Oops int error
-[Count -> int]
+[* | Count] -> [* | int]
 word shown as int end
-[r:Range -> int]
+[* | r:Range] -> [* | int]
 word size nip end
 word main 5 as Count shown puti \"abc\" size puti 0 end
 " "53" prints
     "type Count int
-[Count -> int]
+[* | Count] -> [* | int]
 word shown as int end
 word main argc shown puti 0 end
 " "--no-artifact" compiled ok
@@ -484,12 +538,12 @@ word same end
 word chosen if \"ab\" else \"c\" end end
 word main 0 end
 " "--emit-types" compiled ok
-    out "\tsums\t ptr int\t" assert-contains
-    out "\tshout\t ptr int\t\n" assert-contains
-    out "\topens\t\t Fd\n" assert-contains
-    out "\tasks\t Fd\t\n" assert-contains
-    out "\tsame\t\t\n" assert-contains
-    out "\tchosen\t ?\t ptr int\n" assert-contains
+    out "\tsums\t[*, ptr | int] -> [" assert-contains
+    out "\tshout\t[*, ptr | int] -> [*]\n" assert-contains
+    out "\topens\t[*] -> [* | Fd]\n" assert-contains
+    out "\tasks\t[* | Fd] -> [*]\n" assert-contains
+    out "\tsame\t[*] -> [*]\n" assert-contains
+    out "\tchosen\t[* | ?] -> [*, ptr | int]\n" assert-contains
 end
 
 test "--emit-types: the callers know better than arithmetic"
@@ -506,24 +560,24 @@ word main
     0
 end
 " "--emit-types" compiled ok
-    out "\trest\t ptr\t" assert-contains
-    out "\tthrough\t ptr\t" assert-contains
-    out "\tfilled\t ptr int\t ptr" assert-contains
-    out "\tcount\t int\t int" assert-contains
+    out "\trest\t[* | ptr] -> [" assert-contains
+    out "\tthrough\t[* | ptr] -> [" assert-contains
+    out "\tfilled\t[*, ptr | int] -> [* | ptr" assert-contains
+    out "\tcount\t[* | int] -> [* | int" assert-contains
 end
 
 test "an :asm word with an empty body has the operands of its effect"
-    "[int int -> ]
+    "[*, int | int] -> [*]
 :asm none { } ;
-[a any -> a]
+[*, a | any] -> [* | a]
 inline :asm first { } ;
-[-> f:int|Errno:rax]
+[*] -> [* | f:int|Errno:rax]
 :asm fails { mov rax, -2 } ;
 kind Errno int error
 # (another name says what the cell is now)
-[sb:int -> text:ptr]
+[* | sb:int] -> [* | text:ptr]
 :asm renamed { } ;
-[int -> ptr]
+[* | int] -> [* | ptr]
 :asm retyped { } ;
 word main 5 1 2 none 6 first puti fails as int puti 7 retyped as int renamed as int puti 0 end
 " "5-27" prints
@@ -531,7 +585,7 @@ end
 
 test "the words compile-time code emits have effects too"
     "word maker
-    `[int int -> int] word plus4 + 4 + end [int:rbx -> int:rbx] :asm twice { add rbx, rbx } ;` emit
+    `[*, int | int] -> [* | int] word plus4 + 4 + end [* | int:rbx] -> [* | int:rbx] :asm twice { add rbx, rbx } ;` emit
 end immediate compile-only
 maker
 word main 1 2 plus4 twice puti cr 0 end
@@ -542,7 +596,7 @@ test "compile-time code gives an effect as one token"
     "word maker
     ct-parser-consume let t in
         list-new
-        \"[a:int:rbx b:int:rax -> int:rbx]\" t swap token-with-lexeme list-append
+        \"[*, a:int:rbx | b:int:rax] -> [* | int:rbx]\" t swap token-with-lexeme list-append
         \":asm\" t swap token-with-lexeme list-append
         t list-append
         \"{\" t swap token-with-lexeme list-append

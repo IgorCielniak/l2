@@ -29,8 +29,8 @@ compile-only
 # when B has an `if` or a `do` in it, and where the blocks around can be counted
 # (an elif's condition has an `end` less to come than blocks).
 word __sc-look
-    ct-control-depth 1 > if ret end
-    ct-control-depth if ct-control-peek "type" ct-control-get? "elif" string-equal? if ret end end
+    ct-control-depth dup 1 > if drop ret end
+    if ct-control-peek "type" ct-control-get? "elif" string-equal? if ret end end
     ct-parser-current ct-parser-checkpoint let at back in
         ct-parser-collect-block swap "if do" " " string-split __sc-has? and if
             ct-control-depth 1 + for

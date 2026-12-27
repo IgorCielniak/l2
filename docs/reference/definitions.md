@@ -278,7 +278,7 @@ end
 | `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |
 | `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell; no blanks around this `\|`. `T\|Errno` is for errnos only (`-2`): another error code is an `int` or a type of its own beside the value |
 | `[* \| int] -> [*, ptr \| int] \|\| [* \| int]` | leaves different numbers of cells |
-| `[*, ...]`, `[*, xs ... \| n:int]` | any number of cells; with the name of an input, as many as it says: `[*, n ... \| n:int]`. `xs:float ...` says what they are to the reader, it is not checked |
+| `[*, ...]`, `[*, xs ... \| n:int]` | any number of cells; with the name of an input, as many as it says: `[*, n ... \| n:int]`. `xs:float ...` says what they are to the reader, it is not checked. `[* \| n]` without the dots is no number of cells and no name: `n` is one cell of any type, as each letter is (a longer name without a type is an error) |
 | `R: [* \| int] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
 | `dst:ptr:rdi`, `ptr:rdi` | above an `:asm` word: the register the cell is in |
 

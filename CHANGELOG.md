@@ -11,6 +11,7 @@ l2c's said `(l2c)`).
 - `libs/bpf.sl`: small programs that the Linux kernel runs (eBPF), written in L2 in the same file as the rest: `bpf-program "tracepoint/..."` after a word, `bpf-map` for the tables, `bpf_attach`, `bpf_add_at`, `bpf_each`. They hook tracepoints, functions of the kernel and a cgroup's packets. What such a program cannot use is an error at its line, and when the kernel refuses one, `bpf_error` tells the line of L2 and what to change. The compiler did not change.
 - `libs/bpf_net.sl`: how many bytes each program sends and receives (tcp and udp), counted in the kernel.
 - `sudo l2 top` shows what each program sends and receives: in the network view, as the columns SEND/s and RECV/s on a wide screen, by `--sort send` and `--sort receive`, and as `sent` and `received` in `--json`. Without root it says in a line why not; `--no-bpf` turns it off.
+- Fixed: `--debug` failed with `out of room: its table 'ct-heap' is full` when a `ret` or `break` in a `foreach` (or another library loop) left a scope with a `defer`.
 - Fixed: at compile time and at the prompt a generator or a task whose word has a macro in it (`syscall.getpid` is one) lost its caller's values: `stack underflow in 'dup'`.
 - Fixed: at the prompt, a `defer` or `arena-scope` block over several lines ended the definition too early.
 - At the prompt, `immediate`, `compile-only`, `noinline` and the like may stand on the line after the definition, as in a file.

@@ -256,7 +256,7 @@ struct TypeBuilder
     field types ptr             # a dyn_arr of where the types in the list are
 end
 
-#tt_new [*] -> [* | b:TypeBuilder]
+#tt_new [*] -> [* | own b:TypeBuilder]
 # A table to fill: tt_add each type, tt_member! their members (a member's type
 # is one added before), then tt_done.
 word tt_new
@@ -315,7 +315,7 @@ word tt_member!
     end
 end
 
-#tt_done [* | b:TypeBuilder] -> [* | table:TypeTable]
+#tt_done [* | own b:TypeBuilder] -> [* | own table:TypeTable]
 # The table (on the heap: hfree it); the builder is freed.
 word tt_done
     let b:TypeBuilder in
@@ -448,6 +448,8 @@ word _ts_fields
             ty i type_member let m:MemberInfo in
                 m member_name let a n in sb a n strbuf_append ": " strbuf_append sb! end
                 how.text@ m.what@ TM_PTR == and if sb p ty i how _ts_counted swap sb! else 0 end if
+                # (an array of open length: the type does not say how long it is)
+                elif m.count@ 0 == if sb "[...]" strbuf_append sb!
                 elif m.count@ 0 < m.what@ TM_BYTES == or if sb p m.value@ + m how level _ts_member sb!
                 else sb p m.value@ + m how level _ts_array sb! end
             end

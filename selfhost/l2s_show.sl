@@ -318,7 +318,7 @@ word ko-field
                 f.count@ f.bytes@ f.off@ tt_member! ret
             end
             ac 0 == if
-                b t i f.name@ f.name_len@ "" TM_BYTES 0 -1 f.bytes@ f.count@ 1 max * f.off@ tt_member! ret
+                b t i f.name@ f.name_len@ "" TM_BYTES 0 f.open@ 1 - f.bytes@ f.count@ 1 max * f.off@ tt_member! ret
             end
             b f sf-kind 0 ko-value
             let ka kn what type in

@@ -16,7 +16,7 @@ import http_async.sl
 # The Content-Type of metrics_text's text (it ends with a NUL).
 word metrics_type "text/plain; version=0.0.4; charset=utf-8" end
 
-#metrics_response [* | req:ptr] -> [*, sb:ptr | ok:flag]
+#metrics_response [* | req:ptr] -> [*, own sb:ptr | ok:flag]
 # The whole answer to a request for /metrics in a new string buffer (without
 # the body for HEAD, 405 for what is no GET); 0 0 when it is for another path.
 word metrics_response

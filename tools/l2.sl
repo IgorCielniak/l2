@@ -76,6 +76,8 @@ word usage
                                        --bench FILE.sl), looked for in a worktree of its own (--help)
     l2 reduce FILE.sl -- COMMAND       the smallest program for which COMMAND still ends with 0; also
                                        --error CODE, --crash, --hangs SECONDS, --differs -O0 -O3 (--help)
+    l2 migrate --rule NAME PATH...     source written anew for a change of the language, as
+                                       bytes: c@ and c! as u8@ and u8! (--write changes it)
     l2 extract --repeated FILE [N NAME]  the code that is in FILE several times; N of it made a
                                        word NAME: the diff, and whether the program does the
                                        same (--write changes FILE; l2 extract --help)
@@ -1401,8 +1403,8 @@ word words split_ws end
 #laws? [* | file:str] -> [* | flag]
 # Whether a file has a law (law.sl) of its own.
 word laws?
-    file_read let a n res in
-        res 0 < if 0 ret end
+    file_read not if 2drop 0 ret end
+    let a n in
         a n "law " starts_with? a n "trusted-law " starts_with? or a n "\nlaw " contains? or a n "\ntrusted-law " contains? or
         a n str_free
     end
@@ -1799,8 +1801,9 @@ word commented-above?
                 let a an in
                     an 0 == if 0 ret end
                     a c@ '#' != if 0 ret end
-                    a an "#" na nn str_cat " " str_cat starts_with? if 1 ret end
-                    a an "# " na nn str_cat " " str_cat starts_with? if 1 ret end
+                    a 1 + an 1 - " " strip_prefix drop let b bn in
+                        bn nn > if b nn na nn streq b nn + c@ 32 == and if 1 ret end end
+                    end
                 end
                 k k @ 1 - !
             again
@@ -1898,6 +1901,7 @@ word effects-file
         fa @ fn @ realpath 0 < if 2drop "l2: effects: cannot find " fa @ fn @ str_cat eputs 1 ret end
         g_compiler @ da_clone fa @ fn @ strlist_push "--emit-effects" strlist_push command cmd_capture
         with pa pn oa on ea en code in
+            defer pa @ pn @ str_free oa @ on @ str_free ea @ en @ str_free end
             code @ 0 != if
                 ea @ en @ ewrite_buf "l2: effects: " fa @ fn @ str_cat " does not compile" str_cat eputs 1 ret
             end
@@ -1929,8 +1933,8 @@ word effects-file
                                     at @ i @ 1 + 8 * + @
                                     with ci in
                                         ci @ if
-                                            fa @ fn @ ":" str_cat i @ 1 + int>str str_cat ": " str_cat
-                                            cs @ ci @ 1 - strlist_get str_cat puts
+                                            fa @ fn @ write_buf ":" write_buf i @ 1 + int>str write_buf ": " write_buf
+                                            cs @ ci @ 1 - strlist_get puts
                                         end
                                     end
                                 end
@@ -1942,7 +1946,6 @@ word effects-file
                 end
                 ta @ tn @ str_free
             end
-            pa @ pn @ str_free oa @ on @ str_free ea @ en @ str_free
             0
         end
     end
@@ -2002,6 +2005,19 @@ word cmd-docs
     end
 end command "docs"
 
+#cmd-migrate [* | args] -> [* | code]
+# Source written anew for a change of the language (tools/migrate.sl), with
+# the compiler this driver would take for what the rules ask it.
+word cmd-migrate
+    let args in
+        args strlist_len 0 == if args "--help" strlist_push args! end
+        args compiler-cmd
+        g_compiler @ 0 strlist_get path_abs let ca cn in
+            strlist_new "--l2s" strlist_push ca cn strlist_push args append "l2migrate" cmd-tool
+        end
+    end
+end command "migrate"
+
 # (in l2's place: who stops `l2 top --record`, stops the one that writes)
 word cmd-top "l2top" cmd-tool-exec end command "top"
 word cmd-doctor "l2doctor" cmd-tool end command "doctor"
@@ -2054,7 +2070,7 @@ word clean-cache
     let dry in
         dry if
             cache_entries let l in
-                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left write_buf "  " write_buf e entry_path puts end end
+                l da_len for i in l i da_get as CacheEntry let e:CacheEntry in e.size@ bytes 10 32 pad_left 2dup write_buf str_free "  " write_buf e entry_path puts end end
                 l da_len "entry" "entries" counted ", " str_cat l cache_total bytes str_cat puts
             end
         else
@@ -2257,7 +2273,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end
-            "fmt docs merge bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
+            "fmt docs merge migrate bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

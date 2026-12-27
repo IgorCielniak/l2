@@ -364,6 +364,100 @@ word hab-tell
     end
 end
 
+# ---- Words of the library that have another name now
+
+#hab-old [*, a:ptr | n:int] -> [*, new:str | order:str]
+# The name of a word that was called so, and its inputs where the last two have
+# changed places ("": they have not; no name: it is no such word).
+word hab-old
+    let a n in
+        a n match
+            ["c@"] => "u8@" ""
+            ["c!"] => "u8!" ""
+            ["da_set"] => "da_set_at" "[*, arr, i | x]"
+            ["arr_set"] => "arr_set_at" "[*, arr, i | x]"
+            ["arr_item_ptr"] => "arr_addr" "[*, arr | i]"
+            ["dq_set"] => "dq_set_at" ""
+            ["v2f_set"] => "v2f_set_lane" "[*, v, i | x]"
+            ["v4f_set"] => "v4f_set_lane" "[*, v, i | x]"
+            ["v2i_set"] => "v2i_set_lane" "[*, v, i | x]"
+            ["v4i_set"] => "v4i_set_lane" "[*, v, i | x]"
+            ["v16b_set"] => "v16b_set_lane" "[*, v, i | x]"
+            [_] => a n hab-old-made
+        end
+    end
+end
+
+#hab-old-made [*, a:ptr | n:int] -> [*, new:str | order:str]
+# The same for NAME.set of a container (`make NAME Vec(int)`): NAME.set_at is a
+# word then. A Queue's (it has a push_front) takes the index first since ever.
+word hab-old-made
+    let a n in
+        n 5 < if "" "" ret end
+        a n + 4 - 4 ".set" s= not if "" "" ret end
+        a n "_at" hab-joined 2dup find-name not if 2drop "" "" ret end
+        a n 3 - "push_front" hab-joined find-name if "" else "[*, container, i | x]" end
+    end
+end
+
+#hab-joined [*, a:ptr, n:int, tail:str] -> [*, joined:str]
+word hab-joined
+    ct-tb-n @ let a n t tn s in
+        a n tb-append t tn tb-append
+        s tb-take str-text
+    end
+end
+
+#hab-there? [*, a:ptr, n:int, line:int | col:int] -> [* | found:int]
+# What stands at that place of the file: 1 the word, 2 the word after an & (its
+# address), 0 another text (a macro made the word).
+word hab-there?
+    let a n line col in
+        line 0 <= if 0 ret end
+        file @ 0 == if 0 ret end
+        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        2dup col 1 - cp-offset let t tn i in
+            i 0 < if 0 ret end
+            0 i tn < if t i + u8@ '&' == else 0 end if drop 1 end
+            let amp in
+                i amp + n + tn > if 0 ret end
+                t i amp + + n a n s= not if 0 ret end
+                amp i 0 > if t i + 1 - u8@ '&' == else 0 end or if 2 else 1 end
+            end
+        end
+    end
+end
+
+#hab-old-tell [*, a:ptr, n:int, line:int | col:int] -> [* | told:flag]
+# The help for a word's older name, with the fix where a call of it stands.
+word hab-old-tell
+    let a n line col in
+        a n hab-old let new newn order ordern in
+            newn 0 == if 0 ret end
+            a n line col hab-there? ct-tb-n @ let there s in
+                "`" tb-append a n tb-append "` is now called `" tb-append new newn tb-append '`' tb-byte
+                ordern if
+                    ", and its last two inputs have changed places: " tb-append order ordern tb-append
+                    there 1 == if " (`swap " tb-append new newn tb-append "` takes them as they are)" tb-append end
+                end
+                s tb-take str-text help+
+                there 1 == if
+                    ordern if "swap " new newn hab-joined else new newn end
+                    let r rn in line col a n cp-count r rn fix+ end
+                elif there 2 == ordern 0 == and if
+                    ct-tb-n @ let s2 in
+                        '&' tb-byte new newn tb-append
+                        s2 tb-take str-text let r rn in
+                            line col n 1 + r rn fix+
+                        end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
 # ---- The help
 
 #hab-find [*, a:ptr | n:int] -> [* | note:HabitNote]
@@ -399,6 +493,33 @@ word hab-for-tell
     end
 end
 
+#hab-leaves [* | e:Entry] -> [* | kind:int]
+# The kind of the top cell the word leaves, by its effect (0: not known).
+word hab-leaves
+    let e:Entry in
+        kd-init
+        e fx-read
+        fx-ok @ fx-out @ 0 > and not if 0 ret end
+        fx-outa @ if
+            fx-outa @ dup fx-outn @ + let from to in
+                to
+                while dup from > if dup 1 - c@ dup '|' == swap ',' == or not else 0 end do 1 - end
+                while dup to < if dup c@ ':' != else 0 end do 1 + end
+                # (NAME:KIND, an :asm word's NAME:KIND:REGISTER)
+                dup to >= if drop 0 ret end
+                1 + dup
+                while dup to < if dup c@ dup 32 > swap ':' != and else 0 end do 1 + end
+                over -
+            end
+        else
+            e ad-rec dup 0 == if ret end
+            0 swap ad-out let it:OperandOut in it.kind@ it.kind_len@ end
+        end
+        dup 0 <= if 2drop 0 ret end
+        e lw-rec Def.file@ kd-resolve 0 max
+    end
+end
+
 #hab-word-access [*, a:ptr, n:int, e:Entry, line:int | col:int] -> [* | told:flag]
 # The same where NAME is a word.  What a word gives may be no address: a guess.
 word hab-word-access
@@ -415,6 +536,24 @@ word hab-word-access
             1 ret
         end
         e.kind@ dup 0 == swap 2 == or not if 0 ret end
+        e hab-leaves let k in
+            k if k kc-root kd-form dup 0 == over 2 == or swap 5 == or else 1 end not if
+                # (a number is at no address: nothing to read there)
+                a n + 1 - c@ '@' == k kd-cells 1 == and not if 0 ret end
+                ct-tb-n @ let s in
+                    "'" tb-append e.name@ e.name_len@ tb-append "' leaves " tb-append
+                    k kd-name let ka kn in
+                        ka c@ dup 'a' == over 'e' == or over 'i' == or over 'o' == or swap 'u' == or if "an " else "a " end tb-append
+                        ka kn tb-append
+                    end
+                    ", not an address: write `" tb-append e.name@ e.name_len@ tb-append '`' tb-byte
+                    s tb-take str-text let h hn in
+                        h hn e.name@ e.name_len@ line col a n cp-count hab-tell drop fix-guess!
+                    end
+                end
+                1 ret
+            end
+        end
         a n 0 line col hab-access fix-guess!
         1
     end
@@ -482,6 +621,8 @@ end
 # compile-time code), if it is one of those here.
 word hab-help
     let a n line col in
+        # (also `c@` where a c is in scope: it was the byte's)
+        a n line col hab-old-tell if 1 ret end
         a n hab-find let h:HabitNote in
             h if
                 h.kind@ 1 == if h line hab-for-tell else a n h.kind@ line col hab-access end
@@ -636,6 +777,277 @@ word hab-end-fail
             a n hab-ends hb-line @ hb-col @ n hab-tell drop
             dg-col hb-col @ ! dg-len n ! dg-line hb-line @ !
             s tb-take str-text 0 0 hb-file @ hb-line @ fail-at
+        end
+    end
+end
+
+# ---- A pointer read beside its own test (null-read)
+#
+# `p 0 != p Node.next@ 0 != and` reads p when it is 0 too: `and` and `or` run
+# both their sides.  Found in the operations of the program's definitions: the
+# two sides are followed back from the `and`, each a run of operations without a
+# branch that leaves one cell and takes none.
+
+#nr-effect [* | op:LogOp] -> [*, in:int | out:int]
+# The cells the operation takes and leaves (in -1: not known).
+word nr-effect
+    let o:LogOp in
+        o.kind@
+        match
+            [1] => 0 1 [16] => 0 1 [12] => 0 1 [2] => 0 2
+            [3] =>
+                o.a@ o.n@ let a n in
+                    a c@ '_' == if n 5 > if a 5 "__wl_" s= else 0 end if 0 1 else -1 0 end ret end
+                    a c@ '`' == if -1 0 ret end
+                    a n fx-effect-of let k net needs taint in
+                        k 1 == needs 0 >= and if needs needs net + else -1 0 end
+                    end
+                end
+            [_] => -1 0
+        end
+    end
+end
+
+#nr-start [*, lo:LogOp, last:LogOp | copy:flag] -> [* | first:LogOp]
+# The first operation of the side that ends with last (0: it is no such run);
+# it may begin with a `dup` (or, with copy, an `over`) of a cell it leaves alone.
+word nr-start
+    let lo last copy in
+        last 1 let o need in
+            while o lo >= do
+                need 1 == if
+                    copy if o "over" kw-named? else o "dup" kw-named? end if o ret end
+                end
+                o nr-effect let in_ out in
+                    in_ 0 < out need > or if 0 ret end
+                    need out - in_ + need!
+                end
+                need 0 == if o ret end
+                o LogOp.size - o!
+            end
+        end
+        0
+    end
+end
+
+#nr-global? [*, addr:ptr | n:int] -> [* | flag:flag]
+# The word is a global of gvars.sl (see sw-global).
+word nr-global?
+    2dup find-name dup if Entry.flags@ 16 band end if "+!" sf-word? 0 != else 2drop 0 end
+end
+
+#nr-value [*, op:LogOp | hi:LogOp] -> [*, name:ptr, name_n:int | ops:int]
+# The variable read there: a let name or a global (its name in the operations,
+# 0 0 0: it is none), in how many operations.  A copy of the cell below both
+# sides is the variable "".
+word nr-value
+    let o:LogOp hi in
+        o.kind@ 3 != if 0 0 0 ret end
+        o "dup" kw-named? o "over" kw-named? or if "" 1 ret end
+        o.a@ o.n@ let a n in
+            n 5 > if a 5 "__wl_" s= else 0 end
+            if 1 else a n nr-global? end if
+                o hi < if o LogOp.size + "@" kw-named? if a n 2 ret end end
+                0 0 0 ret
+            end
+            n 1 > if a n sw-global if a n 1 - 1 ret end end
+        end
+        0 0 0
+    end
+end
+
+#nr-tests? [*, lo:LogOp, hi:LogOp, a:ptr, n:int | or:flag] -> [* | flag:flag]
+# The side tests the variable: it is `v`, `v 0 !=` (for an `or`: `v 0 ==`,
+# `v not`), or several with the same `and` or `or`.
+word nr-tests?
+    let lo hi a n isor in
+        hi isor if "or" else "and" end kw-named? if
+            lo hi LogOp.size - 0 nr-start let b in
+                b lo <= if 0 ret end
+                b hi LogOp.size - a n isor nr-tests? if 1 ret end
+                lo b LogOp.size - 0 nr-start let c in
+                    c 0 == if 0 ret end
+                    c b LogOp.size - a n isor nr-tests? ret
+                end
+            end
+        end
+        lo hi nr-value let va vn k in
+            k 0 == if 0 ret end
+            va vn a n s= not if 0 ret end
+            lo k LogOp.size * + let o:LogOp in
+                hi o - LogOp.size / 1 + match
+                    [0] => isor not
+                    [1] => isor if o "not" kw-named? else 0 end
+                    [2] =>
+                        o.kind@ 1 == o.a@ 0 == and if hi isor if "==" else "!=" end kw-named? else 0 end
+                    [_] => 0
+                end
+            end
+        end
+    end
+end
+
+#nr-reads? [*, op:LogOp | hi:LogOp] -> [* | flag:flag]
+# The operations read memory at the address before them: a field or `@` and the
+# like, also some bytes after it (`8 + @`).
+word nr-reads?
+    let o:LogOp hi in
+        while o hi <= do
+            o.kind@ 1 == if
+                o hi < if o LogOp.size + "+" kw-named? else 0 end not if 0 ret end
+                o LogOp.size 2 * + o!
+            elif o.kind@ 3 == if
+                o.a@ o.n@ let a n in
+                    a n match
+                        ["@"] => 1 ret ["c@"] => 1 ret ["w@"] => 1 ret ["d@"] => 1 ret ["f32@"] => 1 ret
+                        [_] =>
+                    end
+                    a n sw-read dup SW-GET == over SW-ELEM-GET == or if drop 1 ret end
+                    # (a field's address: what follows may read there)
+                    SW-ADDR == not if 0 ret end
+                    o LogOp.size + o!
+                end
+            else 0 ret end
+        end
+        0
+    end
+end
+
+#nr-pair [*, tlo:LogOp, thi:LogOp, rlo:LogOp, rhi:LogOp | or:flag] -> [* | op:LogOp]
+# The first operation of one side (r) that has a variable the other (t) tests,
+# and is read through (0: none).
+word nr-pair
+    let tlo thi rlo rhi isor in
+        rlo let o:LogOp in
+            while o rhi <= do
+                o rhi nr-value let a n k in
+                    k if
+                        o k LogOp.size * + rhi nr-reads? if tlo thi a n isor nr-tests? if o ret end end
+                    end
+                end
+                o LogOp.size + o!
+            end
+        end
+        0
+    end
+end
+
+#nr-token [* | op:LogOp] -> [*, addr:ptr | n:int]
+# Its token in the source.
+word nr-token
+    let o:LogOp in o.file@ o.line@ o.col@ place-token end
+end
+
+#nr-before? [*, a:LogOp | b:LogOp] -> [* | flag:flag]
+# a stands before b in the source, in the same file.
+word nr-before?
+    let a:LogOp b:LogOp in
+        a.file@ b.file@ != if 0 ret end
+        a.line@ b.line@ != if a.line@ b.line@ < ret end
+        a.col@ b.col@ <
+    end
+end
+
+#nr-fix [*, lo:LogOp, a-last:LogOp, b-first:LogOp, op:LogOp, end:LogOp | or:flag] -> [*]
+# The fix: `A B and` as `A and-if B end`.  Certain when B's cell is a flag or
+# is only tested: `and` makes a 1 of any other.
+word nr-fix
+    let lo al:LogOp bf o:LogOp last isor in
+        # (what the operations are not written as: a macro's text)
+        al bf nr-before? bf o nr-before? and not if ret end
+        o nr-token isor if "or" else "and" end s= not if ret end
+        al nr-token let ta tn in
+            tn 0 == if ret end
+            al.kind@ 3 == if
+                al.n@ tn == if ta tn al.a@ tn s= else 0 end
+                # (a let name's `@`, a field's by its name)
+                al "@" kw-named? al.n@ 1 > if al.a@ al.n@ + 1 - c@ '@' == else 0 end or or
+                not if ret end
+            end
+            al.line@ al.col@ ta tn cp-count + 0 isor if " or-if" else " and-if" end fix+
+            o LogOp.size - nr-flag? o last < if o LogOp.size + dup LogOp.kind@ 4 == swap nr-flag-in? or else 0 end or
+            let sure in
+                sure not if fix-guess! end
+                o.line@ o.col@ isor if 2 else 3 end "end" sure fix-as+
+                "and-if" fx-entry 0 == if
+                    o.file@ file-abs-path str-text import-place 1 0 "import short_circuit.sl\n" sure fix-as+
+                end
+            end
+        end
+    end
+end
+
+#nr-flag? [* | op:LogOp] -> [* | flag:flag]
+# It leaves 0 or 1.
+word nr-flag?
+    let o:LogOp in
+        o.kind@ 3 != if 0 ret end
+        o.a@ o.n@ match
+            ["=="] => 1 ["!="] => 1 ["<"] => 1 [">"] => 1 ["<="] => 1 [">="] => 1
+            ["and"] => 1 ["or"] => 1 ["not"] => 1 [_] => 0
+        end
+    end
+end
+
+#nr-flag-in? [* | op:LogOp] -> [* | flag:flag]
+# It takes any cell but 0 as a 1.
+word nr-flag-in?
+    let o in o "not" kw-named? o "and" kw-named? or o "or" kw-named? or end
+end
+
+#nr-check [*, lo:LogOp, op:LogOp | last:LogOp] -> [*]
+# The `and` or `or` at op, of a definition whose operations are lo to last.
+word nr-check
+    let lo o:LogOp last in
+        o.n@ 2 == let isor in
+            o LogOp.size - let bl in
+                # (the least a read takes: two operations)
+                bl lo <= if ret end
+                lo bl 1 nr-start let bf in
+                    bf 0 == bf lo <= or if ret end
+                    bf LogOp.size - let al in
+                        lo al 0 nr-start let af in
+                            af 0 == if ret end
+                            af al bf bl isor nr-pair let r:LogOp in
+                                r if
+                                    r "over" kw-named? not if lo al bf o last isor nr-fix end
+                                    0
+                                else
+                                    # (the other way round: read first, tested then)
+                                    af "dup" kw-named? if ret end
+                                    bf bl af al isor nr-pair r!
+                                    r 0 == if ret end
+                                    1
+                                end
+                                let late in r isor late nr-tell end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#nr-tell [*, read:LogOp, or:flag | late:flag] -> [*]
+word nr-tell
+    let r isor late in
+        r nr-token let ta tn in
+            ct-tb-n @ lint-s swap !
+            r "over" kw-named? r "dup" kw-named? or if "the pointer" tb-append
+            else
+                # (the variable of `p.next@`, of `head@`)
+                0 let k in
+                    while k tn < if ta k + c@ dup '.' != swap '@' != and else 0 end do k 1 + k! end
+                    '`' tb-byte ta k tb-append '`' tb-byte
+                end
+            end
+            " is read here also when it is 0: `" tb-append
+            isor if "or" else "and" end tb-append "` runs both its sides. " tb-append
+            late if "Test it first: " tb-append end
+            isor if "`A or-if B end` runs B only when A is 0" else "`A and-if B end` runs B only when A is not 0" end tb-append
+            " (short_circuit.sl)" tb-append
+            "null-read" r ta tn cp-count lint-at-op
         end
     end
 end

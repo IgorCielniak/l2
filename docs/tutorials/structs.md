@@ -468,6 +468,48 @@ end
 When you do not know the number before, use the growing arrays of
 [containers.md](containers.md).
 
+When you know it as soon as you make the struct, the last field can be an array of open
+length: `...` stands where the number would be. The struct and its elements are then one
+piece of memory:
+
+```l2
+import stdlib.sl
+
+struct Name
+  field len i64
+  field bytes u8 ...
+end
+
+#Name.new [*, text:ptr | len:int] -> [* | n:Name]
+word Name.new
+  let text len in
+    len Name.size_for alloc as Name
+    let n:Name in
+      len n.len!
+      n.bytes.addr text len memcpy 2drop
+      n
+    end
+  end
+end
+
+word main
+  "Ada" Name.new let n:Name in
+    n.bytes.addr n.len@ write_buf cr
+    0 n.bytes@[] puti cr
+    n n.len@ Name.size_for free
+  end
+  0
+end
+```
+
+```output
+Ada
+65
+```
+
+`Name.size` is the size without the array, here 8, and `3 Name.size_for` the size with 3
+elements, 11. Nothing but your own field `len` says how many there are.
+
 ### Try it: the sum of an array
 
 <!-- exercise: week -->
@@ -535,6 +577,92 @@ end
 ```
 
 Worth keeping: In an array field, the index comes first: `i w.hours@[]`.
+
+</details>
+
+### Try it: a list with its numbers in it
+
+<!-- exercise: nums -->
+
+`Nums.new` shall make a `Nums` with room for `n` numbers, its `count` n and the numbers 1, 2,
+3 and so on. The memory it takes now has no room for them.
+
+```l2 start
+import stdlib.sl
+
+struct Nums
+  field count i64
+  field all i64 ...
+end
+
+#Nums.new [* | n:int] -> [* | p:Nums]
+word Nums.new
+  let n in
+    Nums.size alloc as Nums
+    let p:Nums in
+      n p.count!
+      # your code goes here
+      p
+    end
+  end
+end
+```
+
+```l2 tests
+import test.sl
+
+test "3 numbers"
+  3 Nums.new let p:Nums in
+    p.count@ 3 assert=
+    0 p.all@[] 1 assert=
+    2 p.all@[] 3 assert=
+    p 3 Nums.size_for free
+  end
+end
+
+test "1000 numbers"
+  1000 Nums.new let p:Nums in
+    999 p.all@[] 1000 assert=
+    p 1000 Nums.size_for free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. `n Nums.size_for` is the size with n numbers.
+2. `n for i in ... end` counts from 0. Number `i` is `i 1 +`, and `i 1 +` goes where
+   `i v p.all![]` has the `v`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+
+struct Nums
+  field count i64
+  field all i64 ...
+end
+
+#Nums.new [* | n:int] -> [* | p:Nums]
+word Nums.new
+  let n in
+    n Nums.size_for alloc as Nums
+    let p:Nums in
+      n p.count!
+      n for i in i i 1 + p.all![] end
+      p
+    end
+  end
+end
+```
+
+Worth keeping: `S.size` never counts an array of open length. Take `n S.size_for`, also for
+`free`.
 
 </details>
 

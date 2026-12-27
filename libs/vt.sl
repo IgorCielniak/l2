@@ -277,6 +277,7 @@ struct __VtChunk
     field cap i64               # all its bytes
     field used i64
     field count i64             # how many of its rows are still there
+    field rows u8 ...
 end
 
 struct __VtHist
@@ -549,10 +550,10 @@ word __vt_hist_room
     let h:__VtHist n in
         h.tail@ let k:__VtChunk in
             k if k.used@ n + k.cap@ <= if k k.used@ + ret end end
-            h.spare@ n __VtChunk.size + __VT_CHUNK <= and if
+            h.spare@ n __VtChunk.size_for __VT_CHUNK <= and if
                 h.spare@ 0 as __VtChunk h.spare!
             else
-                n __VtChunk.size + __VT_CHUNK max dup alloc as __VtChunk let cap new:__VtChunk in cap new.cap! new end
+                n __VtChunk.size_for __VT_CHUNK max dup alloc as __VtChunk let cap new:__VtChunk in cap new.cap! new end
             end
             as __VtChunk let new:__VtChunk in
                 __VtChunk.size new.used! 0 new.count!
@@ -2941,8 +2942,8 @@ word __vt_flow_cells
     let f:__VtFlow p n in
         f.row@ 8 + f.k@ f.cols@ let row k cols in
             n for i in
-                p i cells + @ let cell in
-                    cell 0xffffffff band if
+                p i cells + @ let cell_ in
+                    cell_ 0xffffffff band if
                         i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == if 2 else 1 end else 1 end k + cols > if
                             # (a place at its end moves on with the line)
                             k f.k!
@@ -2957,9 +2958,9 @@ word __vt_flow_cells
                     end
                     # (in one column there is no room for a wide character)
                     cols 1 == if
-                        i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == cell 0xffffffff band 0 != and if cell 0xffffffff00000000 band 32 bor cell! end end
+                        i 1 + n < if p i 1 + cells + @ 0xffffffff band 0 == cell_ 0xffffffff band 0 != and if cell_ 0xffffffff00000000 band 32 bor cell_! end end
                     end
-                    k cols < if row k cells + cell ! k 1 + k! end
+                    k cols < if row k cells + cell_ ! k 1 + k! end
                 end
             end
             k f.k!

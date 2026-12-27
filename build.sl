@@ -390,7 +390,7 @@ word pkg-config-text
 end
 
 # (each word of a list of names, at one spacing)
-const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2reduce l2upgrade l2top l2dbview l2mux l2find l2doctor"
+const INSTALLED_TOOLS "l2fmt l2cov l2prof l2fuzz l2lsp l2docs lev l2db l2merge l2extract l2rewrite l2learn l2bisect l2reduce l2upgrade l2migrate l2top l2dbview l2mux l2find l2doctor"
 
 #git-line [*, args | args_len] -> [*, addr | len]
 # git's answer, "" when it has none.

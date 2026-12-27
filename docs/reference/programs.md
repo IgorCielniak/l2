@@ -75,7 +75,11 @@ module can take either version of a library whose file name changes with it (as
 
 `define NAME` (or `-D NAME` on the command line) defines a symbol;
 `ifdef NAME ... elsedef ... endif` and `ifndef NAME ... endif` keep or drop the
-source between them before it is parsed. They nest.
+source between them before it is parsed. They nest. Each stands alone on its line.
+
+The other branch begins with `elsedef`, not `else`: an `else` is a part of the text that is
+kept or dropped. One in the dropped text that no `if` there or around it can own is the
+warning `warning-skipped-else`, which gives the fix (`-W no-skipped-else` turns it off).
 
 ## `static-assert`
 

@@ -207,3 +207,23 @@ test "nothing of a grammar in a program that does not use it"
     "a.asm" read-scratch "G_2e" assert-not-contains
     "a.asm" read-scratch "peg" assert-not-contains
 end
+
+test-each "a choice of an action that leaves nothing and a way that ends in a repetition keeps the stack" (
+    "( \"+\" b:num { a b + a! } / \"-\" b:num ( \",\" w )* )" "1 - 3 , x , y" "1\n"
+) ( "( \"+\" b:num { a b + a! } / \"-\" b:num ( \",\" w )* )" "1 + 3" "4\n"
+) ( "( \"+\" b:num { a b + a! } / \"-\" b:num ( \",\" w )* )?" "1 - 3 , x" "1\n"
+) ( "( \"+\" b:num { a b + a! } / \"-\" b:num ( \",\" w )* )*" "1 - 3 , x + 2 - 4 + 5" "8\n" )
+    let ways ways_len text text_len want want_len in
+        "keeps" "grammar G
+skip [' ']*
+rule top -> int = a:num " ways ways_len str_cat " { a }
+rule num -> int = <[0-9]+> { parse_int drop }
+token w = <[a-z]+>
+end
+word main depth let before in \"" str_cat text text_len str_cat "\" G.parse exit_if_error puti cr depth before == not end end
+" str_cat "-o keeps" compile-src
+        err "" assert-str= code 0 assert=
+        "keeps" scratch-path scratch 2swap _sup_command run
+        code 0 assert= out want want_len assert-str=
+    end
+end

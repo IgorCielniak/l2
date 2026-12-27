@@ -95,7 +95,7 @@ word live_answer
     end
 end
 
-#live_send [*, pid, path, path_len, line, text | text_len] -> [*, reply, reply_len | status]
+#live_send [*, pid, path, path_len, line, text | text_len] -> [*, own reply, reply_len | status]
 # The text sent and the answer waited for: status 0 when the definitions are
 # in force, 1 when they were refused (the reply, a string of alloc's, says
 # which or why), a negative errno when the program cannot be reached (the

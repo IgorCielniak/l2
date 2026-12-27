@@ -218,7 +218,7 @@ inline :asm _threads_on? [*] -> [* | flag:flag:rax] { mov rax, [rel l2_tls_on] }
 ifdef __L2_CHECK_MEMORY_FULL
 # (--check-memory=full: the guards' and freed blocks' pages, a map of
 # 65536 bytes by the pages' numbers' low 16 bits, and memcheck.sl's word
-# @, !, c@, c! and +! call on an access to a marked page when its thread
+# @, !, u8@, u8! and +! call on an access to a marked page when its thread
 # runs no memcheck code: the cell at TLS_DSTACK + 16 of its block, set
 # while the word runs)
 #__mc_reserve [*] -> [*]
@@ -230,9 +230,50 @@ end
 immediate compile-only
 __mc_reserve
 
-#c@ [* | addr:ptr] -> [* | byte:byte]
+#u8@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
 # (--check-memory=full: as @)
+:asm u8@ {
+    mov rax, [r12]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 0]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 1
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    movzx rax, byte [rax]
+    mov [r12], rax
+}
+;
+
+#c@ [* | addr:ptr] -> [* | byte:byte]
+# u8@, by its older name.
 :asm c@ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]
@@ -272,9 +313,51 @@ __mc_reserve
 }
 ;
 
-#c! [*, addr:ptr | byte:byte] -> [*]
+#u8! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
 # (--check-memory=full: as @)
+:asm u8! {
+    mov rax, [r12 + 8]
+    mov rcx, [rel __l2_mc_hook]
+    test rcx, rcx
+    jz .go
+    lea rsi, [rel __l2_mc_map]
+    mov rdx, rax
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    jne .marked
+    lea rdx, [rax + 0]
+    shr rdx, 12
+    and edx, 0xffff
+    cmp byte [rsi + rdx], 0
+    je .go
+.marked:
+    lea rdx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .block
+    mov rdx, [gs:8]
+.block:
+    cmp qword [rdx + 49424], 0
+    jne .go
+    sub r12, 16
+    mov [r12 + 8], rax
+    mov qword [r12], 257
+    mov qword [rdx + 49424], 1
+    push rdx
+    call rcx
+    pop rdx
+    mov qword [rdx + 49424], 0
+.go:
+    mov rax, [r12]
+    mov rbx, [r12 + 8]
+    add r12, 16
+    mov [rbx], al
+}
+;
+
+#c! [*, addr:ptr | byte:byte] -> [*]
+# u8!, by its older name.
 :asm c! {
     mov rax, [r12 + 8]
     mov rcx, [rel __l2_mc_hook]
@@ -315,15 +398,34 @@ __mc_reserve
 }
 ;
 elsedef
-#c@ [* | addr:ptr] -> [* | byte:byte]
+#u8@ [* | addr:ptr] -> [* | byte:byte]
 # The byte at addr, zero-extended.
+:asm u8@ [* | addr:ptr:rax] -> [* | byte:byte:rax] {
+    movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
+}
+;
+
+#c@ [* | addr:ptr] -> [* | byte:byte]
+# u8@, by its older name.
 :asm c@ [* | addr:ptr:rax] -> [* | byte:byte:rax] {
     movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
 }
 ;
 
-#c! [*, addr:ptr | byte:byte] -> [*]
+#u8! [*, addr:ptr | byte:byte] -> [*]
 # Stores the low byte of byte at addr.
+:asm u8! {
+    mov rax, [r12]         ; get byte value (TOS)
+    add r12, 8             ; pop byte
+    mov rbx, [r12]         ; get address (NOS)
+    add r12, 8             ; pop address
+    mov [rbx], al          ; store low byte at address
+    ret
+}
+;
+
+#c! [*, addr:ptr | byte:byte] -> [*]
+# u8!, by its older name.
 :asm c! {
     mov rax, [r12]         ; get byte value (TOS)
     add r12, 8             ; pop byte
@@ -604,7 +706,7 @@ ifdef __L2_CHECK_MEMORY_FULL
 #@ [* | addr:ptr] -> [* | x]
 # The 64-bit cell at addr.
 # (--check-memory=full: an access to a page of a block's guards or of a
-# freed block calls memcheck.sl's hook, which looks it up: see c@)
+# freed block calls memcheck.sl's hook, which looks it up: see u8@)
 :asm @ {
     mov rax, [r12]
     mov rcx, [rel __l2_mc_hook]

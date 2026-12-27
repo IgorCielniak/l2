@@ -667,6 +667,7 @@ end
 # An item, NAME or NAME:KIND, as its cells.
 word kf-item
     let p:SigCell a n e in
+        a n fx-bare n! a!
         0
         while dup n < if a over + c@ ':' != else 0 end do 1 + end
         let i in
@@ -1397,7 +1398,7 @@ word kd-find-last-exact 2dup kd-find dup 0 >= if nip nip ret end drop kd-find-la
 # offset or a count, or a global's NAME@).
 word kf-field
     dup Entry.name@ swap Entry.name_len@ sw-read
-    dup SW-SIZE >= over SW-COUNT <= and over 0 == or swap SW-GLOBAL == or if 1 else 5 sig-size halloc dup kf-field-sig end
+    dup SW-SIZE >= over SW-COUNT <= and over 0 == or over SW-GLOBAL == or swap SW-ROOM == or if 1 else 5 sig-size halloc dup kf-field-sig end
 end
 
 #kf-field-sig [* | sig:Sig] -> [*]
@@ -3177,6 +3178,7 @@ end
 # the loops' heads, the depth at its end and the lowest it reaches.
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
+    mz-on @ if kw-nin @ mz-walk kd-off @ cp-n @ 0 == and if ret end end
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
@@ -4603,6 +4605,7 @@ word ft-word
                     # (a struct's word, not made yet)
                     a n sw-read dup if
                         dup SW-GLOBAL == if drop 0 ft-push ret end
+                        dup SW-ROOM == if drop ft-pop drop 0 ft-push ret end
                         dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret
                     end
                     drop

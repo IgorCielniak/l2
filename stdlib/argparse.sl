@@ -95,7 +95,7 @@ word __ap_add
     end
 end
 
-#ap_new [*, prog_addr:ptr, prog_len:int, desc_addr:ptr | desc_len:int] -> [* | ap:ptr]
+#ap_new [*, prog_addr:ptr, prog_len:int, desc_addr:ptr | desc_len:int] -> [* | own ap:ptr]
 # A parser for the program named prog (for the usage line), with a
 # description for the help ("" for none).  -h / --help are declared.
 word ap_new
@@ -525,7 +525,7 @@ word ap_get
     dup 48 + @ swap 56 + @ 1
 end
 
-#ap_get_all [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | sl:ptr]
+#ap_get_all [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | own sl:ptr]
 # Every value given to an option (or positional), in order, as a new
 # string list (free it with strlist_free; the strings are argv's or the
 # ones given to the parser).

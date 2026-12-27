@@ -51,7 +51,7 @@ import hma.sl
 #   [req + 56]  query address         [req + 64]  query length
 #   [req + 72]  bytes of the body that http_read_body read from the descriptor
 
-#http_request_new [* | capacity:int] -> [* | req:ptr]
+#http_request_new [* | capacity:int] -> [* | own req:ptr]
 # A request whose buffer holds `capacity` bytes: the most of a request
 # (request line and headers) http_read keeps.
 word http_request_new
@@ -218,7 +218,7 @@ word http_response_head
     end
 end
 
-#http_send [*, fd:Fd | sb:ptr] -> [* | written:int]
+#http_send [*, fd:Fd | own sb:ptr] -> [* | written:int]
 # Writes the buffer's contents to fd and frees the buffer; the bytes
 # written, or a negative errno.
 word http_send
@@ -229,7 +229,7 @@ word http_send
     end
 end
 
-#http_build_response [*, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | sb:ptr]
+#http_build_response [*, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:flag] -> [* | own sb:ptr]
 # A whole response in a new string buffer.  Content-Length is always the
 # body's length; the body itself is left out when with_body is 0 (for a
 # HEAD request).
@@ -369,7 +369,7 @@ word _http_body_add
     let req sb n in req 72 + n +!  sb 8 + n +! end
 end
 
-#http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, addr:ptr, len:int | ok:flag]
+#http_read_body [*, req:ptr, fd:Fd | max:int] -> [*, own addr:ptr, len:int | ok:flag]
 # The request's body, as long as its Content-Length says (none: empty),
 # from the bytes http_read took past the headers and then from fd: a new
 # string (free it with str_free).  On failure (a body longer than max, the
@@ -509,7 +509,7 @@ word __http_host
     end
 end
 
-#http_fetch [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | resp]
+#http_fetch [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | own resp]
 # Sends a request (the body, when there is one, with its Content-Length)
 # to an http:// URL and reads the whole response: a new resp (free it with
 # http_resp_free), or a negative error: an errno (-22 for a URL that is not
@@ -562,7 +562,7 @@ word http_fetch
 end
 must-use
 
-#http_get [*, url_addr:ptr | url_len:int] -> [* | resp]
+#http_get [*, url_addr:ptr | url_len:int] -> [* | own resp]
 # http_fetch with GET and no body.
 word http_get
     "GET" 2swap 0 0 http_fetch

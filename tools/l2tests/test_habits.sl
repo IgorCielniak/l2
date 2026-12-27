@@ -5,19 +5,25 @@ import stdlib.sl
 import ./support.sl
 import fs.sl
 import json.sl
+import arr.sl
 
 global g_text               # the program
 global g_text_n
+global g_more               # options besides (a text), and its length
+global g_more_n
 
-#check [* | text:str] -> [*]
+#check-with [*, text:str | options:str] -> [*]
 # The program checked: `out` its messages, a line each.
-word check
-    let t n in
+word check-with
+    let t n o on in
         t g_text! n g_text_n!
         "p.sl" t n write-scratch 2drop
-        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args run
+        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args o on args g_more @ g_more_n @ args run
     end
 end
+
+#check [* | text:str] -> [*]
+word check "" check-with end
 
 #first-error [*] -> [* | record:ptr]
 # The first error of the messages.
@@ -205,6 +211,10 @@ test "NAME@, NAME! and NAME+! of what has none"
     # (what a word gives may be no address)
     "import stdlib.sl\nword spot 8 alloc end\nword main spot@ puti 0 end\n" "write `spot @`"
     "import stdlib.sl\nword spot 8 alloc end\nword main spot @ puti 0 end\n" guesses
+    # (by its effect it leaves a number: there is nothing to read)
+    "argc@ puti" in-main "'argc' leaves an int, not an address: write `argc`" "argc puti" in-main guesses
+    "import stdlib.sl\nstruct P field x int end\n#at [*] -> [* | p:P]\nword at 8 alloc as P end\nword main at@ puti 0 end\n" "write `at @`"
+    "import stdlib.sl\nstruct P field x int end\n#at [*] -> [* | p:P]\nword at 8 alloc as P end\nword main at @ puti 0 end\n" guesses
     "import stdlib.sl\nconst size 4\nword main size@ puti 0 end\n" "'size' is a const: write `size`"
     "import stdlib.sl\nconst size 4\nword main size puti 0 end\n" becomes
 end
@@ -256,4 +266,139 @@ test "mistyped options"
     # (two as near)
     "--dbug" "unknown option: --dbug (l2s --help lists them)" refused
     "--no-such-thing" "unknown option: --no-such-thing (l2s --help lists them)" refused
+end
+
+# ---- A pointer read beside its own test (warning-null-read)
+
+#reads [* | code:str] -> [* | text:str]
+# The code as a word's, in a program that needs no import more.
+word reads
+    "import stdlib.sl\nimport gvars.sl\nimport short_circuit.sl\nstruct Node field v int field next Node* end\nglobal head\nword f " 2swap str_cat
+    " end\nword main 0 f drop 0 end\n" str_cat
+end
+
+# The code, its column, what is told, and the code its fix makes (certain: the
+# fix is; no code: there is none).
+test-each "a pointer tested and read by the two sides of an `and` or `or`"
+    ( "let p:Node in p 0 != p.v@ 5 == and end" 29 "`p` is read here also when it is 0: `and`" "let p:Node in p 0 != and-if p.v@ 5 == end end" 1 )
+    ( "let p:Node in p p Node.next@ 0 != and end" 24 "`p` is" "let p:Node in p and-if p Node.next@ 0 != end end" 1 )
+    ( "let p in p 0 == p @ 5 == or end" 24 "`A or-if B end`" "let p in p 0 == or-if p @ 5 == end end" 1 )
+    ( "let p in p not p 8 + @ 5 == or end" 23 "`p` is" "let p in p not or-if p 8 + @ 5 == end end" 1 )
+    ( "let p:Node in p 0 != head @ 3 == and p.v@ 5 == and end" 45 "`p` is" "let p:Node in p 0 != head @ 3 == and and-if p.v@ 5 == end end" 1 )
+    ( "drop head @ 0 != head @ Node.v@ 5 == and" 25 "`head` is" "drop head @ 0 != and-if head @ Node.v@ 5 == end" 1 )
+    ( "drop head@ 0 != head@ Node.v@ and if 1 else 2 end" 24 "`head` is" "drop head@ 0 != and-if head@ Node.v@ end if 1 else 2 end" 1 )
+    # (`and` makes a 1 of what is read)
+    ( "let p in p 0 != p @ and end" 24 "`p` is" "let p in p 0 != and-if p @ end end" 0 )
+    # (read first, tested then; the pointer below both sides)
+    ( "let p in p @ 5 == p 0 != and end" 17 "Test it first" "" 0 )
+    ( "dup 0 != over @ 5 == and nip" 17 "the pointer is read here" "" 0 )
+    let b bn at m mn r rn sure in
+        b bn reads "--Werror" check-with
+        code 1 assert=
+        first-error let e in
+            e "code" json_get json_str "warning-null-read" assert-str=
+            e "line" json_get json_int 6 assert=
+            e "column" json_get json_int at assert=
+            e "message" json_get json_str m mn assert-contains
+        end
+        rn if
+            1 fixed sure if r rn reads else b bn reads end assert-str=
+            0 fixed r rn reads assert-str=
+            r rn reads "--Werror" check-with code 0 assert=
+        else 0 fixed b bn reads assert-str= end
+        b bn reads "--Werror -W no-null-read" check-with code 0 assert=
+    end
+end
+
+test-each "no pointer read beside its own test"
+    ( "let p in p 0 != head @ 5 == and end" )
+    ( "let p in p 0 == p @ 5 == and end" )
+    ( "let p in p 0 != p @ 5 == or end" )
+    ( "let p in p 0 != p if p @ else 0 end and end" )
+    ( "let p in p 0 != and-if p @ 5 == end end" )
+    ( "let p in p 0 != p 5 > and end" )
+    ( "let p in p @ 0 != p 8 + @ and end" )
+    let b bn in b bn reads "--Werror" check-with code 0 assert= end
+end
+
+test "the fix of a pointer read beside its test imports short_circuit.sl"
+    "8 alloc let p in p 0 != p @ 5 == and if 1 else 2 end end drop" in-main "--Werror" check-with
+    1 fixed
+    "import stdlib.sl\nimport short_circuit.sl\nword main 8 alloc let p in p 0 != and-if p @ 5 == end if 1 else 2 end end drop 0 end\n" assert-str=
+end
+
+# ---- Words of the library that have another name now
+
+# (the older names are hidden: a program without them)
+word without-old-names "-D L2_NO_OLD_NAMES" g_more_n! g_more! end
+
+const CONTAINERS_USED "import stdlib.sl
+import arr.sl
+import dyn_arr.sl
+import deque.sl
+import simd.sl
+import containers.sl
+import soa.sl
+struct Point field x int field y int end
+make Ints Vec(int)
+make Line Queue(int)
+make Points Soa(Point)
+"
+
+#put-name [*, text:str | name:str] -> [* | text:str]
+# The text with the name for its NAME.
+word put-name let t n a m in t n "NAME" a m replace end end
+
+#old-refused [*, text:str, name:str, new:str, said:str | turned:flag] -> [*]
+# A program with these definitions is refused, with the help; the fix (if one
+# is given) leaves no older name.
+word old-refused
+    let t tn a n b m h hn turned in
+        CONTAINERS_USED t tn a n put-name str_cat check
+        code 1 assert=
+        first-error let e in
+            e "message" json_get json_str 256 strbuf_new "unknown word '" strbuf_append a n strbuf_append "'" strbuf_append strbuf_str assert-contains
+            e "helps" json_get let hs in hs json_len 1 assert= hs 0 json_at json_str h hn assert-contains end
+        end
+    end
+end
+
+test-each "a word's older name is refused wherever it stands, with the new one"
+    # name, what it takes, the new name, 1: its inputs' order has changed
+    ( "da_set" "0 1 2" "da_set_at" 1 )
+    ( "arr_set" "0 1 2" "arr_set_at" 1 )
+    ( "arr_item_ptr" "1 0" "arr_addr" 1 )
+    ( "v2f_set" "0 v2i_splat as v2f 1.0 1" "v2f_set_lane" 1 )
+    ( "v4f_set" "0 v2i_splat as v4f 1.0 1" "v4f_set_lane" 1 )
+    ( "v2i_set" "0 v2i_splat 1 1" "v2i_set_lane" 1 )
+    ( "v4i_set" "0 v4i_splat 1 1" "v4i_set_lane" 1 )
+    ( "v16b_set" "0 v16b_splat 1 1" "v16b_set_lane" 1 )
+    ( "Ints.set" "0 as Ints 1 2" "Ints.set_at" 1 )
+    ( "Points.set" "0 as Points 0 as Point 2" "Points.set_at" 1 )
+    ( "dq_set" "0 1 2" "dq_set_at" 0 )
+    ( "Line.set" "0 as Line 1 2" "Line.set_at" 0 )
+    let a n takes takesn b m turned in
+        without-old-names
+        256 strbuf_new "`" strbuf_append a n strbuf_append "` is now called `" strbuf_append b m strbuf_append "`" strbuf_append
+        turned if ", and its last two inputs have changed places: [*, " strbuf_append end strbuf_str
+        let h hn in
+            # a call; with its fix the program is right
+            "word main " takes takesn str_cat " NAME 0 end\n" str_cat a n b m h hn turned old-refused
+            1 fixed 256 strbuf_new CONTAINERS_USED strbuf_append "word main " strbuf_append takes takesn strbuf_append
+            turned if " swap " else " " end strbuf_append b m strbuf_append " 0 end\n" strbuf_append strbuf_str assert-str=
+            1 fixed check code 0 assert=
+            # its address, in a quotation, a template and a macro, and run by the compiler
+            [ "word main &NAME drop 0 end\n"
+              "word main q( NAME ) drop 0 end\n"
+              "word old `NAME` emit end immediate\nword f old end\nword main 0 end\n"
+              "macro old `NAME` emit ;\nword f old end\nword main 0 end\n"
+              "word old NAME end immediate\nword f old end\nword main 0 end\n" ] let ts in
+                ts @ 2 / for i in
+                    ts i 2 * arr_get ts i 2 * 1 + arr_get a n b m h hn turned old-refused
+                end
+                ts arr_free
+            end
+        end
+        0 g_more_n!
+    end
 end

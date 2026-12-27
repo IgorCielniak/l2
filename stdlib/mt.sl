@@ -74,7 +74,7 @@ word mt_seed
 end
 wrapping
 
-#mt_new [* | seed:int] -> [* | mt:ptr]
+#mt_new [* | seed:int] -> [* | own mt:ptr]
 # A new generator seeded with seed (free it with mt_free).
 word mt_new MT_SIZE halloc dup rot mt_seed end
 must-use

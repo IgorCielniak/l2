@@ -73,7 +73,7 @@ const EV_WATCH 4
 const EV_CHILD 5
 const EV_BATCH 64
 
-#ev_new [*] -> [* | loop:ptr]
+#ev_new [*] -> [* | own loop:ptr]
 # A new loop with no watchers (or a negative errno).
 word ev_new
     poller_new ?ret
@@ -390,6 +390,7 @@ word ev_sched_run
         sched _async_set_sched_ptr
         # (what a task that is woken before its descriptor is ready calls)
         sched 104 + &_ev_task_over !
+        sched 128 + 1 !
         defer sched __ev_tasks_off end
         while sched _sched_live do
             sched sched_task_count for i in

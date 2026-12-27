@@ -810,7 +810,7 @@ word __halloc_failed
     dup 0 < if drop "halloc" _oom_die else nip end
 end
 
-#halloc [* | size:int] -> [* | ptr:ptr]
+#halloc [* | size:int] -> [* | own ptr:ptr]
 word halloc
     _mc_on? not if dup try_halloc dup 0 < if drop __halloc_failed else nip end ret end
     dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
@@ -841,7 +841,7 @@ word __hrealloc_failed
     rdrop
 end
 
-#hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+#hrealloc [*, own ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
 word hrealloc
     _mc_on? not if
         dup 0 == if __hrealloc_any ret end
@@ -884,7 +884,7 @@ endif
     dup 0 == if drop __halloc_failed else nip end
 end noinline
 
-#halloc [* | size:int] -> [* | ptr:ptr]
+#halloc [* | size:int] -> [* | own ptr:ptr]
 # A block of at least size bytes; on success the allocation count goes up.  When none can be
 # had the out-of-memory handler (oom_handler) is called, if one is set, and the allocation is
 # tried again; then the program ends with a message on standard error (try_halloc returns -12
@@ -930,7 +930,7 @@ word __hrealloc_failed
     rdrop
 end
 
-#hrealloc [*, ptr:ptr | new_size:int] -> [* | new_ptr:ptr]
+#hrealloc [*, own ptr:ptr | new_size:int] -> [* | own new_ptr:ptr]
 # As C's realloc: a block of new_size bytes holding the old one's first bytes (0 for a new_size
 # of 0, which frees it).  When none can be had the out-of-memory handler is called, if one is
 # set, and it is tried again; then the program ends with a message on standard error.

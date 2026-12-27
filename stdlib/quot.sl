@@ -23,8 +23,11 @@
 #   q( a b | BODY )    BODY run with copies of the locals a and b as they
 #                      are now (as `a @ b @ q( with a b in BODY end ) curry
 #                      curry` has them, in one block that qfree frees):
-#                      changing a later does not change the quotation.  A box (box_new) is shared instead.  A let
-#                      local or a for loop's index is captured by its value
+#                      changing a later does not change the quotation, and
+#                      a store in the copy lasts for this call only (one that
+#                      nothing in BODY reads is a warning): to change a,
+#                      capture its address, or a box (box_new).  A let local
+#                      or a for loop's index is captured by its value
 #                      (`a`, not `a @`); in BODY the copy is a with local
 #                      whatever it was (`a @` reads it), but a str (`let
 #                      s:str`), two cells, is a str let local there too.
@@ -91,11 +94,11 @@ word __quot_new
     dup 16 + 1 !
 end
 
-#quot [* | word_ptr:WordAddr] -> [* | q:Quot]
+#quot [* | word_ptr:WordAddr] -> [* | own q:Quot]
 # A quotation running the word.
 word quot 0 __quot_new end
 
-#curry [*, x | q:Quot] -> [* | q':Quot]
+#curry [*, x | q:Quot] -> [* | own q':Quot]
 # A quotation pushing x, then running q (q's code, with x before q's cells).
 word curry
     dup @ over 8 + @ 1 + __quot_new
@@ -120,7 +123,7 @@ inline word _quot_put 8 * 24 + over + rot ! end
 # A composed quotation's code: q1, then q2.
 word __compose_run >r qcall r> qcall end
 
-#compose [*, q1:Quot | q2:Quot] -> [* | q':Quot]
+#compose [*, q1:Quot | q2:Quot] -> [* | own q':Quot]
 # A quotation running q1, then q2.
 word compose
     &__compose_run 2 __quot_new
@@ -141,7 +144,7 @@ end
 # How many cells the quotation holds.
 word qlen 8 + @ end
 
-#box_new [* | x] -> [* | box:ptr]
+#box_new [* | x] -> [* | own box:ptr]
 # A cell on the heap holding x: quotations given the box share it.
 word box_new 8 halloc tuck swap ! end
 must-use
@@ -253,6 +256,148 @@ word __q-known
 end
 compile-only
 
+#__q-names? [*, text | name] -> [* | flag:flag]
+# Compile time: the text is the name, or the name with a kind (NAME:KIND).
+word __q-names?
+    let t name in t name string-equal? t name ":" string-append string-starts-with? or end
+end
+compile-only
+
+#__q-rebinds? [*, body | name] -> [* | flag:flag]
+# Compile time: a block in the body gives the name anew: it is in a list of
+# names before an `in` (`let a b:int in`), or a match clause may have it.
+word __q-rebinds?
+    let body name in
+        0 body list-length for i in                     # in the names from here to an in
+            body i list-get token-lexeme let t in
+                t "=>" string-equal? if drop 1 ret end
+                t "in" string-equal? if if 1 ret end 0
+                elif t "let" string-equal? t "with" string-equal? or t "for" string-equal? or if drop 0
+                elif t identifier? t ":" string-contains? or not if drop 0
+                elif t name __q-names? if drop 1 end
+            end
+        end
+        drop 0
+    end
+end
+compile-only
+
+#__q-may-loop? [* | body] -> [* | flag:flag]
+# Compile time: whether something in the body may run more than once: a
+# loop, a block this does not know (there are more ends then), or what is given
+# to a macro or another quotation.
+word __q-may-loop?
+    let body in
+        0 body list-length for i in
+            " " body i list-get token-lexeme string-append " " string-append let t in
+                " while for begin again upto range label goto ( ` " t string-contains? if drop 1 ret end
+                " if let with match try defer " t string-contains? if 1 + end
+                " end elif " t string-contains? if 1 - end
+            end
+        end
+        0 !=
+    end
+end
+compile-only
+
+#__q-store? [*, body, i, name | value:flag] -> [* | flag:flag]
+# Compile time: token i stores in the copy and does nothing else with it: `NAME!`
+# (value: its name is its value), `NAME swap !` (its address).
+word __q-store?
+    let body i name value in
+        body i list-get token-lexeme
+        value if name "!" string-append string-equal? ret end
+        name string-equal? not i 2 + body list-length >= or if 0 ret end
+        body i 1 + list-get token-lexeme "swap" string-equal?
+        body i 2 + list-get token-lexeme "!" string-equal? and
+    end
+end
+compile-only
+
+#__q-uses? [*, text | name] -> [* | flag:flag]
+# Compile time: the text is the local, or a field of it.
+word __q-uses?
+    let t name in t name string-equal? t name "." string-append string-starts-with? or end
+end
+compile-only
+
+#__q-lost-store [*, body, name | value] -> [* | i]
+# Compile time: the last store in a captured name's copy that nothing in the
+# body can read, on any way to its end (-1: there is none).  In doubt it is
+# read: anywhere when something in the body may loop, or its address is taken.
+word __q-lost-store
+    -1 let body name value at in
+        0 body list-length for i in
+            body i list-get token-lexeme let t in
+                t "(" string-equal? if 1 + end
+                t ")" string-equal? if 1 - end
+                body i name value __q-store? if dup 0 == if i at! end
+                elif t "&" name string-append string-equal? if drop -1 ret end
+            end
+        end
+        drop
+        at 0 < if -1 ret end
+        body name __q-rebinds? if -1 ret end
+        body __q-may-loop? if 0 else at 1 + end
+        while dup body list-length < do
+            body over name value __q-store? not
+            if body over list-get token-lexeme name __q-uses? else 0 end if drop -1 ret end
+            1 +
+        end
+        drop at
+    end
+end
+compile-only
+
+#__q-check-stores [*, body, name, kind | value:flag] -> [*]
+# Compile time: a warning at a store in a copy that is lost: every call of a
+# quotation starts with the values it took.
+word __q-check-stores
+    let body name kind value in
+        body name token-lexeme value __q-lost-store let at in
+            at 0 < if ret end
+            name token-lexeme let n in
+                "warning" "quotation-capture-store" "ct_diagnostic" nil
+                "'" n string-append value if "!'" else " swap !'" end string-append
+                " changes this call's copy only; the word's '" string-append n string-append "' stays" string-append
+                kind "with" string-equal? kind "let" string-equal? or if
+                    ". Capture its address: &" string-append n string-append
+                else ". Capture a box that holds it (box_new)" string-append end
+                body at list-get token-origin list-new diagnostic-new ct-diagnostic-warning
+            end
+        end
+    end
+end
+compile-only
+
+ifdef L2_QUOT_LET
+#__q-as-cell [*, body | names] -> [*]
+# Compile time: an error at `NAME @` of a captured name: the copy was a
+# with local once, whose name pushed its address.
+word __q-as-cell
+    let body names in
+        body list-length 1 - 0 max for i in
+            body i list-get let tok in
+                body i 1 + list-get token-lexeme "@" string-equal? if
+                    names list-length for k in
+                        names k list-get token-lexeme let name in
+                            tok token-lexeme name string-equal? if body name __q-rebinds? not else 0 end if
+                                "error" "quotation-capture-cell" "ct_diagnostic" nil
+                                "captures are let locals now: write '" name string-append "' for its value, '" string-append
+                                name string-append "!' to set it (to read what a pointer in it points to: '&" string-append
+                                name string-append " @ @')" string-append
+                                tok token-origin list-new diagnostic-new ct-diagnostic-raise
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+compile-only
+endif
+
 #__q-read [*] -> [*]
 # Compile time: `q( BODY )` and `q( NAMES | BODY )` (see the top of the file),
 # after its q.
@@ -279,6 +424,11 @@ word __q-read
                 # (a global is captured like a with local)
                 dup nil? if name __q-known drop "with" end
                 let kind in
+                    ifdef L2_QUOT_LET
+                    body name kind 1 __q-check-stores
+                    elsedef
+                    body name kind kind "let-str" string-equal? __q-check-stores
+                    endif
                     out name list-append
                     kind "with" string-equal? if tmpl "@" __q-tok end
                     drop
@@ -293,7 +443,12 @@ word __q-read
             end
             1 +
         again
+        ifdef L2_QUOT_LET
+        body cells __q-as-cell
+        out tmpl "_q-open" __q-tok tmpl "(" __q-tok tmpl "let" __q-tok
+        elsedef
         out tmpl "_q-open" __q-tok tmpl "(" __q-tok tmpl "with" __q-tok
+        endif
         cells list-extend
         tmpl "in" __q-tok
         strs list-length 0 begin
@@ -301,8 +456,13 @@ word __q-read
             strs over list-get
             let str in
                 rot
+                ifdef L2_QUOT_LET
+                str 0 list-get list-append
+                str 1 list-get list-append
+                elsedef
                 str 0 list-get list-append tmpl "@" __q-tok
                 str 1 list-get list-append tmpl "@" __q-tok
+                endif
                 tmpl "let" __q-tok
                 tmpl str 2 list-get token-lexeme ":str" string-append __q-tok
                 tmpl "in" __q-tok

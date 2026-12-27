@@ -253,7 +253,7 @@ word __sa-access
         f __sa-step let size in
             size 8 == if store if "!" else "@" end ret end
             f "kind" __sa-get dup nil? if drop 0 else "float" string-equal? end if store if "f32!" else "f32@" end ret end
-            size 1 == if store if "c!" elif f "signed?" __sa-get if "i8@" else "c@" end ret end
+            size 1 == if store if "u8!" elif f "signed?" __sa-get if "i8@" else "u8@" end ret end
             store if "u" elif f "signed?" __sa-get if "i" else "u" end
             size 8 * int>string string-append store if "!" else "@" end string-append
         end
@@ -356,7 +356,7 @@ compile-only
 # Code [*, to | from] -> [*] that copies so many bytes.
 word __sa-move
     let n in
-        n 1 == if "c@ c!" elif n 2 == if "u16@ u16!" elif n 4 == if "u32@ u32!" elif n 8 == if "@ !"
+        n 1 == if "u8@ u8!" elif n 2 == if "u16@ u16!" elif n 4 == if "u32@ u32!" elif n 8 == if "@ !"
         else n int>string " memcpy 2drop" string-append end
     end
 end
@@ -410,6 +410,10 @@ word __sa-fields
             end
             t "fields" __sa-get let fs in
                 fs list-length for i in
+                    fs i list-get "open?" __sa-get if
+                        what T string-append " ends in '" string-append fs i list-get "name" __sa-get string-append
+                        "', an array of open length, so each one's size is its own" string-append tok __sa-fail
+                    end
                     fs i list-get "size" __sa-get 1 < if
                         what "the field " string-append fs i list-get "name" __sa-get string-append " has no size" string-append tok __sa-fail
                     end
@@ -531,9 +535,15 @@ template Soa(T)
     # Copies element i to the struct at p.
     word Soa.get dup >r Soa.__get r> as T end
 
-    #Soa.set [*, s:Soa, p:T | i:int] -> [*]
+    #Soa.set_at [*, s:Soa, i:int | p:T] -> [*]
     # Makes element i a copy of the struct at p.
+    word Soa.set_at Soa.__set end
+
+ifndef L2_NO_OLD_NAMES
+    #Soa.set [*, s:Soa, p:T | i:int] -> [*]
+    # Soa.set_at, by its older name and with the struct first.
     word Soa.set swap Soa.__set end
+endif
 
     #Soa.push [*, s:Soa | p:T] -> [* | s:Soa]
     # Adds a copy of the struct at p at the end.

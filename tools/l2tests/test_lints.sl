@@ -527,6 +527,41 @@ test "must-use: on by default, an error under --check, -W no-must-use"
     code 0 assert=
 end
 
+# (LINE:COLUMN of each `NAME!` that is told, in order)
+test-each "local-hides-word: NAME! sets a local where a word NAME! is"
+    ( "a word before it" "word tally! drop end\nword f let tally in 1 tally! tally 2 tally! end end" "3:23 3:38" )
+    ( "a word after it, its first place" "word f let tally in 1 tally! tally 2 tally! end end\nword tally! drop end" "2:23" )
+    ( "a library's word" "word f let cell in 1 cell! cell end end" "2:22" )
+    ( "a global's" "import gvars.sl\nglobal sum\nword f let sum in 1 sum! sum end end" "4:21" )
+    ( "in compile-time code" "word tally! drop end\nword f 1 let tally in 2 tally! tally drop end end immediate\nword g f end" "3:25" )
+    ( "a word that is not hidden" "word tally! drop end\nword f let tally in tally end 1 tally! end\nword g 1 with tally in 1 tally! end end" "" )
+    ( "a library's local, a global of the program" "import gvars.sl\nglobal n\nglobal x\nimport fmt.sl\nimport float.sl\nword f n! x! end" "" )
+    ( "a local of no word's name" "word f let tally in 1 tally! tally end end\nword tally 1 end\nword tally@ 1 end" "" )
+    let what whatn t tn want wantn in
+        "lw.sl" "import stdlib.sl\n" t tn str_cat "\nword main 0 end\n" str_cat write-scratch 2drop
+        scratch "lw.sl --no-cache --no-artifact" lint-in
+        code 0 assert=
+        strlist_new
+        let places in
+            err lines let ls in
+                ls strlist_len for i in
+                    ls i strlist_get 2dup "/lw.sl:" index_of dup 0 < if drop 2drop
+                    else 7 + rot over + -rot - places -rot strlist_push drop end
+                end
+            end
+            places " " join want wantn assert-str=
+        end
+        wantn if
+            err "` here; name it otherwise if the word is meant" assert-contains
+            scratch "lw.sl --no-cache --no-artifact -W no-local-hides-word" lint-in
+            code 0 assert=
+            err "" assert-str=
+            scratch "lw.sl --no-cache --no-artifact --Werror" lint-in
+            code 1 assert=
+        end
+    end
+end
+
 test-each "must-use after an extern is the extern's"
     ( "extern int abs(int n) must-use" "1 abs drop" "'abs'" )
     ( "extern abs 1 1\nmust-use" "1 abs drop" "'abs'" )
@@ -915,4 +950,28 @@ end
 # (l2s_min.sl defines dup, drop and the like itself: hence no-redefine)
 test "l2s_min's source has no findings"
     scratch " selfhost/l2s_min.sl" str_cat clean
+end
+
+test-each "an else in the text an ifdef leaves out" (
+    "ifdef FAST\nword a 1 end\nelse\nword a 2 end\nendif\nword main 0 end\n" 1 "4:1" "at line 2 leaves out"
+) ( "word main\n  ifdef FAST\n    1\n  else\n    2\n  endif\n  drop 0\nend\n" 1 "5:3" "at line 3 leaves out"
+) ( "word b if 1 else 2 end end\nifdef FAST\nword a if 1 else 2 end end\nelse\nword a 2 end\nendif\nword main 0 end\n" 1 "5:1" ""
+) ( "# (the else of an if around it, and of one in the text)\nword main\n  1 if\n    3\n  ifdef FAST\n    4 +\n  else\n    5 +\n  endif\n  end drop 0\nend\n" 0 "" ""
+) ( "ifdef FAST\nword a\n  if\n    1\n  else\n    2\n  end\nend\nendif\nword main 0 end\n" 0 "" ""
+) ( "ifdef FAST\nword a 1 end\nelsedef\nword a 2 end\nendif\nword main 0 end\n" 0 "" ""
+) ( "ifdef FAST\nifdef OTHER\nword a 1 end\nelsedef\nword a 3 end\nendif\nelse   \nword a 2 end\nendif\nword main 0 end\n" 1 "8:1" "" )
+    let s sn n at at_len m mn in
+        "other.sl" "import stdlib.sl\n" s sn str_cat write-scratch 2drop
+        scratch "--check --no-cache other.sl" lint-in
+        code 0 assert=
+        out err str_cat "[warning-skipped-else]" count_of n assert=
+        n if
+            out err str_cat 2dup "other.sl:" at at_len str_cat "\n" str_cat assert-contains
+            m mn assert-contains
+            scratch "--check --no-cache --diagnostics-format json other.sl" lint-in
+            out err str_cat "\"replacement\":\"elsedef\",\"certain\":true" assert-contains
+            scratch "--check --no-cache -W no-skipped-else other.sl" lint-in
+            out err str_cat "skipped-else" index_of 0 < assert-true
+        end
+    end
 end

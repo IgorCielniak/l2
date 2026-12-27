@@ -33,6 +33,22 @@ test "a fault and a runaway script are stopped, and lev goes on"
     "t.txt" read-scratch "hi\n" assert-str=
 end
 
+test "a script's every and run-out: nothing waits for them, and they go with the script"
+    "s.sl" "global n
+100 q( 1 n+! n @ \"tick %d\" sprintf message ) every
+\"slow\" q( \"sleep 0.5; echo out; exit 3\" q( let out:str code in out trim code \"<%s> %d;\" sprintf insert end ) run-out ) command
+" write-scratch 2drop
+    "t.txt" 20 60 lev-start "t.txt" wait-screen
+    ":source s.sl\r" keys "tick 3" wait-screen
+    ":slow\rityped \e" keys "typed" wait-screen "<out> 3;" wait-screen
+    # (one that is on its way when the script goes is not heard of any more)
+    "late.sl" "\"sleep 0.5; echo late\" q( let out:str code in out insert end ) run-out\n" write-scratch 2drop
+    ":source late.sl\r:unload late.sl\r:unload s.sl\r" keys 900 sleep_ms
+    ":l2 \"still \" n @ int>str str_cat message\r" keys "unknown word 'n'" wait-screen
+    ":wq\r" keys lev-end 0 assert= str_free
+    "t.txt" read-scratch "typed<out> 3; \n" assert-str=
+end
+
 #recovered [*] -> [*, text | text_len]
 # The recovery copy of t.txt (its first lines say where the file is).
 word recovered

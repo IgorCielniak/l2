@@ -31,7 +31,7 @@
 import stdlib.sl
 import blk.sl
 
-#pool_new [* | object_size:int] -> [* | pool:ptr]
+#pool_new [* | object_size:int] -> [* | own pool:ptr]
 # A new pool of objects of object_size bytes (rounded up to a multiple of
 # 8, at least 8), its first chunk mapped; free it with pool_free.
 word pool_new
@@ -135,7 +135,7 @@ word __pool_realloc
     end
 end
 
-#pool_allocator [* | pool:ptr] -> [* | A:ptr]
+#pool_allocator [* | pool:ptr] -> [* | own A:ptr]
 # An allocator (blk.sl) of the pool's objects, for a container's `_new_in` word:
 # every block is one object, so a block may be no larger than the pool's
 # objects (a larger one ends the program) and a container made in it must not

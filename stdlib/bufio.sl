@@ -59,7 +59,7 @@ word bw_buffered 16 + @ end
 # 0, or the negative errno of the first write that failed.
 word bw_err 32 + @ end
 
-#bw_new [*, fd:Fd | capacity:int] -> [* | bw:ptr]
+#bw_new [*, fd:Fd | capacity:int] -> [* | own bw:ptr]
 # A writer on fd with a buffer of `capacity` bytes (at least 64).
 word bw_new
     64 max
@@ -205,7 +205,7 @@ word br_buffered dup 24 + @ swap 16 + @ - end
 # 0, or the negative errno of a read that failed.
 word br_err 40 + @ dup 0 > if drop 0 end end
 
-#br_new [*, fd:Fd | capacity:int] -> [* | br:ptr]
+#br_new [*, fd:Fd | capacity:int] -> [* | own br:ptr]
 # A reader on fd with a buffer of `capacity` bytes (at least 16).
 word br_new
     16 max
@@ -316,7 +316,7 @@ word br_read
     end
 end
 
-#br_until [*, br:ptr | delim:int] -> [*, addr:ptr, len:int | ok:flag]
+#br_until [*, br:ptr | delim:int] -> [*, tmp addr:ptr, len:int | ok:flag]
 # The text up to the next delim byte, which is consumed but not included.
 # At the end of input the rest is returned (ok 1) if there is any, else
 # ok is 0 (and addr len are 0 0).  The text stays valid until the next
@@ -345,7 +345,7 @@ word br_until
     end
 end
 
-#br_line [* | br:ptr] -> [*, addr:ptr, len:int | ok:flag]
+#br_line [* | br:ptr] -> [*, tmp addr:ptr, len:int | ok:flag]
 # The next line without its '\n'; see br_until.
 word br_line 10 br_until end
 

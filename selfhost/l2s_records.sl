@@ -42,7 +42,7 @@ struct LogOp
                             # label, 7 a for's start, 8 its end, 9 ret, 10 a
                             # match's choice of clause, 11 a clause's end, 12 a
                             # word's address, 16 a float literal
-    field a 8               # its value, or its name
+    field a 8               # its value, or its name (a string: 1 for "")
     field n int             # the name's length
     field line int
     field col int
@@ -108,6 +108,7 @@ struct FieldRec
     field type ptr          # its type as it is written
     field type_len int
     field file File*        # the file its type is read in
+    field open int          # its length is open (field NAME TYPE ...): count is 0
     field lazy int          # none of its words are made with the struct (all are
                             # when they are used)
 end

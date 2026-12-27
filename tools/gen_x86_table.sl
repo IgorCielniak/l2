@@ -213,6 +213,7 @@ word read-defines
                             dup 0 == if 2drop else params @ -rot str_copy strlist_push params swap ! end
                         end
                         gx_mparams @ params @ da_push drop
+                        raw @ strlist_free
                     end
                     gx_mbodies @ ba bn strlist_push gx_mbodies!
                 else
@@ -1141,6 +1142,7 @@ word registers
                                 end
                             end
                         end
+                        f strlist_free
                     end
                 end
             end

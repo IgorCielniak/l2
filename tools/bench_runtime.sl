@@ -269,8 +269,8 @@ word main
                                                 base basen run-once
                                                 let ns2 ba bn in
                                                     ba bn oa @ on @ streq not if
-                                                        stem stn ": output differs from the base: " str_cat
-                                                        oa @ on @ str_cat " vs " str_cat ba bn str_cat puts
+                                                        stem stn write_buf ": output differs from the base: " write_buf
+                                                        oa @ on @ write_buf " vs " write_buf ba bn puts
                                                         failed 1 !
                                                     end
                                                     ba bn str_free

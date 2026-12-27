@@ -320,7 +320,7 @@ word run-ab
                         end
                     end
                 end
-                "  round " round 1 + int>str str_cat "/" str_cat runs int>str str_cat " done" str_cat puts
+                "  round " write_buf round 1 + int>str write_buf "/" write_buf runs int>str write_buf " done" puts
             end
         end
         btimes results dup "commit" ba bn path_base json_new_str json_set drop

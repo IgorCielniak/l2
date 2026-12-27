@@ -597,6 +597,59 @@ word main cv1 puti cr cv2 puti cr cv3 puti cr 0 end
     out "21\n259\n6\n" assert-str=
 end
 
+test "NAME+! in compile-time code"
+    "ctadd" "import stdlib.sl
+import float.sl
+import gvars.sl
+struct P field x i32 field f f32 field n int end
+word cta let a b in a b+! b dup a+! a * end end compile-only
+word ctl 0 let acc in 4 for i in i acc+! end -1 acc+! acc end end compile-only
+word cts 10 20 let s:str in 1 s.ptr+! -2 s.len+! s * end end compile-only
+word ctp
+    P.size alloc as P let p:P in
+        5 p.x! -8 p.x+! 1.5 p.f! 1.0 p.f+! 40 p.n! 2 p.n+!
+        p.x@ p.n@ + p.f@ float>int +
+        p P.size free
+    end
+end compile-only
+word cv1 \"literal\" 3 4 cta ct-op-emit end immediate compile-only
+word cv2 \"literal\" ctl ct-op-emit end immediate compile-only
+word cv3 \"literal\" ctp ct-op-emit end immediate compile-only
+word cv4 \"literal\" cts ct-op-emit end immediate compile-only
+word main cv1 puti cr cv2 puti cr cv3 puti cr cv4 puti cr 0 end
+" "-o ctadd" build
+    code 0 assert=
+    "ctadd" exe
+    out "70\n5\n41\n198\n" assert-str=
+end
+
+#add-asm [*, body:ptr, len:int, opt:ptr | len:int] -> [*, asm:ptr | len:int]
+# The assembly of a program with the word of that body.
+word add-asm
+    let b bn o on in
+        "same" "import stdlib.sl
+import float.sl
+struct P field x i32 field f f32 field n int end
+word w let p:P n in " b bn str_cat " end end
+word main P.size alloc as P 5 w 0 end
+" str_cat "--no-dce --emit-asm -o same.asm " o on str_cat build
+        code 0 assert=
+        "same.asm" read-scratch
+    end
+end
+
+test-each "NAME+! is the code of NAME, + and NAME!" ( "-O0" ) ( "-O1" ) ( "-O2" ) ( "-O3" )
+    let o on in
+        "3 n+! n puti 7 p.n+!" o on add-asm "n 3 + n! n puti p.n@ 7 + p.n!" o on add-asm assert-str=
+        "n p.x+! 2.0 p.f+!" o on add-asm "n p.x@ + p.x! 2.0 p.f@ + p.f!" o on add-asm assert-str=
+        # (code before the name: -O3 has it as `n CODE + n!`, the others name
+        # their registers otherwise)
+        o on "-O3" streq if
+            "p.x@ 2 * n+! n puti n p.n+!" o on add-asm "n p.x@ 2 * + n! n puti p.n@ n + p.n!" o on add-asm assert-str=
+        end
+    end
+end
+
 #let-error [*, src, src_len, message | message_len] -> [*]
 # The program does not compile: its error is the message.
 word let-error
@@ -619,6 +672,10 @@ test "let's errors"
     "word w 1 let end in end end" "error[parser-let-invalid]: invalid variable name in 'let'" let-error
     # (NAME! only inside the block)
     "word w 1 let a in end 2 a! end" "unknown word 'a!'" let-error
+    "word w 1 let a in end 2 a+! end" "unknown word 'a+!'" let-error
+    "word w \"a\" let s:str in 1 s+! end end"
+    "error[parser-let-invalid]: a local of two cells takes no '+!': add to its cells, 's.ptr+!' and 's.len+!'" let-error
+    "word w \"a\" let s:str in 1 s+! end end compile-only" "a local of two cells takes no '+!'" let-error
     # (at the name)
     "word w 1 2 let a a in end end" "bad.sl:2:18" let-error
     # (an address: of a cell the name has for itself, and only in the block)

@@ -115,7 +115,12 @@ end
 word program-dir
     65 alloc let hex in
         g_file @ if g_file @ g_filen @ else "" end "\n" str_cat g_compiler @ g_compilern @ str_cat
-        g_build @ strlist_len for i in "\n" str_cat g_build @ i strlist_get str_cat end
+        g_build @ strlist_len for i in
+            let before:str in
+                before "\n" str_cat let line:str in line g_build @ i strlist_get str_cat line str_free end
+                before str_free
+            end
+        end
         hex sha256_hex drop 16 let h hn in
             cache_home dup if "l2/find" path_join h hn path_join end let d n in
                 # (held until this process ends)

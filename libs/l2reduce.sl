@@ -208,7 +208,7 @@ word __apply
                     a b == if
                         a __np @ < if alive a da_get else 0 end n and if
                             put a 2 * 1 + da_get if
-                                s n " " str_cat put a 2 * da_get put a 2 * 1 + da_get str_cat __own n! s!
+                                s n " " str_cat __own put a 2 * da_get put a 2 * 1 + da_get str_cat __own n! s!
                             end
                             put s a 2 * da_set put n a 2 * 1 + da_set 1 any!
                         end
@@ -1305,7 +1305,7 @@ word __p_imports
         i __import_at? if
             i 1 + __tk ll_root @ ll_root_n @ "stdlib" path_join 2swap path_join let f:str in
                 f file_read if
-                    lines let l in
+                    __own lines let l in
                         l strlist_len for k in
                             l k strlist_get split_ws let ws in
                                 ws strlist_len 2 >= if ws 0 strlist_get "import" streq if
@@ -1314,6 +1314,7 @@ word __p_imports
                                 ws strlist_free
                             end
                         end
+                        l strlist_free
                     end
                 else 2drop end
                 f str_free

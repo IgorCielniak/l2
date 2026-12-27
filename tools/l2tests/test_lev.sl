@@ -1316,6 +1316,18 @@ test "an L2 file: :rename of a global from its NAME@"
     "g.sl" read-scratch "global sum\nword main 1 sum! sum@ puti sum @ drop 0 end" assert-contains
 end
 
+test "an L2 file: :rename and gr of a local, in its block alone"
+    "l.sl" "import stdlib.sl\nword n 7 end\nword main\n    1 let n in 2 n+! n puti 3 n! end n\nend\n"
+    "4Gf+:rename count\r:w\r" "16x80" lev
+    "l.sl" read-scratch "import stdlib.sl\nword n 7 end\nword main\n    1 let count in 2 count+! count puti 3 count! end n\nend\n" assert-str=
+    "l.sl" "import stdlib.sl\nword n 7 end\nword main\n    1 let n in 2 n+! n puti 3 n! end n\nend\n"
+    "4Gf+:rename count\ru:w\r" "16x80" lev
+    "l.sl" read-scratch "1 let n in 2 n+! n puti 3 n! end n" assert-contains
+    "l.sl" "import stdlib.sl\nword n 7 end\nword main\n    1 let n in 2 n+!\n    n puti\n    3 n! end n\nend\n"
+    "4Gf+gr" "16x70" lev
+    last-row "(1 of 4) 1 let n in 2 n+!" assert-str=
+end
+
 test "an L2 file: :rename"
     # (the word at the cursor, in the L2 buffers open: its uses, &NAME, its
     # definition and its effect comment; one change for u)

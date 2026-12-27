@@ -195,10 +195,10 @@ word build-l2s
             d dn rm_tree ignore
             d dn mkdir_p "making " d dn str_cat check
             5 for i in
-                d dn "/l2s" str_cat i 1 + int>str str_cat
+                d dn "/l2s" str_cat let base base_n in base base_n i 1 + int>str str_cat base base_n str_free end
                 let s sn in
-                    "[build] l2s: stage " i 1 + int>str str_cat " with " str_cat
-                    i if "stage " str_cat i int>str else "the seed" end str_cat puts
+                    "[build] l2s: stage " write_buf i 1 + int>str write_buf " with " write_buf
+                    i if "stage " write_buf i int>str else "the seed" end puts
                     by byn d dn s sn i 0 == l2s-stage dup if ret end drop
                     by byn s sn same-files? if
                         s sn o on 0o755 put
@@ -488,7 +488,14 @@ word install
         let l in
             l strlist_len for i in
                 # (lev has its own library's root in it: the installed tree)
-                l i strlist_get "lev" streq if "build/install/" else "build/" end l i strlist_get str_cat s sn "/tools/" str_cat l i strlist_get str_cat 0o755 put
+                l i strlist_get "lev" streq if "build/install/" else "build/" end l i strlist_get str_cat
+                s sn "/tools" path_join let from from_n dir dir_n in
+                    dir dir_n l i strlist_get path_join let to to_n in
+                        from from_n to to_n 0o755 put
+                        to to_n str_free
+                    end
+                    from from_n str_free dir dir_n str_free
+                end
             end
         end
         "LICENSE" s sn "/LICENSE" str_cat 0o644 put
@@ -503,7 +510,12 @@ end
 # (l2c and its page: of an install from before the compiler in C was removed)
 word uninstall
     INSTALLED_FILES " bin/l2c share/man/man1/l2c.1" str_cat split_ws
-    let l in l strlist_len for i in prefix dest "/" str_cat l i strlist_get str_cat unlink ignore end end
+    let l in l strlist_len for i in
+        prefix l i strlist_get path_join let in_prefix in_prefix_n in
+            in_prefix in_prefix_n dest let p pn in p pn unlink ignore p pn str_free end
+            in_prefix in_prefix_n str_free
+        end
+    end end
     share dest rm_tree ignore
     # (what l2 upgrade keeps of the version before)
     share dest "-previous" str_cat rm_tree ignore
@@ -547,7 +559,7 @@ word make-deb
     "l2 l2s" split_ws
     let l in
         l strlist_len for i in
-            "build/pkg/deb/usr/share/man/man1/" l i strlist_get str_cat ".1" str_cat
+            "build/pkg/deb/usr/share/man/man1/" l i strlist_get str_cat let page page_n in page page_n ".1" str_cat page page_n str_free end
             let p pn in
                 strlist_new "build/l2package" strlist_push "gzip" strlist_push p pn strlist_push p pn ".gz" str_cat strlist_push run
                 p pn unlink ignore

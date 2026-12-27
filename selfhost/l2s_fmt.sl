@@ -216,8 +216,12 @@ end
 #fv-op [*, op:LogOp | entry:Entry] -> [* | rec:FormatCall]
 # The record of the op, a call with a literal format in a definition with
 # a %v (else 0).
-word fv-op
-    let o:LogOp e in
+word fv-op 0 fv-op-any end
+
+#fv-op-any [*, op:LogOp, entry:Entry | any:flag] -> [* | rec:FormatCall]
+# The same, any: also in a definition without a %v.
+word fv-op-any
+    let o:LogOp e any in
         o.a@ o.n@ fx-entry dup if Entry.flags@ 0x1000000000000 band end 0 == if 0 ret end
         fv-n @
         let i in
@@ -226,6 +230,7 @@ word fv-op
                 i fv-rec
                 let r:FormatCall in
                     r.own@ e == r.pos@ o lg-buf - == and if
+                        any if r ret end
                         i for j in
                             i j - 1 - fv-rec let q:FormatCall in q.own@ e != if break end q.shown@ if r ret end end
                         end

@@ -5247,6 +5247,7 @@ word ir_build_ops
                 -1 sw!
             end
             sw 1 == if
+                op.lit_kind@ if b ir_pop_value b ir_pop_value let top under in b top ir_push b under ir_push end end
                 b b op ir_op_word ir_word_ends
                 -1 sw!
             end

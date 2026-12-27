@@ -1459,17 +1459,28 @@ end
     cmp rcx, 16
     jae .blocks
     cmp rcx, 8
-    jb .bytes
+    jb .under8
     mov rdx, [r9]
     mov rsi, [r9 + rcx - 8]
     mov [rdi], rdx
     mov [rdi + rcx - 8], rsi
     jmp .done
-.bytes:
+.under8:
+    cmp rcx, 4
+    jb .under4
+    mov edx, [r9]
+    mov esi, [r9 + rcx - 4]
+    mov [rdi], edx
+    mov [rdi + rcx - 4], esi
+    jmp .done
+.under4:
     movzx edx, byte [r9 + rcx - 1]
+    cmp rcx, 2
+    jb .one
+    movzx esi, word [r9]
+    mov [rdi], si
+.one:
     mov [rdi + rcx - 1], dl
-    dec rcx
-    jnz .bytes
     jmp .done
 .blocks:
     ; sixteen at a time, the last ones ending at the end
@@ -1485,24 +1496,6 @@ end
     ja .block
 .done:
     add rsp, 64
-}
-;
-
-#_dec_len [* | n] -> [* | digits:int]
-# How many decimal digits the unsigned n has (0 has one).
-:asm _dec_len [* | n:rax] -> [* | digits:int:rcx] {
-    mov ecx, 1
-    mov edx, 10
-.next:
-    cmp rax, rdx
-    jb .done
-    inc ecx
-    cmp ecx, 20            ; (10^20 is no cell)
-    je .done
-    lea rdx, [rdx + rdx*4]
-    add rdx, rdx
-    jmp .next
-.done:
 }
 ;
 

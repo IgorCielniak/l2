@@ -841,7 +841,7 @@ word ir_fp_hint
                 drop
                 val.kind@
                 dup 34 == if drop val.rasm@ IrAsmRegs.out_reg@
-                elif dup 37 == if drop val ir_xmm_mask if 10 val.k@ + else -1 end
+                elif dup 37 == if drop val ir_xmm_mask if 10 val.k@ + else L.b@ val ir_asm_result_reg end
                 elif 1 == L.regmode@ 0 != and val.k@ 6 < and if g_ir_reg_xmm @ val.k@ ir_arg_place
                 else -1 end
             elif nth 1 == if

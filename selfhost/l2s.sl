@@ -60280,8 +60280,8 @@ end
 
 #ad-wr? [*, entry:Entry | rec:AsmDecl] -> [* | flag:flag]
 # -O3 writes a register entry wr_NAME beside it: the SSA form on, a body
-# not copied where it is called, at most 6 inputs in registers and one new
-# value stored, nothing of the stacks' registers in the body but room of its
+# not copied where it is called, at most 6 inputs in registers and two new
+# values stored, nothing of the stacks' registers in the body but room of its
 # own on the native stack (ad-rsp-ok?).
 word ad-wr?
     let e:Entry r:AsmDecl in
@@ -60301,7 +60301,7 @@ word ad-wr?
                 v r ad-out OperandOut.input@ 0 < if c 1 + c! end
                 v 1 + v!
             end
-            c 1 > if 0 ret end
+            c 2 > if 0 ret end
         end
         r.mid@ str-text
         let a n in

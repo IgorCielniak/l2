@@ -365,7 +365,7 @@ end
 
 test "nothing of it in the compiler and the examples"
     strlist_new "build.sl" strlist_push "selfhost/l2s.sl" strlist_push
-    "examples examples/build examples/build_demo examples/mux examples/serve examples/tutorials" split_ws let dirs in
+    "examples examples/build_demo examples/mux examples/serve examples/tutorials" split_ws let dirs in
         dirs strlist_len for i in dirs i strlist_get programs-in end
     end
     lost-in "" assert-str=

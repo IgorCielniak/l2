@@ -4589,6 +4589,8 @@ word fx-compare
     let e net needs in
         e fx-decl
         fd-hi @ fd-ho @ and not if ret end
+        # (as many as it takes away are needed, whatever a fused op says)
+        needs 0 >= if needs net neg max needs! end
         fd-out @ fd-in @ -
         let expected in
             e lw-rec Def.effect@ if

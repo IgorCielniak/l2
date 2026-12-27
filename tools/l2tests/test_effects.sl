@@ -267,6 +267,10 @@ word main 4 twice 0 end
 " "'twice' leaves 1 cell, [* | int], but its effect says 0, [*]" says
 end
 
+test "how many cells a word takes"
+    "[* | a:int] -> [*]\nword w drop drop drop end\nword main 0 end\n" "'w' takes 3 cells, but its effect says 1" says
+end
+
 test "an effect at the end of the file"
     "word main 0 end\n[* | int] -> [* | int]\n" "the effect stands above no word" says
 end

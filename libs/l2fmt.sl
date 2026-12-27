@@ -170,6 +170,9 @@ word __lf_char_len
     end
 end
 
+#__lf_bracket? [* | c] -> [* | flag]
+word __lf_bracket? let c in c '[' == c '(' == or c '{' == or end end
+
 #__lf_split [*, addr | len] -> [* | comment]
 # The line's pieces (in __lf_pieces): its code tokens and quotations' text,
 # and the offset of its trailing comment (to the end of the line), or -1.
@@ -203,6 +206,10 @@ word __lf_split
                 # (a character literal: '"' and '`' start no string)
                 a @ i @ + c@ 39 == if a @ n @ i @ __lf_char_len i swap i @ + ! end
                 while i @ n @ < if a @ i @ + c@ __lf_ws? not else 0 end do
+                    # (a character literal right after a bracket, a token of its own: ['"' | '`'])
+                    i @ start > if a @ i @ + c@ 39 == a @ i @ + 1 - c@ __lf_bracket? and else 0 end if
+                        a @ n @ i @ __lf_char_len dup if i swap i @ + ! continue end drop
+                    end
                     # (a double quote, 34, or a backtick, 96)
                     a @ i @ + c@ dup 34 == swap 96 == or if
                         a @ n @ i @ 1 + a @ i @ + c@ __lf_closing

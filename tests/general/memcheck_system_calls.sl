@@ -10,7 +10,9 @@ import ../../stdlib/linux.sl
 word cell 8 halloc dup "abcdefg\0" memcpy 2drop end
 
 #gone [*] -> [* | b:ptr]
-word gone cell dup hfree end
+# (a cell read after the free: a call at a word's end may be a jump, and the word then
+# is not among the callers)
+word gone cell let b in b hfree b end end
 
 word printed gone let b in -1 b 3 syscall.write drop end end
 word filled cell let b in -1 b 20 syscall.read drop end end

@@ -30442,13 +30442,13 @@ word cth-trap
             "    cmp rax, 9\n    je .mm\n    cmp rax, 11\n    je .mm\n    cmp rax, 25\n    je .mm\n" tb-append
             "    cmp rax, 57\n    je .mm\n    cmp rax, 56\n    je .clone\n    cmp rax, 435\n    je .clone3\n" tb-append
             "    syscall\n    ret\n" tb-append
-            # (a child on a stack of its own returns there: the return
-            # address its top, the kernel given the stack 8 bytes lower)
-            ".clone:\n    test rsi, rsi\n    jz .mm\n    mov rcx, [rsp]\n    mov [rsi - 8], rcx\n    sub rsi, 8\n" tb-append
-            "    syscall\n    lea rsi, [rsi + 8]\n    ret\n" tb-append
+            # (a child on a stack of its own returns there: the return address in it
+            # where systrap-line has it, the kernel given the stack 136 bytes lower)
+            ".clone:\n    test rsi, rsi\n    jz .mm\n    mov rcx, [rsp]\n    mov [rsi - 136], rcx\n    sub rsi, 136\n" tb-append
+            "    syscall\n    lea rsi, [rsi + 136]\n    ret\n" tb-append
             ".clone3:\n    mov rcx, [rdi + 40]\n    test rcx, rcx\n    jz .mm\n    add rcx, [rdi + 48]\n" tb-append
-            "    mov r11, [rsp]\n    mov [rcx - 8], r11\n    sub qword [rdi + 48], 8\n    syscall\n" tb-append
-            "    test rax, rax\n    jz .c3\n    add qword [rdi + 48], 8\n.c3:\n    ret\n" tb-append
+            "    mov r11, [rsp]\n    mov [rcx - 136], r11\n    sub qword [rdi + 48], 136\n    syscall\n" tb-append
+            "    test rax, rax\n    jz .c3\n    add qword [rdi + 48], 136\n.c3:\n    ret\n" tb-append
             ".mm:\n    pushfq\n    push rbx\n    push rcx\n    push rdx\n    push rsi\n" tb-append
             "    push rdi\n    push rbp\n    push r8\n    push r9\n    push r10\n    push r11\n    push r12\n" tb-append
             "    push r13\n    push r14\n    push r15\n    push rax\n    mov rbx, " tb-append cth-lock tb-dec
@@ -30527,8 +30527,9 @@ end
 
 #systrap-line [*, addr:ptr | n:int] -> [*]
 # A line of an :asm body, in the text buffer: a syscall instruction (after
-# a label or not) as `call __l2s_systrap`.
-word systrap-line "call __l2s_systrap" syscall-as end
+# a label or not) as `call __l2s_systrap`, whose return address goes below the 128
+# bytes under the stack pointer, which are the word's.
+word systrap-line "lea rsp, [rsp - 128]\n    call __l2s_systrap\n    lea rsp, [rsp + 128]" syscall-as end
 
 #syscall-as [*, addr:ptr, n:int, text:ptr | tn:int] -> [*]
 # A line of an :asm body, in the text buffer: a syscall instruction (after
@@ -66767,7 +66768,9 @@ word mc-sys? "__L2_CHECK_MEMORY_FULL" defined? end
 #mc-sys-line [*, addr:ptr | n:int] -> [*]
 # A line of an :asm body written, that call before its syscall instruction.  A line
 # `;checked N` is the call too, with the number N: memcheck.sl's _mc_sys_look
-# has what memory the word is about to use.
+# has what memory the word is about to use.  The 128 bytes below the stack pointer are the
+# word's (it may have its buffer there): the call's return address goes below them, as lea
+# leaves the flags alone.
 word mc-sys-line
     2dup ";checked " text-find
     let a n k in
@@ -66776,7 +66779,7 @@ word mc-sys-line
             "    call __l2_mc_sys\n    pop rax" say ret
         end
         ct-tb-n @
-        let s in a n "call __l2_mc_sys\n    syscall" syscall-as s tb-take str-text say end
+        let s in a n "lea rsp, [rsp - 128]\n    call __l2_mc_sys\n    lea rsp, [rsp + 128]\n    syscall" syscall-as s tb-take str-text say end
     end
 end
 

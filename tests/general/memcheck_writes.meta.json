@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory=full: memset_bytes, memmove and memcpy writing past a block, before it and into a freed one, told at the write",
+  "compile_args": ["--check-memory=full"],
+  "expected_exit": 1
+}

@@ -1135,7 +1135,7 @@ word put-gap
                         [_] =>
                             ho ht put-both
                             0 da_new o i da_get da_push let one in our_side @ one put-items end
-                            ho da_clear ht da_clear
+                            ho da_clear ho! ht da_clear ht!
                             i 1 + i! k 1 + k!
                     end
                 end

@@ -1464,7 +1464,7 @@ inline :asm lsts [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x31f8] } ;  
 inline :asm ct-pre [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3200] } ;       # (see ct-pre-n)
 inline :asm asm-syms [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3208] } ;     # (see nsyms)
 inline :asm asm-jit [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3210] } ;      # (see njit)
-inline :asm asm-scr [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3218] } ;      # a call's cells, a batch's labels
+inline :asm asm-scr [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3218] } ;      # a batch's labels, a time
 inline :asm asm-cmd [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3220] } ;      # a command and its arguments
 inline :asm fault-stack [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3228] } ;  # the stack a fault is handled on
 inline :asm tail [*] -> [* | p:ptr:rax] { mov rax, [rel l2s_vars + 0x3238] } ;         # (see tail-n)
@@ -3637,6 +3637,11 @@ word last-def-elsewhere?
     last-def @ dup 0 == if ret end
     lw-rec Def.file@
     dup file @ == if drop 0 ret end
+    # (at the prompt: the definition typed before this line)
+    dup 0 != file @ 0 != and if
+        dup dup File.path@ swap File.path_len@ "<repl>" s=
+        file @ dup File.path@ swap File.path_len@ "<repl>" s= and if drop 0 ret end
+    end
     # (both of what an imported library's code put in the input: the file they
     # were written in)
     tok @ addr-place drop !=
@@ -29351,10 +29356,11 @@ inline word ctx-rec-at 0x6803000 end
 } ;
 
 #ctx-outer-rec [*] -> [* | rec]
-# The outermost context's record (made at the first need).
+# The outermost context's record (made at the first need), asm-run's
+# scratch 0x1000 after it, as in a context's mapping.
 word ctx-outer-rec
     ctx-outer @ dup 0 == if
-        drop 160 halloc dup 160 0 fill-bytes dup ctx-outer swap !
+        drop 0x81000 zero-pages dup ctx-outer swap !
     end
 end
 
@@ -40678,7 +40684,7 @@ word asm-run
             nv
         end
         # (a context's own: one suspended in its call keeps them)
-        ctx-native? if ctx-cur @ 0x1000 + else asm-scr end dup 0x40000 +
+        ctx-native? if ctx-cur @ else ctx-outer-rec end 0x1000 + dup 0x40000 +
         let fn lo top rtop values vcell snap in
             values 16000 > if
                 "too many values on the compile-time stack for an :asm word" fail-tok
@@ -56049,7 +56055,7 @@ word repl-depth-word
     let ta tn depth in
         ta tn "word" s= ta tn "if" s= or ta tn "for" s= or ta tn "while" s= or
         ta tn "begin" s= or ta tn "with" s= or ta tn "match" s= or ta tn "{" s= or
-        ta tn "let" s= or
+        ta tn "let" s= or ta tn "defer" s= or ta tn "arena-scope" s= or
         if depth 1 + ret end
         # (a library's: foreach; one that makes a definition: repl-form?)
         ta tn bo-find 0 >= if ta tn form-of nip 0 == else 0 end if depth 1 + ret end

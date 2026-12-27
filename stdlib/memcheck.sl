@@ -227,6 +227,8 @@ preserve word _mc_start &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
     mov r11, rsp
     call .return
 .walk:
+    test r8, r8                 ; (0 - 1: above a task's outermost word)
+    js .done
     mov [rdi + rbx * 8 + 8], r8
     inc rbx
     cmp rbx, 7

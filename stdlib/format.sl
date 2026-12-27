@@ -218,7 +218,7 @@ word format_error_append
     end
 end
 
-#format_error [*] -> [* | s:str]
+#format_error [*] -> [* | tmp s:str]
 # What the last T.parse, T.at, T.fields or T.write of this thread that failed
 # did not like, in a buffer the next call overwrites.
 word format_error

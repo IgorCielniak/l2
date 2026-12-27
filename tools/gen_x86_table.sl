@@ -808,16 +808,16 @@ word operand-flags
         drop
         oa on "*" "" replace "|colon," replace-colon
         let evex xa xn in
-            xa xn 44 split_char
+            xa xn 44 split_char "b16 b32 b64 mask z er sae" split_ws
             16 da_new 16 da_new
-            let ops flags decos in
+            let ops marks flags decos in
                 ops strlist_len upto
                     ops swap strlist_get 124 split_char 0 0
                     with parts value deco in
                         parts @ strlist_len upto
                             parts @ swap strlist_get
                             let pa pn in
-                                "b16 b32 b64 mask z er sae" split_ws pa pn strlist_has? if
+                                marks pa pn strlist_has? if
                                     pa pn "mask" streq if
                                         "MASK"
                                     else
@@ -836,9 +836,10 @@ word operand-flags
                                 end
                             end
                         end
-                        flags value @ da_push drop decos deco @ da_push drop
+                        flags value @ da_push drop decos deco @ da_push drop parts @ strlist_free
                     end
                 end
+                ops strlist_free marks strlist_free
                 sb flags da_len strbuf_append_int
                 flags da_len upto flags swap da_get swap 32 strbuf_append_char swap strbuf_append_hex end
                 decos da_len upto decos swap da_get swap 32 strbuf_append_char swap strbuf_append_hex end
@@ -955,7 +956,9 @@ word cond-forms
             cl @ strlist_len upto
                 cl @ swap strlist_get
                 with ka kn in
-                    na @ at @ ka @ kn @ to_upper str_cat na @ at @ + 2 + nn @ at @ - 2 - str_cat
+                    nn @ kn @ + 16 + strbuf_new na @ at @ strbuf_append ka @ kn @ to_upper
+                    let ua un in ua un strbuf_append ua un str_free end
+                    na @ at @ + 2 + nn @ at @ - 2 - strbuf_append strbuf_detach
                     ca @ cn @ ka @ kn @ cond-value drop cond-code
                     with xa xn ya yn in
                         xa @ xn @ oa @ on @ ya @ yn @ fa @ fn @ relax @ form

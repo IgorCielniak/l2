@@ -579,7 +579,7 @@ word get
 end
 
 test "clients one after the other"
-    INADDR_LOOPBACK 0 16 tcp_listen
+    INADDR_LOOPBACK 0 4096 tcp_listen
     let listener in
         listener 0 >= assert-true
         listener sock_local_port
@@ -658,7 +658,7 @@ Then try it: `l2 run FILE 9000`, and open `http://127.0.0.1:9000/` in a browser.
 import process.sl
 
 const DEFAULT_PORT 8080
-const BACKLOG 16
+const BACKLOG 4096
 
 #port_number [* | text:str] -> [* | port:int]
 # The port that is meant, 0 when the text is none.

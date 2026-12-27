@@ -516,7 +516,7 @@ end
 }
 ;
 
-#arr_clone [* | arr:ptr] -> [* | arr_copy:ptr]
+#arr_clone [* | arr:ptr] -> [* | own arr_copy:ptr]
 # Clone built-in static array (len header + payload)
 word arr_clone
     dup @ 1 +
@@ -528,7 +528,7 @@ word arr_clone
 end
 must-use
 
-#sorted [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
+#sorted [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len qword elements (len * 8 bytes, at least 8: free it
 # with `len 8 * free`).
 word sorted
@@ -539,7 +539,7 @@ word sorted
     end
 end
 
-#sorted8 [*, addr:ptr | len:int] -> [* | sorted_addr:ptr]
+#sorted8 [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len bytes (at least 1: free it with `len free`).
 word sorted8
     with src n in
@@ -558,7 +558,7 @@ word arr_sort
     r>
 end
 
-#arr_sorted [* | arr:ptr] -> [* | arr_sorted:ptr]
+#arr_sorted [* | arr:ptr] -> [* | own arr_sorted:ptr]
 # A sorted copy of arr (ascending, signed); arr is unchanged.  Free the
 # copy with arr_free.
 word arr_sorted
@@ -578,71 +578,12 @@ word arr_find
     swap dup 8 + swap @ rot _index_of_cell
 end
 
-#__fw-opener-lex? [* | lexeme] -> [* | flag]
-# 1 for the words that open a block closed by `end` (`if` aside; except.sl's
-# `try` too).
-word __fw-opener-lex?
-    " for try while with let defer arena-scope match foreach foreachwith upto range da_foreach strlist_foreach foreach_gen "
-    " " rot string-append " " string-append string-contains?
-end
-compile-only
-
-#__fw-block-token [*, blocks | token] -> [* | closes]
-# Follows the blocks open in a body as the compiler reads them: `if`,
-# `for`, `while`, `with`, `match`, `try`, the foreach words, `upto` and
-# `range` end at `end`, `begin` at `again`, and the `if` after an `elif`
-# (blocks in its condition passed over) goes on with that chain (it has no
-# `end` of its own).  blocks holds -1 for a block that `end` closes, -3 for
-# a `begin`, -2 for an `if`, -4 for an `elif` before its `if`.  closes is 1
-# for the `end` of the body itself.
-word __fw-block-token
-    token-lexeme
-    with blocks lx in
-        0
-        lx @ "end" string-equal? if
-            blocks @ list-length 0 == if
-                drop 1
-            else
-                blocks @ list-pop 2drop drop
-            end
-        elif lx @ "again" string-equal? if
-            blocks @ list-length if blocks @ list-pop 2drop drop end
-        elif lx @ "begin" string-equal? if
-            blocks @ -3 list-append drop
-        elif lx @ "elif" string-equal? if
-            blocks @ list-length if
-                blocks @ list-last -2 == if
-                    blocks @ list-pop 2drop drop blocks @ -4 list-append drop
-                end
-            end
-        elif lx @ "if" string-equal? if
-            blocks @ list-length if blocks @ list-last -4 == else 0 end if
-                blocks @ list-pop 2drop drop
-            end
-            blocks @ -2 list-append drop
-        elif lx @ __fw-opener-lex? if
-            blocks @ -1 list-append drop
-        end
-    end
-end
-compile-only
-
 #__fw-collect-body [*] -> [* | body]
-# The tokens up to the `end` closing the block (nested blocks included).
+# The tokens up to the `end` closing the block (nested blocks included, those of
+# words that register as block openers too).
 word __fw-collect-body
-    list-new list-new
-    with body blocks in
-    begin
-        ct-parser-eof? if
-            "unterminated 'foreach', 'foreachwith', 'upto' or 'range' block (missing 'end')" ct-parser-error
-        end
-        ct-parser-consume
-        blocks @ over __fw-block-token if
-            drop
-            body @ exit
-        end
-        body @ swap list-append body swap !
-    again
+    ct-parser-collect-block not if
+        "unterminated 'foreach', 'foreachwith', 'upto' or 'range' block (missing 'end')" ct-parser-error
     end
 end
 compile-only
@@ -822,7 +763,7 @@ word _fw-each-block
 end
 compile-only
 
-#upto [* | n:int] -> [*]
+#upto [*] -> [*]
 # `n upto ... end` runs the body n times (none when n <= 0) with the index
 # 0, 1, ... n-1 pushed before each run; the body takes it.  The index and
 # n live in a with frame of the loop's own: `ret`, `break` and `continue`
@@ -841,7 +782,7 @@ end
 immediate
 compile-only
 
-#range [*, lo:int | hi:int] -> [*]
+#range [*] -> [*]
 # `lo hi range ... end` runs the body with lo, lo+1, ... hi-1 pushed before
 # each run (not at all when hi <= lo), as upto does.
 # `lo hi range NAME in ... end` names the index instead (lo, lo+1, ...

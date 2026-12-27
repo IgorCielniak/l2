@@ -136,7 +136,7 @@ word drop-dir
                 let t tn in
                     t tn is_dir? if
                         "git" cmd_new "-C" cmd_arg g_repo @ g_repon @ cmd_arg "worktree" cmd_arg "remove" cmd_arg "--force" cmd_arg t tn cmd_arg git-env
-                        dup cmd_capture ignore 2drop 2drop cmd_free
+                        dup cmd_capture ignore str_free str_free cmd_free
                     end
                 end
             end

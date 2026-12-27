@@ -203,6 +203,10 @@ word dap-conf let a n in g_dap_launch @ a n dap-arg end end
 # A text for the client's console, from l2db.
 word dap-console "console" dap-out end
 
+#dap-console-line [*, addr | len] -> [*]
+# The same, with a newline.
+word dap-console-line "\n" str_cat 2dup dap-console str_free end
+
 #dap-out [*, addr, len, category | category_len] -> [*]
 word dap-out
     let a n ca cn in
@@ -423,7 +427,7 @@ word dap-helper
                         m 0 == if break end
                         m "type" json_get json_str "response" streq m "request_seq" json_get json_int seq == and if
                             m "success" json_get json_bool not if
-                                "the editor could not start the program in a terminal: " put m "message" json_get json_str say -1 ret
+                                "the editor could not start the program in a terminal: " put m "message" json_get json_str say m json_free -1 ret
                             end
                             1 answered! m json_free
                         else m "command" json_get json_str "disconnect" streq if m dap-disconnect end g_dap_held @ m da_push g_dap_held! end
@@ -1000,6 +1004,10 @@ word dap-locals
     end
 end
 
+#dap-item-name [* | i] -> [*, own addr | len]
+# "[i]"
+word dap-item-name 16 strbuf_new "[" strbuf_append swap strbuf_append_int "]" strbuf_append strbuf_detach end
+
 #dap-cells [*, top, base | texts] -> [* | list]
 # A stack's cells, the top first (256 of them); texts: an address with its
 # length over it is shown with the text.
@@ -1009,13 +1017,13 @@ word dap-cells
         b t - 8 / 0 max 256 min for i in
             t i 8 * + peek
             let x in
-                "[" i int>str str_cat "]" str_cat 64 strbuf_new x strbuf_append_int
+                64 strbuf_new x strbuf_append_int
                 texts i 0 > and x 0xffff > and if
                     t i 1 - 8 * + peek let n in
                         n 0 > n 0x100000 < and if x n text-there? if " " strbuf_append x n text-at-to end end
                     end
                 end
-                dap-var json_push
+                let sb in i dap-item-name let ia in_ in ia in_ sb dap-var ia in_ str_free end end json_push
             end
         end
     end
@@ -1090,11 +1098,11 @@ word dap-members
                 let na nn at ty in
                     64 strbuf_new a l i field-text not if at ty field-to end
                     let sb in na nn sb dap-var ty dap-var-type end
-                    pn if pa pn "." str_cat na nn str_cat else "" str_copy end
+                    pn if pa pn "." str_cat 2dup na nn str_cat 2swap str_free else "" str_copy end
                     let o ea en in
                         # (what a pointer has cannot be written as p.a.b)
                         o at ty ea en ty pointer? if drop 0 end dap-at-ref dap-var-ref
-                        en if "evaluateName" ea en "@" str_cat j-str end
+                        en if ea en "@" str_cat let xa xn in "evaluateName" xa xn j-str xa xn str_free end end
                         out swap json_push out!
                         ea en str_free
                     end
@@ -1122,9 +1130,16 @@ word dap-elements
             json_new_array
             n from - count 0 > if count else 1000 end min 0 max for i in
                 from i + let k in
-                    "[" k int>str str_cat "]" str_cat 64 strbuf_new a k size * + of field-to dap-var of dap-var-type
+                    64 strbuf_new a k size * + of field-to let sb in
+                        k dap-item-name let ia in_ in ia in_ sb dap-var ia in_ str_free end
+                    end
+                    of dap-var-type
                     a k size * + of "" dap-at-ref dap-var-ref
-                    pn if "evaluateName" k int>str " " str_cat pa pn str_cat "@[]" str_cat j-str end
+                    pn if
+                        32 strbuf_new k strbuf_append_int " " strbuf_append pa pn strbuf_append "@[]" strbuf_append let sb in
+                            "evaluateName" sb j-sb
+                        end
+                    end
                     json_push
                 end
             end
@@ -1874,11 +1889,13 @@ word dap-build
                 oa on lines let l in
                     l strlist_len for i in
                         l i strlist_get let la ln in
-                            la ln "[l2 db] built " starts_with? if la 14 + ln 14 - trim str_copy pn! pa!
-                            elif ln if la ln "\n" str_cat dap-console end
+                            la ln "[l2 db] built " starts_with? if pn if pa pn str_free end la 14 + ln 14 - trim str_copy pn! pa!
+                            elif ln if la ln dap-console-line end
                         end
                     end
+                    l strlist_free
                 end
+                oa on str_free ea en str_free
                 code 0 < if "cannot run the l2 command, which builds it: " put code strerror say
                 elif pn 0 == if "it was not built: the console has the compiler's errors" say end
                 pa pn code 0 == pn 0 > and
@@ -1958,9 +1975,10 @@ word dap-notes
     g_text @ strbuf_str lines let l in
         l strlist_len for i in
             l i strlist_get let a n in
-                a n "since" contains? a n "is there no more" contains? or a n "no line table" contains? or if a n "\n" str_cat dap-console end
+                a n "since" contains? a n "is there no more" contains? or a n "no line table" contains? or if a n dap-console-line end
             end
         end
+        l strlist_free
     end
     g_text @ strbuf_reset drop
 end

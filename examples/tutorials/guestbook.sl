@@ -103,7 +103,7 @@ word main
   let port in
     SIGPIPE signal_ignore ignore              # a client that went away
     strlist_new entries!
-    INADDR_LOOPBACK port 16 tcp_listen
+    INADDR_LOOPBACK port 4096 tcp_listen
     let server in
       server 0 < if server strerror "cannot listen: %s\n" dief end
       server sock_local_port "http://127.0.0.1:%d/\n" printf

@@ -154,7 +154,7 @@ const __GEN_CLOSING -0x67656e636c6f7365
 ;
 noreturn
 
-#gen_new [* | fn_ptr:WordAddr] -> [* | gen:ptr]
+#gen_new [* | fn_ptr:WordAddr] -> [* | own gen:ptr]
 # A generator that will run the word at fn_ptr.
 word gen_new
     GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
@@ -172,7 +172,8 @@ word gen_new
         gen @ 128 + base @ GEN_GUARD_SIZE + !
         gen @ 136 + gen @ 8 + @ !
         gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
-        gen @ 72 + base @ GEN_BLOCK_SIZE + !
+        # (two empty cells above it, where a walk through the callers ends)
+        gen @ 72 + base @ GEN_BLOCK_SIZE + 16 - !
         gen @ 176 + &_gen_left !
         gen @ 160 + gen @ 192 + !
         gen @
@@ -188,7 +189,7 @@ word gen_push_arg
     r> swap 8 + swap !
 end
 
-#gen_new_arg [*, fn_ptr:WordAddr | arg] -> [* | gen:ptr]
+#gen_new_arg [*, fn_ptr:WordAddr | arg] -> [* | own gen:ptr]
 # A generator whose word starts with arg on its stack.
 word gen_new_arg
     swap gen_new

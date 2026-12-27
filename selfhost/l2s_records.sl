@@ -66,7 +66,7 @@ struct LogOp
                             # label, 7 a for's start, 8 its end, 9 ret, 10 a
                             # match's choice of clause, 11 a clause's end, 12 a
                             # word's address, 16 a float literal
-    field a 8               # its value, or its name
+    field a 8               # its value, or its name (a string: 1 for "")
     field n int             # the name's length
     field line int
     field col int

@@ -101,13 +101,13 @@ endif
     end
 end
 
-#arena_new [* | chunk_size:int] -> [* | arena:ptr]
+#arena_new [* | chunk_size:int] -> [* | own arena:ptr]
 # An arena mapping chunks of chunk_size bytes (rounded up to whole 4096-byte
 # pages); 0 when the first cannot be mapped.
 word arena_new 0 swap __arena_new end
 must-use
 
-#arena_new_heap [* | chunk_size:int] -> [* | arena:ptr]
+#arena_new_heap [* | chunk_size:int] -> [* | own arena:ptr]
 # An arena taking chunks of chunk_size bytes (64 at least, rounded up to a
 # multiple of 16) from the heap; 0 when the first cannot be had.
 word arena_new_heap 1 swap __arena_new end
@@ -341,7 +341,7 @@ word __arena_realloc
     end
 end
 
-#arena_allocator [* | arena:ptr] -> [* | A:ptr]
+#arena_allocator [* | arena:ptr] -> [* | own A:ptr]
 # An allocator (blk.sl) of the arena's memory, for a container's `_new_in` word.
 # A free gives nothing back (the arena's own reset or free does), a growth takes
 # a new block, and when the arena has no memory the block is 0.  Free the

@@ -1033,7 +1033,7 @@ word __f_fixed
     end
 end
 
-#f>str_f [*, xf:float | prec] -> [*, addr | len]
+#f>str_f [*, xf:float | prec] -> [*, tmp addr | len]
 # The double as C's printf("%.*f") writes it: prec digits after the point
 # (0 to 40; none and no point for 0), rounded to the nearest from the exact
 # binary value (a tie to even), every digit of a large number, and inf or
@@ -1041,7 +1041,7 @@ end
 # static buffer that the next of these words overwrites.
 word f>str_f 0 max 40 min __f_fixed end
 
-#f>str [* | xf:float] -> [*, addr | len]
+#f>str [* | xf:float] -> [*, tmp addr | len]
 # f>str_f with 6 digits after the point, as C's printf("%f").
 word f>str 6 f>str_f end
 
@@ -1071,7 +1071,7 @@ word __f_append_exp
     dup 10 / 48 + __f_append 10 % 48 + __f_append
 end
 
-#f>str_e [*, xf:float | prec] -> [*, addr | len]
+#f>str_e [*, xf:float | prec] -> [*, tmp addr | len]
 # The double as C's printf("%.*e") writes it: one digit, then prec (0 to
 # 40) after the point, then e and the exponent (a sign and at least two
 # digits), rounded to the nearest (a tie to even); inf or nan as f>str_f.
@@ -1118,7 +1118,7 @@ word __f_strip
     end
 end
 
-#f>str_g [*, xf:float | prec] -> [*, addr | len]
+#f>str_g [*, xf:float | prec] -> [*, tmp addr | len]
 # The double as C's printf("%.*g") writes it: prec significant digits (1
 # when 0; up to 40), in f>str_f's form when the exponent is at least -4
 # and below prec, else in f>str_e's, without the zeros at the end of the
@@ -1223,7 +1223,7 @@ word __f_short_slow
     end
 end
 
-#f>str_short [* | xf:float] -> [*, addr | len]
+#f>str_short [* | xf:float] -> [*, tmp addr | len]
 # The shortest text that reads back as the same double, as Python's repr
 # writes it: fixed, with at least one digit after the point, for a
 # decimal exponent from -4 to 15 (0.0001, 0.1, 100.0), else with an

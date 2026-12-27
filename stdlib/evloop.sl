@@ -73,7 +73,7 @@ const EV_WATCH 4
 const EV_CHILD 5
 const EV_BATCH 64
 
-#ev_new [*] -> [* | loop:ptr]
+#ev_new [*] -> [* | own loop:ptr]
 # A new loop with no watchers (or a negative errno).
 word ev_new
     poller_new ?ret
@@ -352,59 +352,19 @@ word ev_count 16 + @ da_len end
 
 # ── Tasks on the loop ────────────────────────────────────────
 
-#_ev_task_over [* | task:ptr] -> [*]
-# A task's wait in the loop has ended: its watcher does.
-word _ev_task_over
-    dup 152 + @ ev_cancel
-    152 + 0 !
-end
-
-#__ev_task_wait [*, loop:ptr | task:ptr] -> [*]
-# A watcher for what the task waits for; without one it is ready at once.
-word __ev_task_wait
-    with loop t in
-        loop @ t @ 56 + @ t @ 64 + @ q( t | drop t @ _task_rouse ) ev_on_fd
-        dup 0 < if drop t @ TASK_READY task_set_status else t @ 152 + swap ! end
-    end
-end
-
-#__ev_tasks_off [* | sched:ptr] -> [*]
-# No task waits in the loop any more (a throw may have left ev_sched_run).
-word __ev_tasks_off
-    let sched in
-        sched sched_task_count for i in
-            sched i sched_task dup 152 + @ if _task_rouse else drop end
-        end
-    end
-end
-
 #ev_sched_run [*, loop:ptr | sched:ptr] -> [* | sched:ptr]
-# Runs async.sl's tasks on the loop, until every one has finished: a task
-# waiting on a descriptor (await_fd, async_read, async_accept,
-# async_sleep_ms, ...) waits in the loop, whose other watchers run
-# meanwhile (a watcher's quotation may spawn tasks, and cancel a
-# task-group).  A descriptor epoll does not take (a regular file, one the
-# loop watches already) makes its task ready at once.
+# Runs async.sl's tasks as sched_run does, until every one has finished, and
+# the loop's watchers meanwhile (a watcher's quotation may spawn tasks, and
+# cancel a task-group).
 word ev_sched_run
     let loop sched in
         sched _async_set_sched_ptr
-        # (what a task that is woken before its descriptor is ready calls)
-        sched 104 + &_ev_task_over !
-        sched 128 + 1 !
-        defer sched __ev_tasks_off end
+        sched loop @ _sched_watch
+        defer sched -1 as Fd _sched_watch end
         while sched _sched_live do
-            sched sched_task_count for i in
-                sched i sched_task
-                let t in
-                    t task_status TASK_WAITING == t 152 + @ 0 == and if loop t __ev_task_wait end
-                end
-            end
-            # (the loop's events: none waited for while a task can run)
-            sched TASK_READY _sched_any
-            dup not loop ev_count 0 == and if
-                "ev_sched_run: every task left waits for another one: none of them can go on" die
-            end
-            loop swap if 0 else -1 end ev_run_once drop
+            sched 160 + loop ev_count !
+            sched _sched_poll
+            sched 152 + @ if sched 152 + 0 ! loop 0 ev_run_once drop end
             sched _sched_round
         end
         sched

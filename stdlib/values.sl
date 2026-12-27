@@ -99,7 +99,7 @@ end
 #  What the values are made from
 # ---------------------------------------------------------------------------
 
-#vals_new [* | max_text:int] -> [* | vs:Vals]
+#vals_new [* | max_text:int] -> [* | own vs:Vals]
 # Nothing yet; texts will have at most max_text bytes.
 word vals_new
     Vals.size halloc dup Vals.size memzero as Vals
@@ -291,7 +291,7 @@ end
 #vals_case_size [* | vs:Vals] -> [* | bytes:int]
 word vals_case_size dup vals_len 8 * swap Vals.pool@ + end
 
-#vals_case [* | vs:Vals] -> [* | c:ptr]
+#vals_case [* | vs:Vals] -> [* | own c:ptr]
 # Room for a case, all of it 0 (free it with hfree).
 word vals_case vals_case_size dup halloc dup rot memzero end
 

@@ -63,9 +63,7 @@ import hma.sl
 # Gives the words this file has its own of another name, _au_plain_NAME.
 word __replace
     list-new
-    "_sched_poll" list-append "_sched_round" list-append "_sched_unmap" list-append
-    "_sched_task" list-append "sched_add" list-append "task_wake" list-append
-    "task_set_status" list-append "_task_rouse" list-append "_task_settled?" list-append
+    "_sched_poll" list-append "_sched_unmap" list-append "_task_rouse" list-append "_task_settled?" list-append
     "await_fd" list-append "async_sleep_ms" list-append "async_read" list-append
     "async_write_all" list-append "async_accept" list-append "async_connect" list-append
     "ev_sched_run" list-append "close" list-append "hshutdown" list-append
@@ -92,7 +90,6 @@ const __AU_DONE 2
 
 const __AU_ENTRIES 256
 const __AU_FDS 65536            # descriptors told apart (others share a place)
-const __AU_LIST 1024
 
 struct __Ring
     field ring ptr              # a Uring
@@ -101,9 +98,6 @@ struct __Ring
     field sched ptr
     field fds ptr               # for each descriptor 4 bytes: what it is (0 not
                                 # known, 1 a socket, 2 none), and 4 * its operations
-    field ready ptr             # slots of the tasks whose operation is done
-    field ready_n i64
-    field all flag              # other tasks may be ready too: all are looked at
     field times ptr             # a time for each entry of the queue
     field loop i64              # ev_sched_run's loop: 1 polled by the ring, 2 it has
                                 # events, 0 neither
@@ -128,7 +122,6 @@ word __au_ring_free
     let r:__Ring in
         r.ring@ uring_free
         r.times@ __AU_ENTRIES 16 * map_free
-        r.ready@ __AU_LIST 8 * map_free
         r.fds@ __AU_FDS 4 * map_free
         r __Ring.size map_free
     end
@@ -155,7 +148,6 @@ word __au_ring_new
         ring r.ring!
         ring Uring.fd@ r.fd!
         __AU_FDS 4 * map_alloc r.fds!
-        __AU_LIST 8 * map_alloc r.ready!
         __AU_ENTRIES 16 * map_alloc r.times!
         r
     end
@@ -168,7 +160,6 @@ word __au_ring_over
         # (making one takes longer than a small task-group)
         r.out@ 0 == __au_main_thread? and if
             __au_spare @ 0 == r.ring@ uring_live? and if
-                0 r.ready_n!
                 # (MADV_DONTNEED: all zeros again)
                 r.fds@ __AU_FDS 4 * 4 syscall.madvise drop
                 r __au_spare!
@@ -228,12 +219,6 @@ word __au_here
     dup dup sched_current_idx sched_task task_status TASK_RUNNING != if drop 0 ret end
     dup 112 + @ 0 == if _async_faked? not if dup __au_begin end end
     __au_of
-end
-
-#__au_all [* | task:ptr] -> [*]
-# The task may be ready by other means than its operation.
-word __au_all
-    144 + @ dup if __au_of dup if let r:__Ring in 1 r.all! end else drop end else drop end
 end
 
 #__au_sqe [* | r:__Ring] -> [* | sqe:ptr]
@@ -317,15 +302,10 @@ word __au_reap
                         r t -1 __au_count
                         t 56 + res !
                         t 152 + __AU_DONE !
+                        t _task_mark
                         t TASK_READY !
                     end
                     r.out@ 1 - r.out!
-                    r.ready_n@ __AU_LIST < if
-                        r.ready@ r.ready_n@ 8 * + i 2 - !
-                        r.ready_n@ 1 + r.ready_n!
-                    else
-                        1 r.all!
-                    end
                 end
             end
         again
@@ -365,15 +345,6 @@ word __au_take_back
     end
 end
 
-#__au_slot [*, sched:ptr | task:ptr] -> [* | i:int]
-# The task's slot.
-word __au_slot
-    let sched t in
-        sched sched_task_count for i in sched i sched_task t == if i ret end end
-        -1
-    end
-end
-
 # ---------------------------------------------------------------------------
 #  The scheduler
 # ---------------------------------------------------------------------------
@@ -388,7 +359,6 @@ word __au_begin
             r 0 == if sched 112 + 1 ! ret end
             sched 112 + r !
             sched r.sched!
-            1 r.all!
             # (a task that is the program's own code may wait already)
             sched sched_task_count for i in
                 sched i sched_task
@@ -411,60 +381,16 @@ word _sched_poll
     dup __au_of
     let sched r:__Ring in
         r 0 == if sched _au_plain__sched_poll ret end
-        r.all@ r.ready_n@ 0 != or
+        sched _sched_ready?
         let busy in
             r.out@ 0 == if
                 # (nothing to wait for; when none can run either, async.sl says so)
-                busy not if sched _au_plain__sched_poll 1 r.all! end
+                busy not if sched _au_plain__sched_poll end
                 ret
             end
             r.ring@ busy if 0 else 1 end -1 uring_wait drop
             r __au_reap
         end
-    end
-end
-
-#__au_run [*, sched:ptr, r:__Ring | i:int] -> [*]
-# Resumes the task in slot i when it is ready.
-word __au_run
-    let sched r:__Ring i in
-        sched i sched_task
-        let t in
-            t task_status TASK_READY == if
-                sched i sched_set_current_idx
-                t _async_resume
-                # (it only yielded, or its record is another task's now)
-                sched i sched_task task_status TASK_READY == if 1 r.all! end
-            end
-        end
-    end
-end
-
-#_sched_round [* | sched:ptr] -> [*]
-# async.sl's: resumes each ready task once.  Only those whose operation is done
-# are looked at, when no other can be ready: idle connections cost no time.
-word _sched_round
-    dup 112 + @ 1 u<= _async_faked? or if _au_plain__sched_round ret end
-    dup __au_of
-    let sched r:__Ring in
-        r 0 == if sched _au_plain__sched_round ret end
-        r.all@ if
-            0 r.all! 0 r.ready_n!
-            0 let i in
-                while i sched sched_task_count < do sched r i __au_run i 1 + i! end
-            end
-        else
-            0 let k in
-                while k r.ready_n@ < do
-                    sched r r.ready@ k 8 * + @ __au_run
-                    k 1 + k!
-                    # (a task forked, and this is the child)
-                    sched 112 + @ r != if break end
-                end
-            end
-            sched 112 + @ r == if 0 r.ready_n! end
-        end
-        sched 88 + @ if sched _round_over end
     end
 end
 
@@ -476,22 +402,6 @@ word _sched_unmap
     _au_plain__sched_unmap
 end
 
-#sched_add [*, sched:ptr | task:ptr] -> [* | sched:ptr]
-# Adds a task, in the slot of a finished one when there is one.
-word sched_add _au_plain_sched_add dup __au_of dup if let r:__Ring in 1 r.all! end else drop end end
-
-#_sched_task [*, sched:ptr | fn_ptr:WordAddr] -> [* | task:ptr]
-# A new task in the scheduler that will run the given word.
-word _sched_task _au_plain__sched_task dup __au_all end
-
-#task_wake [* | task:ptr] -> [*]
-# Makes a parked task ready; one that is not parked stays as it is.
-word task_wake dup _au_plain_task_wake __au_all end
-
-#task_set_status [*, task:ptr | status:int] -> [*]
-# Sets a task's status.
-word task_set_status over swap _au_plain_task_set_status __au_all end
-
 #_task_settled? [* | task:ptr] -> [* | flag:flag]
 # Whether the task's operation is done and its result must reach it: a task to
 # be cancelled goes on with that first.  An operation that is not done is taken
@@ -500,14 +410,14 @@ word _task_settled?
     dup 144 + @ dup if __au_of end
     let t r:__Ring in
         r 0 == t 152 + @ 0 == or if 0 ret end
-        t 152 + @ __AU_OUT == if r t 144 + @ dup t __au_slot __au_take_back end
+        t 152 + @ __AU_OUT == if r t 144 + @ t 368 + @ __au_take_back end
         t 64 + @ 255 band
         let op in
             op IORING_OP_POLL_ADD == op IORING_OP_TIMEOUT == or t 56 + @ ECANCELED neg == or if
                 t 152 + 0 !
                 0
             else
-                1 r.all!
+                t _task_mark
                 1
             end
         end
@@ -530,7 +440,6 @@ word _task_rouse
             end
         end
         t _au_plain__task_rouse
-        t __au_all
     end
 end
 
@@ -589,7 +498,7 @@ word ev_sched_run
             defer sched __au_of if r __au_loop_off end end
             while sched _sched_live do
                 r loop __au_loop_poll
-                r.all@ r.ready_n@ 0 != or r.loop@ 2 == or
+                sched _sched_ready? r.loop@ 2 == or
                 let busy in
                     busy not r.out@ 0 == and loop ev_count 0 == and if
                         "ev_sched_run: every task left waits for another one: none of them can go on" die
@@ -768,8 +677,8 @@ word __au_close
                         t 152 + @ __AU_OUT == t 64 + @ 8 sar fd == and if
                             r sched i __au_take_back
                             t 56 + @ ECANCELED neg == if t 56 + EBADF neg ! end
+                            t _task_mark
                             t TASK_READY !
-                            1 r.all!
                         end
                     end
                 end

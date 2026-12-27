@@ -559,7 +559,7 @@ word read-meta-skip-flags
                     g_flags @ if
                         g_flags @ k kn strlist_index_of 0 >= or
                         g_flags @ strlist_len for
-                            g_flags @ dup strlist_len r@ - strlist_get k kn "=" str_cat starts_with? or
+                            g_flags @ dup strlist_len r@ - strlist_get k kn strip_prefix if "=" starts_with? else 2drop 0 end or
                         end
                     end
                     if
@@ -586,7 +586,7 @@ word read-meta
             drop c "invalid JSON in " c ".meta.json" c-file str_cat meta-fail ret
         end
         let m in
-            m json_type JSON_OBJECT != if c "metadata must be an object" meta-fail ret end
+            m json_type JSON_OBJECT != if c "metadata must be an object" meta-fail m json_free ret end
             c m "description" 1 meta-str if c swap Case.desc_len! c swap Case.desc! else 2drop end
             c c m "compile_only" meta-flag Case.conly!
             c c m "expect_compile_error" meta-flag Case.xcerr!
@@ -725,8 +725,7 @@ word md-examples
                     re @ 0 regex_group
                     let ms me in
                         me pos swap !
-                        re @ t @ 1 group trim to_lower
-                        2dup "l2" streq -rot "sl" streq or if
+                        re @ t @ 1 group trim 2dup "l2" streq_ci -rot "sl" streq_ci or if
                             re @ t @ 2 group strip-nl
                             2dup "^\\s*(?:#\\s*)?(?:docs:skip-check|l2-test:skip)\\b"
                             REGEX_MULTILINE REGEX_ICASE bor re-search? if 2drop else
@@ -737,7 +736,8 @@ word md-examples
                                             ore t @ me + 1 group strlist_push g_doc_outputs!
                                         end
                                         sl @ s sn strlist_push
-                                        l @ ln @ ":L" str_cat t @ ms 10 count_byte 1 + int>s str_cat strlist_push
+                                        64 strbuf_new l @ ln @ strbuf_append ":L" strbuf_append t @ ms 10 count_byte 1 + strbuf_append_int
+                                        strbuf_detach strlist_push
                                         sl swap !
                                     end
                                 else 2drop end
@@ -821,8 +821,10 @@ word doc-cases
                                 end
                                 not if
                                     seen @ d dn str_copy strlist_push seen swap !
-                                    "readme_" l ln doc-slug str_cat "_" d dn s+3
-                                    g_docdir @ g_docdirn @ 2swap path_join
+                                    g_docdir @ g_docdirn @ "readme_" path_join l ln doc-slug let ba bn la lna in
+                                        ba bn la lna str_cat let ja jn in ja jn "_" d dn s+3 ja jn str_free end
+                                        ba bn str_free la lna str_free
+                                    end
                                     let base basen in
                                         base basen ".sl" str_cat 2dup s sn spit
                                         out @ -rot strlist_push out swap !
@@ -830,15 +832,16 @@ word doc-cases
                                         s sn doc-output if
                                             base basen ".expected" str_cat 2swap spit
                                             "{\n  \"description\": " strbuf_append
-                                            "documentation example (" l ln "), with its output" s+3 json-esc
+                                            "documentation example (" l ln "), with its output" s+3 let ta tn in ta tn json-esc ta tn str_free end
                                             ",\n  \"run_example\": true,\n  \"tags\": [\n    \"docs\",\n    \"generated\"\n  ]\n}\n" strbuf_append
                                         else
                                             2drop
                                             "{\n  \"compile_args\": [\n    \"--artifact\",\n    \"obj\",\n    \"--check\"\n  ],\n  \"compile_only\": true,\n  \"description\": " strbuf_append
-                                            "documentation example (" l ln ")" s+3 json-esc
+                                            "documentation example (" l ln ")" s+3 let ta tn in ta tn json-esc ta tn str_free end
                                             ",\n  \"tags\": [\n    \"docs\",\n    \"generated\"\n  ]\n}\n" strbuf_append
                                         end
                                         base basen ".meta.json" str_cat rot strbuf_detach spit
+                                        base basen str_free
                                     end
                                 end
                             end
@@ -2592,7 +2595,7 @@ word print-summary
                         c.status@ Status.failed == if
                             "- " out c c-name out " (" out c.stage@ c.stage_len@ out ") " out
                             c.msg@ c.msg_len@ out cr
-                            c.det_len@ 0 > if c.det@ c.det_len@ 4 indent out cr end
+                            c.det_len@ 0 > if c.det@ c.det_len@ 4 indent 2dup out str_free cr end
                         end
                     end
                 end

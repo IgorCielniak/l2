@@ -677,6 +677,7 @@ end
 # An item, NAME or NAME:KIND, as its cells.
 word kf-item
     let p:SigCell a n e in
+        a n fx-bare n! a!
         0
         while dup n < if a over + c@ ':' != else 0 end do 1 + end
         let i in
@@ -3245,6 +3246,7 @@ end
 # the loops' heads, the depth at its end and the lowest it reaches.
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
+    mz-on @ if kw-nin @ mz-walk kd-off @ cp-n @ 0 == and if ret end end
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
     kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !

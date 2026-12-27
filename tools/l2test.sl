@@ -2740,30 +2740,21 @@ end
 global g_l2_failure         # why libl2 could not be built, or 0
 global g_l2_failuren
 
-# The time of the latest change of l2s or of a source of its library
-# (a missing one counts for nothing).
+# The time of the latest change of l2s or of a source in selfhost/ (a
+# missing one counts for nothing).
 [*] -> [* | ns:int]
 word l2s-newest
-    0
-    g_root @ g_rootn @ "selfhost/libl2s.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "libs/l2cache.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_ssa.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_ssa_c.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_ssa_fp.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_ssa_vec.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_elf.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_meta.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_kinds.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_structs.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_overflow.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_header.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_fmt.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_show.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_dwarf.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_crash.sl" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost/l2s_live.sl" path_join file_mtime_ns max
+    g_root @ g_rootn @ "libs/l2cache.sl" path_join file_mtime_ns 0 max
     g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
+    g_root @ g_rootn @ "selfhost" path_join listdir let dl in
+        dl 0 < if ret end
+        dl dl_len for i in
+            dl i dl_name ".sl" ends_with? if
+                g_root @ g_rootn @ "selfhost" path_join dl i dl_name path_join file_mtime_ns max
+            end
+        end
+        dl dl_free
+    end
 end
 
 # Builds libl2 by tools/build_libl2s.sh when build/libl2s.a or

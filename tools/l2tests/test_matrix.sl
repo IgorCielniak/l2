@@ -36,8 +36,7 @@ echo \"l2test $L2_BACKEND $*\" >> ran
 X
 chmod +x build/l2tests/l2test
 for f in tools/lev.sl tools/l2test.sl tools/l2tests/test_lev.sl tools/l2tests/test_seed.sl \\
-    tools/l2tests/test_other.sl tools/l2tests/test_own_asm.sl selfhost/l2s.sl stdlib/core.sl libs/text.sl tests/a.sl; do echo \"# $f\" > $f; done
-printf 'a\\n# ---- The own assembler and ELF writer (x) ---\\nb\\n# ---- The frame table (y)\\nc\\n' > selfhost/l2s.sl
+    tools/l2tests/test_other.sl tools/l2tests/test_own_asm.sl selfhost/l2s.sl selfhost/l2s_asm.sl stdlib/core.sl libs/text.sl tests/a.sl; do echo \"# $f\" > $f; done
 echo l2s > selfhost/l2s
 git init -q . && git config user.email t && git config user.name t
 git add . && git commit -qm one
@@ -131,7 +130,7 @@ test "--changed: test_own_asm without its largest objects until the assembler ch
     out "[RUNS ] test_own_asm's largest objects: no commit is recorded" assert-contains
     "test_own_asm.sl large= " ran? assert-true
     # (code around the assembler changes: they are left out, the rest runs)
-    "cd r && sed -i 's/^a$/a2/; s/^c$/c2/' selfhost/l2s.sl && git commit -qam two" sh-ok
+    "cd r && echo 2 >> selfhost/l2s.sl && git commit -qam two" sh-ok
     "--changed --only own_asm" matrix ok
     out "[SKIP ] test_own_asm's largest objects: it passed at " assert-contains
     "test_own_asm.sl large=0 " ran? assert-true
@@ -139,17 +138,17 @@ test "--changed: test_own_asm without its largest objects until the assembler ch
     "--only own_asm" matrix ok
     "test_own_asm.sl large= " ran? assert-true
     # (the assembler changes; a run without them passing would not count)
-    "cd r && sed -i 's/^b$/b2/' selfhost/l2s.sl && git commit -qam three" sh-ok
+    "cd r && echo 2 >> selfhost/l2s_asm.sl && git commit -qam three" sh-ok
     "--changed --only own_asm" matrix ok
-    out "[RUNS ] test_own_asm's largest objects: the own assembler (in selfhost/l2s.sl) differs from " assert-contains
+    out "[RUNS ] test_own_asm's largest objects: selfhost/l2s_asm.sl differs from " assert-contains
     "test_own_asm.sl large= " ran? assert-true
-    # (the encoder's tables, and headings that are not found)
-    "cd r && echo t > selfhost/l2s_ssa_c.sl" sh-ok
+    # (the encoder's tables, and a file that is gone)
+    "cd r && git checkout -q HEAD~1 selfhost/l2s_asm.sl && echo t > selfhost/l2s_ssa_c.sl" sh-ok
     "--changed --only own_asm" matrix ok
     out "largest objects: selfhost/l2s_ssa_c.sl differs from " assert-contains
-    "cd r && rm selfhost/l2s_ssa_c.sl && sed -i 's/frame table/frames/' selfhost/l2s.sl" sh-ok
+    "cd r && rm selfhost/l2s_ssa_c.sl selfhost/l2s_asm.sl" sh-ok
     "--changed --only own_asm" matrix ok
-    out "[RUNS ] test_own_asm's largest objects: the own assembler" assert-contains
+    out "[RUNS ] test_own_asm's largest objects: selfhost/l2s_asm.sl differs from " assert-contains
 end
 
 test "the suites' nasm is the cache, with one store for the worktrees, unless --no-cache"

@@ -1,0 +1,2258 @@
+# Of l2s.sl, the compiler, which imports this file in its place: the checks of the two
+# stacks and of the call sites.
+
+# ---- The stack effect check ------------------------------------------------
+# Every definition's data stack effect is followed without running it, on its
+# ops (the log): each path through it with its depth (literals, the words it
+# calls, each with its own effect, for counts, branch conditions, list
+# literals); every path must leave the same depth, which must be what its
+# [...] -> [...] above it (or a declared effect) says, and a word may not reach
+# deeper than the inputs its effect lists.  An :asm word's effect is read
+# from its add/sub of r12 and its [r12 + N] operands, a compile-time
+# built-in's from the compile-time reference.  Problems are warnings
+# ("warning: stack effect: word 'NAME' ...").
+
+[*] -> [* | p:ptr:rax]
+inline :asm fx-tab { mov rax, [rel l2s_vars + 0x3338] } ;       # of each definition (FxRec)
+[*] -> [* | p:ptr:rax]
+inline :asm fx-taint { mov rax, [rel l2s_vars + 0x3318] } ;     # the definitions followed: one taken from a
+                                        # comment or a busy one used (a cell each)
+[*] -> [* | p:ptr:rax]
+inline :asm fx-scr { mov rax, [rel l2s_vars + 0x3340] } ;       # each definition's work (to src-scr)
+[*] -> [* | p:ptr:rax]
+inline :asm fx-sp { lea rax, [rel l2s_vars + 0xb98] } ;        # the work's free memory
+global fx-big        # the same for a word fx-scr has no room for (a table that grows)
+global fx-bsp        # and its free memory
+
+# n bytes of the work's free memory, which fx-room-to takes.
+[* | n:int] -> [* | addr:ptr]
+word fx-room
+    fx-sp @ + src-scr < if fx-sp @ ret end
+    fx-big @ 0 == if "fx-big" grow-table dup fx-big swap ! fx-bsp swap ! end
+    fx-bsp @
+end
+
+# The work's free memory starts at addr (in fx-room's).
+[* | addr:ptr] -> [*]
+word fx-room-to
+    dup fx-scr >= over src-scr < and if fx-sp else fx-bsp end swap !
+end
+
+[*] -> [*]
+word fx-room-reset fx-sp fx-scr ! fx-bsp fx-big @ ! end
+
+[*] -> [* | p:ptr:rax]
+inline :asm fx-td { lea rax, [rel l2s_vars + 0xba0] } ;        # the definitions followed (fx-taint)
+[*] -> [* | p:ptr:rax]
+inline :asm opt-nofx { lea rax, [rel l2s_vars + 0xba8] } ;     # --no-stack-check, --fast-build
+[*] -> [* | p:ptr:rax]
+inline :asm fd-c { lea rax, [rel l2s_vars + 0xbb0] } ;         # a definition's effect: one above it, inputs and
+[*] -> [* | p:ptr:rax]
+inline :asm fd-hi { lea rax, [rel l2s_vars + 0xbb8] } ;        # outputs given, their counts, declared
+[*] -> [* | p:ptr:rax]
+inline :asm fd-ho { lea rax, [rel l2s_vars + 0xbc0] } ;        # (ct-definition-set-effect)
+[*] -> [* | p:ptr:rax]
+inline :asm fd-in { lea rax, [rel l2s_vars + 0xbc8] } ;
+[*] -> [* | p:ptr:rax]
+inline :asm fd-out { lea rax, [rel l2s_vars + 0xbd0] } ;
+[*] -> [* | p:ptr:rax]
+inline :asm fd-x { lea rax, [rel l2s_vars + 0xbd8] } ;
+
+[* | entry:Entry] -> [* | rec:FxRec]
+word fx-rec entry-no FxRec.size * fx-tab + end
+
+# Its effect (fd-*), the one above it and a declared one.
+[* | entry:Entry] -> [*]
+word fx-decl
+    dup fx-read
+    fd-c fx-ok @ ! fd-hi fx-ok @ and-if fx-in @ 0 >= end ! fd-ho fx-ok @ and-if fx-out @ 0 >= end !
+    fd-in fd-hi @ if fx-in @ else 0 end ! fd-out fd-ho @ if fx-out @ else 0 end ! fd-x 0 !
+    effect-of
+    let r:SetEffect in
+        r if
+            fd-hi r.ins@ 0 >= ! fd-ho r.outs@ 0 >= !
+            fd-in r.ins@ 0 max ! fd-out r.outs@ 0 max !
+            fd-x fd-hi @ fd-ho @ and !
+        end
+    end
+end
+
+# Its declared effect, none when it
+# does not give both sides.
+[* | entry:Entry] -> [*, kind:int, net:any | needs:any]
+word fx-declared
+    fx-decl
+    fd-hi @ fd-ho @ and if 1 fd-out @ fd-in @ - fd-in @ else 0 0 -1 end
+end
+
+# Its effect says that it varies (a ... side).
+[* | entry:Entry] -> [* | bool]
+word fx-varying?
+    fx-decl fd-c @ fd-hi @ fd-ho @ and not and
+end
+
+# As %+d.
+[* | n:int] -> [*]
+word tb-sdec
+    dup 0 >= if "+" tb-append end tb-dec
+end
+
+# The side of the word's effect that its note is about (1 what it takes, 2 what
+# it leaves).
+[*, entry:Entry | side:int] -> [*]
+word fx-side! swap fx-rec swap FxRec.side! end
+
+# A problem of the definition (the last one kept).
+[*, entry:Entry | rec:ptr] -> [*]
+word fx-problem
+    swap fx-rec swap FxRec.note!
+end
+
+# Where the paths of the definition being followed (fx-follow-ops) go and how
+# deep the stack is at each op, for fx-left-at.
+global fx-lt-ops
+global fx-lt-tgt
+global fx-lt-seen
+global fx-lt-sdep
+global fx-lt-n
+global fx-lt-end            # the depth at its end
+
+# The op from `from` up to `to` that put the cell at depth p which is still
+# there after them: the last one that goes from there or below to above it. 0
+# when a branch goes past it (on both sides one may have).
+[*, from:int, to:int | p:int] -> [* | op:LogOp]
+word fx-left-at
+    let from to p in
+        0
+        let i in
+            to i!
+            while i from > do
+                -1 i+!
+                fx-lt-ops @ i LogOp.[] LogOp.kind@ let k in
+                    fx-lt-seen @ i + u8@ k 5 != and k 9 != and i 1 + fx-lt-n @ < and if fx-lt-seen @ i 1 + + u8@
+                    else i 1 + fx-lt-n @ == fx-lt-seen @ i + u8@ and k 5 != and k 9 != and end
+                end
+                if
+                    fx-lt-sdep @ i 8 * + @ p <=
+                    i 1 + fx-lt-n @ == if fx-lt-end @ else fx-lt-sdep @ i 1 + 8 * + @ end p > and if
+                        # (a target is kept as one more than it is)
+                        i from - for j in fx-lt-tgt @ from j + 8 * + @ i 2 + >= if 0 ret end end
+                        fx-lt-ops @ i LogOp.[] ret
+                    end
+                end
+            end
+            0
+        end
+    end
+end
+
+# "`dup` at line 7 leaves " into ct-tb.
+[* | op:LogOp] -> [*]
+word fx-tb-left
+    let o:LogOp in
+        o.kind@ 3 == and-if o.n@ 0 > and-if o.a@ u8@ '_' != end end if
+            '`' tb-byte o.a@ o.n@ fx-source-name tb-append "` at line " tb-append
+        else "line " tb-append end
+        o.line@ tb-dec " leaves " tb-append
+    end
+end
+
+# "; `dup` at line 7 leaves it", for a word whose effect leaves nothing, into ct-tb.
+[*, net:int | expected:int] -> [*]
+word fx-tb-extra
+    let net expected in
+        fx-lt-ops @ and-if fd-out @ 0 == net expected > and end not if ret end
+        0 fx-lt-n @ expected fx-left-at dup if
+            "; " tb-append fx-tb-left net expected - 1 == if "it" else "the first of them" end tb-append
+        else drop end
+    end
+end
+
+# The effect found against the one above the word.
+[*, entry:Entry, net:int | needs:any] -> [*]
+word fx-compare
+    let e net needs in
+        e fx-decl
+        fd-hi @ fd-ho @ and not if ret end
+        # (as many as it takes away are needed, whatever a fused op says)
+        needs 0 >= if needs net neg max needs! end
+        fd-out @ fd-in @ -
+        let expected in
+            e lw-rec Def.effect@ if
+                ct-tb-n @
+                let s in
+                    needs 0 >= needs fd-in @ > and if
+                        "takes " tb-append needs ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
+                        e 1 fx-side!
+                    elif expected net != fd-in @ net + 0 < and if
+                        "takes " tb-append net neg ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
+                        e 1 fx-side!
+                    elif expected net != if
+                        "leaves " tb-append fd-in @ net + ef-tb-cells e fd-in @ net + ef-left-types
+                        let types tn in
+                            tn if ", " tb-append types tn tb-append end
+                            ", but its effect says " tb-append fd-out @ tb-dec
+                            tn if ", " tb-append e lw-rec Def.effect@ 2 ef-side-text ef-one-line tb-append end
+                        end
+                        net expected fx-tb-extra
+                        e 2 fx-side!
+                    else ret end
+                    e s tb-take fx-problem
+                end
+                ret
+            end
+            fd-x @ if "declares" else "has the effect" end
+            let ha hn in
+                expected net != if
+                    ct-tb-n @
+                    let s in
+                        ha hn tb-append " [" tb-append fd-in @ tb-dec " in] -> [" tb-append fd-out @ tb-dec
+                        " out] (net " tb-append expected tb-sdec ") but its net effect is " tb-append net tb-sdec
+                        net expected fx-tb-extra
+                        e s tb-take fx-problem
+                    end
+                    ret
+                end
+                needs 0 >= needs fd-in @ > and if
+                    ct-tb-n @
+                    let s in
+                        ha hn tb-append " [" tb-append fd-in @ tb-dec " in] but reads " tb-append needs tb-dec
+                        " cells below its entry (it uses values its caller did not pass)" tb-append
+                        e s tb-take fx-problem
+                    end
+                end
+            end
+        end
+    end
+end
+
+# A word that does not return: a compile-time built-in that does not, or
+# one marked noreturn.
+[*, addr:ptr | n:int] -> [* | bool]
+word fx-noret?
+    let a n in
+        a n find-name dup if Entry.flags@ 0x800000000 band 0 != ret end drop
+        a n ct-noret-name?
+    end
+end
+
+# The text starts with the word (not
+# followed by a letter, digit or _).
+[*, addr:ptr, n:int, word-addr:ptr | word-n:int] -> [* | bool]
+word fx-word-at?
+    let a n ca cn in
+        n cn < if 0 ret end
+        a cn ca cn s= not if 0 ret end
+        n cn == if 1 ret end
+        a cn + u8@ dup is_alnum? swap '_' == or not
+    end
+end
+
+# Past the white space.
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-skip
+    let a n in
+        while n 0 > and-if a u8@ c-space? end do 1 a+! -1 n+! end
+        a n
+    end
+end
+
+# A decimal number (strtol's: its digits).
+[*, addr:ptr | n:int] -> [*, value:int, addr:ptr, n:int | ok:bool]
+word fx-num
+    let a n in
+        n 0 == if 0 a n 0 ret end
+        a u8@ digit-value 10 < not if 0 a n 0 ret end
+        0
+        let v in
+            while n 0 > and-if a u8@ digit-value 10 < end do
+                v 10 * a u8@ '0' - + v! 1 a+! -1 n+!
+            end
+            v a n 1
+        end
+    end
+end
+
+[*] -> [* | p:ptr:rax]
+inline :asm fx-line-buf { mov rax, [rel l2s_vars + 0x3320] } ;  # an :asm line, lowercase
+
+# The effect of an :asm body that only moves r12 by
+# constants on its one path (needs -1: an address not a constant offset of
+# r12); not ok when it sets r12 another way, calls, or branches around its
+# moves.
+[*, addr:ptr | n:int] -> [*, net:int, needs:any | ok:bool]
+word fx-asm-effect
+    0
+    let need in
+        0 1 0 0
+        let p left cells nk jumps moves in
+            while left 0 > do
+                # (the line, up to a ;, lowercase)
+                0
+                let ln in
+                    while ln left < and-if p ln + u8@ '\n' != end do 1 ln+! end
+                    0
+                    let cn in
+                        while cn ln < and-if p cn + u8@ ';' != end do
+                            p cn + u8@ dup is? ['A'..'Z'] if 32 + end
+                            fx-line-buf cn + swap u8!
+                            1 cn+!
+                        end
+                        ln left < if 1 ln+! end
+                        ln p+! left ln - left!
+                        fx-line-buf cn fx-skip
+                        let s sn in
+                            s 0
+                            let m ml in
+                                while ml sn < and-if s ml + u8@ is_alnum? end do 1 ml+! end
+                                ml sn < and-if s ml + u8@ c-space? end
+                                let ws in
+                                    ml 4 == and-if m 4 "call" s= ws ml sn == or and end if 0 0 0 ret end
+                                    ml 2 >= and-if m u8@ 'j' == ws and end if
+                                        1
+                                        let all in
+                                            ml for m r@ 1 - + u8@ is_alpha? not if 0 all! end end
+                                            all if 1 jumps! end
+                                        end
+                                    end
+                                    s ml + sn ml - fx-skip
+                                    let a an in
+                                        ws and-if a an "r12" fx-word-at? end
+                                        let r12 in
+                                            r12 ml 3 == and and-if
+                                                m 3 "add" s= m 3 "sub" s= or m 3 "lea" s= or
+                                            end
+                                            and-if
+                                                a 3 + an 3 - fx-skip
+                                                let q qn in
+                                                    qn 0 > and-if q u8@ ',' == end and-if
+                                                        q 1 + qn 1 - fx-skip qn! q!
+                                                        0 0 0
+                                                        let pops ok amount in
+                                                            m u8@ 'l' != if
+                                                                q qn fx-num
+                                                                let v ea en vok in
+                                                                    vok if
+                                                                        ea en fx-skip nip 0 == ok!
+                                                                        v amount! m u8@ 'a' == pops!
+                                                                    end
+                                                                end
+                                                            else
+                                                                qn 0 > and-if q u8@ '[' == end if
+                                                                    q 1 + qn 1 - fx-skip
+                                                                    let b bn in
+                                                                        bn 3 >= and-if b 3 "r12" s= end if
+                                                                            b 3 + bn 3 - fx-skip
+                                                                            let c cl in
+                                                                                cl 0 > and-if c u8@ is? ['+' |
+                                                                                    '-'] end if
+                                                                                    c u8@ '+' == pops!
+                                                                                    c 1 + cl 1 - fx-skip fx-num
+                                                                                    let v ea en vok in
+                                                                                        vok if
+                                                                                            ea en fx-skip
+                                                                                            let d dn in
+                                                                                                dn 0 > and-if d u8@ ']' == end if
+                                                                                                    d 1 + dn 1 - fx-skip nip 0 == ok!
+                                                                                                    v amount!
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                            ok and-if
+                                                                amount 8 % if 0 0 0 ret end
+                                                                pops if cells amount 8 / - cells! else amount 8 / cells+! end
+                                                                1 moves!
+                                                                1
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            not if
+                                                r12 if
+                                                    ml 4 >= and-if m 4 "cmov" s= end
+                                                    m ml "mov" s= or m ml "lea" s= or m ml "xchg" s= or m ml "pop" s= or
+                                                    m ml "add" s= or m ml "sub" s= or m ml "inc" s= or m ml "dec" s= or
+                                                    m ml "and" s= or m ml "or" s= or m ml "xor" s= or
+                                                    if 0 0 0 ret end
+                                                end
+                                                nk if fx-line-buf cn cells &need fx-asm-reads nk! end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            jumps moves and if 0 0 0 ret end
+            cells nk if need else -1 end 1
+        end
+    end
+end
+
+# The line's [r12 +- N] operands read (the
+# deepest kept at need), not known (0) when one is another address of r12.
+[*, addr:ptr, n:int, cells:int | need-addr:ptr] -> [* | bool]
+word fx-asm-reads
+    let a n cells need in
+        0
+        let i in
+            while i n < do
+                a i + u8@ '[' == if
+                    i 1 +
+                    let j in
+                        while j n < and-if a j + u8@ ']' != end do 1 j+! end
+                        j n >= if 1 ret end
+                        0
+                        let uses in
+                            i
+                            let r in
+                                while r 3 + j <= do
+                                    a r + 3 "r12" s= if
+                                        r i == or-if a r + 1 - u8@ dup is_alnum? swap '_' == or not end
+                                        a r + 3 + u8@ dup is_alnum? swap '_' == or not and if 1 uses! end
+                                    end
+                                    1 r+!
+                                end
+                            end
+                            uses if
+                                a i + 1 + j i - 1 - fx-skip
+                                let q qn in
+                                    0 qn 3 >= and-if q 3 "r12" s= end
+                                    let offset plain in
+                                        plain if
+                                            q 3 + qn 3 - fx-skip qn! q!
+                                            qn 0 > and-if q u8@ is? ['+' | '-'] end if
+                                                q u8@ '-' == if -1 else 1 end
+                                                let sign in
+                                                    q 1 + qn 1 - fx-skip fx-num
+                                                    let v ea en vok in
+                                                        vok if
+                                                            v sign * offset!
+                                                            ea en fx-skip qn! q!
+                                                        else
+                                                            0 plain!
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            plain qn 0 == and plain!
+                                        end
+                                        plain not offset 8 % 0 != or if 0 ret end
+                                        offset 8 / 1 + cells -
+                                        dup need @ > if need swap ! else drop end
+                                    end
+                                end
+                            end
+                        end
+                        j i!
+                    end
+                end
+                1 i+!
+            end
+        end
+        1
+    end
+end
+
+# The op of that kind with the label (or loop) of
+# op i (0: none).
+# (LogOp's kind at 0, a at 8, n at 16)
+[*, ops:ptr:rsi, n:int:rcx, i:int:rdx | kind:int:rdi] -> [* | j:int:rax]
+:asm fx-find {
+    imul rdx, rdx, 48
+    mov r8, [rsi + rdx + 8]
+    mov r9, [rsi + rdx + 16]
+    xor eax, eax
+.next:
+    cmp rax, rcx
+    jge .none
+    inc rax
+    cmp [rsi], rdi
+    jne .no
+    cmp [rsi + 16], r9
+    jne .no
+    mov r10, [rsi + 8]
+    cmp r10, r8
+    je .done
+    ; (a name: its text)
+    mov rdx, r9
+.char:
+    test rdx, rdx
+    jle .none_left
+    mov r11b, [r10 + rdx - 1]
+    cmp r11b, [r8 + rdx - 1]
+    jne .no
+    dec rdx
+    jnz .char
+    jmp .done
+.none_left:
+.no:
+    add rsi, 48
+    jmp .next
+.none:
+    xor eax, eax
+.done:
+}
+;
+
+# Of the op's label or loop (a name: its text), under 64.
+[* | o:LogOp] -> [* | h:int]
+word fx-label-hash
+    let o:LogOp in
+        o.a@ o.n@
+        let a n in
+            n 0 > if a n 1 - + u8@ a n 1 shr + u8@ 5 * + n + else a a 6 shr + end 63 band
+        end
+    end
+end
+
+# Where each op of the n branches to (tgt, a cell each): a branch to its
+# label, a loop's start and end to each other, the first one's index + 1 (0:
+# none). scr: 512 + 8 * n bytes, of no use after.
+[*, ops:LogOp, n:int, tgt:ptr | scr:ptr] -> [*]
+word fx-targets
+    let ops n tgt heads in
+        n 24 > if
+            # (the labels and loops by their hash, first to last)
+            heads 512 0 memset_bytes
+            n for
+                r@ 1 - ops over LogOp.[]
+                let i o:LogOp in
+                    o.kind@ is? [6..8] if
+                        o fx-label-hash 8 * heads +
+                        let c in heads 512 + i 8 * + c @ ! c i 1 + ! end
+                    end
+                end
+            end
+        end
+        n for i in
+            ops i LogOp.[]
+            let o:LogOp in
+                o.kind@ match [4 | 5] => 6 [7] => 8 [8] => 7 [_] => 0 end
+                let k in
+                    k 0 == if 0
+                    elif n 24 <= if ops n i k fx-find
+                    else
+                        o fx-label-hash 8 * heads + @
+                        while dup do
+                            ops over 1 - LogOp.[]
+                            let q:LogOp in
+                                q.kind@ k == q.n@ o.n@ == and if
+                                    q.a@ o.a@ == if break end
+                                    o.n@ 0 > if q.a@ q.n@ o.a@ o.n@ s= if break end end
+                                end
+                            end
+                            1 - 8 * heads 512 + + @
+                        end
+                    end
+                    tgt i 8 * + swap !
+                end
+            end
+        end
+    end
+end
+
+# An immediate or compile-only word (not one made so by what it calls).
+[* | entry:Entry] -> [* | bool]
+word ct-def?
+    Entry.flags@
+    dup 1 band 0 != swap dup 4 band 0 != swap 0x8000000 band 0 == and or
+end
+
+# The definition of a name, 0 when none.
+[*, addr:ptr | n:int] -> [* | e:Entry]
+word fx-entry find-name end
+
+# The effect found, for the words that call it.  A word with a problem is
+# reported, its callers are not: they take what its effect says.
+[*, entry:Entry | rec:FxRec] -> [*, kind:int, net:any, needs:any | inexact:int]
+word fx-for-callers
+    let e r:FxRec in
+        r.note@ and-if e fx-varying? not end if
+            e fx-declared let k net needs in k if k net needs r.inexact@ ret end end
+        end
+        r.kind@ r.net@ r.needs@ r.inexact@
+    end
+end
+
+# The effect of the word named (taint: taken
+# from a comment, a compile-time built-in's or one being followed).
+[*, addr:ptr | n:int] -> [*, kind:int, net:any, needs:any | taint:int]
+word fx-effect-of
+    let a n in
+        a n fx-entry
+        # (compile-time code read before the program defined a word of a
+        # built-in's name: it calls the built-in)
+        dup and-if fx-of @ and-if dup fx-of @ > end end if
+            fx-of @ ct-def? if a n ct-effect if 2drop drop 0 else 2drop end end
+        end
+        let e in
+            e 0 == if
+                a n fx-noret? if 2 0 -1 0 ret end
+                a n ct-effect if
+                    let i o in 1 o i - i 1 end ret
+                end
+                drop drop 0 0 -1 0 ret
+            end
+            e Entry.kind@ 7 == if
+                e Entry.body@
+                let sig:ExternSig in
+                    sig.count@ sig.result@ 0 != if 1 else 0 end
+                    let i o in 1 o i - i 0 end
+                end
+                ret
+            end
+            e fx-rec
+            let r:FxRec in
+                r.known@ if e r fx-for-callers r.busy@ or ret end
+                r.busy@ if e fx-declared 1 ret end
+                e Entry.flags@ 16 band if
+                    e fx-varying? not if e Entry.asmtext@ str-text fx-asm-effect else 0 0 0 end
+                    if
+                        let net needs in
+                            0 fx-lt-ops!
+                            e net needs fx-compare
+                            # (the cells its code reads not known: its effect's)
+                            needs 0 < if
+                                e fx-declared
+                                let dk dnet dneeds in dk dnet net == and if dneeds needs! end end
+                            end
+                            1 r.known! 1 r.kind! net r.net! needs r.needs!
+                        end
+                    else
+                        drop drop
+                        1 r.inexact!
+                        e fx-declared r.needs! r.net! r.kind! 1 r.known!
+                    end
+                    r.kind@ r.net@ r.needs@ r.inexact@ ret
+                end
+                e lw-rec Def.logged@ not if
+                    # (a definition l2s does not log: its comment's)
+                    e fx-declared 1 ret
+                end
+                1 r.busy!
+                fx-td @ 8 * fx-taint + e ct-def? !
+                fx-td fx-td @ 1 + !
+                e fx-follow
+                0 r.busy!
+                fx-td fx-td @ 1 - !
+                let k net needs in
+                    fx-td @ 8 * fx-taint + @ k 0 == or if 1 r.inexact! end
+                    k 0 == if e fx-declared else k net needs end
+                    r.needs! r.net! r.kind! 1 r.known!
+                end
+                e r fx-for-callers
+            end
+        end
+    end
+end
+
+# An op's text: unquote-begin (1), unquote-end (2), else 0.
+[*, addr:ptr | n:int] -> [* | kind:int]
+word unquote-mark
+    let a n in
+        n 1 > and-if a u8@ 1 == end not if 0 ret end
+        a 1 + n 1 - "unquote-begin" s= if 1 ret end
+        a 1 + n 1 - "unquote-end" s= if 2 ret end
+        0
+    end
+end
+
+# Where op pc is ("its end", "line N"; n the ops' count).
+[*, ops:LogOp, pc:int | n:int] -> [*, addr:ptr | n:int]
+word fx-where
+    let ops pc n in
+        pc n >= if "its end" ret end
+        ct-tb-n @
+        let s in
+            "line " tb-append ops pc LogOp.[] LogOp.line@ tb-dec
+            s tb-take str-text
+        end
+    end
+end
+
+# A call reaching cn cells below the depth at (needs).
+[*, cn:int, at:int, nk:ptr | need:ptr] -> [*]
+word fx-reach
+    let cn at nk need in
+        nk @ if
+            cn 0 < if nk 0 ! ret end
+            cn at - need @ > if need cn at - ! end
+        end
+    end
+end
+
+# A return at that depth (once each; past 64 depths, all told as
+# different, no more are kept).
+[*, dep:int, pc:int, exits:PathExit | nex:ptr] -> [*]
+word fx-exit
+    let dep pc ex nex in
+        nex @
+        let k in
+            k for
+                ex r@ 1 - PathExit.[] PathExit.depth@ dep == if ret end
+            end
+            k 64 < if
+                ex k PathExit.[] dep PathExit.depth! ex k PathExit.[] pc PathExit.pc!
+                nex k 1 + !
+            end
+        end
+    end
+end
+
+# The memory of a check that follows a definition's paths (fx-follow-ops,
+# rs-follow): a node of the lists or let frames open on a path, a path
+# left to follow, and an exit.
+struct PathNode
+    field depth int         # at its start
+    field next PathNode*
+end
+struct PathLeft
+    field pc int
+    field depth int
+    field open PathNode*
+end
+struct PathExit
+    field depth int
+    field pc int
+end
+
+# Its paths followed (kind 0: given up, or a
+# problem found).
+[* | entry:Entry] -> [*, kind:int, net:any | needs:any]
+word fx-follow
+    fx-of @ over fx-of swap !
+    >r dup lw-rec dup Def.ops@ swap Def.ops_end@ over - LogOp.size / fx-follow-ops
+    r> fx-of swap !
+end
+
+# The quotations on a path (qs: a flag, any marked, then 64 cells, a
+# depth's each from -32 up): the cell at a depth is the quotation of that
+# word, made by `&W quot` or `q( ... )` and only moved since by a literal
+# or a stack word, so a qcall of it has W's effect.
+
+struct KeptQuotes
+    field any int           # some cell is not 0
+    field words Entry* 64   # by the depth, from -32
+end
+
+[* | qs:KeptQuotes] -> [*]
+word fxq-clear dup KeptQuotes.any@ if KeptQuotes.size 0 fill-bytes else drop end end
+
+# The depth's cell (0: none kept so deep or so high).
+[*, qs:KeptQuotes | depth:int] -> [* | addr:ptr]
+word fxq-slot
+    32 + dup 0 < over 63 > or if 2drop 0 ret end
+    8 * swap KeptQuotes.words.addr +
+end
+
+[*, qs:KeptQuotes | depth:int] -> [* | entry:any]
+word fxq@ fxq-slot dup if @ end end
+
+[*, qs:KeptQuotes, depth:int | entry:Entry] -> [*]
+word fxq!
+    let qs:KeptQuotes d v in
+        qs d fxq-slot
+        dup 0 == if drop ret end
+        v !
+        v if 1 qs.any! end
+    end
+end
+
+# The quotations' cells after a call of the word named, at the depth
+# before it: moved by a stack word, else all forgotten.
+[*, qs:KeptQuotes, addr:ptr, n:int | depth:int] -> [*]
+word fxq-step
+    let qs:KeptQuotes a n d in
+        qs.any@ 0 == if ret end
+        qs d 1 - fxq@ qs d 2 - fxq@ qs d 3 - fxq@
+        let x y z in
+            a n "dup" s= if qs d x fxq! ret end
+            a n "drop" s= if qs d 1 - 0 fxq! ret end
+            a n "swap" s= if qs d 1 - y fxq! qs d 2 - x fxq! ret end
+            a n "over" s= if qs d y fxq! ret end
+            a n "nip" s= if qs d 2 - x fxq! qs d 1 - 0 fxq! ret end
+            a n "tuck" s= if qs d 2 - x fxq! qs d 1 - y fxq! qs d x fxq! ret end
+            a n "rot" s= if qs d 3 - y fxq! qs d 2 - x fxq! qs d 1 - z fxq! ret end
+            a n "-rot" s= if qs d 3 - x fxq! qs d 2 - z fxq! qs d 1 - y fxq! ret end
+        end
+        qs fxq-clear
+    end
+end
+
+# The word whose quotation the call at pc makes (`&W quot`, and
+# `q( ... )`'s `&W W_qb _quot_static`), else 0.
+[*, ops:LogOp, pc:int, addr:ptr | n:int] -> [* | entry:Entry|0]
+word fxq-made
+    let ops pc a n in
+        a n "quot" s= pc 1 >= and if ops pc 1 - LogOp.[] else
+        a n "_quot_static" s= pc 2 >= and if ops pc 2 - LogOp.[] else
+            0 ret
+        end end
+        let o:LogOp in
+            o.kind@ 12 != if 0 ret end
+            o.a@ o.n@ fx-entry
+        end
+    end
+end
+
+# The loops of a definition whose body leaves another depth than it starts with,
+# as its paths are followed (each once for each depth it comes back with).
+struct UnevenLoop
+    field head int          # the op a round starts at
+    field net int           # what a round leaves (below 0: takes)
+    field last int          # the op it goes back from (0: not known)
+end
+struct UnevenLoops
+    field n int
+    field counted int       # one with a known number of rounds (not in the list)
+    field loops UnevenLoop 16
+end
+
+[*, us:UnevenLoops, head:int, net:int | last:int] -> [*]
+word uneven-add
+    let us:UnevenLoops head net last in
+        us.n@ for i in
+            us.loops.addr i UnevenLoop.[] let l:UnevenLoop in l.head@ head == l.net@ net == and if ret end end
+        end
+        us.n@ 16 == if ret end
+        us.loops.addr us.n@ UnevenLoop.[] let l:UnevenLoop in head l.head! net l.net! last l.last! end
+        1 us.n+!
+    end
+end
+
+# How often the for whose start is the op at pc runs, when a literal says it.
+[*, ops:LogOp | pc:int] -> [*, count:int | known:bool]
+word rounds-known
+    let ops:LogOp pc in
+        pc 1 < if 0 0 ret end
+        ops pc 1 - LogOp.[] let o:LogOp in o.kind@ 1 == if o.a@ 1 else 0 0 end end
+    end
+end
+
+# Rounds of the loops, which take cells, may make the depth another by diff: any
+# number that takes those the word put there (at: the first loop's depth, below
+# 0 its caller's); one that takes the word's inputs only when a literal gives
+# the number.
+[*, us:UnevenLoops, diff:int, at:int, ops:LogOp | n:int] -> [* | bool]
+word uneven-fits?
+    let us:UnevenLoops diff at ops n in
+        us.loops.addr UnevenLoop.net@ let net in
+            diff 0 >= if 0 ret end
+            us.n@ 1 > if 1 ret end
+            diff net % if 0 ret end
+            at diff + 0 >= if 1 ret end
+            diff net / let rounds in
+                n for i in ops i LogOp.[] let o:LogOp in o.kind@ 1 == o.a@ rounds == and if 1 ret end end end
+            end
+        end
+        0
+    end
+end
+
+# Loops whose body takes or leaves cells, of a number of rounds not known: a
+# problem when they leave cells and the word's effect says how many, when no
+# number of rounds takes what it says, or, without an effect, when a round takes
+# cells the word did not put there.
+# Nothing is said of a word with loops of both kinds (what one leaves the
+# other may take) or one that asks for the depth.
+[*, us:UnevenLoops, entry:Entry, ops:LogOp, n:int, ex:PathExit, nex:int, sdep:ptr | needs:int] -> [*]
+word uneven-check
+    let us:UnevenLoops e ops n ex nex sdep needs in
+        us.loops.addr dup UnevenLoop.net@ let first:UnevenLoop net in
+            us.n@ for i in
+                us.loops.addr i UnevenLoop.[] let l:UnevenLoop in
+                    l.net@ 0 < net 0 < != if ret end
+                    l.head@ first.head@ < if l first! end
+                end
+            end
+            n for i in ops i LogOp.[] let o:LogOp in o.kind@ 3 == if o.a@ o.n@ "depth" s= if ret end end end end
+            first.net@ net!
+            sdep first.head@ 8 * + @
+            e fx-decl
+            fd-hi @ fd-ho @ and let at said in
+                said if
+                    net 0 < needs fd-in @ <= and if
+                        nex for i in
+                            us fd-out @ fd-in @ - ex i PathExit.[] PathExit.depth@ - at ops n uneven-fits? if ret end
+                        end
+                    end
+                elif net 0 > at net + 0 >= or if ret end
+                ops first.head@ LogOp.[]
+                # (a for's place, not its body's first word's)
+                first.head@ 0 > if dup LogOp.size - LogOp.kind@ 7 == if LogOp.size - end end
+                let o:LogOp in
+                    ct-tb-n @ let s in
+                        "has a loop at line " tb-append o.line@ tb-dec
+                        net 0 < if " that takes " else " that leaves " end tb-append net abs tb-dec
+                        net abs 1 == if " cell" else " cells" end tb-append " a round" tb-append
+                        ops first.last@ LogOp.[] LogOp.line@ let l in
+                            first.last@ 0 > l o.line@ != and if " (one that ends at line " tb-append l tb-dec ")" tb-append end
+                        end
+                        net 1 == first.last@ 0 > and if
+                            first.head@ first.last@ sdep first.head@ 8 * + @ fx-left-at
+                            # (one on the loop's own line says nothing new)
+                            dup if dup as LogOp LogOp.line@ o.line@ != if " (" tb-append fx-tb-left "it)" tb-append else drop end else drop end
+                        end
+                        said if
+                            ", so what the word leaves depends on how often it runs, but it" tb-append
+                            e lw-rec Def.effect@ dup if
+                                let f:Effect in
+                                    "s effect says " tb-append f.text@ f.text_len@ ef-one-line tb-append
+                                    " (`...` in it is any number of cells)" tb-append
+                                end
+                                e 2 fx-side!
+                            else drop ' ' tb-byte fd-x @ if "declares" else "has the effect" end tb-append
+                            " [" tb-append fd-in @ tb-dec " in] -> [" tb-append fd-out @ tb-dec " out]" tb-append end
+                        else
+                            ", which the word did not put there (a word that takes as many cells as a count says has `...` in its effect: [*, ... | int] -> [*])" tb-append
+                        end
+                        e s tb-take fx-problem
+                        e fx-rec let r:FxRec in o.file@ r.file! o.line@ r.line! o.col@ r.col! end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The cells a match takes (a string is one at compile time).
+[*, match:MatchCells | ct:bool] -> [* | cells:int]
+word fx-match-cells
+    let m:MatchCells ct in m if m.cells@ 2 == ct not and if 2 else 1 end else 1 end end
+end
+
+# A match with no clause.
+[* | op:LogOp] -> [* | bool]
+word fx-match-empty? LogOp.a@ dup if as MatchCells MatchCells.cells@ 0 == else drop 1 end end
+
+# The start of the clause after the one that starts at p, or the match's end (1).
+[*, ops:LogOp, n:int | p:int] -> [*, next:int | last:bool]
+word fx-clause-next
+    let ops n p in
+        begin
+            p n >= if n 1 ret end
+            ops p LogOp.[]
+            let o:LogOp in
+                o.kind@ 10 == and-if o fx-match-empty? not end if
+                    ops n p fx-match-end p!
+                elif o.kind@ 11 == p 2 + n < and if
+                    p 2 +
+                    ops p 1 + LogOp.[] LogOp.a@ ops p 2 + LogOp.[]
+                    let done next:LogOp in next.kind@ 6 == next.a@ done == and end
+                    ret
+                end
+            end
+            1 p+!
+        again
+        n 1
+    end
+end
+
+# Where the match at pc ends: its end's label.
+[*, ops:LogOp, n:int | pc:int] -> [* | end:int]
+word fx-match-end
+    1 +
+    let ops n p in
+        begin
+            ops n p fx-clause-next
+            let next last in next p! last if p ret end end
+        again
+        n
+    end
+end
+
+# The paths of the ops followed (entry 0: a
+# match guard's, its problems not told).
+[*, entry:Entry, ops:LogOp | n:int] -> [*, kind:int, net:any | needs:any]
+word fx-follow-ops
+    let e ops n in
+        n 104 * 4608 + fx-room
+        e and-if e ct-def? end
+        e and-if e fx-varying? end
+        let base ct vary in
+            # (the work's memory: targets, heads, seen, depths, the paths to
+            # follow, list nodes, exits)
+            base
+            base n 8 * +
+            dup n 2 + + 7 + -8 band
+            dup n 1 + + 7 + -8 band
+            dup n 1 + 8 * +
+            dup n 2 + PathLeft.size * +
+            dup n 1 + PathNode.size * +
+            dup 64 PathExit.size * +
+            dup n 1 + PathExit.size * +
+            dup KeptQuotes.size +
+            dup UnevenLoops.size +
+            let tgt heads seen sdep work nodes ex qx qs us:UnevenLoops top in
+                top fx-room-to
+                us UnevenLoops.size 0 fill-bytes
+                qs 1 ! qs fxq-clear
+                heads n 2 + 0 fill-bytes
+                seen n 1 + 0 fill-bytes
+                # (where each branch goes)
+                ops n tgt top fx-targets
+                0
+                let i in
+                    while i n < do
+                        ops i LogOp.[] LogOp.kind@
+                        let k in
+                            k 7 == if heads i 1 + + 1 u8! end
+                            k is? [4 | 5] if
+                                tgt i 8 * + @
+                                let t in
+                                    t and-if t 1 - i <= end if heads t 1 - + 1 u8! end
+                                end
+                            end
+                        end
+                        1 i+!
+                    end
+                end
+                0 1 0
+                let nex nk need in
+                    0 0 0 0 0 0 0 0
+                    0
+                    let nw note gave nn from nq mind strs loose in
+                        work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
+                        while nw 0 > gave not and do
+                            -1 nw+!
+                            work nw PathLeft.[] dup PathLeft.pc@ over PathLeft.depth@ rot PathLeft.open@
+                            let pc depth lists in
+                                qs fxq-clear
+                                begin
+                                    # (the lowest depth a path reaches, for --emit-effects)
+                                    depth mind < if depth mind! end
+                                    pc n >= if depth pc ex &nex fx-exit break end
+                                    seen pc + u8@ if
+                                        sdep pc 8 * + @ depth != if
+                                            vary if pc 1 + gave! break end
+                                            heads pc + u8@ if
+                                                us pc depth sdep pc 8 * + @ - from uneven-add
+                                                break
+                                            end
+                                            note 0 == if
+                                                ct-tb-n @
+                                                let s in
+                                                    "leaves the stack " tb-append sdep pc 8 * + @ tb-sdec " on one path and " tb-append
+                                                    depth tb-sdec " on another where they meet (" tb-append
+                                                    ops pc n fx-where tb-append ")" tb-append
+                                                    s tb-take note!
+                                                end
+                                            end
+                                        end
+                                        break
+                                    end
+                                    seen pc + 1 u8!
+                                    sdep pc 8 * + depth !
+                                    heads pc + u8@ if qs fxq-clear end
+                                    ops pc LogOp.[]
+                                    let o:LogOp in
+                                        o.kind@
+                                        let k in
+                                            k is? [1 | 12 | 16] if
+                                                k 1 == ct and if o.n@ strs bor strs! end
+                                                qs depth 0 fxq! 1 depth+! 1 pc+! continue
+                                            end
+                                            k 3 != if qs fxq-clear end
+                                            # (a $( )'s code in a quotation: its value taken
+                                            # at its end, for the quotation)
+                                            k 0 == if o.a@ o.n@ unquote-mark else 0 end
+                                            dup 1 == if drop 1 pc+! continue end
+                                            2 == if -1 depth+! 1 pc+! continue end
+                                            k 2 == if ct if 1 else 2 end depth+! 1 pc+! continue end
+                                            k 13 == if
+                                                nodes nn PathNode.[] dup depth PathNode.depth! lists PathNode.next!
+                                                nodes nn PathNode.[] lists! 1 nn+!
+                                                1 pc+! continue
+                                            end
+                                            k 14 == if
+                                                lists if lists PathNode.depth@ 1 + depth! lists PathNode.next@ lists! end
+                                                1 pc+! continue
+                                            end
+                                            k 3 == if
+                                                o.a@ o.n@
+                                                let a an in
+                                                    a u8@ '`' == if qs depth 0 fxq! 1 depth+! 1 pc+! continue end
+                                                    a an fx-noret? if break end
+                                                    an 5 >= and-if a 5 "__wl_" s= end if
+                                                        qs depth 0 fxq! 1 depth+! 1 pc+! continue
+                                                    end
+                                                    an 7 >= and-if a 7 "__with_" s= end if 1 pc+! continue end
+                                                    a an "syscall" s= if
+                                                        qs fxq-clear
+                                                        pc 1 >= if o 48 - else 0 end pc 2 >= if o 96 - else 0 end 0 0
+                                                        let b1:LogOp b2:LogOp known argc in
+                                                            pc 3 >= and-if
+                                                                b1.kind@ 3 == and-if b1.a@ b1.n@ "_linux_swap" s= end
+                                                                b2.kind@ 1 == and
+                                                            end
+                                                            if
+                                                                b2.a@ argc! 1 known!
+                                                            elif pc 2 >= and-if b1.kind@ is? [1 | 2] b2.kind@ 1 == and end if
+                                                                b2.a@ argc! 1 known!
+                                                            end
+                                                            known not if pc 1 + gave! break end
+                                                            argc 2 + depth &nk &need fx-reach
+                                                            depth argc 1 + - depth!
+                                                        end
+                                                        1 pc+! continue
+                                                    end
+                                                    a an fx-entry
+                                                    let ce in
+                                                        ce and-if ce Entry.kind@ 7 == end and-if ce Entry.body@ ExternSig.variadic@ end
+                                                    end
+                                                    if
+                                                        qs fxq-clear
+                                                        pc 1 >= if o 48 - else 0 end
+                                                        let b1:LogOp in
+                                                            b1 and-if b1.kind@ 1 == end not if pc 1 + gave! break end
+                                                            a an fx-effect-of drop
+                                                            let ek enet eneeds in
+                                                                eneeds b1.a@ + 1 +
+                                                                let takes in
+                                                                    takes depth &nk &need fx-reach
+                                                                    depth enet + eneeds + takes - depth!
+                                                                end
+                                                            end
+                                                        end
+                                                        1 pc+! continue
+                                                    end
+                                                    # (a qcall of a quotation whose word is known:
+                                                    # the quotation taken, then that word's effect)
+                                                    a an "qcall" s= if qs depth 1 - fxq@ else 0 end
+                                                    dup if
+                                                        dup Entry.name@ swap Entry.name_len@ fx-effect-of
+                                                        let ek enet eneeds etaint in
+                                                            qs fxq-clear
+                                                            ek 0 == if pc 1 + gave! break end
+                                                            etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
+                                                            ek 2 == if break end
+                                                            eneeds dup 0 >= if 1 + end depth &nk &need fx-reach
+                                                            enet 1 - depth+!
+                                                        end
+                                                        1 pc+! continue
+                                                    end
+                                                    drop
+                                                    fv-n @ if o e fv-op else 0 end
+                                                    dup if
+                                                        # (a call with a literal format: what the format takes)
+                                                        a an fv-effect
+                                                        let fin fout in
+                                                            qs fxq-clear
+                                                            fin depth &nk &need fx-reach
+                                                            depth fout + fin - depth!
+                                                        end
+                                                        1 pc+! continue
+                                                    end
+                                                    drop
+                                                    # (a string given to a word that works on its
+                                                    # cells counts as two there: not followed)
+                                                    strs if a an ct-takes-str? if pc 1 + gave! break end end
+                                                    ops pc a an fxq-made
+                                                    qs a an depth fxq-step
+                                                    a an fx-effect-of
+                                                    let mk ek enet eneeds etaint in
+                                                        # (-W memory: what its effect says, or what it was
+                                                        # found to do)
+                                                        ek 0 == mz-on @ 0 != and ct not and e 0 != and if
+                                                            a an fx-entry mz-effect let known fin fout in
+                                                                known if
+                                                                    1 loose!
+                                                                    qs fxq-clear
+                                                                    known 2 == if break end
+                                                                    fin depth &nk &need fx-reach
+                                                                    depth fout + fin - depth!
+                                                                    1 pc+! continue
+                                                                end
+                                                            end
+                                                        end
+                                                        ek 0 == if pc 1 + gave! break end
+                                                        etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
+                                                        ek 2 == if break end
+                                                        eneeds depth &nk &need fx-reach
+                                                        enet depth+!
+                                                        mk if qs depth 1 - mk fxq! end
+                                                    end
+                                                    1 pc+! continue
+                                                end
+                                            end
+                                            k 4 == if
+                                                1 depth &nk &need fx-reach
+                                                -1 depth+!
+                                                tgt pc 8 * + @
+                                                pc and-if o 48 - @ 1 == end
+                                                let t cst in
+                                                    cst and-if o LogOp.size - LogOp.a@ 0 != end if
+                                                        1 pc+!
+                                                    elif cst if
+                                                        t 0 == if pc 1 + gave! break end
+                                                        t 1 - pc!
+                                                    else
+                                                        t if
+                                                            work nw PathLeft.[] dup t 1 - PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
+                                                            1 nw+!
+                                                        end
+                                                        1 pc+!
+                                                    end
+                                                end
+                                                continue
+                                            end
+                                            k is? [7 | 8] if
+                                                k 7 == if 1 depth &nk &need fx-reach -1 depth+! end
+                                                tgt pc 8 * + @
+                                                let t in
+                                                    # (a for whose body leaves another depth: after a
+                                                    # known number of rounds the depth is known, else
+                                                    # it is taken as after none)
+                                                    k 8 == t 0 != and and-if seen t + u8@ end if
+                                                        sdep t 8 * + @
+                                                        let start in
+                                                            depth start != if
+                                                                ops t 1 - rounds-known
+                                                                let count known in
+                                                                    known if
+                                                                        count 0 <= if break end
+                                                                        1 us.counted!
+                                                                        start depth start - count * + depth!
+                                                                        depth 0 < if 0 depth &nk &need fx-reach end
+                                                                    else
+                                                                        vary if pc 1 + gave! break end
+                                                                        us t depth start - pc uneven-add
+                                                                        start depth!
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                        0 t!
+                                                    end
+                                                    k 7 == if ops pc rounds-known if 0 > if 0 t! end else drop end end
+                                                    t if
+                                                        work nw PathLeft.[] dup t PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
+                                                        1 nw+!
+                                                    end
+                                                end
+                                                1 pc+! continue
+                                            end
+                                            k 5 == if
+                                                tgt pc 8 * + @
+                                                let t in
+                                                    t 0 == if pc 1 + gave! break end
+                                                    pc from!
+                                                    t 1 - pc!
+                                                end
+                                                continue
+                                            end
+                                            k 9 == if
+                                                # (?ret's: checked against the word's
+                                                # returns, see fx-qrets)
+                                                o.a@ 1 == e 0 != and if
+                                                    # (each op is gone through once: at most n)
+                                                    qx nq PathExit.[] dup depth PathExit.depth! pc PathExit.pc! 1 nq+!
+                                                else
+                                                    depth pc ex &nex fx-exit
+                                                end
+                                                break
+                                            end
+                                            k 10 == if
+                                                ct not e 0 != and o.a@ 0 != and if e o.a@ fx-guards end
+                                                # (the value gone, each clause is a way on; past all
+                                                # of them too when there is no default and the values
+                                                # are no enum's: enum.sl sees to its members)
+                                                o.a@ ct fx-match-cells
+                                                let cells in cells depth &nk &need fx-reach depth cells - depth! end
+                                                o fx-match-empty? if 1 pc+! continue end
+                                                pc 1 + 0
+                                                let p last in
+                                                    begin
+                                                        work nw PathLeft.[] dup p PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
+                                                        1 nw+!
+                                                        ops n p fx-clause-next last! p!
+                                                        last if break end
+                                                    again
+                                                    # (a value that is no member's still goes past: the
+                                                    # effect is not exact, no register body may trust it)
+                                                    o.n@ 2 == fx-td @ 0 > and if fx-td @ 1 - 8 * fx-taint + 1 ! end
+                                                    o.n@ 1 != if break end
+                                                    p pc!
+                                                end
+                                                continue
+                                            end
+                                            1 pc+!
+                                        end
+                                    end
+                                again
+                            end
+                        end
+                        loose if
+                            gave note or us.n@ or us.counted@ or nex 1 > or fv-seeing @ or not if
+                                1 mz-only!
+                                e ops n sdep seen tgt heads nex if ex @ else 0 end mind 0 need - min kd-walk
+                                0 mz-only!
+                            end
+                            gave not if -1 gave! end
+                        end
+                        nq gave not and us.n@ 0 == and if e ops n qx nq nex 1 == if ex @ 1 else 0 0 end fx-qrets end
+                        # (the kinds, with what the paths say of each op)
+                        # (or, of a definition with a %v, all there are)
+                        fv-seeing @ if
+                            gave ct or e 0 == or or-if e fv-pending? not end
+                        else
+                            gave note or us.n@ or us.counted@ or ct or nex 1 > or e 0 == or kd-off @ cp-n @ 0 == and mz-on @ 0 == and or
+                        end not if
+                            e ops n sdep seen tgt heads nex if ex @ else 0 end mind 0 need - min kd-walk
+                        else
+                            mz-on @ e 0 != and ct not and fv-seeing @ not and if
+                                e ops n tgt us.n@ us.counted@ or gave mz-not-walked
+                                may-on @ if may-not-walked end
+                            end
+                            gave us.n@ or us.counted@ or ct not and e 0 != and kd-off @ fv-seeing @ or not and
+                        if
+                            e ops n kw-beside
+                        end end
+                        base fx-room-to
+                        ops fx-lt-ops! tgt fx-lt-tgt! seen fx-lt-seen! sdep fx-lt-sdep! n fx-lt-n! nex if ex @ else 0 end fx-lt-end!
+                        e if e fx-rec 0 mind - FxRec.drops! end
+                        gave if 0 0 -1 ret end
+                        us.n@ if
+                            # (compile-time code without a comment: a string is one
+                            # value there, or two cells for a word that runs in a
+                            # program too)
+                            e and-if e fx-decl ct not fd-hi @ fd-ho @ and or end if
+                                note if e note fx-problem else us e ops n ex nex sdep nk if need else -1 end uneven-check end
+                            end
+                            0 0 -1 ret
+                        end
+                        us.counted@ ct and if e and-if e fx-decl fd-hi @ fd-ho @ and end not if 0 0 -1 ret end end
+                        note 0 == nex 1 > and vary not and if
+                            # (sorted by depth)
+                            1
+                            let i in
+                                while i nex < do
+                                    i
+                                    let j in
+                                        while j 0 > and-if ex j 1 - PathExit.[] PathExit.depth@ ex j PathExit.[] PathExit.depth@ > end do
+                                            ex j PathExit.[] ex j 1 - PathExit.[]
+                                            let x:PathExit y:PathExit in
+                                                x.depth@ x.pc@ y.depth@ y.pc@
+                                                let xd xp yd yp in
+                                                    yd x.depth! yp x.pc! xd y.depth! xp y.pc!
+                                                end
+                                            end
+                                            -1 j+!
+                                        end
+                                    end
+                                    1 i+!
+                                end
+                            end
+                            ct-tb-n @
+                            let s in
+                                "returns with different stack effects: " tb-append
+                                0
+                                let i in
+                                    while i nex < do
+                                        i if ", " tb-append end
+                                        ex i PathExit.[] PathExit.depth@ tb-sdec " (at " tb-append
+                                        ops ex i PathExit.[] PathExit.pc@ n fx-where tb-append ")" tb-append
+                                        1 i+!
+                                    end
+                                end
+                                s tb-take note!
+                            end
+                        end
+                        note if e if e note fx-problem end 0 0 -1 ret end
+                        e and-if nk need 0 > and end if e ops n seen sdep need fx-empty end
+                        nex 0 == if 2 0 -1 ret end
+                        nex 1 == if
+                            e if
+                                e ex @ nk if need else -1 end fx-compare
+                                # (a `q( )`: where the last cell it leaves is from)
+                                e fx-rec let r:FxRec in
+                                    r.note@ 0 == e Entry.name@ e Entry.name_len@ "quot_" index_of 0 >= and if
+                                        0 n ex @ 1 - fx-left-at dup if let o:LogOp in o.line@ r.line! end else drop end
+                                    end
+                                end
+                            end
+                            0 fx-lt-ops!
+                            1 ex @ nk if need else -1 end ret
+                        end
+                        0 0 -1
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The program evaluates text: that may put values on the stack.
+[*] -> [* | bool]
+word fx-evals?
+    "eval-ok?" find-name if 1 ret end
+    nwords @ for i in
+        dict i Entry.[]
+        let e:Entry in
+            e.kind@ 7 == if e.name@ e.name_len@ "eval" contains? if 1 ret end end
+        end
+    end
+    0
+end
+
+# An op the call check knows the depth after: a literal, a call of a known effect.
+[* | op:LogOp] -> [* | bool]
+word fx-call-checked?
+    let o:LogOp in
+        o.kind@
+        match
+            [1 | 2 | 12 | 16] => 1
+            [3] => o.a@ o.n@ fx-entry dup if callee-effect nip nip else drop o.a@ o.n@ builtin-effect nip nip end
+            [_] => 0
+        end
+    end
+end
+
+# A main without an effect that takes cells: the stack is empty when
+# the program starts.  A call that takes them before the first branch is the
+# call check's to tell.
+[*, entry:Entry, ops:LogOp, n:int, seen:ptr, sdep:ptr | need:int] -> [*]
+word fx-empty
+    let e:Entry ops n seen sdep need in
+        e.name@ e.name_len@ "main" s= e ct-def? not and if fx-evals? if ret end else ret end
+        e fx-decl
+        fd-hi @ fd-ho @ and if ret end
+        # (the first op that goes below the start; the last when none is seen to)
+        0 1
+        let at plain in
+            while at 1 + n < and-if seen at 1 + + u8@ if sdep at 1 + 8 * + @ 0 >= else 1 end end do
+                ops at LogOp.[] fx-call-checked? not if 0 plain! end
+                1 at+!
+            end
+            ops at LogOp.[]
+            let o:LogOp in
+                plain o fx-call-checked? and if ret end
+                # (a compile-time word: an error of its own)
+                o.kind@ 3 == if o.a@ o.n@ fx-entry 0 == if o.a@ o.n@ ct-effect nip nip if ret end end end
+                ct-tb-n @
+                let s in
+                    "takes " tb-append need tb-dec need 1 == if " cell" else " cells" end tb-append
+                    " that nothing has put there (line " tb-append o.line@ tb-dec
+                    "): the stack is empty when the program starts" tb-append
+                    e s tb-take fx-problem
+                end
+                e fx-rec let r:FxRec in o.file@ r.file! o.line@ r.line! o.col@ r.col! end
+            end
+        end
+    end
+end
+
+# The word's ?rets (nq of them at qx: their depths and places): each must
+# return with the stack as its returns do, its declared effect's depth (or
+# its other returns' when it declares none).
+[*, entry:Entry, ops:LogOp, n:int, qx:PathExit, nq:int, end-depth:any | end-known:int] -> [*]
+word fx-qrets
+    let e ops n qx nq ed ek in
+        e fx-decl
+        fd-hi @ fd-ho @ and if fd-out @ fd-in @ - 1 else ed ek end
+        let want known in
+            known not if ret end
+            nq for
+                qx r@ 1 - PathExit.[]
+                let q:PathExit in
+                    q.depth@ want != if
+                        ops q.pc@ LogOp.[]
+                        let o:LogOp in
+                            ct-tb-n @
+                            let s in
+                                "[emission-early-return-depth] '?ret' in '" tb-append e Entry.name@ e Entry.name_len@ tb-append
+                                "' returns with the stack at " tb-append q.depth@ tb-sdec
+                                " from the word's start, its other returns at " tb-append want tb-sdec
+                                ": at a ?ret the stack holds the word's outputs, the value it returns on top" tb-append
+                                dg-col o.col@ ! dg-len 4 ! dg-line o.line@ !
+                                s tb-take str-text 0 0 o.file@ o.line@ dg-error 2drop
+                                dg-col 0 ! dg-len 0 !
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# A runtime match's when guards: each gets a copy of the
+# value (one cell, two for a string) and must leave one flag.
+[*, entry:Entry | match:MatchCells] -> [*]
+word fx-guards
+    let e m:MatchCells in
+        m.cells@ 2 == if 2 else 1 end
+        let cells in
+            m.first@
+            let g:MatchGuard in
+                while g do
+                    g.ops@ g.ops_end@
+                    let gs ge in
+                        ge gs > if
+                            0 lg-buf gs + ge gs - LogOp.size / fx-follow-ops
+                            let k net needs in
+                                k 1 == net 1 cells - != and if
+                                    ct-tb-n @
+                                    let s in
+                                        "has a match guard (line " tb-append lg-buf gs + LogOp.line@ tb-dec
+                                        ") that changes the stack by " tb-append net tb-sdec
+                                        ": it gets a copy of the value (" tb-append cells tb-dec
+                                        cells 1 != if " cells" else " cell" end tb-append
+                                        ") and must leave one flag (a change of " tb-append 1 cells - tb-sdec ")" tb-append
+                                        e s tb-take fx-problem
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    g.next@ g!
+                end
+            end
+        end
+    end
+end
+
+
+# Each definition selected followed.
+[*] -> [*]
+word fx-follow-all
+    0
+    let i in
+        while i nwords @ < do
+            dict i Entry.[]
+            let e in
+                e Entry.before@ 0 == if
+                    e Entry.name@ e Entry.name_len@ find-name e == if
+                        e lw-rec Def.logged@ e Entry.flags@ 16 band or if
+                            e Entry.name@ e Entry.name_len@ fx-effect-of drop drop drop drop
+                        end
+                    end
+                end
+            end
+            1 i+!
+        end
+    end
+end
+
+# --emit-types: the definitions gone through again with the kinds found, those
+# that are sure first.
+[*] -> [*]
+word kx-rounds
+    kx-tab nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes !
+    kx-sigs
+    3 kx-level!
+    1 kx-on!
+    9 for i in
+        fx-room-reset fx-td 0 !
+        fx-tab nwords @ FxRec.size * 0 fill-bytes
+        kx-round-start
+        fx-follow-all
+        i 5 >= if 5 i - else 3 i - 1 max end kx-level!
+        kx-apply
+        kx-sigs
+    end
+    0 kx-on!
+end
+
+# The check, on the definitions selected, in the order they were
+# made; its problems told, in the order of their names.
+[*] -> [*]
+word fx-analyse
+    opt-nofx @ if ret end
+    kw-begin mz-begin may-begin
+    fx-room-reset fx-td 0 !
+    fx-tab nwords @ FxRec.size * 0 fill-bytes
+    fx-follow-all
+    opt-eff @ 4 == if kx-rounds ret end
+    dfr-check-bodies
+    "warning: stack effect: word '" 48 "warning-stack-effect" fx-report
+    ef-types-known
+    kw-report
+    mz-report-all
+end
+
+[*] -> [* | p:ptr:rax]
+inline :asm opt-eff { lea rax, [rel l2s_vars + 0x17b0] } ;      # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4)
+
+# A definition's name as its source writes it: a private name without the
+# file's prefix (FILE.sl:).
+[*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
+word fx-source-name
+    0
+    let a n i in
+        while i n < do
+            a i + u8@ ':' == if
+                i 3 >= and-if a i + 3 - 3 ".sl" s= end if
+                    a i + 1 + n i - 1 - ret
+                end
+            end
+            1 i+!
+        end
+        a n
+    end
+end
+
+# The cells the definition takes and leaves, as fx-analyse found them
+# (-1 taken: it did not find them; -1 left: it does not return).
+[* | entry:Entry] -> [*, cells:int | left:int]
+word fx-found
+    fx-rec
+    let r:FxRec in
+        r.known@ if r.kind@ else 0 end
+        let k in
+            k 0 == if -1 -1 ret end
+            # (the cells it reads, or those it drops, or below the lowest
+            # depth it reaches)
+            r.needs@ 0 max r.drops@ max
+            k 2 == if -1 ret end
+            0 r.net@ - max
+            dup r.net@ +
+        end
+    end
+end
+
+# Its line of --emit-effects: the name, the cells it takes and leaves (?
+# when the check did not find them; noreturn for leaves when it does not
+# return), its file and line, and `commented` when it has an effect
+# above it.
+[* | entry:Entry] -> [*]
+word fx-emit-one
+    dup fx-found ct-tb-n @
+    let e cells out s in
+        e Entry.name@ e Entry.name_len@ fx-source-name tb-append
+        cells 0 < if
+            " ? ?" tb-append
+        else
+            ' ' tb-byte cells tb-dec
+            out 0 < if " noreturn" else ' ' tb-byte out tb-dec "" end tb-append
+        end
+        e lw-rec
+        let lr:Def in
+            ' ' tb-byte
+            lr.file@ if lr.file@ file-abs-path str-text tb-append else '-' tb-byte end
+            ':' tb-byte lr.line@ tb-dec
+        end
+        e fx-read fx-ok @ if " commented" tb-append end
+        '\n' tb-byte
+        1 ct-tb s + ct-tb-n @ s - write-all
+        ct-tb-n s !
+    end
+end
+
+# --emit-effects: the effect the stack check found for each definition
+# it followed (fx-analyse's), in the order they were made, on stdout.
+[*] -> [*]
+word fx-emit-effects
+    0
+    let i in
+        while i nwords @ < do
+            dict i Entry.[]
+            let e in
+                e Entry.before@ 0 == if
+                    e Entry.name@ e Entry.name_len@ find-name e == if
+                        e lw-rec Def.logged@ e Entry.flags@ 16 band or if e fx-emit-one end
+                    end
+                end
+            end
+            1 i+!
+        end
+    end
+end
+
+# ---- The return stack check (--check-rstack) -------------------------------
+# Each word's return stack depth followed on its ops (>r, r>, rdrop, for
+# counters, let frames, and the words it calls, each with its own net
+# effect); a word must return with the depth it started with on every path.  A
+# word that uses jmp, or calls one whose effect is not known (a stack switch),
+# is not checked.
+
+# What it found of a definition: in fx-tab, before the stack effect check
+# uses it.
+struct RsRec
+    field known int         # it was computed
+    field net int           # its net effect in cells (-1000000000: not known,
+                            # -999999999: it does not return)
+    field busy int          # it is being followed
+    field note StrRec*      # a problem (0: none)
+    field needs int         # the caller's cells it reaches
+end
+
+[* | entry:Entry] -> [* | rec:RsRec]
+inline word rs-rec fx-rec as RsRec end
+
+# The return stack cells an :asm body pushes, moving r13 only by add or
+# sub of constants (-1000000000: not known), and the caller's cells its
+# [r13 + N] operands reach (one with a register index reaches as far as it
+# runs, which is not counted).
+[*, addr:ptr | n:int] -> [*, cells:any | need:any]
+word rs-asm-effect
+    0 0
+    let p left cells need in
+        while left 0 > do
+            0
+            let ln in
+                while ln left < and-if p ln + u8@ '\n' != end do 1 ln+! end
+                ln 511 min
+                let cn in
+                    cn for
+                        p cn r@ - + u8@ dup is? ['A'..'Z'] if 32 + end
+                        fx-line-buf cn r@ - + swap u8!
+                    end
+                    ln left < if 1 ln+! end
+                    ln p+! left ln - left!
+                    # (to its comment)
+                    0
+                    let k in
+                        while k cn < and-if fx-line-buf k + u8@ ';' != end do 1 k+! end
+                        k cn!
+                    end
+                    # (the cells its operands reach, before the line moves r13)
+                    0
+                    let m in
+                        while m 4 + cn <= do
+                            fx-line-buf m + 4 "[r13" s= if
+                                fx-line-buf m + 4 + cn m - 4 - fx-skip
+                                let o on in
+                                    on 0 > and-if o u8@ '+' == end if
+                                        o 1 + on 1 - fx-skip fx-num
+                                        let v ea en ok in
+                                            ok if
+                                                ea en fx-skip
+                                                let d dn in
+                                                    dn 0 > and-if d u8@ ']' == end v 0 >= and if
+                                                        v 8 / cells - 1 + dup need > if need! else drop end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    else
+                                        on 0 > and-if o u8@ ']' == end if
+                                            1 cells - dup need > if need! else drop end
+                                        end
+                                    end
+                                end
+                            end
+                            1 m+!
+                        end
+                    end
+                    fx-line-buf cn fx-skip
+                    let a an in
+                        0
+                        let ml in
+                            while ml an < and-if a ml + u8@ dup ' ' != swap '\t' != and end do 1 ml+! end
+                            a ml + an ml - fx-skip
+                            let b bn in
+                                bn 3 >= and-if b 3 "r13" s= end
+                                and-if bn 3 == or-if b 3 + u8@ is_alnum? not end end
+                                if
+                                    b 3 + bn 3 - fx-skip
+                                    let c cl in
+                                        cl 0 > and-if c u8@ ',' == end if
+                                            ml 3 == and-if a 3 "mov" s= a 3 "lea" s= or a 3 "pop" s= or end
+                                            ml 4 == and-if a 4 "xchg" s= end or
+                                            ml 4 >= and-if a 4 "cmov" s= end or
+                                            if -1000000000 0 ret end
+                                            ml 3 == and-if a 3 "add" s= a 3 "sub" s= or end if
+                                                c 1 + cl 1 - fx-skip fx-num
+                                                let v ea en ok in
+                                                    ok if
+                                                        ea en fx-skip
+                                                        let d dn in
+                                                            dn 0 ==
+                                                        end
+                                                        if
+                                                            v 8 % if -1000000000 0 ret end
+                                                            a u8@ 's' == if v 8 / cells+! else cells v 8 / - cells! end
+                                                            0 cells - dup need > if need! else drop end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        cells need
+    end
+end
+
+# Its return stack effect (fx-rok and the rest): declared
+# (ct-definition-set-rstack-effect), else the one above it.
+[* | entry:Entry] -> [*]
+word fx-rdecl
+    dup fx-read
+    1 + effect-of
+    dup if
+        dup SetEffect.ins@ swap SetEffect.outs@
+        let ri ro in
+            fx-rok 1 ! fx-rkn ri 0 >= ro 0 >= and ! fx-rin ri 0 max ! fx-rout ro 0 max ! fx-rbt 0 !
+        end
+    else drop end
+end
+
+# What the word does against what its R: effect (fx-rok and the rest) says:
+# a note (0: none).
+[*, net:int | need:int] -> [* | note:StrRec|0]
+word rs-compare
+    let got nd in
+        fx-rok @ fx-rkn @ not and if 0 ret end
+        fx-rok @ if fx-rout @ fx-rin @ - else 0 end
+        fx-rok @ if fx-rin @ else 0 end
+        let net rin in
+            ct-tb-n @
+            let s in
+                got net != if
+                    fx-rok @ not if
+                        got 0 > if
+                            "leaves " tb-append got tb-dec " extra cells on the return stack" tb-append
+                        else
+                            "removes " tb-append 0 got - tb-dec " cells of its caller's from the return stack" tb-append
+                        end
+                    else
+                        "has the effect R: [" tb-append fx-rin @ tb-dec " in] -> [" tb-append fx-rout @ tb-dec
+                        " out] (net " tb-append net tb-sdec ") but its net effect on the return stack is " tb-append
+                        got tb-sdec
+                    end
+                    s tb-take ret
+                end
+                nd rin > if
+                    "reaches " tb-append nd tb-dec " cell" tb-append nd 1 != if "s" tb-append end
+                    fx-rok @ not if
+                        " of its caller's return stack, but its effect has no R:" tb-append
+                    else
+                        " of its caller's return stack, but its R: effect takes " tb-append rin tb-dec
+                    end
+                    s tb-take ret
+                end
+                0
+            end
+        end
+    end
+end
+
+# A definition whose R: effect is `R: ?`.
+[* | entry:Entry] -> [* | bool]
+word rq-word?
+    dup Entry.kind@ 7 == if drop 0 ret end
+    dup Entry.flags@ 16 band or-if dup lw-rec Def.logged@ end
+    if fx-rdecl fx-rq @ else drop 0 end
+end
+
+# A compile-time built-in's return stack effect: >r, r>, r@, rdrop, rswap
+# (rpick: its cell's, its literal counted in rs-follow), the others none.
+[* | id:int] -> [*, net:int | need:int]
+word rs-builtin
+    match
+        [12] => 1 0
+        [13] => -1 1
+        [14] => 0 1
+        [15] => -1 1
+        [16] => 0 1
+        [17] => 0 2
+        [_] => 0 0
+    end
+end
+
+# How many cells of its caller's return stack the word reaches (after
+# rs-effect-of).
+[*, addr:ptr | n:int] -> [* | need:int]
+word rs-need-of
+    2dup fx-entry dup if rs-rec RsRec.needs@ nip nip ret end
+    drop ct-builtin-id rs-builtin nip
+end
+
+# A word's net return stack effect (-1000000000 not known,
+# -999999999 it does not return).
+[*, addr:ptr | n:int] -> [* | cells:any]
+word rs-effect-of
+    let a n in
+        a n fx-entry
+        let e in
+            e 0 == if
+                a n ct-builtin-id dup if rs-builtin drop ret end drop
+                a n "CT" s= if 0 else -1000000000 end ret
+            end
+            e Entry.kind@ 7 == if 0 ret end
+            e rs-rec
+            let r:RsRec in
+                r.known@ if r.net@ ret end
+                r.busy@ if 0 ret end
+                # (`R: ?`: not known, so the paths calling it are not checked
+                # on)
+                e rq-word? if -1000000000 r.net! 1 r.known! -1000000000 ret end
+                e Entry.flags@ 16 band if
+                    e Entry.asmtext@ str-text rs-asm-effect
+                    e fx-rdecl
+                    let got nd in
+                        # (an R: effect it declares is taken over its code's)
+                        fx-rok @ fx-rkn @ and rs-raw @ not and if
+                            -1000000000 got!
+                        end
+                        got -1000000000 == if
+                            # (a stack switch: its effect says, when it has an R: effect)
+                            fx-rok @ fx-rkn @ and if
+                                fx-rin @ r.needs! fx-rout @ fx-rin @ -
+                            else got end
+                        else
+                            got nd rs-compare
+                            let note in
+                                note if note r.note! end
+                                note fx-rok @ fx-rkn @ and and rs-raw @ not and if
+                                    fx-rin @ r.needs! fx-rout @ fx-rin @ -
+                                else
+                                    nd r.needs! got
+                                end
+                            end
+                        end
+                    end
+                else
+                    e lw-rec Def.logged@ if
+                        1 r.busy!
+                        e rs-follow
+                        0 r.busy!
+                    else 0 end
+                end
+                dup r.net! 1 r.known!
+            end
+        end
+    end
+end
+
+# Its paths followed.
+[* | entry:Entry] -> [* | cells:any]
+word rs-follow
+    dup lw-rec
+    let e lr:Def in
+        lr.ops@ lr.ops_end@ over - LogOp.size /
+        dup 104 * 4608 + fx-room
+        let ops n base in
+            base
+            base n 8 * +
+            dup n 2 + + 7 + -8 band
+            dup n 1 + + 7 + -8 band
+            dup n 1 + 8 * +
+            dup n 2 + 2 * PathLeft.size * +
+            dup n 1 + PathNode.size * +
+            dup 64 PathExit.size * +
+            let tgt heads seen sdep work nodes ex top in
+                top fx-room-to
+                heads n 2 + 0 fill-bytes
+                seen n 1 + 0 fill-bytes
+                ops n tgt top fx-targets
+                0
+                let i in
+                    while i n < do
+                        ops i LogOp.[] LogOp.kind@
+                        let k in
+                            k 7 == if heads i 1 + + 1 u8! end
+                            k is? [4 | 5] if
+                                tgt i 8 * + @
+                                let t in
+                                    t and-if t 1 - i <= end if heads t 1 - + 1 u8! end
+                                end
+                            end
+                        end
+                        1 i+!
+                    end
+                end
+                0
+                let nex in
+                    0 0 0 0 0 0
+                    let nw note result done nn nd in
+                        work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
+                        while nw 0 > done not and do
+                            -1 nw+!
+                            work nw PathLeft.[] dup PathLeft.pc@ over PathLeft.depth@ rot PathLeft.open@
+                            let pc depth frames in
+                                begin
+                                    pc n >= if depth pc ex &nex fx-exit break end
+                                    seen pc + u8@ if
+                                        sdep pc 8 * + @ depth != if
+                                            heads pc + u8@ if
+                                                rs-raw @ if -1000000000 else 0 end result! 1 done! 0 note! break
+                                            end
+                                            note 0 == if
+                                                ct-tb-n @
+                                                let s in
+                                                    "two paths reach op " tb-append pc tb-dec " with return stack depths " tb-append
+                                                    sdep pc 8 * + @ tb-dec " and " tb-append depth tb-dec
+                                                    " (a loop or branch pushes or pops without undoing it)" tb-append
+                                                    s tb-take note!
+                                                end
+                                            end
+                                        end
+                                        break
+                                    end
+                                    seen pc + 1 u8!
+                                    sdep pc 8 * + depth !
+                                    ops pc LogOp.[]
+                                    let o:LogOp in
+                                        o.kind@
+                                        let k in
+                                            k 3 == if
+                                                o.a@ o.n@
+                                                let a an in
+                                                    a u8@ '`' == if 1 pc+! continue end
+                                                    a an fx-noret? if break end
+                                                    an 13 > and-if a 13 "__with_enter_" s= end if
+                                                        a 13 + an 13 - fx-num drop drop drop
+                                                        let cells in
+                                                            nodes nn PathNode.[] dup depth PathNode.depth! frames PathNode.next!
+                                                            nodes nn PathNode.[] frames! 1 nn+!
+                                                            cells 1 + depth+!
+                                                        end
+                                                        1 pc+! continue
+                                                    end
+                                                    a an "__with_leave" s= if
+                                                        frames if frames PathNode.depth@ depth! frames PathNode.next@ frames! end
+                                                        1 pc+! continue
+                                                    end
+                                                    an 5 >= and-if a 5 "__wl_" s= end if 1 pc+! continue end
+                                                    a an rs-effect-of
+                                                    pc 0 > if
+                                                        ops pc 1 - LogOp.[] dup LogOp.kind@ 1 == over LogOp.n@ 0 == and if LogOp.a@ else drop -1 end
+                                                    else -1 end
+                                                    let ef lv in
+                                                        # (`2 rpick`: an effect counted by the data
+                                                        # stack's top input, a literal here)
+                                                        lv 0 >= lv 1048576 < and and-if
+                                                            a an find-name dup if fx-rdecl fx-rbt @ else
+                                                                # (the built-in rpick: [*, n ... | x])
+                                                                drop a an ct-builtin-id 16 == dup if fx-rin 1 ! fx-rout 1 ! end
+                                                            end
+                                                        end
+                                                        if
+                                                            fx-rout @ fx-rin @ - ef!
+                                                            fx-rin @ lv + depth - dup nd > if nd! else drop end
+                                                        else
+                                                            ef -1000000000 == if ef result! 1 done! break end
+                                                            a an rs-need-of depth - dup nd > if nd! else drop end
+                                                        end
+                                                        ef -999999999 == if break end
+                                                        ef depth+!
+                                                    end
+                                                    1 pc+! continue
+                                                end
+                                            end
+                                            k is? [7 | 8] if
+                                                tgt pc 8 * + @
+                                                let t in
+                                                    t if
+                                                        work nw PathLeft.[] dup t PathLeft.pc! dup depth PathLeft.depth! frames PathLeft.open!
+                                                        1 nw+!
+                                                    end
+                                                end
+                                                k 7 == if 1 depth+! else -1 depth+! end
+                                                1 pc+! continue
+                                            end
+                                            k 15 == if -1 depth+! 1 pc+! continue end
+                                            k 4 == if
+                                                tgt pc 8 * + @
+                                                let t in
+                                                    t if
+                                                        work nw PathLeft.[] dup t 1 - PathLeft.pc! dup depth PathLeft.depth! frames PathLeft.open!
+                                                        1 nw+!
+                                                    end
+                                                end
+                                                1 pc+! continue
+                                            end
+                                            k 5 == if
+                                                tgt pc 8 * + @
+                                                let t in
+                                                    t 0 == if -1000000000 result! 1 done! break end
+                                                    t 1 - pc!
+                                                end
+                                                continue
+                                            end
+                                            k 9 == if depth pc ex &nex fx-exit break end
+                                            1 pc+!
+                                        end
+                                    end
+                                again
+                            end
+                        end
+                        base fx-room-to
+                        e fx-rdecl
+                        # (its own R: effect again: following a word not seen yet
+                        # read the callee's)
+                        e fx-rdecl
+                        done if
+                            # (followed no further: its effect says)
+                            result -1000000000 == fx-rok @ fx-rkn @ and and if
+                                e rs-rec fx-rin @ RsRec.needs! fx-rout @ fx-rin @ - ret
+                            end
+                            e rs-rec nd RsRec.needs!
+                            result ret
+                        end
+                        begin
+                            note 0 == nex 1 > and if
+                                1
+                                let i in
+                                    while i nex < do
+                                        i
+                                        let j in
+                                            while j 0 > and-if ex j 1 - PathExit.[] PathExit.depth@ ex j PathExit.[] PathExit.depth@ > end do
+                                                ex j PathExit.[] ex j 1 - PathExit.[]
+                                                let x:PathExit y:PathExit in
+                                                    x.depth@ x.pc@ y.depth@ y.pc@
+                                                    let xd xp yd yp in
+                                                        yd x.depth! yp x.pc! xd y.depth! xp y.pc!
+                                                    end
+                                                end
+                                                -1 j+!
+                                            end
+                                        end
+                                        1 i+!
+                                    end
+                                end
+                                ct-tb-n @
+                                let s in
+                                    "returns with different return stack depths on different paths: " tb-append
+                                    0
+                                    let i in
+                                        while i nex < do
+                                            i if ", " tb-append end
+                                            ex i PathExit.[] PathExit.depth@ tb-sdec " cells" tb-append
+                                            ex i PathExit.[] PathExit.pc@ n < if " (at a ret)" else " (at its end)" end tb-append
+                                            1 i+!
+                                        end
+                                    end
+                                    s tb-take note!
+                                end
+                            elif note 0 == if
+                                nex if ex @ elif fx-rok @ fx-rkn @ and if fx-rout @ fx-rin @ - else 0 end
+                                nd rs-compare note!
+                            end
+                            break
+                        again
+                        note rs-raw @ and if e rs-rec nd RsRec.needs! -1000000000 ret end
+                        note if
+                            # (reported here; its callers are not: they take what its
+                            # effect says)
+                            e rs-rec note RsRec.note!
+                            fx-rok @ fx-rkn @ and if
+                                e rs-rec fx-rin @ RsRec.needs! fx-rout @ fx-rin @ - ret
+                            end
+                            e rs-rec 0 RsRec.needs! 0 ret
+                        end
+                        e rs-rec nd RsRec.needs!
+                        nex 0 == if -999999999 ret end
+                        ex @
+                        1
+                        let m i in
+                            while i nex < do
+                                ex i PathExit.[] PathExit.depth@ m < if ex i PathExit.[] PathExit.depth@ m! end
+                                1 i+!
+                            end
+                            m
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# The check (--check-rstack), on the definitions selected, its problems
+# told in the order of their names.
+[*] -> [*]
+word rstack-check
+    opt-rs @ not if ret end
+    fx-room-reset
+    fx-tab nwords @ FxRec.size * 0 fill-bytes
+    0
+    let i in
+        while i nwords @ < do
+            dict i Entry.[]
+            let e in
+                e Entry.before@ 0 == if
+                    e Entry.name@ e Entry.name_len@ find-name e == if
+                        e Entry.flags@ 16 band or-if e lw-rec Def.logged@ end if
+                            e Entry.name@ e Entry.name_len@ rs-effect-of drop
+                        end
+                    end
+                end
+            end
+            1 i+!
+        end
+    end
+    "warning: return stack: word '" 24 "warning-return-stack" fx-report
+end
+
+global fx-told           # the first definition problems are told of (`l2 live`: the text's own)
+
+# The definitions with a note (at that
+# offset of their fx-tab record), in the order of their names, each
+# "PREFIXNAME' NOTE" (a warning of that code, at the definition).
+[*, prefix-addr:ptr, prefix-n:int, note-offset:int, code-addr:ptr | code-n:int] -> [*]
+word fx-report
+    let pa pn off ca cn in
+        0
+        let last in
+            begin
+                0
+                let best in
+                    fx-told @
+                    let i in
+                        while i nwords @ < do
+                            dict i Entry.[]
+                            let e:Entry in
+                                e fx-rec off + @ and-if e.name@ e.name_len@ "__l2s_top_" starts? not end if
+                                    last if e Entry.name@ e Entry.name_len@ last Entry.name@ last Entry.name_len@ strcmp 0 < not
+                                        e Entry.name@ e Entry.name_len@ last Entry.name@ last Entry.name_len@ s= not and else 1 end
+                                    best if e Entry.name@ e Entry.name_len@ best Entry.name@ best Entry.name_len@ strcmp 0 < else 1 end and if
+                                        e best!
+                                    end
+                                end
+                            end
+                            1 i+!
+                        end
+                    end
+                    best 0 == if break end
+                    ct-tb-n @
+                    let s in
+                        pa pn tb-append best Entry.name@ best Entry.name_len@ tb-append "' " tb-append
+                        best fx-rec off + @ str-text tb-append best xi-def-tb "\n" tb-append
+                        best lw-rec Def.effect@ if
+                            best ct-tb s + pn 1 - + ct-tb-n @ s - pn - ct-str str-text best fx-rec FxRec.side@ ef-wrong
+                            ct-tb-n s ! best last! continue
+                        end
+                        ca cn ct-tb s + ct-tb-n @ s -
+                        best fx-rec FxRec.line@ if best fx-rec let r:FxRec in r.file@ r.line@ r.col@ end else best def-place end
+                        chk-notice
+                        ct-tb-n s !
+                    end
+                    best last!
+                end
+            again
+        end
+    end
+end
+
+# ---- The call-site checks ----------------------------------------------------
+# After the stack effect check: underflowing calls in the runtime words main
+# reaches (a string literal is two cells), from main's empty stack or the
+# inputs an effect lists, with each callee's effect from the stack built-ins,
+# a declared effect, the effect the check found from its code alone, or its
+# effect; and C functions given too few arguments.  A declared effect's
+# outputs are checked at the end.  Warnings on stderr ("[stack-check] warning:
+# ...", "[extern-type-check] warning: ...").
+
+[*] -> [* | p:ptr:rax]
+inline :asm opt-noext { lea rax, [rel l2s_vars + 0xc00] } ;    # --no-extern-type-check, --fast-build

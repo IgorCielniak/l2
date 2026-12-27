@@ -345,9 +345,9 @@ word tier-paths
             "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools/l2test.sl tools/l2tests/nasm_cache.sl build.sh build.sl tools/build_libl2s.sh tools/l2tests/run.sh"
             ret
         end
-        # (and the own assembler's part of selfhost/l2s.sl: differs)
+        # (l2s_ssa_c.sl has the encoder's tables, l2s_asm.sl the assembler)
         na nn LARGE_OBJECTS streq if
-            "selfhost/l2s_ssa_c.sl tools/l2tests/test_own_asm.sl tools/l2tests/asm_support.sl tools/l2tests/support.sl tools/l2tests/nasm_cache.sl selfhost/l2s.sl#own-assembler"
+            "selfhost/l2s_ssa_c.sl tools/l2tests/test_own_asm.sl tools/l2tests/asm_support.sl tools/l2tests/support.sl tools/l2tests/nasm_cache.sl selfhost/l2s_asm.sl"
             ret
         end
         ""
@@ -374,9 +374,11 @@ word git
     end
 end
 
-# differs, for paths that are files.
+# The first file of the paths that is not as in the commit (changed,
+# removed, or there and not tracked); "" when all are.  "?" when git
+# cannot tell.
 [*, commit:ptr, commit_len:int, paths:ptr | paths_len:int] -> [*, file:ptr | file_len:int]
-word differs-files
+word differs
     let c cn p pn in
         "diff --name-only --no-renames " c cn str_cat p pn git not if 2drop "?" ret end
         dup 0 == if
@@ -384,45 +386,6 @@ word differs-files
         end
         2dup "\n" index_of dup 0 >= if nip else drop end
     end
-end
-
-# The own assembler's part of l2s.sl's text (a part of the text), "" when
-# the headings around it are not there.
-[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
-word own-assembler
-    let a n in
-        a n "\n# ---- The own assembler and ELF writer" index_of
-        let from in
-            from 0 < if "" ret end
-            a from + n from - 2dup "\n# ---- The frame table" index_of
-            dup 0 < if drop 2drop "" else nip end
-        end
-    end
-end
-
-# Whether the own assembler is as in the commit.
-[*, commit:ptr | commit_len:int] -> [* | bool]
-word assembler-same?
-    "show " 2swap str_cat ":selfhost/l2s.sl" str_cat "" git not if 2drop 0 ret end own-assembler
-    m_root @ m_root_n @ "selfhost/l2s.sl" path_join file_read not if 2drop 2drop 0 ret end own-assembler
-    dup 0 == if 2drop 2drop 0 else streq end
-end
-
-# The first file of the paths that is not as in the commit (changed,
-# removed, or there and not tracked); "" when all are.  "?" when git
-# cannot tell.  A last path l2s.sl#own-assembler is that part of the file.
-[*, commit:ptr, commit_len:int, paths:ptr | paths_len:int] -> [*, file:ptr | file_len:int]
-word differs
-    2dup " selfhost/l2s.sl#own-assembler" strip_suffix if
-        let c cn p pn q qn in
-            c cn q qn differs-files
-            dup 0 == if
-                c cn assembler-same? not if 2drop "the own assembler (in selfhost/l2s.sl)" end
-            end
-            ret
-        end
-    end
-    2drop differs-files
 end
 
 # The file with the commit the suite last passed at ("" outside a git

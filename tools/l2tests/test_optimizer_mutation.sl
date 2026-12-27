@@ -2,7 +2,7 @@
 # (support.sl's compiler-path): every rule must be pinned by a test.
 #
 # For each rule of the peephole passes and the asm text pass (their names,
-# read from selfhost/l2s.sl: its word rules, a rule named by its pattern's
+# read from selfhost/l2s_opt.sl: its word rules, a rule named by its pattern's
 # two words; its literal rules, `K WORD`; and the names its other rules
 # ask rc-rule-off? for), the programs with an .asm.golden file
 # (tests/**/NAME.asm.golden next to NAME.sl) are compiled with that rule
@@ -93,25 +93,27 @@ word firsts
     end
 end
 
-# Every rule L2_OPT_DISABLE can turn off, as selfhost/l2s.sl names them:
+# Every rule L2_OPT_DISABLE can turn off, as selfhost/l2s_opt.sl and l2s_peep.sl name them:
 # its word rules (`"W1" "W2" ... rc-wrule`: a pattern's two words), its
 # literal rules (`K "WORD" ... rc-lrule`: `K WORD`) and the names its
 # other rules ask rc-rule-off? for; the test fails when it has none of
 # one of the kinds.
 [*] -> [* | sl:ptr]
 word rule-names
-    "selfhost/l2s.sl" root-path file_read not if "cannot read selfhost/l2s.sl" fail-test end
+    "selfhost/l2s_opt.sl" root-path file_read not if "cannot read selfhost/l2s_opt.sl" fail-test end
+    "selfhost/l2s_peep.sl" root-path file_read not if "cannot read selfhost/l2s_peep.sl" fail-test end
+    str_cat
     let t tn in
         strlist_new t tn "\"([^\"]+)\" \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ [01] rc-wrule" 32 pairs
-        dup strlist_len 0 == if "selfhost/l2s.sl: no word rules (rc-wrule)" fail-test end
+        dup strlist_len 0 == if "selfhost/l2s_opt.sl: no word rules (rc-wrule)" fail-test end
         dup strlist_len
         let sl nw in
             sl t tn "(-?\\d+) \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ rc-lrule" 32 pairs
-            dup strlist_len nw == if "selfhost/l2s.sl: no literal rules (rc-lrule)" fail-test end
+            dup strlist_len nw == if "selfhost/l2s_opt.sl: no literal rules (rc-lrule)" fail-test end
             dup strlist_len
             let sl2 nl in
                 sl2 t tn "\"([^\"]+)\" rc-rule-off\\?" firsts
-                dup strlist_len nl == if "selfhost/l2s.sl: no rules asked for by rc-rule-off?" fail-test end
+                dup strlist_len nl == if "selfhost/l2s_opt.sl: no rules asked for by rc-rule-off?" fail-test end
             end
         end
     end

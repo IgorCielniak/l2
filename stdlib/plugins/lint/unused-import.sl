@@ -5,9 +5,12 @@
 # Of the files the import reads (it and what it imports) the file names no
 # word, struct or enum.  A file that defines none itself is there for its
 # imports: nothing is said of it, nor of the import of a file of the program's
-# with a `preserve` word, which is there for who links it.
+# with a `preserve` word, which is there for who links it, nor of one that
+# another file of the program's needs: that names a word of it and does not
+# import it itself (a big program's main file imports all its parts).
 
 import ../../core.sl
+import ../../short_circuit.sl
 
 [* | defs:any] -> [*]
 word run
@@ -23,7 +26,9 @@ word run
                             names f map-has? not if continue end
                             words f map-has? not if words f f ct-file-words map-set drop end
                             edges g "resolved" map-get drop reached
-                            let files in files words f map-get drop names import-used? files kept any-in? or end not if
+                            let files in files words f map-get drop names import-used? files kept any-in? or
+                                or-if edges files names words needed-elsewhere? end
+                            end not if
                                 "unused-import"
                                 "nothing that the import of '" g "path" map-get drop string-append
                                 "' defines is used in this file" string-append
@@ -133,20 +138,69 @@ word reached
 end
 compile-only
 
-# One of the names the files define is among the words (or they define
-# none).
+[* | list:any] -> [* | map:any]
+word as-keys
+    map-new let l m in l list-length for i in m l i list-get 1 map-set drop end m end
+end
+compile-only
+
+# One of the names the files define is among the words.
 [*, files:any, words:any | names:any] -> [* | bool]
-word import-used?
-    0 let files words names any in
+word names-one?
+    let files words names in
         files list-length for i in
             names files i list-get map-get if
-                let l in
-                    l list-length for k in words l k list-get map-has? if 1 ret end end
-                    1 any!
-                end
+                let l in l list-length for k in words l k list-get map-has? if 1 ret end end end
             else drop end
         end
-        any not
+        0
+    end
+end
+compile-only
+
+# The files define none, or a name of
+# theirs is among the words.
+[*, files:any, words:any | names:any] -> [* | bool]
+word import-used?
+    let files words names in
+        files names any-in? not or-if files words names names-one? end
+    end
+end
+compile-only
+
+# A file of the program's that reads none of the files names a word they
+# define.
+[*, edges:any, files:any, names:any | words:any] -> [* | bool]
+word needed-elsewhere?
+    own-files let edges files names words own in
+        own list-length for i in
+            own i list-get let f in
+                files edges f reached as-keys any-in? if continue end
+                words f map-has? not if words f f ct-file-words map-set drop end
+                files words f map-get drop names names-one? if 1 ret end
+            end
+        end
+        0
+    end
+end
+compile-only
+
+# The program's own files with a definition.
+[*] -> [* | files:any]
+word own-files
+    map-new list-new let seen files in
+        ct-program-defs let l in
+            l list-length for i in
+                l i list-get let h in
+                    h ct-def-own? if
+                        h ct-def-place "path" map-get drop let f in
+                            seen f map-has? not if seen f 1 map-set drop files f list-append drop end
+                        end
+                    end
+                end
+            end
+        end
+        files
     end
 end
 compile-only

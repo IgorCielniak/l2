@@ -208,13 +208,13 @@ test "did you mean, and a fix"
     "[{\"line\":3,\"column\":13,\"length\":4,\"replacement\":\"putc\"}]" assert-str=
 end
 
-# Every code --explain knows: the codes of selfhost/l2s.sl's table (its
+# Every code --explain knows: the codes of selfhost/l2s_base.sl's table (its
 # dg-explain literal, between its DIAGNOSTIC EXPLAIN markers: a line
 # "~~~ CODE" before each code's text, so "~~~ " after the literal's quote
 # or a \n escape, the code up to the next \n).
 [*] -> [* | sl:ptr]
 word explain-codes
-    "selfhost/l2s.sl" root-path file_read not if 2drop strlist_new ret end
+    "selfhost/l2s_base.sl" root-path file_read not if 2drop strlist_new ret end
     let src srcn in
         src srcn "BEGIN DIAGNOSTIC EXPLAIN" index_of
         src srcn "END DIAGNOSTIC EXPLAIN" index_of
@@ -886,6 +886,17 @@ test "-W unused-import: a file with a preserve word"
     "keeps.sl" "import stdlib.sl\nimport kept.sl\nimport plain.sl\nword main 1 puti 0 end\n" "-W unused-import" check-scratch
     err "import of 'plain.sl'" assert-contains
     err "import of 'kept.sl'" assert-not-contains
+end
+
+# A main file imports the parts of a program; what only another part names is
+# needed all the same, unless that part imports it itself.
+test "-W unused-import: a file another file of the program needs"
+    "low.sl" "word low-one 1 end\n" write-scratch 2drop
+    "own.sl" "word own-one 1 end\n" write-scratch 2drop
+    "high.sl" "import own.sl\nword high-one low-one own-one + end\n" write-scratch 2drop
+    "parts.sl" "import stdlib.sl\nimport low.sl\nimport own.sl\nimport high.sl\nword main high-one puti 0 end\n" "-W unused-import" check-scratch
+    err "import of 'low.sl'" assert-not-contains
+    err "import of 'own.sl'" assert-contains
 end
 
 # An :asm body is text: the quotes in its comments open nothing, and what it

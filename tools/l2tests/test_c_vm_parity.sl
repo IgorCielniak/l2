@@ -1160,7 +1160,7 @@ end
 # Built-ins that are not CT API words of their own here.
 # _meta-runtime-source is internal (behind stdlib meta-runtime-get-source;
 # test_c_ct_scenarios covers it); and, or, band, bor, shl, shr, neg, abs,
-# min, max, @ and ! are the stdlib's words (selfhost/l2s.sl's
+# min, max, @ and ! are the stdlib's words (selfhost/l2s_events.sl's
 # stdlib-only?: no built-in without the stdlib's definition).
 [*] -> [* | sl:ptr]
 word not-compared
@@ -1172,19 +1172,19 @@ end
 #  The compiler's built-ins
 # ---------------------------------------------------------------------------
 
-# The compiler's compile-time built-ins: the names selfhost/l2s.sl's
+# The compiler's compile-time built-ins: the names selfhost/l2s_events.sl's
 # ct-builtin-id matches (its `["NAME"] => ID` clauses, up to the word's
 # end), in its order (the test fails when it has none).
 [*] -> [* | sl:ptr]
 word builtins
-    "selfhost/l2s.sl" root-path file_read not if 2drop "cannot read selfhost/l2s.sl" fail-test strlist_new ret end
+    "selfhost/l2s_events.sl" root-path file_read not if 2drop "cannot read selfhost/l2s_events.sl" fail-test strlist_new ret end
     strlist_new
     let t tn sl in
         t tn "\nword ct-builtin-id\n" index_of
-        dup 0 < if drop "selfhost/l2s.sl has no ct-builtin-id" fail-test sl ret end
+        dup 0 < if drop "selfhost/l2s_events.sl has no ct-builtin-id" fail-test sl ret end
         t tn "\nend\n" 4 pick index_of_from
         let at to in
-            to 0 < if "selfhost/l2s.sl's ct-builtin-id has no end" fail-test sl ret end
+            to 0 < if "selfhost/l2s_events.sl's ct-builtin-id has no end" fail-test sl ret end
             begin
                 t tn "[\"" at index_of_from
                 dup 0 < over to > or if drop break end
@@ -1198,7 +1198,7 @@ word builtins
                 sl -rot strlist_push sl!
             again
         end
-        sl strlist_len 0 == if "selfhost/l2s.sl's ct-builtin-id names no built-in" fail-test end
+        sl strlist_len 0 == if "selfhost/l2s_events.sl's ct-builtin-id names no built-in" fail-test end
         sl
     end
 end

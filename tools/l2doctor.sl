@@ -253,8 +253,21 @@ word record root 2swap record-of end
 [* | tree:str] -> [* | commit:str]
 word commit-of "COMMIT" path_join file_read if trim else 2drop "" end end
 
-[*, built:str | source:str] -> [* | bool]
-word newer-source? file_mtime -rot file_mtime > end
+# Whether a source of the compiler (selfhost/*.sl) is newer than the file.
+[* | built:str] -> [* | bool]
+word newer-source?
+    file_mtime "selfhost" in-root listdir let built dl in
+        dl 0 < if 0 ret end
+        0
+        dl dl_len for i in
+            dl i dl_name ".sl" ends_with? and-if
+                "selfhost" in-root dl i dl_name path_join file_mtime built >
+            end
+            if drop 1 break end
+        end
+        dl dl_free
+    end
+end
 
 [*] -> [*]
 word check-compiler
@@ -274,8 +287,8 @@ word check-compiler
                 end
             end
             g_checkout @ if
-                l2s "selfhost/l2s.sl" in-root newer-source? if
-                    name State.note "older than its source, selfhost/l2s.sl" rebuild found
+                l2s newer-source? if
+                    name State.note "older than its source in selfhost/" rebuild found
                 end
             end
         end
@@ -350,7 +363,7 @@ word check-ages
                 l strlist_len for i in
                     l i strlist_get in-root let lib:str in
                         lib is_file? l2s is_file? and if
-                            g_checkout @ if lib "selfhost/l2s.sl" in-root newer-source?
+                            g_checkout @ if lib newer-source?
                             else lib file_mtime l2s file_mtime - abs 3600 > end
                             if odd l i strlist_get path_base strlist_push odd! end
                         end
@@ -359,7 +372,7 @@ word check-ages
             end
             odd strlist_len 0 == if ret end
             g_checkout @ if
-                "libraries" State.note odd ", " join " older than their source, selfhost/l2s.sl" cat rebuild found
+                "libraries" State.note odd ", " join " older than their source in selfhost/" cat rebuild found
             else
                 "libraries" State.wrong odd ", " join " did not come with this l2s: written at another time" cat rebuild found
             end

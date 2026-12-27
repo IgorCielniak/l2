@@ -241,7 +241,7 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 | `exit-code` | `exit` with a number the kernel cuts to 8 bits |
 | `main-effect` | a `main` documented to leave more than its exit code |
 | `unused` | words and structs of the program that nothing uses. A word that a macro, an enum or a variant made and named is left out, and one with the tag `used` |
-| `unused-import` | an import of which the file names nothing (not of a file of the program's with a `preserve` word, which is there for who links it) |
+| `unused-import` | an import of which the file names nothing (not of a file of the program's with a `preserve` word, which is there for who links it, nor of one that another file of the program needs and does not import itself) |
 | `syscall-names` | a system call by its number (`3 1 syscall`) that has a name in linux.sl (`syscall.write`) |
 | `stack-juggling` | three or more of `rot -rot swap over pick` in a row: `let` names the cells |
 | `repeated` | the same code in several places that could be a word, or is one already (see below); only when it is named, not in `-W all` |

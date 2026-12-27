@@ -651,6 +651,7 @@ test "CRLF files, a file changed on disk, recovery copies, a script's fault"
     "r.txt" "origx\n" "" "6x90" lev last-row "" assert-str=
     # (a script's fault stops the script, not lev)
     "e.txt" "a\n" ":l2 1 0 /\r\n:l2 0 @\r" "6x60" lev last-row "script: it faulted: SIGSEGV" assert-str=
+    "e.txt" "a\n" ":l2 1 and-if 5 end 0 or-if 7 end\r" "6x60" lev last-row "[5 7]" assert-str=
     "e.txt" "a\n" ":l2 word ff ff end\r\n:l2 ff\r\n:l2 1 0 /\r" "6x60" lev last-row "script: it faulted: SIGFPE" assert-str=
 end
 

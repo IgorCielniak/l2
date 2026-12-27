@@ -4868,14 +4868,20 @@ word ft-pick
         c 63 > if drop 0 ret end
         0x7000ac0200000000 c shr 1 band 0 == if drop 0 ret end
     end
-    let logged in
+    tok @ tok-len @ ft-pick-of
+end
+
+#ft-pick-of [*, logged, op-addr | op-n] -> [* | entry:Entry]
+# As ft-pick, for an operator the token stands for (NAME+!: its +).
+word ft-pick-of
+    let logged oa on in
         logged if ft-ev @ 0 == if ft-own end end
         ft-setn @ 0 == if logged if ft-ev @ 1 == else 1 end if 0 ret end end
-        tok @ tok-len @ ft-name
+        oa on ft-name
         let a n in
             n 0 == if 0 ret end
             # (the stdlib's operator and the stdlib's float word)
-            find-word dup if lw-rec Def.file@ own-file? end if 0 ret end
+            oa on find-name dup if lw-rec Def.file@ own-file? end if 0 ret end
             a n find-name dup if dup lw-rec Def.file@ own-file? if drop 0 end end
             let e in
                 e 0 == if 0 ret end

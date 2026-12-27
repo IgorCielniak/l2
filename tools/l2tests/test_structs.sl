@@ -637,7 +637,10 @@ test-each "a field a let name does not have" (
 ) ( "p.c" "'p.c' is a field of 'Shape': use 'p.c@', 'p.c!' or 'p.c.addr'"
 ) ( "p.raw!" "the field 'p.raw' has no @ or ! (its width is not 1, 2, 4 or 8 bytes): 'p.raw.addr' is its address"
 ) ( "p.pts@[]" "'p.pts' is an array of structs: use 'p.pts[]'"
-) ( "p.pos.q!" "the struct 'Point' has no field 'q' (it has x, y)" )
+) ( "p.pos.q!" "the struct 'Point' has no field 'q' (it has x, y)"
+) ( "p.pos.q+!" "the struct 'Point' has no field 'q' (it has x, y)"
+) ( "p.tags+!" "'p.tags' is an array: its elements are 'p.tags![]'"
+) ( "p.pos+!" "'p.pos' is a Point inside 'Shape'" )
     let w wn m mn in
         TYPED "word main 0 let p:Shape in " str_cat w wn str_cat " end 0 end\n" str_cat m mn fails
         err "error[let-field-unknown]: " assert-contains

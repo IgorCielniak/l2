@@ -1398,3 +1398,51 @@ end
         end
     end
 end
+
+suite "add"
+
+# (each line is a body, its names a:int b:int p:P: before and after)
+@timeout 300000
+test-each "x V + x! as V x+!"
+    ( "a number" "a 1 + a! a 1 - a! a -3 - a! a 0x10 - a!" "1 a+! -1 a+! 3 a+! -0x10 a+!" )
+    ( "code" "a b 2 * + a! a a 2 * + a! a one + a! a \"ab\" nip + a!" "b 2 * a+! a 2 * a+! one a+! \"ab\" nip a+!" )
+    ( "an if" "a b if 1 elif a if 2 else 3 end + a!" "b if 1 elif a if 2 else 3 end a+!" )
+    ( "the name last" "b a + a! 2 dup a + a! drop" "b a+! 2 dup a+! drop" )
+    ( "over lines" "a\n        b 1 +\n        +\n    a!" "    b 1 +\n        a+!" )
+    ( "fields" "p.x@ 1 + p.x! p.x@ b 2 * + p.x! p.x@ 1 - p.x! b p.x@ + p.x! p.in.z@ 1 + p.in.z!" "1 p.x+! b 2 * p.x+! -1 p.x+! b p.x+! 1 p.in.z+!" )
+    ( "a text's cells" "\"ab\" let s:str in s.ptr 1 + s.ptr! s.len 1 - s.len! end" "\"ab\" let s:str in 1 s.ptr+! -1 s.len+! end" )
+    ( "a string with code" "\"let i in i 1 + i! end\" puts" "\"let i in 1 i+! end\" puts" )
+    ( "in a quotation" "q( 1 let n in n 2 + n! end ) drop" "q( 1 let n in 2 n+! end ) drop" )
+    ( "its address taken" "&a drop a 1 + a!" "&a drop 1 a+!" )
+    ( "what is no sum of it" "a b - a! b 1 + a! a 1 + b! a 1 + dup a! drop p.x@ 1 + p.y!" "a b - a! b 1 + a! a 1 + b! a 1 + dup a! drop p.x@ 1 + p.y!" )
+    ( "a global's stays" "g@ 1 + g!" "g@ 1 + g!" )
+    let what whatn t tn want wantn in
+        "import stdlib.sl\nimport gvars.sl\nimport quot.sl\nstruct In field z int end\nstruct P field x int field y int field in In end\nglobal g\nword one 1 end\nword f let a:int b:int p:P in\n    " let h hn in
+            "add.sl" h hn t tn str_cat "\nend end\n" str_cat write-scratch 2drop
+            scratch "--l2s " l2s-path str_cat " --rule add --write add.sl" str_cat gv-tool-in
+            code 0 assert=
+            "add.sl" read-scratch h hn want wantn str_cat "\nend end\n" str_cat assert-str=
+            scratch l2s-in "--check --no-cache add.sl" args run code 0 assert=
+        end
+    end
+end
+
+@timeout 300000
+test "x V + x! that is left: a word may change x, or a comment is in the way"
+    "add.sl" "import stdlib.sl
+struct P field x int end
+word one 1 end
+word f let a:int p:P in
+    p.x@ one + p.x!
+    &a drop a one + a!
+    a 1 +  # why
+    a!
+end end
+word main 0 end
+" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --rule add add.sl" str_cat gv-tool-in
+    code 2 assert=
+    out "add.sl:5:5: add: undecided: the code between may change it" assert-contains
+    out "add.sl:6:13: add: undecided: the code between may change it" assert-contains
+    out "add.sl:8:5: add: undecided: a comment before the store: write it by hand" assert-contains
+end

@@ -205,7 +205,7 @@ end
 
 test "NAME@, NAME! and NAME+! of what has none"
     "8 alloc let p in p@ puti end" in-main "write `p @`" "8 alloc let p in p @ puti end" in-main becomes
-    "3 let p in 4 p+! p puti end" in-main "write `p + p!`" "3 let p in 4 p + p! p puti end" in-main becomes
+    "3 with p in 4 p+! p @ puti end" in-main "write `p swap +!`" "3 with p in 4 p swap +! p @ puti end" in-main becomes
     "3 with p in p@ puti end" in-main "write `p @`" "3 with p in p @ puti end" in-main becomes
     "3 with p in 4 p! p @ puti end" in-main "write `p swap !`" "3 with p in 4 p swap ! p @ puti end" in-main becomes
     # (what a word gives may be no address)

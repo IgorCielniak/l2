@@ -286,10 +286,12 @@ An effect can take several lines and have `#` comments between its items. It sta
 Above anything else it is an error (`effect-invalid`). Compile-time code that gives the
 parser tokens gives the effect as one token, `[int -> int]`, before the definition's.
 
-What the compiler finds wrong in a word's own effect is an error: the number of cells
-(`effect-wrong`), an output that surely is of another type, a name that is no type. What it
-cannot follow is believed. At a call, an argument that does not fit is the warning
-`warning-kinds`. A word of the standard library whose effect became wrong because the
+What the compiler finds wrong in a word's own effect is an error, `effect-wrong`: the number
+of cells, an output that surely is of another type, a name that is no type. It marks the
+type, or the side of the effect, that is wrong. A loop that leaves cells, a number of times
+that is not written there, is one too: `[n:int -> ...]` says that a word leaves as many cells
+as it happens to. What the compiler cannot follow is believed. At a call, an argument that
+does not fit is the warning `warning-kinds`. A word of the standard library whose effect became wrong because the
 program defined a word it calls anew, with another effect, is a warning.
 
 `-W effect-missing` tells of the words of the program's files that have no effect, one line

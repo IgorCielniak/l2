@@ -360,12 +360,17 @@ end
 # before any is written: their errors come before the emission's.
 word stack-checks
     pg-marks @ if pg-marks @ check-mark end
+    1 ef-later! 0 ef-errors!
     "checks" tr-in
     "label clashes" tr-in label-clash-check tr-out
     "return stack" tr-in rstack-check tr-out
     "stack effects" tr-in
     rc-st @ rc-off @ not and opt-nopass @ 1 band 0 == and if rc-rs-pre rc-rsd 1 ! end
+    0 ef-left-of!
     fx-analyse
+    # (--no-kinds, --no-type-check)
+    -1 begin ef-errors-after dup 0 == if break end dup ef-tell-of again drop
+    0 ef-later! 0 ef-errors!
     tr-out tr-out
     pg-marks @ if pg-marks @ Told.size + check-mark end
 end

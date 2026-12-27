@@ -364,6 +364,100 @@ word hab-tell
     end
 end
 
+# ---- Words of the library that have another name now
+
+#hab-old [*, a:ptr | n:int] -> [*, new:str | order:str]
+# The name of a word that was called so, and its inputs where the last two have
+# changed places ("": they have not; no name: it is no such word).
+word hab-old
+    let a n in
+        a n match
+            ["c@"] => "u8@" ""
+            ["c!"] => "u8!" ""
+            ["da_set"] => "da_set_at" "[*, arr, i | x]"
+            ["arr_set"] => "arr_set_at" "[*, arr, i | x]"
+            ["arr_item_ptr"] => "arr_addr" "[*, arr | i]"
+            ["dq_set"] => "dq_set_at" ""
+            ["v2f_set"] => "v2f_set_lane" "[*, v, i | x]"
+            ["v4f_set"] => "v4f_set_lane" "[*, v, i | x]"
+            ["v2i_set"] => "v2i_set_lane" "[*, v, i | x]"
+            ["v4i_set"] => "v4i_set_lane" "[*, v, i | x]"
+            ["v16b_set"] => "v16b_set_lane" "[*, v, i | x]"
+            [_] => a n hab-old-made
+        end
+    end
+end
+
+#hab-old-made [*, a:ptr | n:int] -> [*, new:str | order:str]
+# The same for NAME.set of a container (`make NAME Vec(int)`): NAME.set_at is a
+# word then. A Queue's (it has a push_front) takes the index first since ever.
+word hab-old-made
+    let a n in
+        n 5 < if "" "" ret end
+        a n + 4 - 4 ".set" s= not if "" "" ret end
+        a n "_at" hab-joined 2dup find-name not if 2drop "" "" ret end
+        a n 3 - "push_front" hab-joined find-name if "" else "[*, container, i | x]" end
+    end
+end
+
+#hab-joined [*, a:ptr, n:int, tail:str] -> [*, joined:str]
+word hab-joined
+    ct-tb-n @ let a n t tn s in
+        a n tb-append t tn tb-append
+        s tb-take str-text
+    end
+end
+
+#hab-there? [*, a:ptr, n:int, line:int | col:int] -> [* | found:int]
+# What stands at that place of the file: 1 the word, 2 the word after an & (its
+# address), 0 another text (a macro made the word).
+word hab-there?
+    let a n line col in
+        line 0 <= if 0 ret end
+        file @ 0 == if 0 ret end
+        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        2dup col 1 - cp-offset let t tn i in
+            i 0 < if 0 ret end
+            0 i tn < if t i + u8@ '&' == else 0 end if drop 1 end
+            let amp in
+                i amp + n + tn > if 0 ret end
+                t i amp + + n a n s= not if 0 ret end
+                amp i 0 > if t i + 1 - u8@ '&' == else 0 end or if 2 else 1 end
+            end
+        end
+    end
+end
+
+#hab-old-tell [*, a:ptr, n:int, line:int | col:int] -> [* | told:flag]
+# The help for a word's older name, with the fix where a call of it stands.
+word hab-old-tell
+    let a n line col in
+        a n hab-old let new newn order ordern in
+            newn 0 == if 0 ret end
+            a n line col hab-there? ct-tb-n @ let there s in
+                "`" tb-append a n tb-append "` is now called `" tb-append new newn tb-append '`' tb-byte
+                ordern if
+                    ", and its last two inputs have changed places: " tb-append order ordern tb-append
+                    there 1 == if " (`swap " tb-append new newn tb-append "` takes them as they are)" tb-append end
+                end
+                s tb-take str-text help+
+                there 1 == if
+                    ordern if "swap " new newn hab-joined else new newn end
+                    let r rn in line col a n cp-count r rn fix+ end
+                elif there 2 == ordern 0 == and if
+                    ct-tb-n @ let s2 in
+                        '&' tb-byte new newn tb-append
+                        s2 tb-take str-text let r rn in
+                            line col n 1 + r rn fix+
+                        end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
 # ---- The help
 
 #hab-find [*, a:ptr | n:int] -> [* | note:HabitNote]
@@ -460,21 +554,20 @@ word hab-word-access
                 1 ret
             end
         end
-        a n 0 line col hab-access fix-guess!
+        a n line col hab-access fix-guess!
         1
     end
 end
 
-#hab-access [*, a:ptr, n:int, kind:int, line:int | col:int] -> [*]
-# NAME@, NAME! or NAME+! where NAME is known (kind 2 a let name, 3 a with name, 0 a
-# word): what to write.
+#hab-access [*, a:ptr, n:int, line:int | col:int] -> [*]
+# NAME@, NAME! or NAME+! where NAME is known (NAME@ of a let name, any of a with
+# name or a word): what to write.
 word hab-access
-    let a n k line col in
+    let a n line col in
         a n hab-base ct-tb-n @ let b s in
             a b tb-append
             a n + 1 - c@ '@' == if " @" tb-append
             elif n b - 1 == if " swap !" tb-append
-            elif k 2 == if " + " tb-append a b tb-append '!' tb-byte
             else " swap +!" tb-append end
             s tb-take str-text let r rn in
                 "" r rn line col a n cp-count hab-tell drop
@@ -527,9 +620,11 @@ end
 # compile-time code), if it is one of those here.
 word hab-help
     let a n line col in
+        # (also `c@` where a c is in scope: it was the byte's)
+        a n line col hab-old-tell if 1 ret end
         a n hab-find let h:HabitNote in
             h if
-                h.kind@ 1 == if h line hab-for-tell else a n h.kind@ line col hab-access end
+                h.kind@ 1 == if h line hab-for-tell else a n line col hab-access end
                 1 ret
             end
         end

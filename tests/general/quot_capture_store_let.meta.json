@@ -1,0 +1,4 @@
+{
+  "compile_args": ["-D", "L2_QUOT_LET"],
+  "description": "quot.sl: a store in a captured copy that nothing reads is a warning (-D L2_QUOT_LET); one that is read is not"
+}

@@ -371,23 +371,23 @@ end
 # The helps for the definitions found of the name, or of its type.
 word hint-tell
     0
-    let a n told in
+    let a n given in
         hint-n @ for i in
             hint-hits @ i StdHit.[] let h:StdHit in
                 h.def@ dup StdName.file@ swap StdName.file_len@ hint-imported? let f in
                     f if
-                        a n f h.def@ dup StdName.file@ swap StdName.file_len@ hint-here? if 1 told! end
+                        a n f h.def@ dup StdName.file@ swap StdName.file_len@ hint-here? if 1 given! end
                     else
                         ct-tb-n @ let s in
                             "'" tb-append h.def@ dup StdName.name@ swap StdName.name_len@ tb-append "'" tb-append h hint-said
                             s tb-take str-text help+
                         end
-                        1 told!
+                        1 given!
                     end
                 end
             end
         end
-        told
+        given
     end
 end
 

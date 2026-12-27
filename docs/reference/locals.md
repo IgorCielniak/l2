@@ -20,7 +20,9 @@ let NAME:KIND ... in BODY end
 takes its values off the stack as `with` does (the last name gets the top), into
 the same kind of frame, but a name pushes its value: `x`, one load, where `with`
 needs `x @`. `NAME!` sets it (`0 x!`) and `NAME+!` adds to it: `V x+!` is `V x + x!`. Both
-exist only inside the block, where they come before a word of that name.
+exist only inside the block, and hide words of those names there: with a local `cell`, `cell!`
+sets the local. The compiler warns of it (`warning-local-hides-word`); another name for the local
+ends the doubt.
 `let` and `with` blocks nest in each other, and `ret`, `break` and `continue`
 leave them as they leave `with` blocks.
 
@@ -42,8 +44,7 @@ A field the struct does not have is an error, `let-field-unknown`, unless a word
 whole name. Compile-time code and the interpreter have these words too. A library can give its own kinds
 such words (`ct-kind-fields`): `i ps.x@` on a `Soa` of [soa.sl](stdlib.md).
 
-`l2 migrate --rule let` writes the `with` blocks whose names
-are only read (`x @`) as `let` blocks.
+`l2 migrate --rule with` writes `with` blocks as `let` blocks ([how](../tools.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
 
 ```l2
 import stdlib.sl

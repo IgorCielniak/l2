@@ -5,9 +5,12 @@ import stdlib.sl
 import ./support.sl
 import fs.sl
 import json.sl
+import arr.sl
 
 global g_text               # the program
 global g_text_n
+global g_more               # options besides (a text), and its length
+global g_more_n
 
 #check-with [*, text:str | options:str] -> [*]
 # The program checked: `out` its messages, a line each.
@@ -15,7 +18,7 @@ word check-with
     let t n o on in
         t g_text! n g_text_n!
         "p.sl" t n write-scratch 2drop
-        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args o on args run
+        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args o on args g_more @ g_more_n @ args run
     end
 end
 
@@ -202,7 +205,7 @@ end
 
 test "NAME@, NAME! and NAME+! of what has none"
     "8 alloc let p in p@ puti end" in-main "write `p @`" "8 alloc let p in p @ puti end" in-main becomes
-    "3 let p in 4 p+! p puti end" in-main "write `p + p!`" "3 let p in 4 p + p! p puti end" in-main becomes
+    "3 with p in 4 p+! p @ puti end" in-main "write `p swap +!`" "3 with p in 4 p swap +! p @ puti end" in-main becomes
     "3 with p in p@ puti end" in-main "write `p @`" "3 with p in p @ puti end" in-main becomes
     "3 with p in 4 p! p @ puti end" in-main "write `p swap !`" "3 with p in 4 p swap ! p @ puti end" in-main becomes
     # (what a word gives may be no address)
@@ -322,4 +325,80 @@ test "the fix of a pointer read beside its test imports short_circuit.sl"
     "8 alloc let p in p 0 != p @ 5 == and if 1 else 2 end end drop" in-main "--Werror" check-with
     1 fixed
     "import stdlib.sl\nimport short_circuit.sl\nword main 8 alloc let p in p 0 != and-if p @ 5 == end if 1 else 2 end end drop 0 end\n" assert-str=
+end
+
+# ---- Words of the library that have another name now
+
+# (the older names are hidden: a program without them)
+word without-old-names "-D L2_NO_OLD_NAMES" g_more_n! g_more! end
+
+const CONTAINERS_USED "import stdlib.sl
+import arr.sl
+import dyn_arr.sl
+import deque.sl
+import simd.sl
+import containers.sl
+import soa.sl
+struct Point field x int field y int end
+make Ints Vec(int)
+make Line Queue(int)
+make Points Soa(Point)
+"
+
+#put-name [*, text:str | name:str] -> [* | text:str]
+# The text with the name for its NAME.
+word put-name let t n a m in t n "NAME" a m replace end end
+
+#old-refused [*, text:str, name:str, new:str, said:str | turned:flag] -> [*]
+# A program with these definitions is refused, with the help; the fix (if one
+# is given) leaves no older name.
+word old-refused
+    let t tn a n b m h hn turned in
+        CONTAINERS_USED t tn a n put-name str_cat check
+        code 1 assert=
+        first-error let e in
+            e "message" json_get json_str 256 strbuf_new "unknown word '" strbuf_append a n strbuf_append "'" strbuf_append strbuf_str assert-contains
+            e "helps" json_get let hs in hs json_len 1 assert= hs 0 json_at json_str h hn assert-contains end
+        end
+    end
+end
+
+test-each "a word's older name is refused wherever it stands, with the new one"
+    # name, what it takes, the new name, 1: its inputs' order has changed
+    ( "da_set" "0 1 2" "da_set_at" 1 )
+    ( "arr_set" "0 1 2" "arr_set_at" 1 )
+    ( "arr_item_ptr" "1 0" "arr_addr" 1 )
+    ( "v2f_set" "0 v2i_splat as v2f 1.0 1" "v2f_set_lane" 1 )
+    ( "v4f_set" "0 v2i_splat as v4f 1.0 1" "v4f_set_lane" 1 )
+    ( "v2i_set" "0 v2i_splat 1 1" "v2i_set_lane" 1 )
+    ( "v4i_set" "0 v4i_splat 1 1" "v4i_set_lane" 1 )
+    ( "v16b_set" "0 v16b_splat 1 1" "v16b_set_lane" 1 )
+    ( "Ints.set" "0 as Ints 1 2" "Ints.set_at" 1 )
+    ( "Points.set" "0 as Points 0 as Point 2" "Points.set_at" 1 )
+    ( "dq_set" "0 1 2" "dq_set_at" 0 )
+    ( "Line.set" "0 as Line 1 2" "Line.set_at" 0 )
+    let a n takes takesn b m turned in
+        without-old-names
+        256 strbuf_new "`" strbuf_append a n strbuf_append "` is now called `" strbuf_append b m strbuf_append "`" strbuf_append
+        turned if ", and its last two inputs have changed places: [*, " strbuf_append end strbuf_str
+        let h hn in
+            # a call; with its fix the program is right
+            "word main " takes takesn str_cat " NAME 0 end\n" str_cat a n b m h hn turned old-refused
+            1 fixed 256 strbuf_new CONTAINERS_USED strbuf_append "word main " strbuf_append takes takesn strbuf_append
+            turned if " swap " else " " end strbuf_append b m strbuf_append " 0 end\n" strbuf_append strbuf_str assert-str=
+            1 fixed check code 0 assert=
+            # its address, in a quotation, a template and a macro, and run by the compiler
+            [ "word main &NAME drop 0 end\n"
+              "word main q( NAME ) drop 0 end\n"
+              "word old `NAME` emit end immediate\nword f old end\nword main 0 end\n"
+              "macro old `NAME` emit ;\nword f old end\nword main 0 end\n"
+              "word old NAME end immediate\nword f old end\nword main 0 end\n" ] let ts in
+                ts @ 2 / for i in
+                    ts i 2 * arr_get ts i 2 * 1 + arr_get a n b m h hn turned old-refused
+                end
+                ts arr_free
+            end
+        end
+        0 g_more_n!
+    end
 end

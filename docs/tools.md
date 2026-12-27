@@ -33,6 +33,7 @@ compiler):
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+| `l2 migrate --rule NAME PATH...` | source written anew for a change of the language (below) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
@@ -484,8 +485,125 @@ there are places, 1 when there are none, 2 for an error, as `grep` does. In lev 
 Two others change code by its tokens. The [rewrite rules](reference/compile_time_api.md#rewrites)
 of compile-time code work while a program compiles, each time, and leave its source as it is;
 their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x` for several
-tokens, which need not be whole nodes). `build/l2migrate` (`tools/migrate.sl`) has the changes the
+tokens, which need not be whole nodes). `l2 migrate` (`tools/migrate.sl`) has the changes the
 language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
+
+### Changes of the language: `l2 migrate`
+
+One run writes a program as the language is today, whatever changed since it was written:
+
+```sh
+l2 migrate .            # each change, FILE:LINE:COLUMN; nothing is written
+l2 migrate --diff .     # as a diff
+l2 migrate --write .    # written
+```
+
+Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
+runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
+the program at once: some rules look a name up in the file that defines it. The rules `elif`, `with`,
+`upto`, `range` and `add` run only when they are named: `elif` needs an l2s from before that change.
+
+### `c@` and `c!` are `u8@` and `u8!`
+
+The words that read and write a byte are called `u8@` and `u8!`, as `u16@` and `u32@` are. The old
+names were a trap: in a block with a local `c`, `c!` sets the local and writes no byte.
+
+The rule is `bytes`: `l2 migrate --rule bytes --write .` runs only this one. A directory stands for its `.sl` and `.md` files; any other file with L2 in it (a C program that
+calls `l2_eval`, an editor's file) is named itself.
+
+- `c@` is always the byte. `c!` stays where a local `c` is in scope: a `let` block's, one before a
+  library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). A `with`
+  block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
+- Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
+  The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
+- The layout stays, and comments below each other stay in their column.
+- A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is
+  listed: it is a mistake that was there before.
+- What cannot be decided is listed and left: a `c!` in a piece of code whose `c` is named elsewhere.
+- A second run changes nothing. The exit status is 0 when there is nothing to do, 1 when something
+  would change, 2 when something is listed for you to decide.
+
+### `da_set` is `da_set_at`: the value comes last
+
+Every word that stores something at a place takes the object, the place and the value, in this order.
+Ten words had it otherwise. They have new names, so that an old call is an error and stores nothing
+in a wrong place:
+
+| Before | Now |
+|---|---|
+| `da_set` `[*, arr, x \| i]` | `da_set_at` `[*, arr, i \| x]` |
+| `arr_set` `[*, arr, x \| i]` | `arr_set_at` `[*, arr, i \| x]` |
+| `NAME.set` of a `Vec` or a `Soa` `[*, v, x \| i]` | `NAME.set_at` `[*, v, i \| x]` |
+| `v2f_set`, `v4f_set`, `v2i_set`, `v4i_set`, `v16b_set` `[*, v, x \| i]` | `v2f_set_lane`, ... `[*, v, i \| x]` |
+| `arr_item_ptr` `[*, i \| arr]` | `arr_addr` `[*, arr \| i]` |
+| `dq_set`, `NAME.set` of a `Queue` | `dq_set_at`, `NAME.set_at`: the same order as before |
+
+The rule is `order`.
+
+- Where each of the last two inputs only reads (numbers, constants, locals, globals, fields,
+  fetches, arithmetic, `da_get`) they change places: `a 5 i 1 + da_set` is `a i 1 + 5 da_set_at`. A
+  `swap` or `rot` before the call goes or changes. Else a `swap` is put in: `a x foo i swap
+  da_set_at`. With `--swaps` that is done everywhere and nothing changes places.
+- A program does the same after it. With `-O2` a `swap` costs nothing.
+- Give all files of the program: `NAME.set` is known by its `make NAME Vec(int)`. The `set` of a `Map`
+  stays, a key is no index.
+- `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
+- Strings, comments and Markdown are read as for the rule `bytes`.
+
+### `with` blocks as `let` blocks, and loops with a name
+
+Three rules that run only when they are named, one after the other:
+`l2 migrate --rule with --rule upto --rule range --write .`
+
+`with` writes each `with` block as a `let` block. A name in it is then its value, `x!` sets it and
+`&x` is its address:
+
+| Before | After |
+|---|---|
+| `x @` | `x` |
+| `V x swap !`, `x V !` | `V x!` |
+| `V x swap +!` | `V x + x!` |
+| `x V +!` | `x V + x!` |
+| any other `x` | `&x` |
+
+- `V` is code that makes one value and takes none from before it. The compiler says what each word
+  takes and leaves (`l2s --emit-effects`); where that is not known the name becomes `&x`, which does
+  what `x` did.
+- `x V +!` stays an add through the address (`&x V +!`) where the address of `x` is used elsewhere in
+  the block: V could change x.
+- A name `x` gets another (`x_`) when a word `x!` is used in the block, or one is defined that the
+  store would hide.
+- The copies of a quotation, `q( a b | ... )`, change in the same way. This needs quot.sl with
+  `-D L2_QUOT_LET`, where they are `let` locals.
+
+`upto` and `range` name the index of a loop that pushed it: `n upto let i in ... end end` is
+`n for i in ... end`, `n upto drop ... end` is `n for ... end`, and any other body starts with the new
+name: `n upto puti end` is `n for i in i puti end`. `lo hi range ... end` is `lo hi range i in ... end`
+in the same way.
+
+Strings with L2 code, the strings in those and Markdown's blocks marked `l2` are read too; comments are
+not. Listed and left: a block whose end is not in the text, one whose name a backtick quotation in it
+uses, an `upto` or `range` whose body reads the return stack, and what is left of the old forms in a
+string (a text put together from pieces, a list of words).
+
+### `V x+!` for `x V + x!`
+
+The rule `add` runs only when it is named, after `with` when both are:
+`l2 migrate --rule add --write .`
+
+| Before | After |
+|---|---|
+| `x V + x!`, `V x + x!` | `V x+!` |
+| `x 3 - x!` | `-3 x+!` |
+| `p.f@ V + p.f!` | `V p.f+!` |
+| `s.ptr 2 + s.ptr!` (`s:str`) | `2 s.ptr+!` |
+
+- `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
+  one value and takes none, as for the rule `with`.
+- For a field, and where the address of `x` is taken, `V` may only have names, numbers and words that
+  compute: another word could change `x` before the sum is stored. Such a place is listed and left.
+- `x V - x!` with another `V` than a number stays.
+- Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
 
 ## The REPL
 

@@ -37,7 +37,7 @@ syn match l2Number /\<[+-]\=\%(0[xX][0-9A-Fa-f_]\+\|0[bB][01_]\+\|0[oO][0-7_]\+\
 
 syn keyword l2Constant CT nil
 syn keyword l2Builtin dup drop swap over rot -rot nip tuck pick 2dup 2drop 2swap >r r> r@ rdrop
-syn keyword l2Builtin @ ! u8@ u8! c@ c! @64 !64 call jmp depth emit syscall
+syn keyword l2Builtin @ ! u8@ u8! @64 !64 call jmp depth emit syscall
 syn keyword l2Operator + - * / % == != < > <= >= = and or not band bor bxor bnot shl shr sar neg
 syn keyword l2Operator f+ f- f* f/
 syn keyword l2Conditional if else elif

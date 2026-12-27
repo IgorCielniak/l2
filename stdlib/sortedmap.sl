@@ -206,16 +206,6 @@ end
 [*, sm:ptr | key:int] -> [* | bool]
 word sm_contains? sm_find nip end
 
-ifndef L2_NO_OLD_NAMES
-# sm_find, by its older name and with the map left under its results.
-[*, sm:ptr | key:int] -> [*, sm:ptr, value:any | found:bool]
-word sm_get over swap sm_find end
-
-# sm_contains?, by its older name and with the map left under its result.
-[*, sm:ptr | key:int] -> [*, sm:ptr | bool]
-word sm_has? over swap sm_contains? end
-endif
-
 # Removes key's entry; deleted is 1 when there was one.
 [*, sm:ptr | key:int] -> [*, sm:ptr | deleted:bool]
 word sm_remove

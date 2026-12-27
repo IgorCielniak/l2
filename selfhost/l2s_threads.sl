@@ -40,7 +40,7 @@ global tc-own           # it is in one of the program's own files
 global tc-fields        # how deep field words are taken apart
 global tc-wcap          # the entries tc-words has room for
 
-const TURN_WORDS "@ c@ u8@ i8@ u16@ i16@ u32@ i32@ f32@ be32@ be64@ ! +! c! u8! u16! u32! f32! be32! be64! cell@ cell! cells_swap v2f@ v2f! v2f_aligned@ v2f_aligned! v4f@ v4f! v4f_aligned@ v4f_aligned! v4i@ v4i! v4i_aligned@ v4i_aligned! v2i@ v2i! v2i_aligned@ v2i_aligned! v16b@ v16b! v16b_aligned@ v16b_aligned! memcpy memmove memcmp memeq memset memset_bytes strlen index_of_byte last_index_of_byte sort atomic_load atomic_store atomic_xchg"
+const TURN_WORDS "@ u8@ i8@ u16@ i16@ u32@ i32@ f32@ be32@ be64@ ! +! u8! u16! u32! f32! be32! be64! cell@ cell! cells_swap v2f@ v2f! v2f_aligned@ v2f_aligned! v4f@ v4f! v4f_aligned@ v4f_aligned! v4i@ v4i! v4i_aligned@ v4i_aligned! v2i@ v2i! v2i_aligned@ v2i_aligned! v16b@ v16b! v16b_aligned@ v16b_aligned! memcpy memmove memcmp memeq memset memset_bytes strlen index_of_byte last_index_of_byte sort atomic_load atomic_store atomic_xchg"
 
 struct TcWords
     field before Entry*

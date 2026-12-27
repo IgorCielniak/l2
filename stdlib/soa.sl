@@ -555,12 +555,6 @@ template Soa(T)
     [*, s:Soa, i:int | p:T] -> [*]
     word Soa.set_at Soa.__set end
 
-ifndef L2_NO_OLD_NAMES
-    # Soa.set_at, by its older name and with the struct first.
-    [*, s:Soa, p:T | i:int] -> [*]
-    word Soa.set swap Soa.__set end
-endif
-
     # Adds a copy of the struct at p at the end.
     [*, s:Soa | p:T] -> [* | s:Soa]
     word Soa.push

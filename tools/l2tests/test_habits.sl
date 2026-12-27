@@ -9,8 +9,6 @@ import arr.sl
 
 global g_text               # the program
 global g_text_n
-global g_more               # options besides (a text), and its length
-global g_more_n
 
 # The program checked: `out` its messages, a line each.
 [*, text:str | options:str] -> [*]
@@ -18,7 +16,7 @@ word check-with
     let t n o on in
         t g_text! n g_text_n!
         "p.sl" t n write-scratch 2drop
-        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args o on args g_more @ g_more_n @ args run
+        scratch l2s-in "p.sl --check --no-cache --diagnostics-format json" args o on args run
     end
 end
 
@@ -360,10 +358,6 @@ end
 
 # ---- Words of the library that have another name now
 
-# (the older names are hidden: a program without them)
-[*] -> [*]
-word without-old-names "-D L2_NO_OLD_NAMES" g_more_n! g_more! end
-
 const CONTAINERS_USED "import stdlib.sl
 import arr.sl
 import dyn_arr.sl
@@ -421,7 +415,6 @@ test-each "a word's older name is refused wherever it stands, with the new one"
     ( "dq_set" "0 1 2" "dq_set_at" 0 )
     ( "Line.set" "0 as Line 1 2" "Line.set_at" 0 )
     let a n takes takesn b m turned in
-        without-old-names
         256 strbuf_new "`" strbuf_append a n strbuf_append "` is now called `" strbuf_append b m strbuf_append "`" strbuf_append
         turned if ", and its last two inputs have changed places: [*, " strbuf_append end strbuf_str
         let h hn in
@@ -442,7 +435,6 @@ test-each "a word's older name is refused wherever it stands, with the new one"
                 ts arr_free
             end
         end
-        0 g_more_n!
     end
 end
 
@@ -474,7 +466,6 @@ test-each "a word that took its container, or left it, is refused by its older n
     ( "bitset_has?" "0 1" "bitset_contains?" "" "" "" )
     ( "strlist_has?" "0 \"a\"" "strlist_contains?" "" "" "" )
     let a n takes takesn b m be ben af afn how hown in
-        without-old-names
         256 strbuf_new "`" strbuf_append a n strbuf_append "` is now called `" strbuf_append b m strbuf_append "`" strbuf_append
         hown if ", and " strbuf_append how hown strbuf_append " its container (`" strbuf_append be ben strbuf_append b m strbuf_append af afn strbuf_append "` " strbuf_append end strbuf_str
         let h hn in
@@ -485,6 +476,5 @@ test-each "a word that took its container, or left it, is refused by its older n
             # its address: said, and no fix where another effect needs another code
             "word main &NAME drop 0 end\n" a n b m h h hn '`' last_index_of_byte hown if drop h hn "(" index_of 1 - end 0 old-refused
         end
-        0 g_more_n!
     end
 end

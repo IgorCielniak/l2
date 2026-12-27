@@ -272,47 +272,6 @@ __mc_reserve
 }
 ;
 
-# u8@, by its older name.
-[* | addr:ptr] -> [* | byte:int]
-:asm c@ {
-    mov rax, [r12]
-    mov rcx, [rel __l2_mc_hook]
-    test rcx, rcx
-    jz .go
-    lea rsi, [rel __l2_mc_map]
-    mov rdx, rax
-    shr rdx, 12
-    and edx, 0xffff
-    cmp byte [rsi + rdx], 0
-    jne .marked
-    lea rdx, [rax + 0]
-    shr rdx, 12
-    and edx, 0xffff
-    cmp byte [rsi + rdx], 0
-    je .go
-.marked:
-    lea rdx, [rel __tls_main]
-    cmp qword [rel l2_tls_on], 0
-    je .block
-    mov rdx, [gs:8]
-.block:
-    cmp qword [rdx + 49424], 0
-    jne .go
-    sub r12, 16
-    mov [r12 + 8], rax
-    mov qword [r12], 1
-    mov qword [rdx + 49424], 1
-    push rdx
-    call rcx
-    pop rdx
-    mov qword [rdx + 49424], 0
-.go:
-    mov rax, [r12]
-    movzx rax, byte [rax]
-    mov [r12], rax
-}
-;
-
 # Stores the low byte of byte at addr.
 # (--check-memory=full: as @)
 [*, addr:ptr | byte:int] -> [*]
@@ -356,58 +315,10 @@ __mc_reserve
 }
 ;
 
-# u8!, by its older name.
-[*, addr:ptr | byte:int] -> [*]
-:asm c! {
-    mov rax, [r12 + 8]
-    mov rcx, [rel __l2_mc_hook]
-    test rcx, rcx
-    jz .go
-    lea rsi, [rel __l2_mc_map]
-    mov rdx, rax
-    shr rdx, 12
-    and edx, 0xffff
-    cmp byte [rsi + rdx], 0
-    jne .marked
-    lea rdx, [rax + 0]
-    shr rdx, 12
-    and edx, 0xffff
-    cmp byte [rsi + rdx], 0
-    je .go
-.marked:
-    lea rdx, [rel __tls_main]
-    cmp qword [rel l2_tls_on], 0
-    je .block
-    mov rdx, [gs:8]
-.block:
-    cmp qword [rdx + 49424], 0
-    jne .go
-    sub r12, 16
-    mov [r12 + 8], rax
-    mov qword [r12], 257
-    mov qword [rdx + 49424], 1
-    push rdx
-    call rcx
-    pop rdx
-    mov qword [rdx + 49424], 0
-.go:
-    mov rax, [r12]
-    mov rbx, [r12 + 8]
-    add r12, 16
-    mov [rbx], al
-}
-;
 elsedef
 # The byte at addr, zero-extended.
 [* | addr:ptr:rax] -> [* | byte:int:rax]
 :asm u8@ {
-    movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
-}
-;
-
-# u8@, by its older name.
-[* | addr:ptr:rax] -> [* | byte:int:rax]
-:asm c@ {
     movzx rax, byte [rax]  ; load byte at address, zero-extend to rax
 }
 ;
@@ -424,17 +335,6 @@ elsedef
 }
 ;
 
-# u8!, by its older name.
-[*, addr:ptr | byte:int] -> [*]
-:asm c! {
-    mov rax, [r12]         ; get byte value (TOS)
-    add r12, 8             ; pop byte
-    mov rbx, [r12]         ; get address (NOS)
-    add r12, 8             ; pop address
-    mov [rbx], al          ; store low byte at address
-    ret
-}
-;
 endif
 
 # A copy of the top of the return stack (a `for` loop's counter, or what >r pushed).

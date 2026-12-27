@@ -68,24 +68,6 @@ word bitset_contains?
     2dup __bitset_in? if __bitset_at swap @ band 0 != else 2drop 0 end
 end
 
-ifndef L2_NO_OLD_NAMES
-# bitset_add, by its older name and with the set taken.
-[*, bs:ptr | i:int] -> [*]
-word bitset_set bitset_add drop end
-
-# bitset_remove, by its older name and with the set taken.
-[*, bs:ptr | i:int] -> [*]
-word bitset_clear bitset_remove drop end
-
-# bitset_toggle, by its older name and with the set taken.
-[*, bs:ptr | i:int] -> [*]
-word bitset_flip bitset_toggle drop end
-
-# bitset_contains?, by its older name.
-[*, bs:ptr | i:int] -> [* | bool]
-word bitset_has? bitset_contains? end
-endif
-
 # How many numbers are in the set.
 [* | bs:ptr] -> [* | n:int]
 word bitset_count

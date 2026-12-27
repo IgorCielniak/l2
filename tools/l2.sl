@@ -1760,7 +1760,7 @@ word cmd-effects
     let args in
         args strlist_len 0 == if "usage: l2 effects [--write] FILE..." fail end
         strlist_new "--rule" strlist_push "effects" strlist_push
-        args "--write" strlist_has? args "--check" strlist_has? or not if "--diff" strlist_push end
+        args "--write" strlist_contains? args "--check" strlist_contains? or not if "--diff" strlist_push end
         args append cmd-migrate
     end
 end command "effects"

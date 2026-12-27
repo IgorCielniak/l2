@@ -70,7 +70,7 @@
 # Expressions (print, watch, a breakpoint's if) are L2's words, on a copy of
 # the program's data stack: a local's name (a let's, a for's value), p.x@ on one that
 # has a struct's address, a global's name (its address; alone its value),
-# numbers, 'c', "text", @ c@ u8@ ... f64@, + - * / %, == != < > <= >=,
+# numbers, 'c', "text", @ u8@ ... f64@, + - * / %, == != < > <= >=,
 # and or not band bor bxor shl shr, f+ f- f* f/ f< f>, dup drop swap over nip
 # rot, streq.  `print n 3 > s "x" streq and`.  Nothing is written.
 #
@@ -2439,7 +2439,7 @@ end
 
 const BINARIES "+ - * / % == != < > <= >= and or band bor bxor shl shr sar f+ f- f* f/ f< f>"
 const SHUFFLES "dup drop swap over nip rot not neg 2dup 2drop"
-const LOADS "@ c@ u8@ i8@ u16@ i16@ u32@ i32@ f64@ f32@"
+const LOADS "@ u8@ i8@ u16@ i16@ u32@ i32@ f64@ f32@"
 
 # Where the word is in the list (-1: it is not).
 [*, words:ptr, words_len:int, addr:ptr | len:int] -> [* | i:int]

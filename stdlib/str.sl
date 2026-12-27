@@ -1420,12 +1420,6 @@ _sl-register
 [*, sl:ptr, addr:ptr | len:int] -> [* | bool]
 word strlist_contains? strlist_index_of 0 >= end
 
-ifndef L2_NO_OLD_NAMES
-# strlist_contains?, by its older name.
-[*, sl:ptr, addr:ptr | len:int] -> [* | bool]
-word strlist_has? strlist_contains? end
-endif
-
 # Calls the quotation fn with each string of the
 # list, first to last, on top of the caller's stack.
 [*, sl:ptr | fn:(... text:str -> ...)] -> [*]

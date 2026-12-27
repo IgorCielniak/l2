@@ -71,12 +71,6 @@ end
 [*, set:ptr | x:any] -> [* | bool]
 word iset_contains? hm_contains? end
 
-ifndef L2_NO_OLD_NAMES
-# iset_contains?, by its older name and with the set left under its result.
-[*, set:ptr | any] -> [*, set:ptr | bool]
-word iset_has? over swap hm_contains? end
-endif
-
 # Removes x; removed is 1 when it was a member.
 [*, set:ptr | x:any] -> [*, set:ptr | removed:bool]
 word iset_remove hm_remove end
@@ -258,16 +252,6 @@ end
 # 1 when the string is a member, else 0.
 [*, set:ptr, addr:ptr | len:int] -> [* | bool]
 word sset_contains? 2dup fnv1a64 __sset_find nip end
-
-ifndef L2_NO_OLD_NAMES
-# sset_slot, by its older name and with the set left under its result.
-[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | slot:ptr]
-word sset_find 2 pick -rot sset_slot end
-
-# sset_contains?, by its older name and with the set left under its result.
-[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | bool]
-word sset_has? 2 pick -rot sset_contains? end
-endif
 
 # Removes the string (and frees the set's copy); removed is 1 when it was
 # a member.

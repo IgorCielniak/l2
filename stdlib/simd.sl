@@ -109,12 +109,6 @@ inline word v2f_lane 1 band if drop else nip end as float end
 [*, v:v2f, i:int | x:float] -> [* | w:v2f]
 inline word v2f_set_lane swap 1 band if rot drop swap else nip end as v2f end
 
-ifndef L2_NO_OLD_NAMES
-# v2f_set_lane, by its older name and with the value first.
-[*, v:v2f, float | i:int] -> [* | w:v2f]
-inline word v2f_set swap v2f_set_lane end
-endif
-
 [*, v2f:xmm1 | y:v2f:xmm0] -> [* | z:v2f:xmm1]
 :asm v2f+ { addpd xmm1, xmm0 } ;
 
@@ -332,12 +326,6 @@ inline word v4f_lane _v4f_bits _f32_float end
 # v with x in lane i.
 [*, v:v4f, i:int | x:float] -> [* | w:v4f]
 inline word v4f_set_lane _float_f32 swap _v4f_put end
-
-ifndef L2_NO_OLD_NAMES
-# v4f_set_lane, by its older name and with the value first.
-[*, v:v4f, float | i:int] -> [* | w:v4f]
-inline word v4f_set swap v4f_set_lane end
-endif
 
 [*, v4f:xmm1 | y:v4f:xmm0] -> [* | z:v4f:xmm1]
 :asm v4f+ { addps xmm1, xmm0 } ;
@@ -558,12 +546,6 @@ inline word v4i_lane _v4i_bits sext32 end
 [*, v:v4i, i:int | x:int] -> [* | w:v4i]
 inline word v4i_set_lane swap _v4i_put end
 
-ifndef L2_NO_OLD_NAMES
-# v4i_set_lane, by its older name and with the value first.
-[*, v:v4i, int | i:int] -> [* | w:v4i]
-inline word v4i_set swap v4i_set_lane end
-endif
-
 [*, v4i:xmm1 | y:v4i:xmm0] -> [* | z:v4i:xmm1]
 :asm v4i+ { paddd xmm1, xmm0 } ;
 
@@ -773,12 +755,6 @@ inline word v2i_lane 1 band if drop else nip end as int end
 [*, v:v2i, i:int | x:int] -> [* | w:v2i]
 inline word v2i_set_lane swap 1 band if rot drop swap else nip end as v2i end
 
-ifndef L2_NO_OLD_NAMES
-# v2i_set_lane, by its older name and with the value first.
-[*, v:v2i, int | i:int] -> [* | w:v2i]
-inline word v2i_set swap v2i_set_lane end
-endif
-
 [*, v2i:xmm1 | y:v2i:xmm0] -> [* | z:v2i:xmm1]
 :asm v2i+ { paddq xmm1, xmm0 } ;
 
@@ -946,12 +922,6 @@ word v16b_set_lane
         as v16b
     end
 end
-
-ifndef L2_NO_OLD_NAMES
-# v16b_set_lane, by its older name and with the value first.
-[*, v:v16b, int | i:int] -> [* | w:v16b]
-word v16b_set swap v16b_set_lane end
-endif
 
 [*, v16b:xmm1 | y:v16b:xmm0] -> [* | z:v16b:xmm1]
 :asm v16b+ { paddb xmm1, xmm0 } ;

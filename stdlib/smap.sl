@@ -197,16 +197,6 @@ end
 [*, sm:ptr, key_addr:ptr | key_len:int] -> [* | bool]
 word smap_contains? smap_find nip end
 
-ifndef L2_NO_OLD_NAMES
-# smap_find, by its older name and with the map left under its results.
-[*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr, value:any | found:bool]
-word smap_get 2 pick -rot smap_find end
-
-# smap_contains?, by its older name and with the map left under its result.
-[*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | bool]
-word smap_has? 2 pick -rot smap_contains? end
-endif
-
 # Removes the key: 1, or 0 when the map lacks it.
 [*, sm:ptr, key_addr:ptr | key_len:int] -> [*, sm:ptr | bool]
 word smap_remove

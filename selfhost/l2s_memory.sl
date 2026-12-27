@@ -709,8 +709,8 @@ word mz-roots-make
     "a_free" "-x-" "" mz-root
     "hrealloc" "x-" "n" mz-root
     "realloc map_realloc blk_realloc" "x--" "n" mz-root
-    "c@ w@ d@ u8@ u16@ u32@ i8@ i16@ i32@ b@ h@ f@ f32@ be32@ be64@ atomic_load strlen" "r" "c" mz-root
-    "c! w! d! u8! u16! u32! b! h! f! f32! +! atomic_store be32! be64!" "wk" "" mz-root
+    "w@ d@ u8@ u16@ u32@ i8@ i16@ i32@ b@ h@ f@ f32@ be32@ be64@ atomic_load strlen" "r" "c" mz-root
+    "w! d! u8! u16! u32! b! h! f! f32! +! atomic_store be32! be64!" "wk" "" mz-root
     "memcpy" "wr-" "02" mz-root
     "memmove" "wr-" "" mz-root
     "memset memset_bytes" "w--" "" mz-root

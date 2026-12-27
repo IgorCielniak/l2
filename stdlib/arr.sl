@@ -89,12 +89,6 @@ end
 [*, arr:ptr | i:int] -> [* | ptr]
 word arr_addr 8 * + 8 + end
 
-ifndef L2_NO_OLD_NAMES
-# arr_addr, by its older name.
-[*, i:int | arr:ptr] -> [* | ptr]
-word arr_item_ptr swap arr_addr end
-endif
-
 # The number of elements in the list.
 [* | arr:ptr] -> [* | len:int]
 word arr_len @ end
@@ -124,12 +118,6 @@ end
 # Set element in built-in static array
 [*, arr:ptr, i:int | any] -> [*]
 word arr_set_at -rot arr_addr swap ! end
-
-ifndef L2_NO_OLD_NAMES
-# arr_set_at, by its older name and with the value first.
-[*, arr:ptr, any | i:int] -> [*]
-word arr_set swap arr_set_at end
-endif
 
 # Free built-in static array allocation produced by list literals.
 [* | arr:ptr] -> [*]

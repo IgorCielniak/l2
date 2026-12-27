@@ -170,12 +170,6 @@ word dq_get __dq_slot @ end
 [*, dq:ptr, i:int | any] -> [*]
 word dq_set_at -rot __dq_slot swap ! end
 
-ifndef L2_NO_OLD_NAMES
-# dq_set_at, by its older name.
-[*, dq:ptr, i:int | any] -> [*]
-word dq_set dq_set_at end
-endif
-
 # Removes every element, keeping the buffer.
 [* | dq:ptr] -> [* | dq:ptr]
 word dq_clear

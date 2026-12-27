@@ -172,7 +172,7 @@
 
 (defconst l2-builtins
   '("dup" "drop" "swap" "over" "rot" "-rot" "nip" "tuck" "pick" "2dup" "2drop" "2swap"
-    ">r" "r>" "r@" "rdrop" "@" "!" "u8@" "u8!" "c@" "c!" "@64" "!64" "call" "jmp" "depth" "emit" "syscall")
+    ">r" "r>" "r@" "rdrop" "@" "!" "u8@" "u8!" "@64" "!64" "call" "jmp" "depth" "emit" "syscall")
   "Stack and memory primitives.")
 
 (defun l2--words-re (words)

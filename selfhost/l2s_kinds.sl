@@ -2222,9 +2222,9 @@ end
 [*, addr:ptr | n:int] -> [* | class:int]
 word kw-memory
     match
-        ["c@" | "u8@" | "i8@" | "u16@" | "i16@" | "u32@" | "i32@"] => 1
+        ["u8@" | "i8@" | "u16@" | "i16@" | "u32@" | "i32@"] => 1
         ["be16@" | "be32@" | "be64@" | "cell@" | "cell!" | "strlen"] => 1
-        ["c!" | "u8!" | "u16!" | "u32!" | "be16!" | "be32!" | "be64!" | "+!"] => 2
+        ["u8!" | "u16!" | "u32!" | "be16!" | "be32!" | "be64!" | "+!"] => 2
         ["memcpy" | "memmove" | "memcmp" | "memeq"] => 3
         ["memset" | "memset_bytes"] => 4
         [_] => 0

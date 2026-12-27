@@ -120,12 +120,6 @@ template Vec(T)
     [*, v:Vec, i:int | x:T] -> [*]
     inline word Vec.set_at da_set_at end
 
-ifndef L2_NO_OLD_NAMES
-    # Vec.set_at, by its older name and with the value first.
-    [*, v:Vec, T | i:int] -> [*]
-    inline word Vec.set swap da_set_at end
-endif
-
     # The last element (0 when there is none).
     [* | v:Vec] -> [* | T]
     inline word Vec.last da_last as T end
@@ -241,12 +235,6 @@ template Queue(T)
     [*, q:Queue, i:int | x:T] -> [*]
     inline word Queue.set_at dq_set_at end
 
-ifndef L2_NO_OLD_NAMES
-    # Queue.set_at, by its older name.
-    [*, q:Queue, i:int | T] -> [*]
-    inline word Queue.set dq_set_at end
-endif
-
     [* | q:Queue] -> [* | q:Queue]
     inline word Queue.clear dq_clear as Queue end
 
@@ -290,16 +278,6 @@ template Map(K V) needs K.hash K.eq
 
     [*, m:Map | k:K] -> [* | bool]
     inline word Map.contains? _if-plain K.hash K.eq | hm_contains? Map.__in? end
-
-ifndef L2_NO_OLD_NAMES
-    # Map.find, by its older name and with the Map left under its results.
-    [*, m:Map | k:K] -> [*, m:Map, v:V | found:bool]
-    word Map.get over swap Map.find end
-
-    # Map.contains?, by its older name and with the Map left under its result.
-    [*, m:Map | k:K] -> [*, m:Map | bool]
-    word Map.has? over swap Map.contains? end
-endif
 
     # Takes k out (removed 0: it was not in the Map).
     [*, m:Map | k:K] -> [*, m:Map | removed:bool]
@@ -415,16 +393,6 @@ template StrMap(V)
     [*, m:StrMap | key:str] -> [* | bool]
     inline word StrMap.contains? smap_contains? end
 
-ifndef L2_NO_OLD_NAMES
-    # StrMap.find, by its older name and with the StrMap left under its results.
-    [*, m:StrMap | key:str] -> [*, m:StrMap, v:V | found:bool]
-    word StrMap.get 2 pick -rot StrMap.find end
-
-    # StrMap.contains?, by its older name and with the StrMap left under its result.
-    [*, m:StrMap | key:str] -> [*, m:StrMap | bool]
-    word StrMap.has? 2 pick -rot StrMap.contains? end
-endif
-
     # Takes the key out (removed 0: it was not in the StrMap).
     [*, m:StrMap | key:str] -> [*, m:StrMap | removed:bool]
     inline word StrMap.remove smap_remove end
@@ -466,12 +434,6 @@ template Set(T) needs T.hash T.eq
 
     [*, s:Set | T] -> [* | bool]
     inline word Set.contains? _if-plain T.hash T.eq | iset_contains? Set.__in? end
-
-ifndef L2_NO_OLD_NAMES
-    # Set.contains?, by its older name and with the Set left under its result.
-    [*, s:Set | T] -> [*, s:Set | bool]
-    word Set.has? over swap Set.contains? end
-endif
 
     # Takes x out (removed 0: it was no member).
     [*, s:Set | x:T] -> [*, s:Set | removed:bool]

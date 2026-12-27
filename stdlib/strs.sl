@@ -121,20 +121,6 @@ word strs_remove_at
     end
 end
 
-ifndef L2_NO_OLD_NAMES
-# strs_reset, by its older name and with the list taken.
-[* | sl:ptr] -> [*]
-word strs_clear strs_reset drop end
-
-# strs_take_at, by its older name and with the list taken.
-[*, sl:ptr | i:int] -> [* | own s:str]
-word strs_take strs_take_at rot drop end
-
-# strs_remove_at, by its older name and with the list taken.
-[*, sl:ptr | i:int] -> [*]
-word strs_remove strs_remove_at drop end
-endif
-
 # Replaces string i, which is freed, by the string itself (see strs_push_own);
 # i must be in the list.
 [*, sl:ptr, i:int | own s:str] -> [*]

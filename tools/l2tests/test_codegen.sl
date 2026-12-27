@@ -1236,33 +1236,19 @@ word main 64 alloc let p in p 9 put p i32@ puti 5 zero puti cr p 64 free end 0 e
     end
 end
 
-# The assembly of a program that reads bytes with READ and writes them with
-# WRITE: at run time, at compile time, in a quotation, by address.
-[*, read:ptr, read_len:int, write:ptr, write_len:int, flags:ptr | flags_len:int] -> [*, addr:ptr | len:int]
-word bytes-asm
-    let r rn w wn f fn in
-        "by.sl" "import stdlib.sl
+const BYTES "import stdlib.sl
 import quot.sl
-word sum let p n in 0 n for i in p i + R + end end end
-word fill let p n v in n for i in p i + v W 1 v+! end end end noinline
-word twice q( dup R swap R + ) qcall end
-word by &R call end
-word ct 8 alloc dup 300 W dup R swap 8 free `$(0 +)` emit end immediate
+word sum let p n in 0 n for i in p i + u8@ + end end end
+word fill let p n v in n for i in p i + v u8! 1 v+! end end end noinline
+word twice q( dup u8@ swap u8@ + ) qcall end
+word by &u8@ call end
+word ct 8 alloc dup 300 u8! dup u8@ swap 8 free `$(0 +)` emit end immediate
 word main 16 alloc let p in p 16 250 fill p 16 sum puti cr p twice puti cr p by puti cr ct puti cr p 16 free end 0 end
-" "R" r rn replace "W" w wn replace write-scratch
-        "by.asm" scratch-path "--emit-asm " f fn str_cat compile
-        "by.asm" read-scratch
-    end
-end
+"
 
-test-each "c@ and c! are u8@ and u8!, by their older names" ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-memory" ) ( "--check-memory=full" )
+test-each "u8@ and u8!: at run time, at compile time, in a quotation, by address" ( "" ) ( "-O0" ) ( "-O2" ) ( "-O3" ) ( "--check-memory" ) ( "--check-memory=full" )
     let f fn in
-        "c@" "c!" f fn bytes-asm "w_c_21" "w_u8_21" replace "w_c_40" "w_u8_40" replace
-        "by.sl" scratch-path "by" scratch-path f fn compile
-        "by" scratch-path stdout-of "1560\n500\n250\n44\n" assert-str=
-        "u8@" "u8!" f fn bytes-asm
-        # (the memory checks keep the words' names, for their reports)
-        f fn "--check" starts_with? if 2drop 2drop else assert-str= end
+        "by.sl" BYTES write-scratch 2drop
         "by.sl" scratch-path "by" scratch-path f fn compile
         "by" scratch-path stdout-of "1560\n500\n250\n44\n" assert-str=
     end

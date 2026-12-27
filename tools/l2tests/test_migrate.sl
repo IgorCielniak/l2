@@ -918,7 +918,7 @@ word three? 3 == end
 [* | int] -> [* | is:bool]
 word odd 1 band end
 
-word a let s n in n 0 > if s c@ '#' == else 0 end if 1 else 2 end end end
+word a let s n in n 0 > if s u8@ '#' == else 0 end if 1 else 2 end end end
 word b let n in
     n 0 > if
         # why
@@ -955,7 +955,7 @@ test "conditions become and-if and or-if, values stay ifs, the program the same"
     out "sh.sl:26:19: short: undecided: a comment beside its `else 0 end`" assert-contains
     "sh.sl" read-scratch let t tn in
         t tn "import stdlib.sl\nimport short_circuit.sl\n\n[* | int] -> [* | is:bool]\nword three?" assert-contains
-        t tn "in n 0 > and-if s c@ '#' == end if 1 else 2 end end end" assert-contains
+        t tn "in n 0 > and-if s u8@ '#' == end if 1 else 2 end end end" assert-contains
         t tn "    n 0 > and-if\n        # why\n        n odd\n    end\nend end" assert-contains
         t tn "word c let n in n 5 == or-if n three? end end end" assert-contains
         t tn "word d let n in n and-if n 1 - end if 7" assert-contains
@@ -1253,16 +1253,14 @@ test "a call in a Markdown text whose inputs are not known"
     out "p/t.md:1:46: order: undecided: the last two inputs have changed places: write the call by hand" assert-contains
 end
 
-# A program before and after: the same is printed.
+# The program after it prints what it did with the older words.
 test "the program does the same"
     "import stdlib.sl\nimport dyn_arr.sl\nimport arr.sl\nword main\n    4 da_new 5 da_push 6 da_push 7 da_push let a in\n        a 50 0 da_set a dup 1 da_get 1 + 1 da_set 70 a swap 2 da_set\n        3 for i in a i da_get puti cr end\n    end\n    [ 1 2 3 ] let l in l 9 1 arr_set 1 l arr_item_ptr @ puti cr end\n    0\nend\n"
     let t tn in
         "r.sl" t tn write-scratch 2drop
-        scratch l2s-in "r.sl -o r --no-cache" args run code 0 assert=
-        "r" scratch-path cmd_new run out "50\n7\n70\n9\n" assert-str=
         "r.sl" t tn order-migrated t tn streq assert-false
         code 0 assert=
-        scratch l2s-in "r.sl -o r --no-cache -D L2_NO_OLD_NAMES" args run code 0 assert=
+        scratch l2s-in "r.sl -o r --no-cache" args run code 0 assert=
         "r" scratch-path cmd_new run out "50\n7\n70\n9\n" assert-str=
     end
 end

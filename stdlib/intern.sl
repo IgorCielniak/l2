@@ -88,12 +88,6 @@ word intern_id
     end
 end
 
-ifndef L2_NO_OLD_NAMES
-# intern_id, by its older name and with the table left under its result.
-[*, tbl:ptr, addr:ptr | len:int] -> [*, tbl:ptr | id:int]
-word intern_find 2 pick -rot intern_id end
-endif
-
 # The table's copy of the string with that id.
 [*, tbl:ptr | id:int] -> [*, addr:ptr | len:int]
 word intern_str

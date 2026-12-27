@@ -317,16 +317,6 @@ end
 [*, hm:ptr | key:any] -> [* | bool]
 word hm_contains? __hm_probe nip end
 
-ifndef L2_NO_OLD_NAMES
-# hm_find, by its older name and with the map left under its results.
-[*, hm:ptr | key:any] -> [*, hm:ptr, val:any | found:bool]
-word hm_get over swap hm_find end
-
-# hm_contains?, by its older name and with the map left under its result.
-[*, hm:ptr | key:any] -> [*, hm:ptr | bool]
-word hm_has? over swap hm_contains? end
-endif
-
 # Delete a key. Returns 1 if deleted, 0 if not found.
 [*, hm:ptr | key:any] -> [*, hm:ptr | deleted_flag:bool]
 word hm_remove

@@ -582,7 +582,7 @@ any other.
 ### `c@` and `c!` are `u8@` and `u8!`
 
 The words that read and write a byte are called `u8@` and `u8!`, as `u16@` and `u32@` are. The old
-names were a trap: in a block with a local `c`, `c!` sets the local and writes no byte.
+names, which are gone, were a trap: in a block with a local `c`, `c!` sets the local and writes no byte.
 
 The rule is `bytes`: `l2 migrate --rule bytes --write .` runs only this one. A directory stands for its `.sl` and `.md` files; any other file with L2 in it (a C program that
 calls `l2_eval`, an editor's file) is named itself.

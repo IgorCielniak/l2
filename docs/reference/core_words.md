@@ -109,8 +109,8 @@ caught outside a generator puts back the ones of the `try`.
 A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
 regions of that length as equal. `uint>buf [*, buf:ptr, n:int, base:int | width:int] -> [* | end:ptr]`
 writes an unsigned number in base 2 to 36 at buf, zero-padded to width digits,
-and `hex_char` and `hex_digit_value` convert one digit. `u8@` and `u8!` were called `c@` and `c!`, names
-that still work; `l2 migrate --rule bytes --write .` writes the new ones ([tools](../tools.md#c-and-c-are-u8-and-u8)). mem.sl has the sized loads and stores, little
+and `hex_char` and `hex_digit_value` convert one digit. `u8@` and `u8!` were called `c@` and `c!`;
+`l2 migrate --rule bytes --write .` writes the new names ([tools](../tools.md#c-and-c-are-u8-and-u8)). mem.sl has the sized loads and stores, little
 endian: `u16@ i16@ u32@ i32@ i8@` load and zero- or sign-extend, `u16! u32!`
 store the low bytes, `f32@` and `f32!` load and store a 32-bit float (a double
 on the stack), and `sext8 sext16 sext32 zext32` extend a value already on

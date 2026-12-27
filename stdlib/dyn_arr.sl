@@ -149,12 +149,6 @@ word da_set_at
     -rot swap da_data swap 8 * + swap !
 end
 
-ifndef L2_NO_OLD_NAMES
-# da_set_at, by its older name and with the value first.
-[*, arr:ptr, any | i:int] -> [*]
-word da_set swap da_set_at end
-endif
-
 # A new array with the same elements, its capacity the length (at least
 # 1); the original is unchanged.  Free it with da_free.
 [* | dyn_arr:ptr] -> [* | own dyn_arr_copy:ptr]

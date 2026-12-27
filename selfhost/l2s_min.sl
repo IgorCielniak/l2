@@ -143,14 +143,14 @@
 } ;
 
 [* | any] -> [* | int]
-:asm c@ {
+:asm u8@ {
     mov rax, [r12]
     movzx eax, byte [rax]
     mov [r12], rax
 } ;
 
 [*, any | any] -> [*]
-:asm c! {
+:asm u8! {
     mov rax, [r12]
     mov rbx, [r12 + 8]
     add r12, 16
@@ -248,14 +248,14 @@ word outbuf base 33554432 + end
 
 [* | int] -> [*]
 word emit
-    outbuf out-n @ + swap c!
+    outbuf out-n @ + swap u8!
     out-n out-n @ 1 + !
 end
 
 [*, ptr | int] -> [*]
 word put
     while dup 0 > do
-        over c@ emit
+        over u8@ emit
         1 - swap 1 + swap
     end
     drop drop
@@ -292,7 +292,7 @@ end
 word err 2 sys-write drop end
 
 [*] -> [*]
-word err-nl scratch 10 c! scratch 1 err end
+word err-nl scratch 10 u8! scratch 1 err end
 
 # ---- Input -----------------------------------------------------------------
 
@@ -310,7 +310,7 @@ end
 word more cur @ in-end @ < end
 
 [*] -> [* | int]
-word peek cur @ c@ end
+word peek cur @ u8@ end
 
 [*] -> [*]
 word adv cur cur @ 1 + ! end
@@ -446,7 +446,7 @@ word push-string
     "L" put dup num ": db " put
     tok @ 1 + tok-len @ 2 -
     while dup 0 > do
-        over c@ num "," put
+        over u8@ num "," put
         1 - swap 1 + swap
     end
     drop drop
@@ -463,8 +463,8 @@ word digit? dup 47 > swap 58 < * end
 
 [*] -> [* | any]
 word number?
-    tok @ c@ digit?
-    tok @ c@ 45 == tok-len @ 1 > * tok @ 1 + c@ digit? * +
+    tok @ u8@ digit?
+    tok @ u8@ 45 == tok-len @ 1 > * tok @ 1 + u8@ digit? * +
 end
 
 [*] -> [*]
@@ -482,7 +482,7 @@ word kind
     "if" tok= if drop 1 end
     "while" tok= if drop 2 end
     number? if drop 3 end
-    tok @ c@ 34 == if drop 4 end
+    tok @ u8@ 34 == if drop 4 end
 end
 
 # Tokens compiled up to the one that ends them: 0 end, 1 else, 2 do, 3 the

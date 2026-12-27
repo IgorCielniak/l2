@@ -5693,7 +5693,7 @@ word wt-draft-of
                 end
                 let f fn in
                     f fn realpath f fn str_free let q qn res in
-                        res 0 == if in_set @ q qn smap_get rot drop q qn str_free else 0 0 end
+                        res 0 == if in_set @ q qn smap_find q qn str_free else 0 0 end
                     end
                 end
                 if r rn str_free ret end drop

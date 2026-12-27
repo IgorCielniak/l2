@@ -67,16 +67,6 @@ word ring_add
     end
 end
 
-ifndef L2_NO_OLD_NAMES
-# ring_reset, by its older name and with the ring taken.
-[* | r:Ring] -> [*]
-word ring_clear ring_reset drop end
-
-# ring_add, by its older name and with the ring taken.
-[*, r:Ring | any] -> [*]
-word ring_push ring_add drop end
-endif
-
 # The last n cells, or as many as there are, the oldest first: an array that is
 # good until the next push.
 [*, r:Ring | n:int] -> [*, vals:ptr | n:int]

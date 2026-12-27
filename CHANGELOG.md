@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2 reduce FILE.sl -- COMMAND` makes a small program out of a large one that still fails in the same way; also `--error CODE`, `--crash`, `--hangs SECONDS`, `--differs -O0 -O3`, and `--fine-with L2S` for a compiler's bug. Each try runs where it can change no file and reach no other process. `l2 fuzz --save` tells the line for a crash it found. See [docs/tools.md](docs/tools.md#a-small-program-that-still-fails).
 - `libs/bpf.sl`: small programs that the Linux kernel runs (eBPF), written in L2 in the same file as the rest: `bpf-program "tracepoint/..."` after a word, `bpf-map` for the tables, `bpf_attach`, `bpf_add_at`, `bpf_each`. They hook tracepoints, functions of the kernel and a cgroup's packets. What such a program cannot use is an error at its line, and when the kernel refuses one, `bpf_error` tells the line of L2 and what to change. The compiler did not change.
 - `libs/bpf_net.sl`: how many bytes each program sends and receives (tcp and udp), counted in the kernel.
 - `sudo l2 top` shows what each program sends and receives: in the network view, as the columns SEND/s and RECV/s on a wide screen, by `--sort send` and `--sort receive`, and as `sent` and `received` in `--json`. Without root it says in a line why not; `--no-bpf` turns it off.

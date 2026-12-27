@@ -33,6 +33,7 @@ compiler):
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
 | `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
 | `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+| `l2 reduce FILE.sl -- COMMAND` | a small program out of a large one that still fails in the same way ([below](#a-small-program-that-still-fails)) |
 | `l2 migrate --rule NAME PATH...` | source written anew for a change of the language (below) |
 | `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
@@ -365,6 +366,73 @@ commit found is.
 
 In the L2 repository a step is built with `./build.sh`; `--bench` builds only the compiler, from
 its seed.
+
+## A small program that still fails
+
+A bug that shows in a large program is hard to look at and hard to report. `l2 reduce` cuts the
+program down while it still fails in the same way, and prints what is left. Your file is not
+changed.
+
+```
+$ l2 reduce big.sl --differs -O0 -O3
+l2 reduce: with -O0 the program ends with status 0, with -O3 it prints something else
+import hma.sl
+word a
+    match
+        [ 0 ] =>
+        [9223372036854775807] =>
+        [ 1 ] =>
+        [-7] =>
+        [3] => 1
+    end
+end noinline
+word main
+    3 a puti
+end
+l2 reduce: 10234 tokens down to 35 in 410 runs, 39 seconds
+```
+
+What "fails" is, you say with one of these:
+
+| Question | The smaller program must |
+|---|---|
+| `-- COMMAND` | make COMMAND end with status 0. It runs in the program's folder, where the file of that name is the one being tried; `{}` stands for its path. One argument with spaces is a shell's line |
+| `--error CODE` | give this error (`error[CODE]`, or a part of the message of one without a code), with the same message and no other kind of error |
+| `--crash` | end by the same signal in the same word. When it is the compiler that crashes only the signal is compared: `--fine-with` helps |
+| `--hangs SECONDS` | work for more than SECONDS of CPU time, or wait for ever, in the same word. These are two reasons: a loop does not turn into a deadlock, and threads that wait for each other do not turn into one that waits |
+| `--differs A B` | do something else when it is built with the options B than with A. It must do the same each time, and `--check-memory` and `--check-dstack` must find nothing |
+
+COMMAND's status is the other way round than for `l2 bisect`: 0 means "still fails". So look for
+the message, not only for a failure, or any broken program will do:
+
+```
+l2 reduce big.sl -- 'l2 run {} 2>&1 | grep -q "wrong total"'
+```
+
+For a bug of the compiler `--fine-with L2S` names one that does it right, such as the last good
+version. What that one makes of the smaller program must not fail. `--compiler L2S` is the one with
+the bug, when it is not the installed one. Other options (`-O3`, `-I DIR`) go to the compiler, and
+what follows `--` to the program, but for a COMMAND.
+
+It cuts whole parts first: the files the program imports are put in, then words get empty bodies,
+then what is not used goes, then statements, blocks, lines, and at last tokens. Numbers, strings
+and names get short at the end. `--pull` cuts the library's words too. The result does not depend on
+`--jobs`, and Ctrl-C or `--time SECONDS` gives the smallest so far.
+
+The whole program is run five times first. When it does not fail, or not each time, it says so
+with the count. For what fails now and then `--tries N` tries each program up to N times.
+
+**What a cut program may do.** A program with parts missing can do what the whole one never did:
+delete a path that is now shorter, or send a signal to every process. So each one runs in a system
+of its own (Linux's namespaces; it needs no rights). It can read all files. What it writes in its
+folder and in `/tmp` stays in memory and is gone afterwards, and everything else cannot be written.
+It sees only its own processes, and no network (`--network` allows that). It may take 1 GB of memory
+(`--memory MB`) and four times the CPU time it takes at first (`--limit SECONDS`).
+
+Some systems and containers refuse this to programs without rights. Then `l2 reduce` runs no
+program, and no compiler for a program with code of compile time, and says why. `--error` goes on for
+the others. `--unsafe` runs them all the same, in a folder of their own that has the files
+the program imports and embeds; `--with PATH` puts more in it.
 
 ## Repeated code made a word
 

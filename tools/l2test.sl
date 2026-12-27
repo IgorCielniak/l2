@@ -2726,10 +2726,26 @@ word receive-result
     end
 end
 
+# A program that names a file in /tmp is run by one l2test at a time: the modes of
+# the matrix run side by side, and one would take the file away from another.  (The
+# lock ends with this process.)
+[* | c:Case] -> [*]
+word tmp-lock
+    c-src slurp not if 2drop ret end
+    let a n in
+        a n "\"/tmp/" contains? if
+            "/tmp/l2test-files.lock" 0x80241 438 open_file
+            dup 0 >= if 2 syscall.flock drop else drop end
+        end
+        a n str_free
+    end
+end
+
 # Runs the case in this (forked) process and ends it.
 [* | c:Case] -> [*]
 word case-process
     let c in
+        c tmp-lock
         monotonic_ns
         c run-case
         monotonic_ns swap - c swap Case.ns!

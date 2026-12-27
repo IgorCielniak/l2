@@ -147,7 +147,7 @@ test "build.sh install, uninstall and the packages"
             p pn "bin/l2" path_join cmd_new "version" cmd_arg "--compiler" cmd_arg "l2s" cmd_arg run
             out "(l2s)" assert-contains
             p pn "bin/l2" path_join cmd_new "stack" cmd_arg "p.sl" cmd_arg "main" cmd_arg w wn cmd_cwd run
-            code 0 assert= out "\"installed\"  [addr len]" assert-contains
+            code 0 assert= out "\"installed\"  [addr:ptr len:int]" assert-contains
             # (--live: the library the installed l2s links to it)
             "work/v.sl" "import stdlib.sl\nimport time.sl\nword v 1 end\nword main 500 for v 2 == if 2 puti cr 500 sleep_ms 0 ret end 20 sleep_ms end 1 end\n" write-scratch 2drop
             "cd work && mkdir -m 700 rt && export XDG_RUNTIME_DIR=/proc/self/cwd/rt && P='" p pn str_cat "'

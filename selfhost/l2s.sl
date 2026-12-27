@@ -17047,7 +17047,7 @@ word compile-token
     tok @ c@ '"' == if '"' closed? else 0 end if
         tok @ tok-len @ pv-string-text pv-pend-set
         fv-lit tok @ ! fv-litn tok-len @ ! fv-litc tok-count @ !
-        2 lg-op0 push-string ret
+        2 tok-len @ 2 == 0 lg-op push-string ret
     end
     tok @ c@ '\'' == if '\'' closed? else 0 end if char-value dup 1 swap 0 lg-op push-value ret end
     quote-tok? if tok @ tok-len @ pv-quote-text pv-pend-set end

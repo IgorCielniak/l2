@@ -747,7 +747,10 @@ word same-code
                             w.name@ w.name_len@ asm-name
                             let sb in
                                 l sb strbuf_str word-code r sb strbuf_str word-code
-                                let p pn q qn in pn 0 != p pn q qn streq and not if out w da_push out! end end
+                                let p pn q qn in
+                                    pn 0 != p pn q qn streq and not if out w da_push out! end
+                                    pn if p pn str_free end qn if q qn str_free end
+                                end
                                 sb strbuf_free
                             end
                         end

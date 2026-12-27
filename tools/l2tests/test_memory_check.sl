@@ -94,12 +94,15 @@ test "a word's own buffer is freed, or a literal"
     # (int>str: `tmp` in its effect; the crash comes far away from there)
     "memory" "word f let k in\n k int>str let a n in a n puts\n a n str_free end end end" told
     "4 the result of `int>str` (line 3) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
+    "memory" "word f \"ab\" let a n in\n n if a hfree end end end" told
+    "3 a string literal (line 2) is freed: it is a part of the program\n" assert-str=
     # (also through a word that gives it back)
     "memory" "word name int>str end\nword f 3 name str_free end" told
     "3 the result of `name` (line 3) is freed: it is the word's own buffer, which a later call overwrites\n" assert-str=
     "memory" "word f \"ab\" let a n in a n puts\n a hfree end end" told
     "3 a string literal (line 2) is freed: it is a part of the program\n" assert-str=
     "word f 5 int>str str_copy str_free end" silent
+    "word f \"\" let s:str in 3 for s.len if s str_free end \"a\" \"b\" str_cat s! end s str_free end end" silent
     "word f let k in k if \"a\" \"b\" str_cat else k int>str end let a n in a n puts k if a n str_free end end end end" silent
     "word f let k in 0 0 let a n in k if \"a\" \"b\" str_cat n! a! end a if a n str_free end end end end" silent
 end

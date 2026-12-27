@@ -1264,7 +1264,8 @@ word mz-op
             o.kind@ match
                 [0 | 6] =>
                 [1] => o.a@ mv-num mz-push
-                [2] => MV_TEXT pc + mv-num mz-push MV_SOME mz-push
+                # (an empty text: `s.len if s str_free end` does not free it)
+                [2] => MV_TEXT pc + mv-num mz-push o.a@ if MV_NUM else MV_SOME end mz-push
                 [3] => o mz-word
                 [4] => t mz-branch
                 [5] => t if t 1 - mz-go end 0 mz-alive!

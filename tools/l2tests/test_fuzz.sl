@@ -113,6 +113,9 @@ word removes let a n in n 3 == if \"keep.txt\" unlink else 0 end end end
 #writes [* | s:str] -> [* | n:int]
 word writes let a n in n 3 == if \"keep.txt\" \"gone\" file_write else 0 end end end
 
+#names [* | s:str] -> [* | n:int]
+word names let a n in n 3 == if 0 0 syscall.pivot_root else 0 end end end
+
 #starts [* | s:str] -> [* | n:int]
 word starts let a n in n 3 == if \"rm keep.txt\" run_shell else 0 end end end
 
@@ -235,7 +238,7 @@ end
 
 # The word is stopped before it does anything outside the process.
 test-each "a word that would change files or start programs"
-    ( "removes" "unlink" ) ( "writes" "open, for writing" ) ( "starts" "" )
+    ( "removes" "unlink" ) ( "writes" "open, for writing" ) ( "starts" "" ) ( "names" "number 155" )
     let w wn c cn in
         bugs w wn fuzz
         code 1 assert=

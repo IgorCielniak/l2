@@ -1054,12 +1054,20 @@ word job-start
                 k ".err" job-file
                 let ea en in
                     ea en O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
+                    dup 0 < if
+                        strerror
+                        let ma mn in
+                            "cannot write " ea en str_cat ": " str_cat ma mn str_cat
+                            2dup k -rot set-status str_free
+                        end
+                        ea en str_free cmd_free 0 ret
+                    end
                     ea en str_free
                 end
                 let cmd fd in
                     cmd j_null @ j_null @ fd cmd_spawn_fds
                     cmd cmd_free
-                    fd 0 >= if fd close ignore end
+                    fd close ignore
                     dup 0 < if
                         strerror
                         let ma mn in
@@ -5101,6 +5109,21 @@ word is-write
     end
 end
 
+#is-compile-time? [* | i] -> [* | flag]
+# Whether the definition around token i is compile-time code (`end immediate`, `end
+# compile-only`).  u<, which is? has for ranges, is an :asm word: compile-time
+# code runs it much slower than >= and <=.
+word is-compile-time?
+    let i in
+        while i 1 + wt_n @ < do
+            i "word" tok= if 0 ret end
+            i "end" tok= if i 1 + "immediate" tok= i 1 + "compile-only" tok= or if 1 ret end end
+            i 1 + i!
+        end
+    end
+    0
+end
+
 #is-imports [*] -> [*]
 # import is.sl after the file's first imports.
 word is-imports
@@ -5115,12 +5138,12 @@ end
 
 #is-file [*] -> [*]
 # (Not in the files stdlib.sl is made of, which is.sl is read after, nor where
-# a word has the name.)
+# a word of the program's has the name.)
 word is-file
     0 is_made! 0 wt_base! 0 wt_part!
     0 ntoks 1 - for i in
         i "import" tok= i 1 + "stdlib.sl" tok= and if drop 1 end
-        i "word" tok= i 1 + "is?" tok= and if drop 0 break end
+        i "is?" tok= if i 1 + "[" tok= not if drop 0 break end end
     end
     not if ret end
     lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
@@ -5129,7 +5152,10 @@ word is-file
     0 while dup wt_n @ < do
         is_els @ da_clear is_els!
         dup is-chain let end_ in
-            end_ 0 >= if dup end_ is-write drop end_ end
+            end_ 0 >= if
+                dup is-compile-time? not if dup end_ is-write end
+                drop end_
+            end
         end
         1 +
     end drop

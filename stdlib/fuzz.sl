@@ -1540,6 +1540,7 @@ word fuzz_main
             end
             # (the stack: a page no access is allowed to at both ends)
             0 _FZ_STACK 8192 + 3 34 -1 0 mmap let st in
+                st 0 < if "l2 fuzz: no memory\n" ewrite_buf 2 exit end
                 st 4096 0 syscall.mprotect ignore
                 st 4096 + _FZ_STACK + 4096 0 syscall.mprotect ignore
                 st 4096 + f.stack!

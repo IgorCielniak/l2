@@ -2562,6 +2562,7 @@ global g_rc_ssig
 #look-start [*] -> [*]
 # Processes are to be made to look for a place: the one looked at is kept.
 word look-start
+    wt-look-off
     cpu-one
     g_pid @ g_rc_saved! g_sig @ g_rc_ssig!
     g_rp_rt @ g_rc_srt! g_rp_cur @ g_rc_scur! 0 g_rp_rt!
@@ -3581,7 +3582,7 @@ end
 
 #rc-step-insn [*] -> [* | why]
 # step-insn, while recording.
-word rc-step-insn rc-step-one g_pid @ if rt-view end end
+word rc-step-insn wt-look-off rc-step-one g_pid @ if rt-view end end
 
 #rc-step-one [*] -> [* | why]
 word rc-step-one
@@ -3597,7 +3598,7 @@ end
 
 #rc-go [*] -> [* | why]
 # go, while recording.
-word rc-go rc-go-on g_pid @ if rt-view end end
+word rc-go wt-look-off rc-go-on g_pid @ if rt-view end end
 
 #rc-go-on [*] -> [* | why]
 word rc-go-on
@@ -3627,6 +3628,7 @@ end
 # The program is gone (or is to go), and with it the recording.
 word rc-gone
     g_rc @ not if ret end
+    0 g_wt_look!
     g_rc_past @ if rp-end 0 g_rc_past! g_rc_live @ rc-pid! end
     g_rt @ if g_rt_lead @ else g_pid @ end let p in 0 rc-pid! rc-off p rc-pid! p g_said! end
 end

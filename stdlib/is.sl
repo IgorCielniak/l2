@@ -20,8 +20,6 @@ import stdlib.sl
 # x - lo, which wraps around for an x far below (--check-overflow says nothing).
 inline word _is_from - end wrapping
 
-# The characters from the code 32 on.
-const __IS_PRINT " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 # The escapes of one character, and their codes.
 const __IS_ESCAPES "n t r 0 e a b f v \\ ' \""
 const __IS_ESCAPED "10 9 13 0 27 7 8 12 11 92 39 34"
@@ -36,63 +34,37 @@ word __is-fail
 end
 compile-only
 
-#__is-code [* | text] -> [*, value | found]
-# The code of a character literal's text.
-word __is-code
-    1 -1 string-slice let c in
-        c string-length 1 == if
-            95 for i in __IS_PRINT i i 1 + string-slice c string-equal? if i 32 + 1 ret end end
-            0 0 ret
-        end
-        c "\\" string-starts-with? not if 0 0 ret end
-        c 1 2 string-slice let e in
-            c string-length 2 == if
-                __IS_ESCAPES " " string-split e list-find
-                if __IS_ESCAPED " " string-split swap list-get try-string>int else 0 end
-                ret
-            end
-            e "x" string-equal? if "0x" c 2 4 string-slice string-append try-string>int ret end
-            e "u" string-equal? if "0x" c 3 -1 string-slice string-append try-string>int ret end
-        end
-        0 0
-    end
-end
-compile-only
-
 #__is-value [* | text] -> [*, value | found]
 # A number's or a character's value.
 word __is-value
-    dup "'" string-starts-with? if __is-code else try-string>int end
-end
-compile-only
-
-#__is-cut [*, out, token | text] -> [*]
-# The text of a token cut at each | and .. in it, each part a token of its own.
-word __is-cut
-    let out tok text in
-        text "|" string-split let alts in
-            alts list-length for a in
-                a if out tok "|" token-with-lexeme list-append drop end
-                alts a list-get ".." string-split let ends in
-                    ends list-length for e in
-                        e if out tok ".." token-with-lexeme list-append drop end
-                        ends e list-get dup string-length if out swap tok swap token-with-lexeme list-append end drop
-                    end
-                end
-            end
+    dup "'" string-starts-with? not if try-string>int ret end
+    1 -1 string-slice let c in
+        c "\\" string-starts-with? not if c "" source-cursor-new source-cursor-read nip 1 ret end
+        c string-length 2 == if
+            __IS_ESCAPES " " string-split c 1 2 string-slice list-find
+            if __IS_ESCAPED " " string-split swap list-get try-string>int else 0 end
+        else
+            # (\xHH, \u{H...})
+            "0x" c "\\x" string-starts-with? if c 2 4 else c 3 -1 end string-slice string-append try-string>int
         end
     end
 end
 compile-only
 
 #__is-parts [* | tokens] -> [* | parts]
-# The elements, | and .. of the tokens between [ and ].
+# The elements, | and .. of the tokens between [ and ], each a token of its own.
 word __is-parts
     list-new let toks out in
         toks list-length for i in
             toks i list-get dup token-lexeme let tok text in
-                text "'" string-starts-with? text "\"" string-starts-with? or
-                if out tok list-append drop else out tok text __is-cut end
+                text "|" string-equal? "'\"" text 0 1 string-slice string-contains? or if out tok list-append drop
+                else
+                    text "|" " | " string-replace ".." " .. " string-replace " " string-split let ws in
+                        ws list-length for k in
+                            ws k list-get dup string-length if out swap tok swap token-with-lexeme list-append end drop
+                        end
+                    end
+                end
             end
         end
         out
@@ -100,28 +72,28 @@ word __is-parts
 end
 compile-only
 
-#__is-part? [*, parts, i | text] -> [* | flag]
-word __is-part?
-    let parts i text in
-        i parts list-length < if parts i list-get token-lexeme text string-equal? else 0 end
-    end
+#__is-at [*, parts | i] -> [* | text]
+# The i-th part's text, "" after the last.
+word __is-at
+    let parts i in i parts list-length < if parts i list-get token-lexeme else "" end end
 end
 compile-only
 
-#__is-element [*, parts | i] -> [* | token]
-# The element the i-th part is; an error when it is none.
+#__is-element [*, parts | i] -> [* | text]
+# The text of the element the i-th part is; an error when it is none.
 word __is-element
-    let parts i in
-        i parts list-length >= if "is?: an element is missing at the end of its [ ]" ct-parser-current __is-fail end
-        parts i list-get
-        dup token-lexeme let text in
+    2dup __is-at let parts i text in
+        # (one search for the common case, an element)
+        "|.._*" text string-contains? if
+            text string-length 0 == if "is?: an element is missing at the end of its [ ]" ct-parser-current __is-fail end
             text "|" string-equal? text ".." string-equal? or if
-                "is?: an element is missing before '" text string-append "'" string-append over __is-fail
+                "is?: an element is missing before '" text string-append "'" string-append parts i list-get __is-fail
             end
             text "_" string-equal? text "*" string-equal? or if
-                "is?: '" text string-append "' fits every value: write what it is to be" string-append over __is-fail
+                "is?: '" text string-append "' fits every value: write what it is to be" string-append parts i list-get __is-fail
             end
         end
+        text
     end
 end
 compile-only
@@ -129,10 +101,11 @@ compile-only
 #__is-end [*, parts | i] -> [* | value]
 # The value of a range's end.
 word __is-end
-    __is-element dup token-lexeme __is-value not if
-        drop "is?: a range's ends are numbers or characters, not '" over token-lexeme string-append "'" string-append over __is-fail
+    2dup __is-element let parts i text in
+        text __is-value not if
+            "is?: a range's ends are numbers or characters, not '" text string-append "'" string-append parts i list-get __is-fail
+        end
     end
-    nip
 end
 compile-only
 
@@ -140,113 +113,115 @@ compile-only
 # A range put in its place among the others (each a list of its two ends, in
 # order), joined with those it touches.
 word __is-add
-    let spans lo hi in
-        0 let i in
-            while i spans list-length < do
-                spans i list-get dup 0 list-get swap 1 list-get let a b in
-                    b lo 1 - < if i 1 + i! continue end
-                    hi 1 + a < if break end
-                    a lo min lo! b hi max hi!
-                    spans i list-remove 2drop
-                end
+    0 let spans lo hi i in
+        while i spans list-length < do
+            spans i list-get dup 0 list-get swap 1 list-get let a b in
+                b lo 1 - < if i 1 + i! continue end
+                hi 1 + a < if break end
+                a lo min lo! b hi max hi!
+                spans i list-remove 2drop
             end
-            spans i list-new lo list-append hi list-append list-insert drop
         end
+        spans i list-new lo list-append hi list-append list-insert drop
     end
 end
 compile-only
 
-#__is-range [*, name, lo | hi] -> [* | text]
-# The code that tests for one range.
+#__is-word [* | name] -> [*]
+word __is-word "word" swap ct-op-emit end
+compile-only
+
+#__is-number [* | n] -> [*]
+word __is-number "literal" swap ct-op-emit end
+compile-only
+
+#__is-from [* | lo] -> [*]
+# lo taken off the value.
+word __is-from dup if __is-number "_is_from" __is-word else drop end end
+compile-only
+
+#__is-range [* | span] -> [*]
+# The test for one range.
 word __is-range
-    let name lo hi in
-        lo hi == if name " " string-append lo int>string string-append " ==" string-append ret end
-        name lo if " " string-append lo int>string string-append " _is_from" string-append end
-        " " string-append hi lo - 1 + int>string string-append " u<" string-append
+    dup 0 list-get swap 1 list-get let lo hi in
+        lo hi == if lo __is-number "==" __is-word
+        else lo __is-from hi lo - 1 + __is-number "u<" __is-word end
     end
 end
 compile-only
 
-#__is-bits [*, name, spans, from | to] -> [* | text]
-# The code that tests for the ranges from..to-1, all in 64 values from the first
-# one's start on, by a bit of a constant.
+#__is-bits [*, spans, from | to] -> [*]
+# The test for the ranges from..to-1, all in 64 values from the first one's start
+# on, by a bit of a constant.
 word __is-bits
-    let name spans from to in
-        spans from list-get 0 list-get 0 let lo mask in
-            to from - for k in
-                spans from k + list-get dup 0 list-get swap 1 list-get let a b in
-                    b a - 1 + for i in 1 a lo - i + shl mask bor mask! end
-                end
+    0 let spans from to mask in
+        spans from list-get 0 list-get let lo in
+            while from to < do
+                spans from list-get 1 list-get 1 + spans from list-get 0 list-get
+                while 2dup > do 1 over lo - shl mask bor mask! 1 + end
+                2drop from 1 + from!
             end
-            name lo if " " string-append lo int>string string-append " _is_from" string-append end
-            "is_bit" gensym let d in
-                " let " string-append d string-append " in " string-append d string-append " 64 u< " string-append
-                mask int>string string-append " " string-append d string-append " shr band end" string-append
-            end
+            lo __is-from
+            "dup" __is-word 64 __is-number "u<" __is-word
+            "swap" __is-word mask __is-number "swap" __is-word "shr" __is-word "band" __is-word
         end
     end
 end
 compile-only
 
 #__is-near [*, spans | from] -> [* | to]
-# How far the ranges from the one at from on go that fit in 64 values.
+# How far the ranges from the one at from on go that one test of a bit takes: four
+# or more within 64 values, else the one.
 word __is-near
-    let spans from in
-        spans from list-get 0 list-get let lo in
-            from while dup spans list-length < if spans over list-get 1 list-get lo - 64 u< else 0 end do 1 + end
+    dup let spans from to in
+        spans from list-get 0 list-get 63 + let last in
+            while to spans list-length < if spans to list-get 1 list-get last <= else 0 end do to 1 + to! end
         end
+        to from - 4 >= if to else from 1 + end
     end
 end
 compile-only
 
-#__is-tests [*, name | spans] -> [* | tests]
-# The code of each test that the ranges take.
-word __is-tests
-    list-new let name spans out in
-        0 while dup spans list-length < do
-            let i in
-                spans i __is-near let to in
-                    to i - 4 >= if
-                        out name spans i to __is-bits list-append drop to
-                    else
-                        out name spans i list-get dup 0 list-get swap 1 list-get __is-range list-append drop i 1 +
-                    end
+#__is-copy [*, k | last] -> [* | name]
+# The word that gets the value for the k-th of some tests, the last one taking it.
+word __is-copy
+    let k last in last if "swap" elif k if "over" else "dup" end end
+end
+compile-only
+
+#__is-emit [*, at, spans | named] -> [*]
+# The program's code: the ranges' tests, and those of the elements that are names (their
+# tokens, for their places).
+word __is-emit
+    0 0 list-new let at spans named i k out in
+        while i spans list-length < do
+            spans list-length i - 4 >= if spans i __is-near else i 1 + end let to in
+                named list-length 0 == to spans list-length == and let last in
+                    k 0 == last and not if k last __is-copy __is-word end
+                    to i 1 + == if spans i list-get __is-range else spans i to __is-bits end
+                    k if "or" __is-word end
                 end
+                to i! k 1 + k!
             end
         end
-        drop out
+        named list-length for i in
+            i 1 + named list-length == let last in
+                k 0 == last and not if out at k last __is-copy token-with-lexeme list-append drop end
+                out named i list-get list-append at "==" token-with-lexeme list-append drop
+                k if out at "or" token-with-lexeme list-append drop end
+            end
+            k 1 + k!
+        end
+        named list-length if out ct-parser-inject end
     end
 end
 compile-only
 
-#__is-put [*, out, at, parts | text] -> [*]
-# A word of the code added to out, with the place of the element it is, else of
-# is?.
+#__is-put [*, out, at | text] -> [*]
+# The words of the text added to out, at the place of the token at.
 word __is-put
-    let out at parts text in
-        parts list-length for i in
-            parts i list-get dup token-lexeme text string-equal? if out swap list-append drop ret end drop
-        end
-        out at text token-with-lexeme list-append drop
-    end
-end
-compile-only
-
-#__is-emit [*, at, parts, tests | name] -> [*]
-# The tests as the program's code.
-word __is-emit
-    let at parts tests name in
-        tests " or " string-join
-        # (after each test but the first)
-        tests list-length 1 > if
-            "let " name string-append " in " string-append tests 0 list-get string-append
-            tests list-length 1 - for i in " " string-append tests i 1 + list-get string-append " or" string-append end
-            " end" string-append nip
-        end
-        " " string-split list-new let ws out in
-            ws list-length for i in ws i list-get let w in w string-length if out at parts w __is-put end end end
-            out ct-parser-inject
-        end
+    " " string-split let out at ws in
+        ws list-length for i in out at ws i list-get token-with-lexeme list-append drop end
     end
 end
 compile-only
@@ -254,24 +229,17 @@ compile-only
 #__is-text [*, at | parts] -> [*]
 # Strings: a match of them.
 word __is-text
-    let at parts in
-        list-new at "match" token-with-lexeme list-append at "[" token-with-lexeme list-append
-        parts list-length for i in
-            parts i list-get dup token-lexeme let tok text in
-                i 1 band if
-                    text "|" string-equal? not if "is?: a string has no range" tok __is-fail end
-                else
-                    parts i __is-element drop
-                    text "\"" string-starts-with? not if "is?: all elements are strings, or none is" tok __is-fail end
-                end
-                tok list-append
+    list-new let at parts out in
+        out at "match [" __is-put
+        parts list-length 1 bor for i in
+            i 1 band if parts i __is-at "|" string-equal? not if "is?: a string has no range" parts i list-get __is-fail end
+            elif parts i __is-element "\"" string-starts-with? not if
+                "is?: all elements are strings, or none is" parts i list-get __is-fail
             end
+            out parts i list-get list-append drop
         end
-        parts list-length 1 band not if parts parts list-length __is-element drop end
-        "] => 1 [ _ ] => 0 end" " " string-split let ws in
-            ws list-length for i in at ws i list-get token-with-lexeme list-append end
-        end
-        ct-parser-inject
+        out at "] => 1 [ _ ] => 0 end" __is-put
+        out ct-parser-inject
     end
 end
 compile-only
@@ -279,34 +247,45 @@ compile-only
 #__is-numbers [*, at | parts] -> [*]
 # Numbers, characters and names.
 word __is-numbers
-    "is" gensym list-new list-new 0 let at parts name spans named i in
+    list-new list-new 0 let at parts spans named i in
         begin
-            parts i __is-element let tok in
-                parts i 1 + ".." __is-part? if
+            parts i __is-element parts i list-get let text tok in
+                parts i 1 + __is-at ".." string-equal? if
                     parts i __is-end parts i 2 + __is-end let lo hi in
                         lo hi > if "is?: nothing is in this range: its first end is the greater one" tok __is-fail end
                         spans lo hi __is-add
                     end
-                    i 3 + i!
+                    i 2 + i!
                 else
-                    tok token-lexeme "\"" string-starts-with? if "is?: all elements are strings, or none is" tok __is-fail end
-                    tok token-lexeme __is-value if spans swap dup __is-add
-                    else drop named name " " string-append tok token-lexeme string-append " ==" string-append list-append drop end
-                    i 1 + i!
+                    text "\"" string-starts-with? if "is?: all elements are strings, or none is" tok __is-fail end
+                    text __is-value if spans swap dup __is-add else drop named tok list-append drop end
                 end
             end
+            i 1 + i!
             i parts list-length >= if break end
-            parts i "|" __is-part? not if "is?: a | belongs between two elements" parts i list-get __is-fail end
+            parts i __is-at "|" string-equal? not if "is?: a | belongs between two elements" parts i list-get __is-fail end
             i 1 + i!
         again
-        name spans __is-tests named list-extend let tests in
-            tests list-length 1 == if
-                # (the value is where the name would be)
-                tests 0 tests 0 list-get name string-length 1 + tests 0 list-get string-length string-slice list-set drop
-            end
-            at parts tests name __is-emit
+        at spans named __is-emit
+    end
+end
+compile-only
+
+#__is-two? [* | tokens] -> [* | done]
+# The code for two numbers or characters apart, the commonest list by far; anything
+# else is not done.
+word __is-two?
+    let toks in
+        toks list-length 3 == if toks 1 list-get token-lexeme "|" string-equal? else 0 end not if 0 ret end
+        toks 0 list-get token-lexeme __is-value not if drop 0 ret end
+        toks 2 list-get token-lexeme __is-value not if 2drop 0 ret end
+        2dup min -rot max let lo hi in
+            hi lo 1 + <= if 0 ret end
+            "dup" __is-word lo __is-number "==" __is-word
+            "swap" __is-word hi __is-number "==" __is-word "or" __is-word
         end
     end
+    1
 end
 compile-only
 
@@ -314,13 +293,13 @@ compile-only
 # Whether the value is one of the elements: `c is? ['0'..'9' | '-']`.
 word is?
     ct-parser-current let at in
-        ct-parser-eof? if 0 else 0 ct-parser-peek token-lexeme "[" string-equal? end
+        ct-parser-eof? if "" else 0 ct-parser-peek token-lexeme end "[" string-equal?
         not if "is? needs its elements after it: c is? ['a'..'z' | '_']" at __is-fail end
         ct-parser-consume drop
         "[" "]" ct-parser-collect-balanced not if "is?: no ] ends its elements" at __is-fail end
+        dup __is-two? if drop ret end
         __is-parts let parts in
-            parts 0 __is-element token-lexeme "\"" string-starts-with?
-            if at parts __is-text else at parts __is-numbers end
+            at parts parts 0 __is-element "\"" string-starts-with? if __is-text else __is-numbers end
         end
     end
 end

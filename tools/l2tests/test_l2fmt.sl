@@ -292,6 +292,9 @@ test "character literals and the spaces in a string"
     # (their braces open no block)
     "word f\nif '\\u{7b}' '\\x7b' '\\u{10FFFF}'\n1\nend\nend\n" format
     "word f\n    if '\\u{7b}' '\\x7b' '\\u{10FFFF}'\n        1\n    end\nend\n" assert-str=
+    # (right after a bracket too)
+    "word f\nis? ['\"' | '`'] if\n\"a\n  b\" puts\nend\nend\n" format
+    "word f\n    is? ['\"' | '`'] if\n        \"a\n  b\" puts\n    end\nend\n" assert-str=
     "word f\n\"a  \nb \n\" puts  \nend\n" format
     "word f\n    \"a  \nb \n\" puts\nend\n" assert-str=
 end

@@ -246,6 +246,7 @@ global g_intfd
 global g_steps                  # instructions stepped (the input is looked at now and then)
 global g_moves                  # another number each time the program went on
 global g_ctl_stop               # the program was asked to stop,
+global g_ctl_asks               # how often it was,
 global g_ctl_pause              # to stop it (not only for the commands that wait)
 global g_ran                    # the command ran the program
 global g_why                    # why it stopped (address, length)
@@ -334,9 +335,11 @@ struct Thr
     field pend int              # what waitpid said of it, not handled yet (-1: nothing)
     field at int                # where it was stopped for the user (0: it went on)
     field held int              # a stop signal holds it (SIGSTOP, Ctrl-Z)
+    field asked int             # the last stop asked for that it was told of (g_ctl_asks)
 end
 
 import ./l2db_record.sl
+import ./l2db_waits.sl
 import ./l2db_trace.sl
 import ./l2db_core.sl
 import ./l2db_dap.sl
@@ -362,7 +365,7 @@ word thr-new
     Thr.size halloc
     let id t:Thr in
         id t.tid! 1 g_thr_n+! g_thr_n @ t.num!
-        0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held!
+        0 t.run! 0 t.sig! -1 t.pend! 0 t.at! 0 t.held! 0 t.asked!
         g_thrs @ t da_push g_thrs!
         g_dap @ if "started" t.num@ dap-thread-event end
         t
@@ -413,6 +416,16 @@ word in-call?
     R_ORIG reg 0 >= R_RAX reg -516 >= and R_RAX reg -512 <= and
 end
 
+#thr-ask [* | thr] -> [*]
+# The thread is told of the stop asked for (ctl-ask-stop), if it was not yet.
+word thr-ask
+    let t:Thr in
+        t.asked@ g_ctl_asks @ == if ret end
+        g_ctl_asks @ t.asked!
+        PT_INTERRUPT t.tid@ 0 0 pt drop
+    end
+end
+
 #thr-go [* | thr] -> [*]
 # The thread goes on, as the program was made to last.
 word thr-go
@@ -420,8 +433,13 @@ word thr-go
         g_resumed @ PT_SINGLESTEP == if t.tid@ g_tid @ == else 0 end if PT_SINGLESTEP
         elif t.held@ if PT_LISTEN
         else PT_CONT end
+        # (a stop asked for before it is said to run, by a signal: now, it stops as
+        # soon as it goes on; one asked for later sees that it runs.  Once: a trap
+        # that waits is to be told of first)
+        1 t.run!
+        g_ctl_stop @ if t thr-ask end
         t.tid@ 0 t.sig@ pt drop
-        0 t.sig! 0 t.at! 1 t.run!
+        0 t.sig! 0 t.at!
     end
 end
 
@@ -1225,7 +1243,7 @@ word cmd-threads
                     t look-at
                     t.tid@ was == if hide else 0 end g_hide!
                     # (the innermost word that has a line, else the innermost)
-                    rip g_hide @ show-frame
+                    rip g_hide @ frame-put wt-from "" say
                 end
             end
         end
@@ -1238,7 +1256,7 @@ end
 word cmd-thread
     trim dup 0 == if 2drop cmd-threads ret end
     parse_int not if drop "thread N (threads lists them)" say ret end
-    thr-count 1 == g_rc @ and if drop "a program recorded is seen where its thread that runs is (threads lists the others)" say ret end
+    g_rc @ if wt-look ret end
     let n in
         thr-count for i in
             i thr-at
@@ -1613,6 +1631,7 @@ word step-insn
     let id in
         begin
             g_ctl @ if 1 g_steps+! g_steps @ 1023 band 0 == if ctl-look end end
+            paused? if Stop.signal ret end
             in-call? not g_quick!
             g_quick @ not thr-count 1 > and rip bp-at 0 < and g_free!
             g_free @ if
@@ -1665,6 +1684,15 @@ word thrs-past-bps
     end
 end
 
+#paused? [*] -> [* | flag]
+# The program was asked to stop as it had just stopped for something else that is
+# none of the user's (a step's end, a breakpoint not for it): it stays there.
+word paused?
+    g_ctl_pause @ not if 0 ret end
+    0 g_ctl_pause! 0 g_ctl_stop! "pause" reason g_ctl @ not if "Interrupted" say end
+    1
+end
+
 #go [*] -> [* | why]
 # Runs until a breakpoint, a signal or the end; at a breakpoint the
 # program is back at its address.
@@ -1673,8 +1701,7 @@ word go
     begin
         0 g_hide! frames-old 1 g_moves+!
         g_ctl @ if ctl-later end
-        # (asked to stop as a breakpoint not for it was come to)
-        g_ctl_pause @ if 0 g_ctl_pause! "pause" reason Stop.signal ret end
+        paused? if Stop.signal ret end
         # (off a breakpoint's address: its instruction run first, without the int3)
         rip bp-at 0 >= if step-insn dup Stop.trap != if ret end drop end
         thrs-past-bps
@@ -1778,6 +1805,7 @@ end
 #stepper [* | mode] -> [*]
 # step, next or finish.
 word stepper
+    wt-look-off
     let mode in
         mode Mode.finish == if "finish" else "step" end reason
         g_lines @ not mode Mode.finish != and if
@@ -3031,14 +3059,17 @@ word show-cells
 end
 
 #show-frame [*, address | hide] -> [*]
-word show-frame
+word show-frame frame-put "" say end
+
+#frame-put [*, address | hide] -> [*]
+# "WORD at FILE:LINE".
+word frame-put
     let a h in
         a h frame-name put
         a h frame-line
         let f l in
             l if " at " put f file-shown put ":" put l say-int end
         end
-        "" say
     end
 end
 
@@ -3154,8 +3185,8 @@ Going back
 An empty line repeats step, next, stepi, finish or continue, forward or back."
 end
 
-#is? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
-word is?
+#is-cmd? [*, addr, len, long | long_len, short, short_len] -> [* | flag]
+word is-cmd?
     let a n la ln sa sn in
         a n la ln streq a n sa sn streq or
     end
@@ -3195,7 +3226,7 @@ end
 word command
     trim
     dup 0 == if 2drop 0 ret end
-    0 g_ctl_pause!
+    0 g_ctl_pause! g_ctl @ not if 0 g_ctl_stop! end
     let a n in
         a n " " index_of
         let sp in
@@ -3207,45 +3238,46 @@ word command
                 "attach at core quit q help h run r watch w unwatch uw info i kill k" ca cn word-index 0 < if running? drop 0 ret end
             end
             ca cn core-refuses? if 0 ret end
-            ca cn "break" "b" is? if aa an cmd-break 0 ret end
-            ca cn "delete" "d" is? if aa an cmd-delete 0 ret end
-            ca cn "info" "i" is? if cmd-info 0 ret end
-            ca cn "run" "r" is? if cmd-run 0 ret end
-            ca cn "continue" "c" is? if cmd-go 0 ret end
-            ca cn "step" "s" is? if running? if 1 g_ran! Mode.step stepper end 0 ret end
-            ca cn "next" "n" is? if running? if 1 g_ran! Mode.next stepper end 0 ret end
-            ca cn "finish" "f" is? if running? if 1 g_ran! Mode.finish stepper end 0 ret end
-            ca cn "stepi" "si" is? if cmd-stepi 0 ret end
-            ca cn "where" "bt" is? if running? if cmd-where end 0 ret end
-            ca cn "stack" ".s" is? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
-            ca cn "rstack" ".r" is? if running? if R_R13 reg g_rtop @ show-cells end 0 ret end
-            ca cn "regs" "regs" is? if running? if cmd-regs end 0 ret end
-            ca cn "x" "x" is? if running? if aa an cmd-x end 0 ret end
-            ca cn "list" "l" is? if aa an cmd-list 0 ret end
-            ca cn "until" "u" is? if running? if aa an cmd-until end 0 ret end
-            ca cn "frame" "fr" is? if running? if aa an cmd-frame end 0 ret end
-            ca cn "locals" "lo" is? if running? if cmd-locals end 0 ret end
-            ca cn "print" "p" is? if running? if aa an cmd-print end 0 ret end
-            ca cn "watch" "w" is? if aa an cmd-watch 0 ret end
-            ca cn "unwatch" "uw" is? if aa an cmd-unwatch 0 ret end
-            ca cn "threads" "th" is? if running? if cmd-threads end 0 ret end
-            ca cn "thread" "t" is? if running? if aa an cmd-thread end 0 ret end
-            ca cn "attach" "at" is? if aa an cmd-attach 0 ret end
-            ca cn "core" "core" is? if aa an cmd-core 0 ret end
-            ca cn "gcore" "gcore" is? if running? if aa an cmd-gcore end 0 ret end
-            ca cn "detach" "de" is? if cmd-detach 0 ret end
-            ca cn "record" "rec" is? if aa an cmd-record 0 ret end
-            ca cn "history" "hist" is? if rc-any? if cmd-history look-end end 0 ret end
-            ca cn "rstep" "rs" is? if rc-any? if 0 cmd-rstep look-end end 0 ret end
-            ca cn "rnext" "rn" is? if rc-any? if 1 cmd-rstep look-end end 0 ret end
-            ca cn "rstepi" "rsi" is? if rc-any? if cmd-rstepi look-end end 0 ret end
-            ca cn "rfinish" "rf" is? if rc-any? if cmd-rfinish look-end end 0 ret end
-            ca cn "rcontinue" "rc" is? if rc-any? if cmd-rcontinue look-end end 0 ret end
-            ca cn "last-write" "lw" is? if rc-any? if aa an cmd-last-write look-end end 0 ret end
-            ca cn "goto" "g" is? if rc-any? if aa an cmd-goto look-end end 0 ret end
-            ca cn "kill" "k" is? if kill-it 0 ret end
-            ca cn "quit" "q" is? if 1 ret end
-            ca cn "help" "h" is? if help-text say 0 ret end
+            g_wt_look @ if WT_VIEWS ca cn word-index 0 < if wt-look-off end end
+            ca cn "break" "b" is-cmd? if aa an cmd-break 0 ret end
+            ca cn "delete" "d" is-cmd? if aa an cmd-delete 0 ret end
+            ca cn "info" "i" is-cmd? if cmd-info 0 ret end
+            ca cn "run" "r" is-cmd? if cmd-run 0 ret end
+            ca cn "continue" "c" is-cmd? if cmd-go 0 ret end
+            ca cn "step" "s" is-cmd? if running? if 1 g_ran! Mode.step stepper end 0 ret end
+            ca cn "next" "n" is-cmd? if running? if 1 g_ran! Mode.next stepper end 0 ret end
+            ca cn "finish" "f" is-cmd? if running? if 1 g_ran! Mode.finish stepper end 0 ret end
+            ca cn "stepi" "si" is-cmd? if cmd-stepi 0 ret end
+            ca cn "where" "bt" is-cmd? if running? if cmd-where end 0 ret end
+            ca cn "stack" ".s" is-cmd? if running? if R_R12 reg g_dtop @ show-cells end 0 ret end
+            ca cn "rstack" ".r" is-cmd? if running? if R_R13 reg g_rtop @ show-cells end 0 ret end
+            ca cn "regs" "regs" is-cmd? if running? if cmd-regs end 0 ret end
+            ca cn "x" "x" is-cmd? if running? if aa an cmd-x end 0 ret end
+            ca cn "list" "l" is-cmd? if aa an cmd-list 0 ret end
+            ca cn "until" "u" is-cmd? if running? if aa an cmd-until end 0 ret end
+            ca cn "frame" "fr" is-cmd? if running? if aa an cmd-frame end 0 ret end
+            ca cn "locals" "lo" is-cmd? if running? if cmd-locals end 0 ret end
+            ca cn "print" "p" is-cmd? if running? if aa an cmd-print end 0 ret end
+            ca cn "watch" "w" is-cmd? if aa an cmd-watch 0 ret end
+            ca cn "unwatch" "uw" is-cmd? if aa an cmd-unwatch 0 ret end
+            ca cn "threads" "th" is-cmd? if running? if cmd-threads end 0 ret end
+            ca cn "thread" "t" is-cmd? if running? if aa an cmd-thread end 0 ret end
+            ca cn "attach" "at" is-cmd? if aa an cmd-attach 0 ret end
+            ca cn "core" "core" is-cmd? if aa an cmd-core 0 ret end
+            ca cn "gcore" "gcore" is-cmd? if running? if aa an cmd-gcore end 0 ret end
+            ca cn "detach" "de" is-cmd? if cmd-detach 0 ret end
+            ca cn "record" "rec" is-cmd? if aa an cmd-record 0 ret end
+            ca cn "history" "hist" is-cmd? if rc-any? if cmd-history look-end end 0 ret end
+            ca cn "rstep" "rs" is-cmd? if rc-any? if 0 cmd-rstep look-end end 0 ret end
+            ca cn "rnext" "rn" is-cmd? if rc-any? if 1 cmd-rstep look-end end 0 ret end
+            ca cn "rstepi" "rsi" is-cmd? if rc-any? if cmd-rstepi look-end end 0 ret end
+            ca cn "rfinish" "rf" is-cmd? if rc-any? if cmd-rfinish look-end end 0 ret end
+            ca cn "rcontinue" "rc" is-cmd? if rc-any? if cmd-rcontinue look-end end 0 ret end
+            ca cn "last-write" "lw" is-cmd? if rc-any? if aa an cmd-last-write look-end end 0 ret end
+            ca cn "goto" "g" is-cmd? if rc-any? if aa an cmd-goto look-end end 0 ret end
+            ca cn "kill" "k" is-cmd? if kill-it 0 ret end
+            ca cn "quit" "q" is-cmd? if 1 ret end
+            ca cn "help" "h" is-cmd? if help-text say 0 ret end
             "unknown command '" put ca cn put "' (help lists them)" say
             0
         end
@@ -3487,8 +3519,8 @@ end
 # The program is to stop, wherever it is.
 word ctl-ask-stop
     g_ctl_stop @ if ret end
-    1 g_ctl_stop!
-    thr-count for i in i thr-at let t:Thr in t.run@ 1 == if PT_INTERRUPT t.tid@ 0 0 pt drop end end end
+    1 g_ctl_asks+! 1 g_ctl_stop!
+    thr-count for i in i thr-at let t:Thr in t.run@ 1 == if t thr-ask end end end
 end
 
 #ctl-note [*, line, addr | len] -> [*]
@@ -3578,12 +3610,12 @@ global g_sigbuf                 # room for one (signalfd_siginfo, 128 bytes)
 
 #on-interrupt [*, sig, info | context] -> [*]
 # SIGINT where nothing blocks it: from the terminal it is the program's, which gets it
-# too; one that kill sent to l2db stops the program that runs.
+# too; one that kill sent to l2db stops the program that runs.  Between two of its
+# steps none does: it is kept for thr-go (and forgotten when the next command comes).
 word on-interrupt
     drop nip
     8 + i32@ 0 > if ret end
-    0 thr-count for i in i thr-at Thr.run@ 1 == or end
-    if 1 g_ctl_pause! ctl-ask-stop end
+    1 g_ctl_pause! ctl-ask-stop
 end
 callback void on-interrupt(int sig, void *info, void *context)
 
@@ -3676,8 +3708,8 @@ word repeats?
         f strlist_len 0 == if f strlist_free 0 ret end
         f 0 strlist_get
         let a n in
-            a n "step" "s" is? a n "next" "n" is? or a n "stepi" "si" is? or
-            a n "finish" "f" is? or a n "continue" "c" is? or
+            a n "step" "s" is-cmd? a n "next" "n" is-cmd? or a n "stepi" "si" is-cmd? or
+            a n "finish" "f" is-cmd? or a n "continue" "c" is-cmd? or
             "rstep rs rnext rn rstepi rsi rfinish rf rcontinue rc" a n word-index 0 >= or
         end
         f strlist_free

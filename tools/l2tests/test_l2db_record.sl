@@ -654,6 +654,30 @@ test "SIGTERM and SIGHUP end the debugger while the program runs, its copies too
     end
 end
 
+test "SIGINT between two steps of the program is kept: finish without end, a condition never true"
+    "import stdlib.sl
+import gvars.sl
+global n
+word turns
+    \"goes\\n\" write_buf
+    begin
+        1 n+!
+    again
+end
+word main turns 1 drop end
+" "--debug" build
+    # (it is stopped most of the time: a signal then was lost, and the wait for ever)
+    "break turns\nrun\ndelete\nfinish\n" "break main\nrun\nbreak p.sl:7 if n 0 <\ncontinue\n"
+    let fa fn ca cn in
+        8 for i in
+            i 1 band if fa fn else ca cn end SIGINT signalled 0 assert=
+            g_said @ strbuf_str "Interrupted\n" assert-contains
+            g_said @ strbuf_str "(l2db) 1\n" assert-contains
+        end
+    end
+    copies 0 assert=
+end
+
 test "the end of the input ends it: recorded, in the past, before the program runs"
     TOUCHES "--debug" build
     "break touch\nrun\nrecord\ncontinue\n" l2db copies 0 assert=

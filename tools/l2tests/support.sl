@@ -535,10 +535,10 @@ end
 word json-sort
     dup json_type match
         [JSON_ARRAY] =>
-            dup json_len upto over swap json_at json-sort drop end
+            dup json_len for j in j over swap json_at json-sort drop end
         [JSON_OBJECT] =>
             dup 8 + @ over 16 + @ 24 q( _strlist_cmp ) sort_records
-            dup json_len upto 24 * over 8 + @ + 16 + @ json-sort drop end
+            dup json_len for j in j 24 * over 8 + @ + 16 + @ json-sort drop end
         [_] => 0 drop
     end
 end
@@ -559,34 +559,34 @@ end
 # characters and \uXXXX for every code point past ASCII (a surrogate pair
 # past U+FFFF; a byte that is not UTF-8 as U+FFFD).
 word __sup_py_str
-    with sb a n in
-        sb @ 34 strbuf_append_char drop
-        while n @ 0 > do
-            a @ n @ utf8_decode
+    let sb a n in
+        sb 34 strbuf_append_char drop
+        while n 0 > do
+            a n utf8_decode
             let cp size in
-                a a @ size + ! n n @ size - !
+                a size + a! n size - n!
                 cp match
-                    [34] => sb @ "\\\"" strbuf_append
-                    [92] => sb @ "\\\\" strbuf_append
-                    [10] => sb @ "\\n" strbuf_append
-                    [13] => sb @ "\\r" strbuf_append
-                    [9] => sb @ "\\t" strbuf_append
-                    [8] => sb @ "\\b" strbuf_append
-                    [12] => sb @ "\\f" strbuf_append
+                    [34] => sb "\\\"" strbuf_append
+                    [92] => sb "\\\\" strbuf_append
+                    [10] => sb "\\n" strbuf_append
+                    [13] => sb "\\r" strbuf_append
+                    [9] => sb "\\t" strbuf_append
+                    [8] => sb "\\b" strbuf_append
+                    [12] => sb "\\f" strbuf_append
                     [_] =>
                         cp 32 >= cp 127 < and if
-                            sb @ cp strbuf_append_char
+                            sb cp strbuf_append_char
                         else cp 65536 >= if
-                            sb @ cp 65536 - 10 shr 55296 + __sup_u4
+                            sb cp 65536 - 10 shr 55296 + __sup_u4
                             cp 65536 - 1023 band 56320 + __sup_u4
                         else
-                            sb @ cp __sup_u4
+                            sb cp __sup_u4
                         end end
                 end
                 drop
             end
         end
-        sb @ 34 strbuf_append_char
+        sb 34 strbuf_append_char
     end
 end
 
@@ -600,15 +600,15 @@ word py-json-emit
             [JSON_STRING] => sb n json_str __sup_py_str
             [JSON_ARRAY] =>
                 sb 91 strbuf_append_char drop
-                n json_len upto
-                    dup if sb ", " strbuf_append drop end
+                n json_len for j in
+                    j dup if sb ", " strbuf_append drop end
                     n swap json_at sb swap py-json-emit drop
                 end
                 sb 93 strbuf_append_char
             [JSON_OBJECT] =>
                 sb 123 strbuf_append_char drop
-                n json_len upto
-                    dup if sb ", " strbuf_append drop end
+                n json_len for j in
+                    j dup if sb ", " strbuf_append drop end
                     24 * n 8 + @ +
                     sb over @ 2 pick 8 + @ __sup_py_str ": " strbuf_append drop
                     16 + @ sb swap py-json-emit drop

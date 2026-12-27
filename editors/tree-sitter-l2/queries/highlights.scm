@@ -32,14 +32,14 @@
 
 ((word) @keyword.repeat
   (#any-of? @keyword.repeat
-    "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreachwith" "foreach_gen" "da_foreach" "strlist_foreach"
-    "upto" "range"))
+    "for" "while" "do" "begin" "again" "break" "continue" "foreach" "foreach_gen" "da_foreach" "strlist_foreach"
+    "range"))
 
 ((word) @keyword.exception
   (#any-of? @keyword.exception "try" "catch" "finally" "throw" "rethrow" "throw_msg"))
 
 ((word) @keyword
-  (#any-of? @keyword "end" "with" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>"))
+  (#any-of? @keyword "end" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>"))
 
 ((word) @keyword.return
   (#any-of? @keyword.return "ret" "exit"))
@@ -125,11 +125,9 @@
   "break"
   "continue"
   "foreach"
-  "foreachwith"
   "foreach_gen"
   "da_foreach"
   "strlist_foreach"
-  "upto"
   "range"
 ] @keyword.repeat
 
@@ -143,7 +141,6 @@
 
 [
   "end"
-  "with"
   "let"
   "defer"
   "arena-scope"
@@ -207,9 +204,6 @@
 (pattern
   (word) @character.special
   (#any-of? @character.special "_" "*" "|"))
-
-(with_block
-  local: (word) @variable)
 
 (let_block
   local: (word) @variable)

@@ -156,32 +156,32 @@ end
 #smap_set [*, sm:ptr, key_addr:ptr, key_len:int | value] -> [* | sm:ptr]
 # Sets the key's value, adding the key when the map lacks it.
 word smap_set
-    with sm a n v in
-        sm @ @ sm @ 24 + @ + 1 + 10 * sm @ 8 + @ 7 * > if
+    let sm a n v in
+        sm @ sm 24 + @ + 1 + 10 * sm 8 + @ 7 * > if
             # twice the slots, unless removed ones filled the table
-            sm @ sm @ 8 + @ sm @ @ 1 + 20 * over 7 * > if 2 * end
+            sm sm 8 + @ sm @ 1 + 20 * over 7 * > if 2 * end
             __smap_resize
         end
-        a @ n @ __smap_hash
-        with h in
-            sm @ a @ n @ h @ __smap_find
+        a n __smap_hash
+        let h in
+            sm a n h __smap_find
             if
-                24 + v @ !
+                24 + v !
             else
-                dup @ 1 == if sm @ 24 + -1 +! end
-                dup h @ !
-                sm @ 32 + @ if
-                    n @ 1 max halloc dup a @ n @ memcpy 2drop
+                dup @ 1 == if sm 24 + -1 +! end
+                dup h !
+                sm 32 + @ if
+                    n 1 max halloc dup a n memcpy 2drop
                 else
-                    a @
+                    a
                 end
                 over 8 + swap !
-                dup 16 + n @ !
-                24 + v @ !
-                sm @ 1 +!
+                dup 16 + n !
+                24 + v !
+                sm 1 +!
             end
         end
-        sm @
+        sm
     end
 end
 
@@ -225,11 +225,11 @@ end
 # Calls the quotation fn [*, ..., key:str | value] -> [*, ...] with each entry on
 # top of the caller's stack (so it can accumulate below them).  fn may remove entries but must not add any.
 word smap_each
-    with sm fn in
-        sm @ 8 + @ for
-            sm @ 16 + @ sm @ 8 + @ r@ - 32 * +
+    let sm fn in
+        sm 8 + @ for
+            sm 16 + @ sm 8 + @ r@ - 32 * +
             dup @ 2 >= if
-                dup 8 + @ over 16 + @ rot 24 + @ fn @ qcall
+                dup 8 + @ over 16 + @ rot 24 + @ fn qcall
             else
                 drop
             end

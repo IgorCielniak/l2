@@ -352,7 +352,7 @@ word __tui_table_sort_values
                 t.order@ i da_get let row in vals row row col t.values@ qcall cell! end
             end
             q( vals dir |
-                vals @ swap cell@ swap vals @ swap cell@ let b a in a b > a b < - dir @ * end
+                vals swap cell@ swap vals swap cell@ let b a in a b > a b < - dir * end
             ) let cmp in
                 t.order@ cmp da_sort_by t.order!
                 cmp qfree
@@ -377,9 +377,9 @@ word __tui_table_sort_texts
             end
             texts strbuf_data let data in
                 q( places dir number data |
-                    16 * places @ + swap 16 * places @ + let b a in
-                        a @ data @ + a 8 + @  b @ data @ + b 8 + @
-                        number @ if __tui_number_cmp else strcasecmp end dir @ *
+                    16 * places + swap 16 * places + let b a in
+                        a @ data + a 8 + @  b @ data + b 8 + @
+                        number if __tui_number_cmp else strcasecmp end dir *
                     end
                 ) let cmp in
                     t.order@ cmp da_sort_by t.order!

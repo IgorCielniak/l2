@@ -49,8 +49,8 @@ end
 word digits?
     let a n x in
         n 0 == if 0 ret end
-        1 n upto
-            a + u8@ dup is_digit? swap x == or and
+        1 n for j in
+            j a + u8@ dup is_digit? swap x == or and
         end
     end
 end
@@ -60,9 +60,9 @@ end
 # space, a count, a time and a name) as "NAME=COUNT" lines in name order.
 word profile-calls
     lines strlist_new
-    with sl found in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl found in
+        sl strlist_len for j in
+            j sl swap strlist_get
             let l ln in
                 ln 0 > if l u8@ is_space? else 0 end if
                     l ln split_ws
@@ -70,14 +70,14 @@ word profile-calls
                         w strlist_len 3 == if
                             w 0 strlist_get 0 digits? w 1 strlist_get '.' digits? and if
                                 w 2 strlist_get "=" str_cat w 0 strlist_get str_cat
-                                found @ -rot strlist_push found swap !
+                                found -rot strlist_push found!
                             end
                         end
                     end
                 end
             end
         end
-        found @ strlist_sort strlist-show
+        found strlist_sort strlist-show
     end
 end
 
@@ -90,15 +90,15 @@ word main go 0 end
 " write-scratch 2drop
     "prof.sl --no-cache --no-artifact --ct-profile --ct-break sq" comp
     err lines strlist_new
-    with sl breaks in
-        sl @ strlist_len upto
-            sl @ swap strlist_get 2dup "[ct-break]" starts_with? if
-                breaks @ -rot strlist_push breaks swap !
+    let sl breaks in
+        sl strlist_len for j in
+            j sl swap strlist_get 2dup "[ct-break]" starts_with? if
+                breaks -rot strlist_push breaks!
             else 2drop end
         end
-        breaks @ strlist_len 4 assert=
-        breaks @ strlist_len if
-            breaks @ 0 strlist_get "[ct-break] sq: stack [3] calls go -> twice -> sq" assert-str=
+        breaks strlist_len 4 assert=
+        breaks strlist_len if
+            breaks 0 strlist_get "[ct-break] sq: stack [3] calls go -> twice -> sq" assert-str=
         end
     end
     # (mem.sl's __oom_data runs once, at its import)

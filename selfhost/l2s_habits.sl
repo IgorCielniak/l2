@@ -72,8 +72,8 @@ end
 struct HabitNote
     field tok ptr           # the word
     field len int
-    field kind int          # 1 in a `for` without a name, 2 on a let name, 3 on a
-    field line int          # with name; where the `for` is
+    field kind int          # 1 in a `for` without a name, 2 on a let name
+    field line int          # where the `for` is
     field col int
 end
 
@@ -122,10 +122,64 @@ word hab-loop
     end
 end
 
+#gone-now [* | name:str] -> [* | now:str]
+# What took the place of a form of an older L2 ("": none).
+word gone-now
+    let a n in
+        a n match
+            ["with"] => "`let NAMES in ... end`: `NAME` is the value (`NAME @` before), `V NAME!` sets it (`NAME V !` before), `&NAME` is its address"
+            ["upto"] => "`N for NAME in ... end`, NAME the index"
+            ["foreachwith"] => "`LIST foreach let NAME in ... end end`"
+            [_] => ""
+        end
+    end
+end
+
+#defined-later? [*, name:ptr | n:int] -> [* | flag:flag]
+# The rest of the file (which starts at the name) defines a word of that name.
+word defined-later?
+    let a n in
+        a addr-file dup 0 == if ret end
+        File.end@ a - let left in
+            n while
+                a over + left 2 pick - a n text-find dup 0 >=
+            do
+                # (the name found: a word that defines before it, a blank after it)
+                + a over + let at in
+                    at 5 - 5 "word " s= at 5 - 5 ":asm " s= or at 6 - 6 "macro " s= or
+                    a left + at n + > if at n + c@ 33 u< else 0 end and if drop 1 ret end
+                end
+                n +
+            end
+            2drop 0
+        end
+    end
+end
+
+#form-gone [*] -> [*]
+# An unknown word (the token) that is a form of an older L2: an error that
+# says what to write.
+word form-gone
+    tok-len @ dup 4 != swap 11 != and if ret end
+    tok @ tok-len @ gone-now let now now_n in
+        now_n 0 == if ret end
+        tok @ tok-len @ defined-later? if ret end
+        ct-tb-n @ let s in
+            "write " tb-append now now_n tb-append tok-len @ 4 == if "; `l2 migrate` rewrites a file" tb-append end
+            s tb-take str-text help+
+        end
+        ct-tb-n @ let s in
+            "[parser-form-removed] there is no '" tb-append tok @ tok-len @ tb-append "' any more" tb-append
+            s tb-take str-text fail-here
+        end
+    end
+end
+
 #hab-read-ct [*] -> [*]
 # An unknown word (the token) was read in compile-time code: i, j and k as
 # hab-loop has them.
 word hab-read-ct
+    form-gone
     tok-len @ 1 != if ret end
     tok @ u8@ dup 'i' < over 'k' > or if drop ret end
     'i' - 0 cli-n @ 1 - ctb-n @ 1 -
@@ -162,14 +216,14 @@ end
 word set-tok-len tok-len swap ! end
 
 #hab-local [*] -> [*]
-# NAME@, NAME! or NAME+! of a let or with name noted.
+# NAME@, NAME! or NAME+! of a let name noted.
 word hab-local
     tok-len @ let n in
         tok @ n hab-base set-tok-len
         find-local
         n set-tok-len
         let l in
-            l 0 >= if l locals entry Local.flags@ 3 band if 2 else 3 end 0 0 hab-note end
+            l 0 >= if 2 0 0 hab-note end
         end
     end
 end
@@ -177,6 +231,7 @@ end
 #hab-read [*] -> [*]
 # An unknown word (the token) was read in a definition.
 word hab-read
+    form-gone
     tok @ tok-len @ let a n in
         n 1 == a u8@ ';' != and if a u8@ dup 'i' >= swap 'k' <= and if a u8@ 'i' - hab-loop end ret end
         a n + 1 - u8@ dup '!' == swap '@' == or if hab-local ret end
@@ -624,15 +679,12 @@ word hab-word-access
 end
 
 #hab-access [*, a:ptr, n:int, line:int | col:int] -> [*]
-# NAME@, NAME! or NAME+! where NAME is known (NAME@ of a let name, any of a with
-# name or a word): what to write.
+# NAME@ of a let name: what to write.
 word hab-access
     let a n line col in
         a n hab-base ct-tb-n @ let b s in
             a b tb-append
-            a n + 1 - u8@ '@' == if " @" tb-append
-            elif n b - 1 == if " swap !" tb-append
-            else " swap +!" tb-append end
+            " @" tb-append
             s tb-take str-text let r rn in
                 "" r rn line col a n cp-count hab-tell drop
             end

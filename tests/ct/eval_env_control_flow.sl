@@ -4,7 +4,7 @@ extern l2_eval_last_failed 0 1
 import stdlib.sl
 
 # Top-level code and loops in eval: if, while, for,
-# begin/again, break and continue (also out of with blocks), ret out of a
+# begin/again, break and continue (also out of let blocks), ret out of a
 # loop, and an empty for.
 word main
     "top_if " write_buf 0 "import stdlib.sl\n1 if 7 else 8 end" get_stack_top eval_env
@@ -25,7 +25,7 @@ word main
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "word_loops " write_buf 0 "import stdlib.sl\nword f 0 10 for 1 + dup 4 == if break end end 0 begin 1 + dup 3 == if break end again + end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
-    "break_with " write_buf 0 "import stdlib.sl\nword f 0 10 for dup with v in v @ 4 == if break end end 1 + end end f" get_stack_top eval_env
+    "break_with " write_buf 0 "import stdlib.sl\nword f 0 10 for dup let v in v 4 == if break end end 1 + end end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end
     "ret_in_for " write_buf 0 "import stdlib.sl\nword g 5 for 7 ret end 0 end word f 0 3 for g + end end f" get_stack_top eval_env
     l2_eval_last_failed if "failed" puts drop else puti cr end

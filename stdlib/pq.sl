@@ -223,9 +223,9 @@ end
 # on top of the caller's stack, in no particular order (the heap's), leaving the queue as it is: fn must not push, pop or
 # clear it.
 word pq_each
-    with q fn in
-        q @ pq_len upto
-            q @ swap __pq_entry dup @ swap 16 + @ fn @ qcall
+    let q fn in
+        q pq_len for j in
+            j q swap __pq_entry dup @ swap 16 + @ fn qcall
         end
     end
 end

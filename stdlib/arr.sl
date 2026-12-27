@@ -532,19 +532,19 @@ must-use
 # A sorted copy of len qword elements (len * 8 bytes, at least 8: free it
 # with `len 8 * free`).
 word sorted
-    with src n in
-        n @ 8 * 8 max alloc
-        dup src @ n @ arr_copy_elements
-        dup n @ sort
+    let src n in
+        n 8 * 8 max alloc
+        dup src n arr_copy_elements
+        dup n sort
     end
 end
 
 #sorted8 [*, addr:ptr | len:int] -> [* | own sorted_addr:ptr]
 # A sorted copy of len bytes (at least 1: free it with `len free`).
 word sorted8
-    with src n in
-        n @ 1 max alloc
-        dup src @ n @ memcpy sort8
+    let src n in
+        n 1 max alloc
+        dup src n memcpy sort8
     end
 end
 
@@ -583,7 +583,7 @@ end
 # words that register as block openers too).
 word __fw-collect-body
     ct-parser-collect-block not if
-        "unterminated 'foreach', 'foreachwith', 'upto' or 'range' block (missing 'end')" ct-parser-error
+        "unterminated 'foreach' or 'range' block (missing 'end')" ct-parser-error
     end
 end
 compile-only
@@ -601,12 +601,12 @@ compile-only
 # template token's origin.
 word __fw-append-words
     " " string-split
-    with out tpl words in
-        0 while dup words @ list-length < do
-            out @ tpl @ 2 pick words @ swap list-get __fw-append-lex-at out swap !
+    let out_ tpl words in
+        0 while dup words list-length < do
+            out_ tpl 2 pick words swap list-get __fw-append-lex-at out_!
             1 +
         end
-        drop out @
+        drop out_
     end
 end
 compile-only
@@ -615,92 +615,25 @@ compile-only
 # `arr foreach ... end` runs the body once per element of the list arr,
 # first to last, with the element on top of the stack; the body takes it
 # and sees the caller's stack under it.  The list's data, the index and
-# the length live in a with frame of the loop's own: `ret`, `break` and
-# `continue` work as in any with block (nothing to drop), and r@ in the
+# the length are let locals of the loop's own: `ret`, `break` and
+# `continue` work as in any let block (nothing to drop), and r@ in the
 # body reads that frame, not the counter of a `for` around the loop.
+# `arr foreach let x in ... end end` names the element.
 word foreach
     # Capture the 'foreach' token before the body is consumed; it anchors
     # the generated tokens.
     ct-parser-current
     __fw-collect-body
-    with tpl body in
-        list-new tpl @
-        "dup 8 + swap @ 0 swap with __fe_d __upto_i __upto_e in while __upto_i @ __upto_e @ < do __fe_d @ __upto_i @ 8 * + @ __upto_i 1 +!"
+    let tpl body in
+        list-new tpl
+        "dup 8 + swap @ 0 swap let __fe_d __fe_i __fe_n in while __fe_i __fe_n < do __fe_d __fe_i 8 * + @ __fe_i 1 + __fe_i!"
         __fw-append-words
-        body @ list-extend
-        tpl @ "end end" __fw-append-words
+        body list-extend
+        tpl "end end" __fw-append-words
         ct-parser-inject
     end
 end
 immediate
-compile-only
-
-#foreachwith [*] -> [*]
-# `arr foreachwith x ... end` runs the body once per element of the list
-# arr, with the element bound to the local x (read it with `x @`).
-word foreachwith
-    ct-parser-eof? if
-        "missing variable name after 'foreachwith'" ct-parser-error
-    end
-    ct-parser-consume
-    dup token-lexeme dup identifier? 0 == if
-        drop drop
-        "invalid variable name in 'foreachwith'" ct-parser-error
-    end
-    drop
-    >r
-
-    __fw-collect-body
-    r>
-    with body name_tok in
-        list-new with out in
-            out out @ name_tok @ "foreach" __fw-append-lex-at !
-            out out @ name_tok @ "with" __fw-append-lex-at !
-            out out @ name_tok @ list-append !
-            out out @ name_tok @ "in" __fw-append-lex-at !
-            out out @ body @ list-extend !
-            out out @ name_tok @ "end" __fw-append-lex-at !
-            out out @ name_tok @ "end" __fw-append-lex-at !
-            out @ ct-parser-inject
-        end
-    end
-end
-immediate
-compile-only
-
-#__fw-counted [*, tpl, body, w1 | w2] -> [*]
-# Injects a counted loop over the body, its index and end in hidden
-# locals: w1 w2 (each left out when ""), then
-# `with __upto_i __upto_e in while __upto_i @ __upto_e @ < do
-# __upto_i @ __upto_i 1 +! <body> end end`.
-word __fw-counted
-    with tpl body w1 w2 in
-        list-new with out in
-            w1 @ "" string-equal? not if out out @ tpl @ w1 @ __fw-append-lex-at ! end
-            w2 @ "" string-equal? not if out out @ tpl @ w2 @ __fw-append-lex-at ! end
-            out out @ tpl @ "with" __fw-append-lex-at !
-            out out @ tpl @ "__upto_i" __fw-append-lex-at !
-            out out @ tpl @ "__upto_e" __fw-append-lex-at !
-            out out @ tpl @ "in" __fw-append-lex-at !
-            out out @ tpl @ "while" __fw-append-lex-at !
-            out out @ tpl @ "__upto_i" __fw-append-lex-at !
-            out out @ tpl @ "@" __fw-append-lex-at !
-            out out @ tpl @ "__upto_e" __fw-append-lex-at !
-            out out @ tpl @ "@" __fw-append-lex-at !
-            out out @ tpl @ "<" __fw-append-lex-at !
-            out out @ tpl @ "do" __fw-append-lex-at !
-            out out @ tpl @ "__upto_i" __fw-append-lex-at !
-            out out @ tpl @ "@" __fw-append-lex-at !
-            out out @ tpl @ "__upto_i" __fw-append-lex-at !
-            out out @ tpl @ "1" __fw-append-lex-at !
-            out out @ tpl @ "+!" __fw-append-lex-at !
-            out out @ body @ list-extend !
-            out out @ tpl @ "end" __fw-append-lex-at !
-            out out @ tpl @ "end" __fw-append-lex-at !
-            out @ ct-parser-inject
-        end
-    end
-end
 compile-only
 
 #__fw-named [*] -> [* | name]
@@ -715,97 +648,60 @@ word __fw-named
 end
 compile-only
 
-#__fw-named-for [*, tpl, name, body, before | after] -> [*]
-# Injects `before for NAME in <body> end after` (before and after
-# space-separated words, each left out when "").
-word __fw-named-for
-    with tpl name body w1 w2 in
-        list-new with out in
-            w1 @ "" string-equal? not if out out @ tpl @ w1 @ __fw-append-words ! end
-            out out @ tpl @ "for" __fw-append-lex-at !
-            out out @ name @ list-append !
-            out out @ tpl @ "in" __fw-append-lex-at !
-            out out @ body @ list-extend !
-            out out @ tpl @ "end" __fw-append-lex-at !
-            w2 @ "" string-equal? not if out out @ tpl @ w2 @ __fw-append-words ! end
-            out @ ct-parser-inject
-        end
-    end
-end
-compile-only
-
 #_fw-each-block [*, len_word | get_word] -> [*]
 # Compile time: the loop of da_foreach and strlist_foreach over the list
 # on the stack, its length read by len_word and its element pushed by
 # get_word ([*, list | i]); `NAME in` after the block's word names the index.
 word _fw-each-block
     ct-parser-current __fw-named __fw-collect-body
-    with lenw getw tpl name body in
-        list-new tpl @
-        name @ nil? if
-            "0 with __fe_a __upto_i in while __upto_i @ __fe_a @ " lenw @ string-append
-            " < do __fe_a @ __upto_i @ " string-append getw @ string-append
-            " __upto_i 1 +!" string-append
+    let lenw getw tpl name body in
+        list-new tpl
+        name nil? if
+            "0 let __fe_a __fe_i in while __fe_i __fe_a " lenw string-append
+            " < do __fe_a __fe_i " string-append getw string-append
+            " __fe_i 1 + __fe_i!" string-append
             __fw-append-words
-            body @ list-extend
-            tpl @ "end end" __fw-append-words
+            body list-extend
+            tpl "end end" __fw-append-words
         else
-            "with __fe_a in __fe_a @ " lenw @ string-append " for" string-append
+            "let __fe_a in __fe_a " lenw string-append " for" string-append
             __fw-append-words
-            name @ list-append
-            tpl @ "in __fe_a @ " name @ token-lexeme string-append " " string-append
-            getw @ string-append __fw-append-words
-            body @ list-extend
-            tpl @ "end end" __fw-append-words
+            name list-append
+            tpl "in __fe_a " name token-lexeme string-append " " string-append
+            getw string-append __fw-append-words
+            body list-extend
+            tpl "end end" __fw-append-words
         end
         ct-parser-inject
     end
 end
 compile-only
 
-#upto [*] -> [*]
-# `n upto ... end` runs the body n times (none when n <= 0) with the index
-# 0, 1, ... n-1 pushed before each run; the body takes it.  The index and
-# n live in a with frame of the loop's own: `ret`, `break` and `continue`
-# work as in any with block, and r@ in the body reads that frame, not the
-# counter of a `for` around the loop.
-# `n upto NAME in ... end` names the index instead: the loop is
-# `n for NAME in ... end`, NAME pushing the index where the body reads it
-# (nothing pushed before each run).
-word upto
-    ct-parser-current __fw-named
-    dup nil? if
-        drop __fw-collect-body "0" "swap" __fw-counted exit
-    end
-    __fw-collect-body "" "" __fw-named-for
-end
-immediate
-compile-only
-
 #range [*] -> [*]
-# `lo hi range ... end` runs the body with lo, lo+1, ... hi-1 pushed before
-# each run (not at all when hi <= lo), as upto does.
-# `lo hi range NAME in ... end` names the index instead (lo, lo+1, ...
-# hi-1, NAME pushing it, nothing pushed before each run): a for loop of
-# hi - lo turns, with hi kept on the return stack under its counter.
+# `lo hi range NAME in ... end` runs the body with NAME lo, lo+1, ... hi-1 (not
+# at all when hi <= lo): a for loop of hi - lo turns, with hi kept on the
+# return stack under its counter.
 word range
     ct-parser-current __fw-named
-    dup nil? if
-        drop __fw-collect-body "" "" __fw-counted exit
+    dup nil? if "'range' needs a name for its index: `lo hi range NAME in ... end`" ct-parser-error end
+    __fw-collect-body
+    let tpl name body in
+        list-new tpl "dup >r swap - __for_kept for" __fw-append-words
+        name list-append
+        tpl "in" __fw-append-words
+        body list-extend
+        tpl "end rdrop" __fw-append-words
+        ct-parser-inject
     end
-    __fw-collect-body "dup >r swap - __for_kept" "rdrop" __fw-named-for
 end
 immediate
 compile-only
 
-# foreach, foreachwith, upto and range open blocks that `end` closes: the
-# compiler's scans ahead for an `end` (an else-if chain's, a with's) count
-# them as such.
+# foreach and range open blocks that `end` closes: the compiler's scans ahead
+# for an `end` (an else-if chain's, a let's) count them as such.
 #__fw-register [*] -> [*]
 word __fw-register
     "foreach" ct-parser-register-block-opener
-    "foreachwith" ct-parser-register-block-opener
-    "upto" ct-parser-register-block-opener
     "range" ct-parser-register-block-opener
 end
 immediate
@@ -831,20 +727,20 @@ end
 # The index of x among the len ascending qword elements at addr, or -1 when
 # it is not there.  With repeated values, any matching index may be returned.
 word bsearch
-    with addr len x in
-        0 len @ 1 - -1
-        with lo hi found in
-            while lo @ hi @ <= do
-                lo @ hi @ + 2 /
-                dup 8 * addr @ + @
-                dup x @ == if
-                    drop found swap !
-                    lo hi @ 1 + !
+    let addr len x in
+        0 len 1 - -1
+        let lo hi found in
+            while lo hi <= do
+                lo hi + 2 /
+                dup 8 * addr + @
+                dup x == if
+                    drop found!
+                    hi 1 + lo!
                 else
-                    x @ < if 1 + lo swap ! else 1 - hi swap ! end
+                    x < if 1 + lo! else 1 - hi! end
                 end
             end
-            found @
+            found
         end
     end
 end
@@ -945,10 +841,10 @@ end
 # than x (signed): where x would be inserted before its equals; n when
 # all are less.
 word lower_bound
-    with a n x in
-        0 n @
+    let a n x in
+        0 n
         while 2dup < do
-            2dup + 2 / dup a @ swap cell@ x @ < if
+            2dup + 2 / dup a swap cell@ x < if
                 rot drop 1 + swap
             else
                 nip
@@ -963,10 +859,10 @@ end
 # than x (signed): where x would be inserted after its equals; n when none
 # is.
 word upper_bound
-    with a n x in
-        0 n @
+    let a n x in
+        0 n
         while 2dup < do
-            2dup + 2 / dup a @ swap cell@ x @ <= if
+            2dup + 2 / dup a swap cell@ x <= if
                 rot drop 1 + swap
             else
                 nip
@@ -981,21 +877,21 @@ end
 # cmp [*, a:ptr | b:ptr] -> [* | order:int], which gets the addresses of two records
 # (see sort_by; stable too).
 word sort_records
-    with a n size f in
-        n @ 2 < if ret end
-        n @ cells blk_alloc
-        with ptrs in
-            n @ upto ptrs @ swap dup size @ * a @ + cell! end
-            ptrs @ n @ f @ sort_by
-            n @ size @ * blk_alloc
-            with tmp in
-                n @ upto
-                    dup size @ * tmp @ + ptrs @ rot cell@ size @ memcpy 2drop
+    let a n size f in
+        n 2 < if ret end
+        n cells blk_alloc
+        let ptrs in
+            n for i in ptrs i dup size * a + cell! end
+            ptrs n f sort_by
+            n size * blk_alloc
+            let tmp in
+                n for i in
+                    i size * tmp + ptrs i cell@ size memcpy 2drop
                 end
-                a @ tmp @ n @ size @ * memcpy 2drop
-                tmp @ n @ size @ * blk_free
+                a tmp n size * memcpy 2drop
+                tmp n size * blk_free
             end
-            ptrs @ n @ cells blk_free
+            ptrs n cells blk_free
         end
     end
 end

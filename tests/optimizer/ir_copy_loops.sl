@@ -44,17 +44,17 @@ end noinline
 # the value summed as well
 #copy_sum [*, dst, src | n] -> [* | s]
 word copy_sum
-    0 with dst src n s in
-        n @ for src @ n @ r@ - 8 * + @ dup s @ + s swap ! dst @ n @ r@ - 8 * + swap ! end
-        s @
+    0 let dst src n s in
+        n for src n r@ - 8 * + @ dup s + s! dst n r@ - 8 * + swap ! end
+        s
     end
 end noinline
 
 # the source a pointer moved by 8, the destination indexed
 #copy_mixed [*, dst, src | n] -> [*]
 word copy_mixed
-    with dst src n in
-        n @ for dst @ n @ r@ - 8 * + src @ @ ! src src @ 8 + ! end
+    let dst src n in
+        n for dst n r@ - 8 * + src @ ! src 8 + src! end
     end
 end noinline
 

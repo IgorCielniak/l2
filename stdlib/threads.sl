@@ -347,52 +347,52 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 # (unshare(2) in the thread would do it too, but containers refuse it).
 word _thread_spawn_flags
     >r __thread_pages rot __thread_pages rot __thread_pages rot r>
-    with fn arg ds rs ns flags in
+    let fn arg ds rs ns flags in
         __thread_tls_on
-        ds @ rs @ + ns @ + 110592 + dup map_alloc
-        with size t in
-            t @ 0 < if
-                t @
+        ds rs + ns + 110592 + dup map_alloc
+        let size t in
+            t 0 < if
+                t
             else
-                t @ 102400 + ns @ +
-                dup 4096 + rs @ +
-                with ntop rtop in
-                    t @ 8 + fn @ !
-                    t @ 16 + arg @ !
-                    t @ 32 + size @ !
-                    t @ 40 + t @ size @ + 64 - !
-                    t @ 48 + rtop @ !
-                    t @ 56 + ntop @ !
-                    t @ 72 + flags @ !
+                t 102400 + ns +
+                dup 4096 + rs +
+                let ntop rtop in
+                    t 8 + fn !
+                    t 16 + arg !
+                    t 32 + size !
+                    t 40 + t size + 64 - !
+                    t 48 + rtop !
+                    t 56 + ntop !
+                    t 72 + flags !
                     # its header (core.sl's TLS_HDR_): itself, its block,
                     # its capture block, its data stack's top and lowest
                     # address, its C calls' record, the thread pointer
                     # (this thread's: clone gives it no other)
-                    t @ 20480 + dup !
-                    t @ 20488 + t @ 20608 + !
-                    t @ 20496 + t @ 86144 + !
-                    t @ 20504 + t @ size @ + 64 - !
-                    t @ 20512 + rtop @ 4096 + !
-                    t @ 20520 + t @ 20528 + !
-                    t @ 20544 + tls_header TLS_HDR_FS + @ !
+                    t 20480 + dup !
+                    t 20488 + t 20608 + !
+                    t 20496 + t 86144 + !
+                    t 20504 + t size + 64 - !
+                    t 20512 + rtop 4096 + !
+                    t 20520 + t 20528 + !
+                    t 20544 + tls_header TLS_HDR_FS + @ !
                     # what the crash handler knows of the stacks
-                    t @ 4096 + t @ size @ + 64 - !
-                    t @ 4104 + rtop @ !
-                    t @ 4112 + rtop @ !
-                    t @ 4120 + rtop @ 4096 + !
-                    t @ 4128 + ntop @ !
-                    t @ 4136 + ntop @ 4096 + !
-                    t @ 4144 + ntop @ !
-                    t @ 98304 + __thread_guard
-                    ntop @ __thread_guard
-                    rtop @ __thread_guard
-                    t @ size @ + 72 - arg @ !
-                    t @ __thread_clone
+                    t 4096 + t size + 64 - !
+                    t 4104 + rtop !
+                    t 4112 + rtop !
+                    t 4120 + rtop 4096 + !
+                    t 4128 + ntop !
+                    t 4136 + ntop 4096 + !
+                    t 4144 + ntop !
+                    t 98304 + __thread_guard
+                    ntop __thread_guard
+                    rtop __thread_guard
+                    t size + 72 - arg !
+                    t __thread_clone
                     dup 0 < if
-                        t @ size @ map_free
+                        t size map_free
                     else
-                        t @ 64 + swap !
-                        t @
+                        t 64 + swap !
+                        t
                     end
                 end
             end
@@ -1085,14 +1085,14 @@ word wg_free 32 map_free end
 # (a cell holding 0 to start); later and concurrent callers wait until that
 # call has returned.
 word once
-    with flag fn in
-        flag @ atomic_load 2 == if ret end
-        flag @ __sync_at 0 1 atomic_cas if
-            fn @ qcall
-            flag @ 2 atomic_store
-            flag @ 2147483647 futex_wake drop
+    let flag fn in
+        flag atomic_load 2 == if ret end
+        flag __sync_at 0 1 atomic_cas if
+            fn qcall
+            flag 2 atomic_store
+            flag 2147483647 futex_wake drop
         else
-            while flag @ atomic_load 1 == do flag @ 1 futex_wait drop end
+            while flag atomic_load 1 == do flag 1 futex_wait drop end
         end
     end
 end

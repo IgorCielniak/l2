@@ -34,13 +34,13 @@ end
 # Its zero limbs at the top dropped (zero not negative).
 word __big_norm
     dup 8 + @
-    with b n in
-        while n @ 0 > if b @ 16 + n @ 1 - 8 * + @ 0 == else 0 end do
-            n n @ 1 - !
+    let b n in
+        while n 0 > if b 16 + n 1 - 8 * + @ 0 == else 0 end do
+            n 1 - n!
         end
-        b @ 8 + n @ !
-        n @ 0 == if b @ 0 ! end
-        b @
+        b 8 + n !
+        n 0 == if b 0 ! end
+        b
     end
 end
 
@@ -58,10 +58,10 @@ word __big_cmp_mag
             a 8 + @ b 8 + @ < if -1 else 1 end ret
         end
         a 8 + @
-        with i in
-            while i @ 0 > do
-                i i @ 1 - !
-                a 16 + i @ 8 * + @ b 16 + i @ 8 * + @
+        let i in
+            while i 0 > do
+                i 1 - i!
+                a 16 + i 8 * + @ b 16 + i 8 * + @
                 let x y in
                     x y != if x y < if -1 else 1 end ret end
                 end
@@ -240,16 +240,16 @@ must-use
 
 #big_from_int [* | n:int] -> [* | own big:ptr]
 word big_from_int
-    with n in
-        3 n @ 0 < __big_new 0
-        with r i in
-            while n @ 0 != do
-                n @ __BIG_BASE % dup 0 < if 0 swap - end
-                r @ 16 + i @ 8 * + swap !
-                n n @ __BIG_BASE / !
-                i i @ 1 + !
+    let n in
+        3 n 0 < __big_new 0
+        let r i in
+            while n 0 != do
+                n __BIG_BASE % dup 0 < if 0 swap - end
+                r 16 + i 8 * + swap !
+                n __BIG_BASE / n!
+                i 1 + i!
             end
-            r @ __big_norm
+            r __big_norm
         end
     end
 end
@@ -259,22 +259,22 @@ end
 word big_to_int
     let b in
         b 8 + @ 0
-        with i acc in
-            while i @ 0 > do
-                i i @ 1 - !
-                b 16 + i @ 8 * + @
+        let i acc in
+            while i 0 > do
+                i 1 - i!
+                b 16 + i 8 * + @
                 let limb in
                     # (counted below zero, where a cell reaches further)
-                    acc @ -9223372036 < if 0 0 ret end
-                    acc @ __BIG_BASE *
+                    acc -9223372036 < if 0 0 ret end
+                    acc __BIG_BASE *
                     dup -9223372036854775807 1 - limb + < if drop 0 0 ret end
-                    limb - acc swap !
+                    limb - acc!
                 end
             end
             b @ if
-                acc @ 1
+                acc 1
             else
-                acc @ -9223372036854775807 1 - == if 0 0 else 0 acc @ - 1 end
+                acc -9223372036854775807 1 - == if 0 0 else 0 acc - 1 end
             end
         end
     end
@@ -336,24 +336,24 @@ word big_to_str
     let b n in
         n 0 == if 1 halloc dup 48 u8! 1 ret end
         b 16 + n 1 - 8 * + @ 0
-        with top td in
-            top @
-            while dup 0 > do 10 / td td @ 1 + ! end
+        let top td in
+            top
+            while dup 0 > do 10 / td 1 + td! end
             drop
-            b @ td @ + n 1 - 9 * +
+            b @ td + n 1 - 9 * +
             dup halloc over 0
-            with len p at i in
-                while i @ n < do
-                    b 16 + i @ 8 * + @
-                    i @ n 1 - == if td @ else 9 end
+            let len p at i in
+                while i n < do
+                    b 16 + i 8 * + @
+                    i n 1 - == if td else 9 end
                     let v k in
-                        at at @ k - !
-                        p @ at @ + v 10 k uint>buf drop
+                        at k - at!
+                        p at + v 10 k uint>buf drop
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
-                b @ if p @ 45 u8! end
-                p @ len @
+                b @ if p 45 u8! end
+                p len
             end
         end
     end
@@ -482,14 +482,14 @@ end
 word __big_divmod_small
     let a d in
         a 8 + @ dup 0 __big_new 0
-        with n q rem in
-            while n @ 0 > do
-                n n @ 1 - !
-                rem @ __BIG_BASE * a 16 + n @ 8 * + @ +
-                dup d / q @ 16 + n @ 8 * + swap !
-                d % rem swap !
+        let n q rem in
+            while n 0 > do
+                n 1 - n!
+                rem __BIG_BASE * a 16 + n 8 * + @ +
+                dup d / q 16 + n 8 * + swap !
+                d % rem!
             end
-            q @ __big_norm rem @
+            q __big_norm rem
         end
     end
 end
@@ -517,43 +517,43 @@ word __big_divmod_mag
                 a 16 + la u d __big_scale
                 b 16 + n v d __big_scale
                 v n 1 - 8 * + @ v n 2 - 8 * + @ la n - 1 +
-                with vt vs j in
-                    while j @ 0 > do
-                        j j @ 1 - !
-                        u j @ n + 8 * + @ __BIG_BASE * u j @ n + 1 - 8 * + @ +
-                        dup vt @ / swap vt @ %
-                        with qh rh in
+                let vt vs j in
+                    while j 0 > do
+                        j 1 - j!
+                        u j n + 8 * + @ __BIG_BASE * u j n + 1 - 8 * + @ +
+                        dup vt / swap vt %
+                        let qh rh in
                             # (the quotient limb guessed from the top limbs,
                             # at most 2 too large, mostly made right here)
                             begin
-                                qh @ __BIG_BASE >=
-                                qh @ vs @ * rh @ __BIG_BASE * u j @ n + 2 - 8 * + @ + > or
+                                qh __BIG_BASE >=
+                                qh vs * rh __BIG_BASE * u j n + 2 - 8 * + @ + > or
                                 if
-                                    qh qh @ 1 - ! rh rh @ vt @ + !
-                                    rh @ __BIG_BASE >= if break end
+                                    qh 1 - qh! rh vt + rh!
+                                    rh __BIG_BASE >= if break end
                                 else
                                     break
                                 end
                             again
-                            u j @ 8 * + v n qh @ __big_mulsub_row
-                            u j @ n + 8 * + @ swap -
+                            u j 8 * + v n qh __big_mulsub_row
+                            u j n + 8 * + @ swap -
                             dup 0 < if
                                 # (one too many: the divisor added back)
-                                qh qh @ 1 - !
+                                qh 1 - qh!
                                 0 0
-                                with t c2 k in
-                                    while k @ n < do
-                                        u k @ j @ + 8 * + @ v k @ 8 * + @ + c2 @ +
-                                        dup __BIG_BASE >= if __BIG_BASE - c2 1 ! else c2 0 ! end
-                                        u k @ j @ + 8 * + swap !
-                                        k k @ 1 + !
+                                let t c2 k in
+                                    while k n < do
+                                        u k j + 8 * + @ v k 8 * + @ + c2 +
+                                        dup __BIG_BASE >= if __BIG_BASE - 1 c2! else 0 c2! end
+                                        u k j + 8 * + swap !
+                                        k 1 + k!
                                     end
-                                    u j @ n + 8 * + t @ c2 @ + !
+                                    u j n + 8 * + t c2 + !
                                 end
                             else
-                                u j @ n + 8 * + swap !
+                                u j n + 8 * + swap !
                             end
-                            q 16 + j @ 8 * + qh @ !
+                            q 16 + j 8 * + qh !
                         end
                     end
                 end
@@ -584,19 +584,19 @@ word big_divmod
         else
             a b __big_divmod_mag
         end
-        with q r in
-            q @ 8 + @ if q @ a @ b @ != ! end
-            r @ 8 + @ if r @ a @ ! end
-            r @ 8 + @ 0 != a @ b @ != and if
+        let q r_ in
+            q 8 + @ if q a @ b @ != ! end
+            r_ 8 + @ if r_ a @ ! end
+            r_ 8 + @ 0 != a @ b @ != and if
                 # (truncated: one less, the remainder taken to b's side)
                 1 big_from_int
                 let one in
-                    q @ one big_sub q @ big_free q swap !
-                    r @ b big_add r @ big_free r swap !
+                    q one big_sub q big_free q!
+                    r_ b big_add r_ big_free r_!
                     one big_free
                 end
             end
-            q @ r @
+            q r_
         end
     end
 end
@@ -616,15 +616,15 @@ end
 #big_pow [*, big:ptr | e:int] -> [* | big:ptr]
 # big to the power e (e >= 0).
 word big_pow
-    with b e in
-        1 big_from_int b @ big_copy
-        with r x in
-            while e @ 0 > do
-                e @ 1 band if r @ x @ big_mul r @ big_free r swap ! end
-                e e @ 1 shr !
-                e @ 0 > if x @ x @ big_mul x @ big_free x swap ! end
+    let b e in
+        1 big_from_int b big_copy
+        let r_ x in
+            while e 0 > do
+                e 1 band if r_ x big_mul r_ big_free r_! end
+                e 1 shr e!
+                e 0 > if x x big_mul x big_free x! end
             end
-            x @ big_free r @
+            x big_free r_
         end
     end
 end

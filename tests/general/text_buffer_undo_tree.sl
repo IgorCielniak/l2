@@ -39,8 +39,8 @@ word main
         # (the leaves: the last change of each branch, oldest first)
         tb tb_undo_leaves
         let ls in
-            ls da_len 3 / upto
-                3 * dup ls swap da_get base @ - puti 32 putc ls swap 1 + da_get puti cr
+            ls da_len 3 / for j in
+                j 3 * dup ls swap da_get base @ - puti 32 putc ls swap 1 + da_get puti cr
             end
             ls da_free
         end

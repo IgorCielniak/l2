@@ -772,7 +772,7 @@ are errors in compile-time code.
   nil outside a defer's body. The same for the tokens of
   `ct-scope-on-exit`. It is about the scope of the defer whose body is
   read: a `ret` that leaves three scopes gives "ret" in the defers of each
-  of the three, the innermost scope's first. A loop, `let` or `with` in
+  of the three, the innermost scope's first. A loop or `let` in
   the body changes nothing, but the body of an inline word or a quotation
   in it is no part of the defer's (nil), and that word's own defers have
   their own scopes' ways out. on_failure.sl's `on-failure` is made with it.
@@ -785,10 +785,9 @@ are errors in compile-time code.
 - `ct-parser-last-line` `[*] -> [* | line]`\
   Line of the last parser token, or 0.
 - `ct-parser-local-kind` `[* | name] -> [* | kind]`\
-  What the name is in the code being compiled: "with" (a with block's:
-  the name pushes its cell's address), "let" (a let block's: its
-  value), "let-str" (a let block's NAME:str: its two cells), "for" (a
-  loop's index), or nil when it is no local there.
+  What the name is in the code being compiled: "let" (a let block's), "let-str"
+  (a let block's NAME:str: two cells), "for" (a loop's index), or nil when it is
+  no local there.
 - `ct-kind-define` `[*, name, form | parts] -> [*]`\
   Declare a kind, as `kind` does: form is "distinct", "enum" or
   "bits" (its base is in parts), "pointer" (`["ptr"]`) or "tuple" (its
@@ -829,9 +828,8 @@ are errors in compile-time code.
   line. nil when it has none.
 - `ct-parser-register-block-opener` `[* | name] -> [*]`\
   `ct-parser-unregister-block-opener` `[* | name] -> [*]`\
-  Edit the lexemes counted as block openers by `with` nesting and
-  predeclaration scans (default: `word with for while begin`). This
-  never disables a built-in construct.
+  Edit the words counted as block openers, besides the language's own, where the
+  parser looks ahead for an `end`. This never disables a built-in construct.
 - `ct-control-register-override` `[* | name] -> [*]`\
   `ct-control-unregister-override` `[* | name] -> [*]`\
   Route `if`, `else`, `elif`, `for`, `while`, `do`, `let`, `defer` or `arena-scope`

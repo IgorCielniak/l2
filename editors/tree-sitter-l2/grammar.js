@@ -307,7 +307,6 @@ module.exports = grammar({
       $.for_block,
       $.while_block,
       $.begin_block,
-      $.with_block,
       $.let_block,
       $.defer_block,
       $.arena_scope_block,
@@ -378,15 +377,6 @@ module.exports = grammar({
 
     begin_block: $ => seq('begin', repeat($._item), choice('again', $._implicit_end)),
 
-    // with a b c in ... end: locals
-    with_block: $ => seq(
-      'with',
-      repeat(field('local', $.word)),
-      'in',
-      repeat($._item),
-      $._end,
-    ),
-
     // let a n:int in ... end: names that push their values
     let_block: $ => seq(
       'let',
@@ -425,7 +415,7 @@ module.exports = grammar({
 
     // The stdlib's loop macros (arr.sl, gen.sl), closed by `end`.
     loop_block: $ => seq(
-      choice('foreach', 'foreachwith', 'foreach_gen', 'da_foreach', 'strlist_foreach', 'upto', 'range'),
+      choice('foreach', 'foreach_gen', 'da_foreach', 'strlist_foreach', 'range'),
       repeat($._item),
       $._end,
     ),

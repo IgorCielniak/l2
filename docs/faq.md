@@ -151,7 +151,7 @@ import quot.sl
 word main
     1 da_new let xs in
         &xs let p in
-            q( p | p @ @ swap da_push p @ swap ! ) let add in
+            q( p | p @ swap da_push p swap ! ) let add in
                 4 for i in i add qcall end
                 add qfree
             end
@@ -167,7 +167,7 @@ end
 4
 ```
 
-In the quotation `p @` is the kept value, here the address of `xs`, and `p @ @` is the array.
+In the quotation `p` is the kept value, here the address of `xs`, and `p @` is the array.
 The address is good as long as the block of `xs` runs. For a quotation that lives longer,
 use a box (`box_new` in `quot.sl`). See
 [Quotations](tutorials/data.md#code-as-a-value-quotations).

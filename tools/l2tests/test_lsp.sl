@@ -138,22 +138,22 @@ end
 # The framed messages of the output, parsed.
 word messages
     json_new_array 0
-    with a n arr at in
-        while at @ n @ < do
-            a @ at @ + n @ at @ - "\r\n\r\n" index_of
+    let a n arr at in
+        while at n < do
+            a at + n at - "\r\n\r\n" index_of
             let h in
                 h 0 < if "a message without its header" fail-test end
-                a @ at @ + 16 + h 16 - parse_int drop
+                a at + 16 + h 16 - parse_int drop
                 let len in
-                    at @ h + 4 +
+                    at h + 4 +
                     let body in
-                        arr @ a @ body + len json_parse json_push arr swap !
-                        at body len + !
+                        arr a body + len json_parse json_push arr!
+                        body len + at!
                     end
                 end
             end
         end
-        arr @
+        arr
     end
 end
 
@@ -182,20 +182,20 @@ word result reply "result" json_get json_to_str end
 # The last diagnostics published for the URI, as compact JSON.
 word published
     0
-    with ua un last in
+    let ua un last_ in
         0
         while dup __lt_msgs @ json_len < do
             __lt_msgs @ over json_at
             let m in
                 m "method" json_get json_str "textDocument/publishDiagnostics" streq if
-                    m "params" json_get "uri" json_get json_str ua @ un @ streq if last m ! end
+                    m "params" json_get "uri" json_get json_str ua un streq if m last_! end
                 end
             end
             1 +
         end
         drop
-        last @ 0 == if "null" ret end
-        last @ "params" json_get "diagnostics" json_get json_to_str
+        last_ 0 == if "null" ret end
+        last_ "params" json_get "diagnostics" json_get json_to_str
     end
 end
 
@@ -278,7 +278,7 @@ test "a local's NAME, NAME! and NAME+!: hover, references and rename in its bloc
     begin-session
     "ws/loc.sl" "import stdlib.sl
 struct P field x int end
-word f 1 let n in 2 n+! n puti 3 n! &n drop q( n | n @ puti ) drop
+word f 1 let n in 2 n+! n puti 3 n! &n drop q( n | n puti ) drop
     4 let n in n puti end 5 for n in n puti end n puti end end
 word n 7 end
 word g 0 let p:P n in 1 p.x+! p.x@ n+! p drop n end n drop end
@@ -361,7 +361,7 @@ end
 
 test "loop names in hover and completion"
     begin-session
-    "ws/loops.sl" "import stdlib.sl\nword loops\n    3 for idx in\n        idx puti\n    end\n    2 5 range jj in\n        1 if idx else jj puti end\n    end\n    4 upto kk in kk end\nend\n" write-scratch 2drop
+    "ws/loops.sl" "import stdlib.sl\nword loops\n    3 for idx in\n        idx puti\n    end\n    2 5 range jj in\n        1 if idx else jj puti end\n    end\n    4 for kk in kk end\nend\n" write-scratch 2drop
     "loops.sl" open-doc
     2 "textDocument/hover" "loops.sl" 3 9 at request
     3 "textDocument/hover" "loops.sl" 2 11 at request
@@ -388,15 +388,15 @@ test "loop names in hover and completion"
     "{\"label\":\"kk\",\"kind\":6," assert-not-contains
 end
 
-test "with and let names in hover and completion"
+test "let names in hover and completion"
     begin-session
-    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end &n drop\n        7 with w in w @ drop end\n    end\nend\n" write-scratch 2drop
+    "ws/lets.sl" "import stdlib.sl\nword lets\n    1 2 let a n:int in\n        a n +\n        \"x\" let s:str in s.len n! end &n drop\n        7 let w in w drop end\n    end\nend\n" write-scratch 2drop
     "lets.sl" open-doc
     2 "textDocument/hover" "lets.sl" 3 8 at request
     3 "textDocument/hover" "lets.sl" 3 10 at request
     4 "textDocument/hover" "lets.sl" 4 25 at request
     5 "textDocument/hover" "lets.sl" 4 31 at request
-    6 "textDocument/hover" "lets.sl" 5 21 at request
+    6 "textDocument/hover" "lets.sl" 5 19 at request
     7 "textDocument/completion" "lets.sl" 4 23 at request
     8 "textDocument/completion" "lets.sl" 7 4 at request
     9 "textDocument/hover" "lets.sl" 4 39 at request
@@ -406,7 +406,7 @@ test "with and let names in hover and completion"
     3 result "`n`: let local (its value), kind int" assert-contains
     4 result "`s.len`: the length of the str local" assert-contains
     5 result "`n!`: sets let local (its value), kind int" assert-contains
-    6 result "`w`: with local" assert-contains
+    6 result "`w`: let local (its value)" assert-contains
     7 result
     2dup "{\"label\":\"a\",\"kind\":6,\"detail\":\"let local (its value)\"}" assert-contains
     2dup "{\"label\":\"s\",\"kind\":6,\"detail\":\"let local (its value), kind str\"}" assert-contains
@@ -595,12 +595,12 @@ end
 
 test "semantic tokens: compile-time words, :asm words and locals"
     begin-session
-    "ws/kinds.sl" "word ct 1 end immediate\nword f\n    with a in a @ end\n    3 for i in i drop end\n    ct\nend\n" write-scratch 2drop
+    "ws/kinds.sl" "word ct 1 end immediate\nword f\n    let a in a end\n    3 for i in i drop end\n    ct\nend\n" write-scratch 2drop
     "kinds.sl" open-doc
     2 "textDocument/semanticTokens/full" "{\"textDocument\":" "kinds.sl" doc str_cat "}" str_cat request
     end-session
     # ct (9) at its definition and use; a and i (11) declared and read
-    2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,4,0,0,0,5,1,11,0,0,2,2,0,0,0,3,1,11,0,0,4,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
+    2 result "{\"data\":[0,0,4,0,0,0,5,2,9,0,0,3,1,4,0,0,2,3,0,0,0,4,9,0,0,1,0,4,0,0,0,5,1,1,0,1,4,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,2,3,0,0,1,4,1,4,0,0,2,3,0,0,0,4,1,11,0,0,2,2,0,0,0,3,1,11,0,0,7,3,0,0,1,4,2,9,0,1,0,3,0,0]}" assert-str=
 end
 
 # (`q(`: the quotation, whatever the local q is)
@@ -929,31 +929,31 @@ echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\
     "busy.sl" open-doc
     l2lsp-cmd "--compiler" cmd_arg -rot cmd_arg cmd_spawn_pipes
     1024 strbuf_new monotonic_ns
-    with pid to from heard t0 in
-        pid @ 0 assert>
-        to @ say-all
+    let pid to from heard t0 in
+        pid 0 assert>
+        to say-all
         # (the run on the first text has begun, and is not waited for)
         400 sleep_ms
         2 "textDocument/hover" "busy.sl" 1 6 at request
-        to @ say-all
-        heard from @ heard @ "\"id\":2" hear !
-        heard @ strbuf_str "publishDiagnostics" assert-not-contains
+        to say-all
+        from heard "\"id\":2" hear heard!
+        heard strbuf_str "publishDiagnostics" assert-not-contains
         # (typed: slow, slot, sort: the last is checked)
         3 for
             "textDocument/didChange" "{\"textDocument\":{\"uri\":" "busy.sl" uri-of quoted str_cat
             ",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":2},\"end\":{\"line\":0,\"character\":6}},\"text\":\"fas"
             str_cat r@ int>s str_cat "\"}]}" str_cat notify
-            to @ say-all
+            to say-all
             20 sleep_ms
         end
-        heard from @ heard @ "\"message\":\"checked\"" hear !
+        from heard "\"message\":\"checked\"" hear heard!
         3 "shutdown" "null" request
         "exit" "null" notify
-        to @ say-all
-        heard from @ heard @ "\"id\":3" hear !
-        to @ close ignore from @ close ignore
-        pid @ wait_code 0 assert=
-        monotonic_ns t0 @ - 10000000000 assert<
+        to say-all
+        from heard "\"id\":3" hear heard!
+        to close ignore from close ignore
+        pid wait_code 0 assert=
+        monotonic_ns t0 - 10000000000 assert<
         "ws/log" read-scratch "start\nstart\ndone\n" assert-str=
         # (the copies are gone)
         "ws" scratch-path listdir
@@ -1144,7 +1144,7 @@ variant Shape case circle r:int case rect w:int h:int end
 #loops [* | n:int] -> [* | s:int]
 word loops
     0 swap for i in i + end
-    2 upto + end
+    2 for j in j + end
     1 3 range k in k 0 loop-index * + end
     0 while dup LIMIT < do 1 + dup 5 == if break end end
     total! 2 *
@@ -1194,8 +1194,9 @@ end
     10:21  i           [x2 i]
     10:23  +           [x3]
      11:5  2           [x2|x3 2]
-     11:7  upto        [x2|x3 i]
-    11:12  +           [x3]
+     11:7  for         [x2|x3]
+    11:16  j           [x2|x3 j]
+    11:18  +           [x3]
      12:5  1           [x2|x3 1]
      12:7  3           [x2|x3 1 3]
      12:9  range       [x2|x3]

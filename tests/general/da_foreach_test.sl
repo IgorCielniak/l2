@@ -8,7 +8,7 @@ word main
         a da_foreach 1 + puti space end cr
         a da_foreach i in i puti 58 putc puti space end cr
         7 a da_foreach + end puti cr
-        # break, continue and ret as in a with block
+        # break, continue and ret as in a let block
         a da_foreach dup 20 == if drop continue end dup 30 == if drop break end puti space end cr
         # the body may push: the length is read at each turn
         0 a da_foreach swap 1 + swap dup 30 == if drop 99 a swap da_push drop else drop end end puti cr

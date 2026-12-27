@@ -60,18 +60,18 @@ end
 # Adds to the list "G1 G2" (with the byte sep between them) for each match
 # of the pattern in the text, in order.
 word pairs
-    with sl t tn p pn sep in
-        p @ pn @ 0 regex_compile 0
-        with re pos in
-            while re @ t @ tn @ pos @ regex_search_from do
-                re @ 0 regex_group nip pos swap !
-                re @ t @ 1 group 1 strbuf_new -rot strbuf_append sep @ strbuf_append_char
-                re @ t @ 2 group strbuf_append strbuf_detach
-                sl @ -rot strlist_push sl swap !
+    let sl t tn p pn sep in
+        p pn 0 regex_compile 0
+        let re pos in
+            while re t tn pos regex_search_from do
+                re 0 regex_group nip pos!
+                re t 1 group 1 strbuf_new -rot strbuf_append sep strbuf_append_char
+                re t 2 group strbuf_append strbuf_detach
+                sl -rot strlist_push sl!
             end
-            re @ regex_free
+            re regex_free
         end
-        sl @
+        sl
     end
 end
 
@@ -79,16 +79,16 @@ end
 # Adds to the list group 1 of each match of the pattern in the text, in
 # order.
 word firsts
-    with sl t tn p pn in
-        p @ pn @ 0 regex_compile 0
-        with re pos in
-            while re @ t @ tn @ pos @ regex_search_from do
-                re @ 0 regex_group nip pos swap !
-                re @ t @ 1 group str_copy sl @ -rot strlist_push sl swap !
+    let sl t tn p pn in
+        p pn 0 regex_compile 0
+        let re pos in
+            while re t tn pos regex_search_from do
+                re 0 regex_group nip pos!
+                re t 1 group str_copy sl -rot strlist_push sl!
             end
-            re @ regex_free
+            re regex_free
         end
-        sl @
+        sl
     end
 end
 
@@ -125,8 +125,8 @@ word chosen-rules
     "," split
     let all want in
         strlist_new
-        want strlist_len upto
-            want swap strlist_get
+        want strlist_len for j in
+            j want swap strlist_get
             all 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
         end
         dup strlist_len if ", " join "unknown rules: " 2swap str_cat fail-test strlist_new end
@@ -169,17 +169,17 @@ end
 word compile-flags
     ".meta.json" with-ext file_read not if 2drop strlist_new ret end
     json_parse strlist_new
-    with meta sl in
-        meta @ if meta @ "compile_args" json_get else 0 end
+    let meta sl in
+        meta if meta "compile_args" json_get else 0 end
         dup if
             let a in
-                a json_len upto
-                    a swap json_at json_str
-                    2dup "--no-cache" streq if 2drop else sl @ -rot strlist_push sl swap ! end
+                a json_len for j in
+                    j a swap json_at json_str
+                    2dup "--no-cache" streq if 2drop else sl -rot strlist_push sl! end
                 end
             end
         else drop end
-        sl @
+        sl
     end
 end
 
@@ -223,81 +223,81 @@ word golden-asm
     let asm asmn s sn in
         strlist_new
         "(?m)^\\s*(?:inline\\s+)?(?:word|:asm)\\s+(\\S+)" 0 regex_compile 0
-        with wanted re pos in
-            while re @ s sn pos @ regex_search_from do
-                re @ 0 regex_group nip pos swap !
-                wanted @ re @ s 1 group word-label strlist_push wanted swap !
+        let wanted re pos in
+            while re s sn pos regex_search_from do
+                re 0 regex_group nip pos!
+                wanted re s 1 group word-label strlist_push wanted!
             end
-            re @ regex_free
+            re regex_free
             asm asmn lines strlist_new 0
-            with ls out keep in
-                ls @ strlist_len for
-                    ls @ ls @ strlist_len r@ - strlist_get
+            let ls out_ keep in
+                ls strlist_len for
+                    ls ls strlist_len r@ - strlist_get
                     let l ln in
                         ln 0 > if l u8@ is_space? not else 0 end if
                             l ln trim nip 0 > l ln rtrim ":" ends_with? and if
                                 l ln ":" 0 index_of_from l swap
                                 let h hn in
                                     h hn "w_" starts_with? if
-                                        0 wanted @ strlist_len for
-                                            wanted @ wanted @ strlist_len r@ - strlist_get h hn streq if drop 1 end
+                                        0 wanted strlist_len for
+                                            wanted wanted strlist_len r@ - strlist_get h hn streq if drop 1 end
                                         end
-                                        keep swap !
+                                        keep!
                                     else
-                                        h hn "L_" starts_with? h hn "." starts_with? or not if 0 keep swap ! end
+                                        h hn "L_" starts_with? h hn "." starts_with? or not if 0 keep! end
                                     end
                                 end
                             else
-                                0 keep swap !
+                                0 keep!
                             end
                         end
-                        keep @ if out @ l ln rtrim strlist_push out swap ! end
+                        keep if out_ l ln rtrim strlist_push out_! end
                     end
                 end
                 # renumber
                 "\\b(L_[A-Za-z_]*?|str|flt)_(\\d+)\\b" 0 regex_compile
                 strlist_new 64 da_new 1024 strbuf_new
-                with rn keys counts sb in
-                    out @ strlist_len for
-                        out @ out @ strlist_len r@ - strlist_get 0
-                        with l ln at in
-                            while rn @ l @ ln @ at @ regex_search_from do
-                                rn @ 0 regex_group
+                let rn keys_ counts sb in
+                    out_ strlist_len for
+                        out_ out_ strlist_len r@ - strlist_get 0
+                        let l ln at in
+                            while rn l ln at regex_search_from do
+                                rn 0 regex_group
                                 let ms me in
-                                    sb @ l @ at @ + ms at @ - strbuf_append drop
-                                    rn @ l @ 1 group rn @ l @ 2 group
+                                    sb l at + ms at - strbuf_append drop
+                                    rn l 1 group rn l 2 group
                                     let g1 g1n g2 g2n in
                                         g1 g1n " " g2 g2n s+3
                                         let key keyn in
-                                            -1 keys @ strlist_len for
-                                                keys @ keys @ strlist_len r@ - strlist_get key keyn streq if
-                                                    drop keys @ strlist_len r@ -
+                                            -1 keys_ strlist_len for
+                                                keys_ keys_ strlist_len r@ - strlist_get key keyn streq if
+                                                    drop keys_ strlist_len r@ -
                                                 end
                                             end
                                             dup 0 < if
                                                 drop
-                                                0 keys @ strlist_len for
-                                                    keys @ keys @ strlist_len r@ - strlist_get
+                                                0 keys_ strlist_len for
+                                                    keys_ keys_ strlist_len r@ - strlist_get
                                                     g1 g1n starts_with? if
-                                                        keys @ keys @ strlist_len r@ - strlist_get drop g1n + u8@ 32 == if 1 + end
+                                                        keys_ keys_ strlist_len r@ - strlist_get drop g1n + u8@ 32 == if 1 + end
                                                     end
                                                 end
-                                                keys @ key keyn strlist_push keys swap !
-                                                counts @ over da_push counts swap !
+                                                keys_ key keyn strlist_push keys_!
+                                                counts over da_push counts!
                                             else
-                                                counts @ swap da_get
+                                                counts swap da_get
                                             end
-                                            sb @ g1 g1n strbuf_append "_" strbuf_append swap strbuf_append_int drop
+                                            sb g1 g1n strbuf_append "_" strbuf_append swap strbuf_append_int drop
                                         end
                                     end
-                                    me at swap !
+                                    me at!
                                 end
                             end
-                            sb @ l @ at @ + ln @ at @ - strbuf_append 10 strbuf_append_char drop
+                            sb l at + ln at - strbuf_append 10 strbuf_append_char drop
                         end
                     end
-                    rn @ regex_free
-                    sb @ strbuf_detach
+                    rn regex_free
+                    sb strbuf_detach
                 end
             end
         end
@@ -316,7 +316,7 @@ word word-asm
             l2s s sn cmd_arg "--no-cache" cmd_arg "-O1" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
             dir dirn ".asm" str_cat cmd_arg "--temp-dir" cmd_arg dir dirn cmd_arg
             s sn compile-flags
-            let sl in sl strlist_len upto sl swap strlist_get cmd_arg end end
+            let sl in sl strlist_len for j in j sl swap strlist_get cmd_arg end end
             "L2_OPT_DISABLE" cmd_unset_env
             rn if "L2_OPT_DISABLE" r rn cmd_env end
             run
@@ -336,20 +336,20 @@ word golden-text ".asm.golden" with-ext file_read not if 2drop "" end end
 # file, and a line for each other one.
 word matching
     strlist_new 256 strbuf_new
-    with sl ok sb in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl ok sb in
+        sl strlist_len for j in
+            j sl swap strlist_get
             let s sn in
                 s sn "" 0 word-asm
                 if s sn golden-text streq else 2drop 0 end
-                if ok @ s sn strlist_push ok swap !
+                if ok s sn strlist_push ok!
                 else
-                    sb @ s sn root "/" str_cat strip_prefix drop strbuf_append
+                    sb s sn root "/" str_cat strip_prefix drop strbuf_append
                     ": does not match its .asm.golden (update it with l2test --update)\n" strbuf_append drop
                 end
             end
         end
-        ok @ sb @ strbuf_str
+        ok sb strbuf_str
     end
 end
 
@@ -368,16 +368,16 @@ end
 test-each "every rule is covered" ( 0 ) ( 1 )
     chosen-rules golden-programs matching 2drop
     strlist_new 0
-    with shard rules progs miss tried in
-        rules @ strlist_len upto
-            dup 2 % shard @ == if
-                tried tried @ 1 + !
+    let shard rules progs miss tried in
+        rules strlist_len for j in
+            j dup 2 % shard == if
+                tried 1 + tried!
                 let i in
-                    rules @ i strlist_get
+                    rules i strlist_get
                     let r rn in
                         0
-                        progs @ strlist_len upto
-                            progs @ swap strlist_get
+                        progs strlist_len for k in
+                            k progs swap strlist_get
                             2 pick if 2drop else
                                 let s sn in
                                     drop
@@ -386,16 +386,16 @@ test-each "every rule is covered" ( 0 ) ( 1 )
                                 end
                             end
                         end
-                        not if miss @ "not covered: " r rn str_cat strlist_push miss swap ! end
+                        not if miss "not covered: " r rn str_cat strlist_push miss! end
                     end
                 end
             else drop end
         end
-        miss @ "\n" join
+        miss "\n" join
         dup if
             "\n" str_cat
-            tried @ miss @ strlist_len - int>s "/" str_cat tried @ int>s str_cat " rules covered by " str_cat
-            progs @ strlist_len int>s str_cat " golden programs\n" str_cat 2swap str_cat
+            tried miss strlist_len - int>s "/" str_cat tried int>s str_cat " rules covered by " str_cat
+            progs strlist_len int>s str_cat " golden programs\n" str_cat 2swap str_cat
         end
         "" assert-str=
     end
@@ -416,19 +416,19 @@ word ir-pass-names
     let t tn in
         strlist_new t tn "\"(ir_[a-z_0-9]+)\" drop ir_pass_off" firsts
         strlist_new
-        with all uniq in
-            all @ strlist_len upto
-                all @ swap strlist_get
-                uniq @ 2 pick 2 pick strlist_contains? if 2drop else uniq @ -rot strlist_push uniq swap ! end
+        let all uniq in
+            all strlist_len for j in
+                j all swap strlist_get
+                uniq 2 pick 2 pick strlist_contains? if 2drop else uniq -rot strlist_push uniq! end
             end
-            uniq @ strlist_sort
+            uniq strlist_sort
             dup strlist_len 0 == if "selfhost/l2s_ssa_c.sl: no passes (ir_pass_off)" fail-test end
             "L2_MUTATION_IR_PASSES" getenv not over 0 == or if 2drop ret end
             "," split
             let have want in
                 strlist_new
-                want strlist_len upto
-                    want swap strlist_get
+                want strlist_len for j in
+                    j want swap strlist_get
                     have 2 pick 2 pick strlist_contains? if 2drop else strlist_push end
                 end
                 dup strlist_len if ", " join "unknown passes: " 2swap str_cat fail-test strlist_new end
@@ -496,12 +496,10 @@ word raw-chains
             dup raw + @ 0xffffffff band
             let at m in
                 64 strbuf_new
-                m upto
-                    let k in
-                        " " strbuf_append
-                        # (a return address: the call before it)
-                        raw raw at + 8 + k 8 * + @ k 0 != - row-key strbuf_append_int
-                    end
+                m for k in
+                    " " strbuf_append
+                    # (a return address: the call before it)
+                    raw raw at + 8 + k 8 * + @ k 0 != - row-key strbuf_append_int
                 end
                 strbuf_str str_copy strlist_push
                 at 8 + m 8 * +
@@ -523,34 +521,34 @@ word profile-record
         "--temp-dir" cmd_arg dir dirn cmd_arg "L2_IR_OFF" cmd_unset_env run
         code 0 != if "the --profile build failed:\n" out+err str_cat fail-test end
         strlist_new 1024 strbuf_new "lines" strbuf_append
-        with chains text in
+        let chains text in
             8 for
                 dir dirn "/exe" str_cat cmd_new "x" cmd_arg dir dirn cmd_cwd 60000 cmd_timeout run
                 code 0 assert=
                 dir dirn "/l2prof.out" str_cat file_read 1 assert=
                 let raw n in
-                    chains @ strlist_len 0 == if
-                        raw 24 + @ upto
-                            text @ " " strbuf_append raw 40 + 2 pick 16 * + @ strbuf_append_int text swap ! drop
+                    chains strlist_len 0 == if
+                        raw 24 + @ for j in
+                            j text " " strbuf_append raw 40 + 2 pick 16 * + @ strbuf_append_int text! drop
                         end
-                        text @ "\n" strbuf_append text swap !
+                        text "\n" strbuf_append text!
                     end
-                    chains @ raw n raw-chains chains swap !
+                    chains raw n raw-chains chains!
                 end
             end
-            chains @ strlist_sort chains swap !
-            0 while dup chains @ strlist_len < do
+            chains strlist_sort chains!
+            0 while dup chains strlist_len < do
                 dup
-                while dup chains @ strlist_len < if
-                    2dup chains @ swap strlist_get rot chains @ swap strlist_get streq
+                while dup chains strlist_len < if
+                    2dup chains swap strlist_get rot chains swap strlist_get streq
                 else 0 end do 1 + end
                 # (from, to: the same chain)
-                2dup swap - text @ swap strbuf_append_int
-                2 pick chains @ swap strlist_get strbuf_append "\n" strbuf_append text swap !
+                2dup swap - text swap strbuf_append_int
+                2 pick chains swap strlist_get strbuf_append "\n" strbuf_append text!
                 nip
             end
             drop
-            recorded-path text @ strbuf_str file_write 0 assert>
+            recorded-path text strbuf_str file_write 0 assert>
         end
     end
 end
@@ -570,9 +568,7 @@ word profile-write
         let keys in
             64 strbuf_new
             0x0300464f5250324c cell+ 0 cell+ 64 cell+ keys strlist_len 1 - cell+
-            keys strlist_len 1 - upto
-                let i in i 1 + 16 * cell+ keys i 1 + strlist_get parse_int 1 assert= cell+ end
-            end
+            keys strlist_len 1 - for i in i 1 + 16 * cell+ keys i 1 + strlist_get parse_int 1 assert= cell+ end
             1 while dup rows strlist_len < do
                 let r in
                     rows r strlist_get split_ws
@@ -580,15 +576,11 @@ word profile-write
                         chain strlist_len 1 > if
                             chain 0 strlist_get parse_int 1 assert= for
                                 chain strlist_len 1 - cell+
-                                chain strlist_len 1 - upto
-                                    let k in
-                                        chain k 1 + strlist_get
-                                        let a an in
-                                            0 keys strlist_len 1 - upto
-                                                let i in keys i 1 + strlist_get a an streq if drop i 1 + 16 * end end
-                                            end
-                                            8 + cell+
-                                        end
+                                chain strlist_len 1 - for k in
+                                    chain k 1 + strlist_get
+                                    let a an in
+                                        0 keys strlist_len 1 - for i in keys i 1 + strlist_get a an streq if drop i 1 + 16 * end end
+                                        8 + cell+
                                     end
                                 end
                             end
@@ -643,8 +635,8 @@ word ir-bases
     strlist_new __mut_base_asm! strlist_new __mut_base_exe! strlist_new __mut_base_out!
     ir-programs
     let progs in
-        progs strlist_len upto
-            progs swap strlist_get "" 100 -1 ir-build drop
+        progs strlist_len for j in
+            j progs swap strlist_get "" 100 -1 ir-build drop
             let a an e en o on in
                 __mut_base_asm @ a an strlist_push __mut_base_asm!
                 __mut_base_exe @ e en strlist_push __mut_base_exe!
@@ -662,37 +654,35 @@ before-all "L2_UPDATE_GOLDENS" env-set? if profile-record end profile-write ir-b
 @timeout 1200000
 test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     ir-pass-names ir-programs strlist_new
-    with shard passes progs bad in
-        __mut_base_asm @ strlist_len progs @ strlist_len assert=
-        passes @ strlist_len upto
-            dup 4 % shard @ == if
+    let shard passes progs bad_ in
+        __mut_base_asm @ strlist_len progs strlist_len assert=
+        passes strlist_len for j in
+            j dup 4 % shard == if
                 let i in
-                    passes @ i strlist_get
+                    passes i strlist_get
                     let p pn in
                         0
-                        progs @ strlist_len upto
-                            let k in
-                                progs @ k strlist_get
-                                let s sn in
-                                    s sn p pn shard @ 200 + k ir-build
-                                    let a an e en o on ok in
-                                        ok not if
-                                            bad @ p pn " off: " str_cat s sn path_stem str_cat ": " str_cat o on 300 min str_cat strlist_push bad swap !
-                                        else
-                                            o on s sn ".expected" with-ext file_read not if 2drop "" end streq not if
-                                                bad @ p pn " off: " str_cat s sn path_stem str_cat " does not print what it expects" str_cat strlist_push bad swap !
-                                            end
-                                            a an __mut_base_asm @ k strlist_get streq not or
+                        progs strlist_len for k in
+                            progs k strlist_get
+                            let s sn in
+                                s sn p pn shard 200 + k ir-build
+                                let a an e en o on ok in
+                                    ok not if
+                                        bad_ p pn " off: " str_cat s sn path_stem str_cat ": " str_cat o on 300 min str_cat strlist_push bad_!
+                                    else
+                                        o on s sn ".expected" with-ext file_read not if 2drop "" end streq not if
+                                            bad_ p pn " off: " str_cat s sn path_stem str_cat " does not print what it expects" str_cat strlist_push bad_!
                                         end
+                                        a an __mut_base_asm @ k strlist_get streq not or
                                     end
                                 end
                             end
                         end
-                        not if bad @ "not covered: " p pn str_cat strlist_push bad swap ! end
+                        not if bad_ "not covered: " p pn str_cat strlist_push bad_! end
                     end
                 end
             else drop end
         end
-        bad @ "\n" join "" assert-str=
+        bad_ "\n" join "" assert-str=
     end
 end

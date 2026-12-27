@@ -1,4 +1,4 @@
-# The body of an upto, a range or a foreach ends at its own `end`, past the
+# The body of a for, a range or a foreach ends at its own `end`, past the
 # blocks of words that registered as openers (and-if, a program's own).
 import stdlib.sl
 import arr.sl
@@ -18,11 +18,11 @@ compile-only
 compile-time opens-block
 
 word main
-    9 upto
-        dup 2 > and-if dup 2 % 0 == end
+    9 for j in
+        j dup 2 > and-if dup 2 % 0 == end
         if puti 32 putc break end drop
     end
-    1 5 range twice dup puti end drop end 32 putc
+    1 5 range j in j twice dup puti end drop end 32 putc
     [ 4 5 6 ] dup foreach dup 5 == or-if dup 6 == end if puti break end drop end cr
     arr_free
     0

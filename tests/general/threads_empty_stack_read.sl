@@ -8,12 +8,12 @@ import threads.sl
 #spin [* | n] -> [* | count]
 # Counts the multiples of 3 from n down to 1, its stack empty in the loop.
 word spin
-    0 with n c in
-        while n @ 0 > do
-            n @ 3 % 0 == if c c @ 1 + ! end
-            n n @ 1 - !
+    0 let n c_ in
+        while n 0 > do
+            n 3 % 0 == if c_ 1 + c_! end
+            n 1 - n!
         end
-        c @
+        c_
     end
 end
 

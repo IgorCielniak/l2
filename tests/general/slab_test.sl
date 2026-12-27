@@ -4,8 +4,8 @@ import stdlib.sl
 import arr.sl
 import slab.sl
 word main
-    0 2000 upto
-        dup 7 * 1 +
+    0 2000 for j in
+        j dup 7 * 1 +
         let i n in
             n slab_alloc
             dup n 65 memset_bytes

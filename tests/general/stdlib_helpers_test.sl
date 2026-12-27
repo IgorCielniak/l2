@@ -106,18 +106,18 @@ word main
     dup strbuf_str puts strbuf_free
 
     # whole socket reads and writes, over a socket pair
-    0 with buf in
+    0 let buf_ in
         SOCK_STREAM SOCK_CLOEXEC bor socketpair
         let a b in
-            16 alloc buf swap !
+            16 alloc buf_!
             a "0123456789" sock_send_all p
-            b buf @ 4 1000 sock_recv_exact p buf @ 4 show
-            b buf @ 6 -1 sock_recv_exact p buf @ 6 show
-            b buf @ 4 50 sock_recv_exact p
+            b buf_ 4 1000 sock_recv_exact p buf_ 4 show
+            b buf_ 6 -1 sock_recv_exact p buf_ 6 show
+            b buf_ 4 50 sock_recv_exact p
             a "xy" sock_send_all p a close ignore
-            b buf @ 4 1000 sock_recv_exact p buf @ 2 show
+            b buf_ 4 1000 sock_recv_exact p buf_ 2 show
             b close p
-            buf @ 16 free
+            buf_ 16 free
         end
         cr
     end

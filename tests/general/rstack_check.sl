@@ -3,7 +3,7 @@ import str.sl
 
 # --check-rstack: every word checks, at each return, that the return stack
 # is as it was on entry; the compiler also checks every word statically.
-# Balanced words, including early returns from loops and `with` blocks and
+# Balanced words, including early returns from loops and `let` blocks and
 # stdlib words that use the return stack, pass; `bad` leaves a cell behind.
 
 word early 5 >r 3 for 1 if rdrop ret end end rdrop end

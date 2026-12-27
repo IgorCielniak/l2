@@ -146,7 +146,7 @@ end
 
 # The pieces of a read loop; http_read below is one, and
 # http_async.sl builds the same loop on non-blocking reads.  They keep
-# no state in `with` locals, so a loop built from them may yield.
+# no state in `let` locals, so a loop built from them may yield.
 
 #http_request_reset [* | req:ptr] -> [*]
 # Forgets the previous request read into req.
@@ -261,11 +261,11 @@ end
 word __http_find_header
     let t n k kn in
         t n 10 index_of_byte dup 0 < if drop 0 0 0 ret end 1 +
-        with i in
-            while i @ n < do
-                t i @ + n i @ - 10 index_of_byte dup 0 < if drop n i @ - end
+        let i in
+            while i n < do
+                t i + n i - 10 index_of_byte dup 0 < if drop n i - end
                 let ln in
-                    t i @ + ln
+                    t i + ln
                     dup 0 > if 2dup + 1 - u8@ 13 == if 1 - end end
                     let la lnn in
                         lnn 0 == if 0 0 0 ret end
@@ -278,7 +278,7 @@ word __http_find_header
                             end
                         end
                     end
-                    i ln 1 + +!
+                    i ln 1 + + i!
                 end
             end
             0 0 0
@@ -413,26 +413,26 @@ const HTTP_TIMEOUT_MS 30000
 word __http_dechunk
     let a n in
         n 1 + strbuf_new 0
-        with sb i in
+        let sb i in
             begin
                 0 0
-                with sz nd in
-                    while i @ n < nd @ 15 < and if a i @ + u8@ hex_digit_value 0 >= else 0 end do
-                        sz @ 4 shl a i @ + u8@ hex_digit_value + sz swap !
-                        nd 1 +! i 1 +!
+                let sz nd in
+                    while i n < nd 15 < and if a i + u8@ hex_digit_value 0 >= else 0 end do
+                        sz 4 shl a i + u8@ hex_digit_value + sz!
+                        nd 1 + nd! &i 1 +!
                     end
-                    nd @ 0 == if break end
-                    a i @ + n i @ - 10 index_of_byte dup 0 < if drop break end
-                    i swap 1 + +!
-                    sz @ 0 == if break end
-                    sz @ n i @ - min
-                    sb @ a i @ + 2 pick strbuf_append drop
-                    i swap +!
-                    i @ n < if a i @ + u8@ 13 == if i 1 +! end end
-                    i @ n < if a i @ + u8@ 10 == if i 1 +! end end
+                    nd 0 == if break end
+                    a i + n i - 10 index_of_byte dup 0 < if drop break end
+                    &i swap 1 + +!
+                    sz 0 == if break end
+                    sz n i - min
+                    sb a i + 2 pick strbuf_append drop
+                    i + i!
+                    i n < if a i + u8@ 13 == if &i 1 +! end end
+                    i n < if a i + u8@ 10 == if &i 1 +! end end
                 end
             again
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end

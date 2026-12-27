@@ -22,10 +22,10 @@ import quot.sl
 # with room for twice as many; std_arr is unchanged.  Free it with
 # da_free.
 word arr>da
-    dup @ with src n in
-        n @ 2 * da_new
-        dup da_data src @ 8 + n @ 8 * memcpy 2drop
-        dup n @ !
+    dup @ let src n in
+        n 2 * da_new
+        dup da_data src 8 + n 8 * memcpy 2drop
+        dup n !
     end
 end
 
@@ -34,12 +34,12 @@ end
 # array keeps it for its growth and da_free, and da_clone's copy takes it too.
 word da_new_in
     swap dup 1 < if drop 1 end swap
-    with cap a in
-        a @ cap @ 8 * 32 + a_alloc
+    let cap a in
+        a cap 8 * 32 + a_alloc
         dup 0 !                        # len = 0
-        dup 8 + cap @ !                # cap = requested cap
+        dup 8 + cap !                  # cap = requested cap
         dup 32 + over 16 + swap !      # data = arr + 32
-        dup 24 + a @ !
+        dup 24 + a !
     end
 end
 must-use
@@ -138,8 +138,8 @@ end
 # The element at index i, or default when i is outside the array
 # (negative or not below the length).
 word da_get_or
-    with arr i default in
-        i @ arr @ da_len u< if arr @ i @ da_get else default @ end
+    let arr i default in
+        i arr da_len u< if arr i da_get else default end
     end
 end
 
@@ -211,14 +211,14 @@ end
 # Inserts x at index i (0 to the length; past it, at the end), moving
 # the later elements up.
 word da_insert
-    with x in
+    let x in
         over da_len min 0 max
         swap 0 da_push
-        with i arr in
-            arr @ da_data i @ cells +
-            dup 8 + swap arr @ da_len 1 - i @ - cells memmove
-            arr @ i @ x @ da_set_at
-            arr @
+        let i arr in
+            arr da_data i cells +
+            dup 8 + swap arr da_len 1 - i - cells memmove
+            arr i x da_set_at
+            arr
         end
     end
 end
@@ -228,11 +228,11 @@ end
 # it (0, removing nothing, for an i outside the array).
 word da_remove
     over da_len over u<= if drop 0 ret end
-    with arr i in
-        arr @ arr @ i @ da_get
-        arr @ da_data i @ cells +
-        dup 8 + arr @ da_len 1 - i @ - cells memmove
-        arr @ -1 +!
+    let arr i in
+        arr arr i da_get
+        arr da_data i cells +
+        dup 8 + arr da_len 1 - i - cells memmove
+        arr -1 +!
     end
 end
 
@@ -241,22 +241,22 @@ end
 # (the order is not kept), and gives it (0 for an i outside the array).
 word da_swap_remove
     over da_len over u<= if drop 0 ret end
-    with arr i in
-        arr @ arr @ i @ da_get
-        arr @ da_data i @ cells + arr @ da_last !
-        arr @ -1 +!
+    let arr i in
+        arr arr i da_get
+        arr da_data i cells + arr da_last !
+        arr -1 +!
     end
 end
 
 #da_extend [*, own arr:ptr, src:ptr | n:int] -> [* | own arr:ptr]
 # Appends the n cells at src.
 word da_extend
-    with src n in
-        dup da_len n @ + over da_cap > if
-            dup da_len n @ + over da_cap 2 * max da_reserve
+    let src n in
+        dup da_len n + over da_cap > if
+            dup da_len n + over da_cap 2 * max da_reserve
         end
-        dup da_data over da_len cells + src @ n @ cells memcpy 2drop
-        dup @ n @ + over swap !
+        dup da_data over da_len cells + src n cells memcpy 2drop
+        dup @ n + over swap !
     end
 end
 
@@ -277,8 +277,8 @@ end
 # array arr, first to last, with the element on top of the stack; the body
 # takes it and sees the caller's stack under it.  The length is read at
 # each turn, so the body may push to or pop from the array.  The array and
-# the index live in a with frame of the loop's own: `ret`, `break` and
-# `continue` work as in any with block, and r@ in the body reads that frame.
+# the index live in a `let` frame of the loop's own: `ret`, `break` and
+# `continue` work as in any `let` block, and r@ in the body reads that frame.
 # `arr da_foreach NAME in ... end` is a for loop over the length at the
 # start: the element on top, NAME pushing the index (0 loop-index too).
 word da_foreach
@@ -296,8 +296,8 @@ _da-register
 # Calls the quotation fn [*, ... | x] -> [*, ...] with each element, first to
 # last, on top of the caller's stack.
 word da_each
-    with arr fn in
-        arr @ da_len upto arr @ swap da_get fn @ qcall end
+    let arr fn in
+        arr da_len for j in j arr swap da_get fn qcall end
     end
 end
 
@@ -305,7 +305,7 @@ end
 # Sorts the elements in place by the comparator cmp [*, a | b] -> [* | order:int]
 # (see arr.sl's sort_by; stable).
 word da_sort_by
-    with arr f in arr @ da_data arr @ da_len f @ sort_by arr @ end
+    let arr f in arr da_data arr da_len f sort_by arr end
 end
 
 #da_slice [*, arr:ptr, from:int | to:int] -> [* | own arr:ptr]
@@ -313,16 +313,16 @@ end
 # to.  Both are clamped to 0 .. the length, and a to before from gives an
 # empty array; arr is unchanged.  Free it with da_free.
 word da_slice
-    with arr from to in
-        arr @ da_len
-        with n in
-            from @ 0 max n @ min
-            to @ 0 max n @ min
+    let arr from to in
+        arr da_len
+        let n in
+            from 0 max n min
+            to 0 max n min
             over max
         end
-        with lo hi in
-            hi @ lo @ - da_new
-            arr @ da_data lo @ cells + hi @ lo @ - da_extend
+        let lo hi in
+            hi lo - da_new
+            arr da_data lo cells + hi lo - da_extend
         end
     end
 end
@@ -332,14 +332,14 @@ end
 # last: fn [*, ... | x] -> [*, ... | y], called with the element on top of the
 # caller's stack.  arr is unchanged.  Free the result with da_free.
 word da_map
-    with arr fn in
-        arr @ da_len da_new
-        with out in
-            arr @ da_len upto
-                arr @ swap da_get fn @ qcall
-                out @ swap da_push out swap !
+    let arr fn in
+        arr da_len da_new
+        let out_ in
+            arr da_len for j in
+                j arr swap da_get fn qcall
+                out_ swap da_push out_!
             end
-            out @
+            out_
         end
     end
 end
@@ -350,17 +350,15 @@ end
 # element on top of the caller's stack.  arr is unchanged.  Free the result
 # with da_free.
 word da_filter
-    with arr fn in
-        arr @ da_len da_new
-        with out in
-            arr @ da_len upto
-                with i in
-                    arr @ i @ da_get fn @ qcall if
-                        out @ arr @ i @ da_get da_push out swap !
-                    end
+    let arr fn in
+        arr da_len da_new
+        let out_ in
+            arr da_len for i in
+                arr i da_get fn qcall if
+                    out_ arr i da_get da_push out_!
                 end
             end
-            out @
+            out_
         end
     end
 end

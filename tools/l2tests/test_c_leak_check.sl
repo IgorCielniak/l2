@@ -27,9 +27,9 @@ import ./parity_support.sl
 word programs
     "tools/leak_check_cases" ".sl" files-in
     "tests" ".sl" files-under
-    with sl tests in
-        tests @ strlist_len upto
-            tests @ swap strlist_get
+    let sl tests in
+        tests strlist_len for j in
+            j tests swap strlist_get
             let t tn in
                 t tn meta-of
                 let m in
@@ -49,11 +49,11 @@ word programs
                     m "ct_run_main" json_get dup 0 == if drop 1 else json_bool end and
                     t tn ".c" with-suffix exists? not and
                     t tn ".stdin" with-suffix exists? not and
-                    if sl @ t tn strlist_push sl swap ! end
+                    if sl t tn strlist_push sl! end
                 end
             end
         end
-        sl @
+        sl
     end
 end
 
@@ -98,8 +98,8 @@ word leak-report
             out py-text err py-text str_cat py-splitlines
             let sl in
                 64 strbuf_new
-                sl strlist_len upto
-                    sl swap strlist_get
+                sl strlist_len for j in
+                    j sl swap strlist_get
                     2dup kept? if
                         "0x[0-9a-f]+" "0x?" re-sub tmp tmpn "<tmp>" replace rel-root
                         strbuf_append 10 strbuf_append_char
@@ -132,19 +132,17 @@ test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     programs
     let shard sl in
         sl strlist_len 0 assert>
-        sl strlist_len upto
-            let i in
-                i shard 8 shard? if
-                    sl i strlist_get
-                    let p pn in
-                        p pn i leak-report
-                        let t tn in
-                            "test_c_leak_check" p pn t tn golden-each
-                            # every case is reported as a leak
-                            p pn "tools/leak_check_cases/" starts_with? if
-                                t tn "exit 1\n" ends_with? not if
-                                    p pn ": not reported as a leak" str_cat "" assert-str=
-                                end
+        sl strlist_len for i in
+            i shard 8 shard? if
+                sl i strlist_get
+                let p pn in
+                    p pn i leak-report
+                    let t tn in
+                        "test_c_leak_check" p pn t tn golden-each
+                        # every case is reported as a leak
+                        p pn "tools/leak_check_cases/" starts_with? if
+                            t tn "exit 1\n" ends_with? not if
+                                p pn ": not reported as a leak" str_cat "" assert-str=
                             end
                         end
                     end

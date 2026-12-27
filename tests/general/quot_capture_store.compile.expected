@@ -1,7 +1,22 @@
-warning[quotation-capture-store]: 'n swap !' changes this call's copy only; the word's 'n' stays. Capture its address: &n
-  --> quot_capture_store.sl:5:52
+warning[quotation-capture-store]: 'a!' changes this call's copy only; the word's 'a' stays. Capture its address: &a
+  --> quot_capture_store.sl:7:50
     |
-  5 | word counted 1 let n in q( n | n @ puti cr n @ 1 + n swap ! ) let q in q qcall q qcall end end end
-    |                                                    ^
+  7 | word pushed 4 da_new let a in q( a | a 7 da_push a! ) drop a da_free end end
+    |                                                  ^^
+warning[quotation-capture-store]: 'n!' changes this call's copy only; the word's 'n' stays. Capture its address: &n
+  --> quot_capture_store.sl:8:48
+    |
+  8 | word counted 1 let n in q( n | n puti cr n 1 + n! ) let q in q qcall q qcall end end end
+    |                                                ^^
+warning[quotation-capture-store]: 's!' changes this call's copy only; the word's 's' stays. Capture a box that holds it (box_new)
+  --> quot_capture_store.sl:9:49
+    |
+  9 | word text "a" let s:str in q( s | s puts cr "b" s! ) qcall end end
+    |                                                 ^^
+warning[quotation-capture-store]: 'i!' changes this call's copy only; the word's 'i' stays. Capture a box that holds it (box_new)
+  --> quot_capture_store.sl:10:42
+     |
+  10 | word index 2 for i in q( i | i puti cr 1 i! ) let q in q qcall q qfree end end end
+     |                                          ^^
 
-1 warning(s) emitted
+4 warning(s) emitted

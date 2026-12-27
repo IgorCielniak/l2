@@ -20,7 +20,7 @@ A program has two stacks of its own, besides the native stack:
 | Stack | Register | Size | Holds |
 |---|---|---|---|
 | data stack | `r12` | 64 KiB (`--stack-size`) | arguments and results |
-| return stack | `r13` | 64 KiB (`--rstack-size`) | `>r` cells, `for` counters, `with` frames |
+| return stack | `r13` | 64 KiB (`--rstack-size`) | `>r` cells, `for` counters, `let` frames |
 | native stack | `rsp` | the process's | return addresses of word calls, C calls |
 
 Both L2 stacks grow downward and `r12`/`r13` point at their top cell. Below
@@ -136,7 +136,7 @@ its results there. Between words:
 - `r13` points at the top of the return stack. A word returns with `r13` as it found
   it, unless its `R:` effect says otherwise (`--check-rstack` checks this); `>r`,
   `r>` and `rdrop` are such words.
-- `rbp` points at the current `with` frame. A word that changes it restores it
+- `rbp` points at the current `let` frame. A word that changes it restores it
   before it returns.
 - `rsp` is the native stack: balanced at every return.
 - No other register keeps a value across a call: the compiler keeps values in

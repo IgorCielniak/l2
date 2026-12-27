@@ -25,7 +25,7 @@ word by_desc swap cmp end
 #showall [* | sl] -> [*]
 word showall
     dup strlist_len puti space
-    dup strlist_len upto over swap strlist_get write_buf space end
+    dup strlist_len for j in j over swap strlist_get write_buf space end
     strlist_free cr
 end
 

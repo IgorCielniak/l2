@@ -111,13 +111,13 @@ word sleep_ms 1000000 * sleep_ns end
 #days_from_civil [*, year:int, month:int | day:int] -> [* | days:int]
 # The number of days from 1970-01-01 to the date (month 1-12, day 1-31).
 word days_from_civil
-    with y m d in
-        m @ 2 <= if y y @ 1 - ! end
-        y @ 400 floordiv
+    let y m d in
+        m 2 <= if y 1 - y! end
+        y 400 floordiv
         let era in
-            y @ era 400 * -
+            y era 400 * -
             let yoe in
-                m @ 2 > if m @ 3 - else m @ 9 + end 153 * 2 + 5 / d @ + 1 -
+                m 2 > if m 3 - else m 9 + end 153 * 2 + 5 / d + 1 -
                 let doy in
                     yoe 365 * yoe 4 / + yoe 100 / - doy +
                     era 146097 * + 719468 -
@@ -234,11 +234,11 @@ end
 # Appends n in decimal with zeros before it up to width digits (a '-'
 # first when n < 0).
 word __tm_num
-    with sb n w in
-        n @ 0 < if sb @ 45 strbuf_append_char drop n @ neg n swap ! end
-        1 n @ while dup 9 > do 10 / swap 1 + swap end drop
-        w @ swap - dup 0 > if for sb @ 48 strbuf_append_char drop end else drop end
-        sb @ n @ strbuf_append_uint
+    let sb n w in
+        n 0 < if sb 45 strbuf_append_char drop n neg n! end
+        1 n while dup 9 > do 10 / swap 1 + swap end drop
+        w swap - dup 0 > if for sb 48 strbuf_append_char drop end else drop end
+        sb n strbuf_append_uint
     end
 end
 wrapping
@@ -288,47 +288,47 @@ end
 #   %n newline   %t tab   %% a %
 # Any other byte, and % before one not in the list, is copied.
 word strbuf_append_time
-    with sb f fn t off in
-        t @ off @ + unix>utc
-        t @ off @ + 86400 floordiv
-        with y mo d h mi s days in
+    let sb f fn t off in
+        t off + unix>utc
+        t off + 86400 floordiv
+        let y mo d h mi s days in
             0
-            with i in
-                while i @ fn @ < do
-                    f @ i @ + u8@
-                    dup 37 != i @ 1 + fn @ >= or if
-                        sb @ swap strbuf_append_char drop i 1 +! continue
+            let i in
+                while i fn < do
+                    f i + u8@
+                    dup 37 != i 1 + fn >= or if
+                        sb swap strbuf_append_char drop i 1 + i! continue
                     end
-                    drop i 1 +!
-                    f @ i @ + u8@ i 1 +!
-                    sb @ swap
-                    dup 89 == if drop y @ 4 __tm_num
-                    elif dup 109 == if drop mo @ 2 __tm_num
-                    elif dup 100 == if drop d @ 2 __tm_num
-                    elif dup 101 == if drop d @ 10 < if 32 strbuf_append_char end d @ strbuf_append_uint
-                    elif dup 72 == if drop h @ 2 __tm_num
-                    elif dup 73 == if drop h @ 11 + 12 % 1 + 2 __tm_num
-                    elif dup 77 == if drop mi @ 2 __tm_num
-                    elif dup 83 == if drop s @ 2 __tm_num
-                    elif dup 112 == if drop h @ 12 < if "AM" else "PM" end strbuf_append
-                    elif dup 121 == if drop y @ 100 floormod 2 __tm_num
-                    elif dup 106 == if drop days @ y @ 1 1 days_from_civil - 1 + 3 __tm_num
-                    elif dup 115 == if drop t @ 1 __tm_num
-                    elif dup 97 == if drop days @ weekday __tm_wdays drop 3 __tm_name
-                    elif dup 65 == if drop days @ weekday __tm_wdays drop 9 __tm_name
-                    elif dup 98 == if drop mo @ 1 - __tm_months drop 3 __tm_name
-                    elif dup 66 == if drop mo @ 1 - __tm_months drop 9 __tm_name
-                    elif dup 117 == if drop days @ weekday dup 0 == if drop 7 end strbuf_append_uint
-                    elif dup 119 == if drop days @ weekday strbuf_append_uint
-                    elif dup 122 == if drop off @ 0 __tm_offset
-                    elif dup 70 == if drop y @ 4 __tm_num 45 strbuf_append_char mo @ 2 __tm_num 45 strbuf_append_char d @ 2 __tm_num
-                    elif dup 84 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num 58 strbuf_append_char s @ 2 __tm_num
-                    elif dup 82 == if drop h @ 2 __tm_num 58 strbuf_append_char mi @ 2 __tm_num
+                    drop i 1 + i!
+                    f i + u8@ i 1 + i!
+                    sb swap
+                    dup 89 == if drop y 4 __tm_num
+                    elif dup 109 == if drop mo 2 __tm_num
+                    elif dup 100 == if drop d 2 __tm_num
+                    elif dup 101 == if drop d 10 < if 32 strbuf_append_char end d strbuf_append_uint
+                    elif dup 72 == if drop h 2 __tm_num
+                    elif dup 73 == if drop h 11 + 12 % 1 + 2 __tm_num
+                    elif dup 77 == if drop mi 2 __tm_num
+                    elif dup 83 == if drop s 2 __tm_num
+                    elif dup 112 == if drop h 12 < if "AM" else "PM" end strbuf_append
+                    elif dup 121 == if drop y 100 floormod 2 __tm_num
+                    elif dup 106 == if drop days y 1 1 days_from_civil - 1 + 3 __tm_num
+                    elif dup 115 == if drop t 1 __tm_num
+                    elif dup 97 == if drop days weekday __tm_wdays drop 3 __tm_name
+                    elif dup 65 == if drop days weekday __tm_wdays drop 9 __tm_name
+                    elif dup 98 == if drop mo 1 - __tm_months drop 3 __tm_name
+                    elif dup 66 == if drop mo 1 - __tm_months drop 9 __tm_name
+                    elif dup 117 == if drop days weekday dup 0 == if drop 7 end strbuf_append_uint
+                    elif dup 119 == if drop days weekday strbuf_append_uint
+                    elif dup 122 == if drop off 0 __tm_offset
+                    elif dup 70 == if drop y 4 __tm_num 45 strbuf_append_char mo 2 __tm_num 45 strbuf_append_char d 2 __tm_num
+                    elif dup 84 == if drop h 2 __tm_num 58 strbuf_append_char mi 2 __tm_num 58 strbuf_append_char s 2 __tm_num
+                    elif dup 82 == if drop h 2 __tm_num 58 strbuf_append_char mi 2 __tm_num
                     elif dup 110 == if drop 10 strbuf_append_char
                     elif dup 116 == if drop 9 strbuf_append_char
                     elif dup 37 == if drop 37 strbuf_append_char
-                    elif dup 58 == i @ fn @ < and if
-                        f @ i @ + u8@ 122 == if drop i 1 +! off @ 1 __tm_offset
+                    elif dup 58 == i fn < and if
+                        f i + u8@ 122 == if drop i 1 + i! off 1 __tm_offset
                         else swap 37 strbuf_append_char swap strbuf_append_char end
                     else
                         swap 37 strbuf_append_char swap strbuf_append_char
@@ -336,7 +336,7 @@ word strbuf_append_time
                     drop
                 end
             end
-            sb @
+            sb
         end
     end
 end
@@ -344,8 +344,8 @@ end
 #time_format [*, fmt_addr:ptr, fmt_len:int, seconds:int | offset:int] -> [*, own addr:ptr | len:int]
 # strbuf_append_time's text as a new string (free it with str_free).
 word time_format
-    with f fn t off in
-        fn @ 16 + strbuf_new f @ fn @ t @ off @ strbuf_append_time strbuf_detach
+    let f fn t off in
+        fn 16 + strbuf_new f fn t off strbuf_append_time strbuf_detach
     end
 end
 
@@ -364,8 +364,8 @@ end
 word __tm_digits
     let a len i n in
         i n + len > if -1 ret end
-        0 n upto
-            a i + + u8@ 48 - dup 10 u< not if 2drop -1 ret end
+        0 n for j in
+            j a i + + u8@ 48 - dup 10 u< not if 2drop -1 ret end
             swap 10 * +
         end
     end
@@ -381,54 +381,54 @@ word iso8601>unix
         n 10 < if 0 0 ret end
         a n 0 4 __tm_digits a n 5 2 __tm_digits a n 8 2 __tm_digits
         0 0 0 0 10
-        with y mo d h mi s off i in
-            y @ 0 < mo @ 1 < or mo @ 12 > or d @ 1 < or d @ 31 > or
+        let y mo d h mi s off i in
+            y 0 < mo 1 < or mo 12 > or d 1 < or d 31 > or
             a 4 + u8@ 45 != or a 7 + u8@ 45 != or if 0 0 ret end
             # the day must exist in its month
-            y @ mo @ d @ days_from_civil civil_from_days d @ != nip nip if 0 0 ret end
-            i @ n < if
-                a i @ + u8@ dup 84 == over 116 == or swap 32 == or not n 16 < or if 0 0 ret end
-                a n 11 2 __tm_digits h swap !
-                a n 14 2 __tm_digits mi swap !
-                h @ 0 < h @ 23 > or mi @ 0 < or mi @ 59 > or
+            y mo d days_from_civil civil_from_days d != nip nip if 0 0 ret end
+            i n < if
+                a i + u8@ dup 84 == over 116 == or swap 32 == or not n 16 < or if 0 0 ret end
+                a n 11 2 __tm_digits h!
+                a n 14 2 __tm_digits mi!
+                h 0 < h 23 > or mi 0 < or mi 59 > or
                 a 13 + u8@ 58 != or if 0 0 ret end
-                i 16 !
-                i @ n < if a i @ + u8@ 58 == else 0 end if
-                    a n 17 2 __tm_digits s swap !
-                    s @ 0 < s @ 60 > or if 0 0 ret end
-                    i 19 !
-                    i @ n < if a i @ + u8@ dup 46 == swap 44 == or else 0 end if
-                        i 1 +!
-                        i @ n < if a i @ + u8@ 48 - 10 u< else 0 end not if 0 0 ret end
-                        while i @ n < if a i @ + u8@ 48 - 10 u< else 0 end do i 1 +! end
+                16 i!
+                i n < if a i + u8@ 58 == else 0 end if
+                    a n 17 2 __tm_digits s!
+                    s 0 < s 60 > or if 0 0 ret end
+                    19 i!
+                    i n < if a i + u8@ dup 46 == swap 44 == or else 0 end if
+                        i 1 + i!
+                        i n < if a i + u8@ 48 - 10 u< else 0 end not if 0 0 ret end
+                        while i n < if a i + u8@ 48 - 10 u< else 0 end do i 1 + i! end
                     end
                 end
-                i @ n < if
-                    a i @ + u8@
+                i n < if
+                    a i + u8@
                     dup 90 == over 122 == or if
-                        drop i 1 +!
+                        drop i 1 + i!
                     elif dup 43 == over 45 == or if
                         45 == if -1 else 1 end
                         let sign in
-                            a n i @ 1 + 2 __tm_digits
+                            a n i 1 + 2 __tm_digits
                             dup 0 < over 23 > or if drop 0 0 ret end
-                            3600 * off swap !
-                            i 3 +!
-                            i @ n < if a i @ + u8@ 58 == if i 1 +! end end
-                            i @ n < if
-                                a n i @ 2 __tm_digits
+                            3600 * off!
+                            i 3 + i!
+                            i n < if a i + u8@ 58 == if i 1 + i! end end
+                            i n < if
+                                a n i 2 __tm_digits
                                 dup 0 < over 59 > or if drop 0 0 ret end
-                                60 * off swap +! i 2 +!
+                                60 * off + off! i 2 + i!
                             end
-                            off @ sign * off swap !
+                            off sign * off!
                         end
                     else
                         drop 0 0 ret
                     end
                 end
-                i @ n != if 0 0 ret end
+                i n != if 0 0 ret end
             end
-            y @ mo @ d @ h @ mi @ s @ utc>unix off @ - 1
+            y mo d h mi s utc>unix off - 1
         end
     end
 end

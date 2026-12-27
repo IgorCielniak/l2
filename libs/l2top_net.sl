@@ -65,7 +65,7 @@ word top_net_read
         # (those that ended since the read before, also ones that no read saw)
         0 t.ended_send! 0 t.ended_receive!
         q( t | let pid sent received in
-            t @ as Top let t:Top in
+            t as Top let t:Top in
                 t pid top_find let p:TopProc in
                     p if
                         pid sent received __net_grew

@@ -16,7 +16,7 @@
 #   try work finally cleanup end    # cleanup runs either way; an error goes on after it
 #
 # `throw [* | err]` ends the innermost running try's body: the data stack,
-# the return stack (`for` counters, `with` locals, `>r` cells) and the
+# the return stack (`for` counters, `let` locals, `>r` cells) and the
 # native stack are put back as they were at its `try`, the defers of the
 # scopes left on the way run (the latest first, see below), and its
 # `catch` part runs with the error on top.  A body that ends normally skips
@@ -56,7 +56,7 @@
 # Under -O3 a word holding a try is compiled with its stacks in memory
 # across the try (its _try_save returns twice, as C's setjmp), or as at
 # -O2 when the code after the try reads a value made before it or the try
-# is inside a `with` block or a `for` loop, or over cells `>r` moved; every level keeps the registers a caller
+# is inside a `let` block or a `for` loop, or over cells `>r` moved; every level keeps the registers a caller
 # relies on across a call (rbx, r14, r15) as they were at try.
 
 import stdlib.sl

@@ -309,7 +309,8 @@ word rc-raw
 end
 
 #rc-ask-again [*] -> [*]
-# The stop that was asked for came while the process was on its way elsewhere: it
+# The stop that was asked for came while the process was on its way elsewhere, or
+# was forgotten as it stopped for something else first (the kernel does that): it
 # comes again as soon as it goes on.
 word rc-ask-again g_ctl_stop @ if PT_INTERRUPT g_pid @ 0 0 pt drop end end
 
@@ -1171,7 +1172,7 @@ word rc-syscall
         let forks inside in
             # (the new process is not to have the int3s)
             forks if rc-may-tsc inside if bps-remove end end
-            PT_SYSCALL 0 rc-resume
+            rc-ask-again PT_SYSCALL 0 rc-resume
             rc-raw
             let s in
                 s 255 band 127 != if s stop-of ret end
@@ -1424,7 +1425,7 @@ word rc-live-run
         rt-at-place? if rt-pass else -1 end
         let s in
             0 g_rc_here!
-            s -1 == if PT_SYSCALL 0 rc-resume g_rt @ if rt-raw else rc-raw end s! end
+            s -1 == if rc-ask-again PT_SYSCALL 0 rc-resume g_rt @ if rt-raw else rc-raw end s! end
             s -2 == if rt-slice dup -1 != if ret end drop continue end
             s 255 band 127 != if s stop-of ret end
             get-regs

@@ -3,7 +3,7 @@
 import stdlib.sl
 import hma.sl
 
-word counts 0 with n in 10 for n 3 +! end n @ end end
+word counts 0 let n in 10 for n 3 + n! end n end end
 
 word sized
     16 halloc
@@ -21,7 +21,7 @@ word celled
     let p in
         10 for p r@ 1 - dup 7 * cell! end
         p 3 cell@ puti space
-        0 with s in 10 for p r@ 1 - cell@ s swap +! end s @ puti space end
+        0 let s in 10 for p r@ 1 - cell@ s + s! end s puti space end
         p 8 + 5 +! p 1 cell@ puti cr
         p hfree
     end

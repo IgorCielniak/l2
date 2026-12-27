@@ -1,8 +1,0 @@
-error[parser-with-invalid]: unterminated 'with' block (missing 'end')
-  --> with_nested_if_without_end.sl:7:7
-    |
-  7 |     1 with l in
-    |       ^^^^
-    | = note: while parsing definition 'main'
-
-1 error(s) emitted

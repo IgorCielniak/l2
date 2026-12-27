@@ -236,8 +236,8 @@ test-each "streams whose reads are given up at any time lose nothing" ( 1 ) ( 2 
             task-group
                 20 for
                     pair let x y in
-                        q( y | y @ 60000 writer ) task_start
-                        q( x | x @ reader ) task_start
+                        q( y | y 60000 writer ) task_start
+                        q( x | x reader ) task_start
                     end
                 end
                 async_uring? assert-true
@@ -261,9 +261,9 @@ test "an accept that is given up as the client comes leaves no descriptor"
         300 for i in
             0 let conn in
                 task-group
-                    q( ls | ls @ async_accept dup 0 >= if close ignore else drop end ) task_start
+                    q( ls | ls async_accept dup 0 >= if close ignore else drop end ) task_start
                     AF_INET 1 sock_open dup set_nonblocking drop conn!
-                    q( conn sa | conn @ as Fd sa @ dup sockaddr_len async_connect ignore ) task_start
+                    q( conn sa | conn as Fd sa dup sockaddr_len async_connect ignore ) task_start
                     i 4 % for yield end
                     task_group_current task_group_cancel
                 end
@@ -285,8 +285,8 @@ test "files read by many tasks, some of them cancelled"
             200 for
                 task-group
                     20 for i in
-                        q( i data | "f" i @ int>str str_cat scratch-path async_file_read assert-true
-                            let a:str in a data @ i @ 2500 * assert-str= a str_free end ) task_start
+                        q( i data | "f" i int>str str_cat scratch-path async_file_read assert-true
+                            let a:str in a data i 2500 * assert-str= a str_free end ) task_start
                     end
                     rand 3 % 0 == if rand 6 % for yield end task_group_current task_group_cancel end
                 end
@@ -306,7 +306,7 @@ test-each "a test-async runs on its clock, whichever file is imported first"
 test-async \"an hour\"
     mem_pair let a b in
         task-group
-            q( a | 3600000 async_sleep_ms a @ \"hello\" async_write_all 5 assert= ) task_start
+            q( a | 3600000 async_sleep_ms a \"hello\" async_write_all 5 assert= ) task_start
             16 halloc let buf in
                 0 let n in
                     while n 5 < do b buf n + 16 n - async_read n + n! end

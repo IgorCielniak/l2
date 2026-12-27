@@ -2,9 +2,9 @@
 import stdlib.sl
 import csv.sl
 word show
-  dup da_len upto
-    over swap da_get dup strlist_len puti 58 putc
-    dup strlist_len upto over swap strlist_get 91 putc write_buf 93 putc end drop cr
+  dup da_len for j in
+    j over swap da_get dup strlist_len puti 58 putc
+    dup strlist_len for k in k over swap strlist_get 91 putc write_buf 93 putc end drop cr
   end
 end
 word main

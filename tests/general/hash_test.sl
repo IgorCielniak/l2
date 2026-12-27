@@ -26,18 +26,18 @@ end
 # Hashes a string fed in pieces of `chunk` bytes and prints the digest.
 word sha_chunks
     SHA256_CTX_SIZE alloc 96 alloc
-    with p n chunk ctx out in
-        ctx @ sha256_init drop
-        while n @ 0 > do
-            chunk @ n @ min let k in
-                ctx @ p @ k sha256_update drop
-                p p @ k + !
-                n n @ k - !
+    let p n chunk ctx out in
+        ctx sha256_init drop
+        while n 0 > do
+            chunk n min let k in
+                ctx p k sha256_update drop
+                p k + p!
+                n k - n!
             end
         end
-        ctx @ out @ sha256_final
-        out @ 32 out @ 32 + hex_encode puts
-        ctx @ SHA256_CTX_SIZE free out @ 96 free
+        ctx out sha256_final
+        out 32 out 32 + hex_encode puts
+        ctx SHA256_CTX_SIZE free out 96 free
     end
 end
 

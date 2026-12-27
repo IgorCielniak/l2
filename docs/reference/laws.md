@@ -82,7 +82,7 @@ which changes the source, writes its holes like this too.)
 
 | Hole | Stands for |
 |---|---|
-| `$x` | one cell that costs nothing to make: a number, a character, a constant, `&word`, or the name of a `let`, `with` or `for` |
+| `$x` | one cell that costs nothing to make: a number, a character, a constant, `&word`, or the name of a `let` or `for` |
 | `$x:int` `$x:char` `$x:float` | such a literal |
 | `$x:string` | a text literal (two cells) |
 

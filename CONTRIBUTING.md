@@ -334,7 +334,7 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour with no `-O` and at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
-| `test_feature_fuzz` | random programs that combine defer, let, with, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
+| `test_feature_fuzz` | random programs that combine defer, let, match, try, arena-scope, generators, quotations, enums, variants and the loops (`feature_fuzz.sl`): they print what the generator worked out, at every level and under the stack checks; a failing one is made small; `L2_FUZZ_SECONDS=N` runs new seeds for N seconds in each shard |
 
 l2s's diagnostic tables (codes, help, `--explain`), the compile-time built-ins'
 effects and its `--help` text are edited by hand in `selfhost/l2s.sl`. The man pages come from `--help`: `./build.sh man` runs `tools/gen_man.sl`

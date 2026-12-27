@@ -792,7 +792,7 @@ test "dup 0 < if ret end becomes ?ret outside for loops, elif chains and macros,
 
 word chk dup 3 == if drop -22 end end
 word f1 for i in i chk dup 0 < if ret end drop end 0 end
-word g1 with a in a @ chk dup 0 < if ret end drop 7 end end
+word g1 let a in a chk dup 0 < if ret end drop 7 end end
 word g2
     chk
     dup 0 <
@@ -813,7 +813,7 @@ word main 6 f1 puti cr 3 g1 puti cr 2 g1 puti cr 3 g2 puti cr 2 g2 puti cr 3 g3 
         out "qret: dup 0 < if ret end -> ?ret: 2" assert-contains
         "qr.sl" read-scratch
         let na nn in
-            na nn "word g1 with a in a @ chk ?ret drop 7 end end" assert-contains
+            na nn "word g1 let a in a chk ?ret drop 7 end end" assert-contains
             na nn "    chk\n    ?ret\n    drop 8" assert-contains
             na nn "word f1 for i in i chk dup 0 < if ret end" assert-contains
             na nn "elif chk dup 0 < if ret end" assert-contains
@@ -829,63 +829,6 @@ test "a file defining one of the words is left as it is"
         "qrdef.sl" t tn write-scratch 2drop
         scratch "--rule qret --write qrdef.sl" gv-tool-in
         "qrdef.sl" read-scratch t tn assert-str=
-    end
-end
-
-test "with blocks whose names are only read become let blocks, the program the same"
-    "import stdlib.sl
-import arr.sl
-import quot.sl
-
-word lt1 1 2 with x y in x @ y @ + x @ * end end
-word lt2 5 with n in n @ 1 + n swap ! n @ end end
-word lt3 3 with a in a @ upto with b in b @ a @ + drop end end a @ end end
-word lt4 4 with k in k @ dup if with j in j @ k @ * end else drop 0 end end end
-word lt5 2 with v in v @ with v in v @ 10 * end end end
-word lt6 6 with w in w @ q( 1 + ) qcall end end
-word lt7 7 with m in m @ 1 - with n in n @ m @ + end end end
-word main lt1 puti cr lt2 puti cr lt3 puti cr lt4 puti cr lt5 puti cr lt6 puti cr lt7 puti cr 0 end
-"
-    let t tn in
-        "lt0.sl" t tn write-scratch 2drop
-        "lt.sl" t tn write-scratch 2drop
-        scratch "--rule let --write lt.sl" gv-tool-in
-        code 0 assert=
-        "lt.sl" read-scratch
-        let na nn in
-            na nn "word lt1 1 2 let x y in x y + x * end end" assert-contains
-            # (a name stored to, a name bound again inside, a quotation: left)
-            na nn "word lt2 5 with n in n @ 1 + n swap ! n @ end end" assert-contains
-            na nn "word lt5 2 with v in v @ let v in v 10 * end end end" assert-contains
-            na nn "word lt6 6 with w in w @ q( 1 + ) qcall end end" assert-contains
-            # (a block an end closes inside: upto, an if with its else)
-            na nn "word lt3 3 let a in a upto let b in b a + drop end end a end end" assert-contains
-            na nn "word lt4 4 let k in k dup if let j in j k * end else drop 0 end end end" assert-contains
-            na nn "word lt7 7 let m in m 1 - let n in n m + end end end" assert-contains
-        end
-        "lt0.sl" gv-output "lt.sl" gv-output assert-str=
-    end
-end
-
-test "a with whose block names NAME! of its names, or in a macro, is left"
-    "import stdlib.sl
-global c
-word lt8 3 with c in c @ c! end c @ end
-macro m2 `with z in z @ end` emit ;
-word lt9 4 m2 end
-word main lt8 puti cr lt9 puti cr 0 end
-"
-    let t tn in
-        "lt8.sl" t tn write-scratch 2drop
-        scratch "--rule let --write lt8.sl" gv-tool-in
-        "lt8.sl" read-scratch t tn assert-str=
-    end
-    # (a file defining @, with or let: left)
-    "import stdlib.sl\nword @ drop 0 end\nword f with a in a @ end end\n"
-    let t tn in
-        "ltdef.sl" t tn write-scratch 2drop
-        scratch "--rule let --write ltdef.sl" gv-tool-in
-        "ltdef.sl" read-scratch t tn assert-str=
     end
 end
 
@@ -1084,7 +1027,7 @@ word main 8 alloc 8 fill 1 count puti cr 0 end
         out "b.sl:15" assert-not-contains
         # (the file it asked with is gone)
         scratch listdir let dl in
-            dl dl_len upto dl swap dl_name ".l2migrate-" starts_with? assert-false end
+            dl dl_len for i in dl i dl_name ".l2migrate-" starts_with? assert-false end
             dl dl_free
         end
     end
@@ -1295,6 +1238,7 @@ test-each "a with block by what is done with its names"
     ( "its address, written so" "word w! 2drop end\nword f with w in &w w == drop 5 6 w! &w 1 +! end end" "word w! 2drop end\nword f let w_ in &w_ &w_ == drop 5 6 w! &w_ 1 +! end end" )
     ( "the address taken: an add stays one" "word g 5 ! 1 end\nword f with a in a g a 3 +! end end" "word g 5 ! 1 end\nword f let a in &a g &a 3 +! end end" )
     ( "code from deep in the stack" "word f 7 with a in 8 a 1 pick ! drop end end" "word f 7 let a in 8 &a 1 pick ! drop end end" )
+    ( "set by a constant" "const K 5\nconst T \"ab\"\nword f with a in a K ! a T nip ! end end" "const K 5\nconst T \"ab\"\nword f let a in K a! T nip a! end end" )
     ( "code with an effect not known" "word f with a in a nosuch ! end end" "word f let a in &a nosuch ! end end" )
     ( "blocks in blocks" "word f with a in a @ with a b in a @ b @ end a @ end end" "word f let a in a let a b in a b end a end end" )
     ( "under a let and a loop" "word f with a in 3 for a in a drop end 4 let a in a @ drop end a @ end end" "word f let a in 3 for a in a drop end 4 let a in a @ drop end a end end" )
@@ -1369,6 +1313,7 @@ test-each "blocks in strings, and in the strings of those"
     ( "word f \"\\\" puts\n with a b in a @ b @ + end\n\" end" "word f \"\\\" puts\n let a b in a b + end\n\" end" )
     ( "word f \"g 3 upto\\x0b\\nputi end\" end" "word f \"g 3 for i in\\x0b\\ni puti end\" end" )
     ( "word f \"word upto 0 end\\ng 3 upto drop end\" end" "word f \"word upto 0 end\\ng 3 upto drop end\" end" )
+    ( "word f \":[range]m|down\nthe end of it\" end" "word f \":[range]m|down\nthe end of it\" end" )
     ( "word f \"go with it in the @ of 3 upto-date\" end" "word f \"go with it in the @ of 3 upto-date\" end" )
     let t tn w wn in
         "t.sl" t tn with-migrated w wn assert-str=
@@ -1413,17 +1358,30 @@ word main
 end
 "
     let t tn in
-        "g0.sl" t tn write-scratch 2drop
-        "g0.sl" gv-output let a an in
-            a an "77\n" starts_with? assert-true
-            "g1.sl" t tn with-migrated let u un in
-                u un " with " contains? u un " upto" contains? or assert-false
-                # (quot.sl's copies as let locals)
-                scratch l2s-path _sup_command "g1.sl -D L2_QUOT_LET -o g1 --no-cache" args 300000 cmd_timeout run code 0 assert=
-                "g1" scratch-path cmd_new run out a an assert-str=
-            end
+        "g1.sl" t tn with-migrated let u un in
+            u un " with " contains? u un " upto" contains? or assert-false
+            # (what it printed when the compiler still had these forms)
+            "g1.sl" gv-output "77\n49\n14\n000110112021\n234x\nx\n" assert-str=
         end
     end
+end
+
+@timeout 300000
+test "without --rule old code becomes new code, and new code stays"
+    "app" scratch-path mkdir_p drop
+    "app/words.sl" "import stdlib.sl\nword two with x in x @ 1 + x swap ! x @ dup end end\n" write-scratch 2drop
+    "app/main.sl" "import stdlib.sl\nimport arr.sl\nimport quot.sl\nimport words.sl\nword main\n    5 7 with a b in\n        a b @ two + !\n        2 upto puti end\n        q( a | a @ puti ) with q in q @ qcall q @ qfree end\n    end\n    0\nend\n" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
+    code 0 assert=
+    "app/words.sl" read-scratch "import stdlib.sl\nword two let x in x 1 + x! x dup end end\n" assert-str=
+    # (what two takes and leaves is known, from the other file)
+    "app/main.sl" read-scratch "import stdlib.sl\nimport arr.sl\nimport quot.sl\nimport words.sl\nword main\n    5 7 let a b in\n        b two + a!\n        2 for i in i puti end\n        q( a | a puti ) let q in q qcall q qfree end\n    end\n    0\nend\n" assert-str=
+    "app/main.sl" gv-output "0116" assert-str=
+    # a quotation's copy that is an address: read as before
+    "app/new.sl" "import stdlib.sl\nimport quot.sl\nword main 5 let a in &a let p in q( p | p @ puti ) let q in q qcall q qfree end end end 0 end\n" write-scratch 2drop
+    scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
+    out "l2 migrate: nothing to change in 3 files\n" assert-str=
+    code 0 assert=
 end
 
 suite "add"

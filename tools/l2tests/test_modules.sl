@@ -130,11 +130,9 @@ word long-source
     "import stdlib.sl\ninline word bump 1 + end\nword user 41 bump end\n"
     "x-" 100 str_repeat
     let pre pren in
-        60 upto
-            let i in
-                "word " pre pren str_cat i int>s str_cat " " str_cat i int>s str_cat " end\n" str_cat
-                str_cat
-            end
+        60 for i in
+            "word " pre pren str_cat i int>s str_cat " " str_cat i int>s str_cat " end\n" str_cat
+            str_cat
         end
     end
 end

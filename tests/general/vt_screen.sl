@@ -12,8 +12,8 @@ import libs/vt.sl
 # Its rows between bars, then the cursor.
 word show
     let v in
-        v vt_rows upto
-            v swap vt_row_text
+        v vt_rows for j in
+            j v swap vt_row_text
             "|" write_buf 2dup write_buf "|" puts str_free
         end
         v vt_cursor swap puti " " write_buf puti cr
@@ -35,7 +35,7 @@ end
 # The bytes written, an ESC as ^[.
 word vis
     let a n in
-        n upto a swap + u8@ dup 27 == if drop "^[" write_buf else putc end end
+        n for j in j a swap + u8@ dup 27 == if drop "^[" write_buf else putc end end
     end
 end
 

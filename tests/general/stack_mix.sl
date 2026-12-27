@@ -1,4 +1,4 @@
-# Uses of the three stacks: cells left under a call, locals, with frames,
+# Uses of the three stacks: cells left under a call, locals, let frames,
 # loops, defers, lists, a sort, an error thrown and caught, a string built.
 # How deep it takes them is known without running it (stackdepth.sl), and
 # tools/l2tests/test_max_stack.sl compares that with what a run takes.
@@ -16,7 +16,7 @@ word frames
     let n in
         0 n for k in
             n k + 3 * k 2 + let a b in
-                a b with p q in p p @ q @ + ! p @ q @ + end +
+                a b let p q in p q + p! p q + end +
             end
         end
     end

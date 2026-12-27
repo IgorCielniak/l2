@@ -180,7 +180,7 @@
  "ct-parser-inject-as": "\ncopy\nit\n17\ncopy\nit\n30copy\nit\n37\n1\n",
  "ct-parser-inject-end": "7\n",
  "ct-parser-last-line": "1\n",
- "ct-parser-local-kind": "let\nwith\nlet-str\nfor\nlet\n-\n",
+ "ct-parser-local-kind": "let\nlet\nlet-str\nfor\nlet\n-\n",
  "ct-parser-peek": "drop-me\n\n<error>\n",
  "ct-parser-register-block-opener": "1\n",
  "ct-parser-register-definition-form": "11\n1\n",

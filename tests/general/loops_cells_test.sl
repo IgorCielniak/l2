@@ -2,7 +2,7 @@ import stdlib.sl
 import arr.sl
 import math.sl
 
-# upto and range loops; sort_by, sort_records, lower_bound and
+# for and range loops; sort_by, sort_records, lower_bound and
 # upper_bound; +!, cells, cell@, cell!; the sized loads and stores.
 
 #desc [*, a | b] -> [* | order]
@@ -13,29 +13,29 @@ word desc swap cmp end
 word by_first @ swap @ swap cmp end
 
 #find_three [* | n] -> [* | index]
-# The first index below n equal to 3, or -1: ret from inside upto.
+# The first index below n equal to 3, or -1: ret from inside the loop.
 word find_three
-    upto dup 3 == if ret end drop end
+    for j in j dup 3 == if ret end drop end
     -1
 end
 
 word main
-    5 upto puti space end cr
-    3 7 range puti space end cr
-    0 upto puti end -2 upto puti end 5 3 range puti end
-    -2 2 range puti space end cr
-    0 4 upto + end puti cr
-    5 upto dup 2 % if drop continue end puti space end cr
-    10 upto dup 4 == if drop break end puti space end cr
-    2 upto 3 upto over 10 * + puti space end drop end cr
+    5 for j in j puti space end cr
+    3 7 range j in j puti space end cr
+    0 for j in j puti end -2 for j in j puti end 5 3 range j in j puti end
+    -2 2 range j in j puti space end cr
+    0 4 for j in j + end puti cr
+    5 for j in j dup 2 % if drop continue end puti space end cr
+    10 for j in j dup 4 == if drop break end puti space end cr
+    2 for j in j 3 for k in k over 10 * + puti space end drop end cr
     10 find_three puti space 2 find_three puti cr
-    3 for 2 upto drop end r@ puti space end cr
+    3 for 2 for end r@ puti space end cr
 
     [ 5 3 9 1 7 3 2 8 6 4 0 11 15 14 13 12 10 19 18 17 16 ] let l in
         l arr_data l arr_len q( desc ) sort_by
-        l arr_len upto l arr_data swap cell@ puti space end cr
+        l arr_len for j in j l arr_data swap cell@ puti space end cr
         12345 l arr_data l arr_len q( cmp ) sort_by puti cr
-        l arr_len upto l arr_data swap cell@ puti space end cr
+        l arr_len for j in j l arr_data swap cell@ puti space end cr
         l arr_data l arr_len 3 lower_bound puti space
         l arr_data l arr_len 3 upper_bound puti space
         l arr_data l arr_len -5 lower_bound puti space
@@ -53,7 +53,7 @@ word main
         r 10 2 cell! r 11 105 cell!
         # (the sentinel shows the sort leaves the stack as it found it)
         12345 r 6 16 q( by_first ) sort_records puti space
-        12 upto r swap cell@ puti space end cr
+        12 for j in j r swap cell@ puti space end cr
         r 12 cells free
     end
 

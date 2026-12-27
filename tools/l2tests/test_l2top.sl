@@ -567,16 +567,16 @@ test "on a terminal: a signal to a process, another size, the end"
                 # (the monitor has the filter among its arguments and is
                 # listed too: the one with this number is taken)
                 master "/ " write_all ignore
-                master child @ int>str write_all ignore
+                master child int>str write_all ignore
                 master "\r" write_all ignore
-                vt master child @ "987.654321 %d" sees
+                vt master child "987.654321 %d" sees
                 master "k" write_all ignore
-                vt master child @ "signal for %d sleep" sees
+                vt master child "signal for %d sleep" sees
                 master "\r" write_all ignore
-                vt master child @ "Send SIGTERM to %d (sleep)?" sees
+                vt master child "Send SIGTERM to %d (sleep)?" sees
                 master "y" write_all ignore
-                vt master child @ "sent SIGTERM to %d" sees
-                child @ wait_code 143 assert=
+                vt master child "sent SIGTERM to %d" sees
+                child wait_code 143 assert=
                 vt 12 50 vt_resize master 12 50 pty_resize ignore
                 master "?" write_all ignore
                 vt master "─ l2 top ─" wait-for assert-true

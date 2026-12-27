@@ -830,12 +830,12 @@ end
 #g-prev [*, addr, len | off] -> [* | off]
 # The start of the character before off (0 at the start).
 word g-prev
-    0 with a n off p in
-        off @ 0 <= if 0 ret end
+    0 let a n off p in
+        off 0 <= if 0 ret end
         begin
-            a @ n @ p @ g-next
-            dup off @ >= if drop p @ ret end
-            p swap !
+            a n p g-next
+            dup off >= if drop p ret end
+            p!
         again
     end
 end
@@ -855,26 +855,26 @@ end
 #off-col [*, addr, len | off] -> [* | col]
 # The column the character at off starts at.
 word off-col
-    0 0 with a n off p col in
-        while p @ off @ < p @ n @ < and do
-            col a @ n @ p @ col @ g-width col @ + !
-            p a @ n @ p @ g-next !
+    0 0 let a n off p col in
+        while p off < p n < and do
+            a n p col g-width col + col!
+            a n p g-next p!
         end
-        col @
+        col
     end
 end
 
 #col-off [*, addr, len | col] -> [* | off]
 # The character at column col (the one covering it), n past the end.
 word col-off
-    0 0 with a n want p col in
-        while p @ n @ < do
-            a @ n @ p @ col @ g-width col @ +
-            dup want @ > if drop p @ ret end
-            col swap !
-            p a @ n @ p @ g-next !
+    0 0 let a n want p col in
+        while p n < do
+            a n p col g-width col +
+            dup want > if drop p ret end
+            col!
+            a n p g-next p!
         end
-        n @
+        n
     end
 end
 
@@ -889,13 +889,13 @@ end
 # The line's first character that is not a space or a tab.
 word first-nonblank
     dup ltext rot lstart
-    0 with a n ls i in
-        while i @ n @ < do
-            a @ i @ + u8@ dup 32 != swap 9 != and if break end
-            i i @ 1 + !
+    0 let a n ls i in
+        while i n < do
+            a i + u8@ dup 32 != swap 9 != and if break end
+            i 1 + i!
         end
-        a @ n @ str_free
-        ls @ i @ +
+        a n str_free
+        ls i +
     end
 end
 
@@ -1000,8 +1000,8 @@ end
 # The buffer's text tells it of its changes: their place kept, the
 # highlighting told, the changes counted.
 word buf-listen
-    with b in
-        b @ Buf.tb@ q( b | b @ Buf.lsp@ if b @ 4 pick 4 pick 4 pick 4 pick lsp-changed end 2drop drop dup b @ swap Buf.last! b @ swap hl-touch 1 g_changes+! b @ dup Buf.chgs@ 1 + Buf.chgs! g_changed_at monotonic_ns ! ) tb_listen
+    let b in
+        b Buf.tb@ q( b | b Buf.lsp@ if b 4 pick 4 pick 4 pick 4 pick lsp-changed end 2drop drop dup b swap Buf.last! b swap hl-touch 1 g_changes+! b dup Buf.chgs@ 1 + Buf.chgs! g_changed_at monotonic_ns ! ) tb_listen
     end
 end
 
@@ -1013,16 +1013,16 @@ word buf-retext
     let b:Buf tb in
         all-wins
         let ws in
-            ws da_len upto
-                ws swap da_get
+            ws da_len for j in
+                j ws swap da_get
                 dup Win.buf@ b == if dup Win.buf@ Buf.tb@ over Win.cur@ tb_mark_free dup 0 Win.cur! end
                 drop
             end
         end
-        28 upto 8 * b.marks@ + dup @ if b.tb@ over @ tb_mark_free end 0 ! end
+        28 for j in j 8 * b.marks@ + dup @ if b.tb@ over @ tb_mark_free end 0 ! end
         # (the jump list's marks go with the old text: new ones in the new)
-        g_jumps @ da_len 2 / upto
-            2 *
+        g_jumps @ da_len 2 / for j in
+            j 2 *
             let i in
                 g_jumps @ i da_get b == if
                     g_jumps @ tb g_jumps @ i 1 + da_get tb_mark_pos 0 tb_mark_new i 1 + swap da_set_at
@@ -1045,8 +1045,8 @@ word buf-retext
         1 g_changes+! 1 b.chgs@ + b.chgs!
         all-wins
         let ws in
-            ws da_len upto
-                ws swap da_get
+            ws da_len for j in
+                j ws swap da_get
                 dup Win.buf@ b == if dup tb 0 0 tb_mark_new Win.cur! dup 0 Win.top! dup 0 Win.left! end
                 drop
             end
@@ -1065,16 +1065,16 @@ end
 # The buffer of the file, 0 for none.
 word buf-find
     let a n in
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get
             dup Buf.tb@ tb_path a n streq if ret end
             drop
         end
         # (the same file by another path)
         a n realpath 0 != if 2drop 0 ret end
         let ra rn in
-            g_bufs @ da_len upto
-                g_bufs @ swap da_get
+            g_bufs @ da_len for j in
+                j g_bufs @ swap da_get
                 dup Buf.tb@ tb_path dup if realpath 0 == else 2drop 0 0 0 end
                 if
                     let pa pn in pa pn ra rn streq pa pn str_free end
@@ -1104,19 +1104,17 @@ word dir-listing
         256 strbuf_new "../\n" strbuf_append
         256 strbuf_new
         let dl ds fs in
-            dl dl_len upto
-                let i in
-                    dl i dl_name
-                    let na nn in
-                        dl i dl_type
-                        dup DT_DIR == if drop 1 else
-                            dup DT_UNKNOWN == swap DT_LNK == or if
-                                a n na nn path_join 2dup is_dir? -rot str_free
-                            else 0 end
-                        end
-                        if ds na nn strbuf_append "/\n" strbuf_append drop
-                        else fs na nn strbuf_append 10 strbuf_append_char drop end
+            dl dl_len for i in
+                dl i dl_name
+                let na nn in
+                    dl i dl_type
+                    dup DT_DIR == if drop 1 else
+                        dup DT_UNKNOWN == swap DT_LNK == or if
+                            a n na nn path_join 2dup is_dir? -rot str_free
+                        else 0 end
                     end
+                    if ds na nn strbuf_append "/\n" strbuf_append drop
+                    else fs na nn strbuf_append 10 strbuf_append_char drop end
                 end
             end
             dl dl_free
@@ -1131,22 +1129,22 @@ end
 # The directory's listing (an absolute path) in the buffer (read again),
 # or in a new one for 0; 0 when it cannot be read.
 word dir-load
-    with b a n in
-        a @ n @ dir-listing not if 2drop 0 ret end
+    let b a n in
+        a n dir-listing not if 2drop 0 ret end
         let la ln in
             la ln tb_from dup tb_mark_saved
-            b @ if
-                b @ Buf.dir@ b @ Buf.dirn@ str_free b @ Buf.name@ b @ Buf.namen@ str_free
-                b @ swap buf-retext
+            b if
+                b Buf.dir@ b Buf.dirn@ str_free b Buf.name@ b Buf.namen@ str_free
+                b swap buf-retext
             else
-                buf-new b swap !
+                buf-new b!
             end
             la ln str_free
         end
-        a @ n @ str_copy b @ swap Buf.dirn! b @ swap Buf.dir!
-        a @ n @ "/" ends_with? if a @ n @ str_copy else a @ n @ "/" str_cat end
-        b @ swap Buf.namen! b @ swap Buf.name!
-        b @
+        a n str_copy b swap Buf.dirn! b swap Buf.dir!
+        a n "/" ends_with? if a n str_copy else a n "/" str_cat end
+        b swap Buf.namen! b swap Buf.name!
+        b
     end
 end
 
@@ -1158,8 +1156,8 @@ word dir-buf
     path_abs
     let a n in
         0
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get
             dup dir? if dup Buf.dir@ over Buf.dirn@ a n streq else 0 end
             if nip break end drop
         end
@@ -1261,13 +1259,13 @@ word node-min
     let n:Node ax in
         n.kind@ NK_WIN == if ax NK_ROWS == if WIN_MIN_H else WIN_MIN_W end ret end
         n.kids@ 0
-        with kids m in
-            kids @ da_len upto
-                kids @ swap da_get ax node-min
-                n.kind@ ax == if m @ + else m @ max end m swap !
+        let kids m in
+            kids da_len for j in
+                j kids swap da_get ax node-min
+                n.kind@ ax == if m + else m max end m!
             end
-            n.kind@ NK_COLS == ax NK_COLS == and if m @ kids @ da_len 1 - + ret end
-            m @
+            n.kind@ NK_COLS == ax NK_COLS == and if m kids da_len 1 - + ret end
+            m
         end
     end
 end
@@ -1279,12 +1277,12 @@ word node-count
     let n:Node ax in
         n.kind@ NK_WIN == if 1 ret end
         n.kids@ 0
-        with kids m in
-            kids @ da_len upto
-                kids @ swap da_get ax node-count
-                n.kind@ ax == if m @ + else m @ max end m swap !
+        let kids m in
+            kids da_len for j in
+                j kids swap da_get ax node-count
+                n.kind@ ax == if m + else m max end m!
             end
-            m @
+            m
         end
     end
 end
@@ -1296,7 +1294,7 @@ word shares-fix
         n.kind@ NK_WIN == if ret end
         n.kids@
         let kids in
-            kids da_len upto kids swap da_get dup n.kind@ node-ext 1 max Node.wt! end
+            kids da_len for j in j kids swap da_get dup n.kind@ node-ext 1 max Node.wt! end
         end
     end
 end
@@ -1306,22 +1304,22 @@ end
 # the others' room over theirs (when the room holds every least size).
 word share-mins
     let kids ax room in
-        0 kids da_len upto kids swap da_get ax node-min + end
+        0 kids da_len for j in j kids swap da_get ax node-min + end
         room > if ret end
-        kids da_len upto
-            kids swap da_get
+        kids da_len for j in
+            j kids swap da_get
             let kid in
                 kid ax node-min kid ax node-ext -
-                with need in
-                    need @ 0 > if
+                let need in
+                    need 0 > if
                         kid ax kid ax node-min node-ext!
-                        kids da_len upto
-                            kids swap da_get
+                        kids da_len for k in
+                            k kids swap da_get
                             let o in
-                                o ax node-ext o ax node-min - need @ min 0 max
+                                o ax node-ext o ax node-min - need min 0 max
                                 let t in
                                     o ax o ax node-ext t - node-ext!
-                                    need need @ t - !
+                                    need t - need!
                                 end
                             end
                         end
@@ -1339,17 +1337,17 @@ end
 word share-out
     let n:Node room in
         n.kids@ n.kind@ 0 0 0
-        with kids ax tot cum prev in
-            kids @ da_len upto kids @ swap da_get Node.wt@ 1 max tot @ + tot swap ! end
-            kids @ da_len upto
-                kids @ swap da_get
+        let kids ax tot cum prev in
+            kids da_len for j in j kids swap da_get Node.wt@ 1 max tot + tot! end
+            kids da_len for j in
+                j kids swap da_get
                 let kid:Node in
-                    cum @ kid.wt@ 1 max + cum swap !
-                    room cum @ * tot @ /
-                    let to in kid ax @ to prev @ - node-ext! prev to ! end
+                    cum kid.wt@ 1 max + cum!
+                    room cum * tot /
+                    let to in kid ax to prev - node-ext! to prev! end
                 end
             end
-            kids @ ax @ room share-mins
+            kids ax room share-mins
         end
     end
 end
@@ -1374,24 +1372,24 @@ word layout
             n.kind@ NK_ROWS == if
                 n h share-out
                 r
-                with at in
-                    kids da_len upto
-                        kids swap da_get
+                let at in
+                    kids da_len for j in
+                        j kids swap da_get
                         let kid:Node in
-                            kid at @ c kid.h@ w layout
-                            at at @ kid.h@ + !
+                            kid at c kid.h@ w layout
+                            at kid.h@ + at!
                         end
                     end
                 end
             else
                 n w kids da_len 1 - - 0 max share-out
                 c
-                with at in
-                    kids da_len upto
-                        kids swap da_get
+                let at in
+                    kids da_len for j in
+                        j kids swap da_get
                         let kid:Node in
-                            kid r at @ h kid.w@ layout
-                            at at @ kid.w@ + 1 + !
+                            kid r at h kid.w@ layout
+                            at kid.w@ + 1 + at!
                         end
                     end
                 end
@@ -1417,23 +1415,21 @@ word node-merge
         let p:Node in
             p.kind@ n.kind@ != if ret end
             n.kids@ 0
-            with kids tot in
-                kids @ da_len upto kids @ swap da_get Node.wt@ 1 max tot @ + tot swap ! end
+            let kids tot in
+                kids da_len for j in j kids swap da_get Node.wt@ 1 max tot + tot! end
                 p.kids@ dup n da_find
                 let at in
                     at da_remove 2drop
-                    kids @ da_len upto
-                        let j in
-                            kids @ j da_get
-                            let kid:Node in
-                                kid kid.wt@ 1 max n.wt@ * tot @ / 1 max Node.wt!
-                                p kid.up!
-                                p.kids@ at j + kid da_insert p swap Node.kids!
-                            end
+                    kids da_len for j in
+                        kids j da_get
+                        let kid:Node in
+                            kid kid.wt@ 1 max n.wt@ * tot / 1 max Node.wt!
+                            p kid.up!
+                            p.kids@ at j + kid da_insert p swap Node.kids!
                         end
                     end
                 end
-                kids @ da_free n hfree
+                kids da_free n hfree
             end
         end
     end
@@ -1607,24 +1603,24 @@ word node-resize
         let p ax kids in
             p shares-fix
             kids c da_find kids da_len 0 0
-            with i k others tot in
-                k @ upto
-                    kids swap da_get
-                    dup Node.wt@ tot @ + tot swap !
-                    dup c != if ax node-min others @ + others swap ! else drop end
+            let i k others tot in
+                k for j in
+                    j kids swap da_get
+                    dup Node.wt@ tot + tot!
+                    dup c != if ax node-min others + others! else drop end
                 end
-                n tot @ others @ - min c ax node-min max
+                n tot others - min c ax node-min max
                 let to in
                     to c.wt@ -
                     to c.wt!
-                    with d in
-                        d @ 0 > if
-                            k @ i @ 1 + - upto i @ 1 + + kids swap da_get ax d @ share-take d swap ! end
-                            i @ upto i @ 1 - swap - kids swap da_get ax d @ share-take d swap ! end
+                    let d in
+                        d 0 > if
+                            k i 1 + - for j in j i 1 + + kids swap da_get ax d share-take d! end
+                            i for j in j i 1 - swap - kids swap da_get ax d share-take d! end
                         end
-                        d @ 0 < if
-                            i @ k @ 1 - < if i @ 1 + else i @ 1 - end kids swap da_get
-                            dup Node.wt@ d @ - Node.wt!
+                        d 0 < if
+                            i k 1 - < if i 1 + else i 1 - end kids swap da_get
+                            dup Node.wt@ d - Node.wt!
                         end
                     end
                 end
@@ -1664,8 +1660,8 @@ word node-equalize
         n.kind@ NK_WIN == if ret end
         n.kids@
         let kids in
-            kids da_len upto
-                kids swap da_get
+            kids da_len for j in
+                j kids swap da_get
                 dup dup n.kind@ node-count Node.wt!
                 node-equalize
             end
@@ -1714,18 +1710,18 @@ word win-rotate
         let p:Node in
             p 0 == if ret end
             p.kids@
-            with kids in
-                kids @ da_len upto
-                    kids @ swap da_get Node.kind@ NK_WIN != if "cannot rotate: a window beside it is split" say-err ret end
+            let kids in
+                kids da_len for j in
+                    j kids swap da_get Node.kind@ NK_WIN != if "cannot rotate: a window beside it is split" say-err ret end
                 end
-                n 1 max kids @ da_len % for
+                n 1 max kids da_len % for
                     dir 0 > if
-                        kids @ da_pop 0 swap da_insert kids swap !
+                        kids da_pop 0 swap da_insert kids!
                     else
-                        kids @ 0 da_remove da_push kids swap !
+                        kids 0 da_remove da_push kids!
                     end
                 end
-                p kids @ Node.kids!
+                p kids Node.kids!
             end
         end
     end
@@ -1743,7 +1739,7 @@ word win-to-edge
             leaf node-detach
             g_root @ Node.kind@ kind == if
                 g_root @ shares-fix
-                0 g_root @ Node.kids@ da_len upto g_root @ Node.kids@ swap da_get Node.wt@ + end
+                0 g_root @ Node.kids@ da_len for j in j g_root @ Node.kids@ swap da_get Node.wt@ + end
                 leaf swap Node.wt!
                 g_root @ Node.kids@ first if 0 else dup da_len end leaf da_insert g_root @ swap Node.kids!
                 leaf g_root @ Node.up!
@@ -1800,7 +1796,7 @@ end
 word keys-enc
     let ks in
         32 strbuf_new
-        ks da_len upto ks swap da_get strbuf_append_int 44 strbuf_append_char end
+        ks da_len for j in j ks swap da_get strbuf_append_int 44 strbuf_append_char end
         strbuf_detach
     end
 end
@@ -1865,18 +1861,18 @@ end
 # The keys of a notation (dd, gg, <C-w>s, <Esc>): a new dyn_arr.
 word parse-keys
     8 da_new
-    with a n ks in
-        while n @ 0 > do
-            a @ u8@ 60 == if
-                a @ n @ 62 index_of_byte
+    let a n ks in
+        while n 0 > do
+            a u8@ 60 == if
+                a n 62 index_of_byte
                 dup 1 > if
                     let e in
                         # (<Nop>: no key)
-                        a @ 1 + e 1 - "Nop" streq_ci if a a @ e + 1 + ! n n @ e - 1 - ! continue end
-                        a @ 1 + e 1 - key-named
+                        a 1 + e 1 - "Nop" streq_ci if a e + 1 + a! n e - 1 - n! continue end
+                        a 1 + e 1 - key-named
                         dup if
-                            ks swap push
-                            a a @ e + 1 + ! n n @ e - 1 - !
+                            &ks swap push
+                            a e + 1 + a! n e - 1 - n!
                             continue
                         end
                         drop
@@ -1885,13 +1881,13 @@ word parse-keys
                     drop
                 end
             end
-            a @ n @ utf8_decode
+            a n utf8_decode
             let cp size in
-                ks cp push
-                a a @ size + ! n n @ size - !
+                &ks cp push
+                a size + a! n size - n!
             end
         end
-        ks @
+        ks
     end
 end
 
@@ -1938,8 +1934,8 @@ end
 # A quotation freed elsewhere: no record keeps it any more.
 word owned-forget
     let q in
-        g_owned @ da_len upto
-            g_owned @ swap da_get
+        g_owned @ da_len for j in
+            j g_owned @ swap da_get
             let r in
                 r 48 + @ q == if r 48 + 0 ! end
                 r 56 + @ q == if r 56 + 0 ! end
@@ -1978,8 +1974,8 @@ word rec-undo
                     end
                 else
                     # (who came after it puts the one before back)
-                    g_owned @ da_len upto
-                        g_owned @ swap da_get
+                    g_owned @ da_len for j in
+                        j g_owned @ swap da_get
                         dup 48 + @ nw == if 48 + r 48 + @ ! else drop end
                     end
                 end
@@ -1994,8 +1990,8 @@ end
 # The hook taken away (and freed).
 word hook-remove
     let h in
-        g_hooks @ da_len upto
-            g_hooks @ over da_get h == if g_hooks @ swap da_remove drop g_hooks! break else drop end
+        g_hooks @ da_len for j in
+            j g_hooks @ over da_get h == if g_hooks @ swap da_remove drop g_hooks! break else drop end
         end
         h @ h 8 + @ str_free h 16 + @ qfree h hfree
     end
@@ -2009,8 +2005,8 @@ word hooks-run
         # (a copy: a hook may add or take away hooks)
         g_hooks @ da_clone
         let hs in
-            hs da_len upto
-                hs swap da_get
+            hs da_len for j in
+                j hs swap da_get
                 let h in
                     # (not one an earlier hook took away)
                     g_hooks @ h da_find 0 >= if
@@ -2038,7 +2034,7 @@ word buf-shown
         let saved in
             g_win w ! "open" hooks-run
             # (the window may have gone)
-            g_wins @ da_len upto g_wins @ swap da_get saved == if g_win saved ! end end
+            g_wins @ da_len for j in j g_wins @ swap da_get saved == if g_win saved ! end end
         end
     end
 end
@@ -2047,21 +2043,21 @@ end
 # Takes away what the script registered (the newest first): how many.
 word unload-owner
     g_owned @ da_len 0
-    with a n i count in
-        while i @ 0 > do
-            i i @ 1 - !
-            g_owned @ i @ da_get
+    let a n i count_ in
+        while i 0 > do
+            i 1 - i!
+            g_owned @ i da_get
             let r in
-                r @ r 8 + @ a @ n @ streq if
+                r @ r 8 + @ a n streq if
                     r rec-undo
-                    g_owned @ i @ da_remove drop g_owned!
+                    g_owned @ i da_remove drop g_owned!
                     r @ r 8 + @ str_free r 32 + @ r 40 + @ str_free
                     r hfree
-                    count count @ 1 + !
+                    count_ 1 + count_!
                 end
             end
         end
-        count @
+        count_
     end
 end
 
@@ -2097,14 +2093,12 @@ word key-map
                 ea en str_free
             end
             # the prefixes, so that the first keys wait for the others
-            ks da_len 1 - upto
-                let i in
-                    ks 0 i 1 + da_slice
-                    let pk in
-                        pk keys-enc
-                        let pa pn in g_prefs @ km da_get pa pn 1 smap_set drop pa pn str_free end
-                        pk da_free
-                    end
+            ks da_len 1 - for i in
+                ks 0 i 1 + da_slice
+                let pk in
+                    pk keys-enc
+                    let pa pn in g_prefs @ km da_get pa pn 1 smap_set drop pa pn str_free end
+                    pk da_free
                 end
             end
             ks da_free
@@ -2134,7 +2128,7 @@ word km-prefix? rot g_prefs @ swap da_get -rot smap_contains? end
 word keys-starts?
     let ks st in
         st da_len ks da_len > if 0 ret end
-        st da_len upto dup ks swap da_get swap st swap da_get != if 0 ret end end
+        st da_len for j in j dup ks swap da_get swap st swap da_get != if 0 ret end end
         1
     end
 end
@@ -2145,8 +2139,8 @@ end
 word xmap-find
     let m ks in
         0
-        g_xmaps @ da_len upto
-            g_xmaps @ swap da_get
+        g_xmaps @ da_len for j in
+            j g_xmaps @ swap da_get
             let r:Xmap in
                 r.mode@ m == if
                     r.lhs@ ks keys-starts? if
@@ -2174,21 +2168,21 @@ end
 # the modes' for 0) taken away: how many.
 word xmap-remove
     g_xmaps @ da_len 0
-    with m ks i count in
-        while i @ 0 > do
-            i i @ 1 - !
-            g_xmaps @ i @ da_get
+    let m ks i count_ in
+        while i 0 > do
+            i 1 - i!
+            g_xmaps @ i da_get
             let r:Xmap in
-                r.mode@ m @ band
-                ks @ if r.lhs@ ks @ keys-starts? r.lhs@ da_len ks @ da_len == and and end
+                r.mode@ m band
+                ks if r.lhs@ ks keys-starts? r.lhs@ da_len ks da_len == and and end
                 if
-                    g_xmaps @ i @ da_remove drop g_xmaps!
+                    g_xmaps @ i da_remove drop g_xmaps!
                     r xmap-free
-                    count count @ 1 + !
+                    count_ 1 + count_!
                 end
             end
         end
-        count @
+        count_
     end
 end
 
@@ -2221,13 +2215,11 @@ word xmap-run
     let ks own nore in
         1 g_maprun+! g_noremap g_noremap @ nore + !
         0 g_failed!
-        ks da_len upto
-            let i in
-                g_failed @ not if
-                    i own < if 1 g_noremap+! end
-                    ks i da_get handle-one
-                    i own < if -1 g_noremap+! end
-                end
+        ks da_len for i in
+            g_failed @ not if
+                i own < if 1 g_noremap+! end
+                ks i da_get handle-one
+                i own < if -1 g_noremap+! end
             end
         end
         -1 g_maprun+! g_noremap g_noremap @ nore - !
@@ -2247,7 +2239,7 @@ word pend-retype
     let ks in
         1 g_xskip! ks 0 da_get normal-key 0 g_xskip!
         1 g_maprun+!
-        ks da_len 1 - upto 1 + ks swap da_get handle-one end
+        ks da_len 1 - for j in j 1 + ks swap da_get handle-one end
         -1 g_maprun+!
         ks da_free
     end
@@ -2266,8 +2258,8 @@ word ipend-retype
     let all ks in
         ks 0 da_get typed-plain
         1 g_maprun+!
-        ks da_len 1 - upto
-            1 + ks swap da_get
+        ks da_len 1 - for j in
+            j 1 + ks swap da_get
             all g_mode @ M_INSERT == g_mode @ M_CMD == or and if typed-plain else handle-one end
         end
         -1 g_maprun+!
@@ -2326,14 +2318,14 @@ end
 word map-list
     let m la ln in
         la ln parse-keys 256 strbuf_new 0
-        with ks sb k in
-            g_xmaps @ da_len upto
-                g_xmaps @ swap da_get
+        let ks sb k in
+            g_xmaps @ da_len for j in
+                j g_xmaps @ swap da_get
                 let r:Xmap in
-                    r.mode@ m band r.lhs@ ks @ keys-starts? and if
-                        k @ if sb @ 10 strbuf_append_char drop end
-                        k k @ 1 + !
-                        sb @ r.mode@ xm-letter strbuf_append_char "  " strbuf_append
+                    r.mode@ m band r.lhs@ ks keys-starts? and if
+                        k if sb 10 strbuf_append_char drop end
+                        k 1 + k!
+                        sb r.mode@ xm-letter strbuf_append_char "  " strbuf_append
                         r.lt@ r.ltn@ strbuf_append
                         12 r.ltn@ - 1 max sb-spaces
                         r.nore@ if "* " else "  " end strbuf_append
@@ -2341,10 +2333,10 @@ word map-list
                     end
                 end
             end
-            ks @ da_free
-            k @ 0 == if sb @ strbuf_free "no maps" say ret end
-            sb @ strbuf_detach
-            k @ 1 == if say-str else 2dup popup str_free end
+            ks da_free
+            k 0 == if sb strbuf_free "no maps" say ret end
+            sb strbuf_detach
+            k 1 == if say-str else 2dup popup str_free end
         end
     end
 end
@@ -2539,47 +2531,47 @@ end
 # put there), else what a lev put in its file, else as it is.
 word clip-read
     0 0 -1
-    with la ln lk in
+    let la ln lk in
         "clipboard" state-path
-        with pa pn in
-            pn @ if
-                pa @ pn @ file_read
-                with fa fn ok in
-                    ok @ if
-                        fa @ fn @ "lev-clipboard " starts_with? if
-                            fa @ fn @ 10 index_of_byte
-                            with nl in
-                                nl @ 14 > if
-                                    fa @ nl @ + 1 + fn @ nl @ - 1 - str_copy ln swap ! la swap !
-                                    fa @ 14 + nl @ 14 - parse_int not if drop 0 end lk swap !
+        let pa pn in
+            pn if
+                pa pn file_read
+                let fa fn ok in
+                    ok if
+                        fa fn "lev-clipboard " starts_with? if
+                            fa fn 10 index_of_byte
+                            let nl in
+                                nl 14 > if
+                                    fa nl + 1 + fn nl - 1 - str_copy ln! la!
+                                    fa 14 + nl 14 - parse_int not if drop 0 end lk!
                                 end
                             end
                         end
-                        fa @ fn @ str_free
+                        fa fn str_free
                     end
                 end
             end
-            pa @ pn @ str_free
+            pa pn str_free
         end
         clip-system if
             let sa sn in
-                lk @ 0 >= if sa sn la @ ln @ streq else 0 end
+                lk 0 >= if sa sn la ln streq else 0 end
                 if
                     sa sn str_free
                 else
-                    sn 0 > if sa sn + 1 - u8@ 10 == else 0 end lk swap !
-                    la @ if la @ ln @ str_free end
-                    la sa ! ln sn !
+                    sn 0 > if sa sn + 1 - u8@ 10 == else 0 end lk!
+                    la if la ln str_free end
+                    sa la! sn ln!
                 end
             end
         else
             2drop
         end
-        lk @ 0 >= if
-            g_regs @ 27 da_get strbuf_reset la @ ln @ strbuf_append drop
-            g_reglines @ 27 lk @ da_set_at
+        lk 0 >= if
+            g_regs @ 27 da_get strbuf_reset la ln strbuf_append drop
+            g_reglines @ 27 lk da_set_at
         end
-        la @ if la @ ln @ str_free end
+        la if la ln str_free end
     end
 end
 
@@ -2632,17 +2624,17 @@ end
 word reg-set
     let a n l in
         g_regsel @
-        with r in
-            r @ 29 == if ret end
-            r @ 0 < g_clip_unnamed @ and if r 27 ! end
-            r @ 0 max a n l reg-put
-            r @ 27 == if g_regs @ 27 da_get strbuf_str g_reglines @ 27 da_get clip-write end
+        let r_ in
+            r_ 29 == if ret end
+            r_ 0 < g_clip_unnamed @ and if 27 r_! end
+            r_ 0 max a n l reg-put
+            r_ 27 == if g_regs @ 27 da_get strbuf_str g_reglines @ 27 da_get clip-write end
             # (the unnamed register: what the named one has now)
-            r @ 0 > if
-                g_regs @ r @ da_get strbuf_str str_copy
-                let ca cn in 0 ca cn g_reglines @ r @ da_get reg-put ca cn str_free end
+            r_ 0 > if
+                g_regs @ r_ da_get strbuf_str str_copy
+                let ca cn in 0 ca cn g_reglines @ r_ da_get reg-put ca cn str_free end
             end
-            g_yanking @ r @ 0 <= r @ 27 == or and if 28 a n l reg-put end
+            g_yanking @ r_ 0 <= r_ 27 == or and if 28 a n l reg-put end
         end
     end
 end
@@ -2694,10 +2686,10 @@ end
 # Indentation of the width in columns: tabs and spaces, or spaces alone
 # with expandtab (a new string).
 word indent-text
-    with w in
+    let w in
         32 strbuf_new
-        g_expand @ not if w @ g_tabstop @ / upto drop 9 strbuf_append_char end w w @ g_tabstop @ % ! end
-        w @ upto drop 32 strbuf_append_char end
+        g_expand @ not if w g_tabstop @ / for 9 strbuf_append_char end w g_tabstop @ % w! end
+        w for 32 strbuf_append_char end
         strbuf_detach
     end
 end
@@ -2707,8 +2699,8 @@ end
 word indent-width
     dup lstart swap first-nonblank
     let s e in
-        0 e s - 0 max upto
-            s + ctb swap tb_byte 9 == if g_tabstop @ over g_tabstop @ % - + else 1 + end
+        0 e s - 0 max for j in
+            j s + ctb swap tb_byte 9 == if g_tabstop @ over g_tabstop @ % - + else 1 + end
         end
     end
 end
@@ -2770,7 +2762,7 @@ word command-end
         g_group_tb @ g_mc_grp @ 0 == and if g_group_tb @ tb_group_end 0 g_group_tb! end
         g_changes @ g_changes_at @ != g_isdot @ not and if
             g_dot @ da_clear drop
-            g_rec @ da_len upto g_dot g_rec @ rot da_get push end
+            g_rec @ da_len for j in j g_dot g_rec @ rot da_get push end
         end
     end
 end
@@ -2812,7 +2804,7 @@ word ws-line?
     ltext
     let a n in
         n 0 == if 0 ret end
-        n upto a swap + u8@ dup 32 != swap 9 != and if 0 ret end end
+        n for j in j a swap + u8@ dup 32 != swap 9 != and if 0 ret end end
         1
     end
 end
@@ -2854,36 +2846,36 @@ end
 # Deletes the range and goes to insert mode there; for lines the last
 # newline stays (and the first line's indentation, with autoindent).
 word op-change
-    with s e l in
-        l @ if
-            e @ tlen < e @ 0 > and if e @ 1 - ctb swap tb_byte 10 == if e e @ 1 - ! end end
-            s @ e @ s @ - slice 1 reg-set_lines
-            s @ line-of indent-of
+    let s e l in
+        l if
+            e tlen < e 0 > and if e 1 - ctb swap tb_byte 10 == if e 1 - e! end end
+            s e s - slice 1 reg-set_lines
+            s line-of indent-of
             let ia in_ in
-                s @ e @ s @ - del
-                g_autoindent @ if s @ ia in_ ins end
+                s e s - del
+                g_autoindent @ if s ia in_ ins end
                 ia in_ str_free
-                s @ in_ g_autoindent @ * + enter-insert
+                s in_ g_autoindent @ * + enter-insert
                 in_ ai-set
             end
             ret
         end
-        s @ e @ s @ - slice
+        s e s - slice
         let a n in a n 0 reg-set a n str_free end
-        s @ e @ s @ - del
-        s @ enter-insert
+        s e s - del
+        s enter-insert
     end
 end
 
 #reg-set_lines [*, addr, len | lines] -> [*]
 # reg-set for a string to free (a newline ended when it holds lines).
 word reg-set_lines
-    with a n l in
-        l @ n @ 0 > and if
-            a @ n @ + 1 - u8@ 10 != if a @ n @ "\n" str_cat a @ n @ str_free n swap ! a swap ! end
+    let a n l in
+        l n 0 > and if
+            a n + 1 - u8@ 10 != if a n "\n" str_cat a n str_free n! a! end
         end
-        a @ n @ l @ reg-set
-        a @ n @ str_free
+        a n l reg-set
+        a n str_free
     end
 end
 
@@ -2909,17 +2901,17 @@ end
 #__lev_swapcase [*, addr | len] -> [*, addr | len]
 # The text with each letter's case swapped, a new string.
 word __lev_swapcase
-    with a n in
-        n @ strbuf_new
-        while n @ 0 > do
-            a @ n @ utf8_decode
+    let a n in
+        n strbuf_new
+        while n 0 > do
+            a n utf8_decode
             let cp size in
                 cp uc_upper cp == if cp uc_lower else cp uc_upper end
                 let c in
                     8 alloc
                     let buf in buf c utf8_encode buf swap strbuf_append buf 8 free end
                 end
-                a a @ size + ! n n @ size - !
+                a size + a! n size - n!
             end
         end
         strbuf_detach
@@ -2931,25 +2923,25 @@ end
 word apply-op
     let a b kind in
         a b min a b max
-        with s e in
-            kind MK_LINE == if s @ e @ range-lines e swap ! s swap ! end
-            kind MK_INCL == if e e @ next-char ! end
+        let s e in
+            kind MK_LINE == if s e range-lines e! s! end
+            kind MK_INCL == if e next-char e! end
             kind MK_LINE ==
             let l in
                 g_op @
                 let op in
-                    op 100 == if s @ e @ l op-delete end
-                    op 121 == if s @ e @ l op-yank end
-                    op 99 == if s @ e @ l op-change end
+                    op 100 == if s e l op-delete end
+                    op 121 == if s e l op-yank end
+                    op 99 == if s e l op-change end
                     op 62 == op 60 == or if
-                        s @ line-of e @ 1 - s @ max line-of op 62 == if 1 else -1 end shift-lines
-                        s @ line-of first-nonblank cpos!
+                        s line-of e 1 - s max line-of op 62 == if 1 else -1 end shift-lines
+                        s line-of first-nonblank cpos!
                     end
-                    op 126 == if s @ e @ 0 op-case end
-                    op 85 == if s @ e @ 1 op-case end
-                    op 117 == if s @ e @ 2 op-case end
-                    op 122 == if s @ line-of e @ 1 - s @ max line-of fold-create end
-                    op CM_OP == if s @ line-of e @ 1 - s @ max line-of cm-op end
+                    op 126 == if s e 0 op-case end
+                    op 85 == if s e 1 op-case end
+                    op 117 == if s e 2 op-case end
+                    op 122 == if s line-of e 1 - s max line-of fold-create end
+                    op CM_OP == if s line-of e 1 - s max line-of cm-op end
                 end
             end
         end
@@ -2969,18 +2961,18 @@ end
 word op-lines
     g_opcount @ 1 max g_count @ 1 max *
     cline
-    with k l in
+    let k l in
         cbuf any-closed? if
             # (a closed fold counts as one line, and goes whole)
-            cbuf l @ disp-start l swap !
-            l @ k @ 1 - upto drop cbuf swap disp-next end
+            cbuf l disp-start l!
+            l k 1 - for cbuf swap disp-next end
             nlines 1 - min
             cbuf over fold-closed-at if nip nip else 2drop end
-            let l2 in l @ lstart l2 lstart MK_LINE apply-op end
+            let l2 in l lstart l2 lstart MK_LINE apply-op end
             ret
         end
-        l @ k @ + 1 - nlines 1 - min
-        let l2 in l @ lstart l2 lstart MK_LINE apply-op end
+        l k + 1 - nlines 1 - min
+        let l2 in l lstart l2 lstart MK_LINE apply-op end
     end
 end
 
@@ -3050,20 +3042,20 @@ word tobj-word
     let ar a n p in
         p n >= if a n str_free 0 g_big! -1 ret end
         a p cls-at p p
-        with c st e in
-            while st @ 0 > if a st @ 1 - cls-at c @ == a st @ 1 - + u8@ 10 != and else 0 end do st st @ 1 - ! end
-            while e @ n < if a e @ cls-at c @ == a e @ + u8@ 10 != and else 0 end do e e @ 1 + ! end
+        let c st e in
+            while st 0 > if a st 1 - cls-at c == a st 1 - + u8@ 10 != and else 0 end do st 1 - st! end
+            while e n < if a e cls-at c == a e + u8@ 10 != and else 0 end do e 1 + e! end
             ar if
-                e @
-                while e @ n < if a e @ + u8@ dup 32 == swap 9 == or else 0 end do e e @ 1 + ! end
-                e @ == if
-                    while st @ 0 > if a st @ 1 - + u8@ dup 32 == swap 9 == or else 0 end do st st @ 1 - ! end
+                e
+                while e n < if a e + u8@ dup 32 == swap 9 == or else 0 end do e 1 + e! end
+                e == if
+                    while st 0 > if a st 1 - + u8@ dup 32 == swap 9 == or else 0 end do st 1 - st! end
                 end
             end
             a n str_free
             0 g_big!
-            g_tstart st @ ! g_mkind MK_EXCL !
-            e @
+            g_tstart st ! g_mkind MK_EXCL !
+            e
         end
     end
 end
@@ -3072,11 +3064,11 @@ end
 # The open bracket at or before from that is not closed before from, -1
 # for none.
 word find-open
-    0 with a i o c depth in
-        while i @ 0 >= do
-            a @ i @ + u8@ o @ == if depth @ 0 == if i @ ret end depth depth @ 1 - ! end
-            a @ i @ + u8@ c @ == if depth depth @ 1 + ! end
-            i i @ 1 - !
+    0 let a i o c depth in
+        while i 0 >= do
+            a i + u8@ o == if depth 0 == if i ret end depth 1 - depth! end
+            a i + u8@ c == if depth 1 + depth! end
+            i 1 - i!
         end
         -1
     end
@@ -3085,11 +3077,11 @@ end
 #find-close [*, addr, len, from, open | close] -> [* | i]
 # The close bracket that closes an open one just before from, -1 for none.
 word find-close
-    0 with a n i o c depth in
-        while i @ n @ < do
-            a @ i @ + u8@ c @ == if depth @ 0 == if i @ ret end depth depth @ 1 - ! end
-            a @ i @ + u8@ o @ == if depth depth @ 1 + ! end
-            i i @ 1 + !
+    0 let a n i o c depth in
+        while i n < do
+            a i + u8@ c == if depth 0 == if i ret end depth 1 - depth! end
+            a i + u8@ o == if depth 1 + depth! end
+            i 1 + i!
         end
         -1
     end
@@ -3132,18 +3124,18 @@ word tobj-quote
     cline dup ltext rot lstart cpos
     let qc ar a n ls p in
         p ls - -1 -1 0
-        with off st e i in
-            while i @ n < e @ 0 < and do
-                a i @ + u8@ qc == if i @ 0 > if a i @ + 1 - u8@ 92 != else 1 end else 0 end if
-                    st @ 0 < if st i @ ! elif i @ off @ >= if e i @ ! else st -1 ! end
+        let off st e i in
+            while i n < e 0 < and do
+                a i + u8@ qc == if i 0 > if a i + 1 - u8@ 92 != else 1 end else 0 end if
+                    st 0 < if i st! elif i off >= if i e! else -1 st! end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
             a n str_free
-            e @ 0 < if -1 ret end
+            e 0 < if -1 ret end
             g_mkind MK_EXCL !
-            ar if g_tstart ls st @ + ! ls e @ + 1 + ret end
-            g_tstart ls st @ + 1 + ! ls e @ +
+            ar if g_tstart ls st + ! ls e + 1 + ret end
+            g_tstart ls st + 1 + ! ls e +
         end
     end
 end
@@ -3152,27 +3144,27 @@ end
 # ip (0) and ap (1): the paragraph's lines (the empty lines after it too).
 word tobj-para
     cline dup
-    with ar l1 l2 in
-        l1 @ blank-line?
+    let ar l1 l2 in
+        l1 blank-line?
         let b in
-            while l1 @ 0 > if l1 @ 1 - blank-line? b == else 0 end do l1 l1 @ 1 - ! end
-            while l2 @ 1 + nlines < if l2 @ 1 + blank-line? b == else 0 end do l2 l2 @ 1 + ! end
-            ar @ if
-                while l2 @ 1 + nlines < if l2 @ 1 + blank-line? b != else 0 end do l2 l2 @ 1 + ! end
+            while l1 0 > if l1 1 - blank-line? b == else 0 end do l1 1 - l1! end
+            while l2 1 + nlines < if l2 1 + blank-line? b == else 0 end do l2 1 + l2! end
+            ar if
+                while l2 1 + nlines < if l2 1 + blank-line? b != else 0 end do l2 1 + l2! end
             end
         end
         g_mkind MK_LINE !
-        g_tstart l1 @ lstart !
-        l2 @ lstart
+        g_tstart l1 lstart !
+        l2 lstart
     end
 end
 
 #m-left [*] -> [* | pos]
 word m-left
     cpos cline lstart
-    with p ls in
-        count1 p @ ls @ - min upto drop p @ ls @ > if p p @ prev-char ! end end
-        p @
+    let p ls in
+        count1 p ls - min for p ls > if p prev-char p! end end
+        p
     end
 end
 
@@ -3180,12 +3172,12 @@ end
 # Right, to the line's last character (to its end after an operator).
 word m-right
     cpos cline
-    with p l in
-        l @ lend
-        g_op @ 0 == g_mode @ M_NORMAL == and if drop l @ last-char end
+    let p l in
+        l lend
+        g_op @ 0 == g_mode @ M_NORMAL == and if drop l last-char end
         let lim in
-            count1 lim p @ - 0 max min upto drop p @ lim < if p p @ next-char ! end end
-            p @ lim min
+            count1 lim p - 0 max min for p lim < if p next-char p! end end
+            p lim min
         end
     end
 end
@@ -3199,7 +3191,7 @@ word m-down
         g_win @ Win.want@ goto-col ret
     end
     # (a closed fold is one line)
-    cline count1 upto drop cbuf swap disp-next end
+    cline count1 for cbuf swap disp-next end
     dup nlines >= if g_op @ if drop -1 ret end drop nlines 1 - cbuf swap disp-start end
     g_op @ if cbuf over fold-closed-at if nip nip else 2drop end end
     g_win @ Win.want@ goto-col
@@ -3215,7 +3207,7 @@ word m-up
     end
     cbuf cline disp-start
     dup count1 < if g_op @ if drop -1 ret end end
-    count1 upto drop dup 0 > if 1 - cbuf swap disp-start end end
+    count1 for dup 0 > if 1 - cbuf swap disp-start end end
     g_win @ Win.want@ goto-col
 end
 
@@ -3275,20 +3267,20 @@ word cls-at + u8@ byte-class dup 0 != g_big @ and if drop 1 end end
 # The start of the next word (w): past the word at p, then past spaces,
 # stopping at an empty line.
 word word-fwd
-    with a n p in
-        p @ n @ >= if n @ ret end
-        a @ p @ cls-at
+    let a n p in
+        p n >= if n ret end
+        a p cls-at
         let c in
             c 0 != if
-                while p @ n @ < if a @ p @ cls-at c == else 0 end do p p @ 1 + ! end
+                while p n < if a p cls-at c == else 0 end do p 1 + p! end
             end
-            while p @ n @ < if a @ p @ cls-at 0 == else 0 end do
-                a @ p @ + u8@ 10 == p @ 1 + n @ < and if
-                    a @ p @ + 1 + u8@ 10 == if p @ 1 + ret end
+            while p n < if a p cls-at 0 == else 0 end do
+                a p + u8@ 10 == p 1 + n < and if
+                    a p + 1 + u8@ 10 == if p 1 + ret end
                 end
-                p p @ 1 + !
+                p 1 + p!
             end
-            p @
+            p
         end
     end
 end
@@ -3297,31 +3289,31 @@ end
 # The end of the word (e): the last character of the next word's run (its
 # first byte).
 word word-end
-    with a n p in
-        p p @ 1 + !
-        while p @ n @ < if a @ p @ + u8@ 192 band 128 == else 0 end do p p @ 1 + ! end
-        while p @ n @ < if a @ p @ cls-at 0 == else 0 end do p p @ 1 + ! end
-        p @ n @ >= if a @ n @ 1 - 0 max char-start-at ret end
-        a @ p @ cls-at
+    let a n p in
+        p 1 + p!
+        while p n < if a p + u8@ 192 band 128 == else 0 end do p 1 + p! end
+        while p n < if a p cls-at 0 == else 0 end do p 1 + p! end
+        p n >= if a n 1 - 0 max char-start-at ret end
+        a p cls-at
         let c in
-            while p @ 1 + n @ < if a @ p @ 1 + cls-at c == else 0 end do p p @ 1 + ! end
+            while p 1 + n < if a p 1 + cls-at c == else 0 end do p 1 + p! end
         end
-        a @ p @ char-start-at
+        a p char-start-at
     end
 end
 
 #word-back [*, addr, len | p] -> [* | p]
 # The start of the word before (b).
 word word-back
-    with a n p in
-        p @ 0 <= if 0 ret end
-        p p @ 1 - !
-        while p @ 0 > if a @ p @ cls-at 0 == else 0 end do p p @ 1 - ! end
-        a @ p @ cls-at
+    let a n p in
+        p 0 <= if 0 ret end
+        p 1 - p!
+        while p 0 > if a p cls-at 0 == else 0 end do p 1 - p! end
+        a p cls-at
         let c in
-            while p @ 0 > if a @ p @ 1 - cls-at c == else 0 end do p p @ 1 - ! end
+            while p 0 > if a p 1 - cls-at c == else 0 end do p 1 - p! end
         end
-        p @
+        p
     end
 end
 
@@ -3330,28 +3322,26 @@ end
 word words-in
     let lo hi how in
         lo hi lo - slice cpos lo - dup
-        with a n p q in
-            count1 upto
-                let i in
-                    q p @ !
-                    how 0 == if a @ n @ p @ word-fwd p swap ! end
-                    how 1 == if
-                        # (cw on a word's last character: that character)
-                        i 0 == g_op @ 99 == and if a @ n @ p @ 1 - word-end else a @ n @ p @ word-end end
-                        p swap !
-                    end
-                    how 2 == if a @ n @ p @ word-back p swap ! end
-                    # (nowhere further: the count's rest is the same)
-                    p @ q @ == i 0 > g_op @ 99 != or how 1 != or and if break end
+        let a n p q in
+            count1 for i in
+                p q!
+                how 0 == if a n p word-fwd p! end
+                how 1 == if
+                    # (cw on a word's last character: that character)
+                    i 0 == g_op @ 99 == and if a n p 1 - word-end else a n p word-end end
+                    p!
                 end
+                how 2 == if a n p word-back p! end
+                # (nowhere further: the count's rest is the same)
+                p q == i 0 > g_op @ 99 != or how 1 != or and if break end
             end
-            a @ n @ str_free
+            a n str_free
             # (an operator with w: when the last word moved over ends its line,
             # the end of that line, not the next line's first word)
             how 0 == g_op @ and if
-                p @ lo + line-of q @ lo + line-of > if q @ lo + line-of lend lo - p swap ! end
+                p lo + line-of q lo + line-of > if q lo + line-of lend lo - p! end
             end
-            p @ lo +
+            p lo +
         end
     end
 end
@@ -3388,9 +3378,9 @@ word m-words-big swap g_big! m-words end
 #char-start-at [*, addr | p] -> [* | p]
 # The start of the UTF-8 character whose byte p is.
 word char-start-at
-    with a p in
-        while p @ 0 > if a @ p @ + u8@ 192 band 128 == else 0 end do p p @ 1 - ! end
-        p @
+    let a p in
+        while p 0 > if a p + u8@ 192 band 128 == else 0 end do p 1 - p! end
+        p
     end
 end
 
@@ -3404,26 +3394,26 @@ word find-char
         cline dup ltext rot lstart
         let a n ls in
             cpos ls - count1
-            with q k in
+            let q k in
                 how 0 == how 2 == or if
-                    while k @ 0 > do
-                        q @ n < if a q @ + n q @ - utf8_decode nip q @ + q swap ! end
-                        q @ n >= if a n str_free -1 ret end
-                        a q @ + n q @ - utf8_decode drop ch == if k k @ 1 - ! end
+                    while k 0 > do
+                        q n < if a q + n q - utf8_decode nip q + q! end
+                        q n >= if a n str_free -1 ret end
+                        a q + n q - utf8_decode drop ch == if k 1 - k! end
                     end
-                    how 2 == if a q @ 1 - char-start-at q swap ! end
+                    how 2 == if a q 1 - char-start-at q! end
                     a n str_free
                     g_mkind MK_INCL !
-                    q @ ls + ret
+                    q ls + ret
                 end
-                while k @ 0 > do
-                    q @ 0 <= if a n str_free -1 ret end
-                    a q @ 1 - char-start-at q swap !
-                    a q @ + n q @ - utf8_decode drop ch == if k k @ 1 - ! end
+                while k 0 > do
+                    q 0 <= if a n str_free -1 ret end
+                    a q 1 - char-start-at q!
+                    a q + n q - utf8_decode drop ch == if k 1 - k! end
                 end
-                how 3 == if a q @ + n q @ - utf8_decode nip q @ + q swap ! end
+                how 3 == if a q + n q - utf8_decode nip q + q! end
                 a n str_free
-                q @ ls +
+                q ls +
             end
         end
     end
@@ -3454,29 +3444,29 @@ end
 word m-match
     g_mkind MK_INCL !
     ctb tb_text cpos cline lend
-    with a n p le in
-        while p @ le @ < if a @ p @ + u8@ "()[]{}" rot index_of_byte 0 < else 0 end do p p @ 1 + ! end
-        p @ le @ >= if a @ n @ str_free -1 ret end
-        a @ p @ + u8@
+    let a n p le in
+        while p le < if a p + u8@ "()[]{}" rot index_of_byte 0 < else 0 end do p 1 + p! end
+        p le >= if a n str_free -1 ret end
+        a p + u8@
         let c in
             "([{)]}" c index_of_byte
             let k in
                 "([{)]}" drop k 3 + 6 % + u8@
                 let mate in
                     k 3 < if 1 else -1 end 1
-                    with dir depth in
-                        while depth @ 0 > do
-                            p p @ dir @ + !
-                            p @ 0 < p @ n @ >= or if a @ n @ str_free -1 ret end
-                            a @ p @ + u8@ c == if depth depth @ 1 + ! end
-                            a @ p @ + u8@ mate == if depth depth @ 1 - ! end
+                    let dir depth in
+                        while depth 0 > do
+                            p dir + p!
+                            p 0 < p n >= or if a n str_free -1 ret end
+                            a p + u8@ c == if depth 1 + depth! end
+                            a p + u8@ mate == if depth 1 - depth! end
                         end
                     end
                 end
             end
         end
-        a @ n @ str_free
-        p @
+        a n str_free
+        p
     end
 end
 
@@ -3484,16 +3474,15 @@ end
 # } (1) and { (-1): the next or previous empty line.
 word m-para
     cline
-    with d l in
-        count1 upto
-            drop
+    let d l in
+        count1 for
             # (past empty lines, then to the next one)
-            while l @ d @ + 0 >= l @ d @ + nlines < and if l @ blank-line? else 0 end do l l @ d @ + ! end
-            while l @ d @ + 0 >= l @ d @ + nlines < and if l @ d @ + blank-line? not else 0 end do l l @ d @ + ! end
-            l l @ d @ + 0 max nlines 1 - min !
+            while l d + 0 >= l d + nlines < and if l blank-line? else 0 end do l d + l! end
+            while l d + 0 >= l d + nlines < and if l d + blank-line? not else 0 end do l d + l! end
+            l d + 0 max nlines 1 - min l!
         end
-        d @ 0 > l @ nlines 1 - == and l @ blank-line? not and if l @ lend ret end
-        l @ lstart
+        d 0 > l nlines 1 - == and l blank-line? not and if l lend ret end
+        l lstart
     end
 end
 
@@ -3630,23 +3619,23 @@ end
 # the fewest, {} any number.  -1 when it does not end.
 word vre-count
     drop
-    with sb a n i in
-        0 i @
+    let sb a n i in
+        0 i
         begin
-            dup n @ >= if 2drop -1 ret end
-            a @ over + u8@ 125 == if break end
-            a @ over + u8@ 92 == if dup 1 + n @ < if a @ over + 1 + u8@ 125 == else 0 end if break end end
+            dup n >= if 2drop -1 ret end
+            a over + u8@ 125 == if break end
+            a over + u8@ 92 == if dup 1 + n < if a over + 1 + u8@ 125 == else 0 end if break end end
             1 +
         again
-        with lazy e in
-            i @ e @ < if a @ i @ + u8@ 45 == else 0 end if lazy 1 ! i i @ 1 + ! end
-            e @ i @ == if
-                sb @ 42 strbuf_append_char drop
+        let lazy e in
+            i e < if a i + u8@ 45 == else 0 end if 1 lazy! i 1 + i! end
+            e i == if
+                sb 42 strbuf_append_char drop
             else
-                sb @ 123 strbuf_append_char a @ i @ + e @ i @ - strbuf_append 125 strbuf_append_char drop
+                sb 123 strbuf_append_char a i + e i - strbuf_append 125 strbuf_append_char drop
             end
-            lazy @ if sb @ 63 strbuf_append_char drop end
-            a @ e @ + u8@ 92 == if e @ 2 + else e @ 1 + end
+            lazy if sb 63 strbuf_append_char drop end
+            a e + u8@ 92 == if e 2 + else e 1 + end
         end
     end
 end
@@ -3663,81 +3652,81 @@ word vre
     0 g_vre_err!
     let a n in
         n 2 * 16 + strbuf_new 2 0 0
-        with sb m ic i in
+        let sb m ic i in
             begin
-                i @ n >= if break end
-                a i @ + u8@
+                i n >= if break end
+                a i + u8@
                 let c in
                     # (a set: [ in magic and very magic, \[ in the others)
-                    c 91 == m @ 2 >= and if
-                        sb @ a n i @ vre-set dup 0 >= if i swap ! continue end drop
-                        sb @ 91 vre-lit drop i i @ 1 + ! continue
+                    c 91 == m 2 >= and if
+                        sb a n i vre-set dup 0 >= if i! continue end drop
+                        sb 91 vre-lit drop i 1 + i! continue
                     end
-                    c 92 == i @ 1 + n < and if
-                        a i @ + 1 + u8@
+                    c 92 == i 1 + n < and if
+                        a i + 1 + u8@
                         let e in
-                            i i @ 2 + !
-                            e 99 == if ic 1 ! continue end
-                            e 67 == if ic 2 ! continue end
-                            e 118 == if m 3 ! continue end
-                            e 109 == if m 2 ! continue end
-                            e 77 == if m 1 ! continue end
-                            e 86 == if m 0 ! continue end
+                            i 2 + i!
+                            e 99 == if 1 ic! continue end
+                            e 67 == if 2 ic! continue end
+                            e 118 == if 3 m! continue end
+                            e 109 == if 2 m! continue end
+                            e 77 == if 1 m! continue end
+                            e 86 == if 0 m! continue end
                             e 122 == if
-                                sb @ strbuf_free 1 g_vre_err!
+                                sb strbuf_free 1 g_vre_err!
                                 0 0 0 ret
                             end
-                            e 91 == m @ 2 < and if
-                                i i @ 1 - !
-                                sb @ a n i @ vre-set dup 0 >= if i swap ! continue end drop
-                                i i @ 1 + ! sb @ 91 vre-lit drop continue
+                            e 91 == m 2 < and if
+                                i 1 - i!
+                                sb a n i vre-set dup 0 >= if i! continue end drop
+                                i 1 + i! sb 91 vre-lit drop continue
                             end
                             e 37 == if
-                                i @ n < if a i @ + u8@ 40 == else 0 end if
-                                    sb @ "(?:" strbuf_append drop i i @ 1 + ! continue
+                                i n < if a i + u8@ 40 == else 0 end if
+                                    sb "(?:" strbuf_append drop i 1 + i! continue
                                 end
-                                sb @ 37 vre-lit drop continue
+                                sb 37 vre-lit drop continue
                             end
-                            m @ 2 < e 46 == e 42 == or and if sb @ e strbuf_append_char drop continue end
-                            e 123 == m @ 3 < and if
-                                sb @ a n i @ 1 vre-count dup 0 < if drop sb @ 123 vre-lit drop else i swap ! end
+                            m 2 < e 46 == e 42 == or and if sb e strbuf_append_char drop continue end
+                            e 123 == m 3 < and if
+                                sb a n i 1 vre-count dup 0 < if drop sb 123 vre-lit drop else i! end
                                 continue
                             end
-                            e vre-op? m @ 3 < and if
-                                e 61 == if sb @ 63 strbuf_append_char drop else sb @ e strbuf_append_char drop end
+                            e vre-op? m 3 < and if
+                                e 61 == if sb 63 strbuf_append_char drop else sb e strbuf_append_char drop end
                                 continue
                             end
-                            e 49 >= e 57 <= and if sb @ 92 strbuf_append_char e strbuf_append_char drop continue end
-                            e vre-class dup if sb @ -rot strbuf_append drop continue end 2drop
+                            e 49 >= e 57 <= and if sb 92 strbuf_append_char e strbuf_append_char drop continue end
+                            e vre-class dup if sb -rot strbuf_append drop continue end 2drop
                             e 115 == e 83 == or e 100 == or e 68 == or e 119 == or e 87 == or if
-                                sb @ 92 strbuf_append_char e strbuf_append_char drop continue
+                                sb 92 strbuf_append_char e strbuf_append_char drop continue
                             end
-                            sb @ e vre-lit drop
+                            sb e vre-lit drop
                         end
                         continue
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                     # (very magic: the operators bare, < > the word's edges)
-                    m @ 3 == if
+                    m 3 == if
                         c 123 == if
-                            sb @ a n i @ 1 vre-count dup 0 < if drop sb @ 123 vre-lit drop else i swap ! end
+                            sb a n i 1 vre-count dup 0 < if drop sb 123 vre-lit drop else i! end
                             continue
                         end
-                        c 61 == if sb @ 63 strbuf_append_char drop continue end
-                        c 60 == c 62 == or if sb @ "\\b" strbuf_append drop continue end
-                        c 37 == i @ n < and if a i @ + u8@ 40 == if sb @ "(?:" strbuf_append drop i i @ 1 + ! continue end end
-                        c vre-op? c 46 == or c 42 == or c 94 == or c 36 == or if sb @ c strbuf_append_char drop continue end
-                        sb @ c vre-lit drop continue
+                        c 61 == if sb 63 strbuf_append_char drop continue end
+                        c 60 == c 62 == or if sb "\\b" strbuf_append drop continue end
+                        c 37 == i n < and if a i + u8@ 40 == if sb "(?:" strbuf_append drop i 1 + i! continue end end
+                        c vre-op? c 46 == or c 42 == or c 94 == or c 36 == or if sb c strbuf_append_char drop continue end
+                        sb c vre-lit drop continue
                     end
                     # (magic: . * ^ $ as themselves; nomagic: ^ $ only;
                     # very nomagic: ^ at the start and $ at the end)
-                    c 94 == m @ 0 > i @ 1 == or and if sb @ 94 strbuf_append_char drop continue end
-                    c 36 == m @ 0 > i @ n == or and if sb @ 36 strbuf_append_char drop continue end
-                    c 46 == c 42 == or m @ 2 >= and if sb @ c strbuf_append_char drop continue end
-                    sb @ c vre-lit drop
+                    c 94 == m 0 > i 1 == or and if sb 94 strbuf_append_char drop continue end
+                    c 36 == m 0 > i n == or and if sb 36 strbuf_append_char drop continue end
+                    c 46 == c 42 == or m 2 >= and if sb c strbuf_append_char drop continue end
+                    sb c vre-lit drop
                 end
             again
-            sb @ strbuf_detach ic @
+            sb strbuf_detach ic
         end
     end
 end
@@ -3745,13 +3734,13 @@ end
 #vre-compile [*, addr, len | flags] -> [* | re]
 # The vim pattern compiled (0: pat-error says why).
 word vre-compile
-    with a n f in
-        a @ n @ vre
+    let a n f in
+        a n vre
         let ra rn ic in
             g_vre_err @ if ra rn str_free 0 ret end
-            ic 1 == if f f @ REGEX_ICASE bor ! end
-            ic 2 == if f f @ REGEX_ICASE bnot band ! end
-            ra rn f @ regex_compile
+            ic 1 == if f REGEX_ICASE bor f! end
+            ic 2 == if f REGEX_ICASE bnot band f! end
+            ra rn f regex_compile
             ra rn str_free
         end
     end
@@ -3771,7 +3760,7 @@ word search-flags
     let a n in
         REGEX_MULTILINE
         g_ic @ if
-            0 n upto a swap + u8@ dup 65 >= swap 90 <= and or end
+            0 n for j in j a swap + u8@ dup 65 >= swap 90 <= and or end
             g_scs @ and not if REGEX_ICASE bor end
         end
     end
@@ -3783,17 +3772,17 @@ end
 word line-last-match
     let re t tn l lim in
         l lstart l lend 1 + tn min -1
-        with from le best in
+        let from le best in
             begin
-                from @ le @ > if break end
-                re t le @ from @ regex_search_from not if break end
+                from le > if break end
+                re t le from regex_search_from not if break end
                 re 0 regex_group
                 let ms me in
                     ms lim >= ms l lend > or if break end
-                    best ms ! from me ms 1 + max !
+                    ms best! me ms 1 + max from!
                 end
             again
-            best @
+            best
         end
     end
 end
@@ -3806,15 +3795,15 @@ word search-back
     let re p t tn in
         p line-of
         let pl in
-            pl 1 + upto
-                pl swap -
+            pl 1 + for j in
+                j pl swap -
                 let l in
                     re t tn l l pl == if p else 1 62 shl end line-last-match
                     dup 0 >= if t tn str_free 0 ret end drop
                 end
             end
-            nlines pl - upto
-                nlines 1 - swap -
+            nlines pl - for j in
+                j nlines 1 - swap -
                 let l in
                     re t tn l 1 62 shl line-last-match
                     dup 0 >= if t tn str_free 1 ret end drop
@@ -3854,12 +3843,11 @@ end
 # n (0) and N (1).
 word m-search-next
     g_sdir @ swap if neg end cpos
-    with d p in
-        count1 upto
-            drop
-            p @ 0 >= if p @ d @ search-from p swap ! end
+    let d p in
+        count1 for
+            p 0 >= if p d search-from p! end
         end
-        p @
+        p
     end
 end
 
@@ -3879,17 +3867,17 @@ end
 # The word at the cursor, a new string ("" for none).
 word word-under
     ctb tb_text cpos
-    with a n p in
+    let a n p in
         # (not on a word: the next one on the line)
-        while p @ n @ < if a @ p @ cls-at 1 != a @ p @ + u8@ 10 != and else 0 end do p p @ 1 + ! end
-        p @ n @ < if a @ p @ cls-at 1 == else 0 end not if a @ n @ str_free "" str_copy ret end
-        p @ p @
-        with s e in
-            while s @ 0 > if a @ s @ 1 - cls-at 1 == else 0 end do s s @ 1 - ! end
-            while e @ n @ < if a @ e @ cls-at 1 == else 0 end do e e @ 1 + ! end
-            a @ s @ + e @ s @ - str_copy
+        while p n < if a p cls-at 1 != a p + u8@ 10 != and else 0 end do p 1 + p! end
+        p n < if a p cls-at 1 == else 0 end not if a n str_free "" str_copy ret end
+        p p
+        let s e in
+            while s 0 > if a s 1 - cls-at 1 == else 0 end do s 1 - s! end
+            while e n < if a e cls-at 1 == else 0 end do e 1 + e! end
+            a s + e s - str_copy
         end
-        a @ n @ str_free
+        a n str_free
     end
 end
 
@@ -3898,8 +3886,8 @@ end
 word regex-quote
     let a n in
         n 2 * strbuf_new
-        n upto
-            a swap + u8@
+        n for j in
+            j a swap + u8@
             dup "\\.^$*[]~/" rot index_of_byte 0 >= if swap 92 strbuf_append_char swap end
             strbuf_append_char
         end
@@ -3964,26 +3952,26 @@ word tb-cls ctb swap tb_byte byte-class dup 0 != g_big @ and if drop 1 end end
 # line is one).
 word m-word-end-back
     cpos
-    count1 upto drop
-        with p in
-            p @ 0 == if 0 else
-                p @ tlen < if p @ tb-cls else 0 end
+    count1 for
+        let p in
+            p 0 == if 0 else
+                p tlen < if p tb-cls else 0 end
                 let c0 in
                     # (out of the word the cursor is in)
                     c0 if
-                        while p @ 0 > if p @ 1 - tb-cls c0 == else 0 end do p p @ 1 - ! end
+                        while p 0 > if p 1 - tb-cls c0 == else 0 end do p 1 - p! end
                     end
-                    p @ 0 > if p p @ 1 - ! end
+                    p 0 > if p 1 - p! end
                     # (back over spaces, to an empty line at most)
                     begin
-                        p @ 0 == if break end
-                        p @ tb-cls 0 != if break end
-                        ctb p @ tb_byte 10 == ctb p @ 1 - tb_byte 10 == and if break end
-                        p p @ 1 - !
+                        p 0 == if break end
+                        p tb-cls 0 != if break end
+                        ctb p tb_byte 10 == ctb p 1 - tb_byte 10 == and if break end
+                        p 1 - p!
                     again
                     # (a character's first byte)
-                    while p @ 0 > if ctb p @ tb_byte 192 band 128 == else 0 end do p p @ 1 - ! end
-                    p @
+                    while p 0 > if ctb p tb_byte 192 band 128 == else 0 end do p 1 - p! end
+                    p
                 end
             end
         end
@@ -3995,8 +3983,8 @@ end
 # '' and ``: where the cursor was before the last jump in the buffer (the
 # latest place on the jump list on another line); -1 for none.
 word ctx-mark
-    jump-count upto
-        jump-count 1 - swap - jump-at
+    jump-count for j in
+        j jump-count 1 - swap - jump-at
         let b pos in
             b cbuf == if pos tlen min line-of cline != if pos tlen min ret end end
         end
@@ -4034,13 +4022,13 @@ word ins-count-end
             # (o and O: the lines typed, as many times below them)
             ctb st cline lstart min line-of lstart cline lend over - tb_slice
             let ta tn in
-                k upto drop cline lend dup "\n" ins 1 + dup ta tn ins tn + cpos! end
+                k for cline lend dup "\n" ins 1 + dup ta tn ins tn + cpos! end
                 ta tn str_free
             end
         else
             ctb st cpos st - tb_slice
             let ta tn in
-                k upto drop cpos ta tn ins cpos tn + cpos! end
+                k for cpos ta tn ins cpos tn + cpos! end
                 ta tn str_free
             end
         end
@@ -4155,8 +4143,7 @@ end
 word c-undo
     let r in
         0
-        count1 upto
-            drop
+        count1 for
             r if ctb tb_redo else ctb tb_undo end
             dup if swap 1 + swap end
             not if break end
@@ -4197,7 +4184,7 @@ end
 word undo-steps
     let n d in
         0
-        n upto drop ctb d tb_undo_step if 1 + else break end end
+        n for ctb d tb_undo_step if 1 + else break end end
         0 == if d 0 < if "already at oldest change" else "already at newest change" end say ret end
         cbuf Buf.last@ cpos! clamp-normal set-want say-change
     end
@@ -4248,14 +4235,14 @@ word ex-undolist
     let ls in
         ls da_len 0 == if "no changes" say ls da_free ret end
         128 strbuf_new "number  changes  when" strbuf_append
-        ls da_len 3 / upto
-            3 *
+        ls da_len 3 / for j in
+            j 3 *
             let i in
                 10 strbuf_append_char
                 ls i da_get int>str
-                let na nn in na nn strbuf_append 8 nn - 1 max upto drop 32 strbuf_append_char end end
+                let na nn in na nn strbuf_append 8 nn - 1 max for 32 strbuf_append_char end end
                 ls i 1 + da_get int>str
-                let na nn in na nn strbuf_append 9 nn - 1 max upto drop 32 strbuf_append_char end end
+                let na nn in na nn strbuf_append 9 nn - 1 max for 32 strbuf_append_char end end
                 ls i 2 + da_get ago
             end
         end
@@ -4269,8 +4256,7 @@ end command "undolist"
 # J: count lines (two at least) joined, a space between them.
 word c-join
     count1 1 - 1 max
-    upto
-        drop
+    for
         cline 1 + nlines >= if ret end
         cline lend cline 1 + first-nonblank
         let e nb in
@@ -4291,19 +4277,19 @@ word c-replace-char
     let k in
         k TUI_KEY_ESC == if ret end
         cpos count1 0
-        with p cnt got in
-            p @ cnt @ upto drop dup next-char tuck != if got got @ 1 + ! end end
+        let p cnt got_ in
+            p cnt for dup next-char tuck != if got_ 1 + got_! end end
             let e in
-                got @ cnt @ < if ret end
-                k TUI_KEY_ENTER == if ctb p @ e p @ - "\n" tb_replace p @ 1 + cpos! ret end
+                got_ cnt < if ret end
+                k TUI_KEY_ENTER == if ctb p e p - "\n" tb_replace p 1 + cpos! ret end
                 8 alloc
                 let buf in
                     buf k utf8_encode
                     let bl in
-                        buf bl cnt @ str_repeat
+                        buf bl cnt str_repeat
                         let ra rn in
-                            ctb p @ e p @ - ra rn tb_replace
-                            p @ rn + bl - cpos!
+                            ctb p e p - ra rn tb_replace
+                            p rn + bl - cpos!
                             ra rn str_free
                         end
                     end
@@ -4317,7 +4303,7 @@ end
 #c-tilde [*] -> [*]
 # ~: the case of count characters swapped, the cursor after them.
 word c-tilde
-    cpos dup count1 upto drop next-char end
+    cpos dup count1 for next-char end
     let p e in
         p e 0 op-case
         e cpos! clamp-normal
@@ -4331,7 +4317,7 @@ word c-scroll-lines
     scroll-to-cursor
     let d in
         g_win @ Win.top@
-        count1 upto drop
+        count1 for
             d if
                 cbuf over disp-next dup nlines < if nip else drop end
             else
@@ -4342,7 +4328,7 @@ word c-scroll-lines
         # (the cursor on a line still shown)
         cline g_win @ Win.top@ < if g_win @ Win.top@ first-nonblank cpos! ret end
         cbuf g_win @ Win.top@ cline disp-rows g_win @ Win.h@ > if
-            g_win @ Win.top@ g_win @ Win.h@ 1 - upto drop cbuf swap disp-next end
+            g_win @ Win.top@ g_win @ Win.h@ 1 - for cbuf swap disp-next end
             nlines 1 - min first-nonblank cpos!
         end
     end
@@ -4483,8 +4469,8 @@ word blk-text
     blk-rect
     let l1 l2 c1 c2 in
         64 strbuf_new
-        l2 l1 - 1 + upto
-            l1 +
+        l2 l1 - 1 + for j in
+            j l1 +
             let l in
                 l l1 > if 10 strbuf_append_char end
                 l c1 c2 blk-span over - slice
@@ -4592,7 +4578,7 @@ word blk-op
             op 126 == op 85 == or op 117 == or if
                 op 126 == if 0 elif op 85 == if 1 else 2 end
                 let how in
-                    l2 l1 - 1 + upto l1 + c1 c2 blk-span how op-case end
+                    l2 l1 - 1 + for j in j l1 + c1 c2 blk-span how op-case end
                 end
                 visual-end l1 c1 goto-col cpos!
             end
@@ -4662,15 +4648,15 @@ word v-replace-char
         let l1 l2 buf in
             buf k utf8_encode
             let bl in
-                l2 l1 - 1 + upto
-                    l1 + sel-span
+                l2 l1 - 1 + for j in
+                    j l1 + sel-span
                     let ps pe in
                         ps pe ps - slice
                         let ta tn in
                             0 0
-                            with cnt p in
-                                while p @ tn < do ta tn p @ g-next p swap ! cnt cnt @ 1 + ! end
-                                buf bl cnt @ str_repeat
+                            let cnt p in
+                                while p tn < do ta tn p g-next p! cnt 1 + cnt! end
+                                buf bl cnt str_repeat
                                 let ra rn in ctb ps pe ps - ra rn tb_replace ra rn str_free end
                             end
                             ta tn str_free
@@ -4728,12 +4714,10 @@ word paste-block
         cline af if cpos pos-col-end else cur-col end
         a n 10 split_char
         let l0 c parts in
-            parts strlist_len upto
-                let i in
-                    l0 i + nlines >= if tlen "\n" ins end
-                    l0 i + c 1 col-pos-pad
-                    parts i strlist_get ins
-                end
+            parts strlist_len for i in
+                l0 i + nlines >= if tlen "\n" ins end
+                l0 i + c 1 col-pos-pad
+                parts i strlist_get ins
             end
             parts strlist_free
             l0 c goto-col cpos!
@@ -4794,36 +4778,36 @@ word count-key? dup 48 >= swap 57 <= and end
 word dot-keys
     let ks n in
         16 da_new 0 0
-        with out i op in
+        let out i op in
             n int>str
-            let ca cn in cn upto ca swap + u8@ out swap push end end
+            let ca cn in cn for j in j ca swap + u8@ &out swap push end end
             begin
-                i @ ks da_len >= if break end
-                ks i @ da_get
+                i ks da_len >= if break end
+                ks i da_get
                 let k in
-                    k count-key? i @ 0 == op @ or k 48 != and and if
-                        i i @ 1 + ! continue
+                    k count-key? i 0 == op or k 48 != and and if
+                        i 1 + i! continue
                     end
                     k 34 == if
-                        out k push
-                        i @ 1 + ks da_len < if out ks i @ 1 + da_get push end
-                        i i @ 2 + ! continue
+                        &out k push
+                        i 1 + ks da_len < if &out ks i 1 + da_get push end
+                        i 2 + i! continue
                     end
-                    out k push
-                    i i @ 1 + !
+                    &out k push
+                    i 1 + i!
                     # (digits right after the first key, an operator: its count)
-                    k 100 == k 99 == or k 121 == or k 60 == or k 62 == or k 61 == or op swap !
-                    op @ not if
+                    k 100 == k 99 == or k 121 == or k 60 == or k 62 == or k 61 == or op!
+                    op not if
                         # (the rest as it is)
-                        while i @ ks da_len < do out ks i @ da_get push i i @ 1 + ! end
+                        while i ks da_len < do &out ks i da_get push i 1 + i! end
                     end
-                    op @ if
-                        while i @ ks da_len < if ks i @ da_get count-key? else 0 end do i i @ 1 + ! end
-                        while i @ ks da_len < do out ks i @ da_get push i i @ 1 + ! end
+                    op if
+                        while i ks da_len < if ks i da_get count-key? else 0 end do i 1 + i! end
+                        while i ks da_len < do &out ks i da_get push i 1 + i! end
                     end
                 end
             again
-            out @
+            out
         end
     end
 end
@@ -4841,7 +4825,7 @@ word c-dot
     let keys in
         1 g_replay+! 1 g_indot!
         # (at the main cursor: the others run the . again)
-        keys da_len upto keys swap da_get handle-one end
+        keys da_len for j in j keys swap da_get handle-one end
         -1 g_replay+! 0 g_indot!
         keys da_free
     end
@@ -4886,8 +4870,8 @@ word play-char
     g_play_depth @ 100 >= if drop da_free "macros nested too deep" say-err ret end
     let keys k in
         1 g_play_depth+! 0 g_failed!
-        k upto drop
-            keys da_len upto g_failed @ if drop else keys swap da_get handle end end
+        k for
+            keys da_len for j in j g_failed @ if drop else keys swap da_get handle end end
         end
         -1 g_play_depth+!
         keys da_free
@@ -4928,8 +4912,8 @@ end
 # The window with the cell (its text or its status line), 0 for none.
 word win-at
     let r c in
-        g_wins @ da_len upto
-            g_wins @ swap da_get
+        g_wins @ da_len for j in
+            j g_wins @ swap da_get
             let w:Win in
                 r w.row@ >= r w.row@ w.h@ + <= and
                 c w.col@ >= and c w.col@ w.w@ + < and if w ret end
@@ -4973,13 +4957,13 @@ word ctrlw-char
                 ret
             end
             0 0
-            with dr dc in
-                k 104 == k TUI_KEY_LEFT == or if dr 0 ! dc -2 ! end
-                k 108 == k TUI_KEY_RIGHT == or if dr 0 ! dc g_win @ Win.w@ 1 + ! end
-                k 106 == k TUI_KEY_DOWN == or if dr h 1 + ! dc 0 ! end
-                k 107 == k TUI_KEY_UP == or if dr -2 ! dc 0 ! end
-                dr @ dc @ or if
-                    r dr @ + c dc @ + win-at dup if g_win! else drop end
+            let dr dc_ in
+                k 104 == k TUI_KEY_LEFT == or if 0 dr! -2 dc_! end
+                k 108 == k TUI_KEY_RIGHT == or if 0 dr! g_win @ Win.w@ 1 + dc_! end
+                k 106 == k TUI_KEY_DOWN == or if h 1 + dr! 0 dc_! end
+                k 107 == k TUI_KEY_UP == or if -2 dr! 0 dc_! end
+                dr dc_ or if
+                    r dr + c dc_ + win-at dup if g_win! else drop end
                 end
             end
         end
@@ -5071,9 +5055,9 @@ end
 # Where the word being typed (before the cursor) starts.
 word cmp-prefix-start
     cline lstart cpos
-    with ls p in
-        while p @ ls @ > if cbuf ctb p @ 1 - tb_byte name-byte-in? else 0 end do p p @ 1 - ! end
-        p @
+    let ls p in
+        while p ls > if cbuf ctb p 1 - tb_byte name-byte-in? else 0 end do p 1 - p! end
+        p
     end
 end
 
@@ -5081,38 +5065,38 @@ end
 # The word on the list (once) when it starts with the prefix and is
 # longer.
 word cmp-add
-    with sm sl a n pa pn in
-        n @ pn @ > if a @ n @ pa @ pn @ starts_with? else 0 end if
-            sm @ a @ n @ smap_find nip not if
-                sm @ a @ n @ 1 smap_set sm swap !
-                sl @ a @ n @ str_copy strlist_push sl swap !
+    let sm sl a n pa pn in
+        n pn > if a n pa pn starts_with? else 0 end if
+            sm a n smap_find nip not if
+                sm a n 1 smap_set sm!
+                sl a n str_copy strlist_push sl!
             end
         end
-        sm @ sl @
+        sm sl
     end
 end
 
 #cmp-words [*, sm, sl, buf, prefix | prefix_len] -> [*, sm | sl]
 # The words of the buffer's text that complete the prefix, on the list.
 word cmp-words
-    with sm sl b pa pn in
-        b @ Buf.tb@ tb_text
+    let sm sl b pa pn in
+        b Buf.tb@ tb_text
         0
-        with a n i in
-            while i @ n @ < do
-                b @ a @ i @ + u8@ name-byte-in? if
-                    i @
+        let a n i in
+            while i n < do
+                b a i + u8@ name-byte-in? if
+                    i
                     let st in
-                        while i @ n @ < if b @ a @ i @ + u8@ name-byte-in? else 0 end do i i @ 1 + ! end
-                        sm @ sl @ a @ st + i @ st - pa @ pn @ cmp-add sl swap ! sm swap !
+                        while i n < if b a i + u8@ name-byte-in? else 0 end do i 1 + i! end
+                        sm sl a st + i st - pa pn cmp-add sl! sm!
                     end
                 else
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
-            a @ n @ str_free
+            a n str_free
         end
-        sm @ sl @
+        sm sl
     end
 end
 
@@ -5123,24 +5107,24 @@ end
 word cmp-candidates
     let pa pn in
         64 smap_new strlist_new
-        with sm sl in
-            sm @ sl @ cbuf pa pn cmp-words sl swap ! sm swap !
-            g_bufs @ da_len upto
-                g_bufs @ swap da_get
+        let sm sl in
+            sm sl cbuf pa pn cmp-words sl! sm!
+            g_bufs @ da_len for j in
+                j g_bufs @ swap da_get
                 let b in
-                    b cbuf != b term? not and if sm @ sl @ b pa pn cmp-words sl swap ! sm swap ! end
+                    b cbuf != b term? not and if sm sl b pa pn cmp-words sl! sm! end
                 end
             end
             cbuf l2-file? if
                 ana-quick if
-                    ll_ndefs upto
-                        ll_def_name
-                        let da dn in sm @ sl @ da dn pa pn cmp-add sl swap ! sm swap ! end
+                    ll_ndefs for j in
+                        j ll_def_name
+                        let da dn in sm sl da dn pa pn cmp-add sl! sm! end
                     end
                 end
             end
-            sm @ smap_free
-            sl @
+            sm smap_free
+            sl
         end
     end
 end
@@ -5172,7 +5156,7 @@ end
 word cmp-end
     lsp-cmp-free
     g_cmp @ 0 == if ret end
-    g_cmp @ strlist_len upto g_cmp @ swap strlist_get str_free end
+    g_cmp @ strlist_len for j in j g_cmp @ swap strlist_get str_free end
     g_cmp @ strlist_free 0 g_cmp!
 end
 
@@ -5238,13 +5222,13 @@ word insert-hint
     cbuf l2-file? not if "" str_copy ret end
     g_ana_buf @ cbuf != if "" str_copy ret end
     cpos cline lstart
-    with p ls in
-        while p @ ls @ > if ctb p @ 1 - tb_byte byte-class 0 == else 0 end do p p @ 1 - ! end
-        p @
+    let p ls in
+        while p ls > if ctb p 1 - tb_byte byte-class 0 == else 0 end do p 1 - p! end
+        p
         let e in
-            while p @ ls @ > if ctb p @ 1 - tb_byte byte-class 0 != else 0 end do p p @ 1 - ! end
-            e p @ == if "" str_copy ret end
-            p @ e p @ - slice
+            while p ls > if ctb p 1 - tb_byte byte-class 0 != else 0 end do p 1 - p! end
+            e p == if "" str_copy ret end
+            p e p - slice
             let a n in
                 a n ll_named
                 let d in
@@ -5303,12 +5287,12 @@ end
 word cmd-type
     let a n in
         0
-        with i in
-            while i @ n < do
-                a i @ + n i @ - utf8_decode
+        let i in
+            while i n < do
+                a i + n i - utf8_decode
                 let cp sz in
                     g_cmd @ cp tui_input_key drop
-                    i i @ sz + !
+                    i sz + i!
                 end
             end
         end
@@ -5338,25 +5322,25 @@ end
 
 # A key in insert mode.
 word insert-key
-    with k in
+    let k in
         # (Ctrl-C: as Esc, but for a paste's)
-        k @ 3 == g_pasting @ not and if k TUI_KEY_ESC ! end
+        k 3 == g_pasting @ not and if TUI_KEY_ESC k! end
         # (Ctrl-R {register}: its text typed in)
-        g_creg @ if 0 g_creg! k @ 1114112 < if k @ ins-register end ret end
-        k @ 18 == g_pasting @ not and if 1 g_creg! ret end
-        g_cmp @ if k @ cmp-key if ret end end
-        k @ snip-typing if ret end
-        k @ 14 == if 1 ins-complete ret end
-        k @ 16 == if -1 ins-complete ret end
-        k @ 11 == if cbuf "signatureHelpProvider" lsp-cap dup if lsp-sig-ask else drop end ret end
-        k @ TUI_KEY_PASTE_START == if 1 g_pasting! ret end
-        k @ TUI_KEY_PASTE_END == if
+        g_creg @ if 0 g_creg! k 1114112 < if k ins-register end ret end
+        k 18 == g_pasting @ not and if 1 g_creg! ret end
+        g_cmp @ if k cmp-key if ret end end
+        k snip-typing if ret end
+        k 14 == if 1 ins-complete ret end
+        k 16 == if -1 ins-complete ret end
+        k 11 == if cbuf "signatureHelpProvider" lsp-cap dup if lsp-sig-ask else drop end ret end
+        k TUI_KEY_PASTE_START == if 1 g_pasting! ret end
+        k TUI_KEY_PASTE_END == if
             0 g_pasting!
             # (a paste begun in normal mode: back to it, as Esc)
             g_paste_normal @ if 0 g_paste_normal! g_rec TUI_KEY_ESC push TUI_KEY_ESC insert-key end
             ret
         end
-        k @ TUI_KEY_ESC == if
+        k TUI_KEY_ESC == if
             snip-end lsp-sig-clear
             g_bi @ if bi-finish end
             g_ins_count @ if ins-count-end end
@@ -5368,27 +5352,27 @@ word insert-key
             command-end
             ret
         end
-        k @ TUI_KEY_ENTER == if ins-newline ret end
-        k @ TUI_KEY_BACKSPACE == k @ 8 == or if ins-backspace ret end
-        k @ TUI_KEY_TAB == if g_snip @ if g_snip_i @ 1 + snip-go ret end ins-tab ret end
-        k @ 23 == if ins-word-back ret end
-        k @ 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
-        k @ TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
-        k @ TUI_KEY_DELETE == if
+        k TUI_KEY_ENTER == if ins-newline ret end
+        k TUI_KEY_BACKSPACE == k 8 == or if ins-backspace ret end
+        k TUI_KEY_TAB == if g_snip @ if g_snip_i @ 1 + snip-go ret end ins-tab ret end
+        k 23 == if ins-word-back ret end
+        k 21 == if cline first-nonblank cpos min dup cpos swap - swap dup cpos! swap del ret end
+        k TUI_KEY_F1 == if TUI_KEY_ESC insert-key "" help-open ret end
+        k TUI_KEY_DELETE == if
             cpos cline lend < if cpos dup next-char over - del elif cpos tlen < if cpos 1 del end ret
         end
-        k @ TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
-        k @ TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
-        k @ TUI_KEY_UP == if cline 0 > if cline 1 - g_win @ Win.want@ goto-col cpos! end ret end
-        k @ TUI_KEY_DOWN == if cline 1 + nlines < if cline 1 + g_win @ Win.want@ goto-col cpos! end ret end
-        k @ TUI_KEY_HOME == if cline lstart cpos! set-want ret end
-        k @ TUI_KEY_END == if cline lend cpos! g_win @ -1 Win.want! ret end
-        k @ ins-word-key? if k @ ins-word-move ret end
-        k @ 32 >= k @ 1114112 < and if
+        k TUI_KEY_LEFT == if cpos cline lstart > if cpos prev-char cpos! end set-want ret end
+        k TUI_KEY_RIGHT == if cpos next-char cpos! set-want ret end
+        k TUI_KEY_UP == if cline 0 > if cline 1 - g_win @ Win.want@ goto-col cpos! end ret end
+        k TUI_KEY_DOWN == if cline 1 + nlines < if cline 1 + g_win @ Win.want@ goto-col cpos! end ret end
+        k TUI_KEY_HOME == if cline lstart cpos! set-want ret end
+        k TUI_KEY_END == if cline lend cpos! g_win @ -1 Win.want! ret end
+        k ins-word-key? if k ins-word-move ret end
+        k 32 >= k 1114112 < and if
             8 alloc
-            let buf in buf k @ utf8_encode buf swap ins-text buf 8 free end
+            let buf in buf k utf8_encode buf swap ins-text buf 8 free end
             set-want
-            k @ lsp-typed
+            k lsp-typed
         end
     end
 end
@@ -5432,7 +5416,7 @@ end
 # The command line's completions forgotten.
 word cc-reset
     g_cc @ 0 == if ret end
-    g_cc @ strlist_len upto g_cc @ swap strlist_get str_free end
+    g_cc @ strlist_len for j in j g_cc @ swap strlist_get str_free end
     g_cc @ strlist_free 0 g_cc!
     g_cc_tail @ if g_cc_tail @ g_cc_tailn @ str_free 0 g_cc_tail! end
 end
@@ -5464,8 +5448,8 @@ word cc-files
                 da dn listdir
                 dup 0 >= if
                     let l in
-                        l dl_len upto
-                            l swap dl_name
+                        l dl_len for j in
+                            j l swap dl_name
                             let na nn in
                                 a dl + n dl -
                                 let ba bn in
@@ -5514,20 +5498,20 @@ word cc-gather
         k 0 == if g_cmds @ q( cc-add-cmd ) smap_each g_cc @ strlist_sort drop ret end
         k 1 == if cc-files ret end
         k 2 == if
-            g_bufs @ da_len upto
-                g_bufs @ swap da_get buf-name 2dup a n contains? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
+            g_bufs @ da_len for j in
+                j g_bufs @ swap da_get buf-name 2dup a n contains? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
             end
             ret
         end
         k 3 == if
             g_help_topics @ 0 == if ret end
-            g_help_topics @ da_len upto g_help_topics @ swap da_get dup @ swap 8 + @ cc-add end
+            g_help_topics @ da_len for j in j g_help_topics @ swap da_get dup @ swap 8 + @ cc-add end
             ret
         end
         # (options, with no before them too)
-        OPT_COUNT upto 1 + opt-name cc-add end
+        OPT_COUNT for j in j 1 + opt-name cc-add end
         a n "no" starts_with? if
-            OPT_COUNT upto 1 + opt-name "no" 2swap str_cat 2dup cc-add str_free end
+            OPT_COUNT for j in j 1 + opt-name "no" 2swap str_cat 2dup cc-add str_free end
         end
     end
 end
@@ -5536,16 +5520,16 @@ end
 # How long the candidates' common start is.
 word cc-common
     g_cc @ 0 strlist_get
-    with a n in
-        g_cc @ strlist_len upto
-            g_cc @ swap strlist_get
+    let a n in
+        g_cc @ strlist_len for j in
+            j g_cc @ swap strlist_get
             let b m in
                 0
-                while dup n @ < if dup m < else 0 end if a @ over + u8@ b 2 pick + u8@ == else 0 end do 1 + end
-                n swap !
+                while dup n < if dup m < else 0 end if a over + u8@ b 2 pick + u8@ == else 0 end do 1 + end
+                n!
             end
         end
-        n @
+        n
     end
 end
 
@@ -5563,11 +5547,9 @@ end
 # The candidates over the windows, the one shown marked.
 word cc-show
     256 strbuf_new
-    g_cc @ strlist_len 30 min upto
-        let i in
-            i g_cc_i @ == if "> " else "  " end strbuf_append
-            g_cc @ i strlist_get strbuf_append 10 strbuf_append_char
-        end
+    g_cc @ strlist_len 30 min for i in
+        i g_cc_i @ == if "> " else "  " end strbuf_append
+        g_cc @ i strlist_get strbuf_append 10 strbuf_append_char
     end
     g_cc @ strlist_len 30 > if "  ..." strbuf_append end
     strbuf_detach 2dup popup str_free
@@ -5635,26 +5617,26 @@ end
 #cmd-key [* | key] -> [*]
 # A key on the command line.
 word cmd-key
-    with k in
-        k @ TUI_KEY_BACKSPACE == g_cmd @ tui_input_text nip 0 == and if k TUI_KEY_ESC ! end
+    let k in
+        k TUI_KEY_BACKSPACE == g_cmd @ tui_input_text nip 0 == and if TUI_KEY_ESC k! end
         # (Ctrl-C as Esc; Ctrl-R {register} or Ctrl-W: its text typed)
-        k @ 3 == if k TUI_KEY_ESC ! end
+        k 3 == if TUI_KEY_ESC k! end
         # (Tab, Shift-Tab: completion; any other key ends it)
-        g_cmdkind @ 58 == k @ TUI_KEY_TAB == k @ TUI_KEY_BACKTAB == or and g_creg @ not and if
-            k @ TUI_KEY_TAB == if 1 else -1 end cmd-complete ret
+        g_cmdkind @ 58 == k TUI_KEY_TAB == k TUI_KEY_BACKTAB == or and g_creg @ not and if
+            k TUI_KEY_TAB == if 1 else -1 end cmd-complete ret
         end
         cc-reset
-        g_creg @ if 0 g_creg! k @ 1114112 < if k @ cmd-register end g_is_pos @ 0 >= if incsearch-show end ret end
-        k @ 18 == if 1 g_creg! ret end
+        g_creg @ if 0 g_creg! k 1114112 < if k cmd-register end g_is_pos @ 0 >= if incsearch-show end ret end
+        k 18 == if 1 g_creg! ret end
         g_cmdkind @ 58 == if
-            k @ TUI_KEY_UP == k @ TUI_KEY_DOWN == or if
-                g_hist_at @ k @ TUI_KEY_UP == if 1 - else 1 + end 0 max g_hist @ strlist_len min
+            k TUI_KEY_UP == k TUI_KEY_DOWN == or if
+                g_hist_at @ k TUI_KEY_UP == if 1 - else 1 + end 0 max g_hist @ strlist_len min
                 dup g_hist_at!
                 dup g_hist @ strlist_len < if g_hist @ swap strlist_get g_cmd @ -rot tui_input_set else drop g_cmd @ "" tui_input_set end
                 ret
             end
         end
-        g_cmd @ k @ tui_input_key
+        g_cmd @ k tui_input_key
         let res in
             # (/ and ?: the cursor back where the search began before it
             # runs, or shown at the match of what is typed so far)
@@ -5714,24 +5696,24 @@ end
 # A range's line before its offsets: N . $ 'x ('< '> the last
 # selection's); -1 and i for none.
 word addr-base
-    with a n i in
-        i @ n @ >= if -1 i @ ret end
-        a @ i @ + u8@
+    let a n i in
+        i n >= if -1 i ret end
+        a i + u8@
         let c in
-            c 46 == if cline i @ 1 + ret end
-            c 36 == if nlines 1 - i @ 1 + ret end
-            c 39 == i @ 1 + n @ < and if
-                a @ i @ + 1 + u8@ mark-of
-                dup 0 < if drop -2 i @ 2 + ret end
-                line-of i @ 2 + ret
+            c 46 == if cline i 1 + ret end
+            c 36 == if nlines 1 - i 1 + ret end
+            c 39 == i 1 + n < and if
+                a i + 1 + u8@ mark-of
+                dup 0 < if drop -2 i 2 + ret end
+                line-of i 2 + ret
             end
             c 48 >= c 57 <= and if
-                a @ n @ i read-digits
+                a n &i read-digits
                 dup 0 == g_addr0!
-                1 - 0 max i @ ret
+                1 - 0 max i ret
             end
         end
-        -1 i @
+        -1 i
     end
 end
 
@@ -5747,24 +5729,24 @@ end
 # A line in a range at i: N . $ 'x, then +N -N + - (none: the cursor's
 # line with them); -1 and i for none, -2 for a mark not set.
 word parse-line-addr
-    with a n i in
-        a @ n @ i skip-blanks
-        a @ n @ i @ addr-base i swap !
-        with l in
-            l @ -2 == if -2 i @ ret end
+    let a n i in
+        a n &i skip-blanks
+        a n i addr-base i!
+        let l in
+            l -2 == if -2 i ret end
             begin
-                a @ n @ i skip-blanks
-                i @ n @ < if a @ i @ + u8@ dup 43 == swap 45 == or else 0 end not if break end
-                a @ i @ + u8@ 45 == if -1 else 1 end
-                i i @ 1 + !
-                l @ 0 < if l cline ! end
-                a @ n @ i read-digits
-                dup 0 == if drop 1 end * l @ + l swap !
+                a n &i skip-blanks
+                i n < if a i + u8@ dup 43 == swap 45 == or else 0 end not if break end
+                a i + u8@ 45 == if -1 else 1 end
+                i 1 + i!
+                l 0 < if cline l! end
+                a n &i read-digits
+                dup 0 == if drop 1 end * l + l!
             again
-            l @ -1 < if 0 else l @ end
+            l -1 < if 0 else l end
             dup nlines >= if 1 g_addrbad! end
             dup 0 >= if nlines 1 - min end
-            i @
+            i
         end
     end
 end
@@ -5798,14 +5780,14 @@ word sub-skip
         a n
         i n < if a i + u8@ sub-delim? else 0 end not if i ret end
         a i + u8@ i 1 + 0
-        with d j k in
-            while j @ n < k @ 2 < and do
-                a j @ + u8@
-                dup 92 == if drop j j @ 2 + ! continue end
-                d @ == if k k @ 1 + ! end
-                j j @ 1 + !
+        let d j k in
+            while j n < k 2 < and do
+                a j + u8@
+                dup 92 == if drop j 2 + j! continue end
+                d == if k 1 + k! end
+                j 1 + j!
             end
-            j @ n min
+            j n min
         end
     end
 end
@@ -5830,63 +5812,63 @@ end
 #ex-run [*, addr | len] -> [*]
 # Runs a : command line (commands between | one after another).
 word ex-run
-    0 with a n i in
-        a @ n @ i skip-blanks
+    0 let a n i in
+        a n &i skip-blanks
         -1 g_ra! -1 g_rb! 0 g_addr0! 0 g_addrbad!
-        i @ n @ < if a @ i @ + u8@ 37 == else 0 end if
-            0 g_ra! g_rb nlines 1 - ! i i @ 1 + !
+        i n < if a i + u8@ 37 == else 0 end if
+            0 g_ra! g_rb nlines 1 - ! i 1 + i!
         else
-            a @ n @ i @ parse-line-addr i swap ! g_ra!
+            a n i parse-line-addr i! g_ra!
             g_ra @ -2 == if "mark not set" say-err ret end
             g_ra @ 0 >= if
                 g_ra @ g_rb!
-                i @ n @ < if a @ i @ + u8@ dup 44 == swap 59 == or else 0 end if
+                i n < if a i + u8@ dup 44 == swap 59 == or else 0 end if
                     # (; : the second line counted from the first)
-                    a @ i @ + u8@ 59 == if g_ra @ first-nonblank cpos! end
-                    a @ n @ i @ 1 + parse-line-addr i swap ! g_rb!
+                    a i + u8@ 59 == if g_ra @ first-nonblank cpos! end
+                    a n i 1 + parse-line-addr i! g_rb!
                     g_rb @ -2 == if "mark not set" say-err ret end
                     g_rb @ 0 < if g_ra @ g_rb! end
                 end
             end
         end
-        a @ n @ i skip-blanks
-        i @
+        a n &i skip-blanks
+        i
         # (a name: letters, then letters, digits, - and _)
-        while i @ n @ < if a @ i @ + u8@ over i @ < name-byte? else 0 end do i i @ 1 + ! end
+        while i n < if a i + u8@ over i < name-byte? else 0 end do i 1 + i! end
         let ns in
             # (or > or <, the lines shifted; & and ~, :s again)
-            i @ ns == i @ n @ < and if
-                a @ i @ + u8@ dup 62 == over 60 == or over 38 == or over 126 == or swap 61 == or if i i @ 1 + ! end
+            i ns == i n < and if
+                a i + u8@ dup 62 == over 60 == or over 38 == or over 126 == or swap 61 == or if i 1 + i! end
             end
             # (a name with what follows it at once: :m0 :b2 :ka)
-            i @ ns > if a @ ns + i @ ns - cmd-name-fit ns + i swap ! end
-            a @ ns + i @ ns -
+            i ns > if a ns + i ns - cmd-name-fit ns + i! end
+            a ns + i ns -
             let na nn in
                 # (! takes what follows it: :!cmd, :%!sort)
-                nn 0 == i @ n @ < and if a @ i @ + u8@ 33 == else 0 end if
-                    0 g_bang! g_arg a @ i @ + 1 + ! g_argn n @ i @ - 1 - !
+                nn 0 == i n < and if a i + u8@ 33 == else 0 end if
+                    0 g_bang! g_arg a i + 1 + ! g_argn n i - 1 - !
                     ex-bang ret
                 end
                 # (s takes what follows it at once: :s/a/b/)
                 nn 0 == g_ra @ 0 >= and if jump-push g_rb @ nlines 1 - min first-nonblank cpos! set-want ret end
                 nn 0 == if
-                    i @ n @ < if "not a command: " a @ i @ + n @ i @ - str_cat say-err-str end
+                    i n < if "not a command: " a i + n i - str_cat say-err-str end
                     ret
                 end
                 # (not the last line in its place, which :2,5d would take)
                 g_addrbad @ g_cmds @ na nn smap_contains? and if "past the last line" say-err ret end
                 0 g_bang!
-                i @ n @ < if a @ i @ + u8@ 33 == else 0 end if 1 g_bang! i i @ 1 + ! end
-                a @ n @ i skip-blanks
+                i n < if a i + u8@ 33 == else 0 end if 1 g_bang! i 1 + i! end
+                a n &i skip-blanks
                 # (| ends the command, another after it: not for those that
                 # take a command or keys, nor for an argument of !CMD)
                 na nn bar-arg? not if
-                    a @ n @ na nn sub-name? if i @ sub-skip else i @ end bar-at
-                else n @ end
+                    a n na nn sub-name? if i sub-skip else i end bar-at
+                else n end
                 let bar in
-                    g_arg a @ i @ + ! g_argn bar i @ - !
-                    bar n @ < if
-                        a @ bar + 1 + n @ bar - 1 - str_copy
+                    g_arg a i + ! g_argn bar i - !
+                    bar n < if
+                        a bar + 1 + n bar - 1 - str_copy
                         let ra rn in
                             g_cmds @ na nn smap_find
                             if qcall else drop "not a command: " na nn str_cat say-err-str end
@@ -5914,12 +5896,12 @@ word cmd-name-fit
         g_cmds @ a n smap_contains? if n ret end
         n 2 == a u8@ 107 == and if a 1 + u8@ dup 97 >= swap 122 <= and if 1 ret end end
         1
-        with i in
-            while i @ n < do
-                a i @ + u8@ dup 48 >= over 57 <= and swap 45 == or if
-                    g_cmds @ a i @ smap_contains? if i @ ret end
+        let i in
+            while i n < do
+                a i + u8@ dup 48 >= over 57 <= and swap 45 == or if
+                    g_cmds @ a i smap_contains? if i ret end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
         n
@@ -6020,7 +6002,7 @@ word buf-write
         tb tb_save dup 0 < if tb tb_path rot write-err 0 ret end
         drop
         # (git asked again: its index may have changed meanwhile)
-        g_bufs @ da_len upto g_bufs @ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
+        g_bufs @ da_len for j in j g_bufs @ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
         1
     end
 end
@@ -6098,7 +6080,7 @@ end
 word modified-elsewhere?
     ctb tb_modified? not if 0 ret end
     all-wins
-    let ws in 0 ws da_len upto ws swap da_get Win.buf@ cbuf == if 1 + end end end
+    let ws in 0 ws da_len for j in j ws swap da_get Win.buf@ cbuf == if 1 + end end end
     2 <
 end
 
@@ -6117,8 +6099,8 @@ word ex-quit
     g_wins @ da_len 1 > if g_win @ win-close ret end
     tabs? if g_tab @ tab-close ret end
     g_bang @ not if
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get dup term? not over Buf.tb@ tb_modified? and if
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get dup term? not over Buf.tb@ tb_modified? and if
                 buf-name "no write since last change in " 2swap str_cat " (:wa, or :q!)" str_cat say-err-str ret
             end drop
         end
@@ -6173,8 +6155,8 @@ word buf-delete
             g_bufs @ dup b da_find da_remove 2drop
             all-wins
             let ws in
-                ws da_len upto
-                    ws swap da_get
+                ws da_len for j in
+                    j ws swap da_get
                     let w:Win in
                         w.buf@ b == if w o win-show end
                         w.alt@ b == if 0 w.alt! end
@@ -6185,8 +6167,8 @@ word buf-delete
         # (its jumps, from the last: a removal moves only the ones seen)
         jump-count
         let nj in
-            nj upto
-            nj 1 - swap - 2 *
+            nj for j in
+            j nj 1 - swap - 2 *
             let i in
                 g_jumps @ i da_get b == if
                     b.tb@ g_jumps @ i 1 + da_get tb_mark_free
@@ -6211,8 +6193,8 @@ word term-running? dup term? if Buf.term@ Term.done@ not else drop 0 end end
 #changed-buf [*] -> [* | buf]
 # A buffer with changes not written (not a terminal's), 0 for none.
 word changed-buf
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get
         dup term? not over Buf.tb@ tb_modified? and if ret end drop
     end
     0
@@ -6221,7 +6203,7 @@ end
 #running-buf [*] -> [* | buf]
 # A terminal's buffer whose program runs, 0 for none.
 word running-buf
-    g_bufs @ da_len upto g_bufs @ swap da_get dup term-running? if ret end drop end
+    g_bufs @ da_len for j in j g_bufs @ swap da_get dup term-running? if ret end drop end
     0
 end
 
@@ -6284,7 +6266,7 @@ word rec-path
         b.tb@ tb_path nip 0 == if "" str_copy ret end
         b buf-abs
         let a n in
-            n upto a + dup u8@ 47 == if 37 u8! else drop end end
+            n for j in j a + dup u8@ 47 == if 37 u8! else drop end end
             "recover" state-path
             let da dn in
                 dn 0 == if da dn a n str_free ret end
@@ -6301,18 +6283,18 @@ end
 # string).
 word rec-read
     file_read not if 2drop 0 0 0 0 ret end
-    with fa fn in
-        fa @ fn @ "lev-recover " starts_with? not if fa @ fn @ str_free 0 0 0 0 ret end
-        fa @ fn @ 10 index_of_byte
-        with e1 in
-            fa @ 12 + e1 @ 12 - parse_int not if drop 0 end as Pid
+    let fa fn in
+        fa fn "lev-recover " starts_with? not if fa fn str_free 0 0 0 0 ret end
+        fa fn 10 index_of_byte
+        let e1 in
+            fa 12 + e1 12 - parse_int not if drop 0 end as Pid
             # (its file's path on the second line, then the text)
-            fa @ e1 @ + 1 + fn @ e1 @ - 1 - 10 index_of_byte e1 @ + 1 +
-            with e2 in
-                fa @ e2 @ + 1 + fn @ e2 @ - 1 - 0 max str_copy
+            fa e1 + 1 + fn e1 - 1 - 10 index_of_byte e1 + 1 +
+            let e2 in
+                fa e2 + 1 + fn e2 - 1 - 0 max str_copy
             end
         end
-        fa @ fn @ str_free
+        fa fn str_free
         1
     end
 end
@@ -6375,14 +6357,14 @@ end
 #rec-all [*] -> [*]
 # rec-write on every buffer.
 word rec-all
-    g_bufs @ da_len upto g_bufs @ swap da_get rec-write end
+    g_bufs @ da_len for j in j g_bufs @ swap da_get rec-write end
 end
 
 #rec-drop-all [*] -> [*]
 # The recovery copies this lev wrote removed (lev ends as asked).
 word rec-drop-all
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get
         dup Buf.rec_on@ if rec-path 2dup unlink drop str_free else drop end
     end
 end
@@ -6562,13 +6544,13 @@ word crash-end
         g_crash_mute @ not if tui_restore end
         "lev: crashed (" crash-say sig fault-name crash-say ")" crash-say
         0
-        with any in
+        let any in
             g_bufs @ if
-                g_bufs @ da_len upto
-                    g_bufs @ over da_get swap crash-save CRASH_NONE != if any 1 ! end
+                g_bufs @ da_len for j in
+                    j g_bufs @ over da_get swap crash-save CRASH_NONE != if 1 any! end
                 end
             end
-            any @ not if "; there were no unsaved changes" crash-say end
+            any not if "; there were no unsaved changes" crash-say end
         end
         "\n" crash-say
         g_crash_mute @ if sig signal_default drop sig sig_unblock drop sig raise drop end
@@ -6687,7 +6669,7 @@ end
 # disk-check on the buffers the windows show.
 word disk-check-all
     all-wins
-    let ws in ws da_len upto ws swap da_get Win.buf@ disk-check end end
+    let ws in ws da_len for j in j ws swap da_get Win.buf@ disk-check end end
 end
 
 #ex-edit [*] -> [*]
@@ -6749,17 +6731,15 @@ end command "vert" command "vertical"
 # more do): its index; -1 for none, -2 when more than one have it.
 word buf-named
     -1
-    with a n found in
-        g_bufs @ da_len upto
-            let i in
-                g_bufs @ i da_get buf-name
-                2dup a @ n @ streq if 2drop i ret end
-                a @ n @ contains? if
-                    found @ -1 == if found i ! else found -2 ! end
-                end
+    let a n found in
+        g_bufs @ da_len for i in
+            g_bufs @ i da_get buf-name
+            2dup a n streq if 2drop i ret end
+            a n contains? if
+                found -1 == if i found! else -2 found! end
             end
         end
-        found @
+        found
     end
 end
 
@@ -6804,16 +6784,14 @@ end
 # :ls: the buffers, the current one marked.
 word ex-ls
     64 strbuf_new
-    g_bufs @ da_len upto
-        let i in
-            i 0 > if "  " strbuf_append end
-            i 1 + strbuf_append_int
-            g_bufs @ i da_get
-            let b:Buf in
-                b ls-mark strbuf_append
-                b.tb@ tb_modified? if "+" else " " end strbuf_append
-                b buf-name strbuf_append
-            end
+    g_bufs @ da_len for i in
+        i 0 > if "  " strbuf_append end
+        i 1 + strbuf_append_int
+        g_bufs @ i da_get
+        let b:Buf in
+            b ls-mark strbuf_append
+            b.tb@ tb_modified? if "+" else " " end strbuf_append
+            b buf-name strbuf_append
         end
     end
     strbuf_detach say-str
@@ -6981,7 +6959,7 @@ word opt-changed
         i 10 == if git-forget-all end
         i 11 == if g_mouse @ tui_mouse end
         i 15 == i 16 == or if lsp-reconsider end
-        i 17 == i 18 == or if g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-docs-dirty end lsp-arm end
+        i 17 == i 18 == or if g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-docs-dirty end lsp-arm end
     end
 end
 
@@ -7070,7 +7048,7 @@ end
 word ex-set
     ex-arg nip 0 == if
         64 strbuf_new
-        OPT_COUNT upto 1 + opt-show 10 strbuf_append_char end
+        OPT_COUNT for j in j 1 + opt-show 10 strbuf_append_char end
         strbuf_detach 2dup popup str_free ret
     end
     0 ex-arg split_ws let i parts in
@@ -7113,19 +7091,19 @@ end
 # backslash) into sb: \ before the delimiter dropped, other backslashes
 # kept; where the part after the delimiter starts (len at the end).
 word s-part
-    with a n i d sb in
+    let a n i d sb in
         begin
-            i @ n @ >= if n @ ret end
-            a @ i @ + u8@
+            i n >= if n ret end
+            a i + u8@
             let c in
-                c d @ == if i @ 1 + ret end
-                c 92 == i @ 1 + n @ < and if
-                    a @ i @ + 1 + u8@ d @ != if sb @ 92 strbuf_append_char drop end
-                    sb @ a @ i @ + 1 + u8@ strbuf_append_char drop
-                    i i @ 2 + !
+                c d == if i 1 + ret end
+                c 92 == i 1 + n < and if
+                    a i + 1 + u8@ d != if sb 92 strbuf_append_char drop end
+                    sb a i + 1 + u8@ strbuf_append_char drop
+                    i 2 + i!
                 else
-                    sb @ c strbuf_append_char drop
-                    i i @ 1 + !
+                    sb c strbuf_append_char drop
+                    i 1 + i!
                 end
             end
         again
@@ -7201,28 +7179,28 @@ end
 # (or :r!CMD) the command's output.
 word ex-read
     ex-arg
-    with a n in
-        n @ 0 == if "r FILE or r !CMD" say-err ret end
+    let a n in
+        n 0 == if "r FILE or r !CMD" say-err ret end
         g_ra @ 0 < if cline else ex-range nip end
-        with l in
-            g_bang @ a @ u8@ 33 == or if
-                a @ u8@ 33 == if a @ 1 + n @ 1 - else a @ n @ end sh-cmd
+        let l in
+            g_bang @ a u8@ 33 == or if
+                a u8@ 33 == if a 1 + n 1 - else a n end sh-cmd
                 "" cmd_stdin 30000 cmd_timeout
                 dup cmd_output
                 let c oa on code in
                     c cmd_free
                     code 0 < on 0 == and if oa on str_free "the command failed: " code strerror str_cat say-err-str ret end
-                    l @ oa on put-lines-after
+                    l oa on put-lines-after
                     oa on str_free
                 end
                 ret
             end
-            a @ n @ file_read not if
-                strerror "cannot read " a @ n @ str_cat ": " str_cat 2swap str_cat say-err-str drop ret
+            a n file_read not if
+                strerror "cannot read " a n str_cat ": " str_cat 2swap str_cat say-err-str drop ret
             end
-            with fa fn in
-                l @ fa @ fn @ put-lines-after
-                fa @ fn @ str_free
+            let fa fn in
+                l fa fn put-lines-after
+                fa fn str_free
             end
         end
     end
@@ -7289,24 +7267,24 @@ word ex-global
                     dup 0 == if drop pat-error say-err ret end
                     a i + n i - str_copy
                     range-or-all 16 da_new
-                    with re ca cn l1 l2 marks in
-                        l2 @ 1 + l1 @ - upto
-                            l1 @ +
+                    let re ca cn l1 l2 marks in
+                        l2 1 + l1 - for j in
+                            j l1 +
                             let l in
-                                l ltext 2dup re @ -rot regex_search -rot str_free
+                                l ltext 2dup re -rot regex_search -rot str_free
                                 inv if not end
-                                if marks ctb l lstart 0 tb_mark_new push end
+                                if &marks ctb l lstart 0 tb_mark_new push end
                             end
                         end
-                        re @ regex_free
-                        marks @ da_len 0 == if "pattern not found" say-err
+                        re regex_free
+                        marks da_len 0 == if "pattern not found" say-err
                         else
-                            cn @ 0 == if
+                            cn 0 == if
                                 # (no command: the lines shown)
                                 256 strbuf_new
                                 let sb in
-                                    marks @ da_len upto
-                                        marks @ swap da_get tb_mark_pos line-of
+                                    marks da_len for j in
+                                        j marks swap da_get tb_mark_pos line-of
                                         let l in
                                             sb l 1 + strbuf_append_int 32 strbuf_append_char drop
                                             l ltext 2dup sb -rot strbuf_append drop str_free
@@ -7317,24 +7295,24 @@ word ex-global
                                 end
                             else
                                 -1
-                                with last in
-                                    marks @ da_len upto
-                                        marks @ swap da_get tb_mark_pos
+                                let last_ in
+                                    marks da_len for j in
+                                        j marks swap da_get tb_mark_pos
                                         let p in
-                                            p last @ != if
-                                                last p !
+                                            p last_ != if
+                                                p last_!
                                                 p line-of lstart cpos!
                                                 -1 g_ra! -1 g_rb!
-                                                ca @ cn @ ex-run
+                                                ca cn ex-run
                                             end
                                         end
                                     end
                                 end
                             end
                         end
-                        marks @ da_len upto marks @ swap da_get ctb swap tb_mark_free end
-                        marks @ da_free
-                        ca @ cn @ str_free
+                        marks da_len for j in j marks swap da_get ctb swap tb_mark_free end
+                        marks da_free
+                        ca cn str_free
                         clamp-normal set-want
                     end
                 end
@@ -7348,13 +7326,13 @@ end
 word sort-num
     let a n in
         0 0
-        with i neg in
-            n 0 > if a u8@ 45 == if neg 1 ! i 1 ! end end
+        let i neg in
+            n 0 > if a u8@ 45 == if 1 neg! 1 i! end end
             0
-            while i @ n < if a i @ + u8@ dup 48 >= swap 57 <= and else 0 end do
-                10 * a i @ + u8@ 48 - + i i @ 1 + !
+            while i n < if a i + u8@ dup 48 >= swap 57 <= and else 0 end do
+                10 * a i + u8@ 48 - + i 1 + i!
             end
-            neg @ if 0 swap - end
+            neg if 0 swap - end
         end
     end
 end
@@ -7365,13 +7343,13 @@ end
 word sort-key-num
     let a n in
         0
-        with i in
-            while i @ n < do
-                a i @ + u8@ dup 48 >= swap 57 <= and if
-                    i @ 0 > if a i @ + 1 - u8@ 45 == else 0 end if i i @ 1 - ! end
-                    a i @ + n i @ - sort-num ret
+        let i in
+            while i n < do
+                a i + u8@ dup 48 >= swap 57 <= and if
+                    i 0 > if a i + 1 - u8@ 45 == else 0 end if i 1 - i! end
+                    a i + n i - sort-num ret
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
         0 1 62 shl -
@@ -7408,7 +7386,7 @@ word ex-sort
     0 g_sort_how!
     ex-arg
     let a n in
-        n upto a + u8@
+        n for j in j a + u8@
             dup 110 == if g_sort_how @ 1 bor g_sort_how! end
             dup 105 == if g_sort_how @ 2 bor g_sort_how! end
             117 == if g_sort_how @ 4 bor g_sort_how! end
@@ -7418,14 +7396,14 @@ word ex-sort
     let l1 l2 in
         l2 l1 <= if ret end
         strlist_new
-        l2 l1 - 1 + upto l1 + ltext strlist_push end
+        l2 l1 - 1 + for j in j l1 + ltext strlist_push end
         let sl in
             sl da_data sl strlist_len 16 q( sort-cmp ) sort_records
             sl strlist_len 64 * strbuf_new
             sl strlist_len
             let sb k in
-                k upto
-                    g_bang @ if k 1 - swap - end
+                k for j in
+                    j g_bang @ if k 1 - swap - end
                     let i in
                         # (u: one of each, the ones after it the same in the order)
                         g_sort_how @ 4 band i 0 > and g_bang @ not and if
@@ -7441,7 +7419,7 @@ word ex-sort
                 l1 l2 sb strbuf_str lines-replace
                 sb strbuf_free
             end
-            sl strlist_len upto sl swap strlist_get str_free end
+            sl strlist_len for j in j sl swap strlist_get str_free end
             sl strlist_free
         end
         l1 first-nonblank cpos! set-want
@@ -7455,7 +7433,7 @@ word run-keys
     g_play_depth @ 100 >= if drop "macros nested too deep" say-err ret end
     let keys in
         1 g_play_depth+! 0 g_failed!
-        keys da_len upto g_failed @ if drop else keys swap da_get handle end end
+        keys da_len for j in j g_failed @ if drop else keys swap da_get handle end end
         -1 g_play_depth+!
         g_mode @ M_NORMAL != if TUI_KEY_ESC handle end
         g_mode @ M_NORMAL != if TUI_KEY_ESC handle end
@@ -7476,14 +7454,14 @@ word ex-normal
             keys run-keys
         else
             ex-range 16 da_new
-            with l1 l2 marks in
-                l2 @ l1 @ - 1 + upto l1 @ + lstart marks ctb rot 0 tb_mark_new push end
-                marks @ da_len upto
-                    marks @ swap da_get tb_mark_pos line-of lstart cpos!
+            let l1 l2 marks in
+                l2 l1 - 1 + for j in j l1 + lstart &marks ctb rot 0 tb_mark_new push end
+                marks da_len for j in
+                    j marks swap da_get tb_mark_pos line-of lstart cpos!
                     keys run-keys
                 end
-                marks @ da_len upto marks @ swap da_get ctb swap tb_mark_free end
-                marks @ da_free
+                marks da_len for j in j marks swap da_get ctb swap tb_mark_free end
+                marks da_free
             end
         end
         keys da_free
@@ -7498,7 +7476,7 @@ word ex-repeat
     g_hist @ dup strlist_len 1 - strlist_get str_copy
     count1 0 g_count!
     let a n k in
-        k upto drop a n ex-run end
+        k for a n ex-run end
         a n str_free
     end
 end
@@ -7506,15 +7484,15 @@ end
 #s-put [*, sb | c] -> [* | sb]
 # A byte of the replacement, its case as \u \l \U \L said.
 word s-put
-    with sb c in
+    let sb c_ in
         g_sx_one @ if
-            g_sx_one @ 1 == if c @ char_upper else c @ char_lower end c swap !
+            g_sx_one @ 1 == if c_ char_upper else c_ char_lower end c_!
             0 g_sx_one!
         else
-            g_sx_all @ 1 == if c c @ char_upper ! end
-            g_sx_all @ 2 == if c c @ char_lower ! end
+            g_sx_all @ 1 == if c_ char_upper c_! end
+            g_sx_all @ 2 == if c_ char_lower c_! end
         end
-        sb @ c @ strbuf_append_char
+        sb c_ strbuf_append_char
     end
 end
 
@@ -7525,7 +7503,7 @@ word s-group
         re i regex_group
         let s e in
             s 0 < if ret end
-            e s - upto s + t + u8@ sb swap s-put drop end
+            e s - for j in j s + t + u8@ sb swap s-put drop end
         end
     end
 end
@@ -7540,14 +7518,14 @@ word s-expand
         g_sub_rep @ strbuf_str
         let a n in
             0
-            with i in
-                while i @ n < do
-                    a i @ + u8@
+            let i in
+                while i n < do
+                    a i + u8@
                     let c in
-                        i i @ 1 + !
+                        i 1 + i!
                         c 38 == if re t sb 0 s-group continue end
-                        c 92 == i @ n < and if
-                            a i @ + u8@ i i @ 1 + !
+                        c 92 == i n < and if
+                            a i + u8@ i 1 + i!
                             let e in
                                 e 48 >= e 57 <= and if re t sb e 48 - s-group continue end
                                 e 117 == if 1 g_sx_one! continue end
@@ -7599,20 +7577,20 @@ word sub-flags
     let a n in
         0 g_sub_count!
         0
-        with i in
-            n 0 > if a u8@ 38 == else 0 end if i 1 ! else 0 g_sub_flags! end
-            while i @ n < do
-                a i @ + u8@
+        let i in
+            n 0 > if a u8@ 38 == else 0 end if 1 i! else 0 g_sub_flags! end
+            while i n < do
+                a i + u8@
                 let c in
                     c 48 >= c 57 <= and if
-                        a i @ + n i @ - parse_int not if drop "a count after the flags" say-err 0 ret end
+                        a i + n i - parse_int not if drop "a count after the flags" say-err 0 ret end
                         g_sub_count! 1 ret
                     end
                     c sub-flag
-                    dup 0 < if drop "unknown flag: " a i @ + n i @ - str_cat say-err-str 0 ret end
+                    dup 0 < if drop "unknown flag: " a i + n i - str_cat say-err-str 0 ret end
                     g_sub_flags g_sub_flags @ rot bor !
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
             1
         end
@@ -7637,15 +7615,15 @@ word sub-parse
                     rb strbuf_str
                     let ra rn in
                         0
-                        with j in
-                            while j @ rn < do
-                                ra j @ + u8@
-                                dup 92 == j @ 1 + rn < and if
-                                    drop g_sub_prev @ ra j @ + 2 strbuf_append drop j j @ 2 + ! continue
+                        let j in
+                            while j rn < do
+                                ra j + u8@
+                                dup 92 == j 1 + rn < and if
+                                    drop g_sub_prev @ ra j + 2 strbuf_append drop j 2 + j! continue
                                 end
-                                dup 126 == if drop g_sub_prev @ g_sub_rep @ strbuf_str strbuf_append drop j j @ 1 + ! continue end
+                                dup 126 == if drop g_sub_prev @ g_sub_rep @ strbuf_str strbuf_append drop j 1 + j! continue end
                                 g_sub_prev @ swap strbuf_append_char drop
-                                j j @ 1 + !
+                                j 1 + j!
                             end
                         end
                     end
@@ -7711,9 +7689,9 @@ end
 #text-lines [*, addr, from, to | line] -> [* | line]
 # The line counted on over the new lines from from to to.
 word text-lines
-    with a f t l in
-        t @ f @ - 0 max upto f @ + a @ + u8@ 10 == if l l @ 1 + ! end end
-        l @
+    let a f t l in
+        t f - 0 max for j in j f + a + u8@ 10 == if l 1 + l! end end
+        l
     end
 end
 
@@ -7727,59 +7705,59 @@ word sub-all
         l1 l2 lines-text l2 last-nl-cut
         let base ta tn in
             16 da_new 0 0 0 -1 0 0
-            with edits pos cnt nl lastl lp li in
+            let edits pos cnt nl lastl lp li in
                 begin
-                    pos @ tn > if break end
-                    re ta tn pos @ regex_search_from not if break end
+                    pos tn > if break end
+                    re ta tn pos regex_search_from not if break end
                     re 0 regex_group
                     let s e in
                         # (past the range's last newline: the next line's)
                         s tn == tn 0 > and if ta tn + 1 - u8@ 10 == if break end end
-                        ta lp @ s li @ text-lines li swap ! lp s !
-                        g_sub_flags @ 1 band not li @ lastl @ == and if
+                        ta lp s li text-lines li! s lp!
+                        g_sub_flags @ 1 band not li lastl == and if
                             # (this line done: on at the next)
                             s while dup tn < if ta over + u8@ 10 != else 0 end do 1 + end 1 +
-                            pos swap ! continue
+                            pos! continue
                         end
-                        cnt cnt @ 1 + !
-                        li @ lastl @ != if nl nl @ 1 + ! lastl li @ ! end
+                        cnt 1 + cnt!
+                        li lastl != if nl 1 + nl! li lastl! end
                         g_sub_flags @ 16 band not if
                             64 strbuf_new
                             let sb in
                                 re ta sb s-expand
-                                edits s push edits e push edits sb push
+                                &edits s push &edits e push &edits sb push
                             end
                         end
-                        e s == if s 1 + else e end pos swap !
+                        e s == if s 1 + else e end pos!
                     end
                 again
                 ta tn str_free
-                cnt @ 0 == if
-                    edits @ da_free
+                cnt 0 == if
+                    edits da_free
                     g_sub_flags @ 32 band not if "pattern not found: " g_sub_re @ strbuf_str str_cat say-err-str end
                     ret
                 end
                 0 -1
-                with delta cur in
+                let delta cur in
                     # (first to last, each at its place moved by the ones
                     # before)
-                    edits @ da_len 3 / upto 3 *
+                    edits da_len 3 / for j in j 3 *
                         let k in
-                            edits @ k da_get base + delta @ +
-                            edits @ k 1 + da_get base + delta @ +
-                            edits @ k 2 + da_get
+                            edits k da_get base + delta +
+                            edits k 1 + da_get base + delta +
+                            edits k 2 + da_get
                             let s e sb in
                                 ctb s e s - sb strbuf_str tb_replace
-                                delta delta @ sb strbuf_len + e s - - !
-                                cur s !
+                                delta sb strbuf_len + e s - - delta!
+                                s cur!
                                 sb strbuf_free
                             end
                         end
                     end
-                    cur @ 0 >= if cur @ line-of first-nonblank cpos! end
+                    cur 0 >= if cur line-of first-nonblank cpos! end
                 end
-                edits @ da_free
-                cnt @ nl @ g_sub_flags @ 16 band sub-say
+                edits da_free
+                cnt nl g_sub_flags @ 16 band sub-say
             end
         end
     end
@@ -7816,7 +7794,7 @@ end
 # The new lines in the text from from to to.
 word text-nl-count
     let tb f t in
-        0 t f - upto f + tb swap tb_byte 10 == if 1 + end end
+        0 t f - for j in j f + tb swap tb_byte 10 == if 1 + end end
     end
 end
 
@@ -7965,21 +7943,21 @@ word ex-tilde sub-init ex-arg 1 sub-again end command "~"
 # error said for one that was not, or that has no file).
 word ex-wall
     1 0
-    with ok n in
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get
+    let ok n in
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get
             let b:Buf in
                 b.name@ 0 == b.tb@ tb_modified? and if
                     b.tb@ tb_path nip 0 == if
-                        "a changed buffer has no file (:w FILE in it)" say-err ok 0 !
+                        "a changed buffer has no file (:w FILE in it)" say-err 0 ok!
                     else
-                        b buf-write if n n @ 1 + ! else ok 0 ! end
+                        b buf-write if n 1 + n! else 0 ok! end
                     end
                 end
             end
         end
-        ok @ if n @ int>str " written" str_cat say-str end
-        ok @
+        ok if n int>str " written" str_cat say-str end
+        ok
     end
 end
 
@@ -7993,14 +7971,14 @@ end
 word ex-reg-count
     -1 g_regsel! 0 g_regapp!
     ex-arg
-    with a n in
-        n @ 0 > if a @ u8@ dup 48 < swap 57 > or else 0 end if
-            a @ u8@ dup 65 >= over 90 <= and g_regapp! reg-index
-            dup 0 < if drop "not a register: " a @ 1 str_cat say-err-str -1 ret end
+    let a n in
+        n 0 > if a u8@ dup 48 < swap 57 > or else 0 end if
+            a u8@ dup 65 >= over 90 <= and g_regapp! reg-index
+            dup 0 < if drop "not a register: " a 1 str_cat say-err-str -1 ret end
             g_regsel!
-            a a @ 1 + ! n n @ 1 - !
+            a 1 + a! n 1 - n!
         end
-        a @ n @ trim dup 0 == if 2drop 0 ret end
+        a n trim dup 0 == if 2drop 0 ret end
         parse_int not over 1 < or if drop "a count, 1 or more" say-err -1 ret end
     end
 end
@@ -8129,17 +8107,17 @@ word ex-join
     end
     let k in
         g_ra @ 0 < if cline cline else ex-range end
-        with l1 l2 in
-            k if l2 @ l1 swap ! l1 @ k + 1 - l2 swap ! end
-            l2 @ l1 @ == if l2 l1 @ 1 + ! end
-            l2 @ nlines 1 - min l2 swap !
-            l2 @ l1 @ <= if ret end
-            l1 @ lstart cpos!
+        let l1 l2 in
+            k if l2 l1! l1 k + 1 - l2! end
+            l2 l1 == if l1 1 + l2! end
+            l2 nlines 1 - min l2!
+            l2 l1 <= if ret end
+            l1 lstart cpos!
             g_bang @ if
-                l2 @ l1 @ - upto drop l1 @ lend dup cpos! 1 del end
+                l2 l1 - for l1 lend dup cpos! 1 del end
                 clamp-normal
             else
-                l2 @ l1 @ - 1 + g_count! c-join 0 g_count!
+                l2 l1 - 1 + g_count! c-join 0 g_count!
             end
         end
     end
@@ -8184,8 +8162,8 @@ word ex-align
         n if drop a n parse_int not over 0 < or if drop "a number of columns" say-err ret end end
         ex-range
         let w l1 l2 in
-            l2 1 + l1 - upto
-                l1 +
+            l2 1 + l1 - for j in
+                j l1 +
                 let l in
                     h 0 == if l w line-indent! else
                         l line-text-width
@@ -8206,14 +8184,14 @@ end
 # White space from column from to column to, with tabstop's tabs (none
 # with expandtab) and spaces.
 word retab-run
-    with sb c e in
+    let sb c_ e in
         g_expand @ not if
-            while c @ g_tabstop @ + c @ g_tabstop @ % - e @ <= do
-                sb @ 9 strbuf_append_char drop
-                c @ g_tabstop @ + c @ g_tabstop @ % - c swap !
+            while c_ g_tabstop @ + c_ g_tabstop @ % - e <= do
+                sb 9 strbuf_append_char drop
+                c_ g_tabstop @ + c_ g_tabstop @ % - c_!
             end
         end
-        sb @ e @ c @ - sb-spaces
+        sb e c_ - sb-spaces
     end
 end
 
@@ -8226,38 +8204,38 @@ word retab-line
         l ltext
         let a n in
             n 16 + strbuf_new 0 0 0 0 0 0
-            with sb i col start si tab sp in
-                while i @ n <= do
-                    i @ n < if a i @ + u8@ dup 32 == swap 9 == or else 0 end if
-                        tab @ sp @ or not if start col @ ! si i @ ! end
-                        a i @ + u8@ 9 == if tab 1 ! else sp sp @ 1 + ! end
-                        col a n i @ col @ g-width col @ + !
-                        i i @ 1 + !
+            let sb i col start si tab sp in
+                while i n <= do
+                    i n < if a i + u8@ dup 32 == swap 9 == or else 0 end if
+                        tab sp or not if col start! i si! end
+                        a i + u8@ 9 == if 1 tab! else sp 1 + sp! end
+                        a n i col g-width col + col!
+                        i 1 + i!
                     else
-                        tab @ sp @ or if
-                            tab @ all sp @ 1 > and or if
-                                g_tabstop @ g_tabstop nt ! sb @ start @ col @ retab-run drop g_tabstop!
+                        tab sp or if
+                            tab all sp 1 > and or if
+                                g_tabstop @ g_tabstop nt ! sb start col retab-run drop g_tabstop!
                             else
-                                sb @ a si @ + i @ si @ - strbuf_append drop
+                                sb a si + i si - strbuf_append drop
                             end
-                            tab 0 ! sp 0 !
+                            0 tab! 0 sp!
                         end
-                        i @ n < if
-                            a n i @ g-next
+                        i n < if
+                            a n i g-next
                             let e in
-                                col a n i @ col @ g-width col @ + !
-                                sb @ a i @ + e i @ - strbuf_append drop
-                                i e !
+                                a n i col g-width col + col!
+                                sb a i + e i - strbuf_append drop
+                                e i!
                             end
                         else
-                            i i @ 1 + !
+                            i 1 + i!
                         end
                     end
                 end
-                sb @ strbuf_str a n streq not if
-                    ctb l lstart n sb @ strbuf_str tb_replace
+                sb strbuf_str a n streq not if
+                    ctb l lstart n sb strbuf_str tb_replace
                 end
-                sb @ strbuf_free
+                sb strbuf_free
             end
             a n str_free
         end
@@ -8277,7 +8255,7 @@ word ex-retab
     end
     range-or-all
     let nt l1 l2 in
-        l2 1 + l1 - upto l1 + nt g_bang @ retab-line end
+        l2 1 + l1 - for j in j l1 + nt g_bang @ retab-line end
         g_tabstop nt !
         clamp-normal
     end
@@ -8319,23 +8297,23 @@ end
 # :marks [CHARS]: the marks set (those of CHARS), over the windows.
 word ex-marks
     ex-arg
-    with fa fn in
+    let fa fn in
         32 strbuf_new "mark line  col text" strbuf_append 0
-        with sb k in
+        let sb k in
             "'abcdefghijklmnopqrstuvwxyz<>"
-            with ca cn in
-                cn @ upto
-                    ca @ swap + u8@
-                    with c in
-                        fn @ 0 == fa @ fn @ c @ index_of_byte 0 >= or if
-                            c @ mark-of
-                            dup 0 >= if sb @ c @ rot mark-row drop k k @ 1 + ! else drop end
+            let ca cn in
+                cn for j in
+                    j ca swap + u8@
+                    let c in
+                        fn 0 == fa fn c index_of_byte 0 >= or if
+                            c mark-of
+                            dup 0 >= if sb c rot mark-row drop k 1 + k! else drop end
                         end
                     end
                 end
             end
-            k @ 0 == if sb @ strbuf_free "no marks set" say-err ret end
-            sb @ strbuf_detach 2dup popup str_free
+            k 0 == if sb strbuf_free "no marks set" say-err ret end
+            sb strbuf_detach 2dup popup str_free
         end
     end
 end command "marks"
@@ -8349,16 +8327,16 @@ word ex-delmarks
     let a n in
         n 0 == if "delmarks: the marks (a-z), or ! for all" say-err ret end
         0
-        with i in
-            while i @ n < do
-                a i @ + u8@
+        let i in
+            while i n < do
+                a i + u8@
                 let c in
-                    c 32 == if i i @ 1 + ! continue end
-                    c 97 < c 122 > or if "not a mark: " a i @ + 1 str_cat say-err-str ret end
-                    i @ 2 + n < if a i @ + 1 + u8@ 45 == else 0 end if
-                        c a i @ + 2 + u8@ marks-delete i i @ 3 + !
+                    c 32 == if i 1 + i! continue end
+                    c 97 < c 122 > or if "not a mark: " a i + 1 str_cat say-err-str ret end
+                    i 2 + n < if a i + 1 + u8@ 45 == else 0 end if
+                        c a i + 2 + u8@ marks-delete i 3 + i!
                     else
-                        c c marks-delete i i @ 1 + !
+                        c c marks-delete i 1 + i!
                     end
                 end
             end
@@ -8370,8 +8348,8 @@ end command "delm" command "delmarks"
 # The buffer's marks from one letter to another taken away.
 word marks-delete
     let c1 c2 in
-        c2 122 min 1 + c1 97 max - 0 max upto
-            c1 97 max + 97 - 8 * cbuf Buf.marks@ +
+        c2 122 min 1 + c1 97 max - 0 max for j in
+            j c1 97 max + 97 - 8 * cbuf Buf.marks@ +
             dup @ if dup @ ctb swap tb_mark_free 0 ! else drop end
         end
     end
@@ -8382,8 +8360,8 @@ end
 # line ^J), max bytes at most.
 word sb-shown
     let sb a n mx in
-        n mx min upto
-            a + u8@
+        n mx min for j in
+            j a + u8@
             dup 32 < if sb 94 strbuf_append_char swap 64 + strbuf_append_char drop else sb swap strbuf_append_char drop end
         end
         sb
@@ -8428,20 +8406,20 @@ end
 # (the last search).
 word ex-registers
     ex-arg
-    with fa fn in
+    let fa fn in
         64 strbuf_new "Type Name Content" strbuf_append
-        with sb in
+        let sb in
             "\"0abcdefghijklmnopqrstuvwxyz+:/"
-            with ca cn in
-                cn @ upto
-                    ca @ swap + u8@
-                    with c in
-                        fn @ 0 == fa @ fn @ c @ index_of_byte 0 >= or if sb @ c @ reg-row-of drop end
+            let ca cn in
+                cn for j in
+                    j ca swap + u8@
+                    let c in
+                        fn 0 == fa fn c index_of_byte 0 >= or if sb c reg-row-of drop end
                     end
                 end
             end
-            sb @ strbuf_str 10 index_of_byte 0 < if sb @ strbuf_free "the registers are empty" say ret end
-            sb @ strbuf_detach 2dup popup str_free
+            sb strbuf_str 10 index_of_byte 0 < if sb strbuf_free "the registers are empty" say ret end
+            sb strbuf_detach 2dup popup str_free
         end
     end
 end command "reg" command "registers" command "di" command "display"
@@ -8453,26 +8431,24 @@ end command "reg" command "registers" command "di" command "display"
 word ex-jumps
     64 strbuf_new " jump line  col file/text" strbuf_append
     let sb in
-        jump-count upto
-            let i in
-                i jump-at
-                let b:Buf pos in
-                    b.tb@ pos over tb_len min
-                    let tb p in
-                        tb p tb_line_of
-                        let l in
-                            sb 10 strbuf_append_char i g_jidx @ == if 62 else 32 end strbuf_append_char
-                            g_jidx @ i - abs int>str let na nn in 4 nn - 1 max sb-spaces na nn strbuf_append end
-                            l 1 + int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
-                            p tb l tb_line_start - int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
-                            32 strbuf_append_char
-                            b cbuf == if
-                                tb l tb_line let ta tn in ta tn trim 60 min strbuf_append ta tn str_free end
-                            else
-                                b buf-name strbuf_append
-                            end
-                            drop
+        jump-count for i in
+            i jump-at
+            let b:Buf pos in
+                b.tb@ pos over tb_len min
+                let tb p in
+                    tb p tb_line_of
+                    let l in
+                        sb 10 strbuf_append_char i g_jidx @ == if 62 else 32 end strbuf_append_char
+                        g_jidx @ i - abs int>str let na nn in 4 nn - 1 max sb-spaces na nn strbuf_append end
+                        l 1 + int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
+                        p tb l tb_line_start - int>str let na nn in 5 nn - 1 max sb-spaces na nn strbuf_append end
+                        32 strbuf_append_char
+                        b cbuf == if
+                            tb l tb_line let ta tn in ta tn trim 60 min strbuf_append ta tn str_free end
+                        else
+                            b buf-name strbuf_append
                         end
+                        drop
                     end
                 end
             end
@@ -8572,12 +8548,12 @@ end
 # then the quickfix list's (a strlist of new strings).
 word abs-paths
     strlist_new
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get Buf.tb@ tb_path
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get Buf.tb@ tb_path
         dup if path_abs else str_copy end strlist_push
     end
-    g_qf @ da_len upto
-        g_qf @ swap da_get dup Qf.path@ swap Qf.pathn@ path_abs strlist_push
+    g_qf @ da_len for j in
+        j g_qf @ swap da_get dup Qf.path@ swap Qf.pathn@ path_abs strlist_push
     end
 end
 
@@ -8586,28 +8562,24 @@ end
 # working directory (the list abs-paths made before, freed).
 word paths-moved
     let sl in
-        g_bufs @ da_len upto
-            let i in
-                sl i strlist_get
-                let a n in
-                    n if
-                        a n path-from-cwd
-                        let pa pn in g_bufs @ i da_get Buf.tb@ pa pn tb_move_path pa pn str_free end
-                    end
+        g_bufs @ da_len for i in
+            sl i strlist_get
+            let a n in
+                n if
+                    a n path-from-cwd
+                    let pa pn in g_bufs @ i da_get Buf.tb@ pa pn tb_move_path pa pn str_free end
                 end
             end
         end
-        g_qf @ da_len upto
-            let i in
-                g_qf @ i da_get
-                let e:Qf in
-                    e.path@ e.pathn@ str_free
-                    sl g_bufs @ da_len i + strlist_get path-from-cwd
-                    let pa pn in pa e.path! pn e.pathn! end
-                end
+        g_qf @ da_len for i in
+            g_qf @ i da_get
+            let e:Qf in
+                e.path@ e.pathn@ str_free
+                sl g_bufs @ da_len i + strlist_get path-from-cwd
+                let pa pn in pa e.path! pn e.pathn! end
             end
         end
-        sl strlist_len upto sl swap strlist_get str_free end
+        sl strlist_len for j in j sl swap strlist_get str_free end
         sl strlist_free
         g_qf_buf @ if qf-refresh end
     end
@@ -8618,14 +8590,14 @@ end
 # without one, the one before for -); the files open stay the same files.
 word ex-cd
     ex-arg
-    with a n in
-        n @ 0 == if "HOME" getenv drop n swap ! a swap ! end
-        a @ n @ "-" streq if
+    let a n in
+        n 0 == if "HOME" getenv drop n! a! end
+        a n "-" streq if
             g_oldcwd @ 0 == if "no directory before" say-err ret end
-            g_oldcwd @ g_oldcwd_n @ n swap ! a swap !
+            g_oldcwd @ g_oldcwd_n @ n! a!
         end
-        n @ 0 == if "cd: a directory" say-err ret end
-        a @ n @ str_copy
+        n 0 == if "cd: a directory" say-err ret end
+        a n str_copy
         let da dn in
             # (the tree, the compiler and the files from the new one: absolute)
             ll_root @ ll_root_n @ is_absolute? not if
@@ -8641,7 +8613,7 @@ word ex-cd
             let sl oa on in
                 da dn chdir
                 dup 0 < if
-                    sl strlist_len upto sl swap strlist_get str_free end sl strlist_free
+                    sl strlist_len for j in j sl swap strlist_get str_free end sl strlist_free
                     oa on str_free
                     strerror "cannot go to " da dn str_cat ": " str_cat 2swap str_cat say-err-str
                     da dn str_free ret
@@ -8696,31 +8668,31 @@ end
 word ex-write-lines
     range-or-all lines-text
     ex-arg
-    with ta tn a n in
-        tn @ 0 > if ta @ tn @ + 1 - u8@ 10 != else 0 end if
-            ta @ tn @ "\n" str_cat ta @ tn @ str_free tn swap ! ta swap !
+    let ta tn a n in
+        tn 0 > if ta tn + 1 - u8@ 10 != else 0 end if
+            ta tn "\n" str_cat ta tn str_free tn! ta!
         end
-        a @ n @ ">>" starts_with?
+        a n ">>" starts_with?
         let app in
-            app if a @ n @ 2 - swap 2 + swap ltrim n swap ! a swap ! end
-            n @ 0 == if ctb tb_path n swap ! a swap ! end
-            n @ 0 == if ta @ tn @ str_free "no file name" say-err 0 ret end
+            app if a n 2 - swap 2 + swap ltrim n! a! end
+            n 0 == if ctb tb_path n! a! end
+            n 0 == if ta tn str_free "no file name" say-err 0 ret end
             app not if
-                a @ n @ ctb tb_path streq g_bang @ not and if
-                    ta @ tn @ str_free "a part of the buffer: :w! writes it over its file" say-err 0 ret
+                a n ctb tb_path streq g_bang @ not and if
+                    ta tn str_free "a part of the buffer: :w! writes it over its file" say-err 0 ret
                 end
-                g_bang @ not a @ n @ exists? and a @ n @ ctb tb_path streq not and if
-                    ta @ tn @ str_free "the file exists (add ! to write over it)" say-err 0 ret
+                g_bang @ not a n exists? and a n ctb tb_path streq not and if
+                    ta tn str_free "the file exists (add ! to write over it)" say-err 0 ret
                 end
             end
-            a @ n @ ta @ tn @ app if file_append else other-write end
-            dup 0 < if a @ n @ rot write-err ta @ tn @ str_free 0 ret end
+            a n ta tn app if file_append else other-write end
+            dup 0 < if a n rot write-err ta tn str_free 0 ret end
             drop
-            64 strbuf_new 34 strbuf_append_char a @ n @ strbuf_append "\" " strbuf_append
-            ta @ tn @ 10 count_byte strbuf_append_int "L, " strbuf_append tn @ strbuf_append_int
+            64 strbuf_new 34 strbuf_append_char a n strbuf_append "\" " strbuf_append
+            ta tn 10 count_byte strbuf_append_int "L, " strbuf_append tn strbuf_append_int
             app if "B appended" else "B written" end strbuf_append
             strbuf_detach say-str
-            ta @ tn @ str_free
+            ta tn str_free
             1
         end
     end
@@ -8780,8 +8752,8 @@ word ex-windo
     str_copy g_wins @ da_clone
     let a n ws in
         0 g_failed!
-        ws da_len upto
-            ws swap da_get
+        ws da_len for j in
+            j ws swap da_get
             let w in
                 g_failed @ not g_wins @ w da_find 0 >= and if g_win w ! a n ex-run end
             end
@@ -8798,8 +8770,8 @@ word ex-bufdo
     str_copy g_bufs @ da_clone
     let a n bs in
         0 g_failed!
-        bs da_len upto
-            bs swap da_get
+        bs da_len for j in
+            j bs swap da_get
             let b in
                 g_failed @ not b buf-listed? and b file-buf? and if
                     b cbuf != if g_win @ b win-show end
@@ -8819,11 +8791,9 @@ word ex-tabdo
     let a n in
         0 g_failed!
         tabs? if g_tabs @ da_len else 1 end
-        upto
-            let i in
-                g_failed @ not tabs? if i g_tabs @ da_len < else i 0 == end and if
-                    i tab-go a n ex-run
-                end
+        for i in
+            g_failed @ not tabs? if i g_tabs @ da_len < else i 0 == end and if
+                i tab-go a n ex-run
             end
         end
         a n str_free
@@ -9033,7 +9003,7 @@ word define-command-docs
     "le left" ":[range]le [N]" "the lines' indentation made N columns (none without N)" doc-cmd
     "ri right" ":[range]ri [W]" "the lines' text put at the end of W columns (80 without W)" doc-cmd
     "ce center" ":[range]ce [W]" "the lines' text put in the middle of W columns (80 without W)" doc-cmd
-    "ret retab" ":[range]ret[!] [N]" "the white space with tabs in the lines (all without a range) made again for tabstop N (spaces alone too with !; spaces only with expandtab), the text where it showed; tabstop is N then" doc-cmd
+    "ret retab" ":[range]ret[!] [N]" "the white space let tabs in the lines (all without a range) made again for tabstop N (spaces alone too with !; spaces only with expandtab), the text where it showed; tabstop is N then" doc-cmd
     "=" ":[range]=" "the number of the last line (of the range's last)" doc-cmd
     "g global" ":[range]g/RE/CMD" "CMD (a : command) on each line RE matches (the whole file without a range); :g! and :v the lines it does not match; without CMD the lines shown" doc-cmd
     "v vglobal" ":[range]v/RE/CMD" "the same as :g!" doc-cmd
@@ -9503,20 +9473,20 @@ end
 #normal-key [* | key] -> [*]
 # A key in normal or visual mode.
 word normal-key
-    with k in
+    let k in
         g_charq @ if
             g_charq @ 0 g_charq!
             # (a key that is no character: what was half typed forgotten)
-            k @ 1114111 > k @ 32 < k @ 9 != and k @ 13 != and k @ 27 != and or if drop reset-op ret end
+            k 1114111 > k 32 < k 9 != and k 13 != and k 27 != and or if drop reset-op ret end
             # (a count was this command's; the motions, " and @ see to theirs)
             dup &c-replace-char == over &mark-set-char == or over &macro-char == or
-            k @ rot call
+            k rot call
             if 0 g_count! end
             ret
         end
-        k @ 3 == if k TUI_KEY_ESC ! end
-        g_ctrlw @ if 0 g_ctrlw! k @ ctrlw-char g_ctrlw @ not if 0 g_count! end ret end
-        k @ TUI_KEY_ESC == g_pend @ da_len 0 == and if
+        k 3 == if TUI_KEY_ESC k! end
+        g_ctrlw @ if 0 g_ctrlw! k ctrlw-char g_ctrlw @ not if 0 g_count! end ret end
+        k TUI_KEY_ESC == g_pend @ da_len 0 == and if
             g_op @ g_count @ or g_regsel @ 0 >= or if reset-op ret end
             g_mode @ M_NORMAL != if visual-end clamp-normal ret end
             g_umode @ if mode-leave end
@@ -9524,14 +9494,14 @@ word normal-key
         end
         # a count
         g_pend @ da_len 0 == if
-            k @ 49 >= k @ 57 <= and k @ 48 == g_count @ 0 > and or if
-                g_count g_count @ 10 * k @ 48 - + 99999999 min !
+            k 49 >= k 57 <= and k 48 == g_count @ 0 > and or if
+                g_count g_count @ 10 * k 48 - + 99999999 min !
                 ret
             end
         end
-        g_pend k @ push
+        g_pend k push
         # the operator again: lines
-        g_op @ if g_pend @ da_len 1 == k @ g_op @ dup CM_OP == if drop 99 end == and if g_pend @ da_clear drop op-lines ret end end
+        g_op @ if g_pend @ da_len 1 == k g_op @ dup CM_OP == if drop 99 end == and if g_pend @ da_clear drop op-lines ret end end
         # (the maps :nmap :vmap :omap made, first: their keys, or held for one)
         g_xskip @ 0 g_xskip! not g_noremap @ 0 == and if
             g_op @ if XM_O elif g_mode @ M_NORMAL == if XM_N else XM_V end g_pend @ xmap-find
@@ -9609,7 +9579,7 @@ word read-only? dup qf? over dir? or over asm? or over dbg-panel? or swap hex? o
 word ro-keep
     g_mode @ M_INSERT == if g_mode M_NORMAL ! "the buffer cannot be changed" say-err end
     ctb tb_modified? not if ret end
-    100 upto drop ctb tb_modified? if ctb tb_undo drop end end
+    100 for ctb tb_modified? if ctb tb_undo drop end end
     clamp-normal
     "the buffer cannot be changed" say-err
 end
@@ -9630,11 +9600,9 @@ end
 # The cursor to the line that is the text, when there is one.
 word dir-find-line
     let a n in
-        nlines upto
-            let l in
-                l ltext 2dup a n streq -rot str_free
-                if l lstart cpos! set-want ret end
-            end
+        nlines for l in
+            l ltext 2dup a n streq -rot str_free
+            if l lstart cpos! set-want ret end
         end
     end
 end
@@ -9655,13 +9623,13 @@ end
 # the window (../ the one above).
 word dir-enter
     cline ltext dup
-    with a on n in
-        n @ 0 > if a @ n @ + 1 - u8@ 47 == else 0 end if n n @ 1 - ! end
-        n @ 0 == if a @ on @ str_free ret end
-        a @ n @ ".." streq if a @ on @ str_free dir-up ret end
-        cbuf Buf.dir@ cbuf Buf.dirn@ a @ n @ path_join
+    let a on n in
+        n 0 > if a n + 1 - u8@ 47 == else 0 end if n 1 - n! end
+        n 0 == if a on str_free ret end
+        a n ".." streq if a on str_free dir-up ret end
+        cbuf Buf.dir@ cbuf Buf.dirn@ a n path_join
         2dup dir-show str_free
-        a @ on @ str_free
+        a on str_free
     end
 end
 
@@ -9867,7 +9835,7 @@ global g_stackline              # :set stackline: only on the cursor's line
 #shints-clear [*] -> [*]
 word shints-clear
     g_shints @ 0 == if 8 da_new g_shints! ret end
-    g_shints @ da_len 4 / upto 4 * 2 + g_shints @ over da_get g_shints @ rot 1 + da_get str_free end
+    g_shints @ da_len 4 / for j in j 4 * 2 + g_shints @ over da_get g_shints @ rot 1 + da_get str_free end
     g_shints @ da_clear g_shints!
 end
 
@@ -9882,29 +9850,27 @@ word stack-hints
     analyse not if g_shints @ ret end
     0 _ll_ftoks
     let toks in
-        ll_ndefs upto
-            let d in
-                d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
-                    d ll_stack_rows
-                    let rows in
-                        rows da_len 2 / upto
-                            2 *
-                            let r in
-                                toks rows r da_get 2 ll_tok
-                                let line in
-                                    # (a line's last row)
-                                    r 2 + rows da_len < if toks rows r 2 + da_get 2 ll_tok line == else 0 end
-                                    not if
-                                        g_shints @ line da_push toks rows r da_get 1 ll_tok da_push
-                                        rows r 1 + da_get ll_stack_text
-                                        let ha hn in ha da_push hn da_push end
-                                        g_shints!
-                                    end
+        ll_ndefs for d in
+            d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
+                d ll_stack_rows
+                let rows in
+                    rows da_len 2 / for j in
+                        j 2 *
+                        let r in
+                            toks rows r da_get 2 ll_tok
+                            let line in
+                                # (a line's last row)
+                                r 2 + rows da_len < if toks rows r 2 + da_get 2 ll_tok line == else 0 end
+                                not if
+                                    g_shints @ line da_push toks rows r da_get 1 ll_tok da_push
+                                    rows r 1 + da_get ll_stack_text
+                                    let ha hn in ha da_push hn da_push end
+                                    g_shints!
                                 end
                             end
                         end
-                        rows ll_rows_free
                     end
+                    rows ll_rows_free
                 end
             end
         end
@@ -9973,7 +9939,7 @@ end
 #block-opener? [*, addr | len] -> [* | flag]
 # Whether the word opens a block that an end closes (if aside).
 word block-opener?
-    let a n in "word while for upto range with let defer arena-scope task-group task-group-ms and-if or-if match struct cstruct cunion begin private" a n word-in? end
+    let a n in "word while for range let defer arena-scope task-group task-group-ms and-if or-if match struct cstruct cunion begin private" a n word-in? end
 end
 
 #def-end-tok [*, toks, text, text_len | i] -> [* | e]
@@ -9982,20 +9948,20 @@ end
 word def-end-tok
     let toks ta tn i in
         0 i 1 +
-        with depth j in
-            while j @ toks ll_ntoks < do
-                toks j @ 4 ll_tok LK_WORD == if
-                    ta tn toks j @ ll_text
+        let depth j in
+            while j toks ll_ntoks < do
+                toks j 4 ll_tok LK_WORD == if
+                    ta tn toks j ll_text
                     let xa xn in
                         xa xn "end" streq xa xn "again" streq or xa xn "elif" streq or if
-                            depth @ 0 == if j @ ret end
-                            depth depth @ 1 - !
+                            depth 0 == if j ret end
+                            depth 1 - depth!
                         elif xa xn block-opener? xa xn "if" streq or if
-                            depth depth @ 1 + !
+                            depth 1 + depth!
                         end
                     end
                 end
-                j j @ 1 + !
+                j 1 + j!
             end
             -1
         end
@@ -10050,8 +10016,8 @@ end
 # the document's words with the change in what says them are forgotten.
 word cts-moved
     g_kinds_ct @ da_data
-    g_kinds_ct @ da_len 2 / upto
-        let ct d in
+    g_kinds_ct @ da_len 2 / for j in
+        j let ct d in
             ct d 16 * + @ if
                 d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
                     ct d 16 * + 8 +
@@ -10097,7 +10063,7 @@ end
 #kinds-run [*, from, to | show] -> [*, at | outside]
 # Goes through the words of the current L2 buffer from the offset FROM,
 # outside of every definition, up to TO: those that end after SHOW are put
-# in g_kinds, coloured by kind: locals (with's names, a named for, upto or
+# in g_kinds, coloured by kind: locals (let's names, a named for's or
 # range's, where they are seen, the operands an :asm word declares), and the
 # words naming macros, :asm words and compile-time words.  Where it
 # stopped (a token's start, or the text's end), and whether that is outside
@@ -10107,81 +10073,81 @@ word kinds-run
     let from to show in
         0 _ll_ftoks g_ana_text @ g_ana_textn @ strlist_new 16 da_new 0 from ll_tok_index 0 max 0
         g_kinds_safe @ da_last
-        with toks ta tn locs blk i def safe in
-            while i @ toks @ ll_ntoks < if toks @ i @ 0 ll_tok to < else 0 end do
+        let toks ta tn locs blk i def safe in
+            while i toks ll_ntoks < if toks i 0 ll_tok to < else 0 end do
                 # (a place to begin at, every 2000 bytes or so)
-                blk @ da_len locs @ strlist_len or def @ or not if
-                    toks @ i @ 0 ll_tok
+                blk da_len locs strlist_len or def or not if
+                    toks i 0 ll_tok
                     let at in
-                        at safe @ 2000 + >= if safe at ! g_kinds_safe @ at da_push g_kinds_safe! end
+                        at safe 2000 + >= if at safe! g_kinds_safe @ at da_push g_kinds_safe! end
                     end
                 end
-                toks @ i @ 4 ll_tok LK_WORD == if
-                    ta @ tn @ toks @ i @ ll_text
-                    with xa xn in
-                        xa @ xn @ "with" streq xa @ xn @ "let" streq or if
-                            blk @ locs @ strlist_len da_push blk swap !
-                            i i @ 1 + !
-                            while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_WORD == if ta @ tn @ toks @ i @ ll_text "in" streq not else 0 end else 0 end do
-                                locs @ ta @ tn @ toks @ i @ ll_text local-name strlist_push locs swap !
-                                toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
-                                i i @ 1 + !
+                toks i 4 ll_tok LK_WORD == if
+                    ta tn toks i ll_text
+                    let xa xn in
+                        xa xn "let" streq if
+                            blk locs strlist_len da_push blk!
+                            i 1 + i!
+                            while i toks ll_ntoks < if toks i 4 ll_tok LK_WORD == if ta tn toks i ll_text "in" streq not else 0 end else 0 end do
+                                locs ta tn toks i ll_text local-name strlist_push locs!
+                                toks i 0 ll_tok toks i 1 ll_tok HL_LOCAL kinds-add
+                                i 1 + i!
                             end
-                            i i @ 1 + !
-                        elif "for upto range" xa @ xn @ word-in? if
-                            blk @ locs @ strlist_len da_push blk swap !
-                            i @ 2 + toks @ ll_ntoks < if toks @ i @ 1 + 4 ll_tok LK_WORD == ta @ tn @ toks @ i @ 2 + ll_text "in" streq and else 0 end
+                            i 1 + i!
+                        elif "for range" xa xn word-in? if
+                            blk locs strlist_len da_push blk!
+                            i 2 + toks ll_ntoks < if toks i 1 + 4 ll_tok LK_WORD == ta tn toks i 2 + ll_text "in" streq and else 0 end
                             if
-                                locs @ ta @ tn @ toks @ i @ 1 + ll_text strlist_push locs swap !
-                                toks @ i @ 1 + 0 ll_tok toks @ i @ 1 + 1 ll_tok HL_LOCAL kinds-add
-                                i i @ 3 + !
+                                locs ta tn toks i 1 + ll_text strlist_push locs!
+                                toks i 1 + 0 ll_tok toks i 1 + 1 ll_tok HL_LOCAL kinds-add
+                                i 3 + i!
                             else
-                                i i @ 1 + !
+                                i 1 + i!
                             end
-                        elif xa @ xn @ "macro" streq if
+                        elif xa xn "macro" streq if
                             # (its body: to the ;)
-                            while i @ toks @ ll_ntoks < if toks @ i @ 4 ll_tok LK_PUNCT == if ta @ tn @ toks @ i @ ll_text ";" streq not else 1 end else 0 end do i i @ 1 + ! end
-                            i i @ 1 + !
-                        elif "end again elif" xa @ xn @ word-in? if
-                            blk @ da_len if blk @ da_pop let b2 v in locs @ v 2 * da_truncate locs swap ! blk b2 ! end end
-                            i i @ 1 + !
-                        elif xa @ xn @ block-opener? xa @ xn @ "if" streq or if
-                            blk @ locs @ strlist_len da_push blk swap !
-                            "word struct cstruct cunion" xa @ xn @ word-in? def swap !
-                            i i @ 1 + !
-                        elif xa @ xn @ ":asm" streq if
+                            while i toks ll_ntoks < if toks i 4 ll_tok LK_PUNCT == if ta tn toks i ll_text ";" streq not else 1 end else 0 end do i 1 + i! end
+                            i 1 + i!
+                        elif "end again elif" xa xn word-in? if
+                            blk da_len if blk da_pop let b2 v in locs v 2 * da_truncate locs! b2 blk! end end
+                            i 1 + i!
+                        elif xa xn block-opener? xa xn "if" streq or if
+                            blk locs strlist_len da_push blk!
+                            "word struct cstruct cunion" xa xn word-in? def!
+                            i 1 + i!
+                        elif xa xn ":asm" streq if
                             # (the operands it declares)
-                            toks @ i @ ll_asm_decl_end
+                            toks i ll_asm_decl_end
                             let j in
-                                j i @ - 2 - 0 max upto k in
-                                    i @ 2 + k +
+                                j i - 2 - 0 max for k in
+                                    i 2 + k +
                                     let o in
-                                        ta @ tn @ toks @ o ll_asm_operand? if toks @ o 0 ll_tok toks @ o 1 ll_tok HL_LOCAL kinds-add end
+                                        ta tn toks o ll_asm_operand? if toks o 0 ll_tok toks o 1 ll_tok HL_LOCAL kinds-add end
                                     end
                                 end
-                                i j !
+                                j i!
                             end
-                        elif "const global sized_global field cfield extern callback import embed" xa @ xn @ word-in? if
-                            def 1 ! i i @ 1 + !
+                        elif "const global sized_global field cfield extern callback import embed" xa xn word-in? if
+                            1 def! i 1 + i!
                         else
-                            def @ if
-                                def 0 !
-                            elif locs @ xa @ xn @ local-use strlist_index_of 0 >= xa @ xn @ ta @ tn @ toks @ i @ 1 ll_tok quotation-open? not and if
-                                toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok HL_LOCAL kinds-add
-                            elif toks @ i @ 1 ll_tok show > if
-                                xa @ xn @ word-kind
-                                let c in c if toks @ i @ 0 ll_tok toks @ i @ 1 ll_tok c kinds-add end end
+                            def if
+                                0 def!
+                            elif locs xa xn local-use strlist_index_of 0 >= xa xn ta tn toks i 1 ll_tok quotation-open? not and if
+                                toks i 0 ll_tok toks i 1 ll_tok HL_LOCAL kinds-add
+                            elif toks i 1 ll_tok show > if
+                                xa xn word-kind
+                                let c in c if toks i 0 ll_tok toks i 1 ll_tok c kinds-add end end
                             end
-                            i i @ 1 + !
+                            i 1 + i!
                         end
                     end
                 else
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
-            i @ toks @ ll_ntoks < if toks @ i @ 0 ll_tok else tn @ end
-            blk @ da_len locs @ strlist_len or def @ or not
-            locs @ strlist_free blk @ da_free
+            i toks ll_ntoks < if toks i 0 ll_tok else tn end
+            blk da_len locs strlist_len or def or not
+            locs strlist_free blk da_free
         end
     end
 end
@@ -10221,15 +10187,15 @@ word kinds-moved
     let before after n in
         n after - 0 max da_new
         let rest in
-            n after - 0 max upto after + g_kinds_safe @ swap da_get ll_kept_off @ + rest swap da_push drop end
+            n after - 0 max for j in j after + g_kinds_safe @ swap da_get ll_kept_off @ + rest swap da_push drop end
             g_kinds_safe @ before da_truncate g_kinds_safe!
             rest da_len if
                 g_kinds_safe @ da_last rest 0 da_get 1 62 shl kinds-run
                 let at outside in
                     outside at rest 0 da_get == and if
                         # (it may have put the first there itself)
-                        rest da_len upto
-                            rest swap da_get
+                        rest da_len for j in
+                            j rest swap da_get
                             dup g_kinds_safe @ da_last > if g_kinds_safe @ swap da_push g_kinds_safe! else drop end
                         end
                     end
@@ -10269,24 +10235,24 @@ word kinds-line
         let ls ks in
             # (the first that ends past the line's start)
             0 ks da_len 3 /
-            with lo hi in
-                while lo @ hi @ < do
-                    lo @ hi @ + 2 /
-                    let m in ks m 3 * 1 + da_get ls <= if lo m 1 + ! else hi m ! end end
+            let lo hi in
+                while lo hi < do
+                    lo hi + 2 /
+                    let m in ks m 3 * 1 + da_get ls <= if m 1 + lo! else m hi! end end
                 end
-                lo @ 3 * ks da_len >= if 0 ret end
-                ks lo @ 3 * da_get ls n + >= if 0 ret end
+                lo 3 * ks da_len >= if 0 ret end
+                ks lo 3 * da_get ls n + >= if 0 ret end
                 g_semb @ 0 == if 256 strbuf_new g_semb! end
                 g_semb @ strbuf_reset drop
-                n upto drop g_semb @ 0 strbuf_append_char drop end
-                lo @ 3 *
-                with j in
-                    while j @ ks da_len < if ks j @ da_get ls n + < else 0 end do
-                        ks j @ da_get ls - 0 max ks j @ 1 + da_get ls - n min ks j @ 2 + da_get
-                        with p q c in
-                            q @ p @ - 0 max upto p @ + g_semb @ strbuf_data swap + c @ u8! end
+                n for g_semb @ 0 strbuf_append_char drop end
+                lo 3 *
+                let j in
+                    while j ks da_len < if ks j da_get ls n + < else 0 end do
+                        ks j da_get ls - 0 max ks j 1 + da_get ls - n min ks j 2 + da_get
+                        let p q c in
+                            q p - 0 max for j in j p + g_semb @ strbuf_data swap + c u8! end
                         end
-                        j j @ 3 + !
+                        j 3 + j!
                     end
                 end
                 1
@@ -10302,10 +10268,10 @@ word name-at-cursor
     let a n p in
         p n < if a p + u8@ byte-class 0 != else 0 end not if a n str_free "" str_copy ret end
         p p
-        with st e in
-            while st @ 0 > if a st @ 1 - + u8@ byte-class 0 != else 0 end do st st @ 1 - ! end
-            while e @ n < if a e @ + u8@ byte-class 0 != else 0 end do e e @ 1 + ! end
-            a st @ + e @ st @ - str_copy
+        let st e in
+            while st 0 > if a st 1 - + u8@ byte-class 0 != else 0 end do st 1 - st! end
+            while e n < if a e + u8@ byte-class 0 != else 0 end do e 1 + e! end
+            a st + e st - str_copy
         end
         a n str_free
     end
@@ -10500,8 +10466,8 @@ word asm-mangle
     let a n in
         64 strbuf_new "w_" strbuf_append
         n if a u8@ is_digit? if "_" strbuf_append end end
-        n upto
-            a + u8@
+        n for j in
+            j a + u8@
             let c in
                 c is_alnum? c 95 == or if c strbuf_append_char else
                     95 strbuf_append_char "0123456789abcdef" drop c 4 shr + u8@ strbuf_append_char
@@ -10531,15 +10497,13 @@ word asm-word-here
     end
     0 _ll_ftoks
     let toks in
-        ll_ndefs upto
-            let d in
-                d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
-                    d ll_body
-                    let f t in
-                        f 0 > t toks ll_ntoks < and if
-                            toks f 1 - 0 ll_tok cpos <= toks t 1 ll_tok cpos >= and if
-                                d ll_def_name str_copy ret
-                            end
+        ll_ndefs for d in
+            d 3 ll_def 0 == d 2 ll_def LD_WORD == and if
+                d ll_body
+                let f t in
+                    f 0 > t toks ll_ntoks < and if
+                        toks f 1 - 0 ll_tok cpos <= toks t 1 ll_tok cpos >= and if
+                            d ll_def_name str_copy ret
                         end
                     end
                 end
@@ -10576,25 +10540,25 @@ end
 word asm-size
     let ma mn la ln in
         ma mn lines -1 -1
-        with sl at sz in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
+        let sl at sz in
+            sl strlist_len for j in
+                j sl swap strlist_get
                 let xa xn in
                     xn 19 > if
                         xa 17 + u8@
                         let ty in
-                            at @ 0 >= sz @ 0 < and ty 84 == and if
-                                xa 16 parse_hex if at @ - sz swap ! else drop end
+                            at 0 >= sz 0 < and ty 84 == and if
+                                xa 16 parse_hex if at - sz! else drop end
                             end
-                            at @ 0 < xa 19 + xn 19 - la ln streq and if
-                                xa 16 parse_hex if at swap ! else drop end
+                            at 0 < xa 19 + xn 19 - la ln streq and if
+                                xa 16 parse_hex if at! else drop end
                             end
                         end
                     end
                 end
             end
-            sl @ strlist_free
-            sz @
+            sl strlist_free
+            sz
         end
     end
 end
@@ -10603,79 +10567,77 @@ end
 # The pane's text for the build's results (its header, then the word's
 # code, or the build's errors), g_asm_map made for it (a new string).
 word asm-text
-    with aa an ma mn oa on code in
+    let aa an ma mn oa on code in
         g_asm_map @ if g_asm_map @ da_free end 64 da_new g_asm_map!
         g_asm_word @ strbuf_str asm-mangle
-        with la ln in
+        let la ln in
             1024 strbuf_new "; " strbuf_append g_asm_word @ strbuf_str strbuf_append
-            code @ if
+            code if
                 "  -O" strbuf_append g_asm_o @ strbuf_append_int ": the build failed\n" strbuf_append
                 g_asm_map @ -1 da_push g_asm_map!
                 # (the copy's name in the messages: the file's)
-                oa @ on @ g_asm_copy @ strbuf_str path_base_of g_asm_src @ buf-abs
+                oa on g_asm_copy @ strbuf_str path_base_of g_asm_src @ buf-abs
                 let pa pn in pa pn path_base_of replace pa pn str_free end
                 let ra rn in ra rn strbuf_append ra rn str_free end
-                oa @ on @ lines
+                oa on lines
                 let el in
-                    el strlist_len upto drop g_asm_map @ -1 da_push g_asm_map! end
+                    el strlist_len for g_asm_map @ -1 da_push g_asm_map! end
                     el strlist_free
                 end
-                la @ ln @ str_free
+                la ln str_free
                 strbuf_detach ret
             end
-            aa @ an @ lines -1 0 -1 la @ ln @ ":" str_cat
-            with sb sl from size cur lca lcn in
+            aa an lines -1 0 -1 la ln ":" str_cat
+            let sb sl from size cur lca lcn in
                 # (the label's line, then its code to the next symbol's)
-                sl @ strlist_len upto
-                    let i in
-                        from @ 0 < if sl @ i strlist_get lca @ lcn @ streq if from i ! end end
-                    end
+                sl strlist_len for i in
+                    from 0 < if sl i strlist_get lca lcn streq if i from! end end
                 end
-                lca @ lcn @ str_free
-                ma @ mn @ la @ ln @ asm-size size swap !
-                sb @ "  " strbuf_append size @ 0 < if "?" strbuf_append else size @ strbuf_append_int end
+                lca lcn str_free
+                ma mn la ln asm-size size!
+                sb "  " strbuf_append size 0 < if "?" strbuf_append else size strbuf_append_int end
                 " bytes  -O" strbuf_append g_asm_o @ strbuf_append_int 10 strbuf_append_char drop
                 g_asm_map @ -1 da_push g_asm_map!
-                from @ 0 < if
-                    sb @ "; no code: not compiled (not reached, or inlined)\n" strbuf_append drop
+                from 0 < if
+                    sb "; no code: not compiled (not reached, or inlined)\n" strbuf_append drop
                     g_asm_map @ -1 da_push g_asm_map!
                 else
-                    from @ 1 +
-                    with i in
-                        while i @ sl @ strlist_len < if
-                            sl @ i @ strlist_get
+                    from 1 +
+                    let i in
+                        while i sl strlist_len < if
+                            sl i strlist_get
                             let xa xn in
                                 xn 0 == if 1 else
                                     xa u8@ dup 32 == over 9 == or swap 46 == or xa xn "L_" starts_with? or
                                 end
                             end
                         else 0 end do
-                            sl @ i @ strlist_get
-                            with xa xn in
-                                xa @ xn @ asm-annot
-                                with fa fn l in
-                                    fn @ if fa @ fn @ g_asm_copy @ strbuf_str path_base_of streq else 0 end
+                            sl i strlist_get
+                            let xa xn in
+                                xa xn asm-annot
+                                let fa fn l in
+                                    fn if fa fn g_asm_copy @ strbuf_str path_base_of streq else 0 end
                                     if
                                         # (the copy's name: the file's)
-                                        sb @ xa @ fa @ xa @ - strbuf_append g_asm_src @ buf-abs
+                                        sb xa fa xa - strbuf_append g_asm_src @ buf-abs
                                         let pa pn in pa pn path_base_of strbuf_append pa pn str_free end
-                                        fa @ fn @ + xa @ xn @ + fa @ fn @ + - strbuf_append drop
-                                        l @ 1 - cur swap !
+                                        fa fn + xa xn + fa fn + - strbuf_append drop
+                                        l 1 - cur!
                                     else
-                                        fn @ if cur -1 ! end
-                                        sb @ xa @ xn @ strbuf_append drop
+                                        fn if -1 cur! end
+                                        sb xa xn strbuf_append drop
                                     end
                                 end
-                                sb @ 10 strbuf_append_char drop
-                                g_asm_map @ cur @ da_push g_asm_map!
+                                sb 10 strbuf_append_char drop
+                                g_asm_map @ cur da_push g_asm_map!
                             end
-                            i i @ 1 + !
+                            i 1 + i!
                         end
                     end
                 end
-                sl @ strlist_free
-                la @ ln @ str_free
-                sb @ strbuf_detach
+                sl strlist_free
+                la ln str_free
+                sb strbuf_detach
             end
         end
     end
@@ -10790,14 +10752,14 @@ end
 #asm-window [*] -> [* | win]
 # The window that shows the pane, 0 for none.
 word asm-window
-    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ asm? if ret end drop end
+    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ asm? if ret end drop end
     0
 end
 
 #src-window [*] -> [* | win]
 # A window that shows the pane's source, 0 for none.
 word src-window
-    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ g_asm_src @ == if ret end drop end
+    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ g_asm_src @ == if ret end drop end
     0
 end
 
@@ -10810,30 +10772,30 @@ word ex-asm
     ex-arg split_ws
     let args in
         "" str_copy
-        with wa wn in
-            args strlist_len upto
-                args swap strlist_get
+        let wa wn in
+            args strlist_len for j in
+                j args swap strlist_get
                 let xa xn in
                     xn 3 == xa xn "-O" starts_with? and if
                         xa 2 + u8@ 48 - dup 0 >= over 3 <= and if g_asm_o! else drop end
                     else
-                        wa @ wn @ str_free xa xn str_copy wn swap ! wa swap !
+                        wa wn str_free xa xn str_copy wn! wa!
                     end
                 end
             end
             args strlist_free
             cbuf asm? if
-                g_asm_src @ 0 == if wa @ wn @ str_free "asm: its file's buffer is gone" say-err ret end
-                wn @ if g_asm_word @ strbuf_reset wa @ wn @ strbuf_append drop end
+                g_asm_src @ 0 == if wa wn str_free "asm: its file's buffer is gone" say-err ret end
+                wn if g_asm_word @ strbuf_reset wa wn strbuf_append drop end
             else
-                cbuf l2-file? not if wa @ wn @ str_free "asm: not an L2 file" say-err ret end
-                wn @ 0 == if wa @ wn @ str_free asm-word-here wn swap ! wa swap ! end
-                wn @ 0 == if wa @ wn @ str_free "asm: no word here" say-err ret end
+                cbuf l2-file? not if wa wn str_free "asm: not an L2 file" say-err ret end
+                wn 0 == if wa wn str_free asm-word-here wn! wa! end
+                wn 0 == if wa wn str_free "asm: no word here" say-err ret end
                 cbuf g_asm_src!
-                g_asm_word @ strbuf_reset wa @ wn @ strbuf_append drop
+                g_asm_word @ strbuf_reset wa wn strbuf_append drop
                 cline g_asm_sl!
             end
-            wa @ wn @ str_free
+            wa wn str_free
         end
     end
     # (the pane: at the right of the file's window, which stays the current one)
@@ -10896,12 +10858,12 @@ word effect-items
     let a n in
         a n str_copy
         let ca cn in
-            cn upto ca + dup u8@ dup 44 == swap 124 == or if 32 u8! else drop end end
+            cn for j in j ca + dup u8@ dup 44 == swap 124 == or if 32 u8! else drop end end
             ca cn split_ws
             let sl in
                 0
-                sl strlist_len upto
-                    sl swap strlist_get
+                sl strlist_len for j in
+                    j sl swap strlist_get
                     let xa xn in
                         xa xn "..." streq if drop -1000000 end
                         xa xn "*" streq not if 1 + end
@@ -10960,13 +10922,13 @@ global g_eff_defs               # the :effect picker's definitions (a dyn_arr), 
 # the analysis of the buffer read.
 word ex-effect
     ex-arg
-    with ea en in
-        ea @ en @ effect-shape
-        with qi qo ok in
-            ok @ not if "effect: a stack effect, as [*, ptr | int] -> [* | int]" say-err ret end
+    let ea en in
+        ea en effect-shape
+        let qi qo ok in
+            ok not if "effect: a stack effect, as [*, ptr | int] -> [* | int]" say-err ret end
             cbuf "workspaceSymbolProvider" lsp-cap
             dup if
-                "effect:" ea @ en @ str_cat
+                "effect:" ea en str_cat
                 let qa qn in LQ_WSYM qa qn lsp-symbols qa qn str_free end
                 ret
             end
@@ -10974,33 +10936,31 @@ word ex-effect
             analyse not if "effect: not an L2 file" say-err ret end
             g_eff_defs @ if g_eff_defs @ da_free end 16 da_new g_eff_defs!
             strlist_new
-            with sl in
-                ll_ndefs upto
-                    with d in
-                        d @ ll_effect
-                        with fa fn in
-                            fn @ if
-                                fa @ fn @ effect-shape
-                                with ni no fok in
-                                    fok @ ni @ qi @ == and no @ qo @ == and d @ ll_def_name ll_find d @ == and if
-                                        64 strbuf_new d @ ll_def_name strbuf_append "  " strbuf_append fa @ fn @ strbuf_append
-                                        "  " strbuf_append ll_paths @ d @ 3 ll_def strlist_get path_base_of strbuf_append
-                                        strbuf_detach
-                                        let xa xn in sl @ xa xn strlist_push sl swap ! end
-                                        g_eff_defs @ d @ da_push g_eff_defs!
-                                    end
+            let sl in
+                ll_ndefs for d in
+                    d ll_effect
+                    let fa fn in
+                        fn if
+                            fa fn effect-shape
+                            let ni no fok in
+                                fok ni qi == and no qo == and d ll_def_name ll_find d == and if
+                                    64 strbuf_new d ll_def_name strbuf_append "  " strbuf_append fa fn strbuf_append
+                                    "  " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base_of strbuf_append
+                                    strbuf_detach
+                                    let xa xn in sl xa xn strlist_push sl! end
+                                    g_eff_defs @ d da_push g_eff_defs!
                                 end
                             end
                         end
                     end
                 end
-                sl @ strlist_len 0 == if sl @ lsp-sl-free "effect: no word has that shape" say-err ret end
+                sl strlist_len 0 == if sl lsp-sl-free "effect: no word has that shape" say-err ret end
                 # (the picker's strings copied: it takes its list)
                 strlist_new
-                with pl in
-                    sl @ strlist_len upto sl @ swap strlist_get str_copy let xa xn in pl @ xa xn strlist_push pl swap ! end end
-                    g_eff_list @ if g_eff_list @ lsp-sl-free end sl @ g_eff_list!
-                    pl @ "words with that effect" &effect-chosen quot pick-from
+                let pl in
+                    sl strlist_len for j in j sl swap strlist_get str_copy let xa xn in pl xa xn strlist_push pl! end end
+                    g_eff_list @ if g_eff_list @ lsp-sl-free end sl g_eff_list!
+                    pl "words with that effect" &effect-chosen quot pick-from
                 end
             end
         end
@@ -11067,17 +11027,17 @@ word rename-in
         b.tb@ tb_text
         let ta tn in
             ta tn ll_tokens 16 da_new
-            with toks at in
+            let toks at in
                 0
-                while dup toks @ ll_ntoks < do
-                    toks @ over 4 ll_tok LK_WORD == if
-                        ta tn toks @ 3 pick ll_text na nn _ls_name_skip
-                        dup 0 >= if toks @ 2 pick 0 ll_tok + at @ swap da_push at swap ! else drop end
+                while dup toks ll_ntoks < do
+                    toks over 4 ll_tok LK_WORD == if
+                        ta tn toks 3 pick ll_text na nn _ls_name_skip
+                        dup 0 >= if toks 2 pick 0 ll_tok + at swap da_push at! else drop end
                     end
                     1 +
                 end
                 drop
-                toks @ da_free
+                toks da_free
                 # (and the effect comments that name it: #NAME [...)
                 0
                 while dup tn < do
@@ -11085,7 +11045,7 @@ word rename-in
                     over nn + 2 + tn <= and if
                         ta over + u8@ 35 == if
                             ta over + 1 + nn na nn streq ta 2 pick + 1 + nn + u8@ 32 == and if
-                                at @ over 1 + da_push at swap !
+                                at over 1 + da_push at!
                             end
                         end
                     end
@@ -11093,8 +11053,8 @@ word rename-in
                     dup 0 < if drop drop tn else + 1 + end
                 end
                 drop
-                at @ da_sort at swap !
-                b at @ nn ra rn rename-at
+                at da_sort at!
+                b at nn ra rn rename-at
             end
             ta tn str_free
         end
@@ -11130,43 +11090,43 @@ word ex-rename
         ra rn oa on 2dup ll_global_part _ls_new_name str_copy ra rn str_free
         oa on name-of-global oa on str_free
     end
-    with ra rn na nn in
-        nn @ 0 == if "rename: no word at the cursor" say-err ra @ rn @ str_free na @ nn @ str_free ret end
-        na @ nn @ ll_find
-        with d in
-            d @ 0 < if
-                "rename: no definition of " na @ nn @ str_cat say-err-str
-                ra @ rn @ str_free na @ nn @ str_free ret
+    let ra rn na nn in
+        nn 0 == if "rename: no word at the cursor" say-err ra rn str_free na nn str_free ret end
+        na nn ll_find
+        let d in
+            d 0 < if
+                "rename: no definition of " na nn str_cat say-err-str
+                ra rn str_free na nn str_free ret
             end
-            d @ 3 ll_def 0 != if
-                ll_paths @ d @ 3 ll_def strlist_get
-                with fa fn in
-                    fa @ fn @ buf-find 0 == if
-                        "rename: " na @ nn @ str_cat " is defined in " str_cat fa @ fn @ path_base str_cat
+            d 3 ll_def 0 != if
+                ll_paths @ d 3 ll_def strlist_get
+                let fa fn in
+                    fa fn buf-find 0 == if
+                        "rename: " na nn str_cat " is defined in " str_cat fa fn path_base str_cat
                         ", which is not open" str_cat say-err-str
-                        ra @ rn @ str_free na @ nn @ str_free ret
+                        ra rn str_free na nn str_free ret
                     end
                 end
             end
         end
         0 0
-        with count bufs in
-            g_bufs @ da_len upto
-                g_bufs @ swap da_get
+        let count bufs in
+            g_bufs @ da_len for j in
+                j g_bufs @ swap da_get
                 let b in
                     b term? not b l2-file? and if
-                        b na @ nn @ ra @ rn @ rename-in
-                        dup if count count @ 2 pick + ! bufs bufs @ 1 + ! end
+                        b na nn ra rn rename-in
+                        dup if &count count 2 pick + ! bufs 1 + bufs! end
                         drop
                     end
                 end
             end
-            64 strbuf_new "renamed " strbuf_append count @ strbuf_append_int
-            " in " strbuf_append bufs @ strbuf_append_int
-            bufs @ 1 == if " buffer" else " buffers" end strbuf_append
+            64 strbuf_new "renamed " strbuf_append count strbuf_append_int
+            " in " strbuf_append bufs strbuf_append_int
+            bufs 1 == if " buffer" else " buffers" end strbuf_append
             dup strbuf_str str_copy say-str strbuf_free
         end
-        ra @ rn @ str_free na @ nn @ str_free
+        ra rn str_free na nn str_free
     end
 end command "rename"
 
@@ -11177,16 +11137,16 @@ word c-format
     cbuf "documentFormattingProvider" lsp-cap dup if lsp-format ret end drop
     cbuf l2-file? not if "fmt: not an L2 file" say-err ret end
     cline ctb tb_text
-    with l a n in
-        a @ n @ l2fmt_format
-        with fa fn in
-            fa @ fn @ a @ n @ streq if "already formatted" say else
-                ctb 0 n @ fa @ fn @ tb_replace
-                l @ nlines 1 - min first-nonblank cpos!
+    let l a n in
+        a n l2fmt_format
+        let fa fn in
+            fa fn a n streq if "already formatted" say else
+                ctb 0 n fa fn tb_replace
+                l nlines 1 - min first-nonblank cpos!
             end
-            fa @ fn @ str_free
+            fa fn str_free
         end
-        a @ n @ str_free
+        a n str_free
     end
 end command "fmt"
 
@@ -11210,8 +11170,8 @@ end
 word diags-clear
     Buf.diags@
     let ds in
-        ds da_len upto
-            ds swap da_get
+        ds da_len for j in
+            j ds swap da_get
             dup Diag.msg@ over Diag.msgn@ str_free
             dup Diag.rec@ if dup Diag.rec@ json_free end
             hfree
@@ -11253,8 +11213,8 @@ word diags-parse
         b diags-clear
         oa on lines
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get trim
+            sl strlist_len for j in
+                j sl swap strlist_get trim
                 2dup "{" starts_with? if json_parse else 2drop 0 end
                 let r in
                     r if
@@ -11339,12 +11299,12 @@ end
 # What the compiler wrote, read into g_chk_out (until it would block).
 word chk-read-all
     4096 alloc 1
-    with fd buf go in
-        while go @ do
-            fd @ buf @ 4096 read
-            dup 0 <= if drop go 0 ! else g_chk_out @ buf @ rot strbuf_append drop end
+    let fd buf go_ in
+        while go_ do
+            fd buf 4096 read
+            dup 0 <= if drop 0 go_! else g_chk_out @ buf rot strbuf_append drop end
         end
-        buf @ 4096 free
+        buf 4096 free
     end
 end
 
@@ -11444,17 +11404,17 @@ end
 # The worst diagnostic on the line, 0 for none.
 word diag-at-line
     0
-    with l best in
-        cbuf Buf.diags@ dup da_len upto
-            over swap da_get
-            dup Diag.line@ l @ == if
-                best @ 0 == if best over ! end
-                dup Diag.sev@ best @ Diag.sev@ < if best over ! end
+    let l best in
+        cbuf Buf.diags@ dup da_len for j in
+            j over swap da_get
+            dup Diag.line@ l == if
+                best 0 == if &best over ! end
+                dup Diag.sev@ best Diag.sev@ < if &best over ! end
             end
             drop
         end
         drop
-        best @
+        best
     end
 end
 
@@ -11462,18 +11422,18 @@ end
 # The attribute with the diagnostics' marks at the line's byte: curly
 # underlined, red for an error, yellow for a warning, blue for a note.
 word diag-attr
-    with l at a in
-        cbuf Buf.diags@ dup da_len upto
-            over swap da_get
-            dup Diag.line@ l @ == if
-                dup Diag.col@ at @ <= over Diag.col@ 2 pick Diag.len@ + at @ > and if
-                    dup Diag.sev@ diag-color a @ TUI_UNDERCURL bor swap tui_fg a swap !
+    let l at a in
+        cbuf Buf.diags@ dup da_len for j in
+            j over swap da_get
+            dup Diag.line@ l == if
+                dup Diag.col@ at <= over Diag.col@ 2 pick Diag.len@ + at > and if
+                    dup Diag.sev@ diag-color a TUI_UNDERCURL bor swap tui_fg a!
                 end
             end
             drop
         end
         drop
-        a @
+        a
     end
 end
 
@@ -11484,16 +11444,16 @@ word diag-color dup 1 == if drop TUI_RED ret end 2 == if TUI_YELLOW else TUI_BLU
 # ]d (1) and [d (-1): the next or previous line with a diagnostic.
 word c-next-diag
     cbuf Buf.diags@ cline -1
-    with d ds l best in
-        ds @ da_len upto
-            ds @ swap da_get Diag.line@
+    let d ds l best in
+        ds da_len for j in
+            j ds swap da_get Diag.line@
             let dl in
-                d @ 0 > dl l @ > and if best @ 0 < dl best @ < or if best dl ! end end
-                d @ 0 < dl l @ < and if best @ 0 < dl best @ > or if best dl ! end end
+                d 0 > dl l > and if best 0 < dl best < or if dl best! end end
+                d 0 < dl l < and if best 0 < dl best > or if dl best! end end
             end
         end
-        best @ 0 < if "no more diagnostics" say ret end
-        best @ dup lstart swap diag-at-line Diag.col@ + best @ lend min cpos! clamp-normal set-want
+        best 0 < if "no more diagnostics" say ret end
+        best dup lstart swap diag-at-line Diag.col@ + best lend min cpos! clamp-normal set-want
     end
 end
 
@@ -11581,16 +11541,16 @@ word lsp-sep? dup 32 == over 9 == or swap 44 == or end
 word lsp-words
     let a n in
         strlist_new 0
-        with sl i in
-            while i @ n < do
-                while i @ n < if a i @ + u8@ lsp-sep? else 0 end do i i @ 1 + ! end
-                i @
+        let sl i in
+            while i n < do
+                while i n < if a i + u8@ lsp-sep? else 0 end do i 1 + i! end
+                i
                 let st in
-                    while i @ n < if a i @ + u8@ lsp-sep? not else 0 end do i i @ 1 + ! end
-                    i @ st > if sl @ a st + i @ st - str_copy strlist_push sl swap ! end
+                    while i n < if a i + u8@ lsp-sep? not else 0 end do i 1 + i! end
+                    i st > if sl a st + i st - str_copy strlist_push sl! end
                 end
             end
-            sl @
+            sl
         end
     end
 end
@@ -11598,7 +11558,7 @@ end
 #lsp-sl-free [* | sl] -> [*]
 # A strlist and its strings freed.
 word lsp-sl-free
-    dup strlist_len upto over swap strlist_get str_free end
+    dup strlist_len for j in j over swap strlist_get str_free end
     strlist_free
 end
 
@@ -11607,8 +11567,8 @@ end
 word lsp-sl-join
     64 strbuf_new
     let sl sb in
-        sl strlist_len upto
-            dup if sb 32 strbuf_append_char drop end
+        sl strlist_len for j in
+            j dup if sb 32 strbuf_append_char drop end
             sl swap strlist_get sb -rot strbuf_append drop
         end
         sb strbuf_detach
@@ -11619,8 +11579,8 @@ end
 # The configuration of that name, 0 for none.
 word lsp-conf-find
     let a n in
-        g_lsp_confs @ da_len upto
-            g_lsp_confs @ swap da_get
+        g_lsp_confs @ da_len for j in
+            j g_lsp_confs @ swap da_get
             dup LsConf.name@ over LsConf.namen@ a n streq if ret end
             drop
         end
@@ -11651,8 +11611,8 @@ word lsp-sl-without
     drop
     let sl o in
         strlist_new
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             o 2 pick 2 pick strlist_index_of 0 < if strlist_push else str_free end
         end
         sl strlist_free
@@ -11669,8 +11629,8 @@ word lsp-server
         let c:LsConf in
             ea en lsp-words
             let exts in
-                g_lsp_confs @ da_len upto
-                    g_lsp_confs @ swap da_get
+                g_lsp_confs @ da_len for j in
+                    j g_lsp_confs @ swap da_get
                     dup c != if dup LsConf.exts@ exts 0 lsp-sl-without LsConf.exts! else drop end
                 end
                 c.exts@ lsp-sl-free exts c.exts!
@@ -11759,8 +11719,8 @@ word lsp-conf-for
         b lsp-ext
         let ea en in
             en 0 == if 0 ret end
-            g_lsp_confs @ da_len upto
-                g_lsp_confs @ swap da_get
+            g_lsp_confs @ da_len for j in
+                j g_lsp_confs @ swap da_get
                 let c:LsConf in
                     c.exts@ ea en strlist_index_of 0 >= if
                         c.cmdn@ 0 == if 0 ret end
@@ -11786,8 +11746,8 @@ word lsp-root-of
             begin
                 let xa xn in
                     c.markers@ strlist_len 1 +
-                    upto
-                        dup c.markers@ strlist_len < if c.markers@ swap strlist_get else drop ".git" end
+                    for j in
+                        j dup c.markers@ strlist_len < if c.markers@ swap strlist_get else drop ".git" end
                         xa xn 2swap path_join
                         2dup exists? -rot str_free
                         if xa xn str_copy da dn str_free ret end
@@ -11868,34 +11828,34 @@ end
 # when it has room: the loop's watcher; without a terminal, waited for).
 word lsp-try-write
     lsp-deadline
-    with s dl in
+    let s dl in
         begin
-            s @ Ls.wbuf@ strbuf_len 0 == if break end
-            s @ Ls.infd@ 0 < if s @ Ls.wbuf@ strbuf_reset drop break end
-            s @ Ls.infd@ s @ Ls.wbuf@ strbuf_str syscall.write
+            s Ls.wbuf@ strbuf_len 0 == if break end
+            s Ls.infd@ 0 < if s Ls.wbuf@ strbuf_reset drop break end
+            s Ls.infd@ s Ls.wbuf@ strbuf_str syscall.write
             let w in
                 w 0 > if
-                    dl lsp-deadline !
-                    s @ Ls.wbuf@
+                    lsp-deadline dl!
+                    s Ls.wbuf@
                     let sb in
                         sb strbuf_data dup w + sb strbuf_len w - memmove
                         sb sb strbuf_len w - strbuf_truncate drop
                     end
                 elif w EAGAIN neg == if
                     g_headless @ if
-                        monotonic_ns dl @ >= if s @ lsp-hung break end
+                        monotonic_ns dl >= if s lsp-hung break end
                         # (the server may be writing to lev: read while waiting)
-                        s @ lsp-read-avail
-                        s @ Ls.infd@ 0 >= if s @ Ls.infd@ POLLOUT 100 wait_fd drop end
+                        s lsp-read-avail
+                        s Ls.infd@ 0 >= if s Ls.infd@ POLLOUT 100 wait_fd drop end
                     else
-                        s @ Ls.w_in@ 0 == if
-                            s @ g_loop @ s @ Ls.infd@ EPOLLOUT q( s | drop s @ lsp-on-room ) ev_on_fd Ls.w_in!
+                        s Ls.w_in@ 0 == if
+                            s g_loop @ s Ls.infd@ EPOLLOUT q( s | drop s lsp-on-room ) ev_on_fd Ls.w_in!
                         end
                         break
                     end
                 elif w -4 != if
                     # (it is gone: what waited dropped)
-                    s @ Ls.wbuf@ strbuf_reset drop break
+                    s Ls.wbuf@ strbuf_reset drop break
                 end
             end
         again
@@ -12025,8 +11985,8 @@ end
 # The index of the request waiting with that id, -1 for none.
 word lsp-req-find
     let s:Ls id in
-        s.reqs@ da_len upto
-            s.reqs@ over da_get Lreq.id@ id == if ret end
+        s.reqs@ da_len for j in
+            j s.reqs@ over da_get Lreq.id@ id == if ret end
             drop
         end
         -1
@@ -12051,13 +12011,13 @@ end
 word lsp-cancel
     let s:Ls k b in
         s.reqs@ da_len
-        with i in
-            while i @ 0 > do
-                i i @ 1 - !
-                s.reqs@ i @ da_get
+        let i in
+            while i 0 > do
+                i 1 - i!
+                s.reqs@ i da_get
                 let r:Lreq in
                     r.kind@ k == r.buf@ b == and if
-                        s.reqs@ i @ da_remove 2drop
+                        s.reqs@ i da_remove 2drop
                         s "$/cancelRequest" json_new_object "id" r.id@ json_new_int json_set lsp-notify
                         r lsp-req-free
                     end
@@ -12115,9 +12075,7 @@ global g_lsp_in                 # > 0 while a message is handled
 word lsp-ci-prefix?
     let a n pa pn in
         pn n > if 0 ret end
-        pn upto
-            let i in a i + u8@ low pa i + u8@ low != if 0 ret end end
-        end
+        pn for i in a i + u8@ low pa i + u8@ low != if 0 ret end end
         1
     end
 end
@@ -12129,8 +12087,8 @@ word lsp-clen
         a n lines
         let sl in
             -1
-            sl strlist_len upto
-                sl swap strlist_get trim
+            sl strlist_len for j in
+                j sl swap strlist_get trim
                 let la ln in
                     la ln "content-length:" lsp-ci-prefix? if
                         drop la 15 + ln 15 - trim parse_int not if drop -1 end
@@ -12165,35 +12123,35 @@ const LSP_HEAD_MAX 65536        # a message's header is shorter
 # see lsp-dispatch.)  A server that writes no messages is killed.
 word lsp-parse
     0
-    with s count in
+    let s count_ in
         begin
-            s @ Ls.rbuf@ strbuf_str s @ Ls.rpos@ - swap s @ Ls.rpos@ + swap
+            s Ls.rbuf@ strbuf_str s Ls.rpos@ - swap s Ls.rpos@ + swap
             let a n in
                 a n LSP_HEAD_MAX min "\r\n\r\n" index_of
                 dup 0 < if
                     drop
                     n LSP_HEAD_MAX >= if
-                        s @ dup Ls.rbuf@ strbuf_len Ls.rpos!
-                        s @ "what it writes are no messages: stopped" lsp-say-err
-                        s @ LS_FAILED Ls.state!
-                        s @ Ls.pid@ 0 > if s @ Ls.pid@ SIGKILL kill ignore end
+                        s dup Ls.rbuf@ strbuf_len Ls.rpos!
+                        s "what it writes are no messages: stopped" lsp-say-err
+                        s LS_FAILED Ls.state!
+                        s Ls.pid@ 0 > if s Ls.pid@ SIGKILL kill ignore end
                     end
                     break
                 end
                 let he in
                     a he lsp-clen
                     let len in
-                        len 0 < if s @ dup Ls.rpos@ he 4 + + Ls.rpos! continue end
+                        len 0 < if s dup Ls.rpos@ he 4 + + Ls.rpos! continue end
                         n he 4 + len + < if break end
-                        s @ dup Ls.rpos@ he 4 + len + + Ls.rpos!
+                        s dup Ls.rpos@ he 4 + len + + Ls.rpos!
                         a he + 4 + len json_parse
-                        dup if s @ swap lsp-dispatch count count @ 1 + ! else drop end
+                        dup if s swap lsp-dispatch count_ 1 + count_! else drop end
                     end
                 end
             end
         again
-        s @ lsp-rbuf-cut
-        count @
+        s lsp-rbuf-cut
+        count_
     end
 end
 
@@ -12203,25 +12161,25 @@ end
 # end seen to (lsp-eof).
 word lsp-read-avail
     0
-    with s eof in
-        s @ Ls.outfd@ 0 < if ret end
-        64 upto drop
-            s @ Ls.rbuf@ 65536 strbuf_reserve drop
-            s @ Ls.outfd@ s @ Ls.rbuf@ strbuf_data s @ Ls.rbuf@ strbuf_len + 65536 syscall.read
+    let s eof in
+        s Ls.outfd@ 0 < if ret end
+        64 for
+            s Ls.rbuf@ 65536 strbuf_reserve drop
+            s Ls.outfd@ s Ls.rbuf@ strbuf_data s Ls.rbuf@ strbuf_len + 65536 syscall.read
             let got in
                 got 0 > if
-                    s @ Ls.rbuf@ 8 + s @ Ls.rbuf@ strbuf_len got + !
+                    s Ls.rbuf@ 8 + s Ls.rbuf@ strbuf_len got + !
                 elif got 0 == if
-                    eof 1 ! break
+                    1 eof! break
                 elif got -4 != if
                     break
                 end
             end
         end
-        s @ lsp-parse
+        s lsp-parse
         g_headless @ not over 0 > and if draw g_scr @ tui_render end
         drop
-        eof @ if s @ lsp-eof end
+        eof if s lsp-eof end
     end
 end
 
@@ -12273,7 +12231,7 @@ end
 # dropped; its documents not open in it any more.
 word lsp-forget
     let s:Ls in
-        s.reqs@ da_len upto s.reqs@ swap da_get lsp-req-free end
+        s.reqs@ da_len for j in j s.reqs@ swap da_get lsp-req-free end
         s.reqs@ da_clear drop
         s.init@ if s.init@ json_free end
         0 s.init! 0 s.caps! 0 s.sync! 16 s.enc!
@@ -12326,32 +12284,32 @@ end
 # doubled each time, to 8 s; without a terminal at its next use), unless
 # it was not found or it ended more than five times.
 word lsp-ended
-    with s code in
-        s @ 0 Ls.w_child! s @ 0 Ls.pid!
-        s @ Ls.state@
+    let s code in
+        s 0 Ls.w_child! s 0 Ls.pid!
+        s Ls.state@
         let was in
-            s @ lsp-close-fds
-            s @ lsp-forget
-            was LS_OFF == was LS_FAILED == or if s @ LS_OFF Ls.state! ret end
-            was LS_INIT == code @ 127 == and if
-                s @ LS_FAILED Ls.state!
-                s @ Ls.conf@ LsConf.said@ not if
-                    s @ Ls.conf@ 1 LsConf.said!
-                    s @ "could not start " s @ Ls.conf@ LsConf.cmd@ s @ Ls.conf@ LsConf.cmdn@ str_cat lsp-say-err-str
+            s lsp-close-fds
+            s lsp-forget
+            was LS_OFF == was LS_FAILED == or if s LS_OFF Ls.state! ret end
+            was LS_INIT == code 127 == and if
+                s LS_FAILED Ls.state!
+                s Ls.conf@ LsConf.said@ not if
+                    s Ls.conf@ 1 LsConf.said!
+                    s "could not start " s Ls.conf@ LsConf.cmd@ s Ls.conf@ LsConf.cmdn@ str_cat lsp-say-err-str
                 end
                 ret
             end
-            s @ dup Ls.deaths@ 1 + Ls.deaths!
-            s @ Ls.deaths@ 5 > if
-                s @ LS_FAILED Ls.state!
-                s @ "it ended too often (:lsp restart starts it again)" lsp-say-err
+            s dup Ls.deaths@ 1 + Ls.deaths!
+            s Ls.deaths@ 5 > if
+                s LS_FAILED Ls.state!
+                s "it ended too often (:lsp restart starts it again)" lsp-say-err
                 ret
             end
-            s @ LS_DEAD Ls.state!
-            64 strbuf_new "it ended (exit code " strbuf_append code @ strbuf_append_int "); started again" strbuf_append
-            dup strbuf_str s @ -rot lsp-say-err strbuf_free
+            s LS_DEAD Ls.state!
+            64 strbuf_new "it ended (exit code " strbuf_append code strbuf_append_int "); started again" strbuf_append
+            dup strbuf_str s -rot lsp-say-err strbuf_free
             g_headless @ not if
-                s @ g_loop @ 250 s @ Ls.deaths@ 1 - shl 8000 min 0 q( s | drop s @ 0 Ls.timer! s @ lsp-start ) ev_timer Ls.timer!
+                s g_loop @ 250 s Ls.deaths@ 1 - shl 8000 min 0 q( s | drop s 0 Ls.timer! s lsp-start ) ev_timer Ls.timer!
             end
         end
     end
@@ -12384,7 +12342,7 @@ word lsp-strs
     lsp-words
     let sl in
         json_new_array
-        sl strlist_len upto sl swap strlist_get json_new_str json_push end
+        sl strlist_len for j in j sl swap strlist_get json_new_str json_push end
         sl lsp-sl-free
     end
 end
@@ -12469,52 +12427,52 @@ end
 # The server started (its program not found: said once), initialize sent
 # (without a terminal, its answer waited for).
 word lsp-start
-    with s in
-        s @ Ls.state@ dup LS_INIT == swap LS_READY == or if ret end
-        s @ Ls.timer@ if s @ Ls.timer@ ev_cancel s @ 0 Ls.timer! end
+    let s in
+        s Ls.state@ dup LS_INIT == swap LS_READY == or if ret end
+        s Ls.timer@ if s Ls.timer@ ev_cancel s 0 Ls.timer! end
         g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle ignore 1 g_lsp_pipe! end
-        s @ lsp-cmd-parts
+        s lsp-cmd-parts
         let parts in
-            parts strlist_len 0 == if parts lsp-sl-free s @ LS_FAILED Ls.state! ret end
+            parts strlist_len 0 == if parts lsp-sl-free s LS_FAILED Ls.state! ret end
             parts 0 strlist_get which
             if str_free else
                 2drop
-                s @ LS_FAILED Ls.state!
-                s @ Ls.conf@ LsConf.said@ not if
-                    s @ Ls.conf@ 1 LsConf.said!
-                    s @ parts 0 strlist_get " not found" str_cat lsp-say-err-str
+                s LS_FAILED Ls.state!
+                s Ls.conf@ LsConf.said@ not if
+                    s Ls.conf@ 1 LsConf.said!
+                    s parts 0 strlist_get " not found" str_cat lsp-say-err-str
                 end
                 parts lsp-sl-free ret
             end
             open_pipe open_pipe open_pipe
             let in_r in_w out_r out_w err_r err_w in
                 parts 0 strlist_get cmd_new
-                parts strlist_len 1 - upto parts swap 1 + strlist_get cmd_arg end
-                s @ Ls.root@ s @ Ls.rootn@ cmd_cwd
+                parts strlist_len 1 - for j in j parts swap 1 + strlist_get cmd_arg end
+                s Ls.root@ s Ls.rootn@ cmd_cwd
                 dup in_r out_w err_w cmd_spawn_fds
                 swap cmd_free
                 in_r close ignore out_w close ignore err_w close ignore
                 let pid in
                     pid 0 < if
                         in_w close ignore out_r close ignore err_r close ignore
-                        s @ LS_FAILED Ls.state!
-                        s @ "cannot run " parts 0 strlist_get str_cat lsp-say-err-str
+                        s LS_FAILED Ls.state!
+                        s "cannot run " parts 0 strlist_get str_cat lsp-say-err-str
                         parts lsp-sl-free ret
                     end
                     in_w lsp-nonblock out_r lsp-nonblock err_r lsp-nonblock
-                    s @ pid Ls.pid! s @ in_w Ls.infd! s @ out_r Ls.outfd! s @ err_r Ls.errfd!
-                    s @ LS_INIT Ls.state! s @ 1 Ls.synced!
-                    s @ Ls.rbuf@ strbuf_reset drop s @ 0 Ls.rpos! s @ Ls.wbuf@ strbuf_reset drop s @ Ls.queue@ strbuf_reset drop
+                    s pid Ls.pid! s in_w Ls.infd! s out_r Ls.outfd! s err_r Ls.errfd!
+                    s LS_INIT Ls.state! s 1 Ls.synced!
+                    s Ls.rbuf@ strbuf_reset drop s 0 Ls.rpos! s Ls.wbuf@ strbuf_reset drop s Ls.queue@ strbuf_reset drop
                     g_headless @ not if
-                        s @ g_loop @ out_r EPOLLIN q( s | drop s @ lsp-read-avail ) ev_on_fd Ls.w_out!
-                        s @ g_loop @ err_r EPOLLIN q( s | drop s @ lsp-on-err ) ev_on_fd Ls.w_err!
-                        s @ g_loop @ pid q( s | s @ swap lsp-ended ) ev_child Ls.w_child!
+                        s g_loop @ out_r EPOLLIN q( s | drop s lsp-read-avail ) ev_on_fd Ls.w_out!
+                        s g_loop @ err_r EPOLLIN q( s | drop s lsp-on-err ) ev_on_fd Ls.w_err!
+                        s g_loop @ pid q( s | s swap lsp-ended ) ev_child Ls.w_child!
                     end
                 end
             end
             parts lsp-sl-free
         end
-        s @ LQ_INIT "initialize" s @ lsp-init-params 0 lsp-ask drop
+        s LQ_INIT "initialize" s lsp-init-params 0 lsp-ask drop
     end
 end
 
@@ -12621,7 +12579,7 @@ word lsp-server-request
         end
         a n "workspace/configuration" streq if
             json_new_array
-            p "items" json_get json_len upto drop json_new_null json_push end
+            p "items" json_get json_len for json_new_null json_push end
             s id rot lsp-reply-to ret
         end
         a n "workspace/workspaceFolders" streq if
@@ -12698,8 +12656,8 @@ end
 # one, started.
 word lsp-server-at
     let c ra rn in
-        g_lsp_servers @ da_len upto
-            g_lsp_servers @ swap da_get
+        g_lsp_servers @ da_len for j in
+            j g_lsp_servers @ swap da_get
             dup Ls.conf@ c == over Ls.root@ 2 pick Ls.rootn@ ra rn streq and if
                 dup Ls.state@ LS_OFF == over Ls.state@ LS_DEAD == or if dup lsp-start end
                 ret
@@ -12747,7 +12705,7 @@ end
 # Every server stopped (lev ends).
 word lsp-stop-all
     g_lsp_servers @ 0 == if ret end
-    g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-stop end
+    g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-stop end
 end
 
 #lsp-init [*] -> [*]
@@ -12833,7 +12791,7 @@ end
 word lsp-hints-clear
     Ldoc.hints@
     let hs in
-        hs da_len 4 / upto 4 * 2 + hs over da_get hs rot 1 + da_get str_free end
+        hs da_len 4 / for j in j 4 * 2 + hs over da_get hs rot 1 + da_get str_free end
         hs da_clear drop
     end
 end
@@ -12864,12 +12822,12 @@ end
 # The buffers whose documents are the server's (a new dyn_arr).
 word lsp-docs-of
     8 da_new
-    with s arr in
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get
-            dup lsp-of s @ == if arr @ swap da_push arr swap ! else drop end
+    let s arr in
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get
+            dup lsp-of s == if arr swap da_push arr! else drop end
         end
-        arr @
+        arr
     end
 end
 
@@ -12878,8 +12836,8 @@ end
 word lsp-docs-closed
     lsp-docs-of
     let arr in
-        arr da_len upto
-            arr swap da_get lsp-doc
+        arr da_len for j in
+            j arr swap da_get lsp-doc
             let d:Ldoc in
                 0 d.open!
                 d.pend@ if d.pend@ json_free end 0 d.pend! 0 d.npend!
@@ -12894,7 +12852,7 @@ end
 word lsp-docs-dirty
     lsp-docs-of
     let arr in
-        arr da_len upto arr swap da_get lsp-doc 1 Ldoc.dirty! end
+        arr da_len for j in j arr swap da_get lsp-doc 1 Ldoc.dirty! end
         arr da_free
     end
 end
@@ -12904,7 +12862,7 @@ end
 word lsp-open-docs
     lsp-docs-of
     let arr in
-        arr da_len upto arr swap da_get lsp-doc-open end
+        arr da_len for j in j arr swap da_get lsp-doc-open end
         arr da_free
     end
 end
@@ -12927,9 +12885,9 @@ end
 word lsp-pump
     g_lsp_servers @ da_len 0 == if ret end
     # (one that ended: started again now, where a terminal's loop would after a pause)
-    g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get dup Ls.state@ LS_DEAD == if lsp-start else drop end end
+    g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get dup Ls.state@ LS_DEAD == if lsp-start else drop end end
     lsp-flush-all
-    g_lsp_servers @ da_len upto g_lsp_servers @ swap da_get lsp-sync end
+    g_lsp_servers @ da_len for j in j g_lsp_servers @ swap da_get lsp-sync end
     lsp-refresh-all
     fix-look
 end
@@ -12949,8 +12907,8 @@ end
 word lsp-status
     256 strbuf_new
     let sb in
-        g_lsp_servers @ da_len upto
-            g_lsp_servers @ swap da_get
+        g_lsp_servers @ da_len for j in
+            j g_lsp_servers @ swap da_get
             let s:Ls in
                 sb s lsp-name strbuf_append ": " strbuf_append s lsp-state-name strbuf_append
                 s.pid@ if " (pid " strbuf_append s.pid@ as int strbuf_append_int 41 strbuf_append_char end
@@ -12960,8 +12918,8 @@ word lsp-status
         g_lsp_servers @ da_len 0 == if sb "no server started\n" strbuf_append drop end
         sb "servers (:set " strbuf_append g_lsp_on @ not if "no" strbuf_append end "lsp, :set " strbuf_append
         g_lsp_l2 @ not if "no" strbuf_append end "l2lsp):\n" strbuf_append drop
-        g_lsp_confs @ da_len upto
-            g_lsp_confs @ swap da_get
+        g_lsp_confs @ da_len for j in
+            j g_lsp_confs @ swap da_get
             let c:LsConf in
                 sb "  " strbuf_append c.name@ c.namen@ strbuf_append " (" strbuf_append
                 c.exts@ lsp-sl-join
@@ -13049,8 +13007,8 @@ end command "action"
 # After :set lsp or l2lsp: the buffers that should not have a server let
 # go of theirs (their diagnostics too), those shown that should given one.
 word lsp-reconsider
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get
         let b:Buf in
             b.lsp@ if
                 b lsp-conf-for 0 == if b lsp-detach b diags-clear end
@@ -13078,15 +13036,15 @@ end
 # The UTF-16 units of the UTF-8 text.
 word lsp-u16-count
     0 0
-    with a n p c in
-        while p @ n @ < do
-            a @ p @ + u8@
+    let a n p c_ in
+        while p n < do
+            a p + u8@
             let b in
-                b 240 >= if c c @ 2 + ! else c c @ 1 + ! end
-                p p @ b lsp-u8len + !
+                b 240 >= if c_ 2 + c_! else c_ 1 + c_! end
+                p b lsp-u8len + p!
             end
         end
-        c @
+        c_
     end
 end
 
@@ -13095,15 +13053,15 @@ end
 # its end).
 word lsp-u16-off
     0 0
-    with a n ch p u in
-        while p @ n @ < u @ ch @ < and do
-            a @ p @ + u8@
+    let a n ch p u in
+        while p n < u ch < and do
+            a p + u8@
             let b in
-                b 240 >= if u u @ 2 + ! else u u @ 1 + ! end
-                p p @ b lsp-u8len + !
+                b 240 >= if u 2 + u! else u 1 + u! end
+                p b lsp-u8len + p!
             end
         end
-        p @ n @ min
+        p n min
     end
 end
 
@@ -13153,13 +13111,13 @@ end
 word lsp-text-pos
     let enc a n off in
         0 0 0
-        with l ls i in
-            while i @ off < i @ n < and do
-                a i @ + u8@ 10 == if l l @ 1 + ! ls i @ 1 + ! end
-                i i @ 1 + !
+        let l ls i in
+            while i off < i n < and do
+                a i + u8@ 10 == if l 1 + l! i 1 + ls! end
+                i 1 + i!
             end
-            l @
-            enc 8 == if off ls @ - else a ls @ + off ls @ - lsp-u16-count end
+            l
+            enc 8 == if off ls - else a ls + off ls - lsp-u16-count end
         end
     end
 end
@@ -13170,16 +13128,16 @@ end
 word lsp-text-off
     let enc a n l ch in
         0 0
-        with k i in
-            while k @ l < i @ n < and do
-                a i @ + u8@ 10 == if k k @ 1 + ! end
-                i i @ 1 + !
+        let k i in
+            while k l < i n < and do
+                a i + u8@ 10 == if k 1 + k! end
+                i 1 + i!
             end
-            k @ l < if n ret end
-            a i @ + n i @ - 10 index_of_byte dup 0 < if drop n i @ - end
+            k l < if n ret end
+            a i + n i - 10 index_of_byte dup 0 < if drop n i - end
             let ll in
-                enc 8 == if i @ ch 0 max ll min + ret end
-                a i @ + ll ch lsp-u16-off i @ +
+                enc 8 == if i ch 0 max ll min + ret end
+                a i + ll ch lsp-u16-off i +
             end
         end
     end
@@ -13207,8 +13165,8 @@ word lsp-vtd let d:Ldoc in d lsp-td "version" d.ver@ json_new_int json_set end e
 # The buffer whose document has the URI, 0 for none.
 word lsp-uri-buf
     let ua un in
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get
             dup lsp-doc dup if dup Ldoc.uri@ swap Ldoc.urin@ ua un streq else drop 0 end
             if ret end
             drop
@@ -13339,7 +13297,7 @@ end
 #lsp-flush-all [*] -> [*]
 # Every buffer's changes not sent yet sent.
 word lsp-flush-all
-    g_bufs @ da_len upto g_bufs @ swap da_get lsp-flush-doc end
+    g_bufs @ da_len for j in j g_bufs @ swap da_get lsp-flush-doc end
 end
 
 #lsp-saved [* | buf] -> [*]
@@ -13367,7 +13325,7 @@ end
 word lsp-one-line
     str_copy
     let a n in
-        n upto a swap + dup u8@ dup 10 == swap 13 == or if 32 u8! else drop end end
+        n for j in j a swap + dup u8@ dup 10 == swap 13 == or if 32 u8! else drop end end
         a n rtrim
     end
 end
@@ -13385,8 +13343,8 @@ word lsp-on-diags
             b diags-clear
             p "diagnostics" json_get
             let ds in
-                ds json_len upto
-                    ds swap json_at
+                ds json_len for j in
+                    j ds swap json_at
                     let dj in
                         Diag.size halloc
                         let dg:Diag in
@@ -13479,8 +13437,8 @@ word lsp-markdown
     lines
     let sl in
         256 strbuf_new
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup trim "```" starts_with? if 2drop else strbuf_append 10 strbuf_append_char end
         end
         sl strlist_free
@@ -13495,8 +13453,8 @@ word lsp-markup
     let sb m in
         m json_type JSON_STRING == if sb m json_str strbuf_append ret end
         m json_type JSON_ARRAY == if
-            m json_len upto
-                dup if sb "\n" strbuf_append drop end
+            m json_len for j in
+                j dup if sb "\n" strbuf_append drop end
                 sb m rot json_at lsp-markup drop
             end
             sb ret
@@ -13641,7 +13599,7 @@ word lsp-on-locs
             end
             64 strbuf_new ka kn strbuf_append " of " strbuf_append r.data@ r.datan@ strbuf_append
             strbuf_detach 2dup qf-clear str_free
-            res lsp-locs-n upto s res rot lsp-locs-at lsp-loc lsp-qf-add end
+            res lsp-locs-n for j in j s res rot lsp-locs-at lsp-loc lsp-qf-add end
             qf-done
         end
     end
@@ -13677,20 +13635,18 @@ word lsp-apply-edits
     let s b es grp in
         es json_len 0 == if 0 ret end
         16 da_new
-        with keys in
-            es json_len upto
-                let i in
-                    s b es i json_at "range" json_get "start" json_get lsp-tbyte
-                    20 shl i bor keys @ swap da_push keys swap !
-                end
+        let keys_ in
+            es json_len for i in
+                s b es i json_at "range" json_get "start" json_get lsp-tbyte
+                20 shl i bor keys_ swap da_push keys_!
             end
-            keys @ da_sort keys swap !
+            keys_ da_sort keys_!
             grp if b tb_group_begin end
-            keys @ da_len
-            with i in
-                while i @ 0 > do
-                    i i @ 1 - !
-                    es keys @ i @ da_get 1048575 band json_at
+            keys_ da_len
+            let i in
+                while i 0 > do
+                    i 1 - i!
+                    es keys_ i da_get 1048575 band json_at
                     let e in
                         s b e "range" json_get "start" json_get lsp-tbyte
                         s b e "range" json_get "end" json_get lsp-tbyte
@@ -13699,7 +13655,7 @@ word lsp-apply-edits
                 end
             end
             grp if b tb_group_end end
-            keys @ da_len keys @ da_free
+            keys_ da_len keys_ da_free
         end
     end
 end
@@ -13708,17 +13664,17 @@ end
 # Where the } that closes the ${ before from is (len for none).
 word lsp-snip-close
     1
-    with a n i depth in
-        while i @ n @ < do
-            a @ i @ + u8@
+    let a n i depth in
+        while i n < do
+            a i + u8@
             let c in
-                c 92 == if i i @ 2 + ! continue end
-                c 36 == i @ 1 + n @ < and if a @ i @ + 1 + u8@ 123 == if depth depth @ 1 + ! i i @ 2 + ! continue end end
-                c 125 == if depth depth @ 1 - ! depth @ 0 == if i @ ret end end
-                i i @ 1 + !
+                c 92 == if i 2 + i! continue end
+                c 36 == i 1 + n < and if a i + 1 + u8@ 123 == if depth 1 + depth! i 2 + i! continue end end
+                c 125 == if depth 1 - depth! depth 0 == if i ret end end
+                i 1 + i!
             end
         end
-        n @
+        n
     end
 end
 
@@ -13726,12 +13682,12 @@ end
 # The decimal number from there and where it ends.
 word lsp-snip-num
     0
-    with a n i v in
-        while i @ n @ < if a @ i @ + u8@ is_digit? else 0 end do
-            v v @ 10 * a @ i @ + u8@ 48 - + !
-            i i @ 1 + !
+    let a n i v in
+        while i n < if a i + u8@ is_digit? else 0 end do
+            v 10 * a i + u8@ 48 - + v!
+            i 1 + i!
         end
-        v @ i @
+        v i
     end
 end
 
@@ -13748,38 +13704,38 @@ end
 # ${NAME:text}, \ escapes) onto g_snip_out, its places onto g_snip_stops.
 word lsp-snip-parse
     0
-    with a n i in
-        while i @ n @ < do
-            a @ i @ + u8@
+    let a n i in
+        while i n < do
+            a i + u8@
             let c in
-                c 92 == i @ 1 + n @ < and if
-                    g_snip_out @ a @ i @ + 1 + u8@ strbuf_append_char drop i i @ 2 + !
-                elif c 36 == i @ 1 + n @ < and if
-                    a @ i @ + 1 + u8@
+                c 92 == i 1 + n < and if
+                    g_snip_out @ a i + 1 + u8@ strbuf_append_char drop i 2 + i!
+                elif c 36 == i 1 + n < and if
+                    a i + 1 + u8@
                     let c2 in
                         c2 is_digit? if
-                            a @ n @ i @ 1 + lsp-snip-num i swap !
+                            a n i 1 + lsp-snip-num i!
                             g_snip_out @ strbuf_len dup lsp-snip-stop
                         elif c2 123 == if
-                            a @ n @ i @ 2 + lsp-snip-close
+                            a n i 2 + lsp-snip-close
                             let e in
-                                a @ n @ i @ 2 + lsp-snip-num
+                                a n i 2 + lsp-snip-num
                                 let k j in
-                                    j i @ 2 + > if
-                                        a @ j + u8@
+                                    j i 2 + > if
+                                        a j + u8@
                                         let c3 in
                                             c3 58 == if
                                                 g_snip_out @ strbuf_len
-                                                a @ j + 1 + e j - 1 - 0 max lsp-snip-parse
+                                                a j + 1 + e j - 1 - 0 max lsp-snip-parse
                                                 k swap g_snip_out @ strbuf_len lsp-snip-stop
                                             elif c3 124 == if
                                                 # (a choice: its first)
                                                 g_snip_out @ strbuf_len
                                                 j 1 +
-                                                with st q in
-                                                    while q @ e < if a @ q @ + u8@ dup 44 != swap 124 != and else 0 end do q q @ 1 + ! end
-                                                    g_snip_out @ a @ j + 1 + q @ j - 1 - strbuf_append drop
-                                                    k st @ g_snip_out @ strbuf_len lsp-snip-stop
+                                                let st q in
+                                                    while q e < if a q + u8@ dup 44 != swap 124 != and else 0 end do q 1 + q! end
+                                                    g_snip_out @ a j + 1 + q j - 1 - strbuf_append drop
+                                                    k st g_snip_out @ strbuf_len lsp-snip-stop
                                                 end
                                             else
                                                 k g_snip_out @ strbuf_len dup lsp-snip-stop
@@ -13787,24 +13743,24 @@ word lsp-snip-parse
                                         end
                                     else
                                         # (${NAME:default}: the default)
-                                        a @ i @ + 2 + e i @ - 2 - 0 max 58 index_of_byte
+                                        a i + 2 + e i - 2 - 0 max 58 index_of_byte
                                         dup 0 >= if
-                                            i @ 2 + + 1 +
-                                            let ds in a @ ds + e ds - 0 max lsp-snip-parse end
+                                            i 2 + + 1 +
+                                            let ds in a ds + e ds - 0 max lsp-snip-parse end
                                         else drop end
                                     end
                                 end
-                                i e 1 + !
+                                e 1 + i!
                             end
                         elif c2 is_alpha? c2 95 == or if
-                            i i @ 1 + !
-                            while i @ n @ < if a @ i @ + u8@ dup is_alnum? swap 95 == or else 0 end do i i @ 1 + ! end
+                            i 1 + i!
+                            while i n < if a i + u8@ dup is_alnum? swap 95 == or else 0 end do i 1 + i! end
                         else
-                            g_snip_out @ 36 strbuf_append_char drop i i @ 1 + !
+                            g_snip_out @ 36 strbuf_append_char drop i 1 + i!
                         end
                     end
                 else
-                    g_snip_out @ c strbuf_append_char drop i i @ 1 + !
+                    g_snip_out @ c strbuf_append_char drop i 1 + i!
                 end
             end
         end
@@ -13821,29 +13777,27 @@ word lsp-snippet
     lsp-snip-parse
     g_snip_out @ strbuf_str str_copy
     16 da_new 16 da_new
-    with keys out in
+    let keys_ out_ in
         # (by number, 0 last; a number's first place)
-        g_snip_stops @ da_len 3 / upto
-            let i in
-                g_snip_stops @ i 3 * da_get dup 0 == if drop 1000000 end 20 shl i bor
-                keys @ swap da_push keys swap !
-            end
+        g_snip_stops @ da_len 3 / for i in
+            g_snip_stops @ i 3 * da_get dup 0 == if drop 1000000 end 20 shl i bor
+            keys_ swap da_push keys_!
         end
-        keys @ da_sort keys swap !
+        keys_ da_sort keys_!
         -1
-        keys @ da_len upto
-            keys @ swap da_get 1048575 band 3 *
+        keys_ da_len for k in
+            k keys_ swap da_get 1048575 band 3 *
             let j in
                 g_snip_stops @ j da_get
                 2dup == if drop else
                     nip
-                    out @ g_snip_stops @ j 1 + da_get da_push g_snip_stops @ j 2 + da_get da_push out swap !
+                    out_ g_snip_stops @ j 1 + da_get da_push g_snip_stops @ j 2 + da_get da_push out_!
                 end
             end
         end
         drop
-        keys @ da_free
-        out @
+        keys_ da_free
+        out_
     end
 end
 
@@ -13851,7 +13805,7 @@ end
 # The snippet's places let go.
 word snip-end
     g_snip @ 0 == if ret end
-    g_snip @ da_len upto g_snip_tb @ g_snip @ rot da_get tb_mark_free end
+    g_snip @ da_len for j in j g_snip_tb @ g_snip @ rot da_get tb_mark_free end
     g_snip @ da_free 0 g_snip! 0 g_snip_sel!
 end
 
@@ -13881,8 +13835,8 @@ word snip-start
         stops da_len 0 == if stops da_free ret end
         ctb g_snip_tb!
         8 da_new
-        stops da_len 2 / upto
-            2 *
+        stops da_len 2 / for k in
+            k 2 *
             let j in
                 ctb at stops j da_get + 0 tb_mark_new da_push
                 ctb at stops j da_get + stops j 1 + da_get + 1 tb_mark_new da_push
@@ -14047,62 +14001,60 @@ word lsp-on-complete
         r lsp-stale? if ret end
         res json_type JSON_ARRAY == if res else res "items" json_get end
         cmp-prefix-start
-        with items st in
+        let items st in
             # (where the server's edit starts, when it is on the line before the cursor)
-            items @ json_len if
-                items @ 0 json_at "textEdit" json_get
+            items json_len if
+                items 0 json_at "textEdit" json_get
                 dup "range" json_get dup if nip else drop "insert" json_get end
                 dup if
                     s cbuf rot "start" json_get lsp-jbyte
-                    dup cline lstart >= over cpos <= and if st swap ! else drop end
+                    dup cline lstart >= over cpos <= and if st! else drop end
                 else drop end
             end
-            st @ cpos st @ - slice
+            st cpos st - slice
             let pa pn in
                 strlist_new
-                with keys in
-                    items @ json_len upto
-                        let i in
-                            items @ i json_at pa pn lsp-filter? if
-                                items @ i json_at
-                                dup "sortText" json_get dup if nip json_str else drop "label" json_get json_str end
-                                str_copy
-                                let ka kn in
-                                    kn 8 + strbuf_new ka kn strbuf_append 1 strbuf_append_char
-                                    1000000 i + strbuf_append_int strbuf_detach
-                                    let xa xn in keys @ xa xn strlist_push keys swap ! end
-                                    ka kn str_free
-                                end
+                let keys_ in
+                    items json_len for i in
+                        items i json_at pa pn lsp-filter? if
+                            items i json_at
+                            dup "sortText" json_get dup if nip json_str else drop "label" json_get json_str end
+                            str_copy
+                            let ka kn in
+                                kn 8 + strbuf_new ka kn strbuf_append 1 strbuf_append_char
+                                1000000 i + strbuf_append_int strbuf_detach
+                                let xa xn in keys_ xa xn strlist_push keys_! end
+                                ka kn str_free
                             end
                         end
                     end
-                    keys @ strlist_len 0 == if
-                        keys @ lsp-sl-free pa pn str_free
+                    keys_ strlist_len 0 == if
+                        keys_ lsp-sl-free pa pn str_free
                         g_lsp_cmp_dir @ if g_lsp_cmp_dir @ cmp-step end
                         ret
                     end
-                    keys @ strlist_sort keys swap !
+                    keys_ strlist_sort keys_!
                     cmp-end
                     1 g_lsp_keep! g_lsp_msg @ g_lsp_cmp_root!
                     16 da_new g_lsp_cmp_items! strlist_new g_lsp_cmp_disp!
                     strlist_new
-                    with sl in
-                        keys @ strlist_len 200 min upto
-                            keys @ swap strlist_get
+                    let sl in
+                        keys_ strlist_len 200 min for j in
+                            j keys_ swap strlist_get
                             let ka kn in ka kn + 7 - 7 parse_int drop 1000000 - end
-                            items @ swap json_at
+                            items swap json_at
                             let it in
                                 g_lsp_cmp_items @ it da_push g_lsp_cmp_items!
                                 it lsp-item-plain
-                                let xa xn in sl @ xa xn strlist_push sl swap ! end
+                                let xa xn in sl xa xn strlist_push sl! end
                                 it lsp-item-disp
                                 let xa xn in g_lsp_cmp_disp @ xa xn strlist_push g_lsp_cmp_disp! end
                             end
                         end
-                        sl @ g_cmp! st @ g_cmp_start! -1 g_cmp_i!
+                        sl g_cmp! st g_cmp_start! -1 g_cmp_i!
                         g_cmp_typed @ strbuf_reset pa pn strbuf_append drop
                     end
-                    keys @ lsp-sl-free
+                    keys_ lsp-sl-free
                 end
                 pa pn str_free
             end
@@ -14118,7 +14070,7 @@ word lsp-has-char?
         8 alloc dup c utf8_encode
         let buf k in
             0
-            arr json_len upto arr swap json_at json_str buf k streq or end
+            arr json_len for j in j arr swap json_at json_str buf k streq or end
             buf 8 free
         end
     end
@@ -14339,15 +14291,13 @@ word lsp-apply-wsedit
         e "documentChanges" json_get
         let dc in
             dc if
-                dc json_len upto s dc rot json_at lsp-doc-change end
+                dc json_len for j in j s dc rot json_at lsp-doc-change end
                 1 ret
             end
         end
         e "changes" json_get
         let ch in
-            ch json_len upto
-                let i in s ch i json_key_at ch i json_at lsp-uri-edits drop end
-            end
+            ch json_len for i in s ch i json_key_at ch i json_at lsp-uri-edits drop end
         end
         1
     end
@@ -14441,8 +14391,8 @@ word lsp-ctx-diags
             sb strbuf_len 0 == if ret end
             sb strbuf_str json_parse
             let all in
-                all json_len upto
-                    all swap json_at
+                all json_len for j in
+                    j all swap json_at
                     let d in
                         d "range" json_get "start" json_get "line" json_get json_int l2 <=
                         d "range" json_get "end" json_get "line" json_get json_int l1 >= and
@@ -14485,17 +14435,17 @@ word lsp-on-actions
         lsp-acts-free
         r.buf@ cbuf != if ret end
         strlist_new
-        with sl in
-            res json_len upto
-                res swap json_at
+        let sl in
+            res json_len for j in
+                j res swap json_at
                 dup "disabled" json_get if drop else
                     "title" json_get json_str str_copy
-                    let ta tn in sl @ ta tn strlist_push sl swap ! end
+                    let ta tn in sl ta tn strlist_push sl! end
                 end
             end
-            sl @ strlist_len 0 == if sl @ lsp-sl-free "no code actions" say ret end
+            sl strlist_len 0 == if sl lsp-sl-free "no code actions" say ret end
             1 g_lsp_keep! g_lsp_msg @ g_lsp_acts_root! res g_lsp_acts! s g_lsp_acts_ls!
-            sl @ "code actions" &lsp-act-chosen quot pick-from
+            sl "code actions" &lsp-act-chosen quot pick-from
         end
     end
 end
@@ -14505,8 +14455,8 @@ end
 word lsp-act-chosen
     let ta tn in
         g_lsp_acts @ 0 == if ret end
-        g_lsp_acts @ json_len upto
-            g_lsp_acts @ swap json_at
+        g_lsp_acts @ json_len for j in
+            j g_lsp_acts @ swap json_at
             dup "disabled" json_get 0 == over "title" json_get json_str ta tn streq and if
                 g_lsp_acts_ls @ swap 1 lsp-act-run
                 lsp-acts-free ret
@@ -14585,8 +14535,8 @@ end
 # The hints and tokens of the documents changed since asked for again.
 word lsp-refresh-all
     g_lsp_hints @ g_lsp_sem @ or not if ret end
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get
         let b in
             b lsp-doc
             let d:Ldoc in
@@ -14605,7 +14555,7 @@ word lsp-label
     let l in
         l json_type JSON_STRING == if l json_str str_copy ret end
         64 strbuf_new
-        l json_len upto l swap json_at "value" json_get json_str strbuf_append end
+        l json_len for j in j l swap json_at "value" json_get json_str strbuf_append end
         strbuf_detach
     end
 end
@@ -14621,17 +14571,15 @@ word lsp-on-hints
             d 0 == if ret end
             d lsp-hints-clear
             16 da_new
-            with keys in
-                res json_len upto
-                    let i in
-                        res i json_at "position" json_get "line" json_get json_int 20 shl i bor
-                        keys @ swap da_push keys swap !
-                    end
+            let keys_ in
+                res json_len for i in
+                    res i json_at "position" json_get "line" json_get json_int 20 shl i bor
+                    keys_ swap da_push keys_!
                 end
-                keys @ da_sort keys swap !
+                keys_ da_sort keys_!
                 d.hints@
-                keys @ da_len upto
-                    keys @ swap da_get 1048575 band res swap json_at
+                keys_ da_len for j in
+                    j keys_ swap da_get 1048575 band res swap json_at
                     let h in
                         s r.buf@ h "position" json_get lsp-jbyte
                         let p in
@@ -14642,7 +14590,7 @@ word lsp-on-hints
                     end
                 end
                 d swap Ldoc.hints!
-                keys @ da_free
+                keys_ da_free
             end
         end
     end
@@ -14652,17 +14600,17 @@ end
 # The line's hints after its end (dim, italic), as far as the window
 # goes: a language server's inlay hints, or the stack hints.
 word draw-hints
-    with b l r x xe in
-        b @ l @ buf-vhints dup 0 == if drop ret end
+    let b l r x xe in
+        b l buf-vhints dup 0 == if drop ret end
         let hs in
-            hs da_len 4 / upto
-                4 *
+            hs da_len 4 / for k in
+                k 4 *
                 let j in
-                    hs j da_get l @ == x @ 1 + xe @ < and if
+                    hs j da_get l == x 1 + xe < and if
                         hs j 2 + da_get hs j 3 + da_get
                         let ha hn in
-                            g_scr @ r @ x @ 1 + ha hn TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor xe @ x @ - 1 - tui_put_pad
-                            x x @ 1 + ha hn tui_width + !
+                            g_scr @ r x 1 + ha hn TUI_BRIGHT TUI_BLACK + tui_color TUI_ITALIC bor xe x - 1 - tui_put_pad
+                            x 1 + ha hn tui_width + x!
                         end
                     end
                 end
@@ -14703,36 +14651,36 @@ word lsp-on-sem
             d 0 == if ret end
             d.sem@ da_clear d.semx@ da_clear
             res "data" json_get 0 0 0 0
-            with ts ix data line ch la ln in
-                data @ json_len 5 / upto
-                    5 *
+            let ts ix data line ch_ la ln in
+                data json_len 5 / for k in
+                    k 5 *
                     let j in
-                        data @ j json_at json_int
+                        data j json_at json_int
                         let dl in
-                            dl if line line @ dl + ! ch 0 ! end
-                            line @ 0 < if line 0 ! end
-                            ch ch @ data @ j 1 + json_at json_int + !
+                            dl if line dl + line! 0 ch_! end
+                            line 0 < if 0 line! end
+                            ch_ data j 1 + json_at json_int + ch_!
                             # (the line's text, once a line)
                             dl j 0 == or if
-                                la @ if la @ ln @ str_free end
-                                line @ tb tb_line_count < if tb line @ tb_line else "" str_copy end ln swap ! la swap !
+                                la if la ln str_free end
+                                line tb tb_line_count < if tb line tb_line else "" str_copy end ln! la!
                                 # (the lines up to it start at the tokens so far)
-                                while ix @ da_len line @ <= do ix @ ts @ da_len 4 / da_push ix swap ! end
+                                while ix da_len line <= do ix ts da_len 4 / da_push ix! end
                             end
-                            s.enc@ 8 == if ch @ else la @ ln @ ch @ lsp-u16-off end
-                            s.enc@ 8 == if ch @ data @ j 2 + json_at json_int + else la @ ln @ ch @ data @ j 2 + json_at json_int + lsp-u16-off end
+                            s.enc@ 8 == if ch_ else la ln ch_ lsp-u16-off end
+                            s.enc@ 8 == if ch_ data j 2 + json_at json_int + else la ln ch_ data j 2 + json_at json_int + lsp-u16-off end
                             let b0 b1 in
-                                s data @ j 3 + json_at json_int lsp-sem-class
+                                s data j 3 + json_at json_int lsp-sem-class
                                 let c in
-                                    c if ts @ line @ da_push b0 da_push b1 b0 - da_push c da_push ts swap ! end
+                                    c if ts line da_push b0 da_push b1 b0 - da_push c da_push ts! end
                                 end
                             end
                         end
                     end
                 end
-                ix @ ts @ da_len 4 / da_push ix swap !
-                la @ if la @ ln @ str_free end
-                d ts @ Ldoc.sem! d ix @ Ldoc.semx!
+                ix ts da_len 4 / da_push ix!
+                la if la ln str_free end
+                d ts Ldoc.sem! d ix Ldoc.semx!
             end
         end
     end
@@ -14755,14 +14703,14 @@ word lsp-sem-line
                     t0 t1 >= if 0 ret end
                     g_semb @ 0 == if 256 strbuf_new g_semb! end
                     g_semb @ strbuf_reset drop
-                    n upto drop g_semb @ 0 strbuf_append_char drop end
-                    t1 t0 - upto
-                        t0 + 4 *
+                    n for g_semb @ 0 strbuf_append_char drop end
+                    t1 t0 - for m in
+                        m t0 + 4 *
                         let j in
                             d.sem@ j 1 + da_get d.sem@ j 2 + da_get d.sem@ j 3 + da_get
-                            with c0 k c in
-                                k @ upto
-                                    c0 @ + dup n < if g_semb @ strbuf_data swap + c @ u8! else drop end
+                            let c0 k c in
+                                k for j in
+                                    j c0 + dup n < if g_semb @ strbuf_data swap + c u8! else drop end
                                 end
                             end
                         end
@@ -14824,8 +14772,8 @@ word lsp-pos0 g_lsp_pos0 @ 0 == if 0 0 lsp_pos g_lsp_pos0! end g_lsp_pos0 @ end
 # SymbolInformations added.
 word lsp-doc-syms
     let ua un ca cn arr in
-        arr json_len upto
-            arr swap json_at
+        arr json_len for j in
+            j arr swap json_at
             let y in
                 y "location" json_get if
                     y "name" json_get json_str y "kind" json_get json_int
@@ -14875,12 +14823,12 @@ word lsp-on-syms
         let d:Ldoc in d.uri@ d.urin@ 0 0 res lsp-doc-syms end
         g_lsp_syms @ strlist_len 0 == if lsp-syms-free "no symbols" say ret end
         strlist_new
-        with sl in
-            g_lsp_syms @ strlist_len upto
-                g_lsp_syms @ swap strlist_get str_copy
-                let xa xn in sl @ xa xn strlist_push sl swap ! end
+        let sl in
+            g_lsp_syms @ strlist_len for j in
+                j g_lsp_syms @ swap strlist_get str_copy
+                let xa xn in sl xa xn strlist_push sl! end
             end
-            sl @ r.kind@ LQ_DSYM == if "symbols" else "workspace symbols" end &lsp-sym-chosen quot pick-from
+            sl r.kind@ LQ_DSYM == if "symbols" else "workspace symbols" end &lsp-sym-chosen quot pick-from
         end
     end
 end
@@ -14954,8 +14902,8 @@ end
 #qf-clear [*, title | title_len] -> [*]
 # The list emptied, for what the title says made it next.
 word qf-clear
-    g_qf @ da_len upto
-        g_qf @ swap da_get
+    g_qf @ da_len for j in
+        j g_qf @ swap da_get
         let e:Qf in e.path@ e.pathn@ str_free e.text@ e.textn@ str_free e hfree end
     end
     g_qf @ da_clear drop 0 g_qf_i!
@@ -15000,8 +14948,8 @@ end
 # string).
 word qf-text
     256 strbuf_new
-    g_qf @ da_len upto
-        g_qf @ swap da_get
+    g_qf @ da_len for j in
+        j g_qf @ swap da_get
         let e:Qf in
             e.path@ e.pathn@ rel-path strbuf_append 58 strbuf_append_char
             e.line@ strbuf_append_int 58 strbuf_append_char e.col@ strbuf_append_int
@@ -15043,7 +14991,7 @@ end
 #qf-window [*] -> [* | win]
 # The window that shows the list, 0 for none.
 word qf-window
-    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ qf? if ret end drop end
+    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ qf? if ret end drop end
     0
 end
 
@@ -15052,8 +15000,8 @@ end
 # list's (or a terminal's): then another that shows a file.
 word qf-target
     g_win @ Win.buf@ dup qf? swap term? or not if g_win @ ret end
-    g_wins @ da_len upto
-        g_wins @ swap da_get
+    g_wins @ da_len for j in
+        j g_wins @ swap da_get
         dup Win.buf@ dup qf? swap term? or not if ret end
         drop
     end
@@ -15194,7 +15142,7 @@ end
 word do-count-lines
     drop
     let n a p in
-        n p upto a swap + u8@ 10 == if 1 + end end
+        n p for j in j a swap + u8@ 10 == if 1 + end end
     end
 end
 
@@ -15210,40 +15158,38 @@ word c-references
         let oa on in oa 1 + on 1 - str_copy oa on str_free end
     end
     cbuf l2-file? if analyse drop 2dup name-of-global 2swap str_free end
-    with na nn in
-        nn @ 0 == if "no word at the cursor" say-err na @ nn @ str_free ret end
-        "references of " na @ nn @ str_cat 2dup qf-clear str_free
+    let na nn in
+        nn 0 == if "no word at the cursor" say-err na nn str_free ret end
+        "references of " na nn str_cat 2dup qf-clear str_free
         cbuf l2-file? analyse and dup if local-refs else 0 end if drop
         elif if
             # (the files analysed, a buffer's text for one open)
-            ll_paths @ strlist_len upto
-                with i in
-                    ll_paths @ i @ strlist_get
-                    with fa fn in
-                        fa @ fn @ buf-find
-                        dup if Buf.tb@ tb_text else drop ll_texts @ i @ strlist_get str_copy end
-                        with ta tn in fa @ fn @ ta @ tn @ na @ nn @ refs-in ta @ tn @ str_free end
-                    end
+            ll_paths @ strlist_len for i in
+                ll_paths @ i strlist_get
+                let fa fn in
+                    fa fn buf-find
+                    dup if Buf.tb@ tb_text else drop ll_texts @ i strlist_get str_copy end
+                    let ta tn in fa fn ta tn na nn refs-in ta tn str_free end
                 end
             end
             # (and the L2 buffers the analysis did not read)
-            g_bufs @ da_len upto
-                g_bufs @ swap da_get
-                with b in
-                    b @ term? not b @ l2-file? and if
-                        b @ buf-abs
-                        with fa fn in
-                            ll_paths @ fa @ fn @ strlist_index_of 0 < if
-                                b @ Buf.tb@ tb_text
-                                with ta tn in fa @ fn @ ta @ tn @ na @ nn @ refs-in ta @ tn @ str_free end
+            g_bufs @ da_len for j in
+                j g_bufs @ swap da_get
+                let b in
+                    b term? not b l2-file? and if
+                        b buf-abs
+                        let fa fn in
+                            ll_paths @ fa fn strlist_index_of 0 < if
+                                b Buf.tb@ tb_text
+                                let ta tn in fa fn ta tn na nn refs-in ta tn str_free end
                             end
-                            fa @ fn @ str_free
+                            fa fn str_free
                         end
                     end
                 end
             end
         else
-            na @ nn @ regex_escape
+            na nn regex_escape
             let ea en in
                 "\\b" ea en str_cat
                 let xa xn in xa xn "\\b" str_cat xa xn str_free end
@@ -15253,8 +15199,8 @@ word c-references
                 ra rn 0 regex_compile
                 let re in
                     re if
-                        g_bufs @ da_len upto
-                            g_bufs @ swap da_get
+                        g_bufs @ da_len for j in
+                            j g_bufs @ swap da_get
                             let b in b git-file? if b re grep-buf end end
                         end
                         re regex_free
@@ -15263,7 +15209,7 @@ word c-references
                 ra rn str_free
             end
         end
-        na @ nn @ str_free
+        na nn str_free
         qf-done
     end
 end
@@ -15274,15 +15220,15 @@ end
 word grep-text
     let pa pn ta tn re in
         0 0
-        with ls ln in
-            while ls @ tn < do
-                ta tn ls @ line-end-of
+        let ls ln in
+            while ls tn < do
+                ta tn ls line-end-of
                 let le in
-                    re ta ls @ + le ls @ - regex_search if
+                    re ta ls + le ls - regex_search if
                         re 0 regex_group drop
-                        let ms in pa pn ln @ 1 + ta ls @ + le ls @ - ms off-col 1 + ta ls @ + le ls @ - qf-add end
+                        let ms in pa pn ln 1 + ta ls + le ls - ms off-col 1 + ta ls + le ls - qf-add end
                     end
-                    ls le 1 + ! ln ln @ 1 + !
+                    le 1 + ls! ln 1 + ln!
                 end
             end
         end
@@ -15334,19 +15280,17 @@ word grep-tree
         da dn listdir
         dup 0 < if drop ret end
         let dl in
-            dl dl_len upto
-                let i in
-                    dl i dl_name
-                    let na nn in
-                        dn 1 == if da u8@ 46 == else 0 end if na nn str_copy else da dn na nn path_join end
-                        let p pn in
-                            p pn is_dir? if
-                                na nn grep-skip? not p pn is_symlink? not and if p pn re grep-tree end
-                            else
-                                p pn re grep-file
-                            end
-                            p pn str_free
+            dl dl_len for i in
+                dl i dl_name
+                let na nn in
+                    dn 1 == if da u8@ 46 == else 0 end if na nn str_copy else da dn na nn path_join end
+                    let p pn in
+                        p pn is_dir? if
+                            na nn grep-skip? not p pn is_symlink? not and if p pn re grep-tree end
+                        else
+                            p pn re grep-file
                         end
+                        p pn str_free
                     end
                 end
             end
@@ -15368,8 +15312,8 @@ word ex-grep
             re 0 == if pat-error say-err parts strlist_free ret end
             "grep " ex-arg str_cat 2dup qf-clear str_free
             parts strlist_len 1 == if "." re grep-tree else
-                parts strlist_len 1 - upto
-                    1 + parts swap strlist_get
+                parts strlist_len 1 - for j in
+                    j 1 + parts swap strlist_get
                     let pa pn in
                         pn if
                             pa pn is_dir? if pa pn re grep-tree else pa pn re grep-file end
@@ -15391,8 +15335,8 @@ word ex-cdiag
     "diagnostics of " cbuf buf-name str_cat 2dup qf-clear str_free
     cbuf Buf.diags@
     let ds in
-        ds da_len upto
-            ds swap da_get
+        ds da_len for j in
+            j ds swap da_get
             let d:Diag in
                 cbuf Buf.tb@ tb_path dup 0 == if 2drop cbuf buf-name end
                 d.line@ 1 + d.col@ 1 + d.msg@ d.msgn@ qf-add
@@ -15423,23 +15367,23 @@ word fuzzy-pass
         qn 0 == if 1000 n - 0 max ret end
         d 0 > if 0 n else qn 1 - -1 end
         -100 0 0
-        with j i prev sc slash in
-            a n 47 last_index_of_byte 1 + slash swap !
-            d 0 < if i n 1 - ! end
-            while i @ 0 >= i @ n < and j @ 0 >= and j @ qn < and do
-                a i @ + u8@ low qa j @ + u8@ low == if
-                    sc sc @ 10 + !
-                    prev @ i @ d - == if sc sc @ 15 + ! end
-                    i @ 0 == if 1 else a i @ + 1 - u8@ dup 47 == over 95 == or over 45 == or over 46 == or swap 32 == or end
-                    if sc sc @ 20 + ! end
-                    i @ slash @ >= if sc sc @ 5 + ! end
-                    marks if marks i @ da_push drop end
-                    prev i @ ! j j @ d + !
+        let j i prev sc slash in
+            a n 47 last_index_of_byte 1 + slash!
+            d 0 < if n 1 - i! end
+            while i 0 >= i n < and j 0 >= and j qn < and do
+                a i + u8@ low qa j + u8@ low == if
+                    sc 10 + sc!
+                    prev i d - == if sc 15 + sc! end
+                    i 0 == if 1 else a i + 1 - u8@ dup 47 == over 95 == or over 45 == or over 46 == or swap 32 == or end
+                    if sc 20 + sc! end
+                    i slash >= if sc 5 + sc! end
+                    marks if marks i da_push drop end
+                    i prev! j d + j!
                 end
-                i i @ d + !
+                i d + i!
             end
-            d 0 > if j @ qn < else j @ 0 >= end if -1 ret end
-            sc @ n - 0 max 1 +
+            d 0 > if j qn < else j 0 >= end if -1 ret end
+            sc n - 0 max 1 +
         end
     end
 end
@@ -15462,21 +15406,17 @@ word pick-filter
     g_pick_hits @ da_clear drop
     g_pick_q @ strbuf_str
     let qa qn in
-        g_pick @ strlist_len upto
-            let i in
-                g_pick @ i strlist_get qa qn fuzzy-score
-                dup 0 >= if
-                    # (ordered by the key: the score's complement, then the index)
-                    1000000 swap - 0 max 20 shl i bor
-                    g_pick_hits @ swap da_push g_pick_hits!
-                else drop end
-            end
+        g_pick @ strlist_len for i in
+            g_pick @ i strlist_get qa qn fuzzy-score
+            dup 0 >= if
+                # (ordered by the key: the score's complement, then the index)
+                1000000 swap - 0 max 20 shl i bor
+                g_pick_hits @ swap da_push g_pick_hits!
+            else drop end
         end
     end
     g_pick_hits @ da_sort g_pick_hits!
-    g_pick_hits @ da_len upto
-        let i in g_pick_hits @ i over i da_get 1048575 band da_set_at end
-    end
+    g_pick_hits @ da_len for i in g_pick_hits @ i over i da_get 1048575 band da_set_at end
     0 g_pick_sel!
 end
 
@@ -15484,10 +15424,10 @@ end
 # The picker opened on the list (a strlist of new strings, which it
 # takes): the quotation [*, addr | len] -> [*] gets the one chosen.
 word pick-from
-    with sl ta tn fn in
+    let sl ta tn fn in
         pick-close
-        g_pick sl @ ! g_pick_fn fn @ !
-        g_pick_title @ strbuf_reset ta @ tn @ strbuf_append drop
+        g_pick sl ! g_pick_fn fn !
+        g_pick_title @ strbuf_reset ta tn strbuf_append drop
         g_pick_q @ strbuf_reset drop
         pick-filter
     end
@@ -15496,7 +15436,7 @@ end
 #pick-close [*] -> [*]
 word pick-close
     g_pick @ 0 == if ret end
-    g_pick @ strlist_len upto g_pick @ swap strlist_get str_free end
+    g_pick @ strlist_len for j in j g_pick @ swap strlist_get str_free end
     g_pick @ strlist_free 0 g_pick!
 end
 
@@ -15505,27 +15445,27 @@ end
 # back, Up Down (Ctrl-P Ctrl-N, Ctrl-K Ctrl-J, Tab) choose, Enter takes the
 # one chosen, Esc closes it.
 word pick-key
-    with k in
-        k @ TUI_KEY_ESC == k @ 3 == or if pick-close ret end
-        k @ TUI_KEY_ENTER == if
+    let k in
+        k TUI_KEY_ESC == k 3 == or if pick-close ret end
+        k TUI_KEY_ENTER == if
             g_pick_hits @ da_len 0 == if pick-close ret end
             g_pick @ g_pick_hits @ g_pick_sel @ da_get strlist_get str_copy g_pick_fn @
             pick-close
-            with a n fn in a @ n @ fn @ qcall a @ n @ str_free end
+            let a n fn in a n fn qcall a n str_free end
             ret
         end
-        k @ TUI_KEY_UP == k @ 16 == or k @ 11 == or if g_pick_sel g_pick_sel @ 1 - 0 max ! ret end
-        k @ TUI_KEY_DOWN == k @ 14 == or k @ 10 == or k @ 9 == or if
+        k TUI_KEY_UP == k 16 == or k 11 == or if g_pick_sel g_pick_sel @ 1 - 0 max ! ret end
+        k TUI_KEY_DOWN == k 14 == or k 10 == or k 9 == or if
             g_pick_sel g_pick_sel @ 1 + g_pick_hits @ da_len 1 - 0 max min ! ret
         end
-        k @ TUI_KEY_BACKSPACE == k @ 8 == or if
+        k TUI_KEY_BACKSPACE == k 8 == or if
             g_pick_q @ strbuf_len if
                 g_pick_q @ strbuf_str utf8-last-start g_pick_q @ swap strbuf_truncate drop pick-filter
             end
             ret
         end
-        k @ 21 == if g_pick_q @ strbuf_reset drop pick-filter ret end
-        k @ 32 >= k @ 1114112 < and if g_pick_q @ k @ strbuf_append_utf8 drop pick-filter end
+        k 21 == if g_pick_q @ strbuf_reset drop pick-filter ret end
+        k 32 >= k 1114112 < and if g_pick_q @ k strbuf_append_utf8 drop pick-filter end
     end
 end
 
@@ -15560,16 +15500,14 @@ word draw-pick
                 # (a window of the candidates that has the chosen one)
                 g_pick_sel @ lines - 1 + 0 max
                 let first in
-                    lines upto
-                        let i in
-                            first i + g_pick_hits @ da_len < if
-                                g_pick @ g_pick_hits @ first i + da_get strlist_get
-                                first i + g_pick_sel @ == if TUI_REVERSE else 0 end
-                                let a n at in
-                                    g_scr @ r i + 2 + c 1 + "  " at tui_put
-                                    g_scr @ r i + 2 + rot a n at w 4 - tui_put_pad
-                                    r i + 2 + c 3 + a n at w 4 - pick-bold
-                                end
+                    lines for i in
+                        first i + g_pick_hits @ da_len < if
+                            g_pick @ g_pick_hits @ first i + da_get strlist_get
+                            first i + g_pick_sel @ == if TUI_REVERSE else 0 end
+                            let a n at in
+                                g_scr @ r i + 2 + c 1 + "  " at tui_put
+                                g_scr @ r i + 2 + rot a n at w 4 - tui_put_pad
+                                r i + 2 + c 3 + a n at w 4 - pick-bold
                             end
                         end
                     end
@@ -15593,15 +15531,13 @@ word pick-bold
                 a n qa qn d marks fuzzy-pass drop
                 # (a byte's cell: the characters that start before it)
                 0 0
-                with x k in
-                    n upto
-                        let i in
-                            a i + u8@ 192 band 128 != if
-                                marks i da_find 0 >= x @ w < and if
-                                    g_scr @ r c x @ + a i + a n i utf8-len-at at TUI_BOLD bor TUI_YELLOW tui_fg tui_put drop
-                                end
-                                x x @ 1 + !
+                let x k in
+                    n for i in
+                        a i + u8@ 192 band 128 != if
+                            marks i da_find 0 >= x w < and if
+                                g_scr @ r c x + a i + a n i utf8-len-at at TUI_BOLD bor TUI_YELLOW tui_fg tui_put drop
                             end
+                            x 1 + x!
                         end
                     end
                 end
@@ -15625,34 +15561,32 @@ end
 # The files under the directory (not in grep-skip?'s), their paths from
 # it after the prefix, on the list: 50000 at most.
 word files-under
-    with sl da dn pa pn in
-        da @ dn @ listdir
-        dup 0 < if drop sl @ ret end
+    let sl da dn pa pn in
+        da dn listdir
+        dup 0 < if drop sl ret end
         let dl in
-            dl dl_len upto
-                let i in
-                    sl @ strlist_len 50000 < if
-                        dl i dl_name
-                        let na nn in
-                            da @ dn @ na nn path_join
-                            pn @ if pa @ pn @ na nn path_join else na nn str_copy end
-                            let p ppn r rn in
-                                dl i dl_type DT_DIR == dl i dl_type DT_UNKNOWN == if p ppn is_dir? p ppn is_symlink? not and or end
-                                if
-                                    na nn grep-skip? not if sl @ p ppn r rn files-under sl swap ! end
-                                    r rn str_free
-                                else
-                                    sl @ r rn strlist_push sl swap !
-                                end
-                                p ppn str_free
+            dl dl_len for i in
+                sl strlist_len 50000 < if
+                    dl i dl_name
+                    let na nn in
+                        da dn na nn path_join
+                        pn if pa pn na nn path_join else na nn str_copy end
+                        let p ppn r rn in
+                            dl i dl_type DT_DIR == dl i dl_type DT_UNKNOWN == if p ppn is_dir? p ppn is_symlink? not and or end
+                            if
+                                na nn grep-skip? not if sl p ppn r rn files-under sl! end
+                                r rn str_free
+                            else
+                                sl r rn strlist_push sl!
                             end
+                            p ppn str_free
                         end
                     end
                 end
             end
             dl dl_free
         end
-        sl @
+        sl
     end
 end
 
@@ -15675,8 +15609,8 @@ end command "files"
 # :buffers: the picker on the buffers' names, Enter showing the one chosen.
 word c-pick-buffers
     strlist_new
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get
         let b in b help? b qf? or not if b buf-name str_copy strlist_push end end
     end
     "buffers" q( 2dup buf-by-name dup if jump-push g_win @ swap win-show 2drop else drop 2drop end ) pick-from
@@ -15686,7 +15620,7 @@ end command "buffers"
 # The buffer buf-name names so, 0 for none.
 word buf-by-name
     let a n in
-        g_bufs @ da_len upto g_bufs @ swap da_get dup buf-name a n streq if ret end drop end
+        g_bufs @ da_len for j in j g_bufs @ swap da_get dup buf-name a n streq if ret end drop end
         0
     end
 end
@@ -15714,7 +15648,7 @@ end
 word folds-clear
     let b:Buf in
         b.folds@ 0 == if ret end
-        b.folds@ da_len upto b swap b.folds@ swap da_get fold-free end
+        b.folds@ da_len for j in j b swap b.folds@ swap da_get fold-free end
         b.folds@ da_clear drop
     end
 end
@@ -15743,12 +15677,12 @@ end
 #fold-create [*, first | last] -> [*]
 # A fold of the current buffer over the lines (two at least), closed.
 word fold-create
-    with l1 l2 in
-        l1 @ l2 @ min l1 @ l2 @ max l2 swap ! l1 swap !
-        l2 @ nlines 1 - min l2 swap !
-        l1 @ l2 @ >= if "a fold needs two lines" say-err ret end
-        l1 @ l2 @ fold-add
-        l1 @ first-nonblank cpos! set-want
+    let l1 l2 in
+        l1 l2 min l1 l2 max l2! l1!
+        l2 nlines 1 - min l2!
+        l1 l2 >= if "a fold needs two lines" say-err ret end
+        l1 l2 fold-add
+        l1 first-nonblank cpos! set-want
     end
 end
 
@@ -15763,8 +15697,8 @@ word fold-add-to
     let b:Buf l1 l2 cl in
         b.folds@ 0 == if b 4 da_new Buf.folds! end
         # (one over the same lines already: closed, not made twice)
-        b.folds@ da_len upto
-            b.folds@ swap da_get
+        b.folds@ da_len for j in
+            j b.folds@ swap da_get
             let f:Fold in
                 b f fold-lines l2 == swap l1 == and if cl f.closed! ret end
             end
@@ -15788,21 +15722,21 @@ word fold-closed-at
     let b:Buf l in
         b.folds@ 0 == if 0 0 0 ret end
         -1 -1
-        with r1 r2 in
-            b.folds@ da_len upto
-                b.folds@ swap da_get
+        let r1 r2 in
+            b.folds@ da_len for j in
+                j b.folds@ swap da_get
                 let f:Fold in
                     f.closed@ if
                         b f fold-lines
                         let a z in
                             a l <= z l >= and a z < and if
-                                r1 @ 0 < a r1 @ < or z r2 @ > or if r1 a ! r2 z ! end
+                                r1 0 < a r1 < or z r2 > or if a r1! z r2! end
                             end
                         end
                     end
                 end
             end
-            r1 @ r2 @ r1 @ 0 >=
+            r1 r2 r1 0 >=
         end
     end
 end
@@ -15814,19 +15748,19 @@ word fold-inner
     let b:Buf l want in
         b.folds@ 0 == if 0 ret end
         0 1000000000
-        with best size in
-            b.folds@ da_len upto
-                b.folds@ swap da_get
+        let best size in
+            b.folds@ da_len for j in
+                j b.folds@ swap da_get
                 let f:Fold in
                     want 0 < f.closed@ want == or if
                         b f fold-lines
                         let a z in
-                            a l <= z l >= and z a - size @ < and if best f ! size z a - ! end
+                            a l <= z l >= and z a - size < and if f best! z a - size! end
                         end
                     end
                 end
             end
-            best @
+            best
         end
     end
 end
@@ -15838,19 +15772,19 @@ word fold-outer
     let b:Buf l want in
         b.folds@ 0 == if 0 ret end
         0 -1
-        with best size in
-            b.folds@ da_len upto
-                b.folds@ swap da_get
+        let best size in
+            b.folds@ da_len for j in
+                j b.folds@ swap da_get
                 let f:Fold in
                     want 0 < f.closed@ want == or if
                         b f fold-lines
                         let a z in
-                            a l <= z l >= and z a - size @ > and if best f ! size z a - ! end
+                            a l <= z l >= and z a - size > and if f best! z a - size! end
                         end
                     end
                 end
             end
-            best @
+            best
         end
     end
 end
@@ -15859,7 +15793,7 @@ end
 word any-closed?
     let b:Buf in
         b.folds@ 0 == if 0 ret end
-        b.folds@ da_len upto b.folds@ swap da_get Fold.closed@ if 1 ret end end
+        b.folds@ da_len for j in j b.folds@ swap da_get Fold.closed@ if 1 ret end end
         0
     end
 end
@@ -15892,7 +15826,7 @@ end
 word disp-back
     let b l n in
         b l disp-start
-        n upto drop dup 0 > if 1 - b swap disp-start end end
+        n for dup 0 > if 1 - b swap disp-start end end
     end
 end
 
@@ -15901,8 +15835,8 @@ end
 word folds-open-at
     let b:Buf l in
         b.folds@ 0 == if ret end
-        b.folds@ da_len upto
-            b.folds@ swap da_get
+        b.folds@ da_len for j in
+            j b.folds@ swap da_get
             let f:Fold in b f fold-lines l >= swap l <= and if 0 f.closed! end end
         end
     end
@@ -15939,8 +15873,8 @@ end
 # The folds that have the line closed (1) or opened (0).
 word folds-set-at
     let b:Buf l c in
-        b.folds@ da_len upto
-            b.folds@ swap da_get
+        b.folds@ da_len for j in
+            j b.folds@ swap da_get
             let f:Fold in b f fold-lines l >= swap l <= and if c f.closed! end end
         end
     end
@@ -15951,7 +15885,7 @@ end
 word folds-all
     let c in
         cbuf Buf.folds@ 0 == if ret end
-        cbuf Buf.folds@ da_len upto cbuf Buf.folds@ swap da_get c Fold.closed! end
+        cbuf Buf.folds@ da_len for j in j cbuf Buf.folds@ swap da_get c Fold.closed! end
         c if cbuf cline disp-start lstart cpos! end
     end
 end
@@ -15964,17 +15898,17 @@ word fold-jump
         cbuf folds-fix
         cbuf Buf.folds@ 0 == if -1 ret end
         cline -1
-        with l best in
-            cbuf Buf.folds@ da_len upto
-                cbuf swap cbuf Buf.folds@ swap da_get fold-lines
+        let l best in
+            cbuf Buf.folds@ da_len for j in
+                j cbuf swap cbuf Buf.folds@ swap da_get fold-lines
                 let a z in
-                    d 0 > a l @ > and if best @ 0 < a best @ < or if best a ! end end
-                    d 0 < z l @ < and if z best @ > if best z ! end end
+                    d 0 > a l > and if best 0 < a best < or if a best! end end
+                    d 0 < z l < and if z best > if z best! end end
                 end
             end
-            best @ 0 < if -1 ret end
+            best 0 < if -1 ret end
             g_mkind MK_LINE !
-            best @ first-nonblank
+            best first-nonblank
         end
     end
 end
@@ -16027,25 +15961,25 @@ word c-folddefs
     cbuf l2-file? not if "folddefs: not an L2 file" say-err ret end
     ctb tb_text
     0 0
-    with a n l count in
-        while l @ nlines < do
-            a @ l @ line-text-in def-head? if
-                a @ l @ line-text-in drop u8@ 58 == if 125 else 0 end
-                l @ 1 +
-                with closer k in
-                    while k @ nlines < if a @ k @ line-text-in closer @ def-end? not else 0 end do k k @ 1 + ! end
-                    k @ nlines < if
-                        l @ k @ fold-add
-                        count count @ 1 + !
-                        l k @ !
+    let a n l count_ in
+        while l nlines < do
+            a l line-text-in def-head? if
+                a l line-text-in drop u8@ 58 == if 125 else 0 end
+                l 1 +
+                let closer k in
+                    while k nlines < if a k line-text-in closer def-end? not else 0 end do k 1 + k! end
+                    k nlines < if
+                        l k fold-add
+                        count_ 1 + count_!
+                        k l!
                     end
                 end
             end
-            l l @ 1 + !
+            l 1 + l!
         end
-        a @ n @ str_free
-        count @ 0 == if "folddefs: no definition over more than its line" say ret end
-        "folded " count @ int>str str_cat " definitions" str_cat say-str
+        a n str_free
+        count_ 0 == if "folddefs: no definition over more than its line" say ret end
+        "folded " count_ int>str str_cat " definitions" str_cat say-str
         cbuf cline disp-start first-nonblank cpos! set-want
     end
 end command "folddefs"
@@ -16091,7 +16025,7 @@ word git-forget
 end
 
 #git-forget-all [*] -> [*]
-word git-forget-all g_bufs @ da_len upto g_bufs @ swap da_get git-forget end end
+word git-forget-all g_bufs @ da_len for j in j g_bufs @ swap da_get git-forget end end
 
 #git-fetch [* | buf] -> [*]
 # The buffer's file as git's index has it (git show :./NAME), once: none
@@ -16129,46 +16063,42 @@ word git-signs
             b.git_base@ b.git_basen@ lines ta tn lines
             let la lb in
                 lb strlist_len 1 max dup da_new
-                with n signs in
-                    n @ upto drop signs @ 0 da_push signs swap ! end
+                let n signs in
+                    n for signs 0 da_push signs! end
                     la lb diff_lines
                     let ed in
                         # (a run of removed and added lines between kept ones:
                         # as many changed as both, the rest added, or a
                         # deletion's mark on the line before)
                         0 0 0
-                        with bi dels adds in
-                            ed diff_len 1 + upto
-                                let i in
-                                    i ed diff_len < if ed i diff_kind else DIFF_SAME end
-                                    let k in
-                                        k DIFF_DEL == if dels dels @ 1 + ! end
-                                        k DIFF_ADD == if adds adds @ 1 + ! end
-                                        k DIFF_SAME == if
-                                            adds @ upto
-                                                let j in
-                                                    bi @ adds @ - j +
-                                                    let l in
-                                                        l 0 >= l n @ < and if signs @ j dels @ < if GS_CHANGE else GS_ADD end l swap da_set_at end
-                                                    end
-                                                end
+                        let bi dels adds in
+                            ed diff_len 1 + for i in
+                                i ed diff_len < if ed i diff_kind else DIFF_SAME end
+                                let k in
+                                    k DIFF_DEL == if dels 1 + dels! end
+                                    k DIFF_ADD == if adds 1 + adds! end
+                                    k DIFF_SAME == if
+                                        adds for j in
+                                            bi adds - j +
+                                            let l in
+                                                l 0 >= l n < and if signs j dels < if GS_CHANGE else GS_ADD end l swap da_set_at end
                                             end
-                                            dels @ adds @ > if
-                                                adds @ 0 == if
-                                                    bi @ 0 == if signs @ 0 GS_DEL_TOP da_set_at else signs @ bi @ 1 - n @ 1 - min GS_DEL da_set_at end
-                                                end
-                                            end
-                                            dels 0 ! adds 0 !
                                         end
-                                        k DIFF_DEL != if bi bi @ 1 + ! end
+                                        dels adds > if
+                                            adds 0 == if
+                                                bi 0 == if signs 0 GS_DEL_TOP da_set_at else signs bi 1 - n 1 - min GS_DEL da_set_at end
+                                            end
+                                        end
+                                        0 dels! 0 adds!
                                     end
+                                    k DIFF_DEL != if bi 1 + bi! end
                                 end
                             end
                         end
                         ed diff_free
                     end
                     la strlist_free lb strlist_free
-                    b signs @ Buf.git_signs!
+                    b signs Buf.git_signs!
                 end
             end
             ta tn str_free
@@ -16260,8 +16190,7 @@ word git-hunk
         let sg in
             sg 0 == if -1 ret end
             cline
-            count1 upto
-                drop
+            count1 for
                 d +
                 while dup 0 >= over sg da_len < and if
                     # (past lines without a sign, and the rest of a change)
@@ -16306,8 +16235,8 @@ end command "blame"
 # the text).
 word blame-field
     let sl ka kn in
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             let a n in
                 n kn > if a n ka kn starts_with? a kn + u8@ 32 == and else 0 end
                 if a kn + 1 + n kn - 1 - ret end
@@ -16406,17 +16335,17 @@ end command "gdiff"
 word ex-git
     ex-arg dup 0 == if 2drop "git: what to run (:git status)" say-err ret end
     "git " 2swap str_cat
-    with ca cn in
+    let ca cn in
         cbuf git-file? if
             cbuf Buf.tb@ tb_path path_abs
             let pa pn in
-                "cd " pa pn path_dir shell-quote-in str_cat " && " str_cat ca @ cn @ str_cat
-                ca @ cn @ str_free cn swap ! ca swap !
+                "cd " pa pn path_dir shell-quote-in str_cat " && " str_cat ca cn str_cat
+                ca cn str_free cn! ca!
                 pa pn str_free
             end
         end
-        ca @ cn @ sh-cmd "[git]" str_copy term-start-named
-        ca @ cn @ str_free
+        ca cn sh-cmd "[git]" str_copy term-start-named
+        ca cn str_free
     end
     git-forget-all
 end command "git"
@@ -16426,8 +16355,8 @@ end command "git"
 word shell-quote-in
     let a n in
         64 strbuf_new 39 strbuf_append_char
-        n upto
-            a swap + u8@
+        n for j in
+            j a swap + u8@
             dup 39 == if drop "'\\''" strbuf_append else strbuf_append_char end
         end
         39 strbuf_append_char strbuf_detach
@@ -16467,7 +16396,7 @@ end
 word ses-win?
     let n:Node in
         n.kind@ NK_WIN == if n.win@ Win.buf@ git-file? ret end
-        n.kids@ da_len upto n.kids@ swap da_get ses-win? if 1 ret end end
+        n.kids@ da_len for j in j n.kids@ swap da_get ses-win? if 1 ret end end
         0
     end
 end
@@ -16484,21 +16413,20 @@ word ses-divide
     layout-all
     let n kind in
         g_win @ 8 da_new
-        with w0 fr in
-            fr @ 0 da_push fr swap !
-            n 1 - upto
-                drop
-                g_win w0 @ !
-                kind w0 @ Win.buf@ win-split
-                fr @ g_win @ da_push fr swap !
+        let w0 fr in
+            fr 0 da_push fr!
+            n 1 - for
+                g_win w0 !
+                kind w0 Win.buf@ win-split
+                fr g_win @ da_push fr!
             end
-            fr @ w0 @ da_push fr swap !
+            fr w0 da_push fr!
             # (the weights: the last one on top)
-            n upto
-                n swap - fr @ swap da_get Win.node@ swap Node.wt!
+            n for j in
+                j n swap - fr swap da_get Win.node@ swap Node.wt!
             end
-            g_win fr @ 1 da_get !
-            g_ses @ fr @ da_push g_ses!
+            g_win fr 1 da_get !
+            g_ses @ fr da_push g_ses!
         end
     end
 end
@@ -16543,10 +16471,10 @@ end
 # The windows under the node, in the order the layout has them, pushed on
 # the list.
 word leaf-wins
-    with l n in
-        n @ Node.kind@ NK_WIN == if l @ n @ Node.win@ da_push ret end
-        n @ Node.kids@ da_len upto n @ Node.kids@ swap da_get l @ swap leaf-wins l swap ! end
-        l @
+    let l n in
+        n Node.kind@ NK_WIN == if l n Node.win@ da_push ret end
+        n Node.kids@ da_len for j in j n Node.kids@ swap da_get l swap leaf-wins l! end
+        l
     end
 end
 
@@ -16570,8 +16498,8 @@ end
 word l2-string
     let sb a n in
         sb 34 strbuf_append_char drop
-        n upto
-            a swap + u8@
+        n for j in
+            j a swap + u8@
             let ch in
                 ch 34 == ch 92 == or if sb 92 strbuf_append_char drop end
                 ch 10 == if sb "\\n" strbuf_append drop else sb ch strbuf_append_char drop end
@@ -16606,18 +16534,16 @@ word ses-emit
         end
         # (the windows of no file left out: a split of one is that one)
         8 da_new
-        n.kids@ da_len upto n.kids@ swap da_get dup ses-win? if da_push else drop end end
+        n.kids@ da_len for j in j n.kids@ swap da_get dup ses-win? if da_push else drop end end
         let kids in
             kids da_len 0 == if kids da_free sb ret end
             kids da_len 1 == if sb kids 0 da_get ses-emit kids da_free ret end
-            kids da_len upto kids swap da_get Node.wt@ sb swap strbuf_append_int 32 strbuf_append_char drop end
+            kids da_len for j in j kids swap da_get Node.wt@ sb swap strbuf_append_int 32 strbuf_append_char drop end
             sb kids da_len strbuf_append_int
             n.kind@ NK_ROWS == if " ses-rows\n" else " ses-cols\n" end strbuf_append drop
-            kids da_len upto
-                let i in
-                    i if sb "ses-next\n" strbuf_append drop end
-                    sb kids i da_get ses-emit drop
-                end
+            kids da_len for i in
+                i if sb "ses-next\n" strbuf_append drop end
+                sb kids i da_get ses-emit drop
             end
             kids da_free
             sb "ses-done\n" strbuf_append
@@ -16643,8 +16569,8 @@ end
 word ses-text
     1024 strbuf_new
     "# lev's session: lev -S FILE, or :source FILE\nses-start\n" strbuf_append
-    g_bufs @ da_len upto
-        g_bufs @ swap da_get
+    g_bufs @ da_len for j in
+        j g_bufs @ swap da_get
         let b:Buf in
             b git-file? if
                 b.tb@ tb_path ses-path
@@ -16653,8 +16579,8 @@ word ses-text
                     b ses-breaks-text
                     # (its folds)
                     b.folds@ if
-                        b.folds@ da_len upto
-                            b.folds@ swap da_get
+                        b.folds@ da_len for k in
+                            k b.folds@ swap da_get
                             let f:Fold in
                                 pa pn l2-string 32 strbuf_append_char
                                 b f fold-lines
@@ -16673,28 +16599,26 @@ word ses-text
     # (tab pages of no file's window left out; the current one's number
     # among those made)
     0 0
-    with made cur in
-        tabs? if g_tabs @ da_len else 1 end upto
-            let i in
-                tabs? if g_tabs @ i da_get dup Tab.root@ swap Tab.win@ else g_root @ g_win @ end
-                let r w in
-                    r ses-win? made @ 0 == or if
-                        tabs? if i g_tab @ == if cur made @ ! end end
-                        made @ if "ses-tab\n" strbuf_append end
-                        made made @ 1 + !
-                        r ses-emit
-                        8 da_new r leaf-wins
-                        let l in
-                            # (its place among the windows made)
-                            0 l da_len upto l swap da_get dup w == if drop break end git-file? if 1 + end end
-                            w git-file? not if drop 0 end
-                            strbuf_append_int " ses-focus\n" strbuf_append l da_free
-                        end
+    let made cur in
+        tabs? if g_tabs @ da_len else 1 end for i in
+            tabs? if g_tabs @ i da_get dup Tab.root@ swap Tab.win@ else g_root @ g_win @ end
+            let r w in
+                r ses-win? made 0 == or if
+                    tabs? if i g_tab @ == if made cur! end end
+                    made if "ses-tab\n" strbuf_append end
+                    made 1 + made!
+                    r ses-emit
+                    8 da_new r leaf-wins
+                    let l in
+                        # (its place among the windows made)
+                        0 l da_len for j in j l swap da_get dup w == if drop break end git-file? if 1 + end end
+                        w git-file? not if drop 0 end
+                        strbuf_append_int " ses-focus\n" strbuf_append l da_free
                     end
                 end
             end
         end
-        made @ 1 > if cur @ strbuf_append_int " tab-go\n" strbuf_append end
+        made 1 > if cur strbuf_append_int " tab-go\n" strbuf_append end
     end
     "\"set ts=" strbuf_append g_tabstop @ strbuf_append_int " sw=" strbuf_append g_sw @ strbuf_append_int
     g_expand @ if " et" else " noet" end strbuf_append
@@ -16713,21 +16637,21 @@ end
 # default; one already there only with !).
 word ex-mksession
     ex-arg dup 0 == if 2drop "Session.sl" end str_copy
-    with fa fn in
-        fa @ fn @ exists? g_bang @ not and if
-            "mksession: " fa @ fn @ str_cat " is there (add ! to write over it)" str_cat say-err-str
-            fa @ fn @ str_free ret
+    let fa fn in
+        fa fn exists? g_bang @ not and if
+            "mksession: " fa fn str_cat " is there (add ! to write over it)" str_cat say-err-str
+            fa fn str_free ret
         end
         ses-text
-        with ta tn in
-            fa @ fn @ ta @ tn @ file_write 0 < if
-                "mksession: cannot write " fa @ fn @ str_cat say-err-str
+        let ta tn in
+            fa fn ta tn file_write 0 < if
+                "mksession: cannot write " fa fn str_cat say-err-str
             else
-                "session written to " fa @ fn @ str_cat say-str
+                "session written to " fa fn str_cat say-str
             end
-            ta @ tn @ str_free
+            ta tn str_free
         end
-        fa @ fn @ str_free
+        fa fn str_free
     end
 end command "mksession" command "mks"
 
@@ -16759,8 +16683,8 @@ end
 # the separator at its right; 0 0 for none.
 word win-under
     let r c in
-        g_wins @ da_len upto
-            g_wins @ swap da_get
+        g_wins @ da_len for j in
+            j g_wins @ swap da_get
             let w:Win in
                 r w.row@ >= c w.col@ >= and if
                     r w.row@ w.h@ + < c w.col@ w.w@ + < and if w 1 ret end
@@ -16779,7 +16703,7 @@ end
 word mouse-pos
     let r c in
         cbuf g_win @ Win.top@ disp-start
-        r g_win @ Win.row@ - 0 max upto drop dup nlines 1 - < if cbuf swap disp-next else end end
+        r g_win @ Win.row@ - 0 max for dup nlines 1 - < if cbuf swap disp-next else end end
         nlines 1 - min
         c g_win @ Win.col@ - g_win @ gutter - 0 max g_win @ Win.left@ +
         goto-col
@@ -16849,7 +16773,7 @@ word mouse-wheel
         g_win @ g_win w !
         let saved in
             d 0 > if
-                cbuf g_win @ Win.top@ disp-start d upto drop dup nlines 1 - < if cbuf swap disp-next end end
+                cbuf g_win @ Win.top@ disp-start d for dup nlines 1 - < if cbuf swap disp-next end end
             else
                 cbuf g_win @ Win.top@ 0 d - disp-back
             end
@@ -16858,7 +16782,7 @@ word mouse-wheel
             # (the cursor onto the lines shown)
             cline g_win @ Win.top@ < if g_win @ Win.top@ first-nonblank cpos! end
             cbuf g_win @ Win.top@ cline disp-rows g_win @ Win.h@ > if
-                cbuf g_win @ Win.top@ disp-start g_win @ Win.h@ 1 - upto drop cbuf swap disp-next end
+                cbuf g_win @ Win.top@ disp-start g_win @ Win.h@ 1 - for cbuf swap disp-next end
                 nlines 1 - min first-nonblank cpos!
             end
             g_mode @ M_NORMAL == if clamp-normal end
@@ -16974,8 +16898,8 @@ end
 # A tab page's windows and layout freed.
 word wins-free
     let ws r in
-        ws da_len upto
-            ws swap da_get
+        ws da_len for j in
+            j ws swap da_get
             let w:Win in w win-forget w.buf@ Buf.tb@ w.cur@ tb_mark_free w hfree end
         end
         ws da_free
@@ -16986,7 +16910,7 @@ end
 #node-free [* | node] -> [*]
 word node-free
     let n:Node in
-        n.kids@ da_len upto n.kids@ swap da_get node-free end
+        n.kids@ da_len for j in j n.kids@ swap da_get node-free end
         n.kids@ da_free n hfree
     end
 end
@@ -17036,12 +16960,12 @@ word all-wins
     g_allw @ da_clear drop
     tabs? if tab-save end
     tabs? if
-        g_tabs @ da_len upto
-            g_tabs @ swap da_get Tab.wins@
-            let ws in ws da_len upto ws swap da_get g_allw @ swap da_push g_allw! end end
+        g_tabs @ da_len for j in
+            j g_tabs @ swap da_get Tab.wins@
+            let ws in ws da_len for k in k ws swap da_get g_allw @ swap da_push g_allw! end end
         end
     else
-        g_wins @ da_len upto g_wins @ swap da_get g_allw @ swap da_push g_allw! end
+        g_wins @ da_len for j in j g_wins @ swap da_get g_allw @ swap da_push g_allw! end
     end
     g_allw @
 end
@@ -17069,10 +16993,10 @@ word draw-tabline
         tab-save
         g_scr @ 0 0 1 cols 32 TUI_REVERSE tui_fill
         strlist_new
-        g_tabs @ da_len upto tab-name strlist_push end
+        g_tabs @ da_len for j in j tab-name strlist_push end
         let names in
             g_scr @ 0 0 names g_tab @ TUI_REVERSE TUI_BOLD tui_tabs drop
-            names strlist_len upto names swap strlist_get str_free end
+            names strlist_len for j in j names swap strlist_get str_free end
             names strlist_free
         end
     end
@@ -17084,14 +17008,12 @@ word tab-at-col
     tab-save
     g_tab_ends @ da_clear drop
     0
-    g_tabs @ da_len upto
-        tab-name 2dup tui_width -rot str_free 3 + + dup g_tab_ends @ swap da_push g_tab_ends!
+    g_tabs @ da_len for j in
+        j tab-name 2dup tui_width -rot str_free 3 + + dup g_tab_ends @ swap da_push g_tab_ends!
     end
     drop
     let c in
-        g_tab_ends @ da_len upto
-            let i in g_tab_ends @ i da_get c > if i ret end end
-        end
+        g_tab_ends @ da_len for i in g_tab_ends @ i da_get c > if i ret end end
         -1
     end
 end
@@ -17102,12 +17024,10 @@ word ex-tabs
     tabs? if tab-save end
     256 strbuf_new
     tabs? not if "Tab page 1\n" strbuf_append g_wins @ tab-files else
-        g_tabs @ da_len upto
-            let i in
-                "Tab page " strbuf_append i 1 + strbuf_append_int i g_tab @ == if " (current)" strbuf_append end
-                10 strbuf_append_char
-                g_tabs @ i da_get Tab.wins@ tab-files
-            end
+        g_tabs @ da_len for i in
+            "Tab page " strbuf_append i 1 + strbuf_append_int i g_tab @ == if " (current)" strbuf_append end
+            10 strbuf_append_char
+            g_tabs @ i da_get Tab.wins@ tab-files
         end
     end
     strbuf_detach 2dup popup str_free
@@ -17116,8 +17036,8 @@ end command "tabs"
 #tab-files [*, sb | wins] -> [* | sb]
 word tab-files
     let sb ws in
-        ws da_len upto
-            ws swap da_get Win.buf@ buf-name
+        ws da_len for j in
+            j ws swap da_get Win.buf@ buf-name
             let a n in sb "    " strbuf_append a n strbuf_append 10 strbuf_append_char drop end
         end
         sb
@@ -17158,7 +17078,7 @@ end
 #mc-clear [*] -> [*]
 # The other cursors gone (the main one stays).
 word mc-clear
-    g_mc @ da_len upto g_mc @ swap da_get mc-rec-free end
+    g_mc @ da_len for j in j g_mc @ swap da_get mc-rec-free end
     g_mc @ da_clear drop
     mc-gone
     1 g_mc_gen+!
@@ -17207,14 +17127,14 @@ end
 word mc-merge
     mc? not if ret end
     g_mc @ da_len
-    with i in
-        while i @ 0 > do
-            i i @ 1 - !
-            g_mc @ i @ da_get Mc.pos@ tb_mark_pos
+    let i in
+        while i 0 > do
+            i 1 - i!
+            g_mc @ i da_get Mc.pos@ tb_mark_pos
             let p in
                 p cpos ==
-                i @ upto g_mc @ swap da_get Mc.pos@ tb_mark_pos p == or end
-                if g_mc @ i @ da_get mc-rec-free g_mc @ i @ da_remove 2drop end
+                i for j in j g_mc @ swap da_get Mc.pos@ tb_mark_pos p == or end
+                if g_mc @ i da_get mc-rec-free g_mc @ i da_remove 2drop end
             end
         end
     end
@@ -17229,19 +17149,19 @@ end
 word mc-global?
     let ks in
         0
-        with i in
+        let i in
             # (past a count, a register, a count)
-            ks i mc-skip-count
-            i @ ks da_len < if ks i @ da_get 34 == else 0 end if i i @ 2 + ! end
-            ks i mc-skip-count
-            i @ ks da_len >= if 0 ret end
-            ks i @ da_get
+            ks &i mc-skip-count
+            i ks da_len < if ks i da_get 34 == else 0 end if i 2 + i! end
+            ks &i mc-skip-count
+            i ks da_len >= if 0 ret end
+            ks i da_get
             let k in
                 k 58 == k 47 == or k 63 == or k 117 == or k 18 == or if 1 ret end
                 k 113 == k 64 == or k 23 == or k 122 == or k 90 == or if 1 ret end
                 k 109 == k 75 == or k 15 == or k 9 == or k TUI_KEY_F1 == or if 1 ret end
-                k 103 == i @ 1 + ks da_len < and if
-                    ks i @ 1 + da_get
+                k 103 == i 1 + ks da_len < and if
+                    ks i 1 + da_get
                     let k2 in
                         k2 45 == k2 43 == or k2 116 == or k2 84 == or k2 100 == or k2 114 == or
                     end
@@ -17309,10 +17229,10 @@ word mc-replay
         # (and what it ran in: a replay that leaves it, or that lets the
         # cursors go (a help link followed), stops there)
         ctb cbuf g_win @ g_mc_gen @ 0
-        with mp ma mw mm ra rn rl rk ic id ca tb0 b0 w0 gen0 stop in
+        let mp ma mw mm ra rn rl rk ic id ca tb0 b0 w0 gen0 stop_ in
             1 g_mc_play! 1 g_replay+!
-            g_mc @ da_len upto
-                stop @ if drop continue end
+            g_mc @ da_len for j in
+                j stop_ if drop continue end
                 g_mc @ swap da_get
                 let c:Mc in
                     c.pos@ tb_mark_pos cpos!
@@ -17326,40 +17246,40 @@ word mc-replay
                         g_reglines @ 0 c.regl@ da_set_at
                     end
                     reset-op
-                    ks if ks da_len upto ks swap da_get handle-one end else mc-cmp-apply end
+                    ks if ks da_len for k in k ks swap da_get handle-one end else mc-cmp-apply end
                     reset-op
-                    g_mc_gen @ gen0 @ != if stop 1 ! continue end
-                    ctb tb0 @ != g_win @ w0 @ != or if mc-clear stop 1 ! continue end
+                    g_mc_gen @ gen0 != if 1 stop_! continue end
+                    ctb tb0 != g_win @ w0 != or if mc-clear 1 stop_! continue end
                     c.pos@ cpos tb_mark_set
                     c g_vanchor @ Mc.anchor!
                     c g_win @ Win.want@ Mc.want!
                     c.reg@ 0 == if c 32 strbuf_new Mc.reg! end
                     c.reg@ strbuf_reset g_regs @ 0 da_get strbuf_str strbuf_append drop
                     c g_reglines @ 0 da_get Mc.regl!
-                    g_regs @ 0 da_get strbuf_reset ra @ rn @ strbuf_append drop
-                    g_reglines @ 0 rl @ da_set_at
+                    g_regs @ 0 da_get strbuf_reset ra rn strbuf_append drop
+                    g_reglines @ 0 rl da_set_at
                 end
             end
             0 g_mc_play! -1 g_replay+!
-            g_rec @ da_free g_rec rk @ ! g_incmd ic @ ! g_isdot id @ ! g_changes_at ca @ !
-            g_regs @ 0 da_get strbuf_reset ra @ rn @ strbuf_append drop
-            g_reglines @ 0 rl @ da_set_at
+            g_rec @ da_free g_rec rk ! g_incmd ic ! g_isdot id ! g_changes_at ca !
+            g_regs @ 0 da_get strbuf_reset ra rn strbuf_append drop
+            g_reglines @ 0 rl da_set_at
             # (the main cursor's place and selection again, when their text is)
-            b0 @ Buf.tb@ tb0 @ == g_win @ w0 @ == and if
-                mp @ tb_mark_pos cpos! tb0 @ mp @ tb_mark_free
-                g_vanchor ma @ ! g_win @ mw @ Win.want! g_mode mm @ !
+            b0 Buf.tb@ tb0 == g_win @ w0 == and if
+                mp tb_mark_pos cpos! tb0 mp tb_mark_free
+                g_vanchor ma ! g_win @ mw Win.want! g_mode mm !
             else
-                b0 @ Buf.tb@ tb0 @ == if tb0 @ mp @ tb_mark_free end
+                b0 Buf.tb@ tb0 == if tb0 mp tb_mark_free end
                 0 g_vanchor! visual? if g_mode M_NORMAL ! end
             end
             # (a cursor's selection without its visual mode: let go)
             visual? not if
-                g_mc @ da_len upto
-                    g_mc @ swap da_get
+                g_mc @ da_len for j in
+                    j g_mc @ swap da_get
                     let c:Mc in c.anchor@ if ctb c.anchor@ tb_mark_free 0 c.anchor! end end
                 end
             end
-            ra @ rn @ str_free
+            ra rn str_free
         end
     end
 end
@@ -17429,10 +17349,10 @@ word mc-word-bounds
     let ls le p in
         p le < if cbuf ctb p tb_byte name-byte-in? else 0 end not if 0 0 0 ret end
         p p
-        with s e in
-            while s @ ls > if cbuf ctb s @ 1 - tb_byte name-byte-in? else 0 end do s s @ 1 - ! end
-            while e @ le < if cbuf ctb e @ tb_byte name-byte-in? else 0 end do e e @ 1 + ! end
-            s @ e @ 1
+        let s e in
+            while s ls > if cbuf ctb s 1 - tb_byte name-byte-in? else 0 end do s 1 - s! end
+            while e le < if cbuf ctb e tb_byte name-byte-in? else 0 end do e 1 + e! end
+            s e 1
         end
     end
 end
@@ -17453,8 +17373,8 @@ end
 word mc-taken?
     let p in
         cpos p == g_vanchor @ if g_vanchor @ tb_mark_pos p == or end if 1 ret end
-        g_mc @ da_len upto
-            g_mc @ swap da_get
+        g_mc @ da_len for j in
+            j g_mc @ swap da_get
             let c:Mc in
                 c.pos@ tb_mark_pos p ==
                 c.anchor@ if c.anchor@ tb_mark_pos p == or end
@@ -17476,24 +17396,22 @@ word mc-find
         g_mc_pat @ strbuf_str
         let ta tn pa pn in
             -1
-            2 upto
-                let round in
-                    round 0 == if from else 0 end
-                    with at in
-                        begin
-                            at @ tn > if break end
-                            ta at @ + tn at @ - pa pn index_of
-                            dup 0 < if drop break end
-                            at @ +
-                            let s in
-                                round 1 == s from >= and if break end
-                                g_mc_whole @ if s s pn + mc-whole? else 1 end s mc-taken? not and if
-                                    drop s ta tn str_free ret
-                                end
-                                at s 1 + !
+            2 for round in
+                round 0 == if from else 0 end
+                let at in
+                    begin
+                        at tn > if break end
+                        ta at + tn at - pa pn index_of
+                        dup 0 < if drop break end
+                        at +
+                        let s in
+                            round 1 == s from >= and if break end
+                            g_mc_whole @ if s s pn + mc-whole? else 1 end s mc-taken? not and if
+                                drop s ta tn str_free ret
                             end
-                        again
-                    end
+                            s 1 + at!
+                        end
+                    again
                 end
             end
             ta tn str_free
@@ -17595,8 +17513,8 @@ word mc-lines
         cline
         visual-end
         let lm in
-            l1 l2 max 1 + l1 l2 min - upto
-                l1 l2 min +
+            l1 l2 max 1 + l1 l2 min - for j in
+                j l1 l2 min +
                 let l in
                     l lm != if l col goto-col cpos! mc-push end
                 end
@@ -17634,16 +17552,14 @@ word mc-toggle-at
         mc-check
         visual? if visual-end end
         p cpos == if mc? if c-mc-back end ret end
-        g_mc @ da_len upto
-            let i in
-                g_mc @ i da_get
-                let c:Mc in
-                    c.pos@ tb_mark_pos p == if
-                        c mc-rec-free g_mc @ i da_remove 2drop
-                        mc? not if mc-gone end
-                        mc? if mc-status else "one cursor again" say end
-                        ret
-                    end
+        g_mc @ da_len for i in
+            g_mc @ i da_get
+            let c:Mc in
+                c.pos@ tb_mark_pos p == if
+                    c mc-rec-free g_mc @ i da_remove 2drop
+                    mc? not if mc-gone end
+                    mc? if mc-status else "one cursor again" say end
+                    ret
                 end
             end
         end
@@ -17681,32 +17597,28 @@ word ex-mcall
     let re in
         re 0 == if regex_error say-err ret end
         8 da_new 0
-        with found at in
+        let found at in
             begin
-                ctb at @ re tb_regex_find
+                ctb at re tb_regex_find
                 let s e in
                     s 0 < if break end
-                    found @ s da_push found swap !
-                    at e s 1 + max !
+                    found s da_push found!
+                    e s 1 + max at!
                 end
-                at @ tlen > if break end
+                at tlen > if break end
             again
             re regex_free
-            found @ da_len 0 == if found @ da_free "mcall: no match" say-err ret end
+            found da_len 0 == if found da_free "mcall: no match" say-err ret end
             mc-clear
             # (the main one: the first match from the cursor on, else the first)
             -1
-            found @ da_len upto
-                let i in dup 0 < found @ i da_get cpos >= and if drop i end end
-            end
+            found da_len for i in dup 0 < found i da_get cpos >= and if drop i end end
             dup 0 < if drop 0 end
             let m in
-                found @ da_len upto
-                    let i in i m != if found @ i da_get cpos! mc-push end end
-                end
-                found @ m da_get cpos! set-want
+                found da_len for i in i m != if found i da_get cpos! mc-push end end
+                found m da_get cpos! set-want
             end
-            found @ da_free
+            found da_free
             mc? if mc-status end
         end
     end
@@ -17722,8 +17634,8 @@ word mc-draw-prep
     mc? not if ret end
     g_win @ g_mc_win @ != if ret end
     1 g_mc_draw!
-    g_mc @ da_len upto
-        g_mc @ swap da_get
+    g_mc @ da_len for j in
+        j g_mc @ swap da_get
         let c:Mc in
             c.pos@ tb_mark_pos
             let p in
@@ -17746,12 +17658,12 @@ end
 word sorted-has?
     let a x in
         0 a da_len
-        with lo hi in
-            while lo @ hi @ < do
-                lo @ hi @ + 2 /
-                let m in a m da_get x < if lo m 1 + ! else hi m ! end end
+        let lo hi in
+            while lo hi < do
+                lo hi + 2 /
+                let m in a m da_get x < if m 1 + lo! else m hi! end end
             end
-            lo @ a da_len < if a lo @ da_get x == else 0 end
+            lo a da_len < if a lo da_get x == else 0 end
         end
     end
 end
@@ -17764,8 +17676,8 @@ word mc-cell
     g_mc_draw @ 0 == if drop ret end
     let at p in
         g_mc_dpos @ p sorted-has? if at TUI_BLACK tui_fg TUI_CYAN tui_bg ret end
-        g_mc_dsel @ da_len 2 / upto
-            2 *
+        g_mc_dsel @ da_len 2 / for j in
+            j 2 *
             let i in
                 g_mc_dsel @ i da_get p <= g_mc_dsel @ i 1 + da_get p > and if at TUI_REVERSE bor ret end
             end
@@ -17785,10 +17697,10 @@ word keyword?
         n 0 == n 13 > or if 0 ret end
         g_keywords @ 0 == if
             64 smap_new
-            "word end if else elif while do for with let defer arena-scope task-group task-group-ms and-if or-if in begin again ret break continue import const embed global struct field macro inline :asm try catch finally upto range q( ) priority extern cstruct test until repeat static-assert"
+            "word end if else elif while do for let defer arena-scope task-group task-group-ms and-if or-if in begin again ret break continue import const embed global struct field macro inline :asm try catch finally range q( ) priority extern cstruct test until repeat static-assert"
             split_ws
             let sl in
-                sl strlist_len upto sl swap strlist_get 1 smap_set end
+                sl strlist_len for j in j sl swap strlist_get 1 smap_set end
                 sl strlist_free
             end
             g_keywords!
@@ -17854,50 +17766,50 @@ end
 # line starts in.
 word hl-line
     0 0
-    with a n st i prev in
-        g_hl @ strbuf_reset n @ 0 strbuf_pad_to drop
-        st @ if
+    let a n st i prev in
+        g_hl @ strbuf_reset n 0 strbuf_pad_to drop
+        st if
             begin
-                i @ n @ >= if 0 n @ HL_STRING hl-set 1 ret end
-                a @ i @ + u8@ 92 == if i i @ 2 + ! continue end
-                a @ i @ + u8@ 34 == if break end
-                i i @ 1 + !
+                i n >= if 0 n HL_STRING hl-set 1 ret end
+                a i + u8@ 92 == if i 2 + i! continue end
+                a i + u8@ 34 == if break end
+                i 1 + i!
             again
-            i i @ 1 + !
-            0 i @ HL_STRING hl-set
+            i 1 + i!
+            0 i HL_STRING hl-set
         end
         begin
-            while i @ n @ < if a @ i @ + u8@ dup 32 == swap 9 == or else 0 end do i i @ 1 + ! end
-            i @ n @ >= if break end
-            i @
+            while i n < if a i + u8@ dup 32 == swap 9 == or else 0 end do i 1 + i! end
+            i n >= if break end
+            i
             let t in
-                a @ t + u8@ 35 == if
-                    t 0 == n @ 2 > and if a @ n @ " [" contains? else 0 end
+                a t + u8@ 35 == if
+                    t 0 == n 2 > and if a n " [" contains? else 0 end
                     if HL_EFFECT else HL_COMMENT end
-                    t n @ rot hl-set
+                    t n rot hl-set
                     0 ret
                 end
-                a @ t + u8@ 34 == if
-                    i i @ 1 + !
+                a t + u8@ 34 == if
+                    i 1 + i!
                     begin
-                        i @ n @ >= if t n @ HL_STRING hl-set 1 ret end
-                        a @ i @ + u8@ 92 == if i i @ 2 + ! continue end
-                        a @ i @ + u8@ 34 == if break end
-                        i i @ 1 + !
+                        i n >= if t n HL_STRING hl-set 1 ret end
+                        a i + u8@ 92 == if i 2 + i! continue end
+                        a i + u8@ 34 == if break end
+                        i 1 + i!
                     again
-                    i i @ 1 + !
-                    t i @ n @ min HL_STRING hl-set
-                    prev 0 !
+                    i 1 + i!
+                    t i n min HL_STRING hl-set
+                    0 prev!
                     continue
                 end
-                a @ n @ i skip-word
-                a @ t + i @ t -
+                a n &i skip-word
+                a t + i t -
                 let ta tn in
-                    prev @ if t i @ HL_NAME hl-set prev 0 ! continue end
-                    ta tn definer? if t i @ HL_KEYWORD hl-set prev 1 ! continue end
-                    a @ n @ t ta tn form-word? if t i @ HL_KEYWORD hl-set prev 1 ! continue end
-                    ta tn keyword? if t i @ HL_KEYWORD hl-set continue end
-                    ta tn number? if t i @ HL_NUMBER hl-set end
+                    prev if t i HL_NAME hl-set 0 prev! continue end
+                    ta tn definer? if t i HL_KEYWORD hl-set 1 prev! continue end
+                    a n t ta tn form-word? if t i HL_KEYWORD hl-set 1 prev! continue end
+                    ta tn keyword? if t i HL_KEYWORD hl-set continue end
+                    ta tn number? if t i HL_NUMBER hl-set end
                 end
             end
         again
@@ -17922,24 +17834,24 @@ end
 # the bytes (a string open at the line's end: 1).
 word hl-next-state
     0
-    with a n st i in
-        st @ if
-            a @ n @ i skip-string if 1 ret end
-            i i @ 1 + !
+    let a n st i in
+        st if
+            a n &i skip-string if 1 ret end
+            i 1 + i!
         end
-        while i @ n @ < do
-            a @ i @ + u8@
+        while i n < do
+            a i + u8@
             let c in
                 c 32 == c 9 == or if
-                    i i @ 1 + !
+                    i 1 + i!
                 else
                     c 35 == if 0 ret end
                     c 34 == if
-                        i i @ 1 + !
-                        a @ n @ i skip-string if 1 ret end
-                        i i @ 1 + !
+                        i 1 + i!
+                        a n &i skip-string if 1 ret end
+                        i 1 + i!
                     else
-                        a @ n @ i skip-word
+                        a n &i skip-word
                     end
                 end
             end
@@ -18010,24 +17922,24 @@ word hl-state-at
         let ms k in
             k 256 * ms k da_get
         end
-        with from st in
-            b.hl_line@ from @ > b.hl_line@ l <= and if
-                from b.hl_line@ ! st b.hl_state@ !
+        let from st in
+            b.hl_line@ from > b.hl_line@ l <= and if
+                b.hl_line@ from! b.hl_state@ st!
             end
-            from @
+            from
             while dup l < do
                 let i in
                     i ltext
-                    let a n in a n st @ hl-next-state st swap ! a n str_free end
+                    let a n in a n st hl-next-state st! a n str_free end
                     i 1 +
                     dup 256 % 0 == over 256 / b.hl_marks@ da_len == and if
-                        b.hl_marks@ st @ da_push b swap Buf.hl_marks!
+                        b.hl_marks@ st da_push b swap Buf.hl_marks!
                     end
                 end
             end
             drop
-            l b.hl_line! b st @ Buf.hl_state!
-            st @
+            l b.hl_line! b st Buf.hl_state!
+            st
         end
     end
 end
@@ -18115,30 +18027,30 @@ end
 # The pattern of a command line being typed that is :s/PAT or :g/PAT (its
 # range before), as far as it is typed; "" for another.
 word cmd-pattern
-    0 with a n i in
+    0 let a n i in
         # (the range: N . $ % 'x , ; + - and spaces)
-        while i @ n @ < if a @ i @ + u8@ "0123456789.$%,;+- " rot index_of_byte 0 >= a @ i @ + u8@ 39 == or else 0 end do
-            a @ i @ + u8@ 39 == if i i @ 2 + ! else i i @ 1 + ! end
+        while i n < if a i + u8@ "0123456789.$%,;+- " rot index_of_byte 0 >= a i + u8@ 39 == or else 0 end do
+            a i + u8@ 39 == if i 2 + i! else i 1 + i! end
         end
-        i @ n @ min
-        while i @ n @ < if a @ i @ + u8@ dup 97 >= swap 122 <= and else 0 end do i i @ 1 + ! end
+        i n min
+        while i n < if a i + u8@ dup 97 >= swap 122 <= and else 0 end do i 1 + i! end
         let ns in
-            a @ ns + i @ ns -
+            a ns + i ns -
             let na nn in
                 na nn sub-name? na nn "g" streq or na nn "global" streq or
                 na nn "v" streq or na nn "vglobal" streq or
                 not if "" ret end
             end
         end
-        i @ n @ < if a @ i @ + u8@ sub-delim? else 0 end not if "" ret end
-        a @ i @ + u8@ i @ 1 +
+        i n < if a i + u8@ sub-delim? else 0 end not if "" ret end
+        a i + u8@ i 1 +
         let d j in
             j
-            while dup n @ < if a @ over + u8@ d != else 0 end do
-                a @ over + u8@ 92 == if 2 + else 1 + end
+            while dup n < if a over + u8@ d != else 0 end do
+                a over + u8@ 92 == if 2 + else 1 + end
             end
-            n @ min
-            a @ j + swap j -
+            n min
+            a j + swap j -
         end
     end
 end
@@ -18179,13 +18091,13 @@ word line-matches
     let a n re in
         re 0 == if ret end
         0
-        with from in
-            while from @ n <= do
-                re a n from @ regex_search_from not if break end
+        let from in
+            while from n <= do
+                re a n from regex_search_from not if break end
                 re 0 regex_group
                 let ms me in
                     me ms > if g_shl ms push g_shl me push end
-                    from me ms 1 + max !
+                    me ms 1 + max from!
                 end
             end
         end
@@ -18196,8 +18108,8 @@ end
 # Whether the line's byte at off is in a match (g_shl).
 word in-match?
     let o in
-        0 g_shl @ da_len 2 / upto
-            2 * dup g_shl @ swap da_get swap 1 + g_shl @ swap da_get
+        0 g_shl @ da_len 2 / for j in
+            j 2 * dup g_shl @ swap da_get swap 1 + g_shl @ swap da_get
             let ms me in o ms >= o me < and if drop 1 ret end end
         end
     end
@@ -18244,28 +18156,28 @@ word draw-line
             w.buf@ ws-here? dup if a n ws-line end
             let hl tr sm ws in
                 0 0
-                with p col in
-                    while p @ n < do
-                        a n p @ col @ g-width
-                        a n p @ g-next
+                let p col in
+                    while p n < do
+                        a n p col g-width
+                        a n p g-next
                         let cw np in
-                            col @ left >= col @ cw + left - x0 + xe <= and
+                            col left >= col cw + left - x0 + xe <= and
                             # (of a tab with its signs also a part)
-                            ws if a p @ + u8@ 9 == if drop col @ cw + left > col @ left - x0 + xe < and end end if
-                                sm if g_semb @ strbuf_data p @ + u8@ else 0 end
+                            ws if a p + u8@ 9 == if drop col cw + left > col left - x0 + xe < and end end if
+                                sm if g_semb @ strbuf_data p + u8@ else 0 end
                                 dup if hl-attr else drop
-                                    hl if g_hl @ strbuf_data p @ + u8@ hl-attr else
-                                        tr 0 >= if w.buf@ Buf.term@ Term.vt@ tr col @ vt_cell vt_cell_attr vt-attr else 0 end
+                                    hl if g_hl @ strbuf_data p + u8@ hl-attr else
+                                        tr 0 >= if w.buf@ Buf.term@ Term.vt@ tr col vt_cell vt_cell_attr vt-attr else 0 end
                                     end
                                 end
-                                ls p @ + ss >= ls p @ + se < and if TUI_REVERSE bor end
-                                p @ in-match? if TUI_BLACK tui_fg TUI_YELLOW tui_bg end
-                                ls p @ + mc-cell
-                                l p @ rot diag-attr
+                                ls p + ss >= ls p + se < and if TUI_REVERSE bor end
+                                p in-match? if TUI_BLACK tui_fg TUI_YELLOW tui_bg end
+                                ls p + mc-cell
+                                l p rot diag-attr
                                 let at in
-                                    col @ left - x0 + ws if a n p @ ws-char else 0 end
+                                    col left - x0 + ws if a n p ws-char else 0 end
                                     let x sign in
-                                        a p @ + u8@
+                                        a p + u8@
                                         dup 9 == if
                                             drop ws if r x cw x0 xe at ws-attr ws-tab else g_scr @ r x 1 cw 32 at tui_fill end
                                         elif sign if
@@ -18277,31 +18189,31 @@ word draw-line
                                                 let cc in g_scr @ r x 1 + cc at tui_set end
                                             else
                                                 # (the whole grapheme cluster in its cell)
-                                                drop g_scr @ r x a p @ + np p @ - at tui_set_text
+                                                drop g_scr @ r x a p + np p - at tui_set_text
                                                 cw 2 == if g_scr @ r x 1 + 0 at tui_set end
                                             end
                                         end
                                     end
                                 end
                             end
-                            col col @ cw + !
-                            p np !
+                            col cw + col!
+                            np p!
                         end
                     end
                     # (a selected line's end shows as one cell)
-                    ls n + ss >= ls n + se < and col @ left >= and if
-                        col @ left - x0 + dup xe < if g_scr @ r rot 32 TUI_REVERSE tui_set else drop end
+                    ls n + ss >= ls n + se < and col left >= and if
+                        col left - x0 + dup xe < if g_scr @ r rot 32 TUI_REVERSE tui_set else drop end
                     end
                     # (another cursor at the line's end)
-                    g_mc_draw @ if g_mc_dpos @ ls n + sorted-has? col @ left >= and else 0 end if
-                        col @ left - x0 + dup xe < if g_scr @ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
+                    g_mc_draw @ if g_mc_dpos @ ls n + sorted-has? col left >= and else 0 end if
+                        col left - x0 + dup xe < if g_scr @ r rot 32 0 TUI_BLACK tui_fg TUI_CYAN tui_bg tui_set else drop end
                     end
                     ws if
-                        r x0 xe col @ left - x0 + left ls n + ss >= ls n + se < and if TUI_REVERSE else TUI_BRIGHT TUI_BLACK + tui_color end ws-ends
-                        col @ + col swap !
+                        r x0 xe col left - x0 + left ls n + ss >= ls n + se < and if TUI_REVERSE else TUI_BRIGHT TUI_BLACK + tui_color end ws-ends
+                        col + col!
                     end
                     # (a language server's inlay hints after the end)
-                    w.buf@ l r w.buf@ l r col @ left - x0 + x0 max xe draw-notes xe draw-hints
+                    w.buf@ l r w.buf@ l r col left - x0 + x0 max xe draw-notes xe draw-hints
                 end
             end
             a n str_free
@@ -18359,27 +18271,27 @@ end
 # A closed fold from the line: "+--  N lines: " and its first line, a
 # line of dashes after (the number in the gutter).
 word draw-fold-line
-    with w r l gw in
-        cbuf l @ fold-closed-at drop
-        with l1 l2 in
+    let w r l gw in
+        cbuf l fold-closed-at drop
+        let l1 l2 in
             TUI_CYAN tui_color
-            with at in
-                g_scr @ r @ w @ Win.col@ 1 w @ Win.w@ 45 at @ tui_fill
-                gw @ if
-                    g_scr @ r @ w @ Win.col@ 1 gw @ 32 0 tui_fill
-                    l1 @ 1 + int>str
-                    let na nn in g_scr @ r @ w @ Win.col@ gw @ nn - 1 - + na nn TUI_BRIGHT TUI_BLACK + tui_color tui_put drop end
+            let at in
+                g_scr @ r w Win.col@ 1 w Win.w@ 45 at tui_fill
+                gw if
+                    g_scr @ r w Win.col@ 1 gw 32 0 tui_fill
+                    l1 1 + int>str
+                    let na nn in g_scr @ r w Win.col@ gw nn - 1 - + na nn TUI_BRIGHT TUI_BLACK + tui_color tui_put drop end
                 end
                 64 strbuf_new "+--" strbuf_append
-                l2 @ l1 @ - 10 < if 32 strbuf_append_char end
-                l2 @ l1 @ - 1 + strbuf_append_int " lines: " strbuf_append
-                l1 @ ltext
+                l2 l1 - 10 < if 32 strbuf_append_char end
+                l2 l1 - 1 + strbuf_append_int " lines: " strbuf_append
+                l1 ltext
                 let ta tn in ta tn trim strbuf_append ta tn str_free end
                 32 strbuf_append_char
                 strbuf_detach
-                with fa fn in
-                    g_scr @ r @ w @ Win.col@ gw @ + fa @ fn @ at @ w @ Win.w@ gw @ - fa @ fn @ tui_width min 0 max tui_put_pad
-                    fa @ fn @ str_free
+                let fa fn in
+                    g_scr @ r w Win.col@ gw + fa fn at w Win.w@ gw - fa fn tui_width min 0 max tui_put_pad
+                    fa fn str_free
                 end
             end
         end
@@ -18398,35 +18310,33 @@ word draw-win
             w saved == g_mode @ M_VBLOCK == and if blk-rect else -1 -1 0 0 end
             cbuf folds-fix
             cbuf w.top@ disp-start
-            with gw ss se bl1 bl2 bc1 bc2 nl in
-                w.h@ upto
-                    let i in
-                        nl @
-                        let l in
-                            nl cbuf l disp-next !
-                            w.row@ i +
-                            let r in
-                                g_scr @ r w.col@ 1 w.w@ 32 0 tui_fill
-                                l nlines < cbuf l fold-closed-at nip nip and if
-                                    w r l gw @ draw-fold-line
-                                elif l nlines < if
-                                    gw @ if
-                                        # (int>str's buffer is static: not freed)
-                                        l 1 + int>str
-                                        l diag-at-line dup if Diag.sev@ diag-color tui_color TUI_BOLD bor else drop TUI_BRIGHT TUI_BLACK + tui_color end
-                                        # (the program's line stands out)
-                                        cbuf l dbg-line? if drop TUI_REVERSE TUI_BOLD bor end
-                                        let na nn at in
-                                            g_number @ if g_scr @ r w.col@ gw @ nn - 1 - + na nn at tui_put drop end
-                                        end
-                                        w r l draw-sign
+            let gw ss se bl1 bl2 bc1 bc2 nl in
+                w.h@ for i in
+                    nl
+                    let l in
+                        cbuf l disp-next nl!
+                        w.row@ i +
+                        let r in
+                            g_scr @ r w.col@ 1 w.w@ 32 0 tui_fill
+                            l nlines < cbuf l fold-closed-at nip nip and if
+                                w r l gw draw-fold-line
+                            elif l nlines < if
+                                gw if
+                                    # (int>str's buffer is static: not freed)
+                                    l 1 + int>str
+                                    l diag-at-line dup if Diag.sev@ diag-color tui_color TUI_BOLD bor else drop TUI_BRIGHT TUI_BLACK + tui_color end
+                                    # (the program's line stands out)
+                                    cbuf l dbg-line? if drop TUI_REVERSE TUI_BOLD bor end
+                                    let na nn at in
+                                        g_number @ if g_scr @ r w.col@ gw nn - 1 - + na nn at tui_put drop end
                                     end
-                                    w r l
-                                    l bl1 @ >= l bl2 @ <= and if l bc1 @ bc2 @ blk-span else ss @ se @ end
-                                    draw-line
-                                else
-                                    g_scr @ r w.col@ "~" TUI_BLUE tui_color tui_put drop
+                                    w r l draw-sign
                                 end
+                                w r l
+                                l bl1 >= l bl2 <= and if l bc1 bc2 blk-span else ss se end
+                                draw-line
+                            else
+                                g_scr @ r w.col@ "~" TUI_BLUE tui_color tui_put drop
                             end
                         end
                     end
@@ -18451,12 +18361,12 @@ word draw-win
                 strbuf_detach
                 let pa pn in
                     pa pn tui_width
-                    with pw in
+                    let pw in
                         # (the position only where the file's own name and its marks fit too)
-                        pw @ w status-need + w.w@ <= if g_scr @ r w.col@ w.w@ + pw @ - pa pn at tui_put drop else pw 0 ! end
+                        pw w status-need + w.w@ <= if g_scr @ r w.col@ w.w@ + pw - pa pn at tui_put drop else 0 pw! end
                         # (the name in what is left, cut to fit)
-                        w w.w@ pw @ - status-text
-                        let sa sn in g_scr @ r w.col@ sa sn at w.w@ pw @ - tui_put_pad sa sn str_free end
+                        w w.w@ pw - status-text
+                        let sa sn in g_scr @ r w.col@ sa sn at w.w@ pw - tui_put_pad sa sn str_free end
                     end
                     pa pn str_free
                 end
@@ -18473,8 +18383,8 @@ word draw-seps
         n.kind@ NK_WIN == if ret end
         n.kids@
         let kids in
-            kids da_len upto
-                kids swap da_get
+            kids da_len for j in
+                j kids swap da_get
                 let kid:Node in
                     kid draw-seps
                     n.kind@ NK_COLS == kid kids da_last != and if
@@ -18539,7 +18449,7 @@ word draw-popup
         let ta tn in
             ta tn 10 split_char
             let ls in
-                0 ls strlist_len upto ls swap strlist_get tui_width max end 2 +
+                0 ls strlist_len for j in j ls swap strlist_get tui_width max end 2 +
                 ls strlist_len 2 + rows 3 - min
                 g_win @ cline over Win.top@ - swap Win.row@ +
                 let w h cr in
@@ -18547,9 +18457,7 @@ word draw-popup
                     g_win @ Win.col@ g_win @ gutter + cols w - 2 - min 0 max
                     let r c in
                         g_scr @ r c h w "" 0 tui_popup
-                        ls strlist_len h 2 - min upto
-                            let i in g_scr @ r i + 1 + c 1 + ls i strlist_get 0 w 2 - tui_put_pad end
-                        end
+                        ls strlist_len h 2 - min for i in g_scr @ r i + 1 + c 1 + ls i strlist_get 0 w 2 - tui_put_pad end
                     end
                 end
                 ls strlist_free
@@ -18574,19 +18482,17 @@ word draw-cmp
                 let h under in
                     g_cmp_i @ 0 max h 2 / - 0 max g_cmp @ strlist_len h - 0 max min
                     let first in
-                        0 h upto first + cmp-label tui_width max end 2 + cols min
+                        0 h for j in j first + cmp-label tui_width max end 2 + cols min
                         g_win @ Win.col@ g_win @ gutter + g_cmp_start @ pos-col g_win @ Win.left@ - +
                         let w cc in
                 under if cr 1 + else cr h - 2 - 0 max end
                 cc cols w - min 0 max
                 let r c in
                     g_scr @ r c h 2 + w "" 0 tui_popup
-                    h upto
-                        let i in
-                            first i + g_cmp_i @ == if TUI_REVERSE else 0 end
-                            let at in
-                                g_scr @ r i + 1 + c 1 + first i + cmp-label at w 2 - tui_put_pad
-                            end
+                    h for i in
+                        first i + g_cmp_i @ == if TUI_REVERSE else 0 end
+                        let at in
+                            g_scr @ r i + 1 + c 1 + first i + cmp-label at w 2 - tui_put_pad
                         end
                     end
                 end
@@ -18605,9 +18511,9 @@ word draw
     let rows cols in
         layout-all
         # (a terminal's program told its window's size)
-        g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
+        g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ term? if term-resize else drop end end
         dbg-panel-sync hx-sync
-        g_wins @ da_len upto g_wins @ swap da_get draw-win end
+        g_wins @ da_len for j in j g_wins @ swap da_get draw-win end
         g_root @ draw-seps
         tabs? if cols draw-tabline end
         g_popup @ strbuf_len if rows cols draw-popup end
@@ -18648,8 +18554,8 @@ word draw
         64 strbuf_new
         g_count @ if g_count @ strbuf_append_int end
         g_op @ if g_op @ strbuf_append_char end
-        g_pend @ da_len upto g_pend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
-        g_ipend @ da_len upto g_ipend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
+        g_pend @ da_len for j in j g_pend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
+        g_ipend @ da_len for j in j g_ipend @ swap da_get dup 127 < over 32 >= and if strbuf_append_char else drop end end
         strbuf_detach
         let ka kn in
             kn 0 > if g_scr @ rows 1 - cols 12 - 0 max ka kn 0 tui_put drop end
@@ -18685,8 +18591,8 @@ word term-append
             let old in
                 tb old a n tb_insert
                 tb tb_mark_saved
-                g_wins @ da_len upto
-                    g_wins @ swap da_get
+                g_wins @ da_len for j in
+                    j g_wins @ swap da_get
                     dup Win.buf@ b == if
                         dup Win.cur@ tb_mark_pos old >= if Win.cur@ tb tb_len tb_mark_set else drop end
                     else
@@ -18732,8 +18638,8 @@ word term-redraw
             end
             # (the windows that follow, as they were: on the screen's text, or typing to it)
             4 da_new
-            g_wins @ da_len upto
-                g_wins @ swap da_get
+            g_wins @ da_len for j in
+                j g_wins @ swap da_get
                 dup b term-at-cursor? over Win.buf@ b == g_mode @ M_INSERT == and or if da_push else drop end
             end
             v vt_take_scrolled v vt_text
@@ -18759,8 +18665,8 @@ word term-redraw
                 t t.hist@ sn + Term.hist!
                 na t.scr! nn t.scrn! cur t.scur!
                 tb tb_mark_saved
-                follow da_len upto
-                    follow swap da_get
+                follow da_len for j in
+                    j follow swap da_get
                     dup Win.cur@ b term-cursor tb_mark_set
                     v vt_alt? if dup tb t.hist@ tb_line_of Win.top! end
                     drop
@@ -18781,8 +18687,8 @@ word term-requests
         rn if
             ra rn lines
             let sl in
-                sl strlist_len upto
-                    sl swap strlist_get
+                sl strlist_len for j in
+                    j sl swap strlist_get
                     2dup "open " starts_with? if 5 - swap 5 + swap open-place continue end
                     2dup "show " starts_with? if 5 - swap 5 + swap show-place continue end
                     2drop
@@ -18816,11 +18722,11 @@ end
 # the jump list).
 word open-place
     place-in
-    with pa pn l c found in
-        found @ not if ret end
+    let pa pn l c found in
+        found not if ret end
         # (typing to a terminal stops: the keys go to the file's window)
         g_mode @ M_INSERT == if g_mode M_NORMAL ! end
-        pa @ pn @ l @ c @ show-at
+        pa pn l c show-at
     end
 end
 
@@ -18858,7 +18764,7 @@ word term-ended
             t.w@ if t.w@ ev_cancel 0 t.w! end
             # (what it wrote and was not read yet: read to the end, 4 MB at most)
             t.fd@ 0 >= if
-                1024 upto drop
+                1024 for
                     t.fd@ POLLIN 0 wait_fd 0 <= if break end
                     b term-read 0 <= if break end
                 end
@@ -18896,13 +18802,13 @@ word term-pump
     let b t:Term dl in
         t.done@ if ret end
         t.wait@
-        with ms in
-            while t.fd@ POLLIN ms @ wait_fd 0 > do
+        let ms in
+            while t.fd@ POLLIN ms wait_fd 0 > do
                 b term-read 0 <= if
                     b t.pid@ 2000 lsp-reap term-ended ret
                 end
                 monotonic_ns dl >= if break end
-                ms 150 !
+                150 ms!
             end
             0 t.wait!
         end
@@ -18912,7 +18818,7 @@ end
 #pump-terms [*] -> [*]
 # Without a terminal: every running program's output read.
 word pump-terms
-    g_bufs @ da_len upto g_bufs @ swap da_get dup term? if term-pump else drop end end
+    g_bufs @ da_len for j in j g_bufs @ swap da_get dup term? if term-pump else drop end end
 end
 
 #term-start [*, cmd, name | name_len] -> [*]
@@ -18930,18 +18836,18 @@ word term-start
                 pid 0 == if "cannot start the program: " fd as int strerror str_cat say-err-str ret end
                 tb_new buf-new
                 Term.size halloc dup Term.size 0 memset
-                with b t in
-                    t @ pid Term.pid! t @ fd Term.fd! t @ rows Term.rows! t @ cols Term.cols!
-                    t @ rows cols vt_new dup 1 vt_split_rows Term.vt!
-                    t @ 0 Term.w! t @ 0 Term.cw! t @ g_term_wait @ Term.wait!
-                    b @ t @ Buf.term!
-                    na nn str_copy b @ swap Buf.namen! b @ swap Buf.name!
-                    NK_ROWS b @ win-split
+                let b t in
+                    t pid Term.pid! t fd Term.fd! t rows Term.rows! t cols Term.cols!
+                    t rows cols vt_new dup 1 vt_split_rows Term.vt!
+                    t 0 Term.w! t 0 Term.cw! t g_term_wait @ Term.wait!
+                    b t Buf.term!
+                    na nn str_copy b swap Buf.namen! b swap Buf.name!
+                    NK_ROWS b win-split
                     g_headless @ if
-                        b @ term-pump
+                        b term-pump
                     else
-                        t @ g_loop @ fd EPOLLIN q( b | drop b @ term-read 0 <= if b @ Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr @ tui_render ) ev_on_fd Term.w!
-                        t @ g_loop @ pid q( b | b @ swap term-ended draw g_scr @ tui_render ) ev_child Term.cw!
+                        t g_loop @ fd EPOLLIN q( b | drop b term-read 0 <= if b Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr @ tui_render ) ev_on_fd Term.w!
+                        t g_loop @ pid q( b | b swap term-ended draw g_scr @ tui_render ) ev_child Term.cw!
                     end
                 end
             end
@@ -19164,8 +19070,8 @@ end command "repl"
 word running-term
     let na nn in
         0
-        g_bufs @ da_len upto
-            g_bufs @ swap da_get
+        g_bufs @ da_len for j in
+            j g_bufs @ swap da_get
             let b:Buf in
                 b term? if
                     b.term@ Term.done@ not b buf-name na nn starts_with? and if drop b end
@@ -19189,7 +19095,7 @@ word ex-db
     "l2" root-file
     let la ln in
         la ln cmd_new "db" cmd_arg ctb tb_path cmd_arg
-        ex-arg dup if split_ws let ws in ws strlist_len upto ws swap strlist_get cmd_arg end ws strlist_free end else 2drop end
+        ex-arg dup if split_ws let ws in ws strlist_len for j in j ws swap strlist_get cmd_arg end ws strlist_free end else 2drop end
         "[db] " ctb tb_path str_cat term-start-named
         la ln str_free
     end
@@ -19262,8 +19168,8 @@ word live-pids
         d dn listdir
         let dl in
             dl 0 < if 0 0 ret end
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 2dup "l2-live-" starts_with? if 8 - swap 8 + swap parse_int else 2drop 0 0 end
                 if
                     # (not one whose program was killed)
@@ -19340,8 +19246,8 @@ word live-diags
         lines
         0 0
         let sl m mn in
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 let a n in
                     # (the messages start their lines; what is indented says
                     # more about one)
@@ -19470,7 +19376,7 @@ word ex-test
     "l2" root-file
     let la ln in
         la ln cmd_new "test" cmd_arg
-        ex-arg dup if split_ws let ws in ws strlist_len upto ws swap strlist_get cmd_arg end ws strlist_free end else 2drop end
+        ex-arg dup if split_ws let ws in ws strlist_len for j in j ws swap strlist_get cmd_arg end ws strlist_free end else 2drop end
         "[test]" term-start
         la ln str_free
     end
@@ -19482,13 +19388,13 @@ end command "test"
 # the column 1 when not given).
 word place-in
     0
-    with a n i in
-        while i @ n @ < do
-            a @ i @ + u8@ 58 == i @ 0 > and if
-                a @ n @ i @ place-at
+    let a n i in
+        while i n < do
+            a i + u8@ 58 == i 0 > and if
+                a n i place-at
                 let pa pn l c found in found if pa pn l c 1 ret end end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
         0 0 0 0 0
     end
@@ -19536,11 +19442,11 @@ end
 # The number the text starts with, and how many digits it has (0: none).
 word leading-number
     0 0
-    with a n v k in
-        while k @ n @ < if a @ k @ + u8@ dup 48 >= swap 57 <= and else 0 end do
-            v v @ 10 * a @ k @ + u8@ 48 - + ! k k @ 1 + !
+    let a n v k in
+        while k n < if a k + u8@ dup 48 >= swap 57 <= and else 0 end do
+            v 10 * a k + u8@ 48 - + v! k 1 + k!
         end
-        v @ k @
+        v k
     end
 end
 
@@ -19554,20 +19460,20 @@ word term-logical-line
         l
         while dup 0 > if dup 1 - ltext let a n in a n str_width a n str_free end cols >= else 0 end do 1 - end
         256 strbuf_new
-        with first sb in
-            first @
+        let first sb in
+            first
             begin
                 dup nlines >= if break end
                 dup ltext
                 let a n in
-                    sb sb @ a n strbuf_append !
+                    sb a n strbuf_append sb!
                     a n str_width a n str_free
                 end
                 cols < over l >= and if break end
                 1 +
             again
             drop
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -19577,13 +19483,13 @@ end
 # cursor's line, in the window below or above that shows a file.
 word c-goto-place
     cline term-logical-line
-    with a n in
-        a @ n @ place-in
-        with pa pn l c found in
-            found @ not if "no FILE:LINE on this line" say-err a @ n @ str_free ret end
-            pa @ pn @ l @ c @ show-at
+    let a n in
+        a n place-in
+        let pa pn l c found in
+            found not if "no FILE:LINE on this line" say-err a n str_free ret end
+            pa pn l c show-at
         end
-        a @ n @ str_free
+        a n str_free
     end
 end
 
@@ -19591,7 +19497,7 @@ end
 # A window that shows a file's buffer (not a terminal's), the current one
 # when there is none.
 word file-window
-    g_wins @ da_len upto g_wins @ swap da_get dup Win.buf@ term? not if ret end drop end
+    g_wins @ da_len for j in j g_wins @ swap da_get dup Win.buf@ term? not if ret end drop end
     g_win @
 end
 
@@ -19606,14 +19512,14 @@ word def-source
         while dup 0 > if a over 1 - + u8@ 10 != else 0 end do 1 - end
         let st in
             a n st line-end-of
-            with e in
-                a st + e @ st - rtrim " end" ends_with? if a st + e @ st - str_copy ret end
-                while e @ n < if a e @ + 1 + n e @ - 1 - "end" starts_with? not else 0 end do
-                    e a n e @ 1 + line-end-of !
+            let e in
+                a st + e st - rtrim " end" ends_with? if a st + e st - str_copy ret end
+                while e n < if a e + 1 + n e - 1 - "end" starts_with? not else 0 end do
+                    a n e 1 + line-end-of e!
                 end
                 # (the end line too)
-                e @ n < if e a n e @ 1 + line-end-of ! end
-                a st + e @ st - str_copy
+                e n < if a n e 1 + line-end-of e! end
+                a st + e st - str_copy
             end
         end
     end
@@ -19645,41 +19551,39 @@ end
 # The --macro-preview lines of the expansions at the line (from 1) of the
 # file: "NAME (COL): EXPANSION" each (a new string, "" for none).
 word expansions
-    with oa on pa pn l in
-        256 strbuf_new oa @ on @ lines
-        with sb sl in
-            sl @ strlist_len upto
-                with i in
-                    sl @ i @ strlist_get
-                    with la ln in
-                        la @ ln @ "[macro-preview] " starts_with?
-                        i @ 1 + sl @ strlist_len < and if
-                            la @ 16 + ln @ 16 -
-                            with ra rn in
-                                # (NAME at PATH:LINE:COL)
-                                ra @ rn @ " at " index_of
-                                dup 0 >= if
-                                    ra @ over ra @ over + 4 + rn @ 2 pick - 4 -
-                                    colon-num let c in colon-num c end
-                                    with na nn fa fn li ci in
-                                        fa @ fn @ pa @ pn @ streq li @ l @ == and if
-                                            sb @ strbuf_len 0 > if sb @ 10 strbuf_append_char drop end
-                                            sb @ na @ nn @ strbuf_append " (" strbuf_append ci @ strbuf_append_int
-                                            "): " strbuf_append
-                                            sl @ i @ 1 + strlist_get trim
-                                            2dup "expand: " starts_with? if 8 - swap 8 + swap end
-                                            strbuf_append drop
-                                        end
+    let oa on pa pn l in
+        256 strbuf_new oa on lines
+        let sb sl in
+            sl strlist_len for i in
+                sl i strlist_get
+                let la ln in
+                    la ln "[macro-preview] " starts_with?
+                    i 1 + sl strlist_len < and if
+                        la 16 + ln 16 -
+                        let ra rn in
+                            # (NAME at PATH:LINE:COL)
+                            ra rn " at " index_of
+                            dup 0 >= if
+                                ra over ra over + 4 + rn 2 pick - 4 -
+                                colon-num let c in colon-num c end
+                                let na nn fa fn li ci in
+                                    fa fn pa pn streq li l == and if
+                                        sb strbuf_len 0 > if sb 10 strbuf_append_char drop end
+                                        sb na nn strbuf_append " (" strbuf_append ci strbuf_append_int
+                                        "): " strbuf_append
+                                        sl i 1 + strlist_get trim
+                                        2dup "expand: " starts_with? if 8 - swap 8 + swap end
+                                        strbuf_append drop
                                     end
                                 end
-                                drop
                             end
+                            drop
                         end
                     end
                 end
             end
-            sl @ strlist_free
-            sb @ strbuf_detach
+            sl strlist_free
+            sb strbuf_detach
         end
     end
 end
@@ -19854,49 +19758,49 @@ end
 # compile-only), and the lines after them that call one, appended.
 word ct-words
     lines 0 8 smap_new
-    with sb sl i names in
-        while i @ sl @ strlist_len < do
-            sl @ i @ strlist_get
+    let sb sl i names_ in
+        while i sl strlist_len < do
+            sl i strlist_get
             let la ln in
                 la ln "word " starts_with? if
                     # (its end: the line itself, or the first "end" line)
-                    i @
+                    i
                     la ln " end" ends_with? not if
-                        while dup sl @ strlist_len < if sl @ over strlist_get "end" streq not else 0 end do 1 + end
+                        while dup sl strlist_len < if sl over strlist_get "end" streq not else 0 end do 1 + end
                     end
                     let e in
                         e 1 +
-                        while dup sl @ strlist_len < if sl @ over strlist_get marker? else 0 end do 1 + end
+                        while dup sl strlist_len < if sl over strlist_get marker? else 0 end do 1 + end
                         let after in
-                            0 e 1 + after range sl @ swap strlist_get marker? 1 == or end
+                            0 e 1 + after range j in j sl swap strlist_get marker? 1 == or end
                             if
-                                i @ after range
-                                    sl @ swap strlist_get
-                                    let xa xn in sb @ xa xn strbuf_append 10 strbuf_append_char sb swap ! end
+                                i after range j in
+                                    j sl swap strlist_get
+                                    let xa xn in sb xa xn strbuf_append 10 strbuf_append_char sb! end
                                 end
                                 la 5 + ln 5 - 32 index_of_byte dup 0 < if drop ln 5 - end
-                                la 5 + swap names @ -rot 1 smap_set names swap !
+                                la 5 + swap names_ -rot 1 smap_set names_!
                             end
-                            i after !
+                            after i!
                         end
                     end
                 else
                     # (a line naming one of them: a call at the top level)
-                    ln 0 > if names @ la ln smap_contains? else 0 end if
-                        sb @ la ln strbuf_append 10 strbuf_append_char drop
+                    ln 0 > if names_ la ln smap_contains? else 0 end if
+                        sb la ln strbuf_append 10 strbuf_append_char drop
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
         end
-        sl @ strlist_free names @ smap_free
-        sb @
+        sl strlist_free names_ smap_free
+        sb
     end
 end
 
 #eval-ready [*] -> [*]
 # The eval session made ready for scripts (once): the compile-time words
-# of the libraries they use (q( and curry, try, upto and range, global),
+# of the libraries they use (q( and curry, try, range, global),
 # read from the stdlib's files.  Only those: the session's runtime words
 # are the editor's own (its word table), so a script's quotations,
 # allocations and throws are the editor's; an import in a script would
@@ -19948,12 +19852,12 @@ word run-l2
         q0
         dup if
             0
-            with q thrown in
+            let q thrown in
                 1 g_script_depth+! g_script_depth @ 1 == if 1 script-timer end
-                try q @ qcall -1 g_script_depth+! catch script-error thrown 1 ! end
+                try q qcall -1 g_script_depth+! catch script-error 1 thrown! end
                 g_script_depth @ 0 == if 0 script-timer end
-                q @ qfree
-                thrown @ if
+                q qfree
+                thrown if
                     while depth d > do drop end
                     capture-end str_free ret
                 end
@@ -19995,15 +19899,15 @@ end
 # first; a new string).
 word left-text
     dup da_new
-    with n arr in
-        n @ upto drop arr swap push end
+    let n arr in
+        n for &arr swap push end
         64 strbuf_new 91 strbuf_append_char
-        arr @ da_len upto
-            dup if swap 32 strbuf_append_char swap end
-            arr @ da_len 1 - swap - arr @ swap da_get strbuf_append_int
+        arr da_len for j in
+            j dup if swap 32 strbuf_append_char swap end
+            arr da_len 1 - swap - arr swap da_get strbuf_append_int
         end
         93 strbuf_append_char strbuf_detach
-        arr @ da_free
+        arr da_free
     end
 end
 
@@ -20082,7 +19986,7 @@ end
 
 #script-q [* | q] -> [* | q]
 # The quotation run as script-call runs it (for a map or a command).
-word script-q with sq in q( sq | sq @ script-call ) end end
+word script-q let sq in q( sq | sq script-call ) end end
 
 # ---------------------------------------------------------------------------
 #  Scripting: the words a script calls (:help api lists this section's)
@@ -20148,7 +20052,7 @@ word mode-leave 0 g_umode! end
 word keys
     parse-keys
     let ks in
-        ks da_len upto ks swap da_get handle end
+        ks da_len for j in j ks swap da_get handle end
         ks da_free
     end
 end
@@ -20216,12 +20120,12 @@ word cmd-arg ex-arg end
 # once without one).
 word after
     script-q
-    with ms sq in
-        g_headless @ if sq @ qcall ret end
+    let ms sq in
+        g_headless @ if sq qcall ret end
         g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
-        with r in
-            g_loop @ ms @ 0 q( sq r | drop r @ if r @ 64 + 0 ! end sq @ qcall draw g_scr @ tui_render ) ev_timer
-            r @ if r @ 64 + swap ! else drop end
+        let r in
+            g_loop @ ms 0 q( sq r | drop r if r 64 + 0 ! end sq qcall draw g_scr @ tui_render ) ev_timer
+            r if r 64 + swap ! else drop end
         end
     end
 end
@@ -20235,7 +20139,7 @@ word every
         g_headless @ if sq qcall ret end
         g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
         let r in
-            g_loop @ ms 1 max ms 1 max q( sq | drop sq @ qcall draw g_scr @ tui_render ) ev_timer
+            g_loop @ ms 1 max ms 1 max q( sq | drop sq qcall draw g_scr @ tui_render ) ev_timer
             r if r 64 + swap ! else drop end
         end
     end
@@ -20277,11 +20181,11 @@ word run-out
                         has 1 !
                         r if r 64 + has ! end
                         g_loop @ pid q( has r out sq |
-                            has @ @ if
-                                r @ if r @ 64 + 0 ! end
-                                out @ as Fd sq @ run-out-end draw g_scr @ tui_render
-                            else drop out @ as Fd close ignore end
-                            has @ hfree
+                            &has @ @ if
+                                r if r 64 + 0 ! end
+                                out as Fd sq run-out-end draw g_scr @ tui_render
+                            else drop out as Fd close ignore end
+                            has hfree
                         ) ev_child drop
                     end
                 end
@@ -20310,18 +20214,18 @@ word cursor cpos end
 # Moves the cursor (kept in the text, on a character's first byte).
 word cursor!
     0 max tlen min
-    with p in
-        p @ tlen < if
-            p @ 4 - 0 max
+    let p in
+        p tlen < if
+            p 4 - 0 max
             let st in
-                ctb st p @ st - 1 + tb_slice
+                ctb st p st - 1 + tb_slice
                 let a n in
-                    p a n 1 - char-start-at st + !
+                    a n 1 - char-start-at st + p!
                     a n str_free
                 end
             end
         end
-        p @ cpos!
+        p cpos!
     end
     set-want
 end
@@ -20428,17 +20332,17 @@ word load-init
             da dn listdir
             dup 0 >= if
                 strlist_new
-                with dl names in
-                    dl @ dl_len upto
-                        dl @ swap dl_name
-                        2dup ".sl" ends_with? if names @ -rot strlist_push names swap ! else 2drop end
+                let dl names_ in
+                    dl dl_len for j in
+                        j dl swap dl_name
+                        2dup ".sl" ends_with? if names_ -rot strlist_push names_! else 2drop end
                     end
-                    names @ strlist_sort names swap !
-                    names @ strlist_len upto
-                        names @ swap strlist_get da dn 2swap path_join
+                    names_ strlist_sort names_!
+                    names_ strlist_len for j in
+                        j names_ swap strlist_get da dn 2swap path_join
                         2dup source drop str_free
                     end
-                    names @ strlist_free dl @ dl_free
+                    names_ strlist_free dl dl_free
                 end
             else
                 drop
@@ -20472,7 +20376,7 @@ word help? g_help @ == end
 # tells the keys and commands a script changed.
 word help-snapshot
     KM_COUNT da_new g_defkeys!
-    KM_COUNT upto g_defkeys g_maps @ rot da_get smap-clone push end
+    KM_COUNT for j in j g_defkeys g_maps @ rot da_get smap-clone push end
     g_cmds @ smap-clone g_defcmds!
 end
 
@@ -20578,8 +20482,8 @@ end
 word enc-notation
     44 split_char
     let sb parts in
-        parts strlist_len upto
-            parts swap strlist_get parse_int if sb swap key-notation drop else drop end
+        parts strlist_len for j in
+            j parts swap strlist_get parse_int if sb swap key-notation drop else drop end
         end
         parts strlist_free
         sb
@@ -20590,7 +20494,7 @@ end
 # n spaces appended (none for n below 1).
 word sb-spaces
     let sb n in
-        n 0 max upto drop sb 32 strbuf_append_char drop end
+        n 0 max for sb 32 strbuf_append_char drop end
         sb
     end
 end
@@ -20604,11 +20508,9 @@ word help-wrap
         let wa wn in
             wa wn 10 split_char
             let rows in
-                rows strlist_len upto
-                    let i in
-                        i 0 > if sb 10 strbuf_append_char c sb-spaces drop end
-                        sb rows i strlist_get strbuf_append drop
-                    end
+                rows strlist_len for i in
+                    i 0 > if sb 10 strbuf_append_char c sb-spaces drop end
+                    sb rows i strlist_get strbuf_append drop
                 end
                 rows strlist_free
             end
@@ -20762,9 +20664,9 @@ end
 # key added to sl unless seen has it.
 word help-unseen
     drop
-    with sl seen a n in
-        seen @ a @ n @ smap_contains? not if sl @ a @ n @ strlist_push sl swap ! end
-        sl @ seen @
+    let sl seen a n in
+        seen a n smap_contains? not if sl a n strlist_push sl! end
+        sl seen
     end
 end
 
@@ -20776,24 +20678,24 @@ word help-others
     let sb k km sm seen in
         strlist_new seen sm q( help-unseen ) smap_each drop
         strlist_new
-        with keys rows in
+        let keys rows in
             # (each one's row: what it shows, a tab, the key)
-            keys @ strlist_len upto
-                keys @ swap strlist_get
+            keys strlist_len for j in
+                j keys swap strlist_get
                 let a n in
                     32 strbuf_new
                     k OW_CMD == if 58 strbuf_append_char a n strbuf_append else a n enc-notation end
                     9 strbuf_append_char a n strbuf_append strbuf_detach
-                    rows @ -rot strlist_push rows swap !
+                    rows -rot strlist_push rows!
                 end
             end
-            rows @ strlist_sort drop
+            rows strlist_sort drop
             # (a script's mode's keys: all of them its own, under its heading)
-            rows @ strlist_len k OW_CMD == km KM_COUNT < or and if
+            rows strlist_len k OW_CMD == km KM_COUNT < or and if
                 sb k OW_CMD == if "\nOTHER COMMANDS: A SCRIPT'S, OR WITHOUT A DESCRIPTION\n" else "\nOTHER KEYS: A SCRIPT'S, OR WITHOUT A DESCRIPTION\n" end strbuf_append drop
             end
-            rows @ strlist_len upto
-                rows @ swap strlist_get
+            rows strlist_len for j in
+                j rows swap strlist_get
                 2dup 9 index_of_byte
                 let ra rn t in
                     ra t + 1 + rn t - 1 -
@@ -20805,7 +20707,7 @@ word help-others
                     ra rn str_free
                 end
             end
-            rows @ strlist_free keys @ strlist_free
+            rows strlist_free keys strlist_free
         end
         sb
     end
@@ -20822,8 +20724,8 @@ word help-key-line
         32 strbuf_new
         r 8 + @ r 16 + @ split_ws
         let ks parts in
-            parts strlist_len upto
-                parts swap strlist_get key-enc-of
+            parts strlist_len for j in
+                j parts swap strlist_get key-enc-of
                 let ea en in
                     r @ ea en key-default? if
                         seen ea en 1 smap_set drop
@@ -20849,8 +20751,8 @@ word help-keys
     let sb km in
         64 smap_new
         let seen in
-            g_keydocs @ da_len upto
-                g_keydocs @ swap da_get
+            g_keydocs @ da_len for j in
+                j g_keydocs @ swap da_get
                 dup @ km == if sb swap seen help-key-line drop else drop end
             end
             sb OW_MAP km g_maps @ km da_get seen help-others drop
@@ -20867,8 +20769,8 @@ word help-keys-of
     let sb km la ln in
         64 smap_new
         let seen in
-            g_keydocs @ da_len upto
-                g_keydocs @ swap da_get
+            g_keydocs @ da_len for j in
+                j g_keydocs @ swap da_get
                 let r in
                     r @ km == r 16 + @ 0 > and if
                         la ln r 8 + @ r 16 + @ first-word word-in? if sb r seen help-key-line drop end
@@ -20891,23 +20793,23 @@ word help-cmd-line
             sb 10 strbuf_append_char r 32 + @ r 40 + @ strbuf_append 10 strbuf_append_char ret
         end
         32 strbuf_new 0 r @ r 8 + @ split_ws
-        with ls shown parts in
-            parts @ strlist_len upto
-                parts @ swap strlist_get
+        let ls shown parts in
+            parts strlist_len for j in
+                j parts swap strlist_get
                 let a n in
                     # (! is read by the command line itself)
                     a n cmd-default? a n "!" streq or if
                         seen a n 1 smap_set drop
                         sb ":" a n help-anchor drop
-                        ls @ strbuf_len if ls @ 32 strbuf_append_char drop end
-                        ls @ 58 strbuf_append_char a n strbuf_append drop
-                        shown shown @ 1 + !
+                        ls strbuf_len if ls 32 strbuf_append_char drop end
+                        ls 58 strbuf_append_char a n strbuf_append drop
+                        shown 1 + shown!
                     end
                 end
             end
-            shown @ parts @ strlist_len == if ls @ strbuf_reset r 16 + @ r 24 + @ strbuf_append drop end
-            shown @ if sb ls @ strbuf_str r 32 + @ r 40 + @ help-row drop end
-            parts @ strlist_free ls @ strbuf_free
+            shown parts strlist_len == if ls strbuf_reset r 16 + @ r 24 + @ strbuf_append drop end
+            shown if sb ls strbuf_str r 32 + @ r 40 + @ help-row drop end
+            parts strlist_free ls strbuf_free
         end
         sb
     end
@@ -20919,7 +20821,7 @@ end
 word help-cmds
     64 smap_new
     let sb seen in
-        g_cmddocs @ da_len upto sb g_cmddocs @ rot da_get seen help-cmd-line drop end
+        g_cmddocs @ da_len for j in j sb g_cmddocs @ rot da_get seen help-cmd-line drop end
         sb OW_CMD 0 g_cmds @ seen help-others drop
         seen smap_free
         sb
@@ -20932,8 +20834,8 @@ word help-cmds-of
     let sb la ln in
         64 smap_new
         let seen in
-            g_cmddocs @ da_len upto
-                g_cmddocs @ swap da_get
+            g_cmddocs @ da_len for j in
+                j g_cmddocs @ swap da_get
                 let r in
                     r 8 + @ if
                         la ln r @ r 8 + @ first-word word-in? if sb r seen help-cmd-line drop end
@@ -20996,8 +20898,8 @@ end
 # The topic of the name, 0 for none.
 word help-topic
     let a n in
-        g_help_topics @ da_len upto
-            g_help_topics @ swap da_get
+        g_help_topics @ da_len for j in
+            j g_help_topics @ swap da_get
             dup @ over 8 + @ a n streq if ret end
             drop
         end
@@ -21009,12 +20911,12 @@ end
 # The one topic whose name starts with the text, 0 for none or more.
 word help-topic-prefix
     0 0
-    with a n found count in
-        g_help_topics @ da_len upto
-            g_help_topics @ swap da_get
-            dup @ over 8 + @ a @ n @ starts_with? if found swap ! count count @ 1 + ! else drop end
+    let a n found count_ in
+        g_help_topics @ da_len for j in
+            j g_help_topics @ swap da_get
+            dup @ over 8 + @ a n starts_with? if found! count_ 1 + count_! else drop end
         end
-        count @ 1 == if found @ else 0 end
+        count_ 1 == if found else 0 end
     end
 end
 
@@ -21058,8 +20960,8 @@ keys are written as nmap reads them: <C-w> is Ctrl-W, <CR> Enter, <Esc>,
 
 TOPICS
 " strbuf_append
-    g_help_topics @ da_len upto
-        g_help_topics @ swap da_get
+    g_help_topics @ da_len for j in
+        j g_help_topics @ swap da_get
         let r in
             r @ r 8 + @ "index" streq not if
                 64 strbuf_new 124 strbuf_append_char r @ r 8 + @ strbuf_append 124 strbuf_append_char strbuf_detach
@@ -21098,8 +21000,8 @@ end
 word help-umodes
     strlist_new g_umodes @ q( help-umode-name ) smap_each strlist_sort
     let sb names in
-        names strlist_len upto
-            names swap strlist_get
+        names strlist_len for j in
+            j names swap strlist_get
             let a n in
                 sb "\nTHE SCRIPT'S MODE " strbuf_append a n strbuf_append 10 strbuf_append_char drop
                 g_umodes @ a n smap_find drop
@@ -21438,8 +21340,8 @@ sets a number or a word, NAME? shows it; :set alone shows them all.  The
 short names (et, nu, ts ...) do as well.  Here they are as they are now.
 
 " strbuf_append
-    OPT_COUNT upto
-        opt-at
+    OPT_COUNT for j in
+        j opt-at
         let i in
             32 strbuf_new i opt-show-short strbuf_detach
             let a n in a n i opt-doc help-row a n str_free end
@@ -21532,7 +21434,7 @@ What a server does, where it can:
   Ctrl-K         in insert mode its signature help (on ( and , too), the
                  parameter bold, under the windows until ) or Esc
   :rename NEW    in the buffers and the files on the disk
-  :action        its code actions here (or for a range's lines), a menu
+  :action        its code actions here (or for a range j inj 's lines), a menu
   :fmt           its formatting (:'<,'>fmt the lines, when it can)
   hints          its inlay hints after the line's end (:set nohints)
   colours        its semantic tokens over lev's own (:set nosemantic)
@@ -21622,7 +21524,7 @@ script's mode's name):
     \"greet hello welcome\" help-same     # the help's search: the same thing
 
 The session has the compile-time words of quot.sl, except.sl, arr.sl and
-gvars.sl (q( and curry, try, upto and range, global); the runtime words
+gvars.sl (q( and curry, try, range, global); the runtime words
 are the editor's, so a script shares its heap and its try.  An import in
 a script would make copies of a library, with state of their own.
 
@@ -21657,36 +21559,36 @@ end
 # calls": each one's name and effect, then its comment.
 word api-words
     lines -1 0 64 strbuf_new 0
-    with sb sl hdr state desc i in
-        while i @ sl @ strlist_len < do
-            sl @ i @ strlist_get
+    let sb sl hdr state desc i in
+        while i sl strlist_len < do
+            sl i strlist_get
             let la ln in
                 # (the section: from the divider after its title to the next)
                 la ln "# ---" starts_with?
                 let div in
-                    state @ 2 == div and if i sl @ strlist_len ! end
-                    state @ 1 == div and if state 2 ! end
-                    state @ 0 == la ln "#  Scripting: the words a script calls" starts_with? and if state 1 ! end
-                    state @ 2 == div not and if
-                        la ln "word " starts_with? hdr @ 0 >= and if
-                            sb @ sl @ hdr @ strlist_get desc @ strbuf_str api-entry drop
-                            hdr -1 !
+                    state 2 == div and if sl strlist_len i! end
+                    state 1 == div and if 2 state! end
+                    state 0 == la ln "#  Scripting: the words a script calls" starts_with? and if 1 state! end
+                    state 2 == div not and if
+                        la ln "word " starts_with? hdr 0 >= and if
+                            sb sl hdr strlist_get desc strbuf_str api-entry drop
+                            -1 hdr!
                         end
-                        la ln "# " starts_with? hdr @ 0 >= and if
-                            desc @ strbuf_len if desc @ 32 strbuf_append_char drop end
-                            desc @ la 2 + ln 2 - strbuf_append drop
+                        la ln "# " starts_with? hdr 0 >= and if
+                            desc strbuf_len if desc 32 strbuf_append_char drop end
+                            desc la 2 + ln 2 - strbuf_append drop
                         end
                         ln 1 > if la u8@ 35 == la 1 + u8@ 32 != and else 0 end if
-                            hdr i @ ! desc @ strbuf_reset drop
+                            i hdr! desc strbuf_reset drop
                         end
-                        ln 0 == if hdr -1 ! end
+                        ln 0 == if -1 hdr! end
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        sl @ strlist_free desc @ strbuf_free
-        sb @
+        sl strlist_free desc strbuf_free
+        sb
     end
 end
 
@@ -21923,23 +21825,23 @@ end
 # string, "" for none).
 word help-link-here
     cline ltext cpos cline lstart - -1 -1 0
-    with a n col first here i in
-        while i @ n @ < do
-            a @ n @ i @ link-at
+    let a n col first here i in
+        while i n < do
+            a n i link-at
             let k in
                 k if
-                    first @ 0 < if first i @ ! end
-                    col @ i @ >= col @ i @ k + < and if here i @ ! end
-                    i i @ k + !
+                    first 0 < if i first! end
+                    col i >= col i k + < and if i here! end
+                    i k + i!
                 else
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
         end
-        here @ 0 < if here first @ ! end
-        here @ 0 < if a @ n @ str_free "" str_copy ret end
-        a @ here @ + 1 + a @ n @ here @ link-at 2 - str_copy
-        a @ n @ str_free
+        here 0 < if first here! end
+        here 0 < if a n str_free "" str_copy ret end
+        a here + 1 + a n here link-at 2 - str_copy
+        a n str_free
     end
 end
 
@@ -21960,18 +21862,18 @@ end
 # to the one before (round the text's end).
 word help-next-link
     ctb tb_text cpos -1
-    with dir a n p found in
-        n @ upto
-            found @ 0 < if
-                1 + dir @ * p @ + n @ + n @ %
-                dup a @ n @ rot link-at if found swap ! else drop end
+    let dir a n p found in
+        n for j in
+            j found 0 < if
+                1 + dir * p + n + n %
+                dup a n rot link-at if found! else drop end
             else
                 drop
             end
         end
-        a @ n @ str_free
-        found @ 0 < if "no links here" say ret end
-        found @ 1 + cpos! set-want
+        a n str_free
+        found 0 < if "no links here" say ret end
+        found 1 + cpos! set-want
     end
 end
 
@@ -22024,16 +21926,16 @@ end
 # and no small letters.
 word help-heading?
     0 0
-    with a n caps i in
-        n @ 0 == if 0 ret end
-        a @ u8@ 32 == if 0 ret end
-        while i @ n @ < do
-            a @ i @ + u8@
+    let a n caps i in
+        n 0 == if 0 ret end
+        a u8@ 32 == if 0 ret end
+        while i n < do
+            a i + u8@
             dup 97 >= over 122 <= and if drop 0 ret end
-            dup 65 >= swap 90 <= and if caps 1 ! end
-            i i @ 1 + !
+            dup 65 >= swap 90 <= and if 1 caps! end
+            i 1 + i!
         end
-        caps @
+        caps
     end
 end
 
@@ -22050,11 +21952,11 @@ word help-hl
             2 swap 2 + HL_KEYWORD hl-set
         end
         0
-        with i in
-            while i @ n < do
-                a n i @ link-at
+        let i in
+            while i n < do
+                a n i link-at
                 let k in
-                    k if i @ i @ k + HL_EFFECT hl-set i i @ k + ! else i i @ 1 + ! end
+                    k if i i k + HL_EFFECT hl-set i k + i! else i 1 + i! end
                 end
             end
         end
@@ -22149,12 +22051,12 @@ word lev-init
     strlist_new g_hist!
     8 da_new g_pend! 8 da_new g_ipend! 8 da_new g_xmaps!
     8 da_new g_maps! 8 da_new g_prefs!
-    KM_COUNT upto drop g_maps 64 smap_new push g_prefs 64 smap_new push end
+    KM_COUNT for g_maps 64 smap_new push g_prefs 64 smap_new push end
     16 smap_new g_umodes! 32 strbuf_new g_umode_label!
     30 da_new g_regs! 30 da_new g_reglines!
-    30 upto drop g_regs 16 strbuf_new push g_reglines 0 push end
+    30 for g_regs 16 strbuf_new push g_reglines 0 push end
     27 da_new g_macros!
-    27 upto drop g_macros 8 da_new push end
+    27 for g_macros 8 da_new push end
     8 da_new g_macro_keys!
     64 strbuf_new g_search!
     64 strbuf_new g_hl!
@@ -22218,11 +22120,11 @@ word start-layout
         g_layout @ 1 == g_layout @ 2 == or if
             g_layout @ 1 == if NK_ROWS else NK_COLS end
             g_argbufs @ da_len 1 -
-            let kind n in n upto n 1 - swap - g_argbufs @ swap da_get kind swap win-split end end
+            let kind n in n for j in j n 1 - swap - g_argbufs @ swap da_get kind swap win-split end end
             g_root @ node-equalize
         end
         g_layout @ 3 == if
-            g_argbufs @ da_len 1 - upto g_argbufs @ swap 1 + da_get tab-new end
+            g_argbufs @ da_len 1 - for j in j g_argbufs @ swap 1 + da_get tab-new end
             0 tab-go
         end
     end
@@ -22233,7 +22135,7 @@ word start-layout
         g_search @ strbuf_reset g_startpat @ g_startpatn @ strbuf_append drop 1 g_sdir!
         -1 1 search-from dup 0 >= if cpos! set-want else drop end
     end
-    g_startcmds @ strlist_len upto g_startcmds @ swap strlist_get ex-run end
+    g_startcmds @ strlist_len for j in j g_startcmds @ swap strlist_get ex-run end
 end
 
 #lev-open [* | files] -> [*]
@@ -22242,8 +22144,8 @@ word lev-open
     let files in
         8 da_new g_argbufs!
         files strlist_len 0 == if tb_new buf-new else
-            files strlist_len upto
-                files swap strlist_get
+            files strlist_len for j in
+                j files swap strlist_get
                 2dup "-" streq if 2drop stdin-buf else buf-open end
                 g_ro @ if dup 1 Buf.ro! end
                 g_argbufs @ swap da_push g_argbufs!
@@ -22283,8 +22185,8 @@ word run-headless
         draw
         ka kn 10 split_char
         let parts in
-            parts strlist_len upto
-                parts swap strlist_get tui_feed
+            parts strlist_len for j in
+                j parts swap strlist_get tui_feed
                 begin
                     tui_next_key dup TUI_KEY_NONE == if drop break end
                     handle help-guard asm-sync lv-tick
@@ -22372,60 +22274,60 @@ word main
     lev-init
     strlist_new g_startcmds! -1 g_first!
     strlist_new 0 0 0 0 0
-    with files rows cols ka kn only in
+    let files rows cols ka kn only in
         1
-        with i in
-            while i @ argc < do
-                i @ arg
+        let i in
+            while i argc < do
+                i arg
                 let a n in
                     # (after --, files only)
-                    only @ if files @ a n strlist_push files swap ! i i @ 1 + ! continue end
-                    a n "--" streq if only 1 ! i i @ 1 + ! continue end
-                    a n "-c" streq i @ 1 + argc < and if
-                        g_startcmds @ i @ 1 + arg strlist_push g_startcmds!
-                        i i @ 2 + ! continue
+                    only if files a n strlist_push files! i 1 + i! continue end
+                    a n "--" streq if 1 only! i 1 + i! continue end
+                    a n "-c" streq i 1 + argc < and if
+                        g_startcmds @ i 1 + arg strlist_push g_startcmds!
+                        i 2 + i! continue
                     end
-                    a n "-R" streq if 1 g_ro! i i @ 1 + ! continue end
-                    a n "-o" streq if 1 g_layout! i i @ 1 + ! continue end
-                    a n "-O" streq if 2 g_layout! i i @ 1 + ! continue end
-                    a n "-p" streq if 3 g_layout! i i @ 1 + ! continue end
-                    a n "--screen" streq i @ 1 + argc < and if
-                        i @ 1 + arg parse-screen not if "lev: --screen takes ROWSxCOLS" eputs 2 exit end
-                        cols swap ! rows swap !
-                        i i @ 2 + ! continue
+                    a n "-R" streq if 1 g_ro! i 1 + i! continue end
+                    a n "-o" streq if 1 g_layout! i 1 + i! continue end
+                    a n "-O" streq if 2 g_layout! i 1 + i! continue end
+                    a n "-p" streq if 3 g_layout! i 1 + i! continue end
+                    a n "--screen" streq i 1 + argc < and if
+                        i 1 + arg parse-screen not if "lev: --screen takes ROWSxCOLS" eputs 2 exit end
+                        cols! rows!
+                        i 2 + i! continue
                     end
-                    a n "--compiler" streq i @ 1 + argc < and if
-                        i @ 1 + arg str_copy g_compiler_n! g_compiler!
-                        i i @ 2 + ! continue
+                    a n "--compiler" streq i 1 + argc < and if
+                        i 1 + arg str_copy g_compiler_n! g_compiler!
+                        i 2 + i! continue
                     end
-                    a n "-S" streq i @ 1 + argc < and if
-                        i @ 1 + arg str_copy g_session_n! g_session!
-                        i i @ 2 + ! continue
+                    a n "-S" streq i 1 + argc < and if
+                        i 1 + arg str_copy g_session_n! g_session!
+                        i 2 + i! continue
                     end
-                    a n "-u" streq i @ 1 + argc < and if
-                        i @ 1 + arg str_copy g_init_n! g_init!
-                        i i @ 2 + ! continue
+                    a n "-u" streq i 1 + argc < and if
+                        i 1 + arg str_copy g_init_n! g_init!
+                        i 2 + i! continue
                     end
-                    a n "--keys" streq i @ 1 + argc < and if
-                        i @ 1 + arg kn swap ! ka swap !
-                        i i @ 2 + ! continue
+                    a n "--keys" streq i 1 + argc < and if
+                        i 1 + arg kn! ka!
+                        i 2 + i! continue
                     end
                     a n "--help" streq a n "-h" streq or if
                         LEV_USAGE puts 0 exit
                     end
-                    n 0 > if a u8@ 43 == else 0 end if a 1 + n 1 - plus-arg i i @ 1 + ! continue end
+                    n 0 > if a u8@ 43 == else 0 end if a 1 + n 1 - plus-arg i 1 + i! continue end
                     n 1 > if a u8@ 45 == else 0 end if
                         "lev: unknown option " ewrite_buf a n ewrite_buf
                         a n LEV_USAGE did_you_mean dup 0 == if 2drop " (lev --help)" end eputs 2 exit
                     end
-                    files @ a n strlist_push files swap !
-                    i i @ 1 + !
+                    files a n strlist_push files!
+                    i 1 + i!
                 end
             end
         end
-        files @ lev-open
-        files @ strlist_free
-        rows @ if rows @ cols @ ka @ kn @ run-headless else run-tui end
+        files lev-open
+        files strlist_free
+        rows if rows cols ka kn run-headless else run-tui end
     end
     lv-end rj-stop
     g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end

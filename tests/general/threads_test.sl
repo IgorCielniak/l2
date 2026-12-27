@@ -49,10 +49,10 @@ word quit_early drop 3 exit end
 #spawn_n [*, fn, arg | n] -> [* | handles]
 # n threads running fn with arg: an array of their handles.
 word spawn_n
-    with fn arg n in
-        n @ 8 * alloc
-        0 while dup n @ < do
-            2dup 8 * + fn @ arg @ thread_spawn !
+    let fn arg n in
+        n 8 * alloc
+        0 while dup n < do
+            2dup 8 * + fn arg thread_spawn !
             1 +
         end
         drop
@@ -209,23 +209,23 @@ end
 # index and the block before it; the sum of the indexes read back.
 word arena_work
     4096 arena_new 0
-    with n ar chain in
-        0 while dup n @ < do
-            ar @ 64 arena_alloc
+    let n ar chain in
+        0 while dup n < do
+            ar 64 arena_alloc
             let i blk in
                 blk i !
-                blk 8 + chain @ !
-                chain blk !
+                blk 8 + chain !
+                blk chain!
                 i 1 +
             end
         end
         drop
-        0 chain @
+        0 chain
         while dup 0 != do
             dup @ rot + swap 8 + @
         end
         drop
-        ar @ arena_free
+        ar arena_free
     end
 end
 

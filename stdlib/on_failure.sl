@@ -23,7 +23,7 @@
 # `on-failure` stands in a defer's body: what comes after it, to the body's
 # `end`, runs only when the scope fails; what is before it runs always.  All
 # else is as for any defer (docs/reference/locals.md): the scope is the
-# innermost block of `let`, `with` or a loop, else the word; the latest
+# innermost block of `let` or a loop, else the word; the latest
 # defer runs first, those with and without on-failure in one order; one in an
 # `if` runs only when that code ran it.  Every scope a `?ret` or a throw
 # leaves fails.  A throw that a try inside the scope catches does not leave

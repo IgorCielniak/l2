@@ -136,8 +136,8 @@ end
 test "each file of stdlib/: its first word names it"
     0
     "stdlib" root-path listdir let count names in
-        names dl_len upto
-            names swap dl_name let f fn in
+        names dl_len for j in
+            j names swap dl_name let f fn in
                 f fn ".sl" ends_with? if
                     "stdlib/" f fn str_cat root-path file_read drop first-word let w wn in
                         wn 0 > if

@@ -107,12 +107,12 @@ end
 test-each "a field's word made when used is the code written by hand" ( "-O1" ) ( "-O2" ) ( "-O3" )
     let a an in
         SHAPES "#by-word [* | d] -> [* | v]
-word by-word with d in defer 1 drop end d @ Deep.s.pos.y@ end end
+word by-word let d in defer 1 drop end d Deep.s.pos.y@ end end
 word set-word Deep.s.pos.y! end
 word main 0 end
 " str_cat
         SHAPES "#by-word [* | d] -> [* | v]
-word by-word with d in defer 1 drop end d @ 6 + i32@ end end
+word by-word let d in defer 1 drop end d 6 + i32@ end end
 word set-word swap 6 + swap u32! end
 word main 0 end
 " str_cat
@@ -134,7 +134,7 @@ test "the words of a struct in blocks, macros, inline words, quotations and defe
 struct Point field x i32 field y i32 end
 struct S field p Point field n S* field t u16 3 end
 #f [* | s:S] -> [* | n]
-word f with s in defer s @ S.p.y@ puti cr end s @ S.p.x@ end end
+word f let s in defer s S.p.y@ puti cr end s S.p.x@ end end
 #g [* | s:S] -> [* | n]
 word g let s in 0 3 for i in i + s S.p.x@ + end end end
 macro mm ` S.p.x@ ` emit ;
@@ -585,7 +585,7 @@ word main
             2 p.pts[] let p:Point in 12 p.x! p.x@ show end
             p.pos.x@ show q.x@ show cr
         end
-        0 with i in while i @ 3 < do p.pos.x@ 1 + p.pos.x! i i @ 1 + ! end end
+        0 let i in while i 3 < do p.pos.x@ 1 + p.pos.x! i 1 + i! end end
         p.pos.x@ show p sum show cr
         p tail puti cr
         p Shape.size 2 * free
@@ -654,7 +654,7 @@ word s.a@ 1 end
 word main 0 0 let p:S s in p.area puti s.a@ puti cr end 0 end
 " "--Werror -W unused" "71\n" runs
     "struct S field a u8 end\nword main 0 let p in p.a@ end 0 end\n" "unknown word 'p.a@'" fails
-    "struct S field a u8 end\nword main 0 with p in p.a@ end 0 end\n" "unknown word 'p.a@'" fails
+    "struct S field a u8 end\nword main 0 let p in p.a@ end 0 end\n" "unknown word 'p.a@'" fails
 end
 
 test "the kinds of a let name's fields"

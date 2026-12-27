@@ -494,7 +494,7 @@ word clean
     let n own ownn in
         n json_type match
             [JSON_ARRAY] =>
-                n json_len upto n swap json_at own ownn clean end
+                n json_len for j in j n swap json_at own ownn clean end
             [JSON_OBJECT] =>
                 n handle? if n "kind" keep-only ret end
                 n "SourceOrigin" kind? if
@@ -502,7 +502,7 @@ word clean
                     not if n "kind path" keep-only ret end
                 end
                 n "timestamp_ns duration_ns restore-point-id size_bytes compile-time-intrinsic? runtime-intrinsic? emission-intrinsic?" remove-keys
-                n json_len upto 24 * n 8 + @ + 16 + @ own ownn clean end
+                n json_len for j in j 24 * n 8 + @ + 16 + @ own ownn clean end
                 n "restore-point" json_get dup json_type JSON_OBJECT == if "id pos" remove-keys else drop end
             [_] => 0 drop
         end
@@ -546,7 +546,7 @@ word program-events
 end
 
 @timeout 300000
-test-each "a program's own events are the recorded ones" ( "tests/fib.sl" ) ( "tests/general/with_frames.sl" )
+test-each "a program's own events are the recorded ones" ( "tests/fib.sl" ) ( "tests/general/let_frames.sl" )
     ( "tests/general/const_decl.sl" ) ( "tests/macros/match_repetition.sl" )
     ( "tests/ct/meta_rewrite_superpowers.sl" ) ( "tests/general/http_lib.sl" )
     ( "extra_tests/fn_dsl_test.sl" ) ( "tests/general/import_alias.sl" )

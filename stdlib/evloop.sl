@@ -93,8 +93,8 @@ must-use
 word __ev_free_dead
     24 + @
     let dead in
-        dead da_len upto
-            dead swap da_get hfree
+        dead da_len for j in
+            j dead swap da_get hfree
         end
         dead da_clear drop
     end
@@ -296,8 +296,8 @@ word __ev_round
     let loop events ms in
         loop @ events EV_BATCH ms poller_wait
         dup 0 > if
-            dup upto
-                events swap poll_event swap __ev_dispatch
+            dup for j in
+                j events swap poll_event swap __ev_dispatch
             end
         end
     end

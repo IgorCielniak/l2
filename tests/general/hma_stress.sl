@@ -30,16 +30,16 @@ word fail bad @ 5 < if puts else 2drop end bad 1 +! end
 word fill
     let p n b in
         # the first and the last bytes (all of a small block)
-        n 64 min upto dup p + swap b + u8! end
-        n 64 min upto dup p + n + 64 n min - swap b + 7 + u8! end
+        n 64 min for j in j dup p + swap b + u8! end
+        n 64 min for j in j dup p + n + 64 n min - swap b + 7 + u8! end
     end
 end
 
 #check [*, p:ptr, n:int | b:int] -> [*]
 word check
     let p n b in
-        n 128 >= if n 64 min upto dup p + u8@ swap b + 255 band != if "the start of a block" fail end end end
-        n 64 min upto dup p + n + 64 n min - u8@ swap b + 7 + 255 band != if "the end of a block" fail end end
+        n 128 >= if n 64 min for j in j dup p + u8@ swap b + 255 band != if "the start of a block" fail end end end
+        n 64 min for j in j dup p + n + 64 n min - u8@ swap b + 7 + 255 band != if "the end of a block" fail end end
     end
 end
 
@@ -86,7 +86,7 @@ end
 word listed
     0
     h_state 8 + @ dup if @ 1 band if "the top is in use" fail end 1 + else drop end
-    128 upto let i in
+    128 for i in
         h_state 56 + i 64 / cells + @ i 63 band shr 1 band if
             0 h_state 72 + i cells + @
             while dup do
@@ -97,7 +97,7 @@ word listed
             end
             2drop
         end
-    end end
+    end
 end
 
 #slot [* | i:int] -> [* | rec:ptr]
@@ -115,7 +115,7 @@ word step
                     r @ n hrealloc r swap !
                     r 8 + @ n min let kept in
                         # the bytes kept (an end that was cut off is not looked at)
-                        r 8 + @ 128 >= if kept 64 min else 0 end upto dup r @ + u8@ swap r 16 + @ + 255 band != if "hrealloc's bytes" fail end end
+                        r 8 + @ 128 >= if kept 64 min else 0 end for j in j dup r @ + u8@ swap r 16 + @ + 255 band != if "hrealloc's bytes" fail end end
                     end
                     r 8 + n !
                     r @ n r 16 + @ fill
@@ -140,7 +140,7 @@ word main
         150 for step end
         walk listed != if "a free block not listed" fail end
     end
-    SLOTS upto slot dup @ dup if hfree else drop end 0 ! end
+    SLOTS for j in j slot dup @ dup if hfree else drop end 0 ! end
     walk listed != if "a free block not listed" fail end
     halloc_count puti cr
     hfree

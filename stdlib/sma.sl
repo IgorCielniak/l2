@@ -31,16 +31,16 @@ word __sma_hhome 4 shr 0x9E3779B97F4A7C15 * 32 shr __sma_hash 8 + @ 1 - band end
 word __sma_hprobe
     __sma_hash 8 + @ 0 == if drop -1 ret end
     dup __sma_hhome
-    with p s in
+    let p s in
         begin
-            __sma_hash @ s @ 8 * + @
+            __sma_hash @ s 8 * + @
             dup 0 == if drop -1 ret end
             dup 0 > if
-                1 - __sma_entry @ p @ == if s @ ret end
+                1 - __sma_entry @ p == if s ret end
             else
                 drop
             end
-            s s @ 1 + __sma_hash 8 + @ 1 - band !
+            s 1 + __sma_hash 8 + @ 1 - band s!
         again
     end
 end
@@ -57,11 +57,11 @@ end
 word __sma_hput
     let p idx in
         p __sma_hhome
-        with s in
-            while __sma_hash @ s @ 8 * + @ 0 > do
-                s s @ 1 + __sma_hash 8 + @ 1 - band !
+        let s in
+            while __sma_hash @ s 8 * + @ 0 > do
+                s 1 + __sma_hash 8 + @ 1 - band s!
             end
-            __sma_hash @ s @ 8 * + dup @ 0 == if __sma_hash 16 + dup @ 1 + ! end
+            __sma_hash @ s 8 * + dup @ 0 == if __sma_hash 16 + dup @ 1 + ! end
             idx 1 + !
         end
     end

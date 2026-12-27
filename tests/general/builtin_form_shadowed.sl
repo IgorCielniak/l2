@@ -4,7 +4,7 @@ import stdlib.sl
 # it, as any word: later uses call the definition.  Its own body still
 # reads the form.
 word with
-    with v in v @ 1 + end
+    let v in v 1 + end
 end
 
 word main

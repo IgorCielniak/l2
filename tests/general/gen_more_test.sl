@@ -32,9 +32,9 @@ word deferred
 end
 
 #in-range [*] -> [*]
-# ... and an upto NAME loop around it ends at its own end.
+# ... and a for NAME loop around it ends at its own end.
 word in-range
-    2 upto i in
+    2 for i in
         &one i gen_new_arg foreach_gen puti end gen_free "." write_buf
     end cr
 end

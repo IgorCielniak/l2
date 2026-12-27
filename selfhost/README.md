@@ -45,7 +45,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 `selfhost/l2s` itself is a build product and is not in the repository.
 
 The code l2s writes keeps the conventions of L2's runtime: the data stack in `r12`,
-the return stack in `r13`, a `with` block's frame on the return stack and in `rbp`,
+the return stack in `r13`, a `let` block's frame on the return stack and in `rbp`,
 `sys_argc` and `sys_argv` set before `main` runs, and the value `main` leaves, if
 any, is the exit code.
 

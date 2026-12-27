@@ -84,8 +84,8 @@ word results
     task-group
         q( 4 nap 5 ) task_call
         let c in
-            q( c | "one has" c @ task_result say ) task_start
-            q( c | "two has" c @ task_result say ) task_start
+            q( c | "one has" c task_result say ) task_start
+            q( c | "two has" c task_result say ) task_start
             "body has" c task_result say
         end
     end
@@ -244,8 +244,8 @@ word inner-group
     let n in
         defer "left the word" n say end
         task-group
-            q( n | n @ 10 * job ) task_start
-            q( n | n @ 10 * 1 + job ) task_start
+            q( n | n 10 * job ) task_start
+            q( n | n 10 * 1 + job ) task_start
             n 5 == if 9 nap end
         end
         "not here" n say
@@ -287,11 +287,11 @@ word nested
         let g in
             q( g |
                 task-group
-                    g @ q( 9 job ) task_group_start
+                    g q( 9 job ) task_group_start
                     1 nap
-                    g @ task_group_count "tasks" rot say
+                    g task_group_count "tasks" rot say
                 end
-                g @ task_group_cancel
+                g task_group_cancel
             ) task_start
         end
     end
@@ -374,7 +374,7 @@ end
 word by-ret
     let n in
         task-group
-            q( n | n @ job ) task_start
+            q( n | n job ) task_start
             n 1 == if 11 ret end
         end
         22
@@ -384,7 +384,7 @@ end
 word by-break
     3 for i in
         task-group
-            q( i | i @ job ) task_start
+            q( i | i job ) task_start
             i 1 == if break end
         end
     end

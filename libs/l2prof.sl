@@ -138,12 +138,12 @@ end
 # The characters in the UTF-8 text (its bytes but the continuation ones).
 word __lp_ulen
     0 0
-    with a n i c in
-        while i @ n @ < do
-            a @ i @ + u8@ 192 band 128 != if c c @ 1 + ! end
-            i i @ 1 + !
+    let a n i c_ in
+        while i n < do
+            a i + u8@ 192 band 128 != if c_ 1 + c_! end
+            i 1 + i!
         end
-        c @
+        c_
     end
 end
 
@@ -235,9 +235,9 @@ word __lp_symbols
                 ea en trim str_cat __lp_say_err 0 ret
             end
             oa on lines 0
-            with sl i in
-                while i @ sl @ strlist_len < do
-                    sl @ i @ strlist_get split_ws
+            let sl i in
+                while i sl strlist_len < do
+                    sl i strlist_get split_ws
                     let f in
                         f strlist_len 3 == if
                             f 1 strlist_get
@@ -261,9 +261,9 @@ word __lp_symbols
                         end
                         f strlist_free
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
-                sl @ strlist_free
+                sl strlist_free
             end
         end
         1
@@ -274,15 +274,15 @@ end
 # The index of the last symbol at or before the address, or -1.
 word __lp_find
     __lp_saddr @ da_len 0
-    with x hi lo in
+    let x hi lo in
         # (bisect_right, then one back)
-        while lo @ hi @ < do
-            lo @ hi @ + 2 /
+        while lo hi < do
+            lo hi + 2 /
             let mid in
-                x @ __lp_saddr @ mid da_get < if hi mid ! else lo mid 1 + ! end
+                x __lp_saddr @ mid da_get < if mid hi! else mid 1 + lo! end
             end
         end
-        lo @ 1 -
+        lo 1 -
     end
 end
 
@@ -320,20 +320,20 @@ word __lp_add_chain
         __lp_end @ e da_push __lp_end!
         __lp_off @ __lp_flat @ da_len da_push __lp_off!
         0 -1 0
-        with k prev count in
-            while k @ n < do
-                a k @ 8 * + @ k @ if 1 - end __lp_slide @ - __lp_find
+        let k prev count_ in
+            while k n < do
+                a k 8 * + @ k if 1 - end __lp_slide @ - __lp_find
                 let idx in
-                    k @ 0 > idx prev @ __lp_same_word? and not if
+                    k 0 > idx prev __lp_same_word? and not if
                         __lp_flat @ idx __lp_id_of da_push __lp_flat!
-                        __lp_addrs @ a k @ 8 * + @ k @ if 1 - end da_push __lp_addrs!
-                        count count @ 1 + !
+                        __lp_addrs @ a k 8 * + @ k if 1 - end da_push __lp_addrs!
+                        count_ 1 + count_!
                     end
-                    prev idx !
+                    idx prev!
                 end
-                k k @ 1 + !
+                k 1 + k!
             end
-            __lp_len @ count @ da_push __lp_len!
+            __lp_len @ count_ da_push __lp_len!
         end
     end
 end
@@ -394,15 +394,15 @@ word __lp_load
             drop ret
         end
         a n __lp_samples
-        with at in
-            while at @ n < do
-                a at @ 8 * + @
+        let at in
+            while at n < do
+                a at 8 * + @
                 let head in
                     head 4294967295 band
                     let m in
-                        m 0 == at @ 1 + m + n > or if ret end
-                        a at @ 1 + 8 * + m head 32 shr __lp_add_chain
-                        at at @ 1 + m + !
+                        m 0 == at 1 + m + n > or if ret end
+                        a at 1 + 8 * + m head 32 shr __lp_add_chain
+                        at 1 + m + at!
                     end
                 end
             end
@@ -618,30 +618,30 @@ end
 word __lp_tally
     __lp_zeros __lp_self! __lp_zeros __lp_incl! __lp_zeros __lp_stamp!
     64 da_new 0
-    with order s in
-        while s @ __lp_nsamples < do
-            __lp_len @ s @ da_get 0 > if
-                s @ 0 __lp_word
+    let order_ s in
+        while s __lp_nsamples < do
+            __lp_len @ s da_get 0 > if
+                s 0 __lp_word
                 let w in
-                    __lp_self @ w da_get 0 == if order @ w da_push order swap ! end
+                    __lp_self @ w da_get 0 == if order_ w da_push order_! end
                     __lp_self @ w __lp_self @ w da_get 1 + da_set_at
                 end
             end
             0
-            while dup __lp_len @ s @ da_get < do
-                s @ over __lp_word
+            while dup __lp_len @ s da_get < do
+                s over __lp_word
                 let w in
-                    __lp_stamp @ w da_get s @ 1 + != if
-                        __lp_stamp @ w s @ 1 + da_set_at
+                    __lp_stamp @ w da_get s 1 + != if
+                        __lp_stamp @ w s 1 + da_set_at
                         __lp_incl @ w __lp_incl @ w da_get 1 + da_set_at
                     end
                 end
                 1 +
             end
             drop
-            s s @ 1 + !
+            s 1 + s!
         end
-        order @
+        order_
     end
 end
 
@@ -722,23 +722,23 @@ word __lp_totals
         "" __lp_put
         "total%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  word (in it or its callees)" __lp_put
         64 da_new 0
-        with ids w in
-            while w @ __lp_incl @ da_len < do
-                __lp_incl @ w @ da_get 0 > if ids @ w @ da_push ids swap ! end
-                w w @ 1 + !
+        let ids_ w in
+            while w __lp_incl @ da_len < do
+                __lp_incl @ w da_get 0 > if ids_ w da_push ids_! end
+                w 1 + w!
             end
             __lp_incl @ __lp_count!
-            ids @ q( __lp_cmp_incl ) da_sort_by drop
+            ids_ q( __lp_cmp_incl ) da_sort_by drop
             0
-            while dup ids @ top __lp_take < do
-                ids @ over da_get
+            while dup ids_ top __lp_take < do
+                ids_ over da_get
                 let i in
                     __lp_incl @ i da_get total over __lp_row i __lp_name __lp_put
                 end
                 1 +
             end
             drop
-            ids @ da_free
+            ids_ da_free
         end
     end
 end
@@ -752,58 +752,58 @@ end
 word __lp_related
     let wa wn step top total ta tn in
         wa wn __lp_intern __lp_zeros __lp_zeros 64 da_new 0 0
-        with w counts stamp order within s in
-            while s @ __lp_nsamples < do
+        let w counts stamp order_ within s in
+            while s __lp_nsamples < do
                 0 0
-                with k found in
-                    while k @ __lp_len @ s @ da_get < do
-                        s @ k @ __lp_word w @ == if
-                            found 1 !
-                            k @ step +
+                let k found in
+                    while k __lp_len @ s da_get < do
+                        s k __lp_word w == if
+                            1 found!
+                            k step +
                             let j in
                                 j 0 < if
                                     "(self)" __lp_intern
                                 else
-                                    j __lp_len @ s @ da_get >= if
-                                        __lp_end @ s @ da_get
+                                    j __lp_len @ s da_get >= if
+                                        __lp_end @ s da_get
                                         dup __LP_COMPLETE == if drop "(root)" __lp_intern else __lp_outer end
                                     else
-                                        s @ j __lp_word
+                                        s j __lp_word
                                     end
                                 end
                             end
                             let o in
-                                o w @ != stamp @ o da_get s @ 1 + != and if
-                                    stamp @ o s @ 1 + da_set_at
-                                    counts @ o da_get 0 == if order @ o da_push order swap ! end
-                                    counts @ o counts @ o da_get 1 + da_set_at
+                                o w != stamp o da_get s 1 + != and if
+                                    stamp o s 1 + da_set_at
+                                    counts o da_get 0 == if order_ o da_push order_! end
+                                    counts o counts o da_get 1 + da_set_at
                                 end
                             end
                         end
-                        k k @ 1 + !
+                        k 1 + k!
                     end
-                    found @ if within within @ 1 + ! end
+                    found if within 1 + within! end
                 end
-                s s @ 1 + !
+                s 1 + s!
             end
             "" __lp_put
-            within @ 0 == if
+            within 0 == if
                 ta tn __lp_append " of " __lp_append wa wn __lp_append ": no samples in it" __lp_put ret
             end
             ta tn __lp_append " of " __lp_append wa wn __lp_append " (" __lp_append
-            __lp_self @ w @ da_get total 2 __lp_pct __lp_append "% of the samples in it, " __lp_append
-            within @ total 2 __lp_pct __lp_append "% with its callees)" __lp_put
+            __lp_self @ w da_get total 2 __lp_pct __lp_append "% of the samples in it, " __lp_append
+            within total 2 __lp_pct __lp_append "% with its callees)" __lp_put
             "%" 6 __lp_right " " __lp_append "of all" 7 __lp_right " " __lp_append "samples" 8 __lp_right
             "  " __lp_append ta tn 1 - __lp_put
-            order @ counts @ __lp_most drop
+            order_ counts __lp_most drop
             0
-            while dup order @ top __lp_take < do
-                order @ over da_get counts @ swap da_get
+            while dup order_ top __lp_take < do
+                order_ over da_get counts swap da_get
                 let c in
-                    c within @ 6 __lp_pctw " " __lp_append c total 7 __lp_pctw " " __lp_append
+                    c within 6 __lp_pctw " " __lp_append c total 7 __lp_pctw " " __lp_append
                     c 8 __lp_int "  " __lp_append
                 end
-                order @ over da_get __lp_name __lp_put
+                order_ over da_get __lp_name __lp_put
                 1 +
             end
             drop
@@ -866,17 +866,17 @@ word __lp_chains
                     dup __lp_len @ swap da_get 0 > if
                         dup 0 __lp_word w == if
                             dup dup __lp_len @ swap da_get 64 strbuf_new 0
-                            with s n sb k in
-                                while k @ n @ < k @ depth <= and do
-                                    k @ if sb @ " <- " strbuf_append drop end
-                                    sb @ s @ k @ __lp_word __lp_name strbuf_append drop
-                                    k k @ 1 + !
+                            let s n sb k in
+                                while k n < k depth <= and do
+                                    k if sb " <- " strbuf_append drop end
+                                    sb s k __lp_word __lp_name strbuf_append drop
+                                    k 1 + k!
                                 end
-                                n @ depth <= __lp_end @ s @ da_get __LP_COMPLETE != and if
-                                    sb @ " <- " strbuf_append __lp_end @ s @ da_get __lp_outer __lp_name strbuf_append drop
+                                n depth <= __lp_end @ s da_get __LP_COMPLETE != and if
+                                    sb " <- " strbuf_append __lp_end @ s da_get __lp_outer __lp_name strbuf_append drop
                                 end
-                                sb @ strbuf_data sb @ strbuf_len __lp_count_str
-                                sb @ strbuf_free
+                                sb strbuf_data sb strbuf_len __lp_count_str
+                                sb strbuf_free
                             end
                         end
                     end
@@ -1035,20 +1035,20 @@ word __lp_collapsed
         end
         drop
         q( __lp_cmp_key ) __lp_kindex 4096 strbuf_new
-        with ids sb in
+        let ids sb in
             0
-            while dup ids @ da_len < do
-                ids @ over da_get
+            while dup ids da_len < do
+                ids over da_get
                 let i in
-                    sb @ __lp_keys @ i strlist_get strbuf_append 32 strbuf_append_char
-                    __lp_kcount @ i da_get int>str strbuf_append 10 strbuf_append_char sb swap !
+                    sb __lp_keys @ i strlist_get strbuf_append 32 strbuf_append_char
+                    __lp_kcount @ i da_get int>str strbuf_append 10 strbuf_append_char sb!
                 end
                 1 +
             end
             drop
-            pa pn sb @ strbuf_data sb @ strbuf_len file_write ignore
-            "wrote " __lp_append ids @ da_len int>str __lp_append " call chain" __lp_append
-            ids @ da_len 1 != if "s" __lp_append end
+            pa pn sb strbuf_data sb strbuf_len file_write ignore
+            "wrote " __lp_append ids da_len int>str __lp_append " call chain" __lp_append
+            ids da_len 1 != if "s" __lp_append end
             " to " __lp_append pa pn __lp_put
         end
     end
@@ -1065,40 +1065,40 @@ word __lp_lines
         __lp_first @ da_clone da_sort
         let sorted in
             64 da_new 0
-            with distinct i in
-                while i @ sorted da_len < do
-                    sorted i @ da_get __lp_slide @ -
-                    distinct @ da_len 0 == if 1 else distinct @ dup da_len 1 - da_get over != end
-                    if distinct @ swap da_push distinct swap ! else drop end
-                    i i @ 1 + !
+            let distinct i in
+                while i sorted da_len < do
+                    sorted i da_get __lp_slide @ -
+                    distinct da_len 0 == if 1 else distinct dup da_len 1 - da_get over != end
+                    if distinct swap da_push distinct! else drop end
+                    i 1 + i!
                 end
-                distinct @ da_len 0 == if ret end
+                distinct da_len 0 == if ret end
                 "addr2line" cmd_new "-e" cmd_arg pa pn cmd_arg
-                i 0 !
-                while i @ distinct @ da_len < do
-                    "0x" distinct @ i @ da_get int>hex str_cat
+                0 i!
+                while i distinct da_len < do
+                    "0x" distinct i da_get int>hex str_cat
                     let ha hn in ha hn cmd_arg ha hn str_free end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
                 cmd_output ignore lines
                 let where in
                     __lp_counter
-                    i 0 !
-                    while i @ __lp_first @ da_len < do
+                    0 i!
+                    while i __lp_first @ da_len < do
                         # (the line of the address: its index among the distinct ones)
-                        __lp_first @ i @ da_get __lp_slide @ -
-                        0 distinct @ da_len
-                        with x lo hi in
-                            while lo @ hi @ < do
-                                lo @ hi @ + 2 /
+                        __lp_first @ i da_get __lp_slide @ -
+                        0 distinct da_len
+                        let x lo hi in
+                            while lo hi < do
+                                lo hi + 2 /
                                 let mid in
-                                    distinct @ mid da_get x @ < if lo mid 1 + ! else hi mid ! end
+                                    distinct mid da_get x < if mid 1 + lo! else mid hi! end
                                 end
                             end
-                            lo @ where strlist_len < if where lo @ strlist_get else "??:0" end
+                            lo where strlist_len < if where lo strlist_get else "??:0" end
                             __lp_count_str
                         end
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                     q( __lp_cmp_kcount ) __lp_kindex
                     let ids in
@@ -1125,21 +1125,21 @@ end
 word __lp_hot
     let order total minimum pa pn in
         256 strbuf_new 0 0
-        with sb i n in
-            while i @ order da_len < do
-                order i @ da_get
+        let sb i n in
+            while i order da_len < do
+                order i da_get
                 let w in
                     __lp_self @ w da_get int>float 100 int>float f* total int>float f/ minimum f< not
                     w __lp_name "_" starts_with? w __lp_name "[" starts_with? or not and if
-                        sb @ w __lp_name strbuf_append 10 strbuf_append_char sb swap !
-                        n n @ 1 + !
+                        sb w __lp_name strbuf_append 10 strbuf_append_char sb!
+                        n 1 + n!
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            pa pn sb @ strbuf_data sb @ strbuf_len file_write ignore
-            "wrote " __lp_append n @ int>str __lp_append " hot word" __lp_append
-            n @ 1 != if "s" __lp_append end
+            pa pn sb strbuf_data sb strbuf_len file_write ignore
+            "wrote " __lp_append n int>str __lp_append " hot word" __lp_append
+            n 1 != if "s" __lp_append end
             " to " __lp_append pa pn __lp_put
         end
     end
@@ -1181,9 +1181,9 @@ word l2prof_run
     13 __lp_opt strlist_new !
     4096 strbuf_new __lp_out!
     0
-    with args i in
-        while i @ args @ strlist_len < do
-            args @ i @ strlist_get
+    let args i in
+        while i args strlist_len < do
+            args i strlist_get
             let t tn in
                 # (the options that take a value: their cell, or -1)
                 -1
@@ -1196,11 +1196,11 @@ word l2prof_run
                 t tn "--callees" streq if drop 12 end
                 let k in
                     k 0 >= if
-                        i i @ 1 + !
-                        i @ args @ strlist_len >= if
+                        i 1 + i!
+                        i args strlist_len >= if
                             "l2prof: " t tn str_cat " needs a value" str_cat __lp_say_err 2 ret
                         end
-                        args @ i @ strlist_get
+                        args i strlist_get
                         let va vn in
                             k 0 == k 7 == or if
                                 va vn 0 __lp_number not if drop 2 ret end
@@ -1229,7 +1229,7 @@ word l2prof_run
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
     13 __lp_opt @
@@ -1309,11 +1309,11 @@ end
 # l2prof_run on the program's arguments (after its name).
 word l2prof_main
     strlist_new 1
-    with sl i in
-        while i @ argc < do
-            sl @ i @ arg strlist_push sl swap !
-            i i @ 1 + !
+    let sl i in
+        while i argc < do
+            sl i arg strlist_push sl!
+            i 1 + i!
         end
-        sl @ l2prof_run
+        sl l2prof_run
     end
 end

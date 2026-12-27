@@ -80,20 +80,18 @@ test "the size limit drops the least recently used first"
     # three old 1 MB entries in the target's directory of the cache
     "lru/" "l2s" str_cat mkdir-scratch
     let sub subn in
-        3 upto
-            let i in
-                sub subn "old" i int>s str_cat ".asm" str_cat path_join
-                2dup 1048576 alloc 1048576 2dup 120 memset file_write drop
-                1000000 i + set-mtime
-            end
+        3 for i in
+            sub subn "old" i int>s str_cat ".asm" str_cat path_join
+            2dup 1048576 alloc 1048576 2dup 120 memset file_write drop
+            1000000 i + set-mtime
         end
         "p.sl --temp-dir c -o x" comp-cmd
         "L2_CACHE_DIR" "lru" scratch-path cmd_env "L2_CACHE_MAX_MB" "1" cmd_env run ok
         sub subn listdir
         let dl in
             0 0
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 let nm nmn in
                     nm nmn "old" starts_with? if swap 1 + swap end
                     nm nmn ".asm" ends_with? if 1 + end
@@ -111,12 +109,10 @@ end
 test-each "reproducible executables" ( "nasm" ) ( "native" )
     let b bn in
         program
-        2 upto
-            let i in
-                "--no-cache --backend " b bn str_cat
-                " --temp-dir r" str_cat i int>s str_cat
-                " -o bin" str_cat i int>s str_cat build
-            end
+        2 for i in
+            "--no-cache --backend " b bn str_cat
+            " --temp-dir r" str_cat i int>s str_cat
+            " -o bin" str_cat i int>s str_cat build
         end
         "bin0" read-scratch "bin1" read-scratch
         let x xn y yn in

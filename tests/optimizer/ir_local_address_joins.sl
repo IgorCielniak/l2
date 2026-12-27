@@ -5,24 +5,24 @@ import stdlib.sl
 
 #pick_store [* | x] -> [* | y]
 word pick_store
-    0 with x n in
-        n x @ 0 < if 7 else x @ 2 * end !
-        n n @ x @ match [0] => 100 [1 | 2] => 200 [_] => 300 end + !
-        n n @ 0 4 for r@ + end + !
-        n @
+    0 let x n in
+        x 0 < if 7 else x 2 * end n!
+        &n n x match [0] => 100 [1 | 2] => 200 [_] => 300 end + !
+        &n n 0 4 for r@ + end + !
+        n
     end
 end noinline
 
 #count_pct [*, addr | len] -> [* | n]
 word count_pct
-    0 0 with a l i n in
-        while i @ l @ < do
-            a @ i @ + u8@ 37 == if
-                n n @ a @ i @ + 1 + u8@ 115 == if 2 else 1 end + !
+    0 0 let a l i n in
+        while i l < do
+            a i + u8@ 37 == if
+                n a i + 1 + u8@ 115 == if 2 else 1 end + n!
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        n @
+        n
     end
 end noinline
 

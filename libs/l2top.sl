@@ -283,8 +283,8 @@ word top_machine
                 # (lxcfs puts files with the container's own numbers over them)
                 t.r@ "/proc/self/mountinfo" proc_text drop
                     q( t | let m:ProcMount in
-                        m.path@ m.path_len@ "/proc/stat" streq if t @ 0 Top.host_cpu! end
-                        m.path@ m.path_len@ "/proc/meminfo" streq if t @ 0 Top.host_memory! end
+                        m.path@ m.path_len@ "/proc/stat" streq if t 0 Top.host_cpu! end
+                        m.path@ m.path_len@ "/proc/meminfo" streq if t 0 Top.host_memory! end
                     end ) let q in q proc_mounts q qfree end
             end
         end
@@ -318,7 +318,7 @@ word top_processor
     let t:Top in
         # (one that is switched off is not in the file)
         t.cores@ TopCores.foreach let k:TopCore in 0 k.use! end end
-        t.r@ "/proc/stat" proc_text drop q( t | t @ swap __top_core ) let q in q proc_cpus q qfree end
+        t.r@ "/proc/stat" proc_text drop q( t | t swap __top_core ) let q in q proc_cpus q qfree end
         t.cores@ TopCores.len 1 - 0 max t.core_count!
         t.past_cpu@ t.cpu@ ring_add drop
     end
@@ -415,7 +415,7 @@ end
 # How much the disks read and write.
 word top_disks
     let t:Top in
-        t.r@ "/proc/diskstats" proc_text drop q( t | t @ swap __top_dev ) let q in q proc_disks q qfree end
+        t.r@ "/proc/diskstats" proc_text drop q( t | t swap __top_dev ) let q in q proc_disks q qfree end
         # (one that was taken out)
         0 while dup t.devs@ TopDevs.len < do
             t.devs@ over TopDevs.get let d:TopDev in
@@ -527,7 +527,7 @@ word top_spaces
     let t:Top in
         t.mounts@ TopMounts.foreach __top_mount_free end
         t.mounts@ TopMounts.clear t.mounts!
-        t.r@ "/proc/self/mountinfo" proc_text drop q( t | t @ swap __top_mount ) let q in q proc_mounts q qfree end
+        t.r@ "/proc/self/mountinfo" proc_text drop q( t | t swap __top_mount ) let q in q proc_mounts q qfree end
         t.mounts@ TopMounts.foreach t swap __top_space end
     end
 end
@@ -567,7 +567,7 @@ end
 # is on it would count twice).
 word top_network
     let t:Top in
-        t.r@ "/proc/net/dev" proc_text drop q( t | t @ swap __top_net ) let q in q proc_nets q qfree end
+        t.r@ "/proc/net/dev" proc_text drop q( t | t swap __top_net ) let q in q proc_nets q qfree end
         0 while dup t.nets@ TopNets.len < do
             t.nets@ over TopNets.get let n:TopNet in
                 n.seen@ t.reads@ 1 + == if 1 +
@@ -985,7 +985,7 @@ end
 # by their number.
 word top_sort
     let t:Top by dir in
-        q( by dir | let a b in a b by @ __top_cmp dir @ * dup 0 == if drop a TopProc.pid@ b TopProc.pid@ - end end )
+        q( by dir | let a b in a b by __top_cmp dir * dup 0 == if drop a TopProc.pid@ b TopProc.pid@ - end end )
         let q in t.procs@ q ProcList.sort_by t.procs! q qfree end
     end
 end

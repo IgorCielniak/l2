@@ -90,8 +90,8 @@ word __ed_copy
         fa fn listdir
         let dl in
             dl 0 < if "cannot read " fa fn str_cat __ed_fail end
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 let na nn in fa fn na nn path_join ta tn na nn path_join __ed_copy end
             end
             dl dl_free
@@ -164,8 +164,8 @@ end
 word __ed_queries
     split_ws
     let ta tn sl in
-        sl strlist_len upto
-            sl swap strlist_get ".scm" str_cat
+        sl strlist_len for j in
+            j sl swap strlist_get ".scm" str_cat
             let na nn in "tree-sitter-l2/queries" __ed_path na nn path_join ta tn na nn path_join __ed_copy end
         end
         sl strlist_free
@@ -282,8 +282,8 @@ word __ed_zip_tree
         pa pn listdir
         let dl in
             dl 0 < if "cannot read " pa pn str_cat __ed_fail end
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 let ea en in
                     na nn ea en path_join pa pn ea en path_join let ia in_ fa fn in
                         ia in_ fa fn __ed_zip_tree
@@ -373,8 +373,8 @@ word __ed_vsix
     end
     "README.txt client.js extension.js language-configuration.json snippets syntaxes" split_ws
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             let na nn in "extension/" na nn str_cat "vscode" __ed_path na nn path_join __ed_zip_tree end
         end
         sl strlist_free
@@ -387,8 +387,8 @@ end
 word __ed_code
     "code codium code-insiders cursor" split_ws
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get which if sl strlist_free 1 ret end
+        sl strlist_len for j in
+            j sl swap strlist_get which if sl strlist_free 1 ret end
             2drop
         end
         sl strlist_free
@@ -479,7 +479,7 @@ word l2editor_run
             na nn "emacs" streq if __ed_emacs 0 ret end
             na nn "helix" streq if __ed_helix 0 ret end
             na nn "vscode" streq na nn "code" streq or if
-                strlist_new args strlist_len 1 - upto args swap 1 + strlist_get strlist_push end __ed_vscode 0 ret
+                strlist_new args strlist_len 1 - for j in j args swap 1 + strlist_get strlist_push end __ed_vscode 0 ret
             end
             na nn "-" starts_with? if "l2 editor: unknown option " na nn str_cat " (l2 editor --help)" str_cat eputs 2 ret end
             "no editor '" na nn str_cat "'\n" str_cat __ed_usage str_cat eputs 2

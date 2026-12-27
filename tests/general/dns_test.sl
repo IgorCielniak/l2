@@ -17,18 +17,18 @@ import errno.sl
 # Decodes pairs of hex digits (spaces skipped) into buf.
 word hex>bytes
     0 0
-    with s n buf i k in
-        while i @ n @ < do
-            s @ i @ + u8@ 32 == if
-                i i @ 1 + !
+    let s n buf i k in
+        while i n < do
+            s i + u8@ 32 == if
+                i 1 + i!
             else
-                buf @ k @ +
-                s @ n @ i @ _hex_at 4 shl s @ n @ i @ 1 + _hex_at bor u8!
-                k k @ 1 + !
-                i i @ 2 + !
+                buf k +
+                s n i _hex_at 4 shl s n i 1 + _hex_at bor u8!
+                k 1 + k!
+                i 2 + i!
             end
         end
-        k @
+        k
     end
 end
 

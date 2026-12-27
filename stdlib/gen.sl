@@ -22,7 +22,7 @@
 #
 # The generator's word gets the arguments gen_new_arg gave it and should
 # leave its stack as it found it; what it leaves when it returns is dropped
-# with its stacks.  `with` locals live on the generator's own return stack.
+# with its stacks.  `let` locals live on the generator's own return stack.
 #
 # Its tries, defers and arena-scopes are its own: while it is suspended a
 # throw in the code that runs it leaves them alone, and arena_current is
@@ -50,7 +50,7 @@
 #   [gen +  48]  rstack_sp    saved return stack pointer (r13)
 #   [gen +  56]  caller r12   [gen + 64]  caller rsp
 #   [gen +  72]  native_top   top of its native stack
-#   [gen +  80]  frame        saved `with` frame pointer (rbp)
+#   [gen +  80]  frame        saved `let` frame pointer (rbp)
 #   [gen +  88]  caller r13   [gen + 96]  caller rbp
 #   [gen + 104]  value        the value yielded last
 #   [gen + 112]  previous     the generator running when this one was resumed
@@ -158,25 +158,25 @@ noreturn
 # A generator that will run the word at fn_ptr.
 word gen_new
     GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
-    with fn gen base in
-        base @ __gen_guard
-        base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
-        base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + __gen_guard
-        gen @ 0 + GEN_NEW !
-        gen @ 16 + 0 !
-        gen @ 24 + base @ !
-        gen @ 40 + fn @ !
+    let fn gen base in
+        base __gen_guard
+        base GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
+        base GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + __gen_guard
+        gen 0 + GEN_NEW !
+        gen 16 + 0 !
+        gen 24 + base !
+        gen 40 + fn !
         # (64 bytes kept free above the stack: -O3 code may read a cell or
         # two past an empty one)
-        gen @ 8 + base @ GEN_GUARD_SIZE + GEN_STACK_SIZE + 64 - !
-        gen @ 128 + base @ GEN_GUARD_SIZE + !
-        gen @ 136 + gen @ 8 + @ !
-        gen @ 48 + base @ GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
+        gen 8 + base GEN_GUARD_SIZE + GEN_STACK_SIZE + 64 - !
+        gen 128 + base GEN_GUARD_SIZE + !
+        gen 136 + gen 8 + @ !
+        gen 48 + base GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + !
         # (two empty cells above it, where a walk through the callers ends)
-        gen @ 72 + base @ GEN_BLOCK_SIZE + 16 - !
-        gen @ 176 + &_gen_left !
-        gen @ 160 + gen @ 192 + !
-        gen @
+        gen 72 + base GEN_BLOCK_SIZE + 16 - !
+        gen 176 + &_gen_left !
+        gen 160 + gen 192 + !
+        gen
     end
 end
 must-use
@@ -477,8 +477,8 @@ word gen_pull gen_next dup 0 == if nip end end
 # Calls the quotation fn_ptr [*, ... | value] -> [*, ...] with each value the
 # generator yields, then frees the generator.
 word gen_each
-    with fn in
-        while dup gen_pull do fn @ qcall end
+    let fn in
+        while dup gen_pull do fn qcall end
     end
     gen_free
 end

@@ -41,16 +41,16 @@ syn keyword l2Builtin @ ! u8@ u8! c@ c! @64 !64 call jmp depth emit syscall
 syn keyword l2Operator + - * / % == != < > <= >= = and or not band bor bxor bnot shl shr sar neg
 syn keyword l2Operator f+ f- f* f/
 syn keyword l2Conditional if else elif
-syn keyword l2Repeat for while do begin again break continue foreach foreachwith foreach_gen da_foreach strlist_foreach upto range
+syn keyword l2Repeat for while do begin again break continue foreach foreach_gen da_foreach strlist_foreach range
 syn keyword l2Exception try catch finally throw rethrow throw_msg
 syn keyword l2Keyword end in match when => defer arena-scope task-group task-group-ms and-if or-if
-syn keyword l2Keyword with let nextgroup=l2Locals skipwhite
+syn keyword l2Keyword let nextgroup=l2Locals skipwhite
 syn keyword l2Return ret exit
 syn keyword l2Modifier immediate compile-only runtime runtime-only inline preserve noinline noreturn returns-twice must-use pure wrapping takes-format priority
 syn keyword l2Directive label goto stack-effect frontend block-opener on-event emit-event static-assert
 syn keyword l2Directive compile-time nextgroup=l2DefName skipwhite
 
-" with a b c in, let a n:int in
+" let a n:int in
 syn match l2Locals /\%(\%(in\>\)\@!\k\+\s\+\)\+\ze\<in\>/ contained contains=l2Local,l2LocalKind
 syn match l2Local /\%(\k\&[^:]\)\+/ contained
 " NAME:KIND

@@ -298,7 +298,7 @@ word on let name:str q in MuxWire.on __begin let sb at in sb name mux_wire_str q
 word status-part
     let name:str ms q in
         name str_copy let name:str in
-            q( name q | name q @ __part ) let one in
+            q( name q | name q __part ) let one in
                 one qcall
                 ms one every
             end
@@ -473,7 +473,7 @@ word __clock_ends -1 __clocks+! end
 word after
     let ms q in
         1 __clocks+!
-        __loop @ ms 0 q( q | drop __clock_ends 0 "" q @ __handle ) ev_timer drop
+        __loop @ ms 0 q( q | drop __clock_ends 0 "" q __handle ) ev_timer drop
     end
 end
 
@@ -482,7 +482,7 @@ end
 word every
     let ms q in
         1 __clocks+!
-        __loop @ ms 1 max ms 1 max q( q | drop 0 "" q @ __handle ) ev_timer drop
+        __loop @ ms 1 max ms 1 max q( q | drop 0 "" q __handle ) ev_timer drop
     end
 end
 
@@ -501,7 +501,7 @@ word run-out
             end let pid in
                 pid 0 < if out close ignore pid throw end
                 1 __clocks+!
-                __loop @ pid q( q out | q @ out @ as Fd __ran ) ev_child drop
+                __loop @ pid q( q out | q out as Fd __ran ) ev_child drop
             end
         end
     end
@@ -514,7 +514,7 @@ word __ran
         out 0 0 syscall.lseek drop
         out fd_read_all ignore let text:str in
             out close ignore
-            0 "" q( text code q | text code @ q @ qcall ) let all in all __handle all qfree end
+            0 "" q( text code q | text code q qcall ) let all in all __handle all qfree end
             text str_free
         end
     end

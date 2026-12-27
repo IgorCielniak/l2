@@ -7,8 +7,8 @@ import quot.sl
 
 word main
     5 6
-    with a b in
-        q( a b | 2 pick puti " " write_buf 0 pick puti " " write_buf a @ b @ + puti cr 2drop drop )
+    let a b in
+        q( a b | 2 pick puti " " write_buf 0 pick puti " " write_buf a b + puti cr 2drop drop )
         let qq in
             512 "x" qq qcall
             qq qfree

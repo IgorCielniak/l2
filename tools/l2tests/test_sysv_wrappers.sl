@@ -324,18 +324,18 @@ word text-symbols
     "nm" cmd_new -rot scratch-path cmd_arg run
     code 0 != if 0 ret end
     out lines strlist_new
-    with sl syms in
-        sl @ strlist_len upto
-            sl @ swap strlist_get split_ws
+    let sl syms in
+        sl strlist_len for j in
+            j sl swap strlist_get split_ws
             let w in
                 w strlist_len 3 == if
                     w 1 strlist_get "T" streq if
-                        syms @ w 2 strlist_get strlist_push syms swap !
+                        syms w 2 strlist_get strlist_push syms!
                     end
                 end
             end
         end
-        syms @
+        syms
     end
 end
 
@@ -344,8 +344,8 @@ end
 word missing
     let syms want in
         ""
-        want strlist_len upto
-            want swap strlist_get
+        want strlist_len for j in
+            j want swap strlist_get
             2dup syms -rot strlist_contains? if 2drop else
                 2swap dup if ", " str_cat end 2swap str_cat
             end
@@ -358,8 +358,8 @@ end
 word present
     let syms want in
         ""
-        want strlist_len upto
-            want swap strlist_get
+        want strlist_len for j in
+            j want swap strlist_get
             2dup syms -rot strlist_contains? not if 2drop else
                 2swap dup if ", " str_cat end 2swap str_cat
             end
@@ -432,8 +432,8 @@ word sym-type
     let o on a an in
         o on lines
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get split_ws
+            sl strlist_len for j in
+                j sl swap strlist_get split_ws
                 let w in
                     w strlist_len 8 == if w 7 strlist_get a an streq else 0 end if
                         w 3 strlist_get " " str_cat w 4 strlist_get str_cat ret

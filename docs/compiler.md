@@ -158,7 +158,7 @@ Such a body may itself call words on the stack (it moves `r12` below its argumen
 for them, and keeps `rbx` and `r14` around each such call when it does not use them
 and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
 (one that takes the address of its own code with `get_addr`, ways into a join with
-return stacks or `with` blocks that differ, a guard that returns, a list literal of
+return stacks or `let` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is
 compiled as `-O2` compiles a word without a loop (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
 those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
@@ -252,7 +252,7 @@ stops every program, with a line that names the stack ([machine.md](reference/ma
 `--check-rstack` (or `L2_CHECK_RSTACK=1`) checks that every word leaves the return stack
 as its comment says (as it found it, unless an `R:` effect says otherwise; see
 [Stack effects](reference/definitions.md#stack-effects)), two ways. While compiling, each word's paths are
-followed with their return stack depth (`for` counters, `with` frames, and the effect
+followed with their return stack depth (`for` counters, `let` frames, and the effect
 of each word called, `>r` and `r>` among them), and a word that returns with another
 depth than its `R:` effect gives, reaches further into its caller's return stack than
 it declares (an `r@` of the caller's loop counter), or whose branches meet at
@@ -451,7 +451,7 @@ l2s's `--debug`, `--crash-handler` and `--profile` builds carry a frame table
 read from the assembly it writes) and the same information as DWARF call frame
 information in `.debug_frame` (which valgrind reads too), so gdb's `bt`, `up` and
 `finish` and perf's `--call-graph dwarf` unwind through the program's words at every
-optimization level: through `with` locals, the registers -O3 pushes (their values in
+optimization level: through `let` locals, the registers -O3 pushes (their values in
 the callers' frames) and C calls. Where the frame is not known the return address is
 undefined and the unwinder stops rather than guessing. The crash handler walks the
 same table, and has one more for the lines (`__l2_lines`). A default build has none of them.
@@ -470,7 +470,7 @@ made (the runtime, `_start`) has no line, so `step` goes past it. A macro's code
 the lines of the macro's body, in a function of the macro's name inlined where it is
 called: `bt` shows it as a frame, `step` goes into it, `next` and `finish` over it,
 and `break MACRO` or a line of its body stops in each of its expansions. An argument's
-code is the caller's, at the caller's line. The locals of `with` and `let` and a named
+code is the caller's, at the caller's line. The locals of `let` and a named
 `for`'s index are its variables, in the callers' frames too (`info locals`, `print s`;
 a `str` is a struct of its length and
 address, a `p:Point` the address of its struct: `print *p`; an enum, `bits` or a variant's

@@ -70,22 +70,22 @@ end
 word __inf_build
     let s counts syms lens n in
         counts 128 memzero
-        n upto lens swap cells + @ cells counts + 1 +! end
+        n for j in j lens swap cells + @ cells counts + 1 +! end
         counts @ n == if 0 ret end
         1
-        1 16 range
-            swap 1 shl swap cells counts + @ -
+        1 16 range j in
+            j swap 1 shl swap cells counts + @ -
             ?ret
         end
         s __INF_OFFS +
         let left offs in
             offs 8 + 0 !
-            1 15 range
-                dup cells offs + @ over cells counts + @ +
+            1 15 range j in
+                j dup cells offs + @ over cells counts + @ +
                 swap 1 + cells offs + swap !
             end
-            n upto
-                dup cells lens + @
+            n for j in
+                j dup cells lens + @
                 dup if
                     cells offs +
                     dup @ swap 1 +!
@@ -305,15 +305,15 @@ word __inf_fixed
     let s in
         s __INF_LENS +
         let lens in
-            288 upto
-                dup 144 < if 8
+            288 for j in
+                j dup 144 < if 8
                 elif dup 256 < if 9
                 elif dup 280 < if 7
                 else 8 end
                 swap cells lens + swap !
             end
             s s __INF_LCOUNT + s __INF_LSYM + lens 288 __inf_build drop
-            30 upto cells lens + 5 ! end
+            30 for j in j cells lens + 5 ! end
             s s __INF_DCOUNT + s __INF_DSYM + lens 30 __inf_build drop
         end
         s __inf_codes
@@ -348,31 +348,31 @@ word __inf_dynamic
         s __INF_LENS +
         let nlen ndist ncode lens in
             nlen 286 > ndist 30 > or if 0 ret end
-            19 upto
-                dup ncode < if s 3 __inf_bits else 0 end
+            19 for j in
+                j dup ncode < if s 3 __inf_bits else 0 end
                 swap __inf_order cells lens + swap !
             end
             s s __INF_LCOUNT + s __INF_LSYM + lens 19 __inf_build if 0 ret end
             0
-            with index in
-                while index @ nlen ndist + < do
+            let index in
+                while index nlen ndist + < do
                     s 48 + @ if 0 ret end
                     s s __INF_LCOUNT + __inf_decode
                     dup 0 < if drop 0 ret end
                     dup 16 < if
-                        index @ cells lens + swap ! index 1 +!
+                        index cells lens + swap ! index 1 + index!
                     else
                         dup 16 == if
-                            drop index @ 0 == if 0 ret end
-                            index @ 1 - cells lens + @ s 2 __inf_bits 3 +
+                            drop index 0 == if 0 ret end
+                            index 1 - cells lens + @ s 2 __inf_bits 3 +
                         elif 17 == if
                             0 s 3 __inf_bits 3 +
                         else
                             0 s 7 __inf_bits 11 +
                         end
                         let len rep in
-                            index @ rep + nlen ndist + > if 0 ret end
-                            rep upto drop lens index @ cells + len ! index 1 +! end
+                            index rep + nlen ndist + > if 0 ret end
+                            rep for lens index cells + len ! index 1 + index! end
                         end
                     end
                 end
@@ -471,30 +471,30 @@ word __gz_member
         n 18 < if 0 ret end
         a u8@ 31 != a 1 + u8@ 139 != or a 2 + u8@ 8 != or if 0 ret end
         a 3 + u8@ 10
-        with flg i in
-            flg @ 4 band if
-                i @ 2 + n > if 0 ret end
-                a i @ + u16@ 2 + i swap +!
+        let flg i in
+            flg 4 band if
+                i 2 + n > if 0 ret end
+                a i + u16@ 2 + i + i!
             end
-            flg @ 8 band if
-                i @ n > if 0 ret end
-                a i @ + n i @ - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i swap +!
+            flg 8 band if
+                i n > if 0 ret end
+                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i + i!
             end
-            flg @ 16 band if
-                i @ n > if 0 ret end
-                a i @ + n i @ - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i swap +!
+            flg 16 band if
+                i n > if 0 ret end
+                a i + n i - 0 index_of_byte dup 0 < if drop 0 ret end 1 + i + i!
             end
-            flg @ 2 band if i 2 +! end
-            i @ n > if 0 ret end
-            a i @ + n i @ - __inflate not if 2drop drop 0 ret end
+            flg 2 band if i 2 + i! end
+            i n > if 0 ret end
+            a i + n i - __inflate not if 2drop drop 0 ret end
             let oa on used in
-                i used +!
-                i @ 8 + n > if oa on str_free 0 ret end
-                a i @ + u32@ oa on crc32 !=
-                a i @ + 4 + u32@ on 4294967295 band != or if oa on str_free 0 ret end
+                i used + i!
+                i 8 + n > if oa on str_free 0 ret end
+                a i + u32@ oa on crc32 !=
+                a i + 4 + u32@ on 4294967295 band != or if oa on str_free 0 ret end
                 sb oa on strbuf_append drop
                 oa on str_free
-                i @ 8 +
+                i 8 +
             end
         end
     end
@@ -505,14 +505,14 @@ end
 word gunzip
     let a n in
         n 2 * 64 + strbuf_new 0
-        with sb i in
+        let sb i in
             begin
-                sb @ a i @ + n i @ - __gz_member
-                dup 0 == if drop sb @ strbuf_free 0 0 0 ret end
-                i swap +!
-                i @ n >= if break end
+                sb a i + n i - __gz_member
+                dup 0 == if drop sb strbuf_free 0 0 0 ret end
+                i + i!
+                i n >= if break end
             again
-            sb @ strbuf_detach 1
+            sb strbuf_detach 1
         end
     end
 end

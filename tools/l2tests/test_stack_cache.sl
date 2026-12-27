@@ -1,6 +1,6 @@
 # A randomized check of the stack cache: programs built from the words it
 # models (stack shuffles, arithmetic, comparisons, memory, the return
-# stack, `with` cells, if/else, for, while and begin loops) print the
+# stack, `let` cells, if/else, for, while and begin loops) print the
 # same with the cache (the default) as without it (--no-peephole), built
 # by the compiler under test (support.sl's compiler-path: L2C).
 # Program i of a seed is made by fuzz_support.sl's sc-program from Python's
@@ -23,11 +23,11 @@ import ./fuzz_support.sl
 # last 2000 characters of stderr), or of what the program did (repr-run).
 # No word goes through the SSA form (L2_LOOP_WORDS=0): the cache writes all.
 word sc-build
-    with nm nmn e en f fn in
-        l2s nm @ nmn @ scratch-path cmd_arg "-o" cmd_arg e @ en @ scratch-path cmd_arg "--no-cache" cmd_arg
-        f @ fn @ args "L2_LOOP_WORDS" "0" cmd_env run
+    let nm nmn e en f fn in
+        l2s nm nmn scratch-path cmd_arg "-o" cmd_arg e en scratch-path cmd_arg "--no-cache" cmd_arg
+        f fn args "L2_LOOP_WORDS" "0" cmd_env run
         code if 2000 build-failed ret end
-        e @ en @ scratch-path run-exe
+        e en scratch-path run-exe
     end
 end
 
@@ -36,41 +36,41 @@ end
 # = shard: each built without the cache (--no-peephole) and with the
 # flags runs alike; the first three that differ are shown.
 word sc-check
-    with count seed f fn shard shards in
+    let count seed f fn shard shards in
         0
-        with failures in
-            count @ for
-                count @ r@ -
-                dup shards @ % shard @ == if
-                    with i in
-                        seed @ 100003 * i @ + mt_new dup py-use
+        let failures_ in
+            count for
+                count r@ -
+                dup shards % shard == if
+                    let i in
+                        seed 100003 * i + mt_new dup py-use
                         sc-program
-                        with t tn in
-                            "p" i @ int>s str_cat
-                            with nm nmn in
-                                nm @ nmn @ ".sl" str_cat t @ tn @ write-scratch 2drop
-                                nm @ nmn @ ".sl" str_cat nm @ nmn @ "_plain" str_cat "--no-peephole" sc-build
-                                nm @ nmn @ ".sl" str_cat nm @ nmn @ "_cached" str_cat f @ fn @ sc-build
-                                with pl pln ca can in
-                                    pl @ pln @ ca @ can @ streq not if
-                                        failures @ 3 < if
-                                            ca @ can @ pl @ pln @
-                                            "program " i @ int>s str_cat " (with the cache " str_cat f @ fn @ str_cat
+                        let t tn in
+                            "p" i int>s str_cat
+                            let nm nmn in
+                                nm nmn ".sl" str_cat t tn write-scratch 2drop
+                                nm nmn ".sl" str_cat nm nmn "_plain" str_cat "--no-peephole" sc-build
+                                nm nmn ".sl" str_cat nm nmn "_cached" str_cat f fn sc-build
+                                let pl pln ca can in
+                                    pl pln ca can streq not if
+                                        failures_ 3 < if
+                                            ca can pl pln
+                                            "program " i int>s str_cat " (with the cache " str_cat f fn str_cat
                                             ", then without it, --no-peephole)" str_cat
-                                            t @ tn @
+                                            t tn
                                             _l2t_streq
                                         end
-                                        failures @ 1 + failures swap !
+                                        failures_ 1 + failures_!
                                     end
                                 end
                             end
-                            t @ tn @ str_free
+                            t tn str_free
                         end
                         mt_free
                     end
                 else drop end
             end
-            failures @ 0 assert=
+            failures_ 0 assert=
         end
     end
 end

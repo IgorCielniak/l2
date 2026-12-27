@@ -47,11 +47,11 @@ end
 #deep [* | how:int] -> [* | res:int]
 word deep
     defer on-failure "a" say end
-    with how in
+    let how in
         defer on-failure "b" say end
         1 for i in
             defer on-failure "c" say end
-            how @ if -3 ?ret drop else 3 throw end
+            how if -3 ?ret drop else 3 throw end
         end
     end
     0

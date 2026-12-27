@@ -49,18 +49,18 @@ word uuid_parse
     let a n buf in
         n 36 != if 0 ret end
         0 0
-        with i k in
+        let i k in
             begin
-                i @ 36 >= if 1 ret end
-                i @ 8 == i @ 13 == or i @ 18 == or i @ 23 == or if
-                    a i @ + u8@ 45 != if 0 ret end
-                    i 1 +!
+                i 36 >= if 1 ret end
+                i 8 == i 13 == or i 18 == or i 23 == or if
+                    a i + u8@ 45 != if 0 ret end
+                    i 1 + i!
                     continue
                 end
-                a i @ + u8@ hex_digit_value a i @ + 1 + u8@ hex_digit_value
+                a i + u8@ hex_digit_value a i + 1 + u8@ hex_digit_value
                 2dup bor 0 < if 2drop 0 ret end
-                swap 4 shl bor buf k @ + swap u8!
-                i 2 +! k 1 +!
+                swap 4 shl bor buf k + swap u8!
+                i 2 + i! k 1 + k!
             again
         end
     end

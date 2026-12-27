@@ -40,8 +40,8 @@ word frame-lines
     lines
     let sl in
         strlist_new
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup "#" starts_with? if strlist_push else 2drop end
         end
     end

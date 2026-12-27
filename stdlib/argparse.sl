@@ -120,8 +120,8 @@ must-use
 # Frees the parser, its declarations, positional list and error message;
 # the strings it points to (names, help texts, argv) are not freed.
 word ap_free
-    dup 40 + @ upto
-        over swap __ap_decl 72 + @ dup if strlist_free else drop end
+    dup 40 + @ for j in
+        j over swap __ap_decl 72 + @ dup if strlist_free else drop end
     end
     dup 32 + @ hfree
     dup 56 + @ dup if hfree else drop end
@@ -150,28 +150,28 @@ end
 #__ap_find [*, ap:ptr, name_addr:ptr | name_len:int] -> [* | d:ptr]
 # The declaration with this name, or 0.
 word __ap_find
-    0 with ap na nl found in
-        ap @ 40 + @ for
-            ap @ ap @ 40 + @ r@ - __ap_decl
-            dup @ over 8 + @ na @ nl @ streq if found swap ! break end
+    0 let ap na nl found in
+        ap 40 + @ for
+            ap ap 40 + @ r@ - __ap_decl
+            dup @ over 8 + @ na nl streq if found! break end
             drop
         end
-        found @
+        found
     end
 end
 
 #__ap_find_short [*, ap:ptr | letter:int] -> [* | d:ptr]
 # The flag or option with this short letter, or 0.
 word __ap_find_short
-    0 with ap c found in
-        c @ 0 != if
-            ap @ 40 + @ for
-                ap @ ap @ 40 + @ r@ - __ap_decl
-                dup 16 + @ c @ == over 24 + @ 2 != and if found swap ! break end
+    0 let ap c found in
+        c 0 != if
+            ap 40 + @ for
+                ap ap 40 + @ r@ - __ap_decl
+                dup 16 + @ c == over 24 + @ 2 != and if found! break end
                 drop
             end
         end
-        found @
+        found
     end
 end
 
@@ -236,45 +236,45 @@ end
 # Appends the help lines of the declarations of one kind (positionals for
 # kind 2, else flags and options) under a title, if there are any.
 word __ap_section
-    0 with sb ap kind width ta tl any in
-        ap @ 40 + @ for
-            ap @ ap @ 40 + @ r@ - __ap_decl
+    0 let sb ap kind width ta tl any in
+        ap 40 + @ for
+            ap ap 40 + @ r@ - __ap_decl
             let d in
-                d 24 + @ 2 == kind @ 2 == == if
-                    any @ not if
-                        sb @ 10 strbuf_append_char ta @ tl @ strbuf_append drop
-                        any 1 !
+                d 24 + @ 2 == kind 2 == == if
+                    any not if
+                        sb 10 strbuf_append_char ta tl strbuf_append drop
+                        1 any!
                     end
-                    sb @ "  " strbuf_append
+                    sb "  " strbuf_append
                     dup strbuf_len swap d __ap_left
                     dup strbuf_len rot -
-                    width @ swap - 2 + 32 swap
+                    width swap - 2 + 32 swap
                     let b count in count for b strbuf_append_char end end
                     d 32 + @ d 40 + @ strbuf_append
                     10 strbuf_append_char drop
                 end
             end
         end
-        sb @
+        sb
     end
 end
 
 #__ap_help_text [*, sb:ptr | ap:ptr] -> [* | sb:ptr]
 # Appends the whole help text.
 word __ap_help_text
-    0 with ap width in
+    0 let ap width in
         # the widest left column
-        ap @ 40 + @ for
-            32 strbuf_new ap @ ap @ 40 + @ r@ - __ap_decl __ap_left
-            dup strbuf_len width @ max width swap !
+        ap 40 + @ for
+            32 strbuf_new ap ap 40 + @ r@ - __ap_decl __ap_left
+            dup strbuf_len width max width!
             strbuf_free
         end
-        ap @ __ap_usage
-        ap @ 24 + @ if
-            10 strbuf_append_char ap @ 16 + @ ap @ 24 + @ strbuf_append 10 strbuf_append_char
+        ap __ap_usage
+        ap 24 + @ if
+            10 strbuf_append_char ap 16 + @ ap 24 + @ strbuf_append 10 strbuf_append_char
         end
-        ap @ 2 width @ "positional arguments:\n" __ap_section
-        ap @ 0 width @ "options:\n" __ap_section
+        ap 2 width "positional arguments:\n" __ap_section
+        ap 0 width "options:\n" __ap_section
     end
 end
 
@@ -355,12 +355,12 @@ word __ap_commented_value?
     let ap a n more in
         more not if 0 ret end
         a 1 + u8@ '/' == if
-            2 with j in
-                while j @ n < do
-                    ap a j @ + u8@ __ap_find_short
+            2 let j in
+                while j n < do
+                    ap a j + u8@ __ap_find_short
                     dup 0 == if drop 0 ret end
-                    24 + @ 1 == if j @ 1 + n == ret end
-                    j j @ 1 + !
+                    24 + @ 1 == if j 1 + n == ret end
+                    j 1 + j!
                 end
             end
             0 ret
@@ -375,91 +375,91 @@ end
 # Parses argc arguments from the array argv of C strings (without the
 # program name): AP_OK, AP_HELP (the help was printed) or AP_ERROR.
 word ap_parse_args
-    0 0 with ap argv argc i only_pos in
+    0 0 let ap argv argc i only_pos in
         # forget an earlier parse
-        ap @ 72 + @ strbuf_reset drop
-        ap @ 40 + @ for
-            ap @ ap @ 40 + @ r@ - __ap_decl
+        ap 72 + @ strbuf_reset drop
+        ap 40 + @ for
+            ap ap 40 + @ r@ - __ap_decl
             dup 48 + 0 ! dup 56 + 0 ! dup 64 + 0 !
             72 + dup @ dup if strlist_free else drop end 0 !
         end
-        ap @ 56 + @ dup if hfree else drop end
-        ap @ 56 + argc @ 16 * 16 max halloc !
-        ap @ 64 + 0 !
+        ap 56 + @ dup if hfree else drop end
+        ap 56 + argc 16 * 16 max halloc !
+        ap 64 + 0 !
 
-        while i @ argc @ < do
-            argv @ i @ __ap_cstr
+        while i argc < do
+            argv i __ap_cstr
             let a n in
-                only_pos @ not if a n arg_commented? else 0 end if
+                only_pos not if a n arg_commented? else 0 end if
                     # commented out, and the value it would take
-                    ap @ a n i @ 1 + argc @ < __ap_commented_value? if i i @ 1 + ! end
-                    i i @ 1 + !
+                    ap a n i 1 + argc < __ap_commented_value? if i 1 + i! end
+                    i 1 + i!
                     continue
                 end
-                only_pos @ n 2 < or a u8@ 45 != or if
+                only_pos n 2 < or a u8@ 45 != or if
                     # a positional argument
-                    ap @ 56 + @ ap @ 64 + @ 16 * +
+                    ap 56 + @ ap 64 + @ 16 * +
                     dup a ! 8 + n !
-                    ap @ 64 + dup @ 1 + !
+                    ap 64 + dup @ 1 + !
                 elif a n "--" streq if
-                    only_pos 1 !
+                    1 only_pos!
                 elif a 1 + u8@ 45 == if
                     # --name or --name=value
                     a 2 + n 2 - 61 index_of_byte
                     dup 0 < if drop n 2 - end
                     let nl in
-                        ap @ a 2 + nl __ap_find
+                        ap a 2 + nl __ap_find
                         dup if dup 24 + @ 2 == if drop 0 end end
                         dup 0 == if
-                            drop ap @ a nl 2 + __ap_unknown ret
+                            drop ap a nl 2 + __ap_unknown ret
                         end
                         let d in
                             d 24 + @ 0 == if
                                 nl 2 + n < if
-                                    ap @ "option takes no value: " a nl 2 + __ap_fail ret
+                                    ap "option takes no value: " a nl 2 + __ap_fail ret
                                 end
                                 d 0 0 __ap_set
                             elif nl 2 + n < if
                                 d a nl + 3 + n nl - 3 - __ap_set
                             else
-                                i @ 1 + argc @ >= if
-                                    ap @ "option needs a value: " a n __ap_fail ret
+                                i 1 + argc >= if
+                                    ap "option needs a value: " a n __ap_fail ret
                                 end
-                                i i @ 1 + !
-                                d argv @ i @ __ap_cstr __ap_set
+                                i 1 + i!
+                                d argv i __ap_cstr __ap_set
                             end
                         end
                     end
                 else
                     # -abc: short flags, the last one maybe an option
-                    ap @ a 1 + u8@ __ap_find_short 0 ==
+                    ap a 1 + u8@ __ap_find_short 0 ==
                     a 1 + u8@ 48 >= and a 1 + u8@ 57 <= and if
                         # -5 and the like, when no such option exists
-                        ap @ 56 + @ ap @ 64 + @ 16 * +
+                        ap 56 + @ ap 64 + @ 16 * +
                         dup a ! 8 + n !
-                        ap @ 64 + dup @ 1 + !
+                        ap 64 + dup @ 1 + !
                     else
-                        1 with j in
-                            while j @ n < do
-                                ap @ a j @ + u8@ __ap_find_short
+                        1 let j in
+                            while j n < do
+                                ap a j + u8@ __ap_find_short
                                 dup 0 == if
-                                    drop ap @ "unknown option -" a j @ + 1 __ap_fail ret
+                                    drop ap "unknown option -" a j + 1 __ap_fail ret
                                 end
                                 let d in
                                     d 24 + @ 0 == if
                                         d 0 0 __ap_set
-                                        j j @ 1 + !
+                                        j 1 + j!
                                     else
-                                        j @ 1 + n < if
-                                            d a j @ + 1 + n j @ - 1 - __ap_set
+                                        j 1 + n < if
+                                            d a j + 1 + n j - 1 - __ap_set
                                         else
-                                            i @ 1 + argc @ >= if
-                                                ap @ "option needs a value: -" a j @ + 1 __ap_fail ret
+                                            i 1 + argc >= if
+                                                ap "option needs a value: -" a j + 1 __ap_fail ret
                                             end
-                                            i i @ 1 + !
-                                            d argv @ i @ __ap_cstr __ap_set
+                                            i 1 + i!
+                                            d argv i __ap_cstr __ap_set
                                         end
-                                        j n !
+                                        n j!
                                     end
                                 end
                             end
@@ -467,23 +467,23 @@ word ap_parse_args
                     end
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
 
-        ap @ "help" ap_flag? if
-            ap @ 1 ap_print_help AP_HELP ret
+        ap "help" ap_flag? if
+            ap 1 ap_print_help AP_HELP ret
         end
         # the declared positionals take the first positional arguments
-        0 with p in
-            ap @ 40 + @ for
-                ap @ ap @ 40 + @ r@ - __ap_decl
+        0 let p in
+            ap 40 + @ for
+                ap ap 40 + @ r@ - __ap_decl
                 dup 24 + @ 2 == if
-                    p @ ap @ 64 + @ >= if
-                        >r ap @ "missing argument " r> dup @ swap 8 + @ __ap_fail
+                    p ap 64 + @ >= if
+                        >r ap "missing argument " r> dup @ swap 8 + @ __ap_fail
                         ret
                     end
-                    ap @ 56 + @ p @ 16 * + dup @ swap 8 + @ __ap_set
-                    p p @ 1 + !
+                    ap 56 + @ p 16 * + dup @ swap 8 + @ __ap_set
+                    p 1 + p!
                 else
                     drop
                 end
@@ -534,7 +534,7 @@ word ap_get_all
     strlist_new swap
     dup 0 == if drop ret end
     72 + @ dup 0 == if drop ret end
-    let sl in sl strlist_len upto sl swap strlist_get strlist_push end end
+    let sl in sl strlist_len for j in j sl swap strlist_get strlist_push end end
 end
 
 #ap_get_or [*, ap:ptr, name_addr:ptr, name_len:int, default_addr:ptr | default_len:int] -> [*, addr:ptr | len:int]

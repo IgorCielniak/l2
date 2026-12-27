@@ -61,18 +61,18 @@ word count float>int end noinline
 word sum
     0 swap
     let s0 n in
-        s0 with s in
-            n for r@ int>float count s @ + s swap ! end
-            s @
+        s0 let s in
+            n for r@ int>float count s + s! end
+            s
         end
     end
 end noinline
 #fsum [* | n] -> [* | s:float]
 word fsum
     let n in
-        0.0 with s in
-            n for r@ int>float half s @ f+ s swap ! end
-            s @
+        0.0 let s in
+            n for r@ int>float half s f+ s! end
+            s
         end
     end
 end noinline

@@ -141,7 +141,7 @@ end
 # objects (a larger one ends the program) and a container made in it must not
 # outgrow one.  Free the record with allocator_free (the pool stays).
 word pool_allocator
-    with a in
-        q( a | a @ __pool_alloc ) q( a | a @ __pool_free ) q( a | a @ __pool_realloc ) allocator_new
+    let a in
+        q( a | a __pool_alloc ) q( a | a __pool_free ) q( a | a __pool_realloc ) allocator_new
     end
 end

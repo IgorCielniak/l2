@@ -86,7 +86,7 @@ word quotations
         q( k | &k 2 bump &k @ puti cr ) qcall
         k puti cr
         # (or the address is what is captured)
-        &k let p in q( p | p @ 3 bump ) qcall end
+        &k let p in q( p | p 3 bump ) qcall end
         k puti cr
     end
 end
@@ -107,7 +107,7 @@ word names
         6 let x in &x 1 bump x puti cr end
         &x 1 bump x puti cr
     end
-    7 with w in &w w == puti cr &w 1 bump w @ puti cr end
+    7 let w in &w &w == puti cr &w 1 bump w puti cr end
 end
 
 word frame

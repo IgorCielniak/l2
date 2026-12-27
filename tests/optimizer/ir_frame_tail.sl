@@ -13,8 +13,8 @@ end noinline
 
 #pass [* | x] -> [*]
 word pass
-    with x in
-        x 1 show
+    let x in
+        &x 1 show
     end
 end noinline
 

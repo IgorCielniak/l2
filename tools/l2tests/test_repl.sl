@@ -554,7 +554,7 @@ test "quotations: in a line's code, as its last words, in a definition a line ru
 q( 1 2 + )
 :stack
 qcall
-5 let x in q( x | x @ ) end
+5 let x in q( x | x ) end
 qcall
 word f q( 9 ) qcall end
 f f

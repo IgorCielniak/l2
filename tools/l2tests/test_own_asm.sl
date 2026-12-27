@@ -58,18 +58,18 @@ const LARGE 100000
 # as absolute paths, in the directory's order (none when DIR is not a
 # directory).
 word add-sl-into
-    with sl d dn in
-        d @ dn @ root-path listdir
-        dup 0 < if drop sl @ ret end
+    let sl d dn in
+        d dn root-path listdir
+        dup 0 < if drop sl ret end
         let dl in
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 2dup ".sl" ends_with? 2 pick u8@ '.' != and if
-                    d @ dn @ "/" str_cat 2swap str_cat root-path sl @ -rot strlist_push sl swap !
+                    d dn "/" str_cat 2swap str_cat root-path sl -rot strlist_push sl!
                 else 2drop end
             end
             dl dl_free
-            sl @
+            sl
         end
     end
 end
@@ -89,17 +89,17 @@ word programs
     strlist_new "tests" add-sl
     strlist_new
     "tests" root-path listdir
-    with sl subs dl in
-        dl @ 0 >= if
-            dl @ dl_len upto
-                dl @ swap dl_name
+    let sl subs dl in
+        dl 0 >= if
+            dl dl_len for j in
+                j dl swap dl_name
                 over u8@ '.' != if
-                    "tests/" 2swap str_cat subs @ -rot add-sl-into subs swap !
+                    "tests/" 2swap str_cat subs -rot add-sl-into subs!
                 else 2drop end
             end
-            dl @ dl_free
+            dl dl_free
         end
-        sl @ subs @ strlist_sort strlist_extend
+        sl subs strlist_sort strlist_extend
     end
     "examples" add-sl "tools/bench/runtime" add-sl
 end
@@ -122,9 +122,9 @@ word unplaced "L2_IR_OFF" "ir_place_jumps" cmd_env end
 # `SOURCE --no-cache FLAGS -o OUT --temp-dir TEMP` (FLAGS split at spaces):
 # code, out and err give what it did.
 word build
-    with s sn f fn o on t tn in
-        l2s target-env unplaced s @ sn @ cmd_arg "--no-cache" cmd_arg f @ fn @ args
-        "-o" cmd_arg o @ on @ cmd_arg "--temp-dir" cmd_arg t @ tn @ cmd_arg run
+    let s sn f fn o on t tn in
+        l2s target-env unplaced s sn cmd_arg "--no-cache" cmd_arg f fn args
+        "-o" cmd_arg o on cmd_arg "--temp-dir" cmd_arg t tn cmd_arg run
     end
 end
 
@@ -134,8 +134,8 @@ end
 word fell-back
     out lines
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup "[info] backend " starts_with? 2 pick 2 pick "; using nasm" ends_with? and if
                 2dup ": " index_of 2 + let a n i in
                     a i + n i - 12 - ret
@@ -157,20 +157,20 @@ word tail-300 trim dup 300 > if 300 - + 300 end end
 # take its syntax, `cannot read ...` as `wrt ..plt`, and nasm builds it, as
 # designed); else CMP_BAD and what is wrong.
 word own-build
-    with s sn f fn o on t tn in
-        s @ sn @ f @ fn @ " --backend native" str_cat o @ on @ t @ tn @ "build-native" path_join build
-        code 0 == o @ on @ exists? and if
+    let s sn f fn o on t tn in
+        s sn f fn " --backend native" str_cat o on t tn "build-native" path_join build
+        code 0 == o on exists? and if
             fell-back
             dup 0 == if CMP_OK ret end
             2dup "cannot read" starts_with? if CMP_SKIP ret end
             "own assembler: " 2swap str_cat CMP_BAD ret
         end
         out+err
-        with why whyn in
-            s @ sn @ f @ fn @ " --backend nasm" str_cat t @ tn @ "nasm-build" path_join
-            t @ tn @ "build-nasm" path_join build
-            code 0 != t @ tn @ "nasm-build" path_join exists? not or if "" CMP_SKIP ret end
-            "builds with nasm, not native: " why @ whyn @ tail-300 str_cat CMP_BAD
+        let why whyn in
+            s sn f fn " --backend nasm" str_cat t tn "nasm-build" path_join
+            t tn "build-nasm" path_join build
+            code 0 != t tn "nasm-build" path_join exists? not or if "" CMP_SKIP ret end
+            "builds with nasm, not native: " why whyn tail-300 str_cat CMP_BAD
         end
     end
 end
@@ -196,8 +196,8 @@ end
 # The header of the section of that name, or 0 when there is none.
 word elf-section
     let d nm nmn in
-        0 d 60 + u16@ upto
-            d swap elf-header
+        0 d 60 + u16@ for j in
+            j d swap elf-header
             d over elf-name nm nmn streq if nip else drop end
         end
     end
@@ -234,23 +234,23 @@ end
 # as R_X86_64_PC32 (2), as a call may be either.
 word elf-relocs
     strlist_new
-    with d sl in
-        2 upto
-            match [0] => ".text" [_] => ".data" end
+    let d sl in
+        2 for j in
+            j match [0] => ".text" [_] => ".data" end
             let sec secn in
-                d @ ".rela" sec secn str_cat elf-section
+                d ".rela" sec secn str_cat elf-section
                 dup if
                     let rela in
-                        rela 32 + @ 24 / upto
-                            d @ rela 24 + @ + swap 24 * +
+                        rela 32 + @ 24 / for k in
+                            k d rela 24 + @ + swap 24 * +
                             let r in
                                 r 8 + @ 4294967295 band dup 4 == if drop 2 end
                                 let type in
                                     "(" sec secn str_cat ", 0x" str_cat r @ int>hex str_cat
                                     ", " str_cat type int>s str_cat ", " str_cat
-                                    d @ d @ ".symtab" elf-section r 8 + @ 32 shr elf-symbol str_cat
+                                    d d ".symtab" elf-section r 8 + @ 32 shr elf-symbol str_cat
                                     ", " str_cat r 16 + @ int>s str_cat ")" str_cat
-                                    sl @ -rot strlist_push sl swap !
+                                    sl -rot strlist_push sl!
                                 end
                             end
                         end
@@ -258,7 +258,7 @@ word elf-relocs
                 else drop end
             end
         end
-        sl @ strlist_sort
+        sl strlist_sort
     end
 end
 
@@ -268,8 +268,8 @@ end
 word first-diff
     let a an b bn in
         an bn min
-        dup upto
-            dup a + u8@ over b + u8@ != if nip ret end drop
+        dup for j in
+            j dup a + u8@ over b + u8@ != if nip ret end drop
         end
     end
 end
@@ -291,8 +291,8 @@ end
 word strlists=
     let a b in
         a strlist_len b strlist_len != if 0 ret end
-        a strlist_len upto
-            dup a swap strlist_get rot b swap strlist_get streq not if 0 ret end
+        a strlist_len for j in
+            j dup a swap strlist_get rot b swap strlist_get streq not if 0 ret end
         end
         1
     end
@@ -301,15 +301,15 @@ end
 #add-missing [*, from, other, out | n] -> [* | out]
 # Adds to OUT at most n strings of FROM that OTHER does not have.
 word add-missing
-    with from other o n in
-        from @ strlist_len upto
-            n @ 0 > if
-                from @ swap strlist_get other @ 2 pick 2 pick strlist_contains? if 2drop else
-                    o @ -rot strlist_push o swap ! n n @ 1 - !
+    let from other o n in
+        from strlist_len for j in
+            j n 0 > if
+                from swap strlist_get other 2 pick 2 pick strlist_contains? if 2drop else
+                    o -rot strlist_push o! n 1 - n!
                 end
             else drop end
         end
-        o @
+        o
     end
 end
 
@@ -383,30 +383,30 @@ word nasm-asm
     let a an d in
         1024 strbuf_new "bits 64\n%use smartalign\nalignmode p6\n" strbuf_append
         a an lines
-        with sb sl in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
+        let sb sl in
+            sl strlist_len for j in
+                j sl swap strlist_get
                 2dup trim to_lower
-                with l ln lo lon in
+                let l ln lo lon in
                     ".rodata" ".bss" ".data" ".text" 4 for
                         let nm nmn in
-                            lo @ lon @ "section " nm nmn str_cat starts_with? if
+                            lo lon "section " nm nmn str_cat starts_with? if
                                 "section " nm nmn str_cat " start=" str_cat
                                 # (one the executable leaves out, empty: after its code)
                                 d nm nmn elf-section dup if 16 + @
                                 else drop d ".text" elf-section dup 16 + @ swap 32 + @ + end int>s str_cat
                                 nm nmn ".bss" streq if " nobits" str_cat end
-                                " align=1" str_cat ln swap ! l swap !
+                                " align=1" str_cat ln! l!
                             end
                         end
                     end
-                    lo @ lon @ "section .note" starts_with?
-                    lo @ lon @ "global " starts_with? or
-                    lo @ lon @ "extern " starts_with? or if "" ln swap ! l swap ! end
-                    sb @ l @ ln @ strbuf_append 10 strbuf_append_char sb swap !
+                    lo lon "section .note" starts_with?
+                    lo lon "global " starts_with? or
+                    lo lon "extern " starts_with? or if "" ln! l! end
+                    sb l ln strbuf_append 10 strbuf_append_char sb!
                 end
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end
@@ -417,8 +417,8 @@ end
 word has-extern?
     lines
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get ltrim to_lower "extern " starts_with? if 1 ret end
+        sl strlist_len for j in
+            j sl swap strlist_get ltrim to_lower "extern " starts_with? if 1 ret end
         end
         0
     end
@@ -469,9 +469,9 @@ end
 # The shard (0 .. SHARDS-1) of a program: a hash of its path from the root,
 # so that a program stays in its shard when others come and go.
 word shard-of
-    rel 0 with a n h in
-        n @ upto a @ + u8@ h @ 31 * + h swap ! end
-        h @ 1 shr SHARDS %
+    rel 0 let a n h in
+        n for j in j a + u8@ h 31 * + h! end
+        h 1 shr SHARDS %
     end
 end
 
@@ -481,29 +481,29 @@ end
 # directory of its own: the test fails listing those that differ, or when
 # no more than half of them were compared.
 word check-programs
-    with shard fn in
+    let shard fn in
         programs 0 0 256 strbuf_new
-        with sl total ok sb in
-            sl @ strlist_len 100 assert>
-            sl @ strlist_len upto
-                dup sl @ swap strlist_get shard-of shard @ == if
-                    total total @ 1 + !
+        let sl total_ ok sb in
+            sl strlist_len 100 assert>
+            sl strlist_len for j in
+                j dup sl swap strlist_get shard-of shard == if
+                    total_ 1 + total_!
                     dup int>s scratch-path 2dup mkdir_p drop
-                    with i t tn in
-                        sl @ i @ strlist_get 2dup t @ tn @ fn @ call
+                    let i t tn in
+                        sl i strlist_get 2dup t tn fn call
                         match
-                            [CMP_OK] => 2drop 2drop ok ok @ 1 + !
-                            [CMP_LEFT] => 2drop 2drop total total @ 1 - !
-                            [CMP_BAD] => 2swap rel sb @ -rot strbuf_append ": " strbuf_append -rot strbuf_append 10 strbuf_append_char drop
+                            [CMP_OK] => 2drop 2drop ok 1 + ok!
+                            [CMP_LEFT] => 2drop 2drop total_ 1 - total_!
+                            [CMP_BAD] => 2swap rel sb -rot strbuf_append ": " strbuf_append -rot strbuf_append 10 strbuf_append_char drop
                             [_] => 2drop 2drop
                         end
-                        t @ tn @ rm_tree ignore
+                        t tn rm_tree ignore
                     end
                 else drop end
             end
-            sb @ strbuf_str "" assert-str=
+            sb strbuf_str "" assert-str=
             # (most are the own assembler's: a program it gives to nasm is not compared)
-            ok @ total @ 2 / assert>
+            ok total_ 2 / assert>
         end
     end
 end
@@ -526,8 +526,8 @@ word listing-bytes
         sl strlist_len for 16 strbuf_new da_push end
         t tn "x.lst" path_join file_read ignore lines
         let out ls in
-            ls strlist_len upto
-                ls swap strlist_get split_ws
+            ls strlist_len for j in
+                j ls swap strlist_get split_ws
                 let parts in
                     parts strlist_len 3 >= if parts 0 strlist_get digits? else 0 end if
                         parts 0 strlist_get parse_int drop 2 -
@@ -550,7 +550,7 @@ end
 word digits?
     let a n in
         n 0 == if 0 ret end
-        n upto a + u8@ is_digit? not if 0 ret end end
+        n for j in j a + u8@ is_digit? not if 0 ret end end
         1
     end
 end
@@ -568,9 +568,9 @@ end
 # list).
 word swap-xchg
     strlist_new
-    with sl o in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+    let sl o in
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup "xchg " starts_with? if
                 2dup 5 - swap 5 + swap ", " split
                 let a n ops in
@@ -582,9 +582,9 @@ word swap-xchg
                     else a n end
                 end
             end
-            o @ -rot strlist_push o swap !
+            o -rot strlist_push o!
         end
-        o @
+        o
     end
 end
 
@@ -608,46 +608,44 @@ word compare-instructions
         sl t tn listing-bytes
         sl swap-xchg t tn listing-bytes
         strlist_new
-        with ref alt bad in
+        let ref alt bad_ in
             t tn "probe.sl" path_join
             ":asm __own_asm_probe {\n" sl "\n    " join "    " 2swap str_cat str_cat "\n}\n;\nword main 0 end\n" str_cat
             file_write ignore
-            2 upto
-                match [0] => "native" [_] => "nasm" end
+            2 for j in
+                j match [0] => "native" [_] => "nasm" end
                 let b bn in
                     t tn "probe.sl" path_join "--artifact obj -O0 --no-dce --backend " b bn str_cat
                     t tn b bn ".o" str_cat path_join t tn "build-" b bn str_cat path_join build
-                    code 0 != if bad @ "(build) " b bn str_cat ": " str_cat out+err tail-300 str_cat strlist_push ret end
-                    fell-back dup if "(own assembler) " 2swap str_cat bad @ -rot strlist_push ret end 2drop
+                    code 0 != if bad_ "(build) " b bn str_cat ": " str_cat out+err tail-300 str_cat strlist_push ret end
+                    fell-back dup if "(own assembler) " 2swap str_cat bad_ -rot strlist_push ret end 2drop
                 end
             end
             t tn "nasm.o" path_join file_read ignore drop ".text" elf-body
             t tn "native.o" path_join file_read ignore drop ".text" elf-body
             64 strbuf_new
-            ref @ da_len upto ref @ swap da_get strbuf_str strbuf_append end
+            ref da_len for j in j ref swap da_get strbuf_str strbuf_append end
             strbuf_str
             let nt ntn own ownn want wantn in
                 nt ntn want wantn index_of
-                dup 0 < if drop bad @ "(nasm) the probe's bytes are not in NASM's object" strlist_push ret end
-                with offset in
-                    sl strlist_len upto
-                        let i in
-                            ref @ i da_get strbuf_str alt @ i da_get strbuf_str
-                            let w wn x xn in
-                                own offset @ + ownn offset @ - 0 max wn min
-                                let g gn in
-                                    g gn w wn streq g gn x xn streq or not if
-                                        bad @ sl i strlist_get ": nasm " str_cat w wn to_hex str_cat
-                                        " own " str_cat g gn to_hex str_cat strlist_push bad swap !
-                                    end
+                dup 0 < if drop bad_ "(nasm) the probe's bytes are not in NASM's object" strlist_push ret end
+                let offset in
+                    sl strlist_len for i in
+                        ref i da_get strbuf_str alt i da_get strbuf_str
+                        let w wn x xn in
+                            own offset + ownn offset - 0 max wn min
+                            let g gn in
+                                g gn w wn streq g gn x xn streq or not if
+                                    bad_ sl i strlist_get ": nasm " str_cat w wn to_hex str_cat
+                                    " own " str_cat g gn to_hex str_cat strlist_push bad_!
                                 end
-                                offset offset @ wn + !
                             end
+                            offset wn + offset!
                         end
                     end
                 end
             end
-            bad @
+            bad_
         end
     end
 end
@@ -657,7 +655,7 @@ end
 # all.
 word show-lines
     let sl n in
-        "" sl strlist_len n min upto sl swap strlist_get str_cat "\n" str_cat end
+        "" sl strlist_len n min for j in j sl swap strlist_get str_cat "\n" str_cat end
         "(" str_cat sl strlist_len int>s str_cat " in all)\n" str_cat
     end
 end
@@ -702,11 +700,11 @@ end
 # native and the flags into the scratch directory's n: code, out and err
 # give what it did.
 word native-build
-    with s sn f fn in
-        "n.sl" s @ sn @ write-scratch
-        with p pn in
-            l2s target-env p @ pn @ cmd_arg "--no-cache --backend native --no-stack-check" args
-            f @ fn @ args "-o" cmd_arg "n" scratch-path cmd_arg "--temp-dir" cmd_arg scratch cmd_arg run
+    let s sn f fn in
+        "n.sl" s sn write-scratch
+        let p pn in
+            l2s target-env p pn cmd_arg "--no-cache --backend native --no-stack-check" args
+            f fn args "-o" cmd_arg "n" scratch-path cmd_arg "--temp-dir" cmd_arg scratch cmd_arg run
         end
     end
 end
@@ -727,18 +725,18 @@ end
 # the values, the last first.
 word value-program
     0
-    with sl n in
+    let sl n in
         "import stdlib.sl\n:asm zz {\n"
-        sl @ strlist_len upto
-            sl @ swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             dup 0 > if over u8@ '%' == else 0 end if
                 str_cat "\n" str_cat
             else
-                n n @ 1 + !
+                n 1 + n!
                 "    mov rax, " 2swap str_cat "\n    sub r12, 8\n    mov [r12], rax\n" str_cat str_cat
             end
         end
-        "}\n;\nword main zz " str_cat n @ int>s str_cat " for puti cr end 0 end\n" str_cat
+        "}\n;\nword main zz " str_cat n int>s str_cat " for puti cr end 0 end\n" str_cat
     end
 end
 
@@ -885,12 +883,12 @@ test "an imm32 of a 32-bit operation: R_X86_64_32"
     fell-back "" assert-str=
     "n" read-scratch drop elf-relocs
     0
-    with sl k in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            2dup "(.text, " starts_with? -rot ", 10, " contains? and if k k @ 1 + ! end
+    let sl k in
+        sl strlist_len for j in
+            j sl swap strlist_get
+            2dup "(.text, " starts_with? -rot ", 10, " contains? and if k 1 + k! end
         end
-        k @ 3 assert>=
+        k 3 assert>=
     end
 end
 

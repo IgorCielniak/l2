@@ -58,7 +58,7 @@ word ff-expr
             depth 4 > r 0.12 f< or if
                 part ff-literals g-pick +s
             elif r 0.3 f< if
-                part args if "x y" g-pick +s else ff-var +s " @" +s end
+                part args if "x y" g-pick +s else ff-var +s end
             elif r 0.36 f< args not and if
                 ff-cell " @" +s
             elif r 0.4 f< args not and if
@@ -97,7 +97,7 @@ word ff-block
             g-rnd
             let r in
                 depth 2 > r 0.35 f< or if
-                    part ff-var +s 1 0 ff-expr part "!" +s
+                    1 0 ff-expr part ff-var +s "!" +s
                 elif r 0.45 f< if
                     ff-cell 1 0 ff-expr part "!" +s
                 elif r 0.5 f< if
@@ -118,9 +118,9 @@ word ff-block
                 elif r 0.93 f< loops 2 < and if
                     # (two doubles on the stack across a loop, the last one read
                     # after it)
-                    part ff-var +s 2 0 ff-expr 2 0 ff-expr part "0 while dup " +s 1 9 g-int +n " < do >r" +s
+                    part "&" +s ff-var +s 2 0 ff-expr 2 0 ff-expr part "0 while dup " +s 1 9 g-int +n " < do >r" +s
                     part "swap,over,f+ over,f*,swap f+,dup,0.5,f* swap f-,dup,f*,1.0" g-pick +words
-                    0.4 g-chance if part ff-var +s " @ f+" +s end
+                    0.4 g-chance if part ff-var +s " f+" +s end
                     0.3 g-chance if part "spoil" +s end
                     part "r> 1 + end drop f- !" +s
                 else
@@ -162,9 +162,9 @@ word float-program
     "word main\n128 alloc let arr in\n0 while dup 16 < do arr over 8 * + 0 ! 1 + end drop\n" +s
     8 for ff-cell part ff-literals g-pick +s " !\n" +s end
     4 for part ff-literals g-pick +s end
-    " with va vb vc vd in" +s
+    " let va vb vc vd in" +s
     0 0 ff-block 0 0 ff-block
-    "\nva @ puti cr vb @ puti cr vc @ puti cr vd @ puti cr\n" +s
+    "\nva puti cr vb puti cr vc puti cr vd puti cr\n" +s
     "0 while dup 16 < do arr over 8 * + @ puti cr 1 + end drop\nend end 0 end\n" +s
     strbuf_detach
 end

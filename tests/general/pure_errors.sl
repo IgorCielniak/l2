@@ -27,7 +27,7 @@ pure
 
 #str-at [* | x] -> [* | y]
 # The string's address, not the local's.
-word str-at with x in x "abc" drop @ nip end end
+word str-at let x in &x "abc" drop @ nip end end
 pure
 
 #local-ok [* | x] -> [* | y]

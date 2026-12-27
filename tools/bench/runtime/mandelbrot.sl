@@ -12,32 +12,32 @@ const ROUNDS 100
 word rounds
     let cr ci in
         0.0 0.0 0
-        with zr zi n in
-            while n @ ROUNDS < if zr @ dup f* zi @ dup f* f+ 4.0 f<= else 0 end do
-                zr @ dup f* zi @ dup f* f- cr f+
-                2.0 zr @ f* zi @ f* ci f+
-                zi swap ! zr swap !
-                n 1 +!
+        let zr zi n in
+            while n ROUNDS < if zr dup f* zi dup f* f+ 4.0 f<= else 0 end do
+                zr dup f* zi dup f* f- cr f+
+                2.0 zr f* zi f* ci f+
+                zi! zr!
+                n 1 + n!
             end
-            n @
+            n
         end
     end
 end
 
 word main
     0 0
-    with inside sum in
-        SIZE upto
-            int>float 2.0 f* SIZE int>float f/ 1.0 f-
+    let inside sum_ in
+        SIZE for j in
+            j int>float 2.0 f* SIZE int>float f/ 1.0 f-
             let ci in
-                SIZE upto
-                    int>float 2.0 f* SIZE int>float f/ 1.5 f- ci rounds
-                    dup ROUNDS == if inside 1 +! end
-                    sum swap +!
+                SIZE for k in
+                    k int>float 2.0 f* SIZE int>float f/ 1.5 f- ci rounds
+                    dup ROUNDS == if inside 1 + inside! end
+                    sum_ + sum_!
                 end
             end
         end
-        inside @ puti 32 putc sum @ puti cr
+        inside puti 32 putc sum_ puti cr
     end
     0
 end

@@ -15,7 +15,7 @@ word opens
         yield
         task-group
             # (a quotation with a value: its end frees it)
-            q( ms | defer "ended" puts end ms @ async_sleep_ms ) task_start
+            q( ms | defer "ended" puts end ms async_sleep_ms ) task_start
             ms async_sleep_ms
         end
     end

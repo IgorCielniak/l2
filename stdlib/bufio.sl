@@ -322,23 +322,23 @@ end
 # ok is 0 (and addr len are 0 0).  The text stays valid until the next
 # read from this reader.
 word br_until
-    0 with br delim scanned in
+    0 let br delim scanned in
         begin
-            br @ 8 + @ br @ 16 + @ + scanned @ +
-            br @ br_buffered scanned @ -
-            delim @ index_of_byte
+            br 8 + @ br 16 + @ + scanned +
+            br br_buffered scanned -
+            delim index_of_byte
             dup 0 >= if
-                scanned @ +
-                br @ 8 + @ br @ 16 + @ + swap
-                br @ 16 + dup @ 2 pick + 1 + !
+                scanned +
+                br 8 + @ br 16 + @ + swap
+                br 16 + dup @ 2 pick + 1 + !
                 1 ret
             end
             drop
-            br @ br_buffered scanned swap !
-            br @ __br_fill 0 <= if
-                br @ br_buffered 0 == if 0 0 0 ret end
-                br @ 8 + @ br @ 16 + @ + br @ br_buffered
-                br @ 16 + br @ 24 + @ !
+            br br_buffered scanned!
+            br __br_fill 0 <= if
+                br br_buffered 0 == if 0 0 0 ret end
+                br 8 + @ br 16 + @ + br br_buffered
+                br 16 + br 24 + @ !
                 1 ret
             end
         again
@@ -424,19 +424,19 @@ word br_int
     end
     2drop
     br_skip_space
-    0 0 0 with br negative n digits in
-        br @ br_peek 45 == if br @ br_getc drop negative 1 ! end
+    0 0 0 let br negative n digits in
+        br br_peek 45 == if br br_getc drop 1 negative! end
         begin
-            br @ br_peek
+            br br_peek
             dup 48 < over 57 > or if drop break end
-            48 - n @ 10 * + n swap !
-            br @ br_getc drop
-            digits digits @ 1 + !
+            48 - n 10 * + n!
+            br br_getc drop
+            digits 1 + digits!
         again
-        digits @ 0 == if
+        digits 0 == if
             0 0
         else
-            n @ negative @ if neg end 1
+            n negative if neg end 1
         end
     end
 end

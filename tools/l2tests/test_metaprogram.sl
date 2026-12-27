@@ -817,10 +817,8 @@ test-each "the nodes of a tree"
     ( "while dup do 1 - end" "while while .end\n call dup\n do do\n  int 1\n  call -\n" )
     ( "3 for r@ drop end 3 for k in k drop end" "int 3\nfor for .end\n call r@\n call drop\nint 3\nfor for k in .end\n local k\n call drop\n" )
     ( "begin break continue again" "begin begin .again\n break break\n continue continue\n" )
-    ( "with a b in a @ b 1 ! end 5" "with with a b in .end\n local a\n call @\n local b\n int 1\n call !\nint 5\n" )
     ( "let a:int in a 2 a! end" "let let a:int in .end\n local a\n int 2\n local a! set\n" )
     ( "match [1 | 2] => [ 3 ] [_] => [ 4 ] end" "match match .end\n clause [ 1 | 2 ] =>\n  list [ .]\n   int 3\n clause [ _ ] =>\n  list [ .]\n   int 4\n" )
-    ( "0 3 upto drop end drop" "int 0\nint 3\nblock upto .end\n call drop\ncall drop\n" )
     ( "# a comment\n    1 # and more\n" "int 1\n" )
     let b bn w wn in
         b bn tree-of w wn assert-str=
@@ -972,10 +970,10 @@ word main m.f 0 end\n" "-o p" build
 end
 
 test "a new body's q( stays a quotation in a program with a word q"
-    "q" "\"w\" named dup ct-def-tree ct-def-replace \"v\" named \"3 let n in q( n | n @ 1 + ) qcall end\" ct-def-replace"
+    "q" "\"w\" named dup ct-def-tree ct-def-replace \"v\" named \"3 let n in q( n | n 1 + ) qcall end\" ct-def-replace"
     "import quot.sl
 word q drop 99 end
-word w let n in q( n | n @ 1 + ) qcall puti cr n q puti cr end end
+word w let n in q( n | n 1 + ) qcall puti cr n q puti cr end end
 word v 1 end
 word main 6 w v puti cr 0 end\n" replacing "-o q" build
     code 0 assert=
@@ -1155,7 +1153,7 @@ test "a quotation in a word compile-time code runs"
     "ctquot" "import stdlib.sl
 import quot.sl
 word helper q( 1 2 + ) qcall end
-word now helper puti cr 5 let x in q( x | x @ 1 + ) end dup qcall puti cr qfree end
+word now helper puti cr 5 let x in q( x | x 1 + ) end dup qcall puti cr qfree end
 immediate compile-only
 now
 word main helper puti cr 0 end
@@ -1252,7 +1250,7 @@ test-each "code outside of definitions runs in the order of the text"
     ( "3 for i in\n    i puti\nend\nbegin 1 if break end again\n7 let x in x puti end" "0127" )
     ( "global g\n5 g!\nstruct P\n    field a i64\nend\ng @ puti P.size puti" "58" )
     ( "enum Way up down end\nWay.down match\n    [Way.up] => \"u\" write_buf\n    [Way.down] => \"d\" write_buf\nend" "d" )
-    ( "q( \"q\" write_buf ) qcall 4 let n in q( n | n @ puti ) dup qcall qfree end" "q4" )
+    ( "q( \"q\" write_buf ) qcall 4 let n in q( n | n puti ) dup qcall qfree end" "q4" )
     ( "macro two (x) `$x $x` emit ;\ntwo 3 puti puti\nmacro def (x) `word $x 5 end` emit ;\ndef five\nfive puti" "335" )
     ( "private\nword z 6 end\nend\nz puti\nprivate\nword y 7 end\nend\ny puti" "67" )
     # (a list begins with its length)

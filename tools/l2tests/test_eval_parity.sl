@@ -86,8 +86,8 @@ word other-than?
         0
         a 0 != if
             a json_type JSON_ARRAY == if
-                a json_len upto
-                    a swap json_at
+                a json_len for j in
+                    j a swap json_at
                     dup json_type JSON_STRING == if
                         json_str ok -rot strlist_contains? not if drop 1 end
                     else drop drop 1 end
@@ -248,12 +248,12 @@ word parity
                 m "env" json_get
                 dup 0 != if
                     dup json_type JSON_OBJECT == if
-                        with cmd env in
-                            env @ json_len upto
-                                cmd @ env @ 2 pick json_key_at env @ 4 pick json_at json_str cmd_env
-                                cmd swap ! drop
+                        let cmd env in
+                            env json_len for j in
+                                j cmd env 2 pick json_key_at env 4 pick json_at json_str cmd_env
+                                cmd! drop
                             end
-                            cmd @
+                            cmd
                         end
                     else drop end
                 else drop end
@@ -284,22 +284,22 @@ end
 word parity-shard
     eval-host 2drop
     known-differences parity-programs strlist_new strlist_new
-    with shard known progs unexpected stale in
-        progs @ strlist_len 100 assert>
-        progs @ strlist_len upto
-            dup SHARDS % shard @ == if
-                progs @ swap strlist_get
+    let shard known progs unexpected stale in
+        progs strlist_len 100 assert>
+        progs strlist_len for j in
+            j dup SHARDS % shard == if
+                progs swap strlist_get
                 let r rn in
                     r rn parity
                     let verdict note notelen in
                         r rn stem
                         let name namen in
-                            verdict 2 == known @ name namen strlist_contains? not and if
-                                unexpected @ name namen ": " str_cat note notelen str_cat
-                                strlist_push unexpected swap !
+                            verdict 2 == known name namen strlist_contains? not and if
+                                unexpected name namen ": " str_cat note notelen str_cat
+                                strlist_push unexpected!
                             end
-                            verdict 1 == known @ name namen strlist_contains? and if
-                                stale @ name namen strlist_push stale swap !
+                            verdict 1 == known name namen strlist_contains? and if
+                                stale name namen strlist_push stale!
                             end
                         end
                     end
@@ -307,9 +307,9 @@ word parity-shard
             else drop end
         end
         # (the programs that differ without being known)
-        unexpected @ "\n" join "" assert-str=
+        unexpected "\n" join "" assert-str=
         # (known differences that match now: remove them from the list)
-        stale @ "\n" join "" assert-str=
+        stale "\n" join "" assert-str=
     end
 end
 

@@ -49,14 +49,14 @@ compile-only
 word notes-h
     drop
     "note" ct-defs-tagged ""
-    with l acc in
-        l @ list-length for
-            l @ l @ list-length r@ - list-get
+    let l acc in
+        l list-length for
+            l l list-length r@ - list-get
             let h in
-                acc @ " " cat h ct-def-name cat "=" cat h ct-tags-of "note" map-get drop cat acc swap !
+                acc " " cat h ct-def-name cat "=" cat h ct-tags-of "note" map-get drop cat acc!
             end
         end
-        "notes:" acc @ cat ct-modifier-warning
+        "notes:" acc cat ct-modifier-warning
     end
 end
 compile-only

@@ -17,7 +17,7 @@
 # (`effect:[* | ptr, int] -> [* | int]`) finds the documented words whose
 # effect has that shape: the same number of inputs and outputs, names
 # ignored, `*` the rest, spaces free (as `l2 docs --effect`).  Completion
-# and hover know the names of `for`, `upto` and `range` loops inside their
+# and hover know the names of `for` and `range` loops inside their
 # bodies.
 #
 # The analysis of the source is libs/l2source.sl's.  The diagnostics are
@@ -67,7 +67,7 @@ global ls_written       # where each is written, as a template's word: file, pla
 #__ls_keyword_list [*] -> [*, addr | len]
 # The keywords, a space between.
 word __ls_keyword_list
-    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when with let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed kind as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
 end
 
 #__ls_keywords [*] -> [* | sl]
@@ -87,8 +87,8 @@ word __ls_words_add
     let bit in
         split_ws
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 let a n in
                     __ls_words @ a n smap_find drop
                     bit bor
@@ -105,7 +105,7 @@ word __ls_word_bits
     __ls_words @ 0 == if
         256 smap_new __ls_words!
         __ls_keyword_list LW_KEYWORD __ls_words_add
-        "word while for upto range with let match struct cstruct cunion begin private" LW_OPENER __ls_words_add
+        "word while for range let match struct cstruct cunion begin private" LW_OPENER __ls_words_add
         "const global sized_global field cfield extern callback import embed" LW_NAMES __ls_words_add
     end
     __ls_words @ -rot smap_find drop
@@ -122,12 +122,12 @@ word __ls_path lsp_uri_to_path end
 # A side of an effect of so many cells, named from the letter first on:
 # "[*]", "[* | a]", "[*, a | b]".
 word __ls_side
-    with sb n c in
-        sb @ "[*" strbuf_append drop
-        n @ for i in
-            sb @ i 1 + n @ == if " | " else ", " end strbuf_append c @ i + strbuf_append_char drop
+    let sb n c in
+        sb "[*" strbuf_append drop
+        n for i in
+            sb i 1 + n == if " | " else ", " end strbuf_append c i + strbuf_append_char drop
         end
-        sb @ "]" strbuf_append
+        sb "]" strbuf_append
     end
 end
 
@@ -150,8 +150,8 @@ end
 # The analysis's file of the path, or -1.
 word __ls_file_index
     let pa pn in
-        ll_paths @ strlist_len upto
-            dup ll_paths @ swap strlist_get pa pn streq if ret end
+        ll_paths @ strlist_len for j in
+            j dup ll_paths @ swap strlist_get pa pn streq if ret end
             drop
         end
         -1
@@ -216,16 +216,16 @@ end
 word __ls_add_made
     ll_ndefs ls_made_from!
     ls_makers @ if
-        ls_makers @ strlist_len upto ls_makers @ swap strlist_get str_free end
+        ls_makers @ strlist_len for j in j ls_makers @ swap strlist_get str_free end
         ls_makers @ strlist_free
-        ls_made_docs @ strlist_len upto ls_made_docs @ swap strlist_get str_free end
+        ls_made_docs @ strlist_len for j in j ls_made_docs @ swap strlist_get str_free end
         ls_made_docs @ strlist_free ls_written @ da_free
     end
     strlist_new ls_makers! strlist_new ls_made_docs! 16 da_new ls_written!
     ls_models @ -rot smap_find not if drop ret end
     let model in
-        model json_len upto
-            model swap json_at
+        model json_len for j in
+            j model swap json_at
             let d in
                 d "name" json_get json_str d "made_by" json_get
                 let na nn by in
@@ -263,20 +263,20 @@ word __ls_set_model
     let ua un ta tn in
         tn 0 == if ta tn str_free ret end
         ta tn lines json_new_array
-        with sl arr in
-            sl @ strlist_len upto
-                sl @ swap strlist_get trim
+        let sl arr in
+            sl strlist_len for j in
+                j sl swap strlist_get trim
                 let la ln in
                     la ln "\"made_by\":{" contains? if
                         # (a definition a line, a comma after it)
                         la la ln + 1 - u8@ ',' == if ln 1 - else ln end json_parse
-                        dup if arr @ swap json_push arr swap ! else drop end
+                        dup if arr swap json_push arr! else drop end
                     end
                 end
             end
-            sl @ strlist_free ta tn str_free
+            sl strlist_free ta tn str_free
             ls_models @ ua un smap_find if json_free else drop end
-            ls_models @ ua un arr @ smap_set ls_models!
+            ls_models @ ua un arr smap_set ls_models!
         end
         ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua un streq if ls_cur_uri @ ls_cur_uri_n @ str_free 0 ls_cur_uri! end end
     end
@@ -410,25 +410,23 @@ end
 word _ls_stack_at
     dup __ls_toplevel_before 0 _ll_ftoks 2 pick 0 ll_tok
     let i top at in
-        ll_ndefs upto
-            let d in
-                # (a word named before the last definition's start ends before it)
-                d 3 ll_def 0 == if d 2 ll_def LD_WORD == d 4 ll_def top >= and d 4 ll_def at < and else 0 end if
-                    d ll_body
-                    let from to in
-                        i from >= i to < and if
-                            d ll_stack_rows
-                            let rows in
-                                rows da_len 2 / upto
-                                    2 *
-                                    let r in
-                                        rows r da_get i == if
-                                            rows r 1 + da_get ll_stack_text rows ll_rows_free 1 ret
-                                        end
+        ll_ndefs for d in
+            # (a word named before the last definition's start ends before it)
+            d 3 ll_def 0 == if d 2 ll_def LD_WORD == d 4 ll_def top >= and d 4 ll_def at < and else 0 end if
+                d ll_body
+                let from to in
+                    i from >= i to < and if
+                        d ll_stack_rows
+                        let rows in
+                            rows da_len 2 / for j in
+                                j 2 *
+                                let r in
+                                    rows r da_get i == if
+                                        rows r 1 + da_get ll_stack_text rows ll_rows_free 1 ret
                                     end
                                 end
-                                rows ll_rows_free
                             end
+                            rows ll_rows_free
                         end
                     end
                 end
@@ -446,7 +444,7 @@ word __ls_pop
 end
 
 #__ls_loop_name [*, k | off] -> [*, addr | len]
-# The name of the loop the `for`, `upto` or `range` token k of the open
+# The name of the loop the `for` or `range` token k of the open
 # document starts (`N for NAME in`) when the loop's `in` ends by the
 # offset, else "".
 word __ls_loop_name
@@ -485,47 +483,46 @@ word __ls_scope_from
 end
 
 #__ls_loop_names [* | offset] -> [* | names]
-# The names of the loops (`N for NAME in`, `N upto NAME in`, `A B range
-# NAME in`) whose bodies the offset of the open document is in, as a new
+# The names of the loops (`N for NAME in`, `A B range NAME in`) whose bodies the offset of the open document is in, as a new
 # string list (pointing into the document's text).
 word __ls_loop_names
     let off in
         strlist_new off __ls_scope_from 0 0
-        with stk k pend done in
+        let stk k pend done_ in
             0 _ll_ftoks ll_ntoks
             let n in
-                while k @ n < done @ not and do
-                    0 _ll_ftoks k @ 0 ll_tok off >= if
-                        1 done swap !
+                while k n < done_ not and do
+                    0 _ll_ftoks k 0 ll_tok off >= if
+                        1 done_!
                     else
-                        0 k @ _ll_tok_kind LK_WORD == if
-                            0 k @ _ll_tok_text
+                        0 k _ll_tok_kind LK_WORD == if
+                            0 k _ll_tok_text
                             let a n2 in
-                                a n2 "end" streq a n2 "again" streq or if stk @ __ls_pop end
-                                a n2 "word" streq if stk @ 0 da_truncate drop stk @ "" strlist_push stk swap ! end
-                                a n2 "elif" streq if pend @ 1 + pend swap ! end
+                                a n2 "end" streq a n2 "again" streq or if stk __ls_pop end
+                                a n2 "word" streq if stk 0 da_truncate drop stk "" strlist_push stk! end
+                                a n2 "elif" streq if pend 1 + pend! end
                                 a n2 "if" streq if
-                                    pend @ 0 > if pend @ 1 - pend swap ! else stk @ "" strlist_push stk swap ! end
+                                    pend 0 > if pend 1 - pend! else stk "" strlist_push stk! end
                                 end
                                 a n2 "while" streq a n2 "begin" streq or
-                                a n2 "match" streq or a n2 "with" streq or if stk @ "" strlist_push stk swap ! end
-                                a n2 "for" streq a n2 "upto" streq or a n2 "range" streq or if
-                                    stk @ k @ off __ls_loop_name strlist_push stk swap !
+                                a n2 "match" streq or if stk "" strlist_push stk! end
+                                a n2 "for" streq a n2 "range" streq or if
+                                    stk k off __ls_loop_name strlist_push stk!
                                 end
                             end
                         end
-                        k @ 1 + k swap !
+                        k 1 + k!
                     end
                 end
             end
             strlist_new
-            with out in
-                stk @ strlist_len for
-                    stk @ stk @ strlist_len r@ - strlist_get
-                    dup if out @ -rot strlist_push out swap ! else 2drop end
+            let out_ in
+                stk strlist_len for
+                    stk stk strlist_len r@ - strlist_get
+                    dup if out_ -rot strlist_push out_! else 2drop end
                 end
-                stk @ strlist_free
-                out @
+                stk strlist_free
+                out_
             end
         end
     end
@@ -540,7 +537,7 @@ word __ls_loop_decl?
         0 i _ll_tok_kind LK_WORD != if 0 ret end
         0 i 1 - _ll_tok_text
         let a n in
-            a n "for" streq a n "upto" streq or a n "range" streq or not if 0 ret end
+            a n "for" streq a n "range" streq or not if 0 ret end
             i 1 + 0 _ll_ftoks ll_ntoks >= if 0 ret end
             0 i 1 + _ll_tok_text "in" streq
         end
@@ -562,21 +559,20 @@ word __ls_loop_local?
     end
 end
 
-#__ls_frame_add [*, names, kind, addr | len] -> [* | names]
-# A with's or let's name (NAME or NAME:KIND; kind 0 with, 1 let) added
+#__ls_frame_add [*, names, addr | len] -> [* | names]
+# A let's name (NAME or NAME:KIND) added
 # to the names as four entries: the name, a suffix (a str's parts: .ptr,
 # .len), what it is and its kind (each in the document's text or a
 # literal: nothing to free); a str's two parts too.
 word __ls_frame_add
-    let sl k a n in
+    let sl a n in
         a n 58 _ll_cut
         let na nn in
             nn n < if a nn + 1 + n nn - 1 - else "" end
             let ka kn in
                 sl na nn strlist_push "" strlist_push
-                k if "let local (its value)" else "with local (its cell's address: NAME @ reads it)" end
-                strlist_push ka kn strlist_push
-                k ka kn "str" streq and if
+                "let local (its value)" strlist_push ka kn strlist_push
+                ka kn "str" streq if
                     na nn strlist_push ".ptr" strlist_push "the pointer of the str local" strlist_push "" strlist_push
                     na nn strlist_push ".len" strlist_push "the length of the str local" strlist_push "" strlist_push
                 end
@@ -603,59 +599,58 @@ word __ls_frame_text
 end
 
 #__ls_frame_names [* | offset] -> [* | names]
-# The names of the with and let blocks open at the offset of the open
+# The names of the let blocks open at the offset of the open
 # document (their `in` before it), four entries each (see
 # __ls_frame_add), as a new string list.
 word __ls_frame_names
     let off in
         16 da_new off __ls_scope_from 0 0
-        with stk k pend done in
+        let stk k pend done_ in
             0 _ll_ftoks ll_ntoks
             let n in
-                while k @ n < done @ not and do
-                    0 _ll_ftoks k @ 0 ll_tok off >= if
-                        1 done swap !
+                while k n < done_ not and do
+                    0 _ll_ftoks k 0 ll_tok off >= if
+                        1 done_!
                     else
-                        0 k @ _ll_tok_kind LK_WORD == if
-                            0 k @ _ll_tok_text
+                        0 k _ll_tok_kind LK_WORD == if
+                            0 k _ll_tok_text
                             let a n2 in
-                                a n2 "end" streq a n2 "again" streq or if stk @ da_len if stk @ da_pop 2drop end end
-                                a n2 "word" streq if stk @ 0 da_truncate drop stk @ -1 da_push stk swap ! end
-                                a n2 "elif" streq if pend @ 1 + pend swap ! end
+                                a n2 "end" streq a n2 "again" streq or if stk da_len if stk da_pop 2drop end end
+                                a n2 "word" streq if stk 0 da_truncate drop stk -1 da_push stk! end
+                                a n2 "elif" streq if pend 1 + pend! end
                                 a n2 "if" streq if
-                                    pend @ 0 > if pend @ 1 - pend swap ! else stk @ -1 da_push stk swap ! end
+                                    pend 0 > if pend 1 - pend! else stk -1 da_push stk! end
                                 end
                                 a n2 "while" streq a n2 "begin" streq or a n2 "match" streq or
-                                a n2 "for" streq or a n2 "upto" streq or a n2 "range" streq or
+                                a n2 "for" streq or a n2 "range" streq or
                                 a n2 "defer" streq or a n2 "arena-scope" streq or
                                 a n2 "task-group" streq or a n2 "task-group-ms" streq or
-                                if stk @ -1 da_push stk swap ! end
-                                a n2 "with" streq a n2 "let" streq or if stk @ k @ da_push stk swap ! end
+                                if stk -1 da_push stk! end
+                                a n2 "let" streq if stk k da_push stk! end
                             end
                         end
-                        k @ 1 + k swap !
+                        k 1 + k!
                     end
                 end
             end
             strlist_new 0 _ll_ftoks ll_ntoks
-            with out nt in
-                stk @ da_len upto
-                    stk @ swap da_get
+            let out_ nt in
+                stk da_len for k in
+                    k stk swap da_get
                     let b in
                         b 0 >= if
                             # (its names, seen from its in on)
                             b 1 +
-                            with j in
-                                while j @ nt @ < if 0 j @ _ll_tok_text "in" streq not else 0 end do
-                                    j j @ 1 + !
+                            let j in
+                                while j nt < if 0 j _ll_tok_text "in" streq not else 0 end do
+                                    j 1 + j!
                                 end
-                                j @ nt @ < if 0 _ll_ftoks j @ 0 ll_tok off < else 0 end if
-                                    0 b _ll_tok_text "let" streq
+                                j nt < if 0 _ll_ftoks j 0 ll_tok off < else 0 end if
                                     b 1 +
-                                    with lk m in
-                                        while m @ j @ < do
-                                            out @ lk @ 0 m @ _ll_tok_text __ls_frame_add out swap !
-                                            m m @ 1 + !
+                                    let m in
+                                        while m j < do
+                                            out_ 0 m _ll_tok_text __ls_frame_add out_!
+                                            m 1 + m!
                                         end
                                     end
                                 end
@@ -663,8 +658,8 @@ word __ls_frame_names
                         end
                     end
                 end
-                stk @ da_free
-                out @
+                stk da_free
+                out_
             end
         end
     end
@@ -682,7 +677,7 @@ word __ls_quotation?
 end
 
 #__ls_frame_detail [* | i] -> [*, addr | len, found]
-# What the with or let local token i of the open document names is
+# What the let local token i of the open document names is
 # (NAME, NAME! or NAME+! setting a let local, or &NAME its address), a new string;
 # found 0 when it names none.
 word __ls_frame_detail
@@ -694,21 +689,19 @@ word __ls_frame_detail
             n 1 > if a u8@ '&' == else 0 end let addr in
                 addr if a 1 + a! n 1 - n! end
                 0 0 0
-                names strlist_len 4 / upto
-                    let j in
-                        names j __ls_frame_label
-                        let na nn in
-                            na nn a n streq
-                            n nn > addr not and if a nn na nn streq a n ll_local_set n nn - == and else 0 end if n nn - else 0 end
-                            let same st in
-                                same st or if
-                                    rot rot 2dup or if str_free else 2drop end drop
-                                    names j __ls_frame_text
-                                    st addr or if st 2 == if "adds to " elif st if "sets " else "the address of the cell of " end 2swap 2dup >r >r str_cat r> r> str_free end 1
-                                end
+                names strlist_len 4 / for j in
+                    names j __ls_frame_label
+                    let na nn in
+                        na nn a n streq
+                        n nn > addr not and if a nn na nn streq a n ll_local_set n nn - == and else 0 end if n nn - else 0 end
+                        let same st in
+                            same st or if
+                                rot rot 2dup or if str_free else 2drop end drop
+                                names j __ls_frame_text
+                                st addr or if st 2 == if "adds to " elif st if "sets " else "the address of the cell of " end 2swap 2dup >r >r str_cat r> r> str_free end 1
                             end
-                            na nn str_free
                         end
+                        na nn str_free
                     end
                 end
                 names strlist_free
@@ -739,7 +732,7 @@ word ls_hover
             i 0 < if 0 ret end
             i __ls_loop_local? if
                 256 strbuf_new "`" strbuf_append 0 i _ll_tok_text strbuf_append
-                "`: loop index (of `for`, `upto` or `range`)" strbuf_append i __ls_md_hover ret
+                "`: loop index (of `for` or `range`)" strbuf_append i __ls_md_hover ret
             end
             i __ls_frame_detail if
                 let da dn in
@@ -912,22 +905,21 @@ word ls_completion
     let p in
         json_new_array
         __ls_keywords
-        with arr kws in
+        let arr kws in
             0
-            while dup kws @ strlist_len < do
-                arr @ json_new_object "label" kws @ 5 pick strlist_get json_new_str json_set
-                "kind" 14 json_new_int json_set json_push arr swap !
+            while dup kws strlist_len < do
+                arr json_new_object "label" kws 5 pick strlist_get json_new_str json_set
+                "kind" 14 json_new_int json_set json_push arr!
                 1 +
             end
             drop
-            kws @ strlist_free
-            arr @ "word" "word ${1:name}\n    $0\nend" __ls_snippet
+            kws strlist_free
+            arr "word" "word ${1:name}\n    $0\nend" __ls_snippet
             "if" "if\n    $0\nend" __ls_snippet
             "if-else" "if\n    $1\nelse\n    $0\nend" __ls_snippet
             "if-elif-else" "if\n    $1\nelif $2 if\n    $3\nelse\n    $0\nend" __ls_snippet
             "for" "for\n    $0\nend" __ls_snippet
             "while" "while $1 do\n    $0\nend" __ls_snippet
-            "with" "with ${1:x} in\n    $0\nend" __ls_snippet
             "let" "let ${1:x} in\n    $0\nend" __ls_snippet
             "defer" "defer\n    $0\nend" __ls_snippet
             "arena-scope" "arena-scope\n    $0\nend" __ls_snippet
@@ -945,64 +937,62 @@ word ls_completion
             "grammar" "grammar ${1:Name}\n    skip [' '\\t\\n]*\n    rule ${2:start} -> ${3:int} = $0\nend" __ls_snippet
             "format" "format ${1:Name} ${2:big}\n    field ${3:size} ${4:u32}\n    $0\nend" __ls_snippet
             "template" "template ${1:Name}(${2:T})\n    $0\nend" __ls_snippet
-            "make" "make ${1:Ints} ${2:Vec}(${3:int})$0" __ls_snippet arr swap !
+            "make" "make ${1:Ints} ${2:Vec}(${3:int})$0" __ls_snippet arr!
             p lsp_param_uri __ls_analyse if
                 # (the loops' names the position is inside)
                 ll_doc_text @ ll_doc_n @ p lsp_param_pos lsp_offset __ls_loop_names
                 let ln in
                     ln strlist_len for
-                        arr @ json_new_object "label" ln ln strlist_len r@ - strlist_get json_new_str json_set
+                        arr json_new_object "label" ln ln strlist_len r@ - strlist_get json_new_str json_set
                         "kind" 6 json_new_int json_set "detail" "loop index" json_new_str json_set
-                        json_push arr swap !
+                        json_push arr!
                     end
                     ln strlist_free
                 end
-                # (the with and let blocks' names the position is inside)
+                # (the let blocks' names the position is inside)
                 ll_doc_text @ ll_doc_n @ p lsp_param_pos lsp_offset __ls_frame_names
                 let fns in
-                    fns strlist_len 4 / upto
-                        let j in
-                            fns j __ls_frame_label fns j __ls_frame_text
-                            let la ln2 da dn in
-                                arr @ json_new_object "label" la ln2 json_new_str json_set
-                                "kind" 6 json_new_int json_set "detail" da dn json_new_str json_set
-                                json_push arr swap !
-                                la ln2 str_free da dn str_free
-                                fns j 4 * strlist_get fns j 4 * 3 + strlist_get arr __ls_field_items
-                            end
+                    fns strlist_len 4 / for j in
+                        fns j __ls_frame_label fns j __ls_frame_text
+                        let la ln2 da dn in
+                            arr json_new_object "label" la ln2 json_new_str json_set
+                            "kind" 6 json_new_int json_set "detail" da dn json_new_str json_set
+                            json_push arr!
+                            la ln2 str_free da dn str_free
+                            fns j 4 * strlist_get fns j 4 * 3 + strlist_get &arr __ls_field_items
                         end
                     end
                     fns strlist_free
                 end
                 # (each name once, its newest definition, sorted)
                 ll_ndefs da_new 0
-                with ids d in
-                    while d @ ll_ndefs < do
-                        d @ ll_def_name ll_find d @ == d @ ll_def_name "__" starts_with? not and if
-                            ids @ d @ da_push ids swap !
+                let ids_ d in
+                    while d ll_ndefs < do
+                        d ll_def_name ll_find d == d ll_def_name "__" starts_with? not and if
+                            ids_ d da_push ids_!
                         end
-                        d d @ 1 + !
+                        d 1 + d!
                     end
-                    ids @ q( __ls_cmp_names ) da_sort_by drop
-                    d 0 !
-                    while d @ ids @ da_len < do
-                        ids @ d @ da_get
+                    ids_ q( __ls_cmp_names ) da_sort_by drop
+                    0 d!
+                    while d ids_ da_len < do
+                        ids_ d da_get
                         let x in
-                            arr @ json_new_object "label" x ll_def_name json_new_str json_set
+                            arr json_new_object "label" x ll_def_name json_new_str json_set
                             "kind" x 2 ll_def __ls_item_kind json_new_int json_set
                             x ll_effect
                             let ea en in
                                 en if "detail" ea en json_new_str json_set end
                             end
-                            json_push arr swap !
-                            x 2 ll_def LD_GLOBAL == if arr @ x ll_def_name __ls_global_items arr swap ! end
+                            json_push arr!
+                            x 2 ll_def LD_GLOBAL == if arr x ll_def_name __ls_global_items arr! end
                         end
-                        d d @ 1 + !
+                        d 1 + d!
                     end
-                    ids @ da_free
+                    ids_ da_free
                 end
             end
-            json_new_object "isIncomplete" 0 json_new_bool json_set "items" arr @ json_set
+            json_new_object "isIncomplete" 0 json_new_bool json_set "items" arr json_set
         end
     end
 end
@@ -1011,22 +1001,22 @@ end
 # The .sl files under the directory (not in directories starting with .,
 # build and node_modules), up to 2000.
 word __ls_walk
-    with sl da dn in
-        da @ dn @ listdir
-        dup 0 < if drop sl @ ret end
+    let sl da dn in
+        da dn listdir
+        dup 0 < if drop sl ret end
         let dl in
             0
-            while dup dl dl_len < sl @ strlist_len 2000 < and do
+            while dup dl dl_len < sl strlist_len 2000 < and do
                 dl over dl_name
                 let na nn in
                     na u8@ 46 != na nn "build" streq not and na nn "node_modules" streq not and if
-                        da @ dn @ na nn path_join
+                        da dn na nn path_join
                         let pa pn in
                             dl over dl_type DT_DIR == if
-                                sl @ pa pn __ls_walk sl swap !
+                                sl pa pn __ls_walk sl!
                                 pa pn str_free
                             elif pa pn ".sl" ends_with? if
-                                sl @ pa pn strlist_push sl swap !
+                                sl pa pn strlist_push sl!
                             else
                                 pa pn str_free
                             end
@@ -1038,7 +1028,7 @@ word __ls_walk
             drop
             dl dl_free
         end
-        sl @
+        sl
     end
 end
 
@@ -1049,8 +1039,8 @@ global __ls_nopen       # how many of __ls_texts's are open documents
 # are not open.
 word __ls_texts_free
     let uris texts in
-        uris strlist_len __ls_nopen @ - 0 max upto
-            __ls_nopen @ +
+        uris strlist_len __ls_nopen @ - 0 max for j in
+            j __ls_nopen @ +
             dup uris swap strlist_get str_free
             texts swap strlist_get str_free
         end
@@ -1063,10 +1053,10 @@ end
 # their URIs and texts (string lists: __ls_texts_free).
 word __ls_texts
     lsp_docs dup strlist_len __ls_nopen! strlist_new
-    with uris texts in
+    let uris texts_ in
         0
-        while dup uris @ strlist_len < do
-            texts @ uris @ 2 pick strlist_get lsp_doc drop strlist_push texts swap !
+        while dup uris strlist_len < do
+            texts_ uris 2 pick strlist_get lsp_doc drop strlist_push texts_!
             1 +
         end
         drop
@@ -1080,8 +1070,8 @@ word __ls_texts
                         ua un lsp_doc nip nip not if
                             files over strlist_get file_read if
                                 let ta tn in
-                                    uris @ ua un strlist_push uris swap !
-                                    texts @ ta tn strlist_push texts swap !
+                                    uris ua un strlist_push uris!
+                                    texts_ ta tn strlist_push texts_!
                                 end
                             else
                                 2drop ua un str_free
@@ -1097,7 +1087,7 @@ word __ls_texts
                 files strlist_free
             end
         end
-        uris @ texts @
+        uris texts_
     end
 end
 
@@ -1139,10 +1129,10 @@ end
 word __ls_occurrences
     let na nn in
         json_new_array __ls_texts
-        with arr uris texts in
+        let arr uris texts in
             0
-            while dup uris @ strlist_len < do
-                texts @ over strlist_get uris @ 3 pick strlist_get
+            while dup uris strlist_len < do
+                texts over strlist_get uris 3 pick strlist_get
                 let ta tn ua un in
                     ta tn ll_tokens
                     let toks in
@@ -1156,7 +1146,7 @@ word __ls_occurrences
                                         toks i 0 ll_tok skip +
                                         let at in
                                             ta tn toks i at _ls_place ta tn toks i at nn + _ls_place lsp_range
-                                            ua un rot lsp_location arr @ swap json_push arr swap !
+                                            ua un rot lsp_location arr swap json_push arr!
                                         end
                                     end
                                 end
@@ -1170,8 +1160,8 @@ word __ls_occurrences
                 1 +
             end
             drop
-            uris @ texts @ __ls_texts_free
-            arr @
+            uris texts __ls_texts_free
+            arr
         end
     end
 end
@@ -1234,26 +1224,26 @@ end
 # The edits renaming the word everywhere it occurs; an error for a word
 # defined outside the workspace.
 word ls_rename
-    with p in
-        p @ __ls_name_at not if 2drop 0 ret end
-        2dup ll_global_part p @ __ls_local_places
-        with na nn part local in
+    let p in
+        p __ls_name_at not if 2drop 0 ret end
+        2dup ll_global_part p __ls_local_places
+        let na nn part local in
             # (a local's is its places' length)
-            local @ if
-                local @ 0 json_at "range" json_get dup "end" json_get "character" json_get json_int
-                swap "start" json_get "character" json_get json_int - part swap !
+            local if
+                local 0 json_at "range" json_get dup "end" json_get "character" json_get json_int
+                swap "start" json_get "character" json_get json_int - part!
             end
-            na @ nn @ let oa on in
-            part @ if nn part @ ! end
-            local @ if -1 else na @ nn @ ll_find end
-            with d in
-                d @ 0 >= if
-                    d @ 3 ll_def if
-                        ll_paths @ d @ 3 ll_def strlist_get
-                        with fa fn in
-                            ls_root @ 0 == fa @ fn @ ls_root @ ls_root_n @ starts_with? not or if
-                                128 strbuf_new "'" strbuf_append na @ nn @ strbuf_append
-                                "' is defined outside the workspace (" strbuf_append fa @ fn @ strbuf_append
+            na nn let oa on in
+            part if part nn! end
+            local if -1 else na nn ll_find end
+            let d in
+                d 0 >= if
+                    d 3 ll_def if
+                        ll_paths @ d 3 ll_def strlist_get
+                        let fa fn in
+                            ls_root @ 0 == fa fn ls_root @ ls_root_n @ starts_with? not or if
+                                128 strbuf_new "'" strbuf_append na nn strbuf_append
+                                "' is defined outside the workspace (" strbuf_append fa fn strbuf_append
                                 ")" strbuf_append
                                 let sb in LSP_INVALID_PARAMS sb strbuf_str lsp_fail sb strbuf_free end
                                 0 ret
@@ -1262,30 +1252,30 @@ word ls_rename
                     end
                 end
             end
-            p @ "newName" json_get json_str oa on part @ _ls_new_name
+            p "newName" json_get json_str oa on part _ls_new_name
             end
-            local @ dup not if drop na @ nn @ __ls_occurrences end json_new_object
-            with ra rn locs changes in
+            local dup not if drop na nn __ls_occurrences end json_new_object
+            let ra rn locs changes in
                 0
-                while dup locs @ json_len < do
-                    locs @ over json_at
+                while dup locs json_len < do
+                    locs over json_at
                     let loc in
                         loc "uri" json_get json_str
                         let ua un in
-                            changes @ ua un json_get 0 == if
-                                changes @ ua un json_new_array json_set changes swap !
+                            changes ua un json_get 0 == if
+                                changes ua un json_new_array json_set changes!
                             end
-                            changes @ ua un json_get
+                            changes ua un json_get
                             json_new_object "range" loc "range" json_get __ls_range_copy json_set
-                            "newText" ra @ rn @ json_new_str json_set
+                            "newText" ra rn json_new_str json_set
                             json_push drop
                         end
                     end
                     1 +
                 end
                 drop
-                locs @ json_free
-                json_new_object "changes" changes @ json_set
+                locs json_free
+                json_new_object "changes" changes json_set
             end
         end
     end
@@ -1297,7 +1287,7 @@ word ls_document_symbols
     let p in
         json_new_array
         p lsp_param_uri __ls_analyse not if ret end
-        with arr in
+        let arr in
             0
             while dup ll_ndefs < do
                 let d in
@@ -1307,9 +1297,9 @@ word ls_document_symbols
                             0 0 _ll_ftoks kw 0 ll_tok __ls_pos16 0 0 _ll_ftoks nt 1 ll_tok __ls_pos16 lsp_range
                             0 nt __ls_tok_range
                             let r sel in
-                                arr @ json_new_object "name" d ll_def_name json_new_str json_set
+                                arr json_new_object "name" d ll_def_name json_new_str json_set
                                 "kind" d 2 ll_def __ls_symbol_kind json_new_int json_set
-                                "range" r json_set "selectionRange" sel json_set json_push arr swap !
+                                "range" r json_set "selectionRange" sel json_set json_push arr!
                             end
                         end
                     end
@@ -1317,7 +1307,7 @@ word ls_document_symbols
                 end
             end
             drop
-            arr @
+            arr
         end
     end
 end
@@ -1345,12 +1335,12 @@ end
 # name (a string list) and its inputs and outputs (a dyn_arr, a pair each).
 word __ls_headers
     strlist_new 16 da_new 0
-    with a n names shapes at in
-        while at @ n @ < do
-            a @ at @ + n @ at @ - 10 index_of_byte
-            with e in
-                e @ 0 < if n @ at @ - e swap ! end
-                a @ at @ + e @ ltrim
+    let a n names_ shapes at in
+        while at n < do
+            a at + n at - 10 index_of_byte
+            let e in
+                e 0 < if n at - e! end
+                a at + e ltrim
                 let la ln in
                     ln 1 > if la u8@ 35 == else 0 end if
                         la 1 + ln 1 - 32 index_of_byte
@@ -1359,18 +1349,18 @@ word __ls_headers
                                 la 1 + sp + ln 1 - sp - ltrim __ls_shape
                                 let ni no ok in
                                     ok if
-                                        shapes @ ni da_push no da_push shapes swap !
-                                        names @ la 1 + sp strlist_push names swap !
+                                        shapes ni da_push no da_push shapes!
+                                        names_ la 1 + sp strlist_push names_!
                                     end
                                 end
                             end
                         end
                     end
                 end
-                at @ e @ + 1 + at swap !
+                at e + 1 + at!
             end
         end
-        names @ shapes @
+        names_ shapes
     end
 end
 
@@ -1393,42 +1383,42 @@ end
 # the query, or in mode 1 (an `effect:SHAPE` query) the documented words
 # whose effect has the shape.
 word __ls_symbols_in
-    with arr ua un ta tn qa qn mode in
+    let arr ua un ta tn qa qn mode in
         0 0 0 0 0
-        with qi qo names shapes ok in
-            mode @ if
-                qa @ 7 + qn @ 7 - __ls_shape ok swap ! qo swap ! qi swap !
-                ok @ not if arr @ ret end
-                ta @ tn @ __ls_headers shapes swap ! names swap !
+        let qi qo names_ shapes ok in
+            mode if
+                qa 7 + qn 7 - __ls_shape ok! qo! qi!
+                ok not if arr ret end
+                ta tn __ls_headers shapes! names_!
             end
-            ta @ tn @ ll_tokens
+            ta tn ll_tokens
             let toks in
                 0
-                while dup toks ll_ntoks 1 - < arr @ json_len 1000 < and do
+                while dup toks ll_ntoks 1 - < arr json_len 1000 < and do
                     dup let ti in
                         toks ti 4 ll_tok LK_WORD == toks ti 1 + 4 ll_tok LK_WORD == and if
-                            ta @ tn @ toks ti ll_text __ls_symbol_keyword
+                            ta tn toks ti ll_text __ls_symbol_keyword
                             # (enum.sl's forms: only in the first column, the
                             # words may be a program's own)
                             dup 10 == toks ti 3 ll_tok 0 != and if drop -1 end
                             let kind in
                                 kind 0 >= if
-                                    ta @ tn @ toks ti 1 + ll_text
+                                    ta tn toks ti 1 + ll_text
                                     let na nn in
-                                        mode @ if
-                                            ta @ tn @ toks ti 0 ll_tok _ll_effect_above
+                                        mode if
+                                            ta tn toks ti 0 ll_tok _ll_effect_above
                                             let s e has in
                                                 has if
-                                                    ta @ s + e s - __ls_shape
-                                                    let ni no known in known ni qi @ == and no qo @ == and end
-                                                else names @ shapes @ qi @ qo @ na nn __ls_shape_is? end
+                                                    ta s + e s - __ls_shape
+                                                    let ni no known in known ni qi == and no qo == and end
+                                                else names_ shapes qi qo na nn __ls_shape_is? end
                                             end
                                         else
                                             na nn to_lower
-                                            let xa xn in xa xn qa @ qn @ index_of 0 >= qn @ 0 == or xa xn str_free end
+                                            let xa xn in xa xn qa qn index_of 0 >= qn 0 == or xa xn str_free end
                                         end
                                         if
-                                            arr @ ua @ un @ ta @ tn @ toks ti 1 + na nn kind __ls_symbol_add arr swap !
+                                            arr ua un ta tn toks ti 1 + na nn kind __ls_symbol_add arr!
                                         end
                                     end
                                 end
@@ -1440,8 +1430,8 @@ word __ls_symbols_in
                 drop
                 toks da_free
             end
-            mode @ if names @ strlist_free shapes @ da_free end
-            arr @
+            mode if names_ strlist_free shapes da_free end
+            arr
         end
     end
 end
@@ -1473,18 +1463,18 @@ word ls_workspace_symbols
     let p in
         p "query" json_get json_str to_lower
         json_new_array __ls_texts
-        with qa qn arr uris texts in
-            qa @ qn @ "effect:" starts_with?
+        let qa qn arr uris texts in
+            qa qn "effect:" starts_with?
             let mode in
                 0
-                while dup uris @ strlist_len < arr @ json_len 1000 < and do
-                    arr @ uris @ 2 pick strlist_get texts @ 4 pick strlist_get qa @ qn @ mode
-                    __ls_symbols_in arr swap !
+                while dup uris strlist_len < arr json_len 1000 < and do
+                    arr uris 2 pick strlist_get texts 4 pick strlist_get qa qn mode
+                    __ls_symbols_in arr!
                     1 +
                 end
                 drop
-                uris @ texts @ __ls_texts_free qa @ qn @ str_free
-                arr @
+                uris texts __ls_texts_free qa qn str_free
+                arr
             end
         end
     end
@@ -1508,19 +1498,19 @@ end
 # The document as l2 fmt writes it: one edit of the whole text (none when
 # it is formatted).
 word ls_formatting
-    with p in
-        p @ lsp_param_uri lsp_doc not if 2drop json_new_array ret end
-        with ta tn in
-            ta @ tn @ l2fmt_format
-            with fa fn in
+    let p in
+        p lsp_param_uri lsp_doc not if 2drop json_new_array ret end
+        let ta tn in
+            ta tn l2fmt_format
+            let fa fn in
                 json_new_array
-                fa @ fn @ ta @ tn @ streq if fa @ fn @ str_free ret end
-                ta @ tn @ tn @ lsp_position
-                with el ec in
-                    json_new_object "range" 0 0 el @ ec @ lsp_range json_set "newText" fa @ fn @ json_new_str json_set
+                fa fn ta tn streq if fa fn str_free ret end
+                ta tn tn lsp_position
+                let el ec in
+                    json_new_object "range" 0 0 el ec lsp_range json_set "newText" fa fn json_new_str json_set
                     json_push
                 end
-                fa @ fn @ str_free
+                fa fn str_free
             end
         end
     end
@@ -1550,18 +1540,18 @@ word ls_signature_help
                             let la ln in
                                 json_new_array
                                 ea en d ll_def_name _ll_items
-                                with params ins outs ok in
-                                    ok @ if
+                                let params ins outs ok in
+                                    ok if
                                         0
-                                        while dup ins @ strlist_len < do
-                                            params @ json_new_object "label" ins @ 5 pick strlist_get json_new_str json_set
-                                            json_push params swap !
+                                        while dup ins strlist_len < do
+                                            params json_new_object "label" ins 5 pick strlist_get json_new_str json_set
+                                            json_push params!
                                             1 +
                                         end
                                         drop
-                                        ins @ strlist_free outs @ strlist_free
+                                        ins strlist_free outs strlist_free
                                     end
-                                    json_new_object "label" la ln json_new_str json_set "parameters" params @ json_set
+                                    json_new_object "label" la ln json_new_str json_set "parameters" params json_set
                                     la ln str_free
                                     let sig in
                                         json_new_object "signatures" json_new_array sig json_push json_set
@@ -1591,14 +1581,14 @@ end
 #__ls_chars [*, text, text_len, offset | n] -> [* | offset]
 # The offset N characters on (UTF-8 sequences; the text's end at most).
 word __ls_chars
-    with ta tn off k in
-        k @ for
-            off @ tn @ < if
-                off off @ 1 + !
-                while off @ tn @ < if ta @ off @ + u8@ 0xc0 band 0x80 == else 0 end do off off @ 1 + ! end
+    let ta tn off k in
+        k for
+            off tn < if
+                off 1 + off!
+                while off tn < if ta off + u8@ 0xc0 band 0x80 == else 0 end do off 1 + off! end
             end
         end
-        off @
+        off
     end
 end
 
@@ -1849,83 +1839,83 @@ end
 # The compiler's output and model for the open document (both freed): its
 # diagnostics sent, their fixes kept for code actions.
 word __ls_publish
-    with ua un ma mn oa on in
-        ua @ un @ lsp_doc not if 2drop ma @ mn @ str_free oa @ on @ str_free ret end
-        ua @ un @ __ls_analyse drop
-        ua @ un @ __ls_path
-        with ta tn pa pn in
+    let ua un ma mn oa on in
+        ua un lsp_doc not if 2drop ma mn str_free oa on str_free ret end
+        ua un __ls_analyse drop
+        ua un __ls_path
+        let ta tn pa pn in
             json_new_array json_new_array
-            with diags kept in
-                oa @ on @ lines
-                with sl in
+            let diags kept in
+                oa on lines
+                let sl in
                     0
-                    while dup sl @ strlist_len < do
-                        sl @ over strlist_get trim
+                    while dup sl strlist_len < do
+                        sl over strlist_get trim
                         2dup "{" starts_with? if json_parse else 2drop 0 end
-                        with r in
-                            r @ if r @ rp_find else 0 end
+                        let r_ in
+                            r_ if r_ rp_find else 0 end
                             let f in
                                 f if
-                                    diags @ kept @ ta @ tn @ pa @ pn @ r @ f __ls_repeated
-                                    f rp_find_free r @ json_free r 0 !
+                                    diags kept ta tn pa pn r_ f __ls_repeated
+                                    f rp_find_free r_ json_free 0 r_!
                                 end
                             end
-                            r @ if
-                                r @ "line" json_get json_int r @ "column" json_get json_int r @ "length" json_get json_int
-                                r @ "path" json_get json_str
-                                with l c k fa fn in
-                                    fn @ if fa @ fn @ pa @ pn @ streq not if l 1 ! c 1 ! k 1 ! end end
-                                    l @ 0 == if
-                                        r @ "message" json_get json_str __ls_word_named
+                            r_ if
+                                r_ "line" json_get json_int r_ "column" json_get json_int r_ "length" json_get json_int
+                                r_ "path" json_get json_str
+                                let l c_ k fa fn in
+                                    fn if fa fn pa pn streq not if 1 l! 1 c_! 1 k! end end
+                                    l 0 == if
+                                        r_ "message" json_get json_str __ls_word_named
                                         let d in
                                             d 0 >= if
                                                 0 _ll_ftoks 0 d 4 ll_def ll_tok_index
                                                 let toks i in
-                                                    toks i 2 ll_tok 1 + l swap !
-                                                    toks i 0 ll_tok ta @ tn @ toks i 2 ll_tok 0 lsp_offset
+                                                    toks i 2 ll_tok 1 + l!
+                                                    toks i 0 ll_tok ta tn toks i 2 ll_tok 0 lsp_offset
                                                     let at ls in
-                                                        ta @ ls + at ls - utf8_count 1 + c swap !
+                                                        ta ls + at ls - utf8_count 1 + c_!
                                                     end
                                                 end
                                             end
                                         end
                                     end
-                                    l @ 1 max l swap ! c @ 1 max c swap !
-                                    json_new_object "range" ta @ tn @ l @ c @ k @ __ls_where json_set
-                                    "severity" r @ "severity" json_get json_str __ls_severity json_new_int json_set
-                                    r @ "code" json_get json_str
+                                    l 1 max l! c_ 1 max c_!
+                                    json_new_object "range" ta tn l c_ k __ls_where json_set
+                                    "severity" r_ "severity" json_get json_str __ls_severity json_new_int json_set
+                                    r_ "code" json_get json_str
                                     let ca cn in
                                         cn if "code" ca cn json_new_str json_set end
                                     end
                                     "source" "l2" json_new_str json_set
-                                    "message" r @ "message" json_get json_str json_new_str json_set
+                                    "message" r_ "message" json_get json_str json_new_str json_set
                                     let dg in
-                                        r @ "related" json_get dup if json_len end if dg r @ ta @ tn @ pa @ pn @ __ls_related end
-                                        diags @ dg json_push drop
-                                        r @ "fixes" json_get json_len if
-                                            kept @ json_new_object "range" dg "range" json_get __ls_range_copy json_set
-                                            "message" r @ "message" json_get json_str json_new_str json_set
-                                            "fixes" ta @ tn @ r @ "fixes" json_get __ls_fix_edits json_set json_push drop
+                                        r_ "related" json_get dup if json_len end if dg r_ ta tn pa pn __ls_related end
+                                        diags dg json_push drop
+                                        r_ "fixes" json_get json_len if
+                                            kept json_new_object "range" dg "range" json_get __ls_range_copy json_set
+                                            "message" r_ "message" json_get json_str json_new_str json_set
+                                            "fixes" ta tn r_ "fixes" json_get __ls_fix_edits json_set json_push drop
                                         end
                                     end
                                 end
-                                r @ json_free
+                                r_ json_free
                             end
                         end
                         1 +
                     end
                     drop
-                    sl @ strlist_free
+                    sl strlist_free
                 end
-                oa @ on @ str_free
-                ls_diags @ ua @ un @ smap_find if json_free else drop end
-                ls_diags @ ua @ un @ kept @ smap_set ls_diags!
+                oa on str_free
+                ls_diags @ ua un smap_find if json_free else drop end
+                ls_diags @ ua un kept smap_set ls_diags!
                 "textDocument/publishDiagnostics"
-                json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" diags @ json_set
+                json_new_object "uri" ua un json_new_str json_set "diagnostics" diags json_set
                 lsp_notify
-                ua @ un @ ma @ mn @ __ls_set_model
+                ua un ma mn __ls_set_model
             end
-            pa @ pn @ str_free
+            pa pn str_free
         end
     end
 end
@@ -1934,28 +1924,28 @@ end
 # The compiler's fixes as text edits of the document.
 word __ls_fix_edits
     json_new_array
-    with ta tn fx arr in
+    let ta tn fx arr in
         0
-        while dup fx @ json_len < do
-            fx @ over json_at
+        while dup fx json_len < do
+            fx over json_at
             let f in
-                ta @ tn @ f "line" json_get json_int f "column" json_get json_int __ls_place
+                ta tn f "line" json_get json_int f "column" json_get json_int __ls_place
                 let off in
-                    ta @ tn @ off lsp_position ta @ tn @ ta @ tn @ off f "length" json_get json_int __ls_chars lsp_position
+                    ta tn off lsp_position ta tn ta tn off f "length" json_get json_int __ls_chars lsp_position
                     lsp_range
                     let rg in
-                        arr @ json_new_object "range" rg json_set
+                        arr json_new_object "range" rg json_set
                         "newText" f "replacement" json_get json_str json_new_str json_set
                         # (the compiler's: it is what was meant)
                         f "certain" json_get dup if json_bool end if "certain" 1 json_new_bool json_set end
-                        json_push arr swap !
+                        json_push arr!
                     end
                 end
             end
             1 +
         end
         drop
-        arr @
+        arr
     end
 end
 
@@ -2145,10 +2135,10 @@ word __ls_fix_actions
     let p in
         json_new_array
         p lsp_param_uri
-        with arr ua un in
+        let arr ua un in
             # (the fixes come from the document's current diagnostics)
-            ls_dirty @ ua @ un @ strlist_contains? ua @ un @ __ls_job_of? or if __ls_settle end
-            ls_diags @ ua @ un @ smap_find not if drop arr @ ret end
+            ls_dirty @ ua un strlist_contains? ua un __ls_job_of? or if __ls_settle end
+            ls_diags @ ua un smap_find not if drop arr ret end
             p "range" json_get
             let kept rg in
                 0
@@ -2157,14 +2147,14 @@ word __ls_fix_actions
                     let k in
                         k "range" json_get "start" __ls_lc rg "end" __ls_lc __ls_before?
                         rg "start" __ls_lc k "range" json_get "end" __ls_lc __ls_before? and k "fixes" json_get 0 != and if
-                            arr @ ua @ un @ k __ls_fixes_of arr swap !
+                            arr ua un k __ls_fixes_of arr!
                         end
                     end
                     1 +
                 end
                 drop
             end
-            arr @
+            arr
         end
     end
 end
@@ -2274,7 +2264,7 @@ word ls_folding
     let p in
         json_new_array
         p lsp_param_uri __ls_analyse not if ret end
-        with arr in
+        let arr in
             0 _ll_ftoks
             let toks in
                 # (definitions)
@@ -2288,8 +2278,8 @@ word ls_folding
                                     toks e 2 ll_tok
                                     let l2 in
                                         l2 l1 > if
-                                            arr @ json_new_object "startLine" l1 json_new_int json_set
-                                            "endLine" l2 json_new_int json_set json_push arr swap !
+                                            arr json_new_object "startLine" l1 json_new_int json_set
+                                            "endLine" l2 json_new_int json_set json_push arr!
                                         end
                                     end
                                 end
@@ -2301,7 +2291,7 @@ word ls_folding
                 drop
                 # (asm and quoted bodies; comment runs)
                 -1 -1
-                with first last in
+                let first last_ in
                     0
                     while dup toks ll_ntoks < do
                         let i in
@@ -2312,17 +2302,17 @@ word ls_folding
                                     0 _ll_ftext toks i toks i 1 ll_tok _ls_place drop
                                     let l1 l2 in
                                         l2 l1 > if
-                                            arr @ json_new_object "startLine" l1 json_new_int json_set
-                                            "endLine" l2 json_new_int json_set json_push arr swap !
+                                            arr json_new_object "startLine" l1 json_new_int json_set
+                                            "endLine" l2 json_new_int json_set json_push arr!
                                         end
                                     end
                                 end
                                 kind LK_COMMENT == if
                                     toks i 2 ll_tok
                                     let l in
-                                        l last @ 1 + == if last l ! else
-                                            last @ first @ > if arr @ first @ last @ __ls_comment_fold arr swap ! end
-                                            first l ! last l !
+                                        l last_ 1 + == if l last_! else
+                                            last_ first > if arr first last_ __ls_comment_fold arr! end
+                                            l first! l last_!
                                         end
                                     end
                                 end
@@ -2331,10 +2321,10 @@ word ls_folding
                         end
                     end
                     drop
-                    last @ first @ > if arr @ first @ last @ __ls_comment_fold arr swap ! end
+                    last_ first > if arr first last_ __ls_comment_fold arr! end
                 end
             end
-            arr @
+            arr
         end
     end
 end
@@ -2359,22 +2349,22 @@ const ST_TYPE 7
 const ST_PROPERTY 8
 const ST_COMPTIME 9     # a word marked immediate or compile-only
 const ST_ASM 10         # an :asm word
-const ST_LOCAL 11       # a with's name or a named loop's, in its block
+const ST_LOCAL 11       # a let's name or a named loop's, in its block
 
 #__ls_legend [*] -> [* | legend]
 word __ls_legend
     json_new_object "tokenTypes"
     "keyword function macro variable number string comment type property compileTime asm local" split_ws
     json_new_array
-    with sl arr in
+    let sl arr in
         0
-        while dup sl @ strlist_len < do
-            arr @ sl @ 2 pick strlist_get json_new_str json_push arr swap !
+        while dup sl strlist_len < do
+            arr sl 2 pick strlist_get json_new_str json_push arr!
             1 +
         end
         drop
-        sl @ strlist_free
-        arr @
+        sl strlist_free
+        arr
     end
     json_set "tokenModifiers" json_new_array json_set
 end
@@ -2394,20 +2384,20 @@ end
 word __ls_def_end
     let f i in
         0 i 1 +
-        with depth j in
-            while j @ f _ll_ftoks ll_ntoks < do
-                f j @ _ll_tok_kind LK_WORD == if
-                    f j @ _ll_tok_text
+        let depth j in
+            while j f _ll_ftoks ll_ntoks < do
+                f j _ll_tok_kind LK_WORD == if
+                    f j _ll_tok_text
                     let a n in
                         a n "end" streq a n "again" streq or a n "elif" streq or if
-                            depth @ 0 == if j @ ret end
-                            depth depth @ 1 - !
+                            depth 0 == if j ret end
+                            depth 1 - depth!
                         elif a n __ls_opener? a n "if" streq or if
-                            depth depth @ 1 + !
+                            depth 1 + depth!
                         end
                     end
                 end
-                j j @ 1 + !
+                j 1 + j!
             end
             -1
         end
@@ -2510,94 +2500,93 @@ end
 
 #__ls_mark_locals [*] -> [* | flags]
 # Per token of the document (8 bytes each), 1 where it names a local:
-# a with's or let's names (to its in), a named for, upto or range's (NAME
-# in), a variant's fields' or the value's a match clause names, and their uses in the
+# a let's names (to its in), a named for's or range's (NAME in), a variant's fields' or the value's a match clause names, and their uses in the
 # block, the operands an :asm word declares (-1: its declaration's * and
 # ->). Macro bodies are skipped. The tokens of enum.sl's forms have
 # their semantic type, 2 added.
 word __ls_mark_locals
     0 _ll_ftoks ll_ntoks dup 8 * 8 + halloc strlist_new 16 da_new 0 0
-    with nt flags locs blk i def in
-        nt @ upto flags @ swap 8 * + 0 ! end
-        while i @ nt @ < do
-            0 i @ __ls_word_at? if
-                0 i @ _ll_tok_text
-                with a n in
-                    0 i @ _ll_form? if
-                        flags @ i @ __ls_mark_form i swap !
-                    elif i @ __ls_clause? if
-                        i i @ 1 + !
-                        while 0 i @ __ls_word_at? do
-                            locs @ 0 i @ _ll_tok_text strlist_push locs swap !
-                            flags @ i @ 8 * + 1 !
-                            i i @ 1 + !
+    let nt flags locs blk i def in
+        nt for j in j flags swap 8 * + 0 ! end
+        while i nt < do
+            0 i __ls_word_at? if
+                0 i _ll_tok_text
+                let a n in
+                    0 i _ll_form? if
+                        flags i __ls_mark_form i!
+                    elif i __ls_clause? if
+                        i 1 + i!
+                        while 0 i __ls_word_at? do
+                            locs 0 i _ll_tok_text strlist_push locs!
+                            flags i 8 * + 1 !
+                            i 1 + i!
                         end
-                    elif a @ n @ "with" streq a @ n @ "let" streq or if
-                        blk @ locs @ strlist_len da_push blk swap !
-                        i i @ 1 + !
-                        while 0 i @ __ls_word_at? if 0 i @ "in" _ll_tok_is? not else 0 end do
-                            locs @ 0 i @ _ll_tok_text 58 _ll_cut strlist_push locs swap !
-                            flags @ i @ 8 * + 1 !
-                            i i @ 1 + !
+                    elif a n "let" streq if
+                        blk locs strlist_len da_push blk!
+                        i 1 + i!
+                        while 0 i __ls_word_at? if 0 i "in" _ll_tok_is? not else 0 end do
+                            locs 0 i _ll_tok_text 58 _ll_cut strlist_push locs!
+                            flags i 8 * + 1 !
+                            i 1 + i!
                         end
-                        i i @ 1 + !
-                    elif a @ n @ "for" streq a @ n @ "upto" streq or a @ n @ "range" streq or if
-                        blk @ locs @ strlist_len da_push blk swap !
-                        0 i @ 1 + __ls_word_at? 0 i @ 2 + "in" _ll_tok_is? and if
-                            locs @ 0 i @ 1 + _ll_tok_text strlist_push locs swap !
-                            flags @ i @ 1 + 8 * + 1 !
-                            i i @ 3 + !
+                        i 1 + i!
+                    elif a n "for" streq a n "range" streq or if
+                        blk locs strlist_len da_push blk!
+                        0 i 1 + __ls_word_at? 0 i 2 + "in" _ll_tok_is? and if
+                            locs 0 i 1 + _ll_tok_text strlist_push locs!
+                            flags i 1 + 8 * + 1 !
+                            i 3 + i!
                         else
-                            i i @ 1 + !
+                            i 1 + i!
                         end
-                    elif a @ n @ "macro" streq if
-                        while i @ nt @ < if 0 i @ _ll_tok_kind LK_PUNCT == if 0 i @ _ll_tok_text ";" streq not else 1 end else 0 end do
-                            i i @ 1 + !
+                    elif a n "macro" streq if
+                        while i nt < if 0 i _ll_tok_kind LK_PUNCT == if 0 i _ll_tok_text ";" streq not else 1 end else 0 end do
+                            i 1 + i!
                         end
-                        i i @ 1 + !
-                    elif a @ n @ "end" streq a @ n @ "again" streq or a @ n @ "elif" streq or if
-                        blk @ da_len if blk @ da_pop let b2 v in locs @ v 2 * da_truncate locs swap ! blk b2 ! end end
-                        i i @ 1 + !
-                    elif a @ n @ __ls_opener? a @ n @ "if" streq or if
-                        blk @ locs @ strlist_len da_push blk swap !
-                        a @ n @ "word" streq a @ n @ "struct" streq or a @ n @ "cstruct" streq or a @ n @ "cunion" streq or def swap !
-                        i i @ 1 + !
-                    elif a @ n @ ":asm" streq if
+                        i 1 + i!
+                    elif a n "end" streq a n "again" streq or a n "elif" streq or if
+                        blk da_len if blk da_pop let b2 v in locs v 2 * da_truncate locs! b2 blk! end end
+                        i 1 + i!
+                    elif a n __ls_opener? a n "if" streq or if
+                        blk locs strlist_len da_push blk!
+                        a n "word" streq a n "struct" streq or a n "cstruct" streq or a n "cunion" streq or def!
+                        i 1 + i!
+                    elif a n ":asm" streq if
                         # (the operands it declares)
-                        0 _ll_ftoks i @ ll_asm_decl_end
+                        0 _ll_ftoks i ll_asm_decl_end
                         let j in
-                            j i @ - 2 - 0 max upto k in
-                                i @ 2 + k +
+                            j i - 2 - 0 max for k in
+                                i 2 + k +
                                 let o in
-                                    flags @ o 8 * + 0 _ll_ftext 0 _ll_ftoks o ll_asm_operand? if 1 else -1 end !
+                                    flags o 8 * + 0 _ll_ftext 0 _ll_ftoks o ll_asm_operand? if 1 else -1 end !
                                 end
                             end
-                            i j !
+                            j i!
                         end
-                    elif a @ n @ __ls_word_bits LW_NAMES band if
-                        def 1 ! i i @ 1 + !
+                    elif a n __ls_word_bits LW_NAMES band if
+                        1 def! i 1 + i!
                     else
-                        def @ if
-                            def 0 !
-                        elif locs @ a @ n @ __ls_local? i @ __ls_quotation? not and if
-                            flags @ i @ 8 * + 1 !
+                        def if
+                            0 def!
+                        elif locs a n __ls_local? i __ls_quotation? not and if
+                            flags i 8 * + 1 !
                         end
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                 end
             else
-                0 i @ nt @ _ll_clause_name
+                0 i nt _ll_clause_name
                 let k in
                     k 0 > if
-                        locs @ 0 k _ll_tok_text 58 _ll_cut strlist_push locs swap !
-                        flags @ k 8 * + 1 !
+                        locs 0 k _ll_tok_text 58 _ll_cut strlist_push locs!
+                        flags k 8 * + 1 !
                     end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
         end
-        locs @ strlist_free blk @ da_free
-        flags @
+        locs strlist_free blk da_free
+        flags
     end
 end
 
@@ -2651,27 +2640,27 @@ word ls_semantic_tokens
             __ls_mark_locals __ls_sem_locals!
             __ls_sem_ct @ if __ls_sem_ct @ da_clear __ls_sem_ct! else 16 da_new __ls_sem_ct! end
             0 _ll_ftoks 0 0 0
-            with arr toks pl pc i in
-                while i @ toks @ ll_ntoks < do
-                    i @ __ls_token_type
+            let arr toks pl pc i in
+                while i toks ll_ntoks < do
+                    i __ls_token_type
                     let t in
                         t 0 >= if
-                            0 _ll_ftext toks @ i @ toks @ i @ 0 ll_tok _ls_place
-                            0 _ll_ftext toks @ i @ toks @ i @ 1 ll_tok _ls_place
+                            0 _ll_ftext toks i toks i 0 ll_tok _ls_place
+                            0 _ll_ftext toks i toks i 1 ll_tok _ls_place
                             let l1 c1 l2 c2 in
                                 l1 l2 == if
-                                    arr @ l1 pl @ - json_new_int json_push
-                                    l1 pl @ == if c1 pc @ - else c1 end json_new_int json_push
+                                    arr l1 pl - json_new_int json_push
+                                    l1 pl == if c1 pc - else c1 end json_new_int json_push
                                     c2 c1 - json_new_int json_push t json_new_int json_push 0 json_new_int json_push drop
-                                    pl l1 ! pc c1 !
+                                    l1 pl! c1 pc!
                                 end
                             end
                         end
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
                 __ls_sem_locals @ hfree 0 __ls_sem_locals!
-                arr @
+                arr
             end
         end
         let data in
@@ -2708,29 +2697,29 @@ word ls_inlay_hints
             p "range" json_get
             dup "start" json_get "line" json_get json_int swap "end" json_get "line" json_get json_int
             0 _ll_ftoks 0
-            with arr l1 l2 toks d in
-                while d @ ll_ndefs < do
-                    d @ 3 ll_def 0 == d @ 2 ll_def LD_WORD == and if d @ l1 @ l2 @ __ls_body_in? else 0 end if
-                        d @ ll_stack_rows
+            let arr l1 l2 toks d in
+                while d ll_ndefs < do
+                    d 3 ll_def 0 == d 2 ll_def LD_WORD == and if d l1 l2 __ls_body_in? else 0 end if
+                        d ll_stack_rows
                         let rows in
                             0
                             while dup rows da_len < do
                                 let r in
-                                    rows r da_get toks @ over 2 ll_tok
+                                    rows r da_get toks over 2 ll_tok
                                     let k line in
                                         # (the line's last row; in the range)
                                         r 2 + rows da_len < if
-                                            toks @ rows r 2 + da_get 2 ll_tok line ==
+                                            toks rows r 2 + da_get 2 ll_tok line ==
                                         else
                                             0
                                         end
-                                        not line l1 @ >= and line l2 @ <= and if
-                                            0 _ll_ftext toks @ k toks @ k 1 ll_tok _ls_place
+                                        not line l1 >= and line l2 <= and if
+                                            0 _ll_ftext toks k toks k 1 ll_tok _ls_place
                                             rows r 1 + da_get ll_stack_text
                                             let hl hc sa sn in
-                                                arr @ json_new_object "position" hl hc lsp_pos json_set
+                                                arr json_new_object "position" hl hc lsp_pos json_set
                                                 "label" sa sn json_new_str json_set "kind" 1 json_new_int json_set
-                                                "paddingLeft" 1 json_new_bool json_set json_push arr swap !
+                                                "paddingLeft" 1 json_new_bool json_set json_push arr!
                                                 sa sn str_free
                                             end
                                         end
@@ -2742,9 +2731,9 @@ word ls_inlay_hints
                             rows ll_rows_free
                         end
                     end
-                    d d @ 1 + !
+                    d 1 + d!
                 end
-                arr @
+                arr
             end
         end
     end
@@ -3011,33 +3000,33 @@ end
 word l2lsp_run
     _ll_set_root
     0 0 0
-    with args i stack defs in
-        while i @ args @ strlist_len < do
-            args @ i @ strlist_get
+    let args i stack defs in
+        while i args strlist_len < do
+            args i strlist_get
             let a n in
                 a n "-h" streq a n "--help" streq or if __ll_usage 0 ret end
-                i @ 1 + args @ strlist_len < if
+                i 1 + args strlist_len < if
                     a n "--compiler" streq if
-                        args @ i @ 1 + strlist_get str_copy ls_compiler_n! ls_compiler! i i @ 2 + ! continue
+                        args i 1 + strlist_get str_copy ls_compiler_n! ls_compiler! i 2 + i! continue
                     end
                     a n "--root" streq if
-                        args @ i @ 1 + strlist_get realpath 0 != if
-                            2drop "l2lsp: no directory " args @ i @ 1 + strlist_get str_cat eputs 2 ret
+                        args i 1 + strlist_get realpath 0 != if
+                            2drop "l2lsp: no directory " args i 1 + strlist_get str_cat eputs 2 ret
                         end
-                        ll_root_n! ll_root! i i @ 2 + ! continue
+                        ll_root_n! ll_root! i 2 + i! continue
                     end
                     a n "-W" streq if
-                        ls_lints @ dup 0 == if drop strlist_new end args @ i @ 1 + strlist_get strlist_push ls_lints!
-                        i i @ 2 + ! continue
+                        ls_lints @ dup 0 == if drop strlist_new end args i 1 + strlist_get strlist_push ls_lints!
+                        i 2 + i! continue
                     end
-                    a n "--defs" streq if defs i @ 1 + ! i i @ 2 + ! continue end
+                    a n "--defs" streq if i 1 + defs! i 2 + i! continue end
                 end
-                i @ 2 + args @ strlist_len < a n "--stack" streq and if stack i @ 1 + ! i i @ 3 + ! continue end
+                i 2 + args strlist_len < a n "--stack" streq and if i 1 + stack! i 3 + i! continue end
                 "l2 lsp: unknown option " a n str_cat a n __LL_OPTIONS did_you_mean dup 0 == if 2drop " (l2 lsp --help lists them)" end str_cat eputs 2 ret
             end
         end
-        stack @ if args @ stack @ strlist_get args @ stack @ 1 + strlist_get ll_print_stack ret end
-        defs @ if args @ defs @ strlist_get ll_print_defs ret end
+        stack if args stack strlist_get args stack 1 + strlist_get ll_print_stack ret end
+        defs if args defs strlist_get ll_print_defs ret end
         ls_compiler @ 0 == if
             ll_root @ ll_root_n @ "selfhost/l2s" path_join 2dup exists? if
                 ls_compiler_n! ls_compiler!
@@ -3053,11 +3042,11 @@ end
 # l2lsp_run on the program's arguments (after its name).
 word l2lsp_main
     strlist_new 1
-    with sl i in
-        while i @ argc < do
-            sl @ i @ arg strlist_push sl swap !
-            i i @ 1 + !
+    let sl i in
+        while i argc < do
+            sl i arg strlist_push sl!
+            i 1 + i!
         end
-        sl @ l2lsp_run
+        sl l2lsp_run
     end
 end

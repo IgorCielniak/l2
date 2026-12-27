@@ -640,7 +640,7 @@ word page-new
             t.keyed@ t.rowid@ 0 >= or not p.extra!  0 p.col!
             -1 p.sort_col! 0 p.sort_desc! 0 p.finder! -1 p.find_col!
             0 p.last! 0 p.middle! 0 p.stale!  64 strbuf_new p.broken!  64 strbuf_new p.title!
-            q( p app | p @ app @ page-cell ) tui_table_new let table:TuiTable in
+            q( p app | p app page-cell ) tui_table_new let table:TuiTable in
                 table p.table!
                 p.extra@ if table "rowid" 5 TUI_COL_FIT TUI_COL_RIGHT bor tui_table_column end
                 t sq_column_count for i in
@@ -652,8 +652,8 @@ word page-new
                 end
                 TUI_BOLD table.sel_attr!  TUI_BOLD TUI_UNDERLINE bor table.title_attr!  2 table.gap!
                 t sq_column_count p.extra@ + 2 > table.fixed!
-                q( p app | p @ app @ page-look ) table.style!
-                q( app | let col dir in app @ col app @ App.page@ Page.extra@ - dir 0 < page-sort end ) table.sorter!
+                q( p app | p app page-look ) table.style!
+                q( app | let col dir in app col app App.page@ Page.extra@ - dir 0 < page-sort end ) table.sorter!
             end
             p page-names
             p app.page!  View.rows app.view!
@@ -1321,7 +1321,7 @@ end
 word answer-new
     let app:App in
         app.answer@ if app.answer@ table-free end
-        q( app | app @ answer-cell ) tui_table_new let t:TuiTable in
+        q( app | app answer-cell ) tui_table_new let t:TuiTable in
             t app.answer!  0 app.sized!  0 app.answer_col!
             app.query@ let q:DbQuery in
                 q.width@ for i in t q i dbq_name dup 40 min 3 max TUI_COL_FIT tui_table_column end
@@ -1329,7 +1329,7 @@ word answer-new
                 q.restarts@ app.restarts!
             end
             TUI_BOLD t.sel_attr!  TUI_BOLD TUI_UNDERLINE bor t.title_attr!  2 t.gap!
-            q( app | app @ answer-look ) t.style!
+            q( app | app answer-look ) t.style!
         end
     end
 end
@@ -2381,15 +2381,15 @@ Enter  v                      the row as a card, all values whole;
                               ] and [ go to the next and the one before
 /  n  N                       search all columns for a text, the next, the one before
                               (at the end it goes on from the start)
-=                             only rows with this value in the column
-f                             only rows with a value that is typed
+=                             only rows let this value in the column
+f                             only rows with a &value that is typed
 &                             only rows that have a text somewhere
 s                             sort by the column; once more: the greatest first
 S                             the table's own order again
 o                             the row in another table that a cyan value refers to
 Backspace                     back to the page before
 g                             go to a rowid; when sorted, to a value or a row's number
-y  Y                          copy the value, the row (with tabs)
+y  Y                          copy the &value, the row (with tabs)
 w                             wide columns, or not
 i                             about the table
 r                             read again, sort again
@@ -2893,7 +2893,7 @@ word app-new
         32 da_new app.items!  tui_input_new app.input!  32 strbuf_new app.words!
         tui_view_new app.text!  64 strbuf_new app.said!
         tui_input_new app.line!  64 strbuf_new app.asked!  64 strbuf_new app.wrong!  64 strbuf_new app.draft!  strlist_new app.past!
-        q( app | app @ item-cell ) tui_table_new let table:TuiTable in
+        q( app | app item-cell ) tui_table_new let table:TuiTable in
             table app.list!
             table "NAME" 12 TUI_COL_FIT tui_table_column
             table "KIND" 5 TUI_COL_FIT tui_table_column
@@ -2902,15 +2902,15 @@ word app-new
             table "INDEXES" 7 TUI_COL_NUMBER TUI_COL_DOWN bor tui_table_column
             table "COLUMNS" 10 TUI_COL_REST tui_table_column
             2 table.gap!  1 table.fixed!
-            q( app | app @ item-value ) table.values!
+            q( app | app item-value ) table.values!
             q( app | let row col attr in
                 attr if attr
-                elif app @ row item-at Item.ix@ col 5 == or if TUI_DIM
+                elif app row item-at Item.ix@ col 5 == or if TUI_DIM
                 else 0 end
             end ) table.style!
         end
         dbe_new app.edits!  32 da_new app.lines!
-        q( app | app @ change-cell ) tui_table_new let table:TuiTable in
+        q( app | app change-cell ) tui_table_new let table:TuiTable in
             table app.changes!
             table "WHAT" 6 TUI_COL_FIT tui_table_column
             table "TABLE" 5 TUI_COL_FIT tui_table_column
@@ -2920,17 +2920,17 @@ word app-new
             table "WILL BE" 10 TUI_COL_REST tui_table_column
             2 table.gap!  0 table.fixed!
             q( app | let row col attr in
-                attr if attr elif col 5 == if TUI_YELLOW tui_color else app @ row change-look end
+                attr if attr elif col 5 == if TUI_YELLOW tui_color else app row change-look end
             end ) table.style!
         end
-        q( app | app @ form-cell ) tui_table_new let table:TuiTable in
+        q( app | app form-cell ) tui_table_new let table:TuiTable in
             table app.form!
             table "COLUMN" 8 TUI_COL_FIT tui_table_column
             table "TYPE" 4 TUI_COL_FIT tui_table_column
             table "VALUE" 10 TUI_COL_REST tui_table_column
             2 table.gap!
             q( app | let row col attr in
-                attr if attr elif app @ App.edits@ app @ App.edit@ dbe_row row dbe_given if 0 else TUI_DIM end
+                attr if attr elif app App.edits@ app App.edit@ dbe_row row dbe_given if 0 else TUI_DIM end
             end ) table.style!
         end
         app

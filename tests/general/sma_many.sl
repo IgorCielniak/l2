@@ -9,18 +9,18 @@ import ../../stdlib/sma.sl
 word main
     20000 8 * alloc
     let v in
-        20000 upto i in
+        20000 for i in
             i 8 * 8 + salloc dup i ! v i 8 * + swap !
         end
         0
-        20000 upto i in
+        20000 for i in
             i 2 % 0 == if
                 v i 8 * + @ dup @ i == if swap 1 + swap end sfree
             end
         end
         puti cr                              # 10000: they held their numbers
         0
-        20000 upto i in
+        20000 for i in
             i 2 % if v i 8 * + @ @ i == if 1 + end end
         end
         puti cr                              # 10000
@@ -28,7 +28,7 @@ word main
         1234 as ptr sfree
         0
         # the others grown (their numbers kept), then all freed from the last
-        20000 upto i in
+        20000 for i in
             i 2 % if
                 v i 8 * + dup @ 400 srealloc
                 dup @ i == if rot 1 + -rot end
@@ -36,7 +36,7 @@ word main
             end
         end
         puti cr                              # 10000
-        20000 upto i in
+        20000 for i in
             19999 i - 2 % if v 19999 i - 8 * + @ sfree end
         end
         v 20000 8 * free

@@ -14,7 +14,7 @@ word run-twice dup >r qcall r> qcall end
 word apply-to-ten 10 swap qcall end
 
 word adder
-    with n in q( n | n @ + ) end
+    let n in q( n | n + ) end
 end
 
 word main

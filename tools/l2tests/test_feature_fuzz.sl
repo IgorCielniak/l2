@@ -1,4 +1,4 @@
-# Random programs that combine the block words (defer, let, with, match,
+# Random programs that combine the block words (defer, let, match,
 # try, arena-scope, generators, quotations, loops, inline and pure words:
 # see feature_fuzz.sl) print what the rules of the language say, at every
 # optimization level, under the stack checks and run at compile time.

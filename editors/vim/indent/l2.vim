@@ -1,7 +1,7 @@
 " Vim indent file for L2 (.sl)
 "
 " Indents as `l2 fmt` (libs/l2fmt.sl) does: one shiftwidth per line that
-" opened blocks still open (word/if/for/while/begin/with/let/match/struct ...
+" opened blocks still open (word/if/for/while/begin/let/match/struct ...
 " end or again, the test library's test/test-each/property and fixtures,
 " words the file makes block openers, macro ... ;, { ... }); end, again,
 " else, elif, ;, } and a do that starts a line sit at the level of their
@@ -34,8 +34,8 @@ set cpo&vim
 " The words opening blocks that `end` closes, besides the language's: the
 " test library's, and those the file registers (GetL2Indent sets s:extra).
 let s:openers = {}
-for s:w in ['word', 'if', 'for', 'while', 'begin', 'with', 'let', 'defer', 'arena-scope', 'task-group', 'task-group-ms', 'and-if', 'or-if', 'match', 'struct', 'cstruct', 'cunion',
-      \ 'foreach', 'foreachwith', 'foreach_gen', 'da_foreach', 'strlist_foreach', 'upto', 'range', 'try']
+for s:w in ['word', 'if', 'for', 'while', 'begin', 'let', 'defer', 'arena-scope', 'task-group', 'task-group-ms', 'and-if', 'or-if', 'match', 'struct', 'cstruct', 'cunion',
+      \ 'foreach', 'foreach_gen', 'da_foreach', 'strlist_foreach', 'range', 'try']
   let s:openers[s:w] = 1
 endfor
 unlet s:w
@@ -51,7 +51,7 @@ let s:asm_label = '^\s*[A-Za-z_.$?@][A-Za-z0-9_.$?@#~]*:'
 " The line that ends an :asm body: a } before any ; comment.
 let s:asm_end = '^[^;]*}'
 " A line that may open or close a block (most lines do neither).
-let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|with\|let\|defer\|arena-scope\|task-group\|task-group-ms\|and-if\|or-if\|match\|struct\|cstruct\|cunion\|foreach\|foreachwith\|foreach_gen\|da_foreach\|strlist_foreach\|upto\|range\|try\|enum\|bits\|variant\|format\|grammar\|private\|template\|[^ \t]*\.foreach\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
+let s:blocky_words = 'word\|static-assert\|if\|for\|while\|begin\|let\|defer\|arena-scope\|task-group\|task-group-ms\|and-if\|or-if\|match\|struct\|cstruct\|cunion\|foreach\|foreach_gen\|da_foreach\|strlist_foreach\|range\|try\|enum\|bits\|variant\|format\|grammar\|private\|template\|[^ \t]*\.foreach\|func\|fend\|macro\|end\|again\|else\|elif\|;\|:asm\|=>\|block-opener\|q(\|)'
 let s:blocky = '\%#=1\C\%(^\|[ \t]\)\%(' . s:blocky_words . '\)\%([ \t]\|$\)\|[{}]'
 
 " The index of the character closing a string (") or quotation (`) from i
@@ -95,7 +95,7 @@ function! s:Split(line, st) abort
   return tokens
 endfunction
 
-" upto, range and try (except.sl's) are a program's own words, not blocks,
+" range and try (except.sl's) are a program's own words, not blocks,
 " in a file that defines a word of the name, and try in a file that does
 " not name except.sl (as l2 fmt reads them); GetL2Indent sets it.
 let s:own = {}
@@ -430,7 +430,7 @@ function! GetL2Indent() abort
   " (looked for again after a change that is not to indentation alone)
   if get(b:, 'l2_own_size', -1) != line('$') || b:changedtick - get(b:, 'l2_own_tick', -9) > 1
     let b:l2_own = {}
-    for w in ['upto', 'range', 'try', 'q']
+    for w in ['range', 'try', 'q']
       if search('\C^\s*word\s\+' . w . '\%(\s\|$\)', 'nw') > 0
         let b:l2_own[w] = 1
       endif

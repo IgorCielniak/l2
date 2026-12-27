@@ -1,7 +1,7 @@
 import stdlib.sl
 
 # ct-definition-body gives a body with control flow as the parser's ops:
-# its labels, branches, for loops, with blocks and lists, for a
+# its labels, branches, for loops, let blocks and lists, for a
 # runtime word and for a compile-only one.
 word f
     1 if 2 else 0 if 3 else 4 end end

@@ -1,5 +1,0 @@
-{
-  "compile_args": ["-D", "L2_QUOT_LET"],
-  "description": "NAME @ of a captured name with -D L2_QUOT_LET: an error that says what to write",
-  "expect_compile_error": true
-}

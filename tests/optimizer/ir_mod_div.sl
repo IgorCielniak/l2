@@ -8,13 +8,13 @@ import stdlib.sl
 #digits_rev [* | n] -> [* | sum]
 # The digits of n (any sign), the last times 1, the one before times 2, ...
 word digits_rev
-    0 1 with n s p in
-        while n @ 0 != do
-            s s @ n @ 10 % p @ * + !
-            p p @ 2 * !
-            n n @ 10 / !
+    0 1 let n s p in
+        while n 0 != do
+            s n 10 % p * + s!
+            p 2 * p!
+            n 10 / n!
         end
-        s @
+        s
     end
 end noinline
 

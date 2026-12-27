@@ -54,21 +54,19 @@ end
 word roff
     let sb ta tn in
         sb
-        tn upto
-            let i in
-                ta i + u8@
-                let c in
-                    c 92 == if
-                        "\\e" strbuf_append
+        tn for i in
+            ta i + u8@
+            let c in
+                c 92 == if
+                    "\\e" strbuf_append
+                else
+                    c 45 == if
+                        "\\-" strbuf_append
                     else
-                        c 45 == if
-                            "\\-" strbuf_append
-                        else
-                            c 46 == c 39 == or ta i line-start? and if
-                                "\\&" strbuf_append
-                            end
-                            c strbuf_append_char
+                        c 46 == c 39 == or ta i line-start? and if
+                            "\\&" strbuf_append
                         end
+                        c strbuf_append_char
                     end
                 end
             end
@@ -134,10 +132,8 @@ end
 word spec-end
     let ta tn in
         tn
-        tn 1 - upto
-            let i in
-                ta i + 2 "  " streq if dup tn == if drop i end end
-            end
+        tn 1 - for i in
+            ta i + 2 "  " streq if dup tn == if drop i end end
         end
     end
 end
@@ -159,34 +155,34 @@ word l2s-page
             # (each option: its spec in bold, then its description, the
             # rest of its first line and its continuation lines joined)
             0 0 0
-            with spec specn desc in
-                ls strlist_len upto
-                    ls swap strlist_get
+            let spec specn desc in
+                ls strlist_len for j in
+                    j ls swap strlist_get
                     let la ln in
                         la ln option-spec? if
-                            spec @ if sb spec @ specn @ desc @ emit-option drop end
+                            spec if sb spec specn desc emit-option drop end
                             la 2 + ln 2 - 2dup spec-end
                             let ta tn sn in
-                                ta sn str_copy specn swap ! spec swap !
-                                desc @ if desc @ strbuf_free end
-                                256 strbuf_new ta sn + tn sn - trim strbuf_append desc swap !
+                                ta sn str_copy specn! spec!
+                                desc if desc strbuf_free end
+                                256 strbuf_new ta sn + tn sn - trim strbuf_append desc!
                             end
                         else
-                            spec @ ln 4 >= and if
+                            spec ln 4 >= and if
                                 la 4 "    " streq la ln trim nip 0 > and if
-                                    desc @ dup strbuf_len 0 > if 32 strbuf_append_char end
+                                    desc dup strbuf_len 0 > if 32 strbuf_append_char end
                                     la ln trim strbuf_append drop
                                 else
-                                    sb spec @ specn @ desc @ emit-option drop spec 0 !
+                                    sb spec specn desc emit-option drop 0 spec!
                                 end
                             else
-                                spec @ if sb spec @ specn @ desc @ emit-option drop spec 0 ! end
+                                spec if sb spec specn desc emit-option drop 0 spec! end
                             end
                         end
                     end
                 end
-                spec @ if sb spec @ specn @ desc @ emit-option drop end
-                desc @ if desc @ strbuf_free end
+                spec if sb spec specn desc emit-option drop end
+                desc if desc strbuf_free end
             end
             sb
         end
@@ -243,56 +239,56 @@ word l2-page
             # (a command's continuation lines, indented further, join its
             # description)
             0 0 0
-            with cmd cn desc in
-                ls strlist_len upto
-                    ls swap strlist_get
+            let cmd cn desc in
+                ls strlist_len for j in
+                    j ls swap strlist_get
                     let la ln in
                         la ln command? if
-                            cmd @ if sb cmd @ cn @ desc @ emit-command drop end
+                            cmd if sb cmd cn desc emit-command drop end
                             la 4 + ln 4 - 2dup spec-end
                             let ta tn sn in
-                                cn sn ! cmd ta !
-                                desc @ if desc @ strbuf_free end
-                                256 strbuf_new ta sn + tn sn - trim strbuf_append desc swap !
+                                sn cn! ta cmd!
+                                desc if desc strbuf_free end
+                                256 strbuf_new ta sn + tn sn - trim strbuf_append desc!
                             end
                         else
-                            cmd @ la ln trim nip 0 > and ln 8 > and if
+                            cmd la ln trim nip 0 > and ln 8 > and if
                                 la 8 "        " streq
                             else
                                 0
                             end
                             if
-                                desc @ 32 strbuf_append_char la ln trim strbuf_append drop
+                                desc 32 strbuf_append_char la ln trim strbuf_append drop
                             else
-                                cmd @ if sb cmd @ cn @ desc @ emit-command drop cmd 0 ! end
+                                cmd if sb cmd cn desc emit-command drop 0 cmd! end
                             end
                         end
                     end
                 end
-                cmd @ if sb cmd @ cn @ desc @ emit-command drop end
-                desc @ if desc @ strbuf_free end
+                cmd if sb cmd cn desc emit-command drop end
+                desc if desc strbuf_free end
             end
             sb ".SH DESCRIPTION" line drop
             # (the prose: what follows the first empty line, but the
             # commands and their continuation lines)
             256 strbuf_new 0 0
-            with para seen inside in
-                ls strlist_len upto
-                    ls swap strlist_get
+            let para seen_ inside in
+                ls strlist_len for j in
+                    j ls swap strlist_get
                     let la ln in
                         la ln command? if
-                            inside 1 !
+                            1 inside!
                         else
-                            inside @ la 8 "        " streq ln 8 > and and if
+                            inside la 8 "        " streq ln 8 > and and if
                                 # (a command's continuation)
                             else
-                                inside 0 !
+                                0 inside!
                                 la ln trim nip 0 == if
-                                    seen @ para @ strbuf_len 0 > and if sb para @ emit-para drop end
-                                    seen 1 !
+                                    seen_ para strbuf_len 0 > and if sb para emit-para drop end
+                                    1 seen_!
                                 else
-                                    seen @ if
-                                        para @ dup strbuf_len 0 > if 32 strbuf_append_char end
+                                    seen_ if
+                                        para dup strbuf_len 0 > if 32 strbuf_append_char end
                                         la ln trim strbuf_append drop
                                     end
                                 end
@@ -300,8 +296,8 @@ word l2-page
                         end
                     end
                 end
-                para @ strbuf_len 0 > if sb para @ emit-para drop end
-                para @ strbuf_free
+                para strbuf_len 0 > if sb para emit-para drop end
+                para strbuf_free
             end
             ls strlist_free
             sb

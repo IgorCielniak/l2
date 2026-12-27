@@ -28,25 +28,25 @@ end
 # A line of modifiers only (inline, preserve, runtime, priority N).
 word _ll_modifier_line?
     split_ws 0 0
-    with ws i ok in
-        ws @ strlist_len 0 == if ws @ strlist_free 0 ret end
-        ok 1 !
-        while i @ ws @ strlist_len < do
-            ws @ i @ strlist_get
+    let ws i ok in
+        ws strlist_len 0 == if ws strlist_free 0 ret end
+        1 ok!
+        while i ws strlist_len < do
+            ws i strlist_get
             let t tn in
                 t tn "inline" streq t tn "preserve" streq or t tn "runtime" streq or if
-                    i i @ 1 + !
+                    i 1 + i!
                 else
-                    t tn "priority" streq i @ 1 + ws @ strlist_len < and if
-                        ws @ i @ 1 + strlist_get parse_int nip if i i @ 2 + ! else ok 0 ! i ws @ strlist_len ! end
+                    t tn "priority" streq i 1 + ws strlist_len < and if
+                        ws i 1 + strlist_get parse_int nip if i 2 + i! else 0 ok! ws strlist_len i! end
                     else
-                        ok 0 ! i ws @ strlist_len !
+                        0 ok! ws strlist_len i!
                     end
                 end
             end
         end
-        ws @ strlist_free
-        ok @
+        ws strlist_free
+        ok
     end
 end
 

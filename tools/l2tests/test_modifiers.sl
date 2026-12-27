@@ -137,7 +137,7 @@ word main 10 fib puti cr 0 end
 end
 
 test "timed: a body with a q( ... ) where q is a word of the program"
-    "timedq" "import stdlib.sl\nimport quot.sl\nimport modifiers.sl\nword q drop 99 end\nword w let n in q( n | n @ 1 + ) qcall puti cr n q puti cr end end timed\nword main 6 w 0 end\n" "-o timedq" build
+    "timedq" "import stdlib.sl\nimport quot.sl\nimport modifiers.sl\nword q drop 99 end\nword w let n in q( n | n 1 + ) qcall puti cr n q puti cr end end timed\nword main 6 w 0 end\n" "-o timedq" build
     code 0 assert=
     "timedq" exe
     out "7\n99\n" assert-str=

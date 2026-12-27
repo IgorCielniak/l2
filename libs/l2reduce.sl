@@ -906,7 +906,7 @@ word __node
                 elif a n "begin" streq if
                     NK_BEGIN d.kind! __new_da d.runs! d level __run_in drop "again" __take not if "end" __take drop end
                     d 0 0 __sum 0 d.net! __at @ d.to! d 0 0 __loop
-                elif a n "let" streq a n "with" streq or if
+                elif a n "let" streq if
                     NK_LET d.kind! __new_da d.runs!
                     __names_header let k in
                         __at @ d.body!
@@ -923,7 +923,7 @@ word __node
                 elif a n "defer" streq if
                     NK_DEFER d.kind! __new_da d.runs! "on-failure" __take drop d level __run_in drop "end" __take drop
                     d 0 0 __cells
-                elif "for upto range foreach da_foreach strlist_foreach foreach_gen foreachwith" a n _ll_word_in? if
+                elif "for range foreach da_foreach strlist_foreach foreach_gen" a n _ll_word_in? if
                     NK_FOR d.kind! __new_da d.runs!
                     __at @ 1 + __end @ < if
                         __at @ 1 + "in" __word? if __at @ __tk 1 __name_push __at @ 2 + __at! end
@@ -1494,8 +1494,7 @@ word __p_blocks
                                         else
                                             8 da_new
                                             a w.from@ d.kind@ match
-                                                [NK_FOR] => a "upto" __word? if "" else "drop" end
-                                                [NK_IF | NK_MATCH] => "drop"
+                                                [NK_FOR | NK_IF | NK_MATCH] => "drop"
                                                 [NK_TRY] => i 1 == if "0" else "" end
                                                 [_] => ""
                                             end __edit
@@ -1556,7 +1555,7 @@ word __let_cells
         0 let k in
             d.body@ d.from@ - for i in
                 d.from@ i + let t in
-                    0 t _ll_tok_kind LK_WORD == t "let" __word? not and t "with" __word? not and t "in" __word? not and if
+                    0 t _ll_tok_kind LK_WORD == t "let" __word? not and t "in" __word? not and if
                         k t __tk ":str" ends_with? if 2 else 1 end + k!
                     end
                 end
@@ -1975,7 +1974,7 @@ word __p_names
             d 3 ll_def 0 == d 2 ll_def dup LD_FIELD != swap LD_EXTERN != and and if names d ll_def_name __add_name names! end
         end
         n for i in
-            i "let" __word? i "with" __word? or if
+            i "let" __word? if
                 i 1 + let j in
                     while j n < if j "in" __word? not else 0 end do
                         0 j _ll_tok_kind LK_WORD == if names j __tk ':' _ll_cut __add_name names! end

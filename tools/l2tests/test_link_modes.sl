@@ -44,16 +44,16 @@ test-each "link modes"
     ( "native" 1 "" 7 "5\n" 0 )
     ( "native" 1 "--libc" 7 "5\nhi from libc\n" 2 )
     ( "native" 1 "--libc --pie" 7 "5\nhi from libc\n" 3 )
-    with b bn which f fn status o on type in
-        "p.sl" which @ source write-scratch
-        with src srcn in
-            l2s src @ srcn @ cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg "--no-cache --backend" args
-            b @ bn @ cmd_arg f @ fn @ args run ok
+    let b bn which f fn status o on type in
+        "p.sl" which source write-scratch
+        let src srcn in
+            l2s src srcn cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg "--no-cache --backend" args
+            b bn cmd_arg f fn args run ok
         end
-        "p" exe-out o @ on @ assert-str=
-        rc status @ assert=
+        "p" exe-out o on assert-str=
+        rc status assert=
         # (without --libc the C library's buffer is never flushed; the
         # type is not checked there)
-        type @ if "p" read-scratch elf-type type @ assert= end
+        type if "p" read-scratch elf-type type assert= end
     end
 end

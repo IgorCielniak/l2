@@ -130,11 +130,11 @@ main calls square drop
 | `end` | the token that closes it |
 
 The `op` is `int`, `float`, `str`, `char`, `call`, `const`, `addr` (`&f`), `local` (a
-name of a `with`, `let` or `for`; with `set` for `a!`, `set` and `add` for `a+!`, and `address` for `&a`), `ret`, `break`, `continue`,
-`if`, `while`, `for`, `begin`, `with`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
+name of a `let` or `for`; with `set` for `a!`, `set` and `add` for `a+!`, and `address` for `&a`), `ret`, `break`, `continue`,
+`if`, `while`, `for`, `begin`, `let`, `match`, `list` (`[ 1 2 ]`), `quote`
 (a backtick quotation, its `children` plain `token`s), `macro` (a macro or immediate
 word; the tokens it reads are the nodes after it), or `block` (a word that opens a
-block, as `upto`, `defer`, `try`). Every token of the body is in exactly one node.
+block, as `foreach`, `defer`, `try`). Every token of the body is in exactly one node.
 
 `ct-def-replace [*, h | body] -> [*]` gives the word a new body: a string, a Syntax, or
 a tree, its lists and nodes changed as you like. In a tree a string, an integer, a

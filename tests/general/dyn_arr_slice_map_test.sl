@@ -7,7 +7,7 @@ import lambda.sl
 # The length, then the elements; the array is freed.
 word show
     dup da_len puti ':' putc
-    dup da_len upto space over swap da_get puti end
+    dup da_len for j in j space over swap da_get puti end
     cr da_free
 end
 

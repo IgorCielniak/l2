@@ -1,7 +1,7 @@
 # A match whose first clause tests no value (`[*] when`) finds whether it
 # takes a number or a string in the clauses after it: the clauses of a
 # match in that first clause are not its own, whatever blocks are in them
-# (upto, range, foreach and try are words that open one).
+# (range, foreach and try are words that open one).
 import stdlib.sl
 import arr.sl
 import except.sl
@@ -13,7 +13,7 @@ word ranges
             "abc" match
                 [""] => 2 3 range i in i puti end
                 ["abc"] => 2 4 range i in i puti end
-                [_] => 3 upto puti end
+                [_] => 3 for j in j puti end
             end
         [1 | 2] => "low" write_buf
         [_] => "other" write_buf
@@ -41,7 +41,7 @@ word text
     match
         [*] when nip 2 > =>
             7 match
-                [1] => 2 upto i in i puti end
+                [1] => 2 for i in i puti end
                 [7] => "seven" write_buf
                 [_] =>
             end

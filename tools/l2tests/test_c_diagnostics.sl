@@ -23,17 +23,17 @@ import ./parity_support.sl
 word cases
     "tools/diagnostic_cases" ".sl" files-in
     "tests" ".meta.json" files-under
-    with sl metas in
-        metas @ strlist_len upto
-            metas @ swap strlist_get
+    let sl metas in
+        metas strlist_len for j in
+            j metas swap strlist_get
             let m mn in
                 m mn file_read if json_parse else 2drop 0 end
                 dup "expect_compile_error" meta? swap "compile_args" meta? not and if
-                    sl @ m mn 10 - ".sl" str_cat strlist_push sl swap !
+                    sl m mn 10 - ".sl" str_cat strlist_push sl!
                 end
             end
         end
-        sl @
+        sl
     end
 end
 
@@ -43,12 +43,12 @@ end
 word flags-of
     file_read not if 2drop strlist_new ret end
     py-lines
-    0 0 with sl a n in
-        sl @ strlist_len upto
-            sl @ swap strlist_get
-            2dup "# flags:" starts_with? a @ 0 == and if n swap ! a swap ! else 2drop end
+    0 0 let sl a n in
+        sl strlist_len for j in
+            j sl swap strlist_get
+            2dup "# flags:" starts_with? a 0 == and if n! a! else 2drop end
         end
-        a @ if a @ 8 + n @ 8 - split_ws else strlist_new end
+        a if a 8 + n 8 - split_ws else strlist_new end
     end
 end
 
@@ -61,33 +61,33 @@ word space-byte? dup 128 < swap py-space? and end
 # Whether the line is a source excerpt's (r"\s+\d* \|(?! *$)"): white
 # space, a line number or none, " |", then something other than spaces.
 word gutter?
-    0 with s n k in
+    0 let s n k in
         # the white space, then the digits
         begin
-            k @ n @ >= if break end
-            s @ k @ + u8@ space-byte? not if break end
-            k k @ 1 + !
+            k n >= if break end
+            s k + u8@ space-byte? not if break end
+            k 1 + k!
         again
-        k @ 0 == if 0 ret end
-        k @ n @ < if s @ k @ + u8@ is_digit? else 0 end
+        k 0 == if 0 ret end
+        k n < if s k + u8@ is_digit? else 0 end
         if
             begin
-                k @ n @ >= if break end
-                s @ k @ + u8@ is_digit? not if break end
-                k k @ 1 + !
+                k n >= if break end
+                s k + u8@ is_digit? not if break end
+                k 1 + k!
             again
-            k @ n @ < if s @ k @ + u8@ 32 == else 0 end not if 0 ret end
-            k k @ 1 + !
+            k n < if s k + u8@ 32 == else 0 end not if 0 ret end
+            k 1 + k!
         else
             # (no number: the white space's last byte is the space before |)
-            k @ 2 < if 0 ret end
-            s @ k @ 1 - + u8@ 32 != if 0 ret end
+            k 2 < if 0 ret end
+            s k 1 - + u8@ 32 != if 0 ret end
         end
-        k @ n @ < if s @ k @ + u8@ 124 == else 0 end not if 0 ret end
+        k n < if s k + u8@ 124 == else 0 end not if 0 ret end
         # what follows the | is not only spaces
-        s @ k @ 1 + + n @ k @ 1 + -
+        s k 1 + + n k 1 + -
         let r rn in
-            0 rn upto r swap + u8@ 32 != or end
+            0 rn for j in j r swap + u8@ 32 != or end
         end
     end
 end
@@ -114,13 +114,13 @@ word diagnostics
         l2s "L2_ROOT" root cmd_env
         p pn cmd_arg "--no-artifact" cmd_arg
         p pn flags-of
-        let fl in fl strlist_len upto fl swap strlist_get cmd_arg end end
+        let fl in fl strlist_len for j in j fl swap strlist_get cmd_arg end end
         300000 cmd_timeout run
         err py-lines
         let sl in
             strlist_new
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 2dup report-line? if
                     2dup "error[ct-asm-failed]:" starts_with? if
                         2drop "error[ct-asm-failed]:"
@@ -139,16 +139,14 @@ test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     cases
     let shard sl in
         sl strlist_len 0 assert>
-        sl strlist_len upto
-            let i in
-                i shard 4 shard? if
-                    sl i strlist_get
-                    let c cn in
-                        c cn diagnostics
-                        # (the case reports something)
-                        dup 0 == if c cn ": no report" str_cat "" assert-str= end
-                        let t tn in "test_c_diagnostics" c cn t tn golden-each end
-                    end
+        sl strlist_len for i in
+            i shard 4 shard? if
+                sl i strlist_get
+                let c cn in
+                    c cn diagnostics
+                    # (the case reports something)
+                    dup 0 == if c cn ": no report" str_cat "" assert-str= end
+                    let t tn in "test_c_diagnostics" c cn t tn golden-each end
                 end
             end
         end

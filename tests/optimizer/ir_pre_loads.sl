@@ -16,11 +16,11 @@ end noinline
 
 #append [*, b | c] -> [* | b]
 word append
-    with b c in
-        b @ 8 + @ 1 + b @ 16 + @ > if b @ grow drop end
-        b @ @ b @ 8 + @ + c @ u8!
-        b @ 8 + b @ 8 + @ 1 + !
-        b @
+    let b c in
+        b 8 + @ 1 + b 16 + @ > if b grow drop end
+        b @ b 8 + @ + c u8!
+        b 8 + b 8 + @ 1 + !
+        b
     end
 end noinline
 

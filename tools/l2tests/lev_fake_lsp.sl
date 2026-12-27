@@ -52,11 +52,9 @@ import ../../libs/lsp.sl
 # The argument after --NAME (found 0 without one; for a flag, "").
 word opt
     let na nn in
-        argc upto
-            let i in
-                i arg na nn streq if
-                    i 1 + argc < if i 1 + arg else "" end 1 ret
-                end
+        argc for i in
+            i arg na nn streq if
+                i 1 + argc < if i 1 + arg else "" end 1 ret
             end
         end
         0 0 0
@@ -107,10 +105,10 @@ end
 word word-at
     let a n o in
         o o
-        with s e in
-            while s @ 0 > if a s @ 1 - + u8@ word-byte? else 0 end do s s @ 1 - ! end
-            while e @ n < if a e @ + u8@ word-byte? else 0 end do e e @ 1 + ! end
-            s @ e @
+        let s e in
+            while s 0 > if a s 1 - + u8@ word-byte? else 0 end do s 1 - s! end
+            while e n < if a e + u8@ word-byte? else 0 end do e 1 + e! end
+            s e
         end
     end
 end
@@ -139,11 +137,11 @@ word each-word
     let a n wa wn q in
         wn 0 == if ret end
         0
-        with pos in
+        let pos in
             begin
-                a n wa wn pos @ index_of_from
+                a n wa wn pos index_of_from
                 dup 0 < if drop ret end
-                dup pos swap 1 + !
+                dup &pos swap 1 + !
                 a n 2 pick wn whole? if q qcall else drop end
             again
         end
@@ -153,22 +151,22 @@ end
 #word-diags [*, diags, text, text_len, word, word_len, severity, message | message_len] -> [* | diags]
 # A diagnostic at each occurrence of the word (of three letters).
 word word-diags
-    with a n wa wn sev ma mn in
-        a @ n @ wa @ wn @ q( a n sev ma mn | let arr at in arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "severity" sev @ json_new_int json_set "message" ma @ mn @ json_new_str json_set json_push end ) each-word
+    let a n wa wn sev ma mn in
+        a n wa wn q( a n sev ma mn | let arr at in arr json_new_object "range" a n at dup 3 + range-of json_set "severity" sev json_new_int json_set "message" ma mn json_new_str json_set json_push end ) each-word
     end
 end
 
 #diags [*, uri, uri_len, text | text_len] -> [*]
 # textDocument/publishDiagnostics: "bad" an error, "meh" a warning.
 word diags
-    with ua un a n in
+    let ua un a n in
         json_new_array
-        a @ n @ "bad" q( a n | let arr at in arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "severity" 1 json_new_int json_set "message" "bad word" json_new_str json_set "source" "fake" json_new_str json_set json_push end ) each-word
-        a @ n @ "meh" q( a n | let arr at in arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "severity" 2 json_new_int json_set "message" "meh word" json_new_str json_set json_push end ) each-word
-        a @ n @ "teh" 1 "teh word" word-diags a @ n @ "lzy" 1 "lzy word" word-diags a @ n @ "huh" 2 "huh word" word-diags
+        a n "bad" q( a n | let arr at in arr json_new_object "range" a n at dup 3 + range-of json_set "severity" 1 json_new_int json_set "message" "bad word" json_new_str json_set "source" "fake" json_new_str json_set json_push end ) each-word
+        a n "meh" q( a n | let arr at in arr json_new_object "range" a n at dup 3 + range-of json_set "severity" 2 json_new_int json_set "message" "meh word" json_new_str json_set json_push end ) each-word
+        a n "teh" 1 "teh word" word-diags a n "lzy" 1 "lzy word" word-diags a n "huh" 2 "huh word" word-diags
         let arr in
             "textDocument/publishDiagnostics"
-            json_new_object "uri" ua @ un @ json_new_str json_set "diagnostics" arr json_set
+            json_new_object "uri" ua un json_new_str json_set "diagnostics" arr json_set
             lsp_notify
         end
     end
@@ -270,14 +268,14 @@ word references
     "references" log
     let p in
         p at-offset
-        with a n o in
-            a @ n @ o @ word-at
+        let a n o in
+            a n o word-at
             let s e in
                 json_new_array
-                a @ n @ a @ s + e s -
+                a n a s + e s -
                 p lsp_param_uri e s -
-                with ua un k in
-                    q( ua un a n k | let arr at in arr ua @ un @ a @ n @ at dup k @ + range-of lsp_location json_push end ) each-word
+                let ua un k in
+                    q( ua un a n k | let arr at in arr ua un a n at dup k + range-of lsp_location json_push end ) each-word
                 end
             end
         end
@@ -318,10 +316,10 @@ word signature-help
     at-offset
     let a n o in
         o 0
-        with i commas in
-            while i @ 0 > if a i @ 1 - + u8@ 40 != else 0 end do
-                a i @ 1 - + u8@ 44 == if commas commas @ 1 + ! end
-                i i @ 1 - !
+        let i commas in
+            while i 0 > if a i 1 - + u8@ 40 != else 0 end do
+                a i 1 - + u8@ 44 == if commas 1 + commas! end
+                i 1 - i!
             end
             json_new_object
             "signatures" json_new_array
@@ -330,7 +328,7 @@ word signature-help
                 json_new_object "label" "b" json_new_str json_set json_push json_set
             json_push json_set
             "activeSignature" 0 json_new_int json_set
-            "activeParameter" commas @ json_new_int json_set
+            "activeParameter" commas json_new_int json_set
         end
     end
 end
@@ -338,10 +336,10 @@ end
 #edits-of [*, text, text_len, word, word_len, new | new_len] -> [* | node]
 # A TextEdit for each whole WORD of the text.
 word edits-of
-    with a n wa wn ra rn in
+    let a n wa wn ra rn in
         json_new_array
-        a @ n @ wa @ wn @
-        q( a n wn ra rn | let arr at in arr json_new_object "range" a @ n @ at dup wn @ + range-of json_set "newText" ra @ rn @ json_new_str json_set json_push end ) each-word
+        a n wa wn
+        q( a n wn ra rn | let arr at in arr json_new_object "range" a n at dup wn + range-of json_set "newText" ra rn json_new_str json_set json_push end ) each-word
     end
 end
 
@@ -437,17 +435,17 @@ word code-action
     "codeAction" log
     let p in
         p doc-of drop
-        with a n in
+        let a n in
             p "range" json_get "start" json_get "line" json_get json_int
             p "range" json_get "end" json_get "line" json_get json_int
             let l1 l2 in
-                a @ n @ l1 0 lsp_offset a @ n @ l2 1 + 0 lsp_offset
-                with s e in
-                    json_new_array p lsp_param_uri a @ n @ s @ e @ word-fixes
+                a n l1 0 lsp_offset a n l2 1 + 0 lsp_offset
+                let s e in
+                    json_new_array p lsp_param_uri a n s e word-fixes
                     p "context" json_get "only" json_get if ret end
                     json_new_object "title" "Replace bad with good" json_new_str json_set "kind" "quickfix" json_new_str json_set
                     "edit" json_new_object "changes" json_new_object p lsp_param_uri
-                    json_new_array a @ n @ "bad" q( a n s e | let arr at in at s @ >= at e @ < and if arr json_new_object "range" a @ n @ at dup 3 + range-of json_set "newText" "good" json_new_str json_set json_push else arr end end ) each-word
+                    json_new_array a n "bad" q( a n s e | let arr at in at s >= at e < and if arr json_new_object "range" a n at dup 3 + range-of json_set "newText" "good" json_new_str json_set json_push else arr end end ) each-word
                     json_set json_set json_set json_push
                     json_new_object "title" "Insert header" json_new_str json_set
                     "command" json_new_object "title" "Insert header" json_new_str json_set
@@ -505,16 +503,16 @@ word formatting
     let a n in
         json_new_array
         0
-        with i in
-            while i @ n < do
-                a i @ + n i @ - 10 index_of_byte dup 0 < if drop n i @ - end i @ +
+        let i in
+            while i n < do
+                a i + n i - 10 index_of_byte dup 0 < if drop n i - end i +
                 let le in
                     le
-                    while dup i @ > if a over 1 - + u8@ 32 == else 0 end do 1 - end
+                    while dup i > if a over 1 - + u8@ 32 == else 0 end do 1 - end
                     let ts in
                         ts le < if json_new_object "range" a n ts le range-of json_set "newText" "" json_new_str json_set json_push end
                     end
-                    i le 1 + !
+                    le 1 + i!
                 end
             end
         end
@@ -525,10 +523,10 @@ end
 word inlay-hint
     "inlayHint" log
     doc-of drop
-    with a n in
+    let a n in
         json_new_array
-        a @ n @ "let" q( a n | let arr at in a @ n @ at 4 + word-at nip
-            let e in arr json_new_object "position" a @ n @ e lsp_position lsp_pos json_set "label" ": int" json_new_str json_set "paddingLeft" 0 json_new_bool json_set json_push end end ) each-word
+        a n "let" q( a n | let arr at in a n at 4 + word-at nip
+            let e in arr json_new_object "position" a n e lsp_position lsp_pos json_set "label" ": int" json_new_str json_set "paddingLeft" 0 json_new_bool json_set json_push end end ) each-word
     end
 end
 
@@ -549,30 +547,30 @@ word semantic-tokens
     doc-of drop
     let a n in
         json_new_array 0 0 0
-        with arr pl pc i in
-            while i @ n < do
-                a i @ + u8@
+        let arr pl pc i in
+            while i n < do
+                a i + u8@
                 let b in
-                    i @ 0 > if a i @ 1 - + u8@ word-byte? else 0 end
+                    i 0 > if a i 1 - + u8@ word-byte? else 0 end
                     if
-                        i i @ 1 + !
+                        i 1 + i!
                     elif b is_digit? if
-                        i @
-                        while i @ n < if a i @ + u8@ is_digit? else 0 end do i i @ 1 + ! end
+                        i
+                        while i n < if a i + u8@ is_digit? else 0 end do i 1 + i! end
                         let st in
                             a n st lsp_position
-                            let l c in arr @ l c pl @ pc @ i @ st - 1 sem-push pc swap ! pl swap ! drop end
+                            let l c in arr l c pl pc i st - 1 sem-push pc! pl! drop end
                         end
-                    elif a i @ + n i @ - "fn" starts_with? a n i @ 2 whole? and if
-                        a n i @ lsp_position
-                        let l c in arr @ l c pl @ pc @ 2 0 sem-push pc swap ! pl swap ! drop end
-                        i i @ 2 + !
+                    elif a i + n i - "fn" starts_with? a n i 2 whole? and if
+                        a n i lsp_position
+                        let l c in arr l c pl pc 2 0 sem-push pc! pl! drop end
+                        i 2 + i!
                     else
-                        i i @ 1 + !
+                        i 1 + i!
                     end
                 end
             end
-            json_new_object "data" arr @ json_set
+            json_new_object "data" arr json_set
         end
     end
 end
@@ -627,8 +625,8 @@ word workspace-symbol
         json_new_array
         lsp_docs
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 let ua un in ua un ua un lsp_doc drop qa qn 1 symbols-of end
             end
             sl strlist_free

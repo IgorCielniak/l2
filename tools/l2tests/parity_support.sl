@@ -61,27 +61,27 @@ end
 # \r\n and \r read as \n.  The string itself when there is nothing to
 # change, else a new one.
 word py-text
-    0 0 with s n sb i in
-        s @ n @ utf8_valid? s @ n @ "\r" contains? not and if s @ n @ ret end
-        n @ 16 + strbuf_new sb swap !
+    0 0 let s n sb i in
+        s n utf8_valid? s n "\r" contains? not and if s n ret end
+        n 16 + strbuf_new sb!
         begin
-            i @ n @ >= if break end
-            s @ i @ + u8@ 13 == if
-                sb @ 10 strbuf_append_char drop
-                i i @ 1 + !
-                s @ n @ i @ 10 10 __pt_in? if i i @ 1 + ! end
+            i n >= if break end
+            s i + u8@ 13 == if
+                sb 10 strbuf_append_char drop
+                i 1 + i!
+                s n i 10 10 __pt_in? if i 1 + i! end
             else
-                s @ n @ i @ __pt_seq
+                s n i __pt_seq
                 dup 0 > if
-                    sb @ s @ i @ + 2 pick strbuf_append drop
+                    sb s i + 2 pick strbuf_append drop
                 else
                     neg
-                    sb @ 239 strbuf_append_char 191 strbuf_append_char 189 strbuf_append_char drop
+                    sb 239 strbuf_append_char 191 strbuf_append_char 189 strbuf_append_char drop
                 end
-                i @ + i swap !
+                i + i!
             end
         again
-        sb @ strbuf_detach
+        sb strbuf_detach
     end
 end
 
@@ -110,20 +110,20 @@ end
 # the text (a string list), split at each line boundary (__pt_eol), where
 # one at the end does not start another line.
 word py-splitlines
-    0 0 0 with s n sl i start in
-        strlist_new sl swap !
+    0 0 0 let s n sl i start in
+        strlist_new sl!
         begin
-            i @ n @ >= if break end
-            s @ n @ i @ __pt_eol
+            i n >= if break end
+            s n i __pt_eol
             dup if
-                sl @ s @ start @ + i @ start @ - strlist_push sl swap !
-                i @ + dup i swap ! start swap !
+                sl s start + i start - strlist_push sl!
+                i + dup i! start!
             else
-                drop i i @ 1 + !
+                drop i 1 + i!
             end
         again
-        start @ n @ < if sl @ s @ start @ + n @ start @ - strlist_push sl swap ! end
-        sl @
+        start n < if sl s start + n start - strlist_push sl! end
+        sl
     end
 end
 
@@ -144,22 +144,22 @@ end
 # The UTF-8 string without white space at its end (Python's str.rstrip):
 # a part of it.
 word py-rstrip
-    with s n in
+    let s n in
         begin
-            n @ 0 == if break end
-            n @ 1 -
+            n 0 == if break end
+            n 1 -
             # (back to the start of the last character)
             begin
                 dup 0 == if break end
-                dup s @ + u8@ 192 band 128 != if break end
+                dup s + u8@ 192 band 128 != if break end
                 1 -
             again
             let j in
-                s @ j + n @ j - utf8_decode drop py-space? not if break end
-                n j !
+                s j + n j - utf8_decode drop py-space? not if break end
+                j n!
             end
         again
-        s @ n @
+        s n
     end
 end
 
@@ -173,7 +173,7 @@ word py-lines py-text py-splitlines end
 word join-lines
     let sl in
         64 strbuf_new
-        sl strlist_len upto sl swap strlist_get strbuf_append 10 strbuf_append_char end
+        sl strlist_len for j in j sl swap strlist_get strbuf_append 10 strbuf_append_char end
         strbuf_detach
     end
 end
@@ -240,8 +240,8 @@ word files-in
         d dn listdir
         dup 0 < if drop ret end
         let dl in
-            dl dl_len upto
-                dl swap dl_name
+            dl dl_len for j in
+                j dl swap dl_name
                 2dup x xn ends_with? if
                     d dn 2swap path_join strlist_push
                 else 2drop end

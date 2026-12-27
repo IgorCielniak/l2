@@ -38,15 +38,15 @@ const TIOCGPTN 2147767344
 word pty_open
     "/dev/ptmx" O_RDWR O_NOCTTY bor O_CLOEXEC bor 0 open_file
     dup 0 < if 0 swap ret end
-    0 0 with m zero n in
+    0 0 let m zero n in
         # unlocked, then the slave's name: /dev/pts/N
-        m @ TIOCSPTLCK zero syscall.ioctl dup 0 < if m @ close ignore 0 swap ret end drop
-        m @ TIOCGPTN n syscall.ioctl dup 0 < if m @ close ignore 0 swap ret end drop
-        "/dev/pts/" n u32@ int>str str_cat
+        m TIOCSPTLCK &zero syscall.ioctl dup 0 < if m close ignore 0 swap ret end drop
+        m TIOCGPTN &n syscall.ioctl dup 0 < if m close ignore 0 swap ret end drop
+        "/dev/pts/" &n u32@ int>str str_cat
         2dup O_RDWR O_NOCTTY bor O_CLOEXEC bor 0 open_file
         -rot str_free
-        dup 0 < if m @ close ignore 0 swap ret end
-        m @ swap
+        dup 0 < if m close ignore 0 swap ret end
+        m swap
     end
 end
 must-use
@@ -55,19 +55,19 @@ must-use
 # Sets the size of the pseudo-terminal (either descriptor); the program on
 # it gets SIGWINCH.  0 or a negative errno.
 word pty_resize
-    0 with fd rows cols ws in
+    0 let fd rows cols ws in
         # struct winsize: rows, cols, then two unused 16-bit fields
-        ws rows @ u16! ws 2 + cols @ u16!
-        fd @ TIOCSWINSZ ws syscall.ioctl
+        &ws rows u16! &ws 2 + cols u16!
+        fd TIOCSWINSZ &ws syscall.ioctl
     end
 end
 
 #pty_size [* | fd:Fd] -> [*, rows:int | cols:int]
 # The size of the pseudo-terminal (or terminal), or 0 0.
 word pty_size
-    0 with fd ws in
-        fd @ TIOCGWINSZ ws syscall.ioctl 0 == if
-            ws u16@ ws 2 + u16@
+    0 let fd ws in
+        fd TIOCGWINSZ &ws syscall.ioctl 0 == if
+            &ws u16@ &ws 2 + u16@
         else
             0 0
         end
@@ -124,12 +124,12 @@ word pty_read_all
     let fd ms in
         256 strbuf_new
         tls TLS_PTY_BUF +
-        with sb buf in
+        let sb buf in
             begin
-                fd POLLIN ms wait_fd 0 <= if sb @ strbuf_detach ret end
-                fd buf @ 4096 syscall.read
-                dup 0 <= if drop sb @ strbuf_detach ret end
-                sb @ buf @ rot strbuf_append sb swap !
+                fd POLLIN ms wait_fd 0 <= if sb strbuf_detach ret end
+                fd buf 4096 syscall.read
+                dup 0 <= if drop sb strbuf_detach ret end
+                sb buf rot strbuf_append sb!
             again
         end
     end

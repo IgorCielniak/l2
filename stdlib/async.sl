@@ -17,7 +17,7 @@
 #   sched_free
 #
 # Tasks may spawn further tasks while the scheduler runs (sched_current);
-# the slots of finished tasks are reused.  `with` locals live on the task's
+# the slots of finished tasks are reused.  `let` locals live on the task's
 # own return stack, so they are safe in code that yields.
 #
 # task_free of a task that waits or has yielded (from another task, or by
@@ -39,7 +39,7 @@
 #   [task + 56]  wait_fd      fd waited for (status 3)
 #   [task + 64]  wait_events  poll() events waited for
 #   [task + 72]  native_top   top of its native stack
-#   [task + 80]  frame        saved `with` frame pointer (rbp)
+#   [task + 80]  frame        saved `let` frame pointer (rbp)
 #   [task + 88]  try          its innermost try (except.sl's), while it
 #                             does not run; the scheduler's while it does
 #   [task + 96]  its data stack's lowest address and top (stack_bounds_set),
@@ -64,7 +64,7 @@
 #                 after these a bit for each slot whose task may be ready (or
 #                 waits, and epoll may not know), then one for each whose task
 #                 may have finished, then one for each told to end
-#   [sched + 72]  main `with` frame pointer (rbp)
+#   [sched + 72]  main `let` frame pointer (rbp)
 #   [sched + 80]  no slot below this one is of a finished task
 #   [sched + 88]  a word called with the scheduler after the round, or 0
 #                 (taskgroup.sl's)
@@ -641,7 +641,7 @@ end
     mov [rcx + 24], r12         ; scheduler data stack
     mov [rcx + 48], r13         ; scheduler return stack
     mov [rcx + 32], rsp         ; scheduler native stack ([rsp] = our return address)
-    mov [rcx + 72], rbp         ; scheduler `with` frame
+    mov [rcx + 72], rbp         ; scheduler `let` frame
     mov qword [rax], 1          ; running
     lea rdx, [rel __tls_main]
     cmp qword [rel l2_tls_on], 0
@@ -1550,9 +1550,9 @@ word async_connect
         dup -115 != over EINTR neg != and if ret end
         drop
         fd await_writable
-        0 4 with err len in
-            fd 1 4 err len syscall.getsockopt       # SOL_SOCKET, SO_ERROR
-            dup 0 == if drop err u32@ neg end
+        0 4 let err len in
+            fd 1 4 &err &len syscall.getsockopt     # SOL_SOCKET, SO_ERROR
+            dup 0 == if drop &err u32@ neg end
         end
     end
 end

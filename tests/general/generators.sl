@@ -18,10 +18,10 @@ word squares
     gen_free
 end
 
-# `with` locals in a generator live on its own return stack.
+# `let` locals in a generator live on its own return stack.
 word fib
-    0 1 with a b in
-        8 for a @ gen_yield a @ b @ + a b @ ! b swap ! end
+    0 1 let a b in
+        8 for a gen_yield a b + b a! b! end
     end
 end
 

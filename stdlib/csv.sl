@@ -71,48 +71,48 @@ end
 # Parses the text with sep between fields: the rows (free them with
 # csv_free).
 word csv_parse_sep
-    with a n sep in
+    let a n sep in
         16 da_new strlist_new 0
-        with rows row i in
+        let rows row i in
             begin
                 # a field: the bytes up to its end, or a quoted one
-                i @ n @ < if a @ i @ + u8@ 34 == else 0 end if
+                i n < if a i + u8@ 34 == else 0 end if
                     32 strbuf_new let sb in
-                        a @ n @ i @ 1 + sep @ sb __csv_quoted i swap !
+                        a n i 1 + sep sb __csv_quoted i!
                         sb strbuf_detach
                     end
                     1
                 else
-                    a @ i @ + n @ i @ - sep @ __csv_run
-                    a @ i @ + over str_copy
-                    rot dup i swap +!
+                    a i + n i - sep __csv_run
+                    a i + over str_copy
+                    rot dup i + i!
                 end
                 let s:str some in
-                    i @ n @ >= if
+                    i n >= if
                         # the last field, unless the text ended with its line
-                        some row @ strlist_len or if
-                            row @ s strlist_push rows @ swap da_push rows swap !
+                        some row strlist_len or if
+                            row s strlist_push rows swap da_push rows!
                         else
                             s str_free
-                            row @ strlist_free
+                            row strlist_free
                         end
                         break
                     end
-                    row @ s strlist_push row swap !
-                    a @ i @ + u8@ dup sep @ == if
+                    row s strlist_push row!
+                    a i + u8@ dup sep == if
                         drop
                     else
                         # \r\n or \n (or a \r) ends the row
                         13 == if
-                            i @ 1 + n @ < if a @ i @ + 1 + u8@ 10 == if i 1 +! end end
+                            i 1 + n < if a i + 1 + u8@ 10 == if i 1 + i! end end
                         end
-                        rows @ row @ da_push rows swap !
-                        strlist_new row swap !
+                        rows row da_push rows!
+                        strlist_new row!
                     end
-                    i 1 +!
+                    i 1 + i!
                 end
             again
-            rows @
+            rows
         end
     end
 end
@@ -126,9 +126,9 @@ must-use
 #csv_free [* | rows:ptr] -> [*]
 # Frees the rows, their fields and the strings in them.
 word csv_free
-    dup da_len upto
-        over swap da_get
-        dup strlist_len upto over swap strlist_get str_free end
+    dup da_len for j in
+        j over swap da_get
+        dup strlist_len for k in k over swap strlist_get str_free end
         strlist_free
     end
     da_free
@@ -138,20 +138,20 @@ end
 # Appends a field, in double quotes (each " doubled) when it holds a
 # comma, a quote, a newline or a carriage return.
 word strbuf_append_csv_field
-    with sb a n in
-        a @ n @ 34 index_of_byte 0 < if
-            a @ n @ 44 __csv_run n @ >= if sb @ a @ n @ strbuf_append ret end
+    let sb a n in
+        a n 34 index_of_byte 0 < if
+            a n 44 __csv_run n >= if sb a n strbuf_append ret end
         end
-        sb @ 34 strbuf_append_char drop
+        sb 34 strbuf_append_char drop
         begin
             # up to a quote and the quote, then that again
-            a @ n @ 34 index_of_byte let k in
+            a n 34 index_of_byte let k in
                 k 0 < if break end
-                sb @ a @ k 1 + strbuf_append 34 strbuf_append_char drop
-                a k 1 + +! n k 1 + neg +!
+                sb a k 1 + strbuf_append 34 strbuf_append_char drop
+                a k 1 + + a! n k 1 + neg + n!
             end
         again
-        sb @ a @ n @ strbuf_append 34 strbuf_append_char
+        sb a n strbuf_append 34 strbuf_append_char
     end
 end
 
@@ -159,11 +159,11 @@ end
 # Appends a string list as one row: the fields with commas between them,
 # then \n.
 word csv_append_row
-    with sb fields in
-        fields @ strlist_len upto
-            dup if sb @ 44 strbuf_append_char drop end
-            sb @ fields @ rot strlist_get strbuf_append_csv_field drop
+    let sb fields in
+        fields strlist_len for j in
+            j dup if sb 44 strbuf_append_char drop end
+            sb fields rot strlist_get strbuf_append_csv_field drop
         end
-        sb @ 10 strbuf_append_char
+        sb 10 strbuf_append_char
     end
 end

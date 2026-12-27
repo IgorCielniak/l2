@@ -22,17 +22,17 @@ word ctl-keys
     let a n in
         n strbuf_new
         0
-        with i in
-            while i @ n < do
-                a i @ + u8@ 94 == i @ 1 + n < and if
-                    a i @ + 1 + u8@
+        let i in
+            while i n < do
+                a i + u8@ 94 == i 1 + n < and if
+                    a i + 1 + u8@
                     dup 94 == if drop 94 else dup 63 == if drop 127 else 64 - end end
                     strbuf_append_char
-                    i i @ 2 + !
+                    i 2 + i!
                     continue
                 end
-                a i @ + u8@ strbuf_append_char
-                i i @ 1 + !
+                a i + u8@ strbuf_append_char
+                i 1 + i!
             end
         end
         strbuf_detach
@@ -54,14 +54,14 @@ word lev lev-run ok end
 # lev, which may fail.
 word lev-run
     2swap ctl-keys 2swap
-    with fa fn ta tn ka kn sa sn in
-        fa @ fn @ ta @ tn @ write-scratch
-        with pa pn in
+    let fa fn ta tn ka kn sa sn in
+        fa fn ta tn write-scratch
+        let pa pn in
             lev-cmd
             # (the file by its name: the editor runs in the scratch directory)
-            "--screen" cmd_arg sa @ sn @ cmd_arg "--keys" cmd_arg ka @ kn @ cmd_arg
-            __lev_args @ if __lev_args @ strlist_len upto __lev_args @ swap strlist_get cmd_arg end end
-            fa @ fn @ cmd_arg
+            "--screen" cmd_arg sa sn cmd_arg "--keys" cmd_arg ka kn cmd_arg
+            __lev_args @ if __lev_args @ strlist_len for j in j __lev_args @ swap strlist_get cmd_arg end end
+            fa fn cmd_arg
             # (its L2 tree, and the compiler under test for :check)
             "--compiler" cmd_arg compiler-path cmd_arg "L2_ROOT" root cmd_env
             # (the clipboard lev's own, its state in the scratch directory)
@@ -710,30 +710,28 @@ test "a crash: no file, no state directory, one that cannot be written, a stderr
     "L2_ROOT" root cmd_env "XDG_STATE_HOME" "/dev/null" cmd_env scratch cmd_cwd run
     code 139 assert= err "its changes are lost, cannot write /dev/null/lev/recover/crash-" assert-contains
     # (a pipe no one reads, full; then its other end closed)
-    2 upto
-        let closed in
-            "rm -rf state/lev/recover" sh "c.txt" "one\n" write-scratch 2drop
-            lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "Ax^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
-            "c.txt" cmd_arg "L2_ROOT" root cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd
-            open_pipe
-            let cmd r w in
-                closed if r close ignore else
-                    w F_SETFL O_NONBLOCK syscall.fcntl drop
-                    4096 alloc
-                    let buf in while w buf 4096 syscall.write 0 > do end buf 4096 free end
-                    w F_SETFL 0 syscall.fcntl drop
-                end
-                monotonic_ns cmd -1 w w cmd_spawn_fds
-                let t0 pid in
-                    cmd pid cmd_wait_status exit_code 139 assert=
-                    # (CRASH_MS, 8 s, not waited for)
-                    monotonic_ns t0 - 7000000000 assert<
-                end
-                w close ignore closed not if r close ignore end
-                cmd cmd_free
+    2 for closed in
+        "rm -rf state/lev/recover" sh "c.txt" "one\n" write-scratch 2drop
+        lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "Ax^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
+        "c.txt" cmd_arg "L2_ROOT" root cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd
+        open_pipe
+        let cmd r w in
+            closed if r close ignore else
+                w F_SETFL O_NONBLOCK syscall.fcntl drop
+                4096 alloc
+                let buf in while w buf 4096 syscall.write 0 > do end buf 4096 free end
+                w F_SETFL 0 syscall.fcntl drop
             end
-            recovered "onex\n" assert-str=
+            monotonic_ns cmd -1 w w cmd_spawn_fds
+            let t0 pid in
+                cmd pid cmd_wait_status exit_code 139 assert=
+                # (CRASH_MS, 8 s, not waited for)
+                monotonic_ns t0 - 7000000000 assert<
+            end
+            w close ignore closed not if r close ignore end
+            cmd cmd_free
         end
+        recovered "onex\n" assert-str=
     end
 end
 
@@ -991,7 +989,7 @@ word git-in
     let sl in
         "git" cmd_new "-c" cmd_arg "user.name=T" cmd_arg "-c" cmd_arg "user.email=t@t" cmd_arg
         "-c" cmd_arg "commit.gpgsign=false" cmd_arg
-        sl strlist_len upto sl swap strlist_get cmd_arg end
+        sl strlist_len for j in j sl swap strlist_get cmd_arg end
         "gr" scratch-path cmd_cwd run
         sl strlist_free
     end
@@ -1057,7 +1055,7 @@ test "sessions: :mksession, :source"
 end
 
 #lines50 [*] -> [*, addr | len]
-word lines50 64 strbuf_new 50 upto 1 + swap "line " strbuf_append swap strbuf_append_int 10 strbuf_append_char end strbuf_detach end
+word lines50 64 strbuf_new 50 for j in j 1 + swap "line " strbuf_append swap strbuf_append_int 10 strbuf_append_char end strbuf_detach end
 
 test "the mouse: clicks, the wheel, drags (selections, status lines, separators)"
     lines50
@@ -1240,10 +1238,10 @@ end
 # The screen's last row (the message row), its spaces at the end cut.
 word last-row
     out
-    with a n in
-        n @ 0 > if a @ n @ + 1 - u8@ 10 == if n n @ 1 - ! end end
-        a @ n @ 10 last_index_of_byte
-        dup 0 < if drop a @ n @ else 1 + a @ over + n @ rot - end
+    let a n in
+        n 0 > if a n + 1 - u8@ 10 == if n 1 - n! end end
+        a n 10 last_index_of_byte
+        dup 0 < if drop a n else 1 + a over + n rot - end
         rtrim
     end
 end
@@ -1397,7 +1395,7 @@ test "scripting: :l2, init scripts, maps, commands, errors, :source"
     "s.txt" "abc\n" "^T^Tu:w\r" "6x40" lev "s.txt" read-scratch "<abc\n" assert-str=
     "s.txt" "abc\n" "^T.:w\r" "6x40" lev "s.txt" read-scratch "<<abc\n" assert-str=
     # a command's argument; what a script prints; an error thrown in one
-    "\"twice\" q( cmd-arg 2dup str_cat message ) command\n\"boom\" q( \"it broke\" throw_msg ) command\n\"say\" q( \"said\" puts ) command\n\"caught\" q( try \"inner\" throw_msg catch err_msg message end ) command\n\"sum\" q( 0 1 5 range + end puti cr ) command\n" init
+    "\"twice\" q( cmd-arg 2dup str_cat message ) command\n\"boom\" q( \"it broke\" throw_msg ) command\n\"say\" q( \"said\" puts ) command\n\"caught\" q( try \"inner\" throw_msg catch err_msg message end ) command\n\"sum\" q( 0 1 5 range j in j + end puti cr ) command\n" init
     "s.txt" "abc\n" ":twice ab\r" "6x40" lev last-row "abab" assert-str=
     "s.txt" "abc\n" ":say\r" "6x40" lev last-row "said" assert-str=
     "s.txt" "abc\n" ":boom\r" "6x40" lev last-row "script: it broke" assert-str=
@@ -1924,8 +1922,8 @@ test "language servers: one that does not answer, does not read or writes withou
     "a.fk" "bad\n" write-scratch 2drop
     "exec >&-; exec sleep 100\nexec sleep 100\nexec yes junk\nexec yes 'Content-Length: 2\r\n\r\n{}'\n" lines
     let ss in
-        ss strlist_len upto
-            ss swap strlist_get "hung.sh" 2swap write-scratch 2drop
+        ss strlist_len for j in
+            j ss swap strlist_get "hung.sh" 2swap write-scratch 2drop
             "\"fake\" \".fk\" \"sh " "hung.sh" scratch-path str_cat "\" lsp-server\n500 g_lsp_wait_ms!\n" str_cat init
             "a.fk" "bad\n" "Ax^[:%action\rRepl\r:w\r" "8x60" lev
             "a.fk" read-scratch "badx\n" assert-str=
@@ -2157,15 +2155,15 @@ test "an L2 file: the stack after each line as virtual text (:set stackhints, st
 end
 
 #kinds-prog [*] -> [*, addr | len]
-word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 with a b in a @ twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
+word kinds-prog "import stdlib.sl\nmacro twice2 `2 *` emit ;\n:asm nop2 {\n} ;\nword ctw 1 end compile-only\nword main\n    3 let a b in a twice2 nop2 end\n    3 for k in k drop end\n    ctw 0\nend\n" end
 
 #kinds-long [*] -> [*, addr | len]
 # 400 words with locals, some of them compile-time words, all used.
 word kinds-long
     32768 strbuf_new "import stdlib.sl\n" strbuf_append
-    400 upto k in
-        "word w" strbuf_append k strbuf_append_int "\n    b1 a\n    with a b" strbuf_append k 7 % strbuf_append_int
-        " in a @ b1 w" strbuf_append k 37 * 400 % strbuf_append_int " let c in c w60 w120 end end\nend\n" strbuf_append
+    400 for k in
+        "word w" strbuf_append k strbuf_append_int "\n    b1 a\n    let a b" strbuf_append k 7 % strbuf_append_int
+        " in a b1 w" strbuf_append k 37 * 400 % strbuf_append_int " let c in c w60 w120 end end\nend\n" strbuf_append
         k 60 % 59 == if "immediate\n" strbuf_append end
     end
     strbuf_detach
@@ -2177,7 +2175,7 @@ test "an L2 file: the colours by kind after changes are those of the whole text"
     "word kinds-dump 65536 strbuf_new line-count for l in cbuf l l line-text nip kinds-line if g_semb @ strbuf_str strbuf_append end 10 strbuf_append_char end 2 pick 2 pick 2 pick strbuf_str file_append ignore strbuf_free 2drop end\nword kinds-check \"kinds.txt\" kinds-dump kinds-forget \"whole.txt\" kinds-dump end\n" init
     # (block ends missing and too many, a word marked and no longer, new
     # words, names, a comment and a quote, lines gone)
-    "|:302\rA with x in with b1 in with a in\e|:9\rA end\e|:240\rA immediate\e|:240\r$dawx|:20\rO    b3 let b1 in end\e|:400\r3dd|:301\rA end end end\e|:2\rOword b1 1 end immediate\e|:500\rA # \"\e|:120\rA \"\e|:120\r$x|:7\rdd|:2\rdd" "|" split
+    "|:302\rA let x in let b1 in let a in\e|:9\rA end\e|:240\rA immediate\e|:240\r$dawx|:20\rO    b3 let b1 in end\e|:400\r3dd|:301\rA end end end\e|:2\rOword b1 1 end immediate\e|:500\rA # \"\e|:120\rA \"\e|:120\r$x|:7\rdd|:2\rdd" "|" split
     let ks in
         ":l2 kinds-check\r" "" str_cat
         let keys keysn in
@@ -2198,21 +2196,21 @@ word lets-prog "import stdlib.sl\nword main\n    1 \"x\" let n s:str in s.len n 
 test "an L2 file: words coloured by kind (macros, :asm words, compile-time words, locals), :set nowordkinds"
     # (tui.sl's attributes: bright magenta 3584, bright green 2816, bright red 2560,
     # bright cyan italic 3844)
-    "k.sl" kinds-prog "" 6 25 cell-attr-keys "14x40" lev last-row "3584" assert-str=
-    "k.sl" kinds-prog "" 6 32 cell-attr-keys "14x40" lev last-row "2816" assert-str=
+    "k.sl" kinds-prog "" 6 22 cell-attr-keys "14x40" lev last-row "3584" assert-str=
+    "k.sl" kinds-prog "" 6 29 cell-attr-keys "14x40" lev last-row "2816" assert-str=
     "k.sl" kinds-prog "" 8 7 cell-attr-keys "14x40" lev last-row "2560" assert-str=
-    "k.sl" kinds-prog "" 6 14 cell-attr-keys "14x40" lev last-row "3844" assert-str=
-    "k.sl" kinds-prog "" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 6 13 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog "" 6 20 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     "k.sl" kinds-prog "" 7 13 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     "k.sl" kinds-prog "" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     # (the definition's name keeps its colour)
     "k.sl" kinds-prog "" 4 8 cell-attr-keys "14x40" lev last-row "3329" assert-str=
-    "k.sl" kinds-prog ":set nowordkinds\r" 6 25 cell-attr-keys "14x40" lev last-row "0" assert-str=
+    "k.sl" kinds-prog ":set nowordkinds\r" 6 22 cell-attr-keys "14x40" lev last-row "0" assert-str=
     # (the same from l2lsp's semantic tokens, the definition's name too; ctw's
     # use there is underlined as an error)
-    "k.sl" kinds-prog ":set l2lsp\r" 6 32 cell-attr-keys "14x40" lev last-row "2816" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 6 29 cell-attr-keys "14x40" lev last-row "2816" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 4 8 cell-attr-keys "14x40" lev last-row "2560" assert-str=
-    "k.sl" kinds-prog ":set l2lsp\r" 6 21 cell-attr-keys "14x40" lev last-row "3844" assert-str=
+    "k.sl" kinds-prog ":set l2lsp\r" 6 20 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     "k.sl" kinds-prog ":set l2lsp\r" 7 18 cell-attr-keys "14x40" lev last-row "3844" assert-str=
     # (the operands an :asm word declares)
     "o.sl" "import stdlib.sl\n:asm f [*, a:rax | b:rbx] -> [* | c:rax] { add rax, rbx } ;\nword main 0 end\n" "" 1 14 cell-attr-keys "14x70" lev last-row "3844" assert-str=
@@ -2250,7 +2248,7 @@ test "an L2 file: :asm, the word's machine code in a pane, its cursor and the so
     "t.txt" "x\n" ":asm\r" "12x100" lev last-row "asm: not an L2 file" assert-str=
     # (its copy and the files it built removed)
     "." scratch-path listdir
-    let dl in 0 dl dl_len upto dl swap dl_name ".lev-" starts_with? or end assert-false dl dl_free end
+    let dl in 0 dl dl_len for j in j dl swap dl_name ".lev-" starts_with? or end assert-false dl dl_free end
 end
 
 test "an L2 file: :effect, the words with a stack effect's shape in a picker"
@@ -2277,9 +2275,9 @@ word fuzz-pieces
     # (a copy: the pieces are changed in place)
     str_copy 32 split_char
     # (_ a space inside a piece)
-    dup strlist_len upto
-        over swap strlist_get
-        let a n in n upto a swap + dup u8@ 95 == if 32 u8! else drop end end end
+    dup strlist_len for j in
+        j over swap strlist_get
+        let a n in n for k in k a swap + dup u8@ 95 == if 32 u8! else drop end end end
     end
 end
 
@@ -2293,15 +2291,14 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
     "LEV_FUZZ_SEED" getenv if parse_int drop else 2drop 7 end
     "LEV_FUZZ_RUNS" getenv if parse_int drop else 2drop 200 end
     0
-    with ps seed runs bad in
-        runs @ upto
-            drop
+    let ps seed_ runs bad_ in
+        runs for
             # (1 to 40 pieces, a screen from 3x10 to 32x109)
             256 strbuf_new
-            seed @ fuzz-next 40 % 1 + swap seed swap !
-            upto drop seed @ fuzz-next ps @ strlist_len % swap seed swap ! ps @ swap strlist_get strbuf_append end
+            seed_ fuzz-next 40 % 1 + swap seed_!
+            for seed_ fuzz-next ps strlist_len % swap seed_! ps swap strlist_get strbuf_append end
             strbuf_detach ctl-keys
-            seed @ fuzz-next 30 % 3 + swap fuzz-next 100 % 10 + swap seed swap !
+            seed_ fuzz-next 30 % 3 + swap fuzz-next 100 % 10 + swap seed_!
             let ka kn rows cols in
                 lev-cmd
                 "--screen" cmd_arg rows int>str str_copy 2dup >r >r "x" str_cat cols int>str str_cat r> r> str_free
@@ -2316,7 +2313,7 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
                         "lev failed (" ewrite_buf code int>str ewrite_buf ") on the keys " ewrite_buf ka kn ewrite_buf
                         " at " ewrite_buf rows int>str ewrite_buf "x" ewrite_buf cols int>str eputs
                         ea en eputs
-                        bad bad @ 1 + !
+                        bad_ 1 + bad_!
                     end
                     cmd cmd_free oa on str_free ea en str_free
                 end
@@ -2324,9 +2321,9 @@ test "the keys fuzzed: no crash, no hang (a fixed seed; LEV_FUZZ_RUNS and LEV_FU
                 # (the file as it was: a :w of a fuzzed run kept out of the next)
                 "e.txt" "abc\nbab\n\tcab ab\nlast line a\n\nb b b\n" write-scratch 2drop
             end
-            bad @ 5 >= if break end
+            bad_ 5 >= if break end
         end
-        bad @ 0 assert=
-        ps @ strlist_free
+        bad_ 0 assert=
+        ps strlist_free
     end
 end

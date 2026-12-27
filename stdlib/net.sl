@@ -187,35 +187,35 @@ end
 # zeros): the address in host byte order and 1, or 0 0.
 word ipv4_parse
     0 0 0 1
-    with s n ip i part ok in
-        while ok @ part @ 4 < and do
-            s @ n @ i @ 10 3 __num_at
+    let s n ip i part ok in
+        while ok part 4 < and do
+            s n i 10 3 __num_at
             let v j in
-                j i @ == v 255 > or
-                j i @ - 1 > if s @ i @ + u8@ 48 == or end
-                if ok 0 ! end
-                ip ip @ 8 shl v bor !
-                i j !
+                j i == v 255 > or
+                j i - 1 > if s i + u8@ 48 == or end
+                if 0 ok! end
+                ip 8 shl v bor ip!
+                j i!
             end
-            part part @ 1 + !
-            ok @ part @ 4 < and if
-                i @ n @ < if s @ i @ + u8@ 46 == else 0 end
-                if i i @ 1 + ! else ok 0 ! end
+            part 1 + part!
+            ok part 4 < and if
+                i n < if s i + u8@ 46 == else 0 end
+                if i 1 + i! else 0 ok! end
             end
         end
-        ok @ i @ n @ == and
-        dup if ip @ else 0 end swap
+        ok i n == and
+        dup if ip else 0 end swap
     end
 end
 
 #__v6_dotted? [*, addr:ptr, len:int | i:int] -> [* | flag:flag]
 # 1 when a '.' comes before the next ':' from index i.
 word __v6_dotted?
-    with s n i in
+    let s n i in
         0
-        while i @ n @ < if s @ i @ + u8@ 58 != else 0 end do
-            s @ i @ + u8@ 46 == if drop 1 end
-            i i @ 1 + !
+        while i n < if s i + u8@ 58 != else 0 end do
+            s i + u8@ 46 == if drop 1 end
+            i 1 + i!
         end
     end
 end
@@ -230,41 +230,41 @@ word ipv6_parse
     let s n out in
         out 16 memzero
         0 0 -1 1
-        with i cnt gap ok in
+        let i cnt gap ok in
             n 2 >= if
-                s u8@ 58 == s 1 + u8@ 58 == and if gap 0 ! i 2 ! end
+                s u8@ 58 == s 1 + u8@ 58 == and if 0 gap! 2 i! end
             end
             n 0 > if
-                s u8@ 58 == i @ 0 == and if ok 0 ! end
+                s u8@ 58 == i 0 == and if 0 ok! end
             else
-                ok 0 !
+                0 ok!
             end
-            while ok @ i @ n < and do
-                cnt @ 8 >= if ok 0 ! else
-                s n i @ __v6_dotted? if
-                    s i @ + n i @ - ipv4_parse
-                    cnt @ 6 <= and 0 == if drop ok 0 ! else
-                        out cnt @ 2 * + over 16 shr be16!
-                        out cnt @ 2 * + 2 + swap be16!
-                        cnt cnt @ 2 + !
-                        i n !
+            while ok i n < and do
+                cnt 8 >= if 0 ok! else
+                s n i __v6_dotted? if
+                    s i + n i - ipv4_parse
+                    cnt 6 <= and 0 == if drop 0 ok! else
+                        out cnt 2 * + over 16 shr be16!
+                        out cnt 2 * + 2 + swap be16!
+                        cnt 2 + cnt!
+                        n i!
                     end
                 else
-                    s n i @ 16 4 __num_at
+                    s n i 16 4 __num_at
                     let v j in
-                        j i @ == if ok 0 ! else
-                            out cnt @ 2 * + v be16!
-                            cnt cnt @ 1 + !
-                            i j !
-                            i @ n < if
-                                s i @ + u8@ 58 != if ok 0 ! else
-                                    i i @ 1 + !
-                                    i @ n < if s i @ + u8@ 58 == else 0 end if
-                                        gap @ 0 >= if ok 0 ! end
-                                        gap cnt @ !
-                                        i i @ 1 + !
+                        j i == if 0 ok! else
+                            out cnt 2 * + v be16!
+                            cnt 1 + cnt!
+                            j i!
+                            i n < if
+                                s i + u8@ 58 != if 0 ok! else
+                                    i 1 + i!
+                                    i n < if s i + u8@ 58 == else 0 end if
+                                        gap 0 >= if 0 ok! end
+                                        cnt gap!
+                                        i 1 + i!
                                     else
-                                        i @ n == if ok 0 ! end
+                                        i n == if 0 ok! end
                                     end
                                 end
                             end
@@ -273,15 +273,15 @@ word ipv6_parse
                 end
                 end
             end
-            gap @ 0 < if
-                ok @ cnt @ 8 == and
+            gap 0 < if
+                ok cnt 8 == and
             else
-                ok @ cnt @ 7 <= and dup if
+                ok cnt 7 <= and dup if
                     # move the groups after the gap to the end
-                    cnt @ gap @ - 2 *
+                    cnt gap - 2 *
                     let tail in
-                        out 16 + tail - out gap @ 2 * + tail memmove
-                        out gap @ 2 * + 16 gap @ 2 * - tail - memzero
+                        out 16 + tail - out gap 2 * + tail memmove
+                        out gap 2 * + 16 gap 2 * - tail - memzero
                     end
                 end
             end
@@ -311,18 +311,18 @@ end
 # it is at least two groups long; else -1 0.
 word __v6_zero_run
     -1 0 -1 0 0
-    with a bs bl cs cl k in
-        while k @ 8 < do
-            a @ k @ 2 * + be16@ 0 == if
-                cs @ 0 < if cs k @ ! end
-                cl cl @ 1 + !
-                cl @ bl @ > if bs cs @ ! bl cl @ ! end
+    let a bs bl cs cl k in
+        while k 8 < do
+            a k 2 * + be16@ 0 == if
+                cs 0 < if k cs! end
+                cl 1 + cl!
+                cl bl > if cs bs! cl bl! end
             else
-                cs -1 ! cl 0 !
+                -1 cs! 0 cl!
             end
-            k k @ 1 + !
+            k 1 + k!
         end
-        bl @ 2 < if -1 0 else bs @ bl @ end
+        bl 2 < if -1 0 else bs bl end
     end
 end
 
@@ -611,10 +611,10 @@ word sock_readable? 1 swap sock_wait 0 > end
 # written to one is read from the other.  On failure both are the
 # negative errno.
 word socketpair
-    0 with type fds in
-        AF_UNIX type @ 0 fds syscall.socketpair
+    0 let type fds in
+        AF_UNIX type 0 &fds syscall.socketpair
         dup 0 < if dup ret end
-        drop fds u32@ as Fd fds 4 + u32@ as Fd
+        drop &fds u32@ as Fd &fds 4 + u32@ as Fd
     end
 end
 must-use
@@ -625,14 +625,14 @@ must-use
 # sent).
 word sock_send_all
     0 0
-    with fd buf n sent res in
-        while sent @ n @ < res @ 0 == and do
-            fd @ buf @ sent @ + n @ sent @ - sock_send
-            dup 0 > if sent swap sent @ + ! else
-                dup 0 == if drop -32 end res swap !
+    let fd buf n sent_ res in
+        while sent_ n < res 0 == and do
+            fd buf sent_ + n sent_ - sock_send
+            dup 0 > if sent_ + sent_! else
+                dup 0 == if drop -32 end res!
             end
         end
-        res @ 0 < if res @ else n @ end
+        res 0 < if res else n end
     end
 end
 must-use
@@ -643,20 +643,20 @@ must-use
 # (ETIMEDOUT) when the time ran out; or a negative errno.
 word sock_recv_exact
     monotonic_ns 0 0
-    with fd buf n ms t0 got res in
-        while got @ n @ < res @ 0 == and do
-            ms @ 0 < if -1 else ms @ t0 @ elapsed_ms - end
-            dup 0 < ms @ 0 >= and if drop 0 end
-            ms @ 0 >= over 0 == and if drop res -110 ! else
-                fd @ swap sock_readable? 0 == if res -110 ! else
-                    fd @ buf @ got @ + n @ got @ - sock_recv
-                    dup 0 > if got swap got @ + ! else
-                        dup 0 == if drop 1 end res swap !      # 1: closed
+    let fd buf n ms t0 got_ res in
+        while got_ n < res 0 == and do
+            ms 0 < if -1 else ms t0 elapsed_ms - end
+            dup 0 < ms 0 >= and if drop 0 end
+            ms 0 >= over 0 == and if drop -110 res! else
+                fd swap sock_readable? 0 == if -110 res! else
+                    fd buf got_ + n got_ - sock_recv
+                    dup 0 > if got_ + got_! else
+                        dup 0 == if drop 1 end res!            # 1: closed
                     end
                 end
             end
         end
-        res @ 0 < if res @ elif res @ 0 > if got @ else n @ end
+        res 0 < if res elif res 0 > if got_ else n end
     end
 end
 must-use

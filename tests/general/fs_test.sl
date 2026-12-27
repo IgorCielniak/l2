@@ -44,12 +44,12 @@ end
 #each_name [*, dir_addr, dir_len, names_addr, names_len | word] -> [*]
 # Runs word on dir/name for each ';'-separated name, printing nothing.
 word each_name
-    with d dn names namesn fn in
-        names @ namesn @ ";" split
+    let d dn names namesn fn in
+        names namesn ";" split
         dup strlist_len for
             dup r@ 1 - strlist_get
-            d @ dn @ 2swap path_join
-            2dup fn @ call
+            d dn 2swap path_join
+            2dup fn call
             str_free
         end
         strlist_free

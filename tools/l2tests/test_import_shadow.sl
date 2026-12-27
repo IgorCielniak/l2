@@ -24,8 +24,8 @@ end
 # directory t in the scratch directory, in DIR, with the target's
 # settings; it must succeed and print 42.
 word script
-    with d dn n nn f fn in
-        d @ dn @ l2s-in n @ nn @ scratch-path cmd_arg "--script" cmd_arg f @ fn @ args
+    let d dn n nn f fn in
+        d dn l2s-in n nn scratch-path cmd_arg "--script" cmd_arg f fn args
         "--temp-dir" cmd_arg "t" scratch-path cmd_arg target-env run ok
         out "42\n" assert-contains
     end
@@ -52,11 +52,11 @@ end
 
 # (from the root, whose stdlib/ is the stdlib)
 test-each "a local file hiding a stdlib module warns" ( "--no-cache" ) ( "" )
-    with f fn in
+    let f fn in
         sources
-        root "bare.sl" f @ fn @ script
+        root "bare.sl" f fn script
         err root warning assert-contains
-        root "explicit.sl" f @ fn @ script
+        root "explicit.sl" f fn script
         err "hides" assert-not-contains
     end
 end

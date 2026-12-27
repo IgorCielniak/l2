@@ -3,18 +3,18 @@ import quot.sl
 
 # quot.sl's quotations: q( ) is static (the same block each time, nothing
 # to free), curry and compose make new ones, q( names | body ) copies the
-# with locals named (a box is shared instead), &word quot wraps a word.
+# locals named (a box is shared instead), &word quot wraps a word.
 
 #adder [* | n] -> [* | q]
 # A quotation adding n.
 word adder
-    with n in q( n | n @ + ) end
+    let n in q( n | n + ) end
 end
 
 #counter [* | box] -> [* | q]
 # A quotation adding 1 to the box each run.
 word counter
-    with b in q( b | b @ dup box@ 1 + box! ) end
+    let b in q( b | b dup box@ 1 + box! ) end
 end
 
 #apply-n [*, x, q | n] -> [* | y]
@@ -28,7 +28,7 @@ end
 #make-scaler [* | k] -> [* | q]
 # A quotation making quotations: an adder of k times its argument.
 word make-scaler
-    with k in q( k | k @ * with m in q( m | m @ + ) end ) end
+    let k in q( k | k * let m in q( m | m + ) end ) end
 end
 
 #classify [* | n] -> [*, addr | len]
@@ -42,7 +42,7 @@ end
 word kind
     let base in
         3 q( match [1 | 2] => 10 [3 | 4] => 20 [_] => 30 end ) qcall
-        2 q( base | match [1 | 2] => base @ [_] => 0 end ) qcall +
+        2 q( base | match [1 | 2] => base [_] => 0 end ) qcall +
     end
 end
 
@@ -57,7 +57,7 @@ word main
     dup box@ puti cr box_free
     &puti quot 42 over qcall cr qfree
     # the copies taken when the quotation was made
-    1 2 with a b in q( a b | a @ b @ - ) end
+    1 2 let a b in q( a b | a b - ) end
     10 20 let a b in a b end 2drop qcall puti cr
     0 1000 for q( 1 + ) qcall end puti cr
     q( 1 + ) q( 1 + ) == puti cr
@@ -67,7 +67,7 @@ word main
     q( q( 7 ) qcall 1 + ) qcall puti cr
     -4 classify puts 0 classify puts 9 classify puts
     # one block, whatever it captured
-    halloc_count 1 2 "abc" let a b s:str in q( a b s | a @ b @ - s nip + puti cr ) end
+    halloc_count 1 2 "abc" let a b s:str in q( a b s | a b - s nip + puti cr ) end
     dup qlen puti cr dup qcall qfree halloc_count == puti cr
     0
 end

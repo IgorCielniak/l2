@@ -44,14 +44,14 @@ end
 # Compiles SOURCE (crash.sl in the scratch directory) to NAME there with
 # --no-cache and the flags, in the root: the executable.
 word build
-    with n nn f fn in
+    let n nn f fn in
         "crash.sl" SOURCE write-scratch
-        with s sn in
-            n @ nn @ scratch-path
-            with e en in
-                l2s s @ sn @ cmd_arg "-o" cmd_arg e @ en @ cmd_arg "--no-cache" cmd_arg f @ fn @ args run
-                "compiling with '" f @ fn @ str_cat "'" str_cat ok
-                e @ en @
+        let s sn in
+            n nn scratch-path
+            let e en in
+                l2s s sn cmd_arg "-o" cmd_arg e en cmd_arg "--no-cache" cmd_arg f fn args run
+                "compiling with '" f fn str_cat "'" str_cat ok
+                e en
             end
         end
     end
@@ -81,8 +81,8 @@ word over-line
 end
 
 test-each "the checks" ( "nasm" "--debug" ) ( "native" "--stack-guard" )
-    with b bn f fn in
-        "checked" f @ fn @ " --crash-handler --check-dstack --backend " str_cat b @ bn @ str_cat build
+    let b bn f fn in
+        "checked" f fn " --crash-handler --check-dstack --backend " str_cat b bn str_cat build
         let e en in
             e en "" run-with
             rc 0 assert= out "5\n" assert-str= err "" assert-str=
@@ -189,7 +189,7 @@ word main
         ['t'] => &th 0 thread_spawn thread_join drop
         ['g'] => &body gen_new gen_next 2drop
         ['a'] => 16 sched_new dup &go sched_spawn drop dup sched_run sched_free
-        ['c'] => 8 alloc with t in t @ 0 th.cb 0 pthread_create drop t @ @ 0 pthread_join drop end
+        ['c'] => 8 alloc let t in t 0 th.cb 0 pthread_create drop t @ 0 pthread_join drop end
         [_] =>
     end
     \"done\" puts 0
@@ -411,23 +411,23 @@ test "what a crash says: a macro, a C function, a program elsewhere"
 end
 
 test-each "a library" ( "shared" ) ( "static" ) ( "obj" )
-    with a an in
+    let a an in
         "lib.sl" "import stdlib.sl\n#add3 [*, a, b | c] -> [* | d]\nword add3 + + end\n" write-scratch
-        with s sn in
+        let s sn in
             "--check-dstack" "--debug"
             2 for
-                with f fn in
-                    l2s s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
-                    "-o" cmd_arg "out" scratch-path cmd_arg "--no-cache" cmd_arg f @ fn @ cmd_arg run
-                    f @ fn @ ok
+                let f fn in
+                    l2s s sn cmd_arg "--artifact" cmd_arg a an cmd_arg
+                    "-o" cmd_arg "out" scratch-path cmd_arg "--no-cache" cmd_arg f fn cmd_arg run
+                    f fn ok
                 end
             end
-            l2s s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
+            l2s s sn cmd_arg "--artifact" cmd_arg a an cmd_arg
             "-o" cmd_arg "out" scratch-path cmd_arg "--no-cache --coverage" args run
             code 0 assert!=
             err "--coverage requires --artifact exe" assert-contains
-            a @ an @ "shared" streq if
-                l2s s @ sn @ cmd_arg "--artifact" cmd_arg a @ an @ cmd_arg
+            a an "shared" streq if
+                l2s s sn cmd_arg "--artifact" cmd_arg a an cmd_arg
                 "--check-dstack --no-cache --emit-asm -o" args "out.asm" scratch-path cmd_arg run
                 "--emit-asm" ok
                 "out.asm" read-scratch "__l2_dstack_fail:" assert-contains
@@ -617,7 +617,7 @@ test "--check-memory with the data stack's top on a page boundary"
 import gvars.sl
 import hma.sl
 sized_global pad "
-    with head head_n in
+    let head head_n in
         "
 :asm stack-top {
     lea rax, [rel dstack_top]
@@ -627,13 +627,13 @@ sized_global pad "
 ;
 word main pad 1 ! stack-top 4095 band puti cr 16 halloc dup 15 + 7 u8! hfree 0 end
 "
-        with tail tail_n in
-            head @ head_n @ "8" str_cat tail @ tail_n @ str_cat "page" "--check-memory" build-mc
+        let tail tail_n in
+            head head_n "8" str_cat tail tail_n str_cat "page" "--check-memory" build-mc
             "" run-with
             rc 0 assert=
             # (the data before the stacks made longer by what the top is off)
             out 1 - parse_int drop 4096 swap - 4095 band 8 +
-            head @ head_n @ rot int>s str_cat tail @ tail_n @ str_cat "page" "--check-memory" build-mc
+            head head_n rot int>s str_cat tail tail_n str_cat "page" "--check-memory" build-mc
             "" run-with
             rc 0 assert= out "0\n" assert-str= err "" assert-str=
         end

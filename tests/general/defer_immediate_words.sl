@@ -32,11 +32,11 @@ immediate compile-only
 word leaves
     let n in
         defer "<" write_buf two one ">" puts end
-        defer q( n | "n " write_buf n @ puti cr ) qcall end
+        defer q( n | "n " write_buf n puti cr ) qcall end
         n 1 == if ret end
         n 2 == if 5 throw end
         3 for i in
-            defer q( n i | n @ i @ + puti cr ) qcall one cr end
+            defer q( n i | n i + puti cr ) qcall one cr end
             i 1 == if break end
         end
     end

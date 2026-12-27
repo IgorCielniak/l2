@@ -72,10 +72,10 @@ end noinline
 # The block made new bytes (old is its size now), its first bytes kept; the
 # old block is gone.
 word blk_realloc
-    with p old new in
-        new @ blk_alloc
-        dup p @ old @ new @ min memcpy 2drop
-        p @ old @ blk_free
+    let p old new in
+        new blk_alloc
+        dup p old new min memcpy 2drop
+        p old blk_free
     end
 end
 must-use
@@ -105,16 +105,16 @@ end
 # The block made new bytes (old is its size now), its first bytes kept; the
 # old block is gone.  Two mappings are resized in place when they can be.
 word blk_realloc
-    with p old new in
-        old @ blk_big? new @ blk_big? and if
-            p @ old @ new @ map_realloc ret
+    let p old new in
+        old blk_big? new blk_big? and if
+            p old new map_realloc ret
         end
-        old @ blk_big? not new @ blk_big? not and if
-            p @ new @ hrealloc ret
+        old blk_big? not new blk_big? not and if
+            p new hrealloc ret
         end
-        new @ blk_alloc
-        dup p @ old @ new @ min memcpy 2drop
-        p @ old @ blk_free
+        new blk_alloc
+        dup p old new min memcpy 2drop
+        p old blk_free
     end
 end
 must-use
@@ -127,11 +127,11 @@ endif
 # with allocator_free.
 word allocator_new
     24 halloc
-    with a f r h in
-        h @ a @ !
-        h @ 8 + f @ !
-        h @ 16 + r @ !
-        h @
+    let a f r h in
+        h a !
+        h 8 + f !
+        h 16 + r !
+        h
     end
 end
 must-use
@@ -181,11 +181,11 @@ end
 #a_realloc [*, A:ptr, own ptr:ptr, old:int | new:int] -> [* | own ptr':ptr]
 # The block made new bytes (old is its size now), its first bytes kept.
 word a_realloc
-    with a p o n in
-        a @ if
-            p @ o @ n @ a @ 16 + @ __a_call_realloc
+    let a p o n in
+        a if
+            p o n a 16 + @ __a_call_realloc
         else
-            p @ o @ n @ blk_realloc
+            p o n blk_realloc
         end
     end
 end

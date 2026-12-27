@@ -48,7 +48,7 @@ end
 struct CdScope
     field locals int
     field loops int
-    field depth int         # the with blocks open
+    field depth int         # the let blocks open
     field nst int           # let-nst
     field rows CtLocal 1
 end

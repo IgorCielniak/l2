@@ -209,9 +209,6 @@ end
 
 test "NAME@, NAME! and NAME+! of what has none"
     "8 alloc let p in p@ puti end" in-main "write `p @`" "8 alloc let p in p @ puti end" in-main becomes
-    "3 with p in 4 p+! p @ puti end" in-main "write `p swap +!`" "3 with p in 4 p swap +! p @ puti end" in-main becomes
-    "3 with p in p@ puti end" in-main "write `p @`" "3 with p in p @ puti end" in-main becomes
-    "3 with p in 4 p! p @ puti end" in-main "write `p swap !`" "3 with p in 4 p swap ! p @ puti end" in-main becomes
     # (what a word gives may be no address)
     "import stdlib.sl\nword spot 8 alloc end\nword main spot@ puti 0 end\n" "write `spot @`"
     "import stdlib.sl\nword spot 8 alloc end\nword main spot @ puti 0 end\n" guesses
@@ -236,6 +233,34 @@ word main 3 4 = . 5 then 2 for i . end 7 3 mod . return . variable . 0 end
 " check code 0 assert= out+err "" assert-str=
     scratch l2s-in "p.sl --no-cache -o p" args run code 0 assert=
     "p" scratch-path cmd_new run out "0\n7\n7\n1\n1\n2\n" assert-str=
+end
+
+# The forms that `let`, `for` and `foreach` took the place of.
+test "with, upto and foreachwith are gone: what to write, wherever they stand"
+    "write `let NAMES in ... end`: `NAME` is the value (`NAME @` before), `V NAME!` sets it (`NAME V !` before), `&NAME` is its address; `l2 migrate` rewrites a file"
+    "write `N for NAME in ... end`, NAME the index; `l2 migrate` rewrites a file"
+    "write `LIST foreach let NAME in ... end end`"
+    let with_ withn upto_ upton each_ eachn in
+        "5 with n in n @ puti end" in-main with_ withn says
+        first-error "column" json_get json_int 13 assert=
+        first-error "message" json_get json_str "there is no 'with' any more" assert-str=
+        "3 upto puti end" in-main upto_ upton says
+        "[ 1 2 ] foreachwith x x @ puti end" in-main each_ eachn says
+        # compile-time code and a macro
+        "word f 5 with n in n @ drop end end compile-only\nword main 0 end\n" with_ withn says
+        "import stdlib.sl\nmacro m 5 with n in n @ puti end ;\nword main m 0 end\n" with_ withn says
+    end
+end
+
+test "a program's own words with and upto"
+    "import stdlib.sl\nword main 1 with 2 upto 0 end\nword with 4 + puti cr end\nword upto 5 + puti cr end\n" check code 0 assert= out+err "" assert-str=
+    scratch l2s-in "p.sl --no-cache -o p" args run code 0 assert=
+    "p" scratch-path cmd_new run out "5\n7\n" assert-str=
+end
+
+test "range without a name"
+    "import stdlib.sl\nimport arr.sl\nword main 1 3 range puti end 0 end\n" check
+    first-error "message" json_get json_str "'range' needs a name for its index: `lo hi range NAME in ... end`" assert-contains
 end
 
 test "an import that is not found: the nearest file, where it stands"

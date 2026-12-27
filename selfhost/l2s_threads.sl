@@ -12,7 +12,7 @@
 # written with the program.  A struct's field words are taken apart first
 # (P.x@ is an offset, + and @), so that the place is the one the field is
 # used at, and a global's NAME! and NAME+! get the check of a store before
-# them.  A local (with, let) read or written by its name is not checked: it
+# them.  A local (let) read or written by its name is not checked: it
 # is its thread's own.  Before a call of the stdlib in the program's own
 # code stands PLACE _tcb_from: the reports name it for an access in the
 # stdlib.

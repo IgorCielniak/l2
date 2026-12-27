@@ -778,14 +778,14 @@ end
 # bits.
 word uleb_decode
     0 0 0
-    with a n v shift i in
-        while i @ n @ < do
-            a @ i @ + u8@
-            shift @ 63 > if drop 0 0 ret end
-            dup 127 band shift @ shl v @ bor v swap !
-            shift 7 +!
-            i 1 +!
-            128 band 0 == if v @ i @ ret end
+    let a n v shift i in
+        while i n < do
+            a i + u8@
+            shift 63 > if drop 0 0 ret end
+            dup 127 band shift shl v bor v!
+            shift 7 + shift!
+            i 1 + i!
+            128 band 0 == if v i ret end
         end
         0 0
     end
@@ -797,16 +797,16 @@ wrapping
 # takes; size 0 when the bytes end inside it.
 word sleb_decode
     0 0 0
-    with a n v shift i in
-        while i @ n @ < do
-            a @ i @ + u8@
-            shift @ 63 > if drop 0 0 ret end
-            dup 127 band shift @ shl v @ bor v swap !
-            shift 7 +!
-            i 1 +!
+    let a n v shift i in
+        while i n < do
+            a i + u8@
+            shift 63 > if drop 0 0 ret end
+            dup 127 band shift shl v bor v!
+            shift 7 + shift!
+            i 1 + i!
             dup 128 band 0 == if
-                64 band shift @ 64 < and if v @ -1 shift @ shl bor v swap ! end
-                v @ i @ ret
+                64 band shift 64 < and if v -1 shift shl bor v! end
+                v i ret
             end
             drop
         end

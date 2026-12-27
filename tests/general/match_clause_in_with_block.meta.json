@@ -1,4 +1,0 @@
-{
-  "expect_compile_error": true,
-  "description": "a match clause at the top of a with block, for a match outside it, is no clause"
-}

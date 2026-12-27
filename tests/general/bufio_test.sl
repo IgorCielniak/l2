@@ -49,13 +49,13 @@ end
 #read_exact [*, br, buf | len] -> [* | n]
 # Calls br_read until len bytes arrived or the input ended.
 word read_exact
-    0 with br buf len got in
-        while got @ len @ < do
-            br @ buf @ got @ + len @ got @ - br_read
+    0 let br buf len got_ in
+        while got_ len < do
+            br buf got_ + len got_ - br_read
             dup 0 <= if drop break end
-            got @ + got swap !
+            got_ + got_!
         end
-        got @
+        got_
     end
 end
 

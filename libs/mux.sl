@@ -842,8 +842,8 @@ end
 word mux_front_group
     let p:MuxPane in
         p.fd@ 0 < if 0 as Pid ret end
-        0 with n in
-            p.fd@ __TIOCGPGRP n syscall.ioctl 0 < if 0 else n @ 0xffffffff band end as Pid
+        0 let n in
+            p.fd@ __TIOCGPGRP &n syscall.ioctl 0 < if 0 else n 0xffffffff band end as Pid
         end
     end
 end
@@ -1069,8 +1069,8 @@ word __pane_over
     let p:MuxPane in
         p.over@ not if ret end
         p.fd@ 0 >= if
-            0 with n in
-                p.watch@ if p.fd@ __FIONREAD n syscall.ioctl 0 == n @ 0xffffffff band 0 > and if ret end end
+            0 let n in
+                p.watch@ if p.fd@ __FIONREAD &n syscall.ioctl 0 == n 0xffffffff band 0 > and if ret end end
             end
         end
         p.w@ mux_mux let m:Mux in
@@ -1094,7 +1094,7 @@ word __pane_ended
         # what it wrote last
         begin
             p.watch@ 0 == if break end
-            0 with n in p.fd@ __FIONREAD n syscall.ioctl 0 < n @ 0xffffffff band 0 == or end if break end
+            0 let n in p.fd@ __FIONREAD &n syscall.ioctl 0 < n 0xffffffff band 0 == or end if break end
             p __pane_read
         again
         p __pane_over
@@ -1144,8 +1144,8 @@ word mux_pane_start
                                 end
                                 pid p.pid! fd p.fd!
                                 fd F_SETFL O_RDWR O_NONBLOCK bor syscall.fcntl drop
-                                m.loop@ fd EPOLLIN q( p | p @ __pane_event ) ev_on_fd p.watch!
-                                m.loop@ pid q( p | p @ __pane_ended ) ev_child p.child!
+                                m.loop@ fd EPOLLIN q( p | p __pane_event ) ev_on_fd p.watch!
+                                m.loop@ pid q( p | p __pane_ended ) ev_child p.child!
                             end
                         end
                     end
@@ -1963,7 +1963,7 @@ word __job_start
                         cmd null out as Fd null cmd_spawn_fds let pid in
                             pid 0 > if
                                 pid j.pid! out as Fd j.out!
-                                m.loop@ pid q( j | drop j @ as MuxJob __job_done ) ev_child j.watch!
+                                m.loop@ pid q( j | drop j as MuxJob __job_done ) ev_child j.watch!
                             else out as Fd close ignore end
                         end
                         null 0 >= if null close ignore end

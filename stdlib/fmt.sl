@@ -143,21 +143,21 @@ end
 #fmt_cells [*, fmt_addr:ptr | fmt_len:int] -> [* | n:int]
 # The number of argument cells the format takes.
 word fmt_cells
-    0 0 with fa fl i n in
-        while i @ fl @ < do
-            fa @ i @ + u8@ 37 == if
-                fa @ fl @ i @ 1 + __fmt_parse
+    0 0 let fa fl i n in
+        while i fl < do
+            fa i + u8@ 37 == if
+                fa fl i 1 + __fmt_parse
                 let next conv opts width prec in
-                    i next !
-                    width -2 == if n n @ 1 + ! end
-                    prec -2 == if n n @ 1 + ! end
-                    n n @ conv __fmt_conv_cells + !
+                    next i!
+                    width -2 == if n 1 + n! end
+                    prec -2 == if n 1 + n! end
+                    n conv __fmt_conv_cells + n!
                 end
             else
-                i i @ 1 + !
+                i 1 + i!
             end
         end
-        n @
+        n
     end
 end
 
@@ -257,40 +257,40 @@ end
 # Appends the number n for the conversion letter conv, with its sign or
 # prefix, padded to the width.
 word __fmt_number
-    with sb n conv opts width in
+    let sb n conv opts width in
         # the sign: '-' for a negative %d or %i (whose magnitude is then
         # printed as unsigned, so the most negative number works), else '+'
         # or ' ' when the flags ask for one, else none (0)
         0
-        conv @ 100 == conv @ 105 == or if
-            n @ 0 < if
-                drop 45 n n @ neg !
-            elif opts @ 4 band if
+        conv 100 == conv 105 == or if
+            n 0 < if
+                drop 45 n neg n!
+            elif opts 4 band if
                 drop 43
-            elif opts @ 8 band if
+            elif opts 8 band if
                 drop 32
             end
         end
-        conv @ opts @ n @ __fmt_prefix
-        conv @ __fmt_base
+        conv opts n __fmt_prefix
+        conv __fmt_base
         let sign pa pl base in
-            width @ n @ base _digits_len - pl - sign 0 != - 0 max
+            width n base _digits_len - pl - sign 0 != - 0 max
             let pad in
-                opts @ 1 band not opts @ 2 band not and if
-                    sb @ 32 pad __fmt_repeat drop
+                opts 1 band not opts 2 band not and if
+                    sb 32 pad __fmt_repeat drop
                 end
-                sign if sb @ sign strbuf_append_char drop end
-                sb @ pa pl strbuf_append drop
-                opts @ 1 band not opts @ 2 band and if
-                    sb @ 48 pad __fmt_repeat drop
+                sign if sb sign strbuf_append_char drop end
+                sb pa pl strbuf_append drop
+                opts 1 band not opts 2 band and if
+                    sb 48 pad __fmt_repeat drop
                 end
-                sb @ n @ base conv @ 88 == __fmt_put_digits drop
-                opts @ 1 band if
-                    sb @ 32 pad __fmt_repeat drop
+                sb n base conv 88 == __fmt_put_digits drop
+                opts 1 band if
+                    sb 32 pad __fmt_repeat drop
                 end
             end
         end
-        sb @
+        sb
     end
 end
 wrapping
@@ -300,37 +300,37 @@ wrapping
 # its sign, padded to the width (with zeros after the sign for the '0'
 # flag, unless x is infinite or a NaN).
 word __fmt_float
-    with sb x conv opts width prec in
-        prec @ 0 < if prec 6 ! end
-        x @ fabs prec @ conv @ 32 bor match
+    let sb x conv opts width prec in
+        prec 0 < if 6 prec! end
+        x fabs prec conv 32 bor match
             ['f'] => f>str_f
             ['e'] => f>str_e
             [_] => f>str_g
         end
         let a n in
-            conv @ 97 < if
+            conv 97 < if
                 n for
                     a r@ 1 - + dup u8@ dup 97 >= over 122 <= and if 32 - end u8!
                 end
             end
-            x @ 0 < if 45 elif opts @ 4 band if 43 elif opts @ 8 band if 32 else 0 end
-            x @ fnan? x @ finf? or
+            x 0 < if 45 elif opts 4 band if 43 elif opts 8 band if 32 else 0 end
+            x fnan? x finf? or
             let sign special in
-                width @ n - sign 0 != - 0 max
+                width n - sign 0 != - 0 max
                 let pad in
-                    opts @ 1 band not opts @ 2 band not special or and if
-                        sb @ 32 pad __fmt_repeat drop
+                    opts 1 band not opts 2 band not special or and if
+                        sb 32 pad __fmt_repeat drop
                     end
-                    sign if sb @ sign strbuf_append_char drop end
-                    opts @ 1 band not opts @ 2 band and special not and if
-                        sb @ 48 pad __fmt_repeat drop
+                    sign if sb sign strbuf_append_char drop end
+                    opts 1 band not opts 2 band and special not and if
+                        sb 48 pad __fmt_repeat drop
                     end
-                    sb @ a n strbuf_append drop
-                    opts @ 1 band if sb @ 32 pad __fmt_repeat drop end
+                    sb a n strbuf_append drop
+                    opts 1 band if sb 32 pad __fmt_repeat drop end
                 end
             end
         end
-        sb @
+        sb
     end
 end
 
@@ -391,71 +391,71 @@ end
 # Appends the formatted text to sb and drops the arguments.
 word _fmt_into
     >r 2dup fmt_cells r> 0 0
-    with fa fl n sb i k in
-        while i @ fl @ < do
+    let fa fl n sb i k in
+        while i fl < do
             # the literal text up to the next '%', in one piece
-            fa @ i @ + fl @ i @ - 37 index_of_byte
-            dup 0 < if drop fl @ i @ - end
-            dup 0 > if sb @ fa @ i @ + 2 pick strbuf_append drop end
-            i @ + i swap !
-            i @ fl @ < if
+            fa i + fl i - 37 index_of_byte
+            dup 0 < if drop fl i - end
+            dup 0 > if sb fa i + 2 pick strbuf_append drop end
+            i + i!
+            i fl < if
                 # (a plain %d or %s, as most are, at once)
-                i @ 1 + fl @ < if fa @ i @ 1 + + u8@ else 0 end
+                i 1 + fl < if fa i 1 + + u8@ else 0 end
                 dup 'd' == if
                     drop
-                    sb @ n @ k @ 1 __fmt_arg strbuf_append_int drop
-                    k 1 +! i 2 +!
+                    sb n k 1 __fmt_arg strbuf_append_int drop
+                    k 1 + k! i 2 + i!
                     continue
                 end
                 's' == if
-                    n @ k @ 0 __fmt_arg n @ k @ 1 + 1 __fmt_arg
-                    sb @ -rot strbuf_append drop
-                    k 2 +! i 2 +!
+                    n k 0 __fmt_arg n k 1 + 1 __fmt_arg
+                    sb -rot strbuf_append drop
+                    k 2 + k! i 2 + i!
                     continue
                 end
-                i @
-                fa @ fl @ i @ 1 + __fmt_parse
-                with start next conv opts width prec in
-                    i next @ !
-                    width @ -2 == if
-                        n @ k @ 0 __fmt_arg k k @ 1 + !
-                        dup 0 < if neg opts opts @ 1 bor ! end
+                i
+                fa fl i 1 + __fmt_parse
+                let start next conv opts width prec in
+                    next i!
+                    width -2 == if
+                        n k 0 __fmt_arg k 1 + k!
+                        dup 0 < if neg opts 1 bor opts! end
                         # (INT64_MIN stays below 0 negated)
-                        0 max 16777216 min width swap !
+                        0 max 16777216 min width!
                     end
-                    prec @ -2 == if
-                        n @ k @ 0 __fmt_arg k k @ 1 + !
-                        16777216 min prec swap !
+                    prec -2 == if
+                        n k 0 __fmt_arg k 1 + k!
+                        16777216 min prec!
                     end
-                    conv @ match
+                    conv match
                         ['s'] =>
-                            n @ k @ 0 __fmt_arg
-                            n @ k @ 1 + 1 __fmt_arg
-                            k k @ 2 + !
-                            prec @ 0 >= if prec @ min end
-                            sb @ -rot opts @ width @ __fmt_padded drop
+                            n k 0 __fmt_arg
+                            n k 1 + 1 __fmt_arg
+                            k 2 + k!
+                            prec 0 >= if prec min end
+                            sb -rot opts width __fmt_padded drop
                         ['c'] =>
-                            sb @ n @ k @ 1 __fmt_arg opts @ width @ __fmt_char drop
-                            k k @ 1 + !
+                            sb n k 1 __fmt_arg opts width __fmt_char drop
+                            k 1 + k!
                         ['d' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'p'] =>
-                            sb @ n @ k @ 1 __fmt_arg conv @ opts @ width @ __fmt_number drop
-                            k k @ 1 + !
+                            sb n k 1 __fmt_arg conv opts width __fmt_number drop
+                            k 1 + k!
                         ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] =>
-                            sb @ n @ k @ 1 __fmt_arg conv @ opts @ width @ prec @ __fmt_float drop
-                            k k @ 1 + !
+                            sb n k 1 __fmt_arg conv opts width prec __fmt_float drop
+                            k 1 + k!
                         ['v'] =>
-                            sb @ n @ k @ 1 __fmt_arg n @ k @ 1 + 2 __fmt_arg opts @ width @ prec @ __fmt_shown drop
-                            k k @ 2 + !
+                            sb n k 1 __fmt_arg n k 1 + 2 __fmt_arg opts width prec __fmt_shown drop
+                            k 2 + k!
                         ['%'] =>
-                            sb @ 37 strbuf_append_char drop
+                            sb 37 strbuf_append_char drop
                         [_] =>
                             # unknown, or the format ended: copied as is
-                            sb @ fa @ start @ + next @ start @ - strbuf_append drop
+                            sb fa start + next start - strbuf_append drop
                     end
                 end
             end
         end
-        n @ for drop end
+        n for drop end
     end
 end
 wrapping

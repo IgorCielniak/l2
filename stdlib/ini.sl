@@ -24,8 +24,8 @@ import arr.sl
 # The entry of the section's key, or 0.
 word __ini_find
     let ini sa sn ka kn in
-        0 ini da_len upto
-            ini swap da_get
+        0 ini da_len for j in
+            j ini swap da_get
             dup @ over 8 + @ sa sn streq
             over 16 + @ 2 pick 24 + @ ka kn streq and
             if nip break end
@@ -56,8 +56,8 @@ end
 #ini_free [* | ini:ptr] -> [*]
 # Frees the ini and its strings.
 word ini_free
-    dup da_len upto
-        over swap da_get
+    dup da_len for j in
+        j over swap da_get
         dup @ over 8 + @ str_free
         dup 16 + @ over 24 + @ str_free
         dup 32 + @ over 40 + @ str_free
@@ -108,48 +108,48 @@ end
 word ini_parse
     let a n in
         16 da_new "" str_copy 0 0 1 0
-        with ini sa sn last pos line res in
+        let ini sa sn last_ pos line res in
             begin
-                pos @ n >= if break end
-                a pos @ + n pos @ - 10 index_of_byte dup 0 < if drop n pos @ - end
-                a pos @ + swap
-                pos over pos @ + 1 + !
+                pos n >= if break end
+                a pos + n pos - 10 index_of_byte dup 0 < if drop n pos - end
+                a pos + swap
+                &pos over pos + 1 + !
                 2dup trim
                 let ra rn ta tn in
                     ta tn __ini_skip? not if
-                        ta ra > last @ 0 != and if
+                        ta ra > last_ 0 != and if
                             # an indented line: the last value goes on
-                            last @ 32 + @ last @ 40 + @
+                            last_ 32 + @ last_ 40 + @
                             let va vn in
                                 vn tn + 2 + strbuf_new
                                 va vn strbuf_append 10 strbuf_append_char
                                 ta tn strbuf_append strbuf_detach
                                 va vn str_free
-                                last @ 40 + swap ! last @ 32 + swap !
+                                last_ 40 + swap ! last_ 32 + swap !
                             end
                         elif ta u8@ 91 == if
-                            ta tn + 1 - u8@ 93 != tn 2 < or if res line @ ! break end
-                            sa @ sn @ str_free
-                            ta 1 + tn 2 - trim str_copy sn swap ! sa swap !
-                            last 0 !
+                            ta tn + 1 - u8@ 93 != tn 2 < or if line res! break end
+                            sa sn str_free
+                            ta 1 + tn 2 - trim str_copy sn! sa!
+                            0 last_!
                         else
                             ta tn 61 index_of_byte ta tn 58 index_of_byte
-                            2dup 0 < swap 0 < and if 2drop res line @ ! break end
+                            2dup 0 < swap 0 < and if 2drop line res! break end
                             # the first of = and :
                             over 0 < if nip elif dup 0 >= if min else drop end
                             let eq in
-                                ini @ sa @ sn @
+                                ini sa sn
                                 ta eq trim
                                 ta eq + 1 + tn eq - 1 - trim
-                                __ini_set last swap ! ini swap !
+                                __ini_set last_! ini!
                             end
                         end
                     end
                 end
-                line 1 +!
+                line 1 + line!
             again
-            sa @ sn @ str_free
-            ini @ res @
+            sa sn str_free
+            ini res
         end
     end
 end

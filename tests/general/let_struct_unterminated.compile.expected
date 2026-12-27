@@ -1,0 +1,9 @@
+error[parser-nested-definition]: 'struct' inside the definition of 'f': nested definitions are not supported; is an 'end' missing before it, to close 'f'?
+  --> let_struct_unterminated.sl:6:23
+    |
+  6 |     1 let x in struct ret
+    |                       ^^^
+    | = note: while parsing definition 'f'
+    | = note: inside 'let' block opened at 6:13
+
+1 error(s) emitted

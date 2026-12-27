@@ -2390,13 +2390,13 @@ test "two clients of different sizes: the window is as large as the last used on
                 # (what one types both see)
                 master2 "echo bo''th\r" types
                 vt2 master2 "both" shows? drop
-                vt @ as VT master @ as Fd "both" shows? drop
-                master @ as Fd "x" types
+                vt as VT master as Fd "both" shows? drop
+                master as Fd "x" types
                 "display-message -p #{window_width}x#{window_height}" "60x11" until-out
                 vt2 master2 "·" shows? drop
-                vt @ as VT 8 50 vt_resize master @ as Fd 8 50 pty_resize ignore
+                vt as VT 8 50 vt_resize master as Fd 8 50 pty_resize ignore
                 "display-message -p #{window_width}x#{window_height}" "50x7" until-out
-                master @ as Fd "^Bd" types
+                master as Fd "^Bd" types
                 "display-message -p #{window_width}x#{window_height}" "90x19" until-out
                 master2 "^Bd" types
                 vt2 master2 "[detached" shows? drop
@@ -2522,7 +2522,7 @@ test-each "somebody who is connected and says nothing does not keep a server tha
             syscall.geteuid "l2mux-%d/default" sprintf let name:str in
                 place @ place_len @ name path_join unix_connect let sock in
                     sock 0 >= assert-true
-                    8 halloc dup 64 ! let message in sock message bytes @ sock_send_all ignore message hfree end
+                    8 halloc dup 64 ! let message in sock message bytes sock_send_all ignore message hfree end
                     server-pid let server in
                         "kill-server" mux-ok "" assert-str=
                         server ends? assert-true
@@ -2555,8 +2555,8 @@ test-each "a directory that others can use is refused" ( "chmod 755 l2mux-$(id -
     let what whatn why whyn in
         q( what whatn why whyn |
             "new -d" mux-ok "" assert-str= "kill-server" mux-ok "" assert-str=
-            "sh" cmd_new "-c" cmd_arg what @ whatn @ cmd_arg place @ place_len @ cmd_cwd run ok
-            "new -d" mux code 2 assert= err why @ whyn @ assert-contains
+            "sh" cmd_new "-c" cmd_arg what whatn cmd_arg place @ place_len @ cmd_cwd run ok
+            "new -d" mux code 2 assert= err why whyn assert-contains
         ) with-server
     end
 end

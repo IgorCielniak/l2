@@ -93,17 +93,17 @@ word dump
     4096 strbuf_new
     0 _ll_ftoks
     let sb t in
-        t ll_ntoks upto let i in
-            5 upto t i rot ll_tok sb swap strbuf_append_int 32 strbuf_append_char drop end
+        t ll_ntoks for i in
+            5 for j in j t i rot ll_tok sb swap strbuf_append_int 32 strbuf_append_char drop end
             sb 10 strbuf_append_char drop
-        end end
-        ll_ndefs upto let d in
+        end
+        ll_ndefs for d in
             sb d ll_def_name strbuf_append 32 strbuf_append_char drop
-            6 2 range d swap ll_def sb swap strbuf_append_int 32 strbuf_append_char drop end
+            6 2 range j in j d swap ll_def sb swap strbuf_append_int 32 strbuf_append_char drop end
             sb d ll_effect strbuf_append 10 strbuf_append_char drop
             sb d ll_def_name ll_find strbuf_append_int 10 strbuf_append_char drop
-        end end
-        ll_paths @ strlist_len upto sb ll_paths @ rot strlist_get strbuf_append 10 strbuf_append_char drop end
+        end
+        ll_paths @ strlist_len for j in j sb ll_paths @ rot strlist_get strbuf_append 10 strbuf_append_char drop end
         sb ll_texts @ 0 strlist_get strbuf_append strbuf_detach
     end
 end
@@ -134,7 +134,7 @@ word round
     str_copy "doc.sl" scratch-path
     let a n pa pn in
         pa pn a n ll_analyse
-        20 rnd 1 + upto drop
+        20 rnd 1 + for
             a n change
             let b m in
                 # (effects asked for between the changes, as the editor does)
@@ -161,8 +161,8 @@ test-each "after random changes: as the whole text's analysis" ( 0 ) ( 1 )
         "other.sl" "#o [*] -> [*]\nword o end\nstruct T field a 8 end\n" write-scratch 2drop
         "/nowhere" ll_root_n! ll_root!
         "L2_REANALYSE_SEED" 1 env-int which 1000003 * + 88172645463325252 bxor seed!
-        "L2_REANALYSE_COUNT" 120 env-int upto
-            drop texts which strlist_get round
+        "L2_REANALYSE_COUNT" 120 env-int for
+            texts which strlist_get round
             test-failed? if break end
         end
         # (most changes are ones it keeps up with)

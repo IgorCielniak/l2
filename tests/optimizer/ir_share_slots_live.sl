@@ -78,14 +78,14 @@ word set_at ! end noinline
 #addressed [* | s] -> [* | r]
 # Cells of locals with an address, written by the words given them.
 word addressed
-    0 0 0 with s m n o in
-        m s @ busy set_at
-        n m @ 3 * set_at
-        s @ m @ + &nothing over_call
-        o n @ m @ + set_at
-        s @ busy m @ busy + bxor
-        m m @ 1 + set_at
-        o @ + m @ n @ bxor + s @ -
+    0 0 0 let s m n o in
+        &m s busy set_at
+        &n m 3 * set_at
+        s m + &nothing over_call
+        &o n m + set_at
+        s busy m busy + bxor
+        &m m 1 + set_at
+        o + m n bxor + s -
     end
 end noinline wrapping
 

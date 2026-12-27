@@ -110,8 +110,8 @@ test "build.sh install, uninstall and the packages"
         "bin/l2 bin/l2s share/l2/l2s lib/libl2.a lib/libl2.so lib/pkgconfig/libl2.pc include/l2.h share/man/man1/l2s.1 share/man/man1/l2.1 share/l2/stdlib/stdlib.sl share/l2/tools/l2fmt share/l2/tools/l2cov share/l2/tools/l2prof share/l2/tools/l2fuzz share/l2/tools/l2lsp share/l2/tools/l2docs share/l2/tools/lev share/l2/tools/l2db share/l2/tools/l2merge share/l2/tools/l2extract share/l2/tools/l2rewrite share/l2/tools/l2learn share/l2/tools/l2bisect share/l2/tools/l2reduce share/l2/tools/l2upgrade share/l2/tools/l2migrate share/l2/tools/l2top share/l2/tools/l2mux share/l2/tools/l2find share/l2/tools/l2doctor share/l2/INSTALL share/l2/docs/README.md share/l2/docs/reference/README.md share/l2/docs/reference/compile_time_api.md share/l2/docs/faq.md share/l2/docs/philosophy.md share/l2/docs/tutorials/getting_started.md share/l2/LICENSE share/l2/editors/vim/plugin/l2.vim"
         split_ws
         let files in
-            files strlist_len upto
-                files swap strlist_get p pn 2swap path_join exists? assert-true
+            files strlist_len for j in
+                j files swap strlist_get p pn 2swap path_join exists? assert-true
             end
         end
         "work" mkdir-scratch

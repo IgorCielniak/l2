@@ -13,7 +13,7 @@ import regex.sl
 # (a division by zero four calls deep in a recursion, d3 with locals)
 const DEEP "import stdlib.sl
 word leaf 0 0 / end noinline
-word d3 with a b in a @ b @ + leaf a @ * end end noinline
+word d3 let a b in a b + leaf a * end end noinline
 word d2 dup 1 + d3 1 + end noinline
 word d1 dup d2 2 * end noinline
 word rec dup 0 == if drop 5 d1 else 1 - rec 1 + end end noinline
@@ -26,7 +26,7 @@ const DEEP_WORDS "leaf d3 d2 d1 rec rec rec main _start"
 # frame are d1's, pushed by d2)
 const REGS "import stdlib.sl
 word leaf 0 0 / end noinline
-word d3 with a b in a @ b @ + leaf a @ * b @ - end end noinline
+word d3 let a b in a b + leaf a * b - end end noinline
 word d2 dup 100 + swap 1000 + d3 1 + end noinline
 word d1 dup d2 2 * over * end noinline
 word main 5 d1 puti cr 0 end
@@ -36,7 +36,7 @@ word main 5 d1 puti cr 0 end
 const CCALL "import stdlib.sl
 extern long strlen(char* s)
 word measure dup 1 + 3 >r strlen r> + end noinline
-word outer with x in x @ measure x @ + end end noinline
+word outer let x in x measure x + end end noinline
 word main 0 outer puti cr 0 end
 "
 
@@ -84,11 +84,11 @@ end
 # SRC's directory (300 seconds at most); the test fails with the
 # compiler's stderr when it does.
 word build-in
-    with c cn s sn o on f fn in
-        c @ cn @ cmd_new s @ sn @ path_dir cmd_cwd s @ sn @ cmd_arg f @ fn @ args
-        "-o" cmd_arg o @ on @ cmd_arg 300000 cmd_timeout run
+    let c cn s sn o on f fn in
+        c cn cmd_new s sn path_dir cmd_cwd s sn cmd_arg f fn args
+        "-o" cmd_arg o on cmd_arg 300000 cmd_timeout run
         code 0 != if
-            c @ cn @ path_base " " str_cat f @ fn @ str_cat ": " str_cat err str_cat fail-test
+            c cn path_base " " str_cat f fn str_cat ": " str_cat err str_cat fail-test
         end
     end
 end
@@ -97,8 +97,8 @@ end
 # The stdout of PROG run with the arguments (split at spaces) and the
 # file (none when it is ""); err gives its stderr.
 word tool
-    with p pn a an f fn in
-        p @ pn @ cmd_new a @ an @ args fn @ if f @ fn @ cmd_arg end run out
+    let p pn a an f fn in
+        p pn cmd_new a an args fn if f fn cmd_arg end run out
     end
 end
 
@@ -111,8 +111,8 @@ word gdb-out
         "gdb" cmd_new "-batch -nx" args
         "set debuginfod enabled off\nset pagination off\nset backtrace past-main on\n" c cn str_cat lines
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get
+            sl strlist_len for j in
+                j sl swap strlist_get
                 dup if rot "-ex" cmd_arg -rot cmd_arg else 2drop end
             end
         end
@@ -129,20 +129,20 @@ word find-groups
         p pn fl regex_compile
         dup 0 == if drop "bad pattern: " p pn str_cat fail-test 0 end
         strlist_new 0
-        with re sl at in
-            while at @ tn <= re @ t tn at @ regex_search_from and do
-                re @ g regex_group
+        let re sl at in
+            while at tn <= re t tn at regex_search_from and do
+                re g regex_group
                 let s e in
-                    s 0 < if sl @ "" strlist_push else sl @ t s + e s - strlist_push end
-                    sl swap !
+                    s 0 < if sl "" strlist_push else sl t s + e s - strlist_push end
+                    sl!
                 end
-                re @ 0 regex_group
+                re 0 regex_group
                 let s e in
-                    e s == if e 1 + else e end at swap !
+                    e s == if e 1 + else e end at!
                 end
             end
-            re @ regex_free
-            sl @
+            re regex_free
+            sl
         end
     end
 end
@@ -172,34 +172,34 @@ word word-name
     2dup "wr_" starts_with? if 3 - swap 3 + swap else
         2dup "w_" starts_with? if 2 - swap 2 + swap else ret end end
     0 64 strbuf_new
-    with a n at sb in
-        while at @ n @ < do
-            a @ n @ at @ __dbg_esc
+    let a n at sb in
+        while at n < do
+            a n at __dbg_esc
             let b in
                 b 0 >= b 128 < and b is_alnum? not and b 95 != and if
-                    sb @ b strbuf_append_char drop at at @ 3 + !
+                    sb b strbuf_append_char drop at 3 + at!
                 else b 194 >= if
                     b 224 < if 2 else b 240 < if 3 else 4 end end
-                    8 alloc dup b u8! 1 at @ 3 +
-                    with need seq got follow in
-                        while got @ need @ < do
-                            a @ n @ follow @ __dbg_esc
+                    8 alloc dup b u8! 1 at 3 +
+                    let need seq got_ follow in
+                        while got_ need < do
+                            a n follow __dbg_esc
                             dup 128 < over 192 >= or if drop break end
-                            seq @ got @ + swap u8!
-                            got got @ 1 + ! follow follow @ 3 + !
+                            seq got_ + swap u8!
+                            got_ 1 + got_! follow 3 + follow!
                         end
-                        got @ need @ == seq @ got @ utf8_valid? and if
-                            sb @ seq @ got @ strbuf_append drop at follow @ !
+                        got_ need == seq got_ utf8_valid? and if
+                            sb seq got_ strbuf_append drop follow at!
                         else
-                            sb @ a @ at @ + u8@ strbuf_append_char drop at at @ 1 + !
+                            sb a at + u8@ strbuf_append_char drop at 1 + at!
                         end
                     end
                 else
-                    sb @ a @ at @ + u8@ strbuf_append_char drop at at @ 1 + !
+                    sb a at + u8@ strbuf_append_char drop at 1 + at!
                 end end
             end
         end
-        sb @ strbuf_detach
+        sb strbuf_detach
     end
 end
 
@@ -211,8 +211,8 @@ word words-of
     let e en in "nm" "-n" e en tool end lines
     16 alloc dup 64 da_new ! dup 8 + strlist_new !
     let sl w in
-        sl strlist_len upto
-            sl swap strlist_get split_ws
+        sl strlist_len for j in
+            j sl swap strlist_get split_ws
             let parts in
                 parts strlist_len 3 == if
                     parts 1 strlist_get
@@ -240,8 +240,8 @@ end
 word word-at
     let w x in
         -1
-        w @ da_len upto
-            w @ over da_get x u<= if nip else drop end
+        w @ da_len for j in
+            j w @ over da_get x u<= if nip else drop end
         end
         dup 0 < if drop "?" else w 8 + @ swap strlist_get end
     end
@@ -252,36 +252,36 @@ end
 # "?" outside the program (libc), and the frames of the first backtrace
 # only.
 word backtrace
-    with t tn w in
-        t @ tn @ lines
+    let t tn w in
+        t tn lines
         "^#(\\d+)\\s+(0x[0-9a-f]+)? ?(?:in )?(\\S+)" 0 regex_compile
         strlist_new
-        with sl re res in
-            sl @ strlist_len upto
-                sl @ swap strlist_get
-                with a n in
-                    re @ a @ n @ regex_search if
-                        re @ 1 regex_group over - swap a @ + swap
-                        with fa fn in
-                            fa @ fn @ "0" streq res @ strlist_len 0 > and if break end
-                            re @ 2 regex_group
+        let sl re res in
+            sl strlist_len for j in
+                j sl swap strlist_get
+                let a n in
+                    re a n regex_search if
+                        re 1 regex_group over - swap a + swap
+                        let fa fn in
+                            fa fn "0" streq res strlist_len 0 > and if break end
+                            re 2 regex_group
                             let s e in
-                                s 0 < if -1 else a @ s + e s - parse_int drop end
+                                s 0 < if -1 else a s + e s - parse_int drop end
                             end
-                            with x in
-                                x @ 0 < x @ 0x7f0000000000 u>= or if
-                                    res @ "?" strlist_push res swap !
+                            let x in
+                                x 0 < x 0x7f0000000000 u>= or if
+                                    res "?" strlist_push res!
                                 else
-                                    fa @ fn @ "0" streq if x @ else x @ 1 - end
-                                    w @ swap word-at res @ -rot strlist_push res swap !
+                                    fa fn "0" streq if x else x 1 - end
+                                    w swap word-at res -rot strlist_push res!
                                 end
                             end
                         end
                     end
                 end
             end
-            re @ regex_free
-            res @
+            re regex_free
+            res
         end
     end
 end

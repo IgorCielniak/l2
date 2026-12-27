@@ -14,8 +14,8 @@ import ./tools_support.sl
 # Compiles the file with --no-artifact --no-cache and the flags, from the
 # root, with the target's settings.
 word check
-    with p pn f fn in
-        l2s p @ pn @ cmd_arg "--no-artifact --no-cache" args f @ fn @ args target-env run
+    let p pn f fn in
+        l2s p pn cmd_arg "--no-artifact --no-cache" args f fn args target-env run
     end
 end
 
@@ -23,22 +23,22 @@ end
 # stdlib/*.sl and libs/*.sl, as paths from the root, in order.
 word libraries
     strlist_new
-    with sl in
+    let sl in
         "stdlib" "libs"
         2 for
             let dir dirn in
                 dir dirn root-path listdir
                 let dl in
-                    dl dl_len upto
-                        dl swap dl_name
+                    dl dl_len for j in
+                        j dl swap dl_name
                         2dup ".sl" ends_with? if
-                            dir dirn "/" str_cat 2swap str_cat sl @ -rot strlist_push sl swap !
+                            dir dirn "/" str_cat 2swap str_cat sl -rot strlist_push sl!
                         else 2drop end
                     end
                 end
             end
         end
-        sl @ strlist_sort
+        sl strlist_sort
     end
 end
 
@@ -57,8 +57,8 @@ word unresolved
         ""
         err lines
         let sl in
-            sl strlist_len upto
-                sl swap strlist_get 2dup "error" starts_with? if str_cat "\n" str_cat else 2drop end
+            sl strlist_len for j in
+                j sl swap strlist_get 2dup "error" starts_with? if str_cat "\n" str_cat else 2drop end
             end
         end
         dup 0 == code 0 != and if 2drop "exit status " code int>s str_cat "\n" str_cat end
@@ -71,8 +71,8 @@ test-each "every reference resolves" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     libraries
     let shard sl in
         sl strlist_len 10 assert>
-        sl strlist_len upto
-            dup 4 % shard == if
+        sl strlist_len for j in
+            j dup 4 % shard == if
                 sl swap strlist_get unresolved "" assert-str=
             else drop end
         end

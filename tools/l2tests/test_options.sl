@@ -206,8 +206,8 @@ test "--word-table with -O2: without the copies of words made for a quotation"
             a n "call w_da_sort_by_5bquot_" count-lines-with 0 assert>
             a n "l2_wtab_name_" count-lines-with 0 assert>
             a n lines let ls in
-                ls strlist_len upto
-                    ls swap strlist_get 2dup "l2_wtab_name_" starts_with? if " 93, 0" ends_with? else 2drop 0 end
+                ls strlist_len for j in
+                    j ls swap strlist_get 2dup "l2_wtab_name_" starts_with? if " 93, 0" ends_with? else 2drop 0 end
                     if "a copy's name is in the table" fail-test end
                 end
             end
@@ -346,7 +346,7 @@ test "words with loops go through the SSA form at the default level and -O2: not
     "--crash-handler\n--check-overflow\n--check-dstack\n--check-rstack\n--no-stack-check\n--coverage\n--profile\n--heap-profile\n--annotate-asm\n--no-peephole\n--no-auto-inline"
     '\n' split_char
     let opts in
-        opts strlist_len upto i in
+        opts strlist_len for i in
             opts i strlist_get
             let a an in
                 opt-prog a an asm-of opt-prog a an " -O1" str_cat asm-of

@@ -59,24 +59,24 @@ compile-only
 word fsm-class
     fsm-codepoints 1 -1 list-slice              # without the quotes
     map-new 0
-    with cps set i in
-        while i @ cps @ list-length < do
-            cps @ i @ list-get                   # the first byte
-            i @ 2 + cps @ list-length < if
-                cps @ i @ 1 + list-get 45 ==     # c-d: a range
+    let cps set i in
+        while i cps list-length < do
+            cps i list-get                       # the first byte
+            i 2 + cps list-length < if
+                cps i 1 + list-get 45 ==         # c-d: a range
             else 0 end
             if
-                cps @ i @ 2 + list-get           # first last
+                cps i 2 + list-get               # first last
                 over - 1 + for
-                    set @ over 1 map-set drop 1 +
+                    set over 1 map-set drop 1 +
                 end drop
-                i i @ 3 + !
+                i 3 + i!
             else
-                set @ swap 1 map-set drop
-                i 1 +!
+                set swap 1 map-set drop
+                i 1 + i!
             end
         end
-        set @
+        set
     end
 end
 compile-only
@@ -222,23 +222,23 @@ compile-only
 # NAME.step, NAME.label, NAME.state-name, NAME.run and NAME.
 word fsm-emit-words
     "fsm.states" ct-store-get drop
-    with states in
+    let states in
         `word $(fsm-name).step
             swap 256 * + $(fsm-name).table + u8@
             dup 255 == if drop -1 end
         end` emit
 
         `word $(fsm-name).label match` emit
-        states @ list-length for i in
-            states @ i list-get "accept" map-get drop
+        states list-length for i in
+            states i list-get "accept" map-get drop
             dup nil? if drop else `[ $(i) ] => $( )` emit end
         end
         `[_] => "" end end` emit
 
         `word $(fsm-name).state-name match` emit
-        states @ list-length for i in
+        states list-length for i in
             # the name as a string literal: a token with the quotes
-            states @ i list-get "token" map-get drop
+            states i list-get "token" map-get drop
             dup token-lexeme "\"" swap string-append "\"" string-append
             token-with-lexeme
             `[ $(i) ] => $( )` emit
@@ -247,7 +247,7 @@ word fsm-emit-words
 
         `word $(fsm-name).run $(fsm-name).table fsm-run end` emit
         `word $(fsm-name) $(fsm-name).run $(fsm-name).label end` emit
-        states @ list-length `const $(fsm-name).states $( )` emit
+        states list-length `const $(fsm-name).states $( )` emit
     end
 end
 compile-only
@@ -268,14 +268,14 @@ immediate compile-only
 # Runs a machine's table over the bytes from state 0: the final state, or
 # -1 when a byte had no transition.
 word fsm-run
-    0 with s n table state in
-        n @ for
-            table @ state @ 256 * + s @ u8@ + u8@
-            dup 255 == if drop -1 state swap ! break end
-            state swap !
-            s 1 +!
+    0 let s n table state in
+        n for
+            table state 256 * + s u8@ + u8@
+            dup 255 == if drop -1 state! break end
+            state!
+            s 1 + s!
         end
-        state @
+        state
     end
 end
 

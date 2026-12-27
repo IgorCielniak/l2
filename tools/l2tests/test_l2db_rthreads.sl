@@ -12,6 +12,7 @@ import ./record_support.sl
 import rand.sl
 import regex.sl
 import time.sl
+import net.sl
 
 global g_rng
 
@@ -501,6 +502,54 @@ test "Ctrl-C while every thread waits; then the recording given up"
     out "ended 0\n" ends_with? 1 assert=
     out "Interrupted\n" split strlist_len 4 assert=
     out "received" contains? if out write_buf 0 1 assert= end
+end
+
+#said? [*, fd:Fd, text, text_len | ms] -> [* | flag]
+# The debugger says the text within that time (from one read to the next).
+word said?
+    let fd t tn ms in
+        1024 strbuf_new 4096 alloc
+        let sb b in
+            defer sb strbuf_free end
+            begin
+                sb strbuf_str t tn index_of 0 >= if 1 ret end
+                fd ms sock_readable? 0 <= if 0 ret end
+                fd b 4096 syscall.read
+                let n in n 0 <= if 0 ret end sb b n strbuf_append drop end
+            again
+        end
+    end
+end
+
+test "Ctrl-C just as a thread goes into a call that waits"
+    LONG "--debug" build
+    db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
+    let c in
+        c cmd_spawn_pipes
+        let pid to from in
+            to "record\nrun\n" write_all ignore 300 sleep_ms
+            pid SIGINT kill ignore
+            from "Interrupted" 5000 said? 1 assert=
+            0
+            let heard in
+                40 for i in
+                    to "continue\n" write_all ignore
+                    # (0 to 4 ms: somewhere in how the program gets going)
+                    i 7 * 41 % 100 * sleep_us
+                    pid SIGINT kill ignore
+                    # (one that came before the command began is forgotten with it: another then)
+                    from "Interrupted" 500 said? not if
+                        pid SIGINT kill ignore
+                        from "Interrupted" 5000 said? not if break end
+                    end
+                    1 heard+!
+                end
+                heard 40 assert=
+            end
+            to close ignore from close ignore
+            c pid cmd_wait_status drop
+        end
+    end
 end
 
 test "SIGCONT while every thread waits: told as with one thread, then the program goes on"

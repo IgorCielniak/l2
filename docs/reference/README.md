@@ -16,7 +16,7 @@ rules. Each chapter can be read alone.
 - [Data types](types.md): structs, globals, enums, bit sets and variants, the
   words that can be made for a type, and templates.
 - [Control words](control.md): decisions, loops and `match`.
-- [Locals and scopes](locals.md): names for values (`let`, `with`), and code that
+- [Locals and scopes](locals.md): names for values (`let`), and code that
   runs when a block is left (`defer`, `arena-scope`).
 
 **Under it**

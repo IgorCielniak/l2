@@ -49,23 +49,23 @@ word mt_seed
         let key keylen in
             mt 19650218 __mt_init
             1 0 624 keylen max
-            with i j k in
-                k @ for
-                    mt i @ __mt_word u32@
-                    mt i @ 1 - __mt_word u32@ dup 30 shr bxor 1664525 * bxor
-                    key j @ 32 * shr 4294967295 band + j @ + 4294967295 band
-                    mt i @ __mt_word swap u32!
-                    i 1 +! j 1 +!
-                    i @ 624 >= if mt mt 623 __mt_word u32@ u32! i 1 ! end
-                    j @ keylen >= if j 0 ! end
+            let i j k in
+                k for
+                    mt i __mt_word u32@
+                    mt i 1 - __mt_word u32@ dup 30 shr bxor 1664525 * bxor
+                    key j 32 * shr 4294967295 band + j + 4294967295 band
+                    mt i __mt_word swap u32!
+                    i 1 + i! j 1 + j!
+                    i 624 >= if mt mt 623 __mt_word u32@ u32! 1 i! end
+                    j keylen >= if 0 j! end
                 end
                 623 for
-                    mt i @ __mt_word u32@
-                    mt i @ 1 - __mt_word u32@ dup 30 shr bxor 1566083941 * bxor
-                    i @ - 4294967295 band
-                    mt i @ __mt_word swap u32!
-                    i 1 +!
-                    i @ 624 >= if mt mt 623 __mt_word u32@ u32! i 1 ! end
+                    mt i __mt_word u32@
+                    mt i 1 - __mt_word u32@ dup 30 shr bxor 1566083941 * bxor
+                    i - 4294967295 band
+                    mt i __mt_word swap u32!
+                    i 1 + i!
+                    i 624 >= if mt mt 623 __mt_word u32@ u32! 1 i! end
                 end
                 mt 2147483648 u32!
             end
@@ -86,14 +86,12 @@ word mt_free hfree end
 # The next 624 words of state.
 word __mt_twist
     let mt in
-        624 upto
-            let i in
-                mt i __mt_word u32@ 2147483648 band
-                mt i 1 + 624 % __mt_word u32@ 2147483647 band bor
-                dup 1 shr swap 1 band if 2567483615 bxor end
-                mt i 397 + 624 % __mt_word u32@ bxor
-                mt i __mt_word swap u32!
-            end
+        624 for i in
+            mt i __mt_word u32@ 2147483648 band
+            mt i 1 + 624 % __mt_word u32@ 2147483647 band bor
+            dup 1 shr swap 1 band if 2567483615 bxor end
+            mt i 397 + 624 % __mt_word u32@ bxor
+            mt i __mt_word swap u32!
         end
         mt 2496 + 0 !
     end

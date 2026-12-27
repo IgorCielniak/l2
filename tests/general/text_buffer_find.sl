@@ -49,15 +49,15 @@ word rcheck
         let re in
             tb tb_text
             let t tn in
-                0 0 with from bad in
-                    while from @ tn <= do
-                        re t tn from @ regex_search_from
+                0 0 let from bad in
+                    while from tn <= do
+                        re t tn from regex_search_from
                         if re 0 regex_group else -1 -1 end
-                        tb from @ re tb_regex_find
-                        let s1 e1 s2 e2 in s1 s2 != e1 e2 != or if bad dup @ 1 + ! end end
-                        from from @ g_step @ + !
+                        tb from re tb_regex_find
+                        let s1 e1 s2 e2 in s1 s2 != e1 e2 != or if bad 1 + bad! end end
+                        from g_step @ + from!
                     end
-                    bad @
+                    bad
                 end
                 t tn str_free
             end

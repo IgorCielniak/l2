@@ -261,7 +261,7 @@ struct Word
     field macro_expansion ptr
     field ct_intrinsic ptr
     field intrinsic ptr
-    field with_op int       # 1 opens the frame of a `with`, 2 closes it, 3 a local's cell
+    field with_op int       # 1 opens the frame of a `let`, 2 closes it, 3 a local's cell
     field with_a int
     field with_b int
     field l2s_entry Entry*  # its dictionary entry
@@ -388,10 +388,10 @@ struct IrState              # the stacks and locals at a point
     field pad0 i32
     field vals IntVec       # and these above them (bottom first; a local's address is -2 - k)
     field rvals IntVec      # the return stack: what the word pushed (bottom first)
-    field nlocals i32       # the locals of the `with` frame (-1: none)
+    field nlocals i32       # the locals of the `let` frame (-1: none)
     field pad1 i32
     field locals IntVec
-    field frames IntVec     # the open `with` frames' sizes, outermost first (locals holds them all)
+    field frames IntVec     # the open `let` frames' sizes, outermost first (locals holds them all)
     field frame_rs IntVec   # ... and the return stack's cells (rvals) when each opened: its end
                             # drops those above
     field off i32           # cells r12 moved since the word started (calls move it)
@@ -467,7 +467,7 @@ struct IrBuilder
                             # not known either)
     field values_hint int   # the values its array starts with room for (from the word's size)
     field nmade int         # the values made, before ir_compact dropped those not read
-    field mem_locals int    # some `with` locals' addresses are taken as values: these locals are
+    field mem_locals int    # some `let` locals' addresses are taken as values: these locals are
     field mem_all int       # in the frame, read and written through their addresses; after a few
     field nescaped int      # such, every local (mem_all); which ones: bits of mem_local (below
     field mem_local int 4   # 256). Kept over restarts
@@ -965,8 +965,8 @@ end
 
 #tx-char [* | c:int] -> [*]
 word tx-char
-    with c in
-        c tx-top drop 1 tx-append
+    let c in
+        &c tx-top drop 1 tx-append
     end
 end
 
@@ -1047,18 +1047,18 @@ word c-sscanf
         end
     end
     0 0 0 0 0 0 0 0 0
-    let s f args ai count failed width conv ss se d k in 0 with p in
-        p s !
+    let s f args ai count failed width conv ss se d k in 0 let p in
+        s p!
         begin
             f u8@ 0 == if break end
             f u8@ c-isspace if
-                while p @ u8@ c-isspace do p p @ 1 + ! end
+                while p u8@ c-isspace do p 1 + p! end
                 f 1 + f!
                 continue
             end
             f u8@ '%' != if
-                p @ u8@ f u8@ != if break end
-                p p @ 1 + ! f 1 + f!
+                p u8@ f u8@ != if break end
+                p 1 + p! f 1 + f!
                 continue
             end
             f 1 + f!
@@ -1068,20 +1068,20 @@ word c-sscanf
             f u8@ conv!
             f 1 + f!
             conv 'n' == if
-                args ai 8 * + @ p @ s - !
+                args ai 8 * + @ p s - !
                 ai 1 + ai!
                 continue
             end
-            p @ u8@ 0 == if count 0 == if -1 count! end break end
+            p u8@ 0 == if count 0 == if -1 count! end break end
             conv 'c' == if
-                args ai 8 * + @ p @ u8@ u8!
-                p p @ 1 + ! ai 1 + ai! count 1 + count!
+                args ai 8 * + @ p u8@ u8!
+                p 1 + p! ai 1 + ai! count 1 + count!
                 continue
             end
             conv 'd' == conv 'i' == or if
-                p @ d!
-                p @ p conv 'd' == if 10 else 0 end c-strtol
-                p @ d == if drop break end
+                p d!
+                p &p conv 'd' == if 10 else 0 end c-strtol
+                p d == if drop break end
                 args ai 8 * + @ swap !
                 ai 1 + ai! count 1 + count!
                 continue
@@ -1094,10 +1094,10 @@ word c-sscanf
             args ai 8 * + @ d!
             0 k!
             while
-                width 0 == k width < or if p @ u8@ ss se c-in-set else 0 end
+                width 0 == k width < or if p u8@ ss se c-in-set else 0 end
             do
-                d k + p @ u8@ u8!
-                p p @ 1 + ! k 1 + k!
+                d k + p u8@ u8!
+                p 1 + p! k 1 + k!
             end
             k 0 == if break end
             d k + 0 u8!
@@ -1481,43 +1481,43 @@ end
 word ssa-text-ops
     let p i n def in
         p i CodeOp.[] ssa-text
-        with a m in
+        let a m in
             # (text split only by a C call's save of the stacks (an op of
             # its own, no text at the parse): one text)
             while i 2 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 21 == p i 2 + CodeOp.[] CodeOp.kind@ 0 == and else 0 end
-                  if p i 2 + CodeOp.[] CodeOp.x@ code + a @ m @ + == else 0 end do
-                m m @ p i 2 + CodeOp.[] CodeOp.y@ + !
+                  if p i 2 + CodeOp.[] CodeOp.x@ code + a m + == else 0 end do
+                &m m p i 2 + CodeOp.[] CodeOp.y@ + !
                 i 2 + i!
             end
             # (a match clause's drop of the cell, its form's own)
             ssa-mdrop @ if
-                a m ssa-mdrop @ 8 == if "    add r12, 8\n" else "    add r12, 16\n" end ssa-eat-at not if -1 ret end
+                &a &m ssa-mdrop @ 8 == if "    add r12, 8\n" else "    add r12, 16\n" end ssa-eat-at not if -1 ret end
                 ssa-mdrop 0 !
             end
             begin
-                m @ 0 == if i 1 + ret end
-                a @ m @ ssa-list-begin? if
-                    m swap ! a swap !
+                m 0 == if i 1 + ret end
+                a m ssa-list-begin? if
+                    m! a!
                     9 def ssa-push-kind drop
                     continue
                 end
                 drop drop
-                p i n a @ m @ ssa-list-end? if
+                p i n a m ssa-list-end? if
                     10 def ssa-push-kind drop
                     i 7 + ret
                 end
                 # (a C function's call)
-                a @ m @ ssa-ext-at
+                a m ssa-ext-at
                 dup if
                     let r:ExtCall in
                         r.nargs@ 0 >= if
                             0 def ssa-push-kind r.nargs@ Op.data!
                         end
                         1 def ssa-push-kind r.entry@ ssa-name Op.data!
-                        a a @ r.len@ + ! m m @ r.len@ - !
+                        a r.len@ + a! m r.len@ - m!
                         # (the push of its result: the op after the text)
                         r.pushed@ if
-                            m @ 0 != if -1 ret end
+                            m 0 != if -1 ret end
                             i 1 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 1 == else 0 end not if -1 ret end
                             i 2 + ret
                         end
@@ -1527,43 +1527,43 @@ word ssa-text-ops
                 drop
                 # (a word's address as a plain build writes it: the push
                 # in the text, the label after its comment)
-                a @ m @ ssa-label-push
+                a m ssa-label-push
                 dup if
                     let e:Entry in
                         e 1 == if drop drop -1 ret end
                         14 def ssa-push-kind e ssa-name Op.data!
                     end
-                    m swap ! a swap !
+                    m! a!
                     continue
                 end
                 drop drop drop
-                a m ssa-bss
+                &a &m ssa-bss
                 ?ret
                 dup if 8 def ssa-push-kind swap Op.data! continue end
                 drop
-                a m def ssa-user-label if continue end
+                &a &m def ssa-user-label if continue end
                 # (a call written as text: of a word defined later than it)
-                a @ m @ "    call w_" starts_with? if
+                a m "    call w_" starts_with? if
                     9
                     let j in
-                        while j m @ < if a @ j + u8@ '\n' != else 0 end do j 1 + j! end
-                        j m @ < if
-                            a @ 9 + j 9 - ssa-label-word
+                        while j m < if a j + u8@ '\n' != else 0 end do j 1 + j! end
+                        j m < if
+                            a 9 + j 9 - ssa-label-word
                             let e:Entry in
                                 e 0 == if -1 ret end
                                 e.flags@ 0x20000 band if -1 ret end
                                 1 def ssa-push-kind e ssa-name Op.data!
                             end
-                            a a @ j + 1 + ! m m @ j - 1 - !
+                            a j + 1 + a! m j - 1 - m!
                             continue
                         end
                     end
                 end
                 # (a word's address: the whole text, the push of it next)
-                a @ m @ "    lea rax, [rel " starts_with? m @ 19 > and if
-                    a @ m @ + 2 - u8@ ']' == a @ m @ + 1 - u8@ '\n' == and
+                a m "    lea rax, [rel " starts_with? m 19 > and if
+                    a m + 2 - u8@ ']' == a m + 1 - u8@ '\n' == and
                     i 1 + n < if p i 1 + CodeOp.[] CodeOp.kind@ 1 == else 0 end and if
-                        a @ 18 + m @ 20 - ssa-label-word
+                        a 18 + m 20 - ssa-label-word
                         let e:Entry in
                             e 0 == if -1 ret end
                             # (a C function's address: l2s's code of it its own)
@@ -2257,7 +2257,7 @@ word pgo-def-share
     let d:Definition in
         d.l2s_share@ dup if 1 - ret end drop
         d.body.data@ d.body.len@ 0 0 
-        let p n i last in 0 with sum in
+        let p n i last in 0 let sum in
             while i n < do
                 p i Op.[] Op.loc@
                 let pl in
@@ -2267,15 +2267,15 @@ word pgo-def-share
                         # with the definition)
                         pl place-key dup if pgo-slot dup LineCount.key@ else 0 end
                         if
-                            dup LineCount.last@ d as int != if dup d as int LineCount.last! sum over LineCount.own@ sum @ + ! end
+                            dup LineCount.last@ d as int != if dup d as int LineCount.last! &sum over LineCount.own@ sum + ! end
                         end
                         drop
                     end
                 end
                 i 1 + i!
             end
-            sum @ 1 + d.l2s_share!
-            sum @
+            sum 1 + d.l2s_share!
+            sum
         end end
     end
 end
@@ -2640,10 +2640,10 @@ word ssa-def-make
             opt-annot @ opt-pgo @ or if
                 opt-annot @ 7 band 4 == e rc-flag-inline? and if 0 else e rc-dl-slot @ end
             else 0 end 0
-            let c0 ct c1 cd i pl pi in 0 with sn in
+            let c0 ct c1 cd i pl pi in 0 let sn in
                 while i n < if d.l2s_refused@ not else 0 end do
                     # (--annotate-asm: the ops made for the last op its place)
-                    pl if d sn pl pi 8 * + @ ssa-loc-stamp i pi! end
+                    pl if d &sn pl pi 8 * + @ ssa-loc-stamp i pi! end
                     ct if
                         # (a clause's label: the points of its tests the
                         # clause's, made where the form tests it)
@@ -2677,7 +2677,7 @@ word ssa-def-make
                 ssa-mn @ ssa-mskip @ or ssa-mdrop @ or ssa-mguard @ or ssa-mgcopy @ or if
                     d.l2s_refused@ 0 == if 1 d.l2s_refused! end
                 end
-                pl if d sn pl pi 8 * + @ ssa-loc-stamp end
+                pl if d &sn pl pi 8 * + @ ssa-loc-stamp end
                 ct if
                     ct cd n d 0 ssa-cov-flush
                     # (a definition the form refuses: its points made again
@@ -3084,11 +3084,11 @@ word ir_literal_load
                     x.a@
                 else
                     0
-                    with k in
-                        b x.b@ k ir_is_const if x.a@
-                        elif b x.a@ k ir_is_const if x.b@
+                    let k in
+                        b x.b@ &k ir_is_const if x.a@
+                        elif b x.a@ &k ir_is_const if x.b@
                         else 0 ret end
-                        at k @ + at!
+                        at k + at!
                     end
                 end
                 dup 0 < if drop 0 ret end

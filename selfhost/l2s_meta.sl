@@ -818,7 +818,7 @@ end
 word pm-defs
     pm-makers
     0 0 list-make
-    with off idx l in
+    let off idx l in
         nwords @ 1 max 8 * halloc
         let keys in
             nwords @ for i in
@@ -829,29 +829,29 @@ word pm-defs
                 else drop -1 end
                 !
             end
-            keys nwords @ nfiles @ off idx pm-group
+            keys nwords @ nfiles @ &off &idx pm-group
             keys hfree
         end
         nfiles @ for f in
-            f off pm-cell @ f 1 + off pm-cell @
+            f &off pm-cell @ f 1 + &off pm-cell @
             let a b in
                 # (in the order they were made they are nearly in the order of
                 # their lines)
                 b a - for k in
-                    a k + idx pm-cell @ a k +
+                    a k + &idx pm-cell @ a k +
                     let x j in
-                        while j a > if x j 1 - idx pm-cell @ pm-line< else 0 end do
-                            j idx pm-cell j 1 - idx pm-cell @ !
+                        while j a > if x j 1 - &idx pm-cell @ pm-line< else 0 end do
+                            j &idx pm-cell j 1 - &idx pm-cell @ !
                             j 1 - j!
                         end
-                        j idx pm-cell x !
+                        j &idx pm-cell x !
                     end
                 end
             end
         end
-        nfiles @ off pm-cell @ for i in l @ 11 i idx pm-cell @ pm-entry list-push end
-        off @ hfree idx @ hfree
-        l @
+        nfiles @ &off pm-cell @ for i in l 11 i &idx pm-cell @ pm-entry list-push end
+        off hfree idx hfree
+        l
     end
 end
 
@@ -1794,7 +1794,7 @@ end
 
 global bn-l         # the body's tokens (a list), and the next one's index
 global bn-i
-global bn-sc        # the names of the with and let blocks around the node
+global bn-sc        # the names of the let blocks around the node
 
 #bn-tokens [* | entry] -> [* | list]
 # The tokens of the definition's body, read where the parser read them (0:
@@ -1955,7 +1955,7 @@ word bn-close
 end
 
 #bn-names [* | node] -> [*]
-# The names of a with, let or for block: the tokens to `in`; they are in
+# The names of a let or for block: the tokens to `in`; they are in
 # scope from there on.
 word bn-names
     list-make
@@ -2016,7 +2016,7 @@ word bn-match
 end
 
 #bn-scoped [* | node] -> [*]
-# with, let and `for i in`: names, then the body that sees them.
+# let and `for i in`: names, then the body that sees them.
 word bn-scoped
     bn-sc @ @
     let m k in
@@ -2055,7 +2055,6 @@ word bn-node
             ["for"] => t "for" bn-new dup 1 "in" bn-is? if bn-scoped else dup bn-children bn-close end ret
             ["begin"] => t "begin" bn-new dup bn-children dup bn-close ret
             ["match"] => t "match" bn-new dup bn-match ret
-            ["with"] => t "with" bn-new dup bn-scoped ret
             ["let"] => t "let" bn-new dup bn-scoped ret
             ["["] => t "list" bn-new dup "]" bn-flat ret
             ["{"] => t "list" bn-new dup "}" bn-flat ret
@@ -3047,7 +3046,7 @@ word rpt-shape
     tok @ tok-len @
     match
         ["end"] => 3 ["again"] => 3 ["]"] => 3 ["}"] => 3
-        ["let"] => 2 ["with"] => 2
+        ["let"] => 2
         ["if"] => 1 ["while"] => 1 ["for"] => 1 ["begin"] => 1 ["match"] => 1 ["["] => 1 ["{"] => 1
         ["else"] => 4 ["do"] => 4 ["=>"] => 4 ["elif"] => 5 ["in"] => 6 ["`"] => 7
         [_] => block-opener?

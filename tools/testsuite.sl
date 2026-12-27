@@ -58,18 +58,18 @@ word newest-stdlib
     "stdlib" root-path listdir
     dup 0 < if drop 0 ret end
     0
-    with dl newest in
-        dl @ dl_len upto
-            dl @ swap dl_name
+    let dl newest in
+        dl dl_len for j in
+            j dl swap dl_name
             2dup ".sl" ends_with? if
                 "stdlib" root-path 2swap path_join file_mtime_ns
-                newest @ max newest swap !
+                newest max newest!
             else
                 2drop
             end
         end
-        dl @ dl_free
-        newest @
+        dl dl_free
+        newest
     end
 end
 
@@ -99,7 +99,7 @@ word rerun
     let n in
         t_exe @ t_exe_n @ cmd_new
         argc 1 > if
-            argc 1 - upto 1 + arg cmd_arg end
+            argc 1 - for j in j 1 + arg cmd_arg end
         end
         "L2_TEST_REBUILT" n int>str cmd_env
         cmd_exec
@@ -162,23 +162,23 @@ word parse-args
     strlist_new t_pass!
     "l2s" set-target
     1
-    with i in
-        while i @ argc < do
-            i @ arg
+    let i in
+        while i argc < do
+            i arg
             let aa an in
                 aa an "-h" streq aa an "--help" streq or if usage 0 exit end
                 aa an "--no-build" streq if
                     0 t_build!
                 elif aa an "--target" streq if
-                    i @ 1 + argc >= if "test: --target takes a value" eputs 2 exit end
-                    i i @ 1 + ! i @ arg set-target
+                    i 1 + argc >= if "test: --target takes a value" eputs 2 exit end
+                    i 1 + i! i arg set-target
                 elif aa an "--target=" starts_with? if
                     aa 9 + an 9 - set-target
                 else
                     t_pass @ aa an strlist_push t_pass!
                 end
             end
-            i i @ 1 + !
+            i 1 + i!
         end
     end
 end
@@ -197,7 +197,7 @@ word run-matrix
         cr
         "[test] the matrix with " write_buf ta tn puts
         "build/l2matrix" root-path cmd_new
-        t_pass @ strlist_len upto t_pass @ swap strlist_get cmd_arg end
+        t_pass @ strlist_len for j in j t_pass @ swap strlist_get cmd_arg end
         t_root @ t_root_n @ cmd_cwd
         cmd_run
     end
@@ -214,23 +214,23 @@ word main
     end
     monotonic_ns
     strlist_new
-    with start results in
-        t_targets @ strlist_len upto
-            t_targets @ swap strlist_get
+    let start results in
+        t_targets @ strlist_len for j in
+            j t_targets @ swap strlist_get
             2dup run-matrix
             let ta tn code in
                 code 0 == if ta tn " passed" str_cat else ta tn code "%s FAILED (exit %d)" sprintf end
-                results @ -rot strlist_push results swap !
+                results -rot strlist_push results!
             end
         end
         cr
         "[test] summary" puts
-        results @ strlist_len upto
-            "  " write_buf results @ swap strlist_get puts
+        results strlist_len for j in
+            j "  " write_buf results swap strlist_get puts
         end
-        "  in " write_buf monotonic_ns start @ - 1000000000 / puti "s" puts
-        0 results @ strlist_len upto
-            results @ swap strlist_get " passed" ends_with? not or
+        "  in " write_buf monotonic_ns start - 1000000000 / puti "s" puts
+        0 results strlist_len for j in
+            j results swap strlist_get " passed" ends_with? not or
         end
     end
 end

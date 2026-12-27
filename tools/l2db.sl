@@ -68,8 +68,7 @@
 #   help [h]
 #
 # Expressions (print, watch, a breakpoint's if) are L2's words, on a copy of
-# the program's data stack: a local's name (a let's, a for's value; a with's
-# needs its @ as in the source, but alone is its value too), p.x@ on one that
+# the program's data stack: a local's name (a let's, a for's value), p.x@ on one that
 # has a struct's address, a global's name (its address; alone its value),
 # numbers, 'c', "text", @ c@ u8@ ... f64@, + - * / %, == != < > <= >=,
 # and or not band bor bxor shl shr, f+ f- f* f/ f< f>, dup drop swap over nip
@@ -1337,13 +1336,11 @@ word bp-hide g_bps @ swap 4 * 3 + da_get end
 word bp-at
     let a in
         -1
-        bp-count upto
-            let i in
-                i bp-addr a == if
-                    i bp-num BP_PLACE == if continue end
-                    i bp-num if drop i ret end
-                    dup 0 < if drop i end
-                end
+        bp-count for i in
+            i bp-addr a == if
+                i bp-num BP_PLACE == if continue end
+                i bp-num if drop i ret end
+                dup 0 < if drop i end
             end
         end
     end
@@ -1429,21 +1426,19 @@ end
 # The int3s in, at each breakpoint (one per address).
 word bps-insert
     &sig_block leave-signals
-    bp-count upto
-        let i in
-            g_bps @ i 4 * 2 + da_get 0 < i bp-num BP_PLACE == if rt-places-on? else 1 end and if
-                i bp-addr
-                let a in
-                    a peek
-                    let v in
-                        # (another breakpoint at the address is in already)
-                        -1 i upto let j in j bp-addr a == g_bps @ j 4 * 2 + da_get 0 >= and if drop j end end end
-                        0 < if
-                            g_bps @ i 4 * 2 + v 255 band da_set_at
-                            a v -256 band 204 bor poke
-                        else
-                            g_bps @ i 4 * 2 + -2 da_set_at
-                        end
+    bp-count for i in
+        g_bps @ i 4 * 2 + da_get 0 < i bp-num BP_PLACE == if rt-places-on? else 1 end and if
+            i bp-addr
+            let a in
+                a peek
+                let v in
+                    # (another breakpoint at the address is in already)
+                    -1 i for j in j bp-addr a == g_bps @ j 4 * 2 + da_get 0 >= and if drop j end end
+                    0 < if
+                        g_bps @ i 4 * 2 + v 255 band da_set_at
+                        a v -256 band 204 bor poke
+                    else
+                        g_bps @ i 4 * 2 + -2 da_set_at
                     end
                 end
             end
@@ -1481,17 +1476,15 @@ word sym-before? let i j in g_elf @ i elf_sym_value g_elf @ j elf_sym_value - en
 #load-symbols [*] -> [*]
 word load-symbols
     256 da_new g_syms!
-    g_elf @ elf_sym_count upto
-        let i in
-            g_elf @ i elf_sym_code? if
-                g_elf @ i elf_sym_name elf_word_symbol? if g_syms @ i da_push g_syms! end
-            end
+    g_elf @ elf_sym_count for i in
+        g_elf @ i elf_sym_code? if
+            g_elf @ i elf_sym_name elf_word_symbol? if g_syms @ i da_push g_syms! end
         end
     end
     g_syms @ da_data g_syms @ da_len q( sym-before? ) sort_by
     strlist_new g_names!
-    g_syms @ da_len upto
-        g_syms @ swap da_get g_elf @ swap elf_sym_name elf_word_name
+    g_syms @ da_len for j in
+        j g_syms @ swap da_get g_elf @ swap elf_sym_name elf_word_name
         g_names @ -rot strlist_push g_names!
     end
 end
@@ -1501,14 +1494,14 @@ end
 word sym-find
     let a in
         0 g_syms @ da_len
-        with lo hi in
-            while lo @ hi @ < do
-                lo @ hi @ + 2 /
+        let lo hi in
+            while lo hi < do
+                lo hi + 2 /
                 let m in
-                    g_elf @ g_syms @ m da_get elf_sym_value a <= if lo m 1 + ! else hi m ! end
+                    g_elf @ g_syms @ m da_get elf_sym_value a <= if m 1 + lo! else m hi! end
                 end
             end
-            lo @ 1 -
+            lo 1 -
         end
     end
 end
@@ -1784,18 +1777,16 @@ word run-until
     let a s id in
         a 0 0 bp-add
         0
-        with done in
+        let done_ in
             begin
                 go Stop.trap != if break end
-                rip a == rsp s >= and thr-id id == and if done 1 ! 0 g_hide! break end
+                rip a == rsp s >= and thr-id id == and if 1 done_! 0 g_hide! break end
                 # (a numbered breakpoint stops it; the temporary one deeper down does not)
                 rip bp-hit 0 >= if break end
             again
-            bp-count upto
-                let i in i bp-addr a == i bp-num 0 == and if i bp-remove break end end
-            end
-            done @ not g_pid @ and if report-bp rip show-place end
-            done @
+            bp-count for i in i bp-addr a == i bp-num 0 == and if i bp-remove break end end
+            done_ not g_pid @ and if report-bp rip show-place end
+            done_
         end
     end
 end
@@ -1939,7 +1930,7 @@ end
 
 #caller-regs [*, address, rbp | r13] -> [*, rbp | r13]
 # What the word the code at the address is of was called with: its first
-# with or let frame has the rbp and ends where r13 was; with none, what its
+# let frame has the rbp and ends where r13 was; with none, what its
 # loops keep there is under it.
 word caller-regs
     let a bp rp in
@@ -2519,10 +2510,10 @@ word local-named
     end
 end
 
-#ev-local [*, i | alone] -> [*]
-# A local's value; the address of a with's (alone: its value).
+#ev-local [* | i] -> [*]
+# A local's value.
 word ev-local
-    let i alone in
+    let i in
         i TR_LOCAL >= if i tr-ev-item ret end
         i local-place
         let x k in
@@ -2534,7 +2525,6 @@ word ev-local
                 g_inl @ i elf_local_type
                 let ty in
                     g_inl @ t ty elf_type drop
-                    t.name@ t.name_len@ "cell" streq alone not and if x ev-push ret end
                     t.kind@ ELF_T_STRUCT == if x 8 + 8 0 ev-load x 8 0 ev-load ty g_ev_type! ret end
                     x 8 0 ev-load ty g_ev_type!
                 end
@@ -2552,7 +2542,7 @@ word ev-field
         ElfType.size alloc ElfType.size alloc
         let t:ElfType f:ElfType in
             defer t ElfType.size free f ElfType.size free end
-            i 1 ev-local ev-pop
+            i ev-local ev-pop
             let at in
                 i TR_LOCAL >= if
                     g_inl @ t g_tr_items @ i TR_LOCAL - da_get TrItem.type@ elf_type drop
@@ -2645,7 +2635,7 @@ word ev-word
             end
             ret
         end
-        a n local-named dup 0 >= if alone ev-local ret end drop
+        a n local-named dup 0 >= if ev-local ret end drop
         # (&NAME: the address of the local's cell)
         n 1 > if a u8@ '&' == else 0 end if
             a 1 + n 1 - local-named
@@ -2876,10 +2866,8 @@ end
 # be at that line.
 word line-hide
     let a f l in
-        a inl-starts 1 + upto
-            let h in
-                a h frame-line l == swap f == and if h ret end
-            end
+        a inl-starts 1 + for h in
+            a h frame-line l == swap f == and if h ret end
         end
         0
     end
@@ -2893,20 +2881,16 @@ word find-line
     let fa fn l in
         0x7fffffffffffffff
         let best in
-            2 upto
-                let round in
-                    g_lines @ elf_line_count upto
-                        let i in
-                            g_lines @ i elf_line_end? not if
-                                g_lines @ i elf_line_row
-                                let ra rf rl in
-                                    round 0 == if
-                                        rl l >= rl best < and if rf fa fn file-is? if rl best! end end
-                                    elif rl best == rf fa fn file-is? and if
-                                        ra rf rl line-hide
-                                        let h in ra h ra h inl-nth place-new? if ra h place-add end end
-                                    end
-                                end
+            2 for round in
+                g_lines @ elf_line_count for i in
+                    g_lines @ i elf_line_end? not if
+                        g_lines @ i elf_line_row
+                        let ra rf rl in
+                            round 0 == if
+                                rl l >= rl best < and if rf fa fn file-is? if rl best! end end
+                            elif rl best == rf fa fn file-is? and if
+                                ra rf rl line-hide
+                                let h in ra h ra h inl-nth place-new? if ra h place-add end end
                             end
                         end
                     end
@@ -2920,8 +2904,8 @@ end
 # No place of the expansion (-1: of words) is there yet.
 word place-new?
     let a h inl in
-        g_places @ da_len 2 / upto
-            2 *
+        g_places @ da_len 2 / for j in
+            j 2 *
             let k in
                 g_places @ k da_get g_places @ k 1 + da_get inl-nth inl == if 0 ret end
             end
@@ -2934,12 +2918,10 @@ end
 # A word's code (its w_ label's, else a symbol of that name), or -1.
 word find-word
     let a n in
-        g_syms @ da_len upto
-            let k in
-                g_names @ k strlist_get a n streq if
-                    g_elf @ g_syms @ k da_get elf_sym_name "wr_" starts_with? not if
-                        g_elf @ g_syms @ k da_get elf_sym_value ret
-                    end
+        g_syms @ da_len for k in
+            g_names @ k strlist_get a n streq if
+                g_elf @ g_syms @ k da_get elf_sym_name "wr_" starts_with? not if
+                    g_elf @ g_syms @ k da_get elf_sym_value ret
                 end
             end
         end
@@ -2951,14 +2933,12 @@ end
 # The places of a macro: where each of its expansions starts.
 word find-macro
     let a n in
-        g_inl @ elf_inline_count upto
-            let i in
-                g_inl @ i elf_inline_name a n streq if
-                    g_inl @ i elf_inline_range drop
-                    let at in
-                        0 while at over inl-nth dup i != swap 0 >= and do 1 + end
-                        at swap place-add
-                    end
+        g_inl @ elf_inline_count for i in
+            g_inl @ i elf_inline_name a n streq if
+                g_inl @ i elf_inline_range drop
+                let at in
+                    0 while at over inl-nth dup i != swap 0 >= and do 1 + end
+                    at swap place-add
                 end
             end
         end
@@ -2998,8 +2978,8 @@ word bps-make
     let ca cn in
         1 g_bpn+!
         cn if g_conds @ g_bpn @ da_push ca cn str_copy let xa xn in xa da_push xn da_push end g_conds! end
-        g_places @ da_len 2 / upto
-            2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
+        g_places @ da_len 2 / for j in
+            j 2 * let k in g_places @ k da_get g_bpn @ g_places @ k 1 + da_get bp-add end
         end
         g_bpn @
     end
@@ -3063,19 +3043,17 @@ end
 #cmd-info [*] -> [*]
 word cmd-info
     0
-    bp-count upto
-        let i in
-            i bp-num dup BP_PLACE != and if
-                1 +
-                i bp-num -1 == if "record" put else i bp-num say-int end "  " put i bp-addr say-hex "  " put
-                i bp-addr i bp-hide frame-name put
-                i bp-addr i bp-hide frame-line
-                let f l in
-                    l if " at " put f file-shown put ":" put l say-int end
-                end
-                i bp-num cond-of dup if " if " put put else 2drop end
-                "" say
+    bp-count for i in
+        i bp-num dup BP_PLACE != and if
+            1 +
+            i bp-num -1 == if "record" put else i bp-num say-int end "  " put i bp-addr say-hex "  " put
+            i bp-addr i bp-hide frame-name put
+            i bp-addr i bp-hide frame-line
+            let f l in
+                l if " at " put f file-shown put ":" put l say-int end
             end
+            i bp-num cond-of dup if " if " put put else 2drop end
+            "" say
         end
     end
     0 == if "no breakpoints" say end
@@ -3149,10 +3127,8 @@ word cmd-x
         f strlist_len 1 > if drop f 1 strlist_get parse_int not if drop 4 end end
         f strlist_free
         let a n in
-            n upto
-                let i in
-                    a i 8 * + dup say-hex ": " put cell-at if dup say-hex "  " put say-int "" say else drop "cannot be read" say end
-                end
+            n for i in
+                a i 8 * + dup say-hex ": " put cell-at if dup say-hex "  " put say-int "" say else drop "cannot be read" say end
             end
         end
     end
@@ -3166,15 +3142,13 @@ word cmd-list
     dup if parse_int if g_cur_line! else drop end else 2drop end
     g_cur_line @ 5 - 1 max
     let from in
-        11 upto
-            let i in
-                from i +
-                let l in
-                    g_cur_file @ l source-line not if 2drop ret end
-                    2drop
-                    l g_cur_line @ == g_pid @ and if "=> " else "   " end put
-                    g_cur_file @ l show-line
-                end
+        11 for i in
+            from i +
+            let l in
+                g_cur_file @ l source-line not if 2drop ret end
+                2drop
+                l g_cur_line @ == g_pid @ and if "=> " else "   " end put
+                g_cur_file @ l show-line
             end
         end
     end
@@ -3694,6 +3668,10 @@ word polled-signal
         monotonic_ns g_asked_at @ - 1000000000 > if sig if sig else SIGTERM end wait-ends end
         # (theirs stays readable)
         1000 sleep_us
+        # (it stopped, or has something else to say)
+        g_sigbuf @ 0 !
+        0 0 g_sigbuf @ WAIT_ALL WNOHANG bor 0x1000006 bor 0 syscall.waitid drop
+        g_sigbuf @ i32@ if ret end
     end
 end
 
@@ -3795,7 +3773,7 @@ word load
     g_elf @ elf_lines g_lines!
     g_elf @ g_lines @ elf_inlines g_inl!
     16 da_new
-    g_lines @ if g_lines @ elf_line_files upto drop 0 da_push end end
+    g_lines @ if g_lines @ elf_line_files for 0 da_push end end
     g_files!
     load-symbols
     g_lines @ not if "l2db: no line table (build with --debug for source lines)" say end
@@ -3846,7 +3824,7 @@ word main
         a n "/" index_of 0 < if "./" a n str_cat else a n str_copy end
         2dup cmd_new -rot str_free
     end
-    argc first - 1 - upto first + 1 + arg cmd_arg end
+    argc first - 1 - for j in j first + 1 + arg cmd_arg end
     g_prog!
     interrupts-open
     end
@@ -3856,18 +3834,18 @@ word main
     g_ctl @ if ctl-loop end-it 0 ret end
     le_new
     "" str_copy
-    with le la ln in
+    let le la ln in
         begin
-            le @ "(l2db) " 7 le_read
+            le "(l2db) " 7 le_read
             dup 0 < if 2drop "" say break end
-            2dup trim nip 0 == la @ ln @ repeats? and if 2drop la @ ln @ else
-                la @ ln @ str_free 2dup str_copy ln swap ! la swap !
+            2dup trim nip 0 == la ln repeats? and if 2drop la ln else
+                la ln str_free 2dup str_copy ln! la!
             end
             command if break end
             g_shown @ g_pid @ and if show-watches end 0 g_shown!
         again
-        la @ ln @ str_free
-        le @ le_free
+        la ln str_free
+        le le_free
     end
     end-it
     0

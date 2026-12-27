@@ -52,10 +52,10 @@ word prop! swap 2 * props @ + swap u16! end
 #set-bits [*, lo, hi, mask | bits] -> [*]
 # The code points lo to hi get bits in place of mask's.
 word set-bits
-    with lo hi mask bits in
-        hi @ lo @ - 1 + for
-            hi @ r@ - 1 +
-            dup prop@ mask @ bnot band bits @ bor prop!
+    let lo hi mask bits in
+        hi lo - 1 + for
+            hi r@ - 1 +
+            dup prop@ mask bnot band bits bor prop!
         end
     end
 end
@@ -70,21 +70,21 @@ word read-ucd
         drop drop "gen_unicode: cannot read " ewrite_buf ewrite_buf ecr 1 exit
     end
     2swap str_free
-    with text tn in
-        text @ tn @ lines
+    let text tn in
+        text tn lines
         16 da_new
-        with ls out in
-            ls @ strlist_len upto
-                ls @ swap strlist_get
+        let ls out_ in
+            ls strlist_len for j in
+                j ls swap strlist_get
                 2dup "# @missing:" starts_with? if 11 - swap 11 + swap end
                 2dup 35 index_of_byte dup 0 >= if nip else drop end
                 trim dup 0 == if 2drop else
                     59 split_char
-                    out @ swap da_push out swap !
+                    out_ swap da_push out_!
                 end
             end
-            ls @ strlist_free
-            out @
+            ls strlist_free
+            out_
         end
     end
 end
@@ -100,9 +100,9 @@ word ucd-range
     dup 0 < if
         drop parse_hex drop dup
     else
-        with a n i in
-            a @ i @ parse_hex drop
-            a @ i @ + 2 + n @ i @ - 2 - parse_hex drop
+        let a n i in
+            a i parse_hex drop
+            a i + 2 + n i - 2 - parse_hex drop
         end
     end
 end
@@ -110,11 +110,11 @@ end
 #each-line [*, sl | q] -> [*]
 # Calls the word on each line's fields ([* | fields] -> [*]), then frees them.
 word each-line
-    with ls w in
-        ls @ da_len upto
-            ls @ swap da_get dup w @ call strlist_free
+    let ls w in
+        ls da_len for j in
+            j ls swap da_get dup w call strlist_free
         end
-        ls @ da_free
+        ls da_free
     end
 end
 
@@ -184,28 +184,28 @@ word pair swap 21 shl bor end
 
 #on-data [* | fields] -> [*]
 word on-data
-    with f in
-        f @ 0 field parse_hex drop
-        f @ 2 field
-        with cp ga gn in
-            f @ 1 field ", First>" ends_with? if range-lo cp @ ! ret end
-            f @ 1 field ", Last>" ends_with? if range-lo @ else cp @ end
-            with lo in
-                ga @ gn @ zero? if
-                    cp @ 173 != if lo @ cp @ 384 0 set-bits end
+    let f in
+        f 0 field parse_hex drop
+        f 2 field
+        let cp ga gn in
+            f 1 field ", First>" ends_with? if range-lo cp ! ret end
+            f 1 field ", Last>" ends_with? if range-lo @ else cp end
+            let lo in
+                ga gn zero? if
+                    cp 173 != if lo cp 384 0 set-bits end
                 end
             end
-            f @ 12 field dup if parse_hex drop cp @ swap pair upper @ swap da_push upper! else 2drop end
-            f @ 13 field dup if parse_hex drop cp @ swap pair lower @ swap da_push lower! else 2drop end
+            f 12 field dup if parse_hex drop cp swap pair upper @ swap da_push upper! else 2drop end
+            f 13 field dup if parse_hex drop cp swap pair lower @ swap da_push lower! else 2drop end
         end
     end
 end
 
 #on-fold [* | fields] -> [*]
 word on-fold
-    with f in
-        f @ 1 field 2dup "C" streq -rot "S" streq or if
-            f @ 0 field parse_hex drop f @ 2 field parse_hex drop pair
+    let f in
+        f 1 field 2dup "C" streq -rot "S" streq or if
+            f 0 field parse_hex drop f 2 field parse_hex drop pair
             fold @ swap da_push fold!
         end
     end
@@ -214,22 +214,20 @@ end
 #put-cells [*, sb, label_addr, label_len | arr] -> [* | sb]
 # The cells as `LABEL: dq ...` lines of compile-time code.
 word put-cells
-    with la ln arr in
-        arr @ da_len upto
-            with i in
-                i @ 12 % 0 == if
-                    i @ 0 == if
-                        "    \"" strbuf_append la @ ln @ strbuf_append ": dq " strbuf_append
-                    else
-                        "    \"    dq " strbuf_append
-                    end
+    let la ln arr in
+        arr da_len for i in
+            i 12 % 0 == if
+                i 0 == if
+                    "    \"" strbuf_append la ln strbuf_append ": dq " strbuf_append
                 else
-                    ", " strbuf_append
+                    "    \"    dq " strbuf_append
                 end
-                arr @ i @ da_get strbuf_append_int
-                i @ 12 % 11 == i @ 1 + arr @ da_len == or if
-                    "\" ct-output-append-data\n" strbuf_append
-                end
+            else
+                ", " strbuf_append
+            end
+            arr i da_get strbuf_append_int
+            i 12 % 11 == i 1 + arr da_len == or if
+                "\" ct-output-append-data\n" strbuf_append
             end
         end
     end
@@ -238,9 +236,9 @@ end
 #accessor [*, sb, name_addr, name_len, label_addr | label_len] -> [* | sb]
 # An :asm word pushing the label's address.
 word accessor
-    with na nn la ln in
-        "\n#" strbuf_append na @ nn @ strbuf_append " [*] -> [* | addr]\n:asm " strbuf_append
-        na @ nn @ strbuf_append " [*] -> [* | addr:rax] { lea rax, [rel " strbuf_append la @ ln @ strbuf_append
+    let na nn la ln in
+        "\n#" strbuf_append na nn strbuf_append " [*] -> [* | addr]\n:asm " strbuf_append
+        na nn strbuf_append " [*] -> [* | addr:rax] { lea rax, [rel " strbuf_append la ln strbuf_append
         "] }\n;\n" strbuf_append
     end
 end
@@ -248,10 +246,10 @@ end
 #break-test [*, version_addr | version_len] -> [*]
 # Writes the grapheme cluster test.
 word break-test
-    with va vn in
+    let va vn in
         "GraphemeBreakTest.txt" read-ucd
         65536 strbuf_new
-        "# Autogenerated from GraphemeBreakTest.txt (Unicode " strbuf_append va @ vn @ strbuf_append
+        "# Autogenerated from GraphemeBreakTest.txt (Unicode " strbuf_append va vn strbuf_append
         ") by tools/gen_unicode.sl --break-test:
 # unicode.sl's grapheme clusters against each case's boundaries.
 
@@ -265,16 +263,16 @@ import unicode.sl
 # none does.
 word cases
     \"" strbuf_append
-        with ls sb in
-            ls @ da_len upto
-                ls @ swap da_get dup 0 field
+        let ls sb in
+            ls da_len for j in
+                j ls swap da_get dup 0 field
                 # (without the ÷ that starts each case)
                 2dup 32 index_of_byte 1 + tuck - swap rot + swap
-                sb @ -rot strbuf_append 10 strbuf_append_char sb swap !
+                sb -rot strbuf_append 10 strbuf_append_char sb!
                 strlist_free
             end
-            ls @ da_free
-            sb @
+            ls da_free
+            sb
         end
         "\"
 end
@@ -284,48 +282,48 @@ end
 word check
     32 split_char
     64 strbuf_new 16 da_new
-    with toks sb ends in
-        toks @ strlist_len upto
-            toks @ swap strlist_get
+    let toks sb ends in
+        toks strlist_len for i in
+            toks i strlist_get
             2dup \"÷\" streq if
-                2drop ends @ sb @ strbuf_len da_push ends swap !
+                2drop ends sb strbuf_len da_push ends!
             else
                 2dup \"×\" streq if 2drop else
-                    parse_hex drop sb @ swap strbuf_append_utf8 sb swap !
+                    parse_hex drop sb swap strbuf_append_utf8 sb!
                 end
             end
         end
-        toks @ strlist_free
-        sb @ strbuf_detach
-        1 0 0 with s n ok pos i in
-            while pos @ n @ < do
-                s @ pos @ + n @ pos @ - grapheme_len pos @ + pos swap !
-                i @ ends @ da_len >= if 0 ok swap ! else
-                    ends @ i @ da_get pos @ != if 0 ok swap ! end
+        toks strlist_free
+        sb strbuf_detach
+        1 0 0 let s n ok pos i in
+            while pos n < do
+                s pos + n pos - grapheme_len pos + pos!
+                i ends da_len >= if 0 ok! else
+                    ends i da_get pos != if 0 ok! end
                 end
-                i i @ 1 + !
+                i 1 + i!
             end
-            i @ ends @ da_len != if 0 ok swap ! end
-            s @ n @ str_free
-            ends @ da_free
-            ok @
+            i ends da_len != if 0 ok! end
+            s n str_free
+            ends da_free
+            ok
         end
     end
 end
 
 word main
-    0 0 with good bad in
+    0 0 let good bad in
         cases lines
-        dup strlist_len upto
-            over swap strlist_get 2dup check if
-                2drop good good @ 1 + !
+        dup strlist_len for i in
+            dup i strlist_get 2dup check if
+                2drop good 1 + good!
             else
-                \"fails: \" write_buf puts bad bad @ 1 + !
+                \"fails: \" write_buf puts bad 1 + bad!
             end
         end
         strlist_free
-        good @ puti \" cases pass, \" write_buf bad @ puti \" fail\" puts
-        bad @ 0 != if 1 else 0 end
+        good puti \" cases pass, \" write_buf bad puti \" fail\" puts
+        bad 0 != if 1 else 0 end
     end
 end
 " strbuf_append
@@ -357,22 +355,22 @@ word main
     "CaseFolding.txt" read-ucd &on-fold each-line
     # the ranges of one value
     1024 da_new
-    with rs in
-        rs @ 0 16 shl 0 prop@ bor da_push rs swap !
-        NCP 1 - upto
-            1 + dup prop@ over 1 - prop@ != if
-                dup 16 shl swap prop@ bor rs @ swap da_push rs swap !
+    let rs in
+        rs 0 16 shl 0 prop@ bor da_push rs!
+        NCP 1 - for j in
+            j 1 + dup prop@ over 1 - prop@ != if
+                dup 16 shl swap prop@ bor rs swap da_push rs!
             else drop end
         end
         4096 strbuf_new
         "# Autogenerated from the Unicode Character Database " strbuf_append 2 arg strbuf_append
         " by tools/gen_unicode.sl:\n# the tables unicode.sl reads (see the generator's header).\n\n" strbuf_append
-        "const _UC_PROPS_N " strbuf_append rs @ da_len strbuf_append_int "\n" strbuf_append
+        "const _UC_PROPS_N " strbuf_append rs da_len strbuf_append_int "\n" strbuf_append
         "const _UC_UPPER_N " strbuf_append upper @ da_len strbuf_append_int "\n" strbuf_append
         "const _UC_LOWER_N " strbuf_append lower @ da_len strbuf_append_int "\n" strbuf_append
         "const _UC_FOLD_N " strbuf_append fold @ da_len strbuf_append_int "\n\n" strbuf_append
         "#__uc_reserve [*] -> [*]\n# Compile time: the tables in the program's .data.\nword _uc_reserve\n" strbuf_append
-        "uc_props_tbl" rs @ put-cells
+        "uc_props_tbl" rs put-cells
         "uc_upper_tbl" upper @ da_sort put-cells
         "uc_lower_tbl" lower @ da_sort put-cells
         "uc_fold_tbl" fold @ da_sort put-cells

@@ -43,20 +43,20 @@ test "a slow drift fails; noise, a slower clock and too few runs do not"
     build-tool
     let t tn in
         256 strbuf_new
-        8 upto let i in "m" 1000 1000 i 15 * + 0 line end end
+        8 for i in "m" 1000 1000 i 15 * + 0 line end
         strbuf_detach t tn 2swap trend
         code 1 assert=
         out "DRIFT" assert-contains
         # (the costs as a line of small bars, ASCII or not)
         out "_.-=+*%#" assert-contains
         256 strbuf_new
-        8 upto let i in "m" 1000 1000 i 3 % 20 * + 0 line end end
+        8 for i in "m" 1000 1000 i 3 % 20 * + 0 line end
         strbuf_detach t tn 2swap trend
         code 0 assert=
         out "DRIFT" assert-not-contains
         # the reference took longer too: the same ratio
         256 strbuf_new
-        8 upto let i in "m" 1000 i 100 * + 2000 i 200 * + 0 line end end
+        8 for i in "m" 1000 i 100 * + 2000 i 200 * + 0 line end
         strbuf_detach t tn 2swap trend
         code 0 assert=
         256 strbuf_new "m" 1000 1000 0 line "m" 1000 2000 0 line strbuf_detach t tn 2swap trend
@@ -69,14 +69,14 @@ test "instructions count when every run has them; CPU models are apart"
     build-tool
     let t tn in
         256 strbuf_new
-        8 upto let i in "m" 1000 1000 i 30 * + 5000 line end end
+        8 for i in "m" 1000 1000 i 30 * + 5000 line end
         strbuf_detach t tn 2swap trend
         code 0 assert=
         out "insns" assert-contains
         256 strbuf_new
-        4 upto drop "m" 1000 1000 0 line end
-        4 upto drop "n" 1000 3000 0 line end
-        4 upto drop "m" 1000 1000 0 line end
+        4 for "m" 1000 1000 0 line end
+        4 for "n" 1000 3000 0 line end
+        4 for "m" 1000 1000 0 line end
         strbuf_detach t tn 2swap trend
         code 0 assert=
         out "CPU: n" assert-contains

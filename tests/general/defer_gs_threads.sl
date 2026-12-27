@@ -31,12 +31,12 @@ noinline
 # n rounds of scopes left by a throw and as many left at their end.
 word rounds
     0
-    with n sum in
-        n @ for
-            try sum -1 scopes sum 1000000 +! catch 7 - sum swap +! end
-            sum 1 scopes
+    let n sum_ in
+        n for
+            try &sum_ -1 scopes &sum_ 1000000 +! catch 7 - sum_ + sum_! end
+            &sum_ 1 scopes
         end
-        sum @
+        sum_
     end
 end
 
@@ -44,11 +44,11 @@ end
 # A generator's scopes, the caller's around its gen_next.
 word in-gen
     0
-    with sum in
-        defer sum 1000 +! end
-        sum 5 rounds +!
+    let sum_ in
+        defer sum_ 1000 + sum_! end
+        sum_ 5 rounds + sum_!
         1 gen_yield
-        sum @ gen_yield
+        sum_ gen_yield
         -1 fall
     end
 end
@@ -60,18 +60,18 @@ word main
     "alone " write_buf 1000 rounds puti cr
     [ 0 0 0 0 ] arr_data
     let hs in
-        4 upto i in hs i cells + &rounds 20000 thread_spawn ! end
+        4 for i in hs i cells + &rounds 20000 thread_spawn ! end
         "beside " write_buf 20000 rounds puti cr
-        4 upto i in hs i cells + @ dup thread_join puti cr thread_free end
+        4 for i in hs i cells + @ dup thread_join puti cr thread_free end
         hs 1 cells - arr_free
     end
     "after " write_buf 1000 rounds puti cr
     0
-    with t in
-        t 0 started.cb 5000 pthread_create drop
+    let t in
+        &t 0 started.cb 5000 pthread_create drop
         5000 rounds puti cr
         0
-        with res in t @ res pthread_join drop "C's " write_buf res @ puti cr end
+        let res in t &res pthread_join drop "C's " write_buf res puti cr end
     end
     &in-gen gen_new
     let g in

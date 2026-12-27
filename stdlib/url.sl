@@ -95,66 +95,66 @@ word url_parse
     let a n in
         104 halloc dup 104 memzero dup 96 + -1 !
         0
-        with url i in
+        let url i in
             a n __url_scheme_len
-            dup if url @ 0 a 3 pick __url_set 1 + i swap ! else drop end
+            dup if url 0 a 3 pick __url_set 1 + i! else drop end
             # the authority: after //, up to / ? or #
-            i @ 2 + n <= if a i @ + u8@ 47 == a i @ + 1 + u8@ 47 == and else 0 end if
-                i 2 +!
-                i @
+            i 2 + n <= if a i + u8@ 47 == a i + 1 + u8@ 47 == and else 0 end if
+                &i 2 +!
+                i
                 while dup n < if a over + u8@ dup 47 != over 63 != and swap 35 != and else 0 end do 1 + end
                 let e in
                     # user info: up to the last '@'
-                    a i @ + e i @ - 64 last_index_of_byte
+                    a i + e i - 64 last_index_of_byte
                     dup 0 >= if
-                        url @ 16 a i @ + 3 pick __url_set
-                        i swap 1 + +!
+                        url 16 a i + 3 pick __url_set
+                        &i swap 1 + +!
                     else drop end
-                    i @ e < if a i @ + u8@ 91 == else 0 end if
-                        a i @ + e i @ - 93 index_of_byte
-                        dup 0 < if drop url @ hfree 0 ret end
-                        url @ 32 a i @ + 1 + 3 pick 1 - __url_set
-                        1 + i swap +!
-                        i @ e < if a i @ + u8@ 58 != if url @ hfree 0 ret end end
+                    i e < if a i + u8@ 91 == else 0 end if
+                        a i + e i - 93 index_of_byte
+                        dup 0 < if drop url hfree 0 ret end
+                        url 32 a i + 1 + 3 pick 1 - __url_set
+                        1 + i + i!
+                        i e < if a i + u8@ 58 != if url hfree 0 ret end end
                     else
-                        a i @ + e i @ - 58 index_of_byte
-                        dup 0 < if drop e i @ - end
-                        url @ 32 a i @ + 3 pick __url_set
-                        i swap +!
+                        a i + e i - 58 index_of_byte
+                        dup 0 < if drop e i - end
+                        url 32 a i + 3 pick __url_set
+                        i + i!
                     end
                     # :port
-                    i @ e < if
-                        i 1 +!
-                        i @ e < if
+                    i e < if
+                        &i 1 +!
+                        i e < if
                             0
-                            while i @ e < do
-                                a i @ + u8@ 48 - dup 10 u< not if 2drop url @ hfree 0 ret end
+                            while i e < do
+                                a i + u8@ 48 - dup 10 u< not if 2drop url hfree 0 ret end
                                 swap 10 * +
-                                dup 65535 > if drop url @ hfree 0 ret end
-                                i 1 +!
+                                dup 65535 > if drop url hfree 0 ret end
+                                &i 1 +!
                             end
-                            url @ 96 + swap !
+                            url 96 + swap !
                         end
                     end
-                    i e !
+                    e i!
                 end
             end
             # the path, up to ? or #
-            i @
+            i
             while dup n < if a over + u8@ dup 63 != swap 35 != and else 0 end do 1 + end
-            url @ 48 a i @ + 3 pick i @ - __url_set
-            i swap !
-            i @ n < if a i @ + u8@ 63 == else 0 end if
-                i 1 +!
-                i @
+            url 48 a i + 3 pick i - __url_set
+            i!
+            i n < if a i + u8@ 63 == else 0 end if
+                &i 1 +!
+                i
                 while dup n < if a over + u8@ 35 != else 0 end do 1 + end
-                url @ 64 a i @ + 3 pick i @ - __url_set
-                i swap !
+                url 64 a i + 3 pick i - __url_set
+                i!
             end
-            i @ n < if
-                url @ 80 a i @ + 1 + n i @ - 1 - __url_set
+            i n < if
+                url 80 a i + 1 + n i - 1 - __url_set
             end
-            url @
+            url
         end
     end
 end
@@ -167,13 +167,13 @@ must-use
 word query_get
     let q qn k kn in
         0
-        with i in
-            while i @ qn <= do
+        let i in
+            while i qn <= do
                 # the pair runs to the next & or ;
-                i @
+                i
                 while dup qn < if q over + u8@ dup 38 != swap 59 != and else 0 end do 1 + end
                 let e in
-                    q i @ + e i @ -
+                    q i + e i -
                     let pa pn in
                         pn if
                             pa pn 61 index_of_byte dup 0 < if drop pn end
@@ -185,7 +185,7 @@ word query_get
                             end
                         end
                     end
-                    i e 1 + !
+                    e 1 + i!
                 end
             end
             0 0 0

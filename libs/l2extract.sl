@@ -14,7 +14,7 @@
 #
 # How it works.  The word around the selection is followed from its start, as
 # ll_stack_rows does, but with an identity for each cell: its name, its kind
-# where it is known, the `with` local whose address it is.  The stack before
+# where it is known, the local whose address it is.  The stack before
 # the selection and how deep the selection reaches into it give the inputs,
 # the stack after it down to there the outputs.  Each token boundary knows the
 # branch it is in: a selection is whole when both its ends are in the same one.
@@ -23,12 +23,8 @@
 #
 #   - those the selection starts with, each read once and no others used, are
 #     left in front of the call and taken from the stack;
-#   - else they are bound again, under their names, by a `let` (by a `with`
-#     when a let's `c!` would hide the word c!);
-#   - a `with` local that is only read (`x @`) goes in by its value and is `x`
-#     in the new word; one that is set, or whose address goes elsewhere, by its
-#     address;
-#   - a `let` local that is set and read later comes back as an output, which
+#   - else they are bound again, under their names, by a `let`;
+#   - one that is set and read later comes back as an output, which
 #     `NAME!` after the call stores.
 #
 # A `ret`, `break` or `continue` at the end of the selection stays where it is,
@@ -38,23 +34,19 @@ import arena.sl
 import ./l2source.sl
 
 const LX_LET 0          # a let's name, or a match case's field
-const LX_WITH 1
-const LX_INDEX 2        # a loop's index
+const LX_INDEX 1        # a loop's index
 
 const LU_READ 0         # NAME
-const LU_AT 1           # NAME @ of a with local
-const LU_ADDR 2         # another NAME of a with local
-const LU_SET 3          # NAME!
-const LU_FIELD 4        # NAME.field@, NAME.len
-const LU_QUOT 5         # q( NAME | ... )
-const LU_STORE 6        # a ! on the address of a with local that is on the stack
-const LU_PTR 7          # &NAME of a let's name
-const LU_ADD 8          # NAME+!
+const LU_SET 1          # NAME!
+const LU_FIELD 2        # NAME.field@, NAME.len
+const LU_QUOT 3         # q( NAME | ... )
+const LU_PTR 4          # &NAME
+const LU_ADD 5          # NAME+!
 
 const LR_BODY 0         # the word's own body
 const LR_BRANCH 1       # an if's branch or a match's clause
 const LR_LOOP 2         # a loop's body, or its condition
-const LR_LET 3          # a let's, with's, arena-scope's or task-group's body
+const LR_LET 3          # a let's, arena-scope's or task-group's body
 const LR_DEFER 4
 const LR_TRY 5          # a try's body, its catch and its finally
 const LR_LIST 6         # a list's values
@@ -74,7 +66,7 @@ struct LxLocal
     field to int
     field esc int           # its address goes to another word
     field uses ptr          # its uses: token, LU_ pairs
-    field pass int          # (a plan's) 0 not used, 1 by its value, 2 by its address
+    field pass int          # (a plan's) the selection uses it
     field out int           # (a plan's) it comes back
 end
 
@@ -90,7 +82,7 @@ struct LxCell
     field wantn int
     field wkind ptr
     field wkindn int
-    field of LxLocal*       # the with local whose address it is
+    field of LxLocal*       # the local whose address it is
     field read LxLocal*     # the local it was read from
     field lit int           # a literal's value, when it has one
     field lit? int
@@ -178,7 +170,6 @@ global __lx_bad             # the first thing in it that cannot move (a string m
 global __lx_badn
 global __lx_rets            # it has a ret (its token, -1: none)
 global __lx_d               # the word walked through
-global __lx_with            # the new word binds its values by with (__lx_binding)
 global __lx_retst           # and the stack there
 global __lx_effects         # the effects found for words without a comment (per definition: a
 global __lx_neffects        # length and a text, -1 none, 0 not looked for), how many,
@@ -187,7 +178,7 @@ global __lx_kept            # and whether they are kept after a plan (more follo
 global __lx_ct              # the word is compile-time code
 
 const LX_R_LOOP 1           # a for's counter
-const LX_R_FRAME 2          # a with's or a let's frame
+const LX_R_FRAME 2          # a let's frame
 const LX_R_CELL 3           # what >r moved there
 
 # ---------------------------------------------------------------------------
@@ -590,7 +581,7 @@ word __lx_named
 end
 
 #__lx_read [* | l:LxLocal] -> [*]
-# NAME: what it holds, or its address, on the stack.
+# NAME: what it holds, on the stack.
 word __lx_read
     let l:LxLocal in
         l __lx_str? if
@@ -598,12 +589,6 @@ word __lx_read
             l LU_READ __lx_use ret
         end
         l.kind@ l.kindn@ __lx_tuple? if "the kind of % has more cells than one" __lx_lose l LU_READ __lx_use ret end
-        l.how@ LX_WITH == if
-            "" "ptr" __lx_cell
-            let c:LxCell in l c.of! c __lx_push end
-            # (an @ the selection leaves out reads what is on the stack)
-            l __lx_k @ __lx_next "@" __lx_is? __lx_k @ __lx_s1 @ != and if LU_AT else LU_ADDR end __lx_use ret
-        end
         l "" l.kind@ l.kindn@ __lx_named __lx_push
         l LU_READ __lx_use
     end
@@ -826,30 +811,29 @@ word __lx_while
 end
 
 #__lx_for [*] -> [*]
-# The for, upto, range or foreach at the token.
+# The for, range or foreach at the token.
 word __lx_for
     __lx_k @ dup __lx_text __lx_scope @ da_len __lx_rs @ da_len
     let open a n scope rs in
         # (foreach_gen's generator stays below the values)
-        a n "for upto range" __lx_in? if "n" "int" __lx_take drop
+        a n "for range" __lx_in? if "n" "int" __lx_take drop
         elif a n "foreach_gen" streq not if "list" "ptr" __lx_take drop end
         a n "range" streq if "from" "int" __lx_take drop end
         LR_HEAD open __lx_enter
         let up in
             open __lx_next
             let i in
-                a n "foreachwith" streq i __lx_next "in" __lx_is? or
+                i __lx_next "in" __lx_is?
                 let named in
                     named if
-                        i __lx_text a n "foreachwith" streq if LX_WITH else LX_INDEX end i 1 + __lx_local
-                        let l:LxLocal in a n "for upto range" __lx_in? if "int" l.kindn! l.kind! end end
-                        a n "foreachwith" streq if i else i __lx_next end __lx_step_to
+                        i __lx_text LX_INDEX i 1 + __lx_local
+                        let l:LxLocal in a n "for range" __lx_in? if "int" l.kindn! l.kind! end end
+                        i __lx_next __lx_step_to
                     end
                     __lx_rs @ named a n "for" streq or if LX_R_LOOP else LX_R_FRAME end da_push __lx_rs!
                     __lx_st @
                     named not if
-                        a n "upto" streq a n "range" streq or if "i" "int" __lx_cell __lx_push
-                        elif a n "strlist_foreach" streq if "addr" "ptr" __lx_cell __lx_push "len" "int" __lx_cell __lx_push
+                        a n "strlist_foreach" streq if "addr" "ptr" __lx_cell __lx_push "len" "int" __lx_cell __lx_push
                         elif a n "for" streq not if "x" "" __lx_cell __lx_push
                         end
                     end
@@ -874,17 +858,17 @@ word __lx_begin
 end
 
 #__lx_let [*] -> [*]
-# The let or with at the token, and its body.
+# The let at the token, and its body.
 word __lx_let
-    __lx_k @ dup "with" __lx_is? if LX_WITH else LX_LET end
+    __lx_k @
     __lx_scope @ da_len __lx_rs @ da_len 8 da_new
-    let open how scope rs names in
+    let open scope rs names in
         LR_HEAD open __lx_enter
         let up in
             __lx_k @ __lx_next
             let i in
                 while i __lx_to @ < if i "in" __lx_is? not else 0 end do
-                    names i __lx_text how i __lx_local da_push names!
+                    names i __lx_text LX_LET i __lx_local da_push names!
                     i __lx_next i!
                 end
                 # (the last name takes the top)
@@ -1247,7 +1231,7 @@ word __lx_memory
         a n "!" streq a n "+!" streq or if
             "" "" __lx_take __lx_pop
             let x:LxCell c:LxCell in
-                c.of@ if c.of@ LU_STORE __lx_use c.of@ x __lx_kind_of! else c.wkindn@ 0 == if "ptr" c.wkindn! c.wkind! end end
+                c.of@ if c.of@ x __lx_kind_of! else c.wkindn@ 0 == if "ptr" c.wkindn! c.wkind! end end
             end
             1 ret
         end
@@ -1400,9 +1384,9 @@ word __lx_block
     let a n in
         a n "if" streq if __lx_if 1 ret end
         a n "while" streq if __lx_while 1 ret end
-        a n "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" __lx_in? a n ".foreach" ends_with? or if __lx_for 1 ret end
+        a n "for range foreach da_foreach strlist_foreach foreach_gen" __lx_in? a n ".foreach" ends_with? or if __lx_for 1 ret end
         a n "begin" streq if __lx_begin 1 ret end
-        a n "let" streq a n "with" streq or if __lx_let 1 ret end
+        a n "let" streq if __lx_let 1 ret end
         a n "match" streq if
             # (it tests the tokens that follow)
             __lx_ct @ if __lx_k @ __lx_odd! __lx_to @ __lx_k! else __lx_match end 1 ret
@@ -1650,7 +1634,6 @@ word __lx_name
             a 1 + n 1 - __lx_find
             let l:LxLocal in
                 l 0 == if 0 ret end
-                l.how@ LX_WITH == if l __lx_read 1 ret end
                 1 l.esc! l LU_PTR __lx_use
                 "" "ptr" __lx_cell
                 let c:LxCell in l c.of! c __lx_push end
@@ -1969,8 +1952,8 @@ word __lx_opener?
         i __lx_word? not if 0 ret end
         i __lx_text
         let a n in
-            a n "if while begin let with match defer arena-scope task-group task-group-ms try" __lx_in?
-            a n "for upto range foreach foreachwith da_foreach strlist_foreach foreach_gen" __lx_in? or
+            a n "if while begin let match defer arena-scope task-group task-group-ms try" __lx_in?
+            a n "for range foreach da_foreach strlist_foreach foreach_gen" __lx_in? or
         end
     end
 end
@@ -2095,7 +2078,7 @@ end
 
 #__lx_uses [*, l:LxLocal, b0:int | b1:int] -> [* | n:int]
 # How many times the tokens name the local.
-word __lx_uses let l b0 b1 in l b0 b1 LU_PTR __lx_tally l b0 b1 LU_ADD __lx_tally + 6 for i in l b0 b1 i __lx_tally + end end end
+word __lx_uses let l b0 b1 in 0 LU_ADD 1 + for i in l b0 b1 i __lx_tally + end end end
 
 #__lx_use_at [* | k:int] -> [*, l:LxLocal | how:int]
 # The local token k uses, and how (0 -1: none).
@@ -2127,14 +2110,7 @@ word __lx_pass_locals
                 0 l.pass! 0 l.out!
                 l b0 __lx_outer? if l b0 b1 __lx_uses else 0 end if
                     1 l.pass!
-                    l.how@ LX_WITH == if
-                        l b0 b1 LU_ADDR __lx_tally l b0 b1 LU_STORE __lx_tally or l.esc@ or if
-                            2 l.pass!
-                            l b0 b1 LU_QUOT __lx_tally if
-                                "a quotation in the selection copies '" l.name@ l.namen@ str_cat "', which is also set or used by its address" __lx_cat p -rot __lx_no
-                            end
-                        end
-                    elif l.esc@ if
+                    l.esc@ if
                         "the address of '" l.name@ l.namen@ str_cat "' is taken (&" __lx_cat l.name@ l.namen@ __lx_cat
                         "): the new word would have a copy of it" __lx_cat p -rot __lx_no
                     elif l b0 b1 LU_SET __lx_tally l b0 b1 LU_ADD __lx_tally or if
@@ -2166,7 +2142,7 @@ word __lx_cat let a n b m in a n b m str_cat a n str_free end end
 
 #__lx_strip_sets [*, p:LxPlan, b0:int, b1:int | post:ptr] -> [* | b1:int]
 # The stores into locals at the end of the selection stay with the caller:
-# their text (NAME!, or `NAME swap !` of a with local) to POST.
+# their text (NAME!) to POST.
 word __lx_strip_sets
     0
     let p b0 b1 post n in
@@ -2180,16 +2156,6 @@ word __lx_strip_sets
                 n __lx_use_at
                 let l:LxLocal how in
                     l how LU_SET == and if l b0 __lx_outer? else 0 end if q n! continue end
-                end
-                n "!" __lx_is? n "+!" __lx_is? or q "swap" __lx_is? and if
-                    q __lx_prev
-                    let r in
-                        r __lx_use_at
-                        let l:LxLocal how in
-                            r b0 > l 0 != and how LU_ADDR == and if l b0 __lx_outer? l.esc@ not and l b0 r 1 - LU_ADDR __lx_tally 0 == and else 0 end
-                            if r __lx_prev n! continue end
-                        end
-                    end
                 end
                 break
             end
@@ -2215,9 +2181,9 @@ word __lx_strip_reads
                 let l:LxLocal how in
                     l 0 == if break end
                     l b0 __lx_outer? not if break end
-                    l b0 b1 __lx_uses 1 != l.pass@ 1 != or if break end
-                    how LU_READ == how LU_AT == or not if break end
-                    i how LU_AT == if __lx_next end __lx_next
+                    l b0 b1 __lx_uses 1 != l.pass@ not or if break end
+                    how LU_READ != if break end
+                    i __lx_next
                     let j in j b1 > if break end j i! end
                 end
             end
@@ -2408,7 +2374,7 @@ word __lx_effect
                         ik "ptr" strlist_push "int" strlist_push ik!
                     else
                         in_ l.name@ l.namen@ strlist_push in_!
-                        ik l.pass@ 2 == if "ptr" else l.kind@ l.kindn@ end 2dup "any" streq if 2drop "" end strlist_push ik!
+                        ik l.kind@ l.kindn@ 2dup "any" streq if 2drop "" end strlist_push ik!
                     end
                 end
             end
@@ -2419,7 +2385,7 @@ word __lx_effect
                 # (an input left as it is, or what a local given holds: its name)
                 -1 ins da_len for j in ins j da_get c == if drop j end end
                 let j in
-                    c.read@ if c.read@ LxLocal.pass@ 1 == c.read@ __lx_kept_kind? and else 0 end
+                    c.read@ if c.read@ LxLocal.pass@ c.read@ __lx_kept_kind? and else 0 end
                     j 0 >= if drop on in_ j strlist_get strlist_push on! ok "" strlist_push ok!
                     elif if on c.name@ c.namen@ strlist_push on! ok "" strlist_push ok!
                     else
@@ -2481,17 +2447,6 @@ word __lx_start __lx_toks @ swap 0 ll_tok end
 #__lx_end [* | i:int] -> [* | at:int]
 word __lx_end __lx_toks @ swap 1 ll_tok end
 
-#__lx_dropped? [* | k:int] -> [* | flag:flag]
-# Whether token k is the @ of a with local that the new word is given by its
-# value.
-word __lx_dropped?
-    let k in
-        k "@" __lx_is? not __lx_with @ or if 0 ret end
-        k __lx_prev __lx_use_at
-        let l:LxLocal how in l if l.pass@ 1 == how LU_AT == and else 0 end end
-    end
-end
-
 #__lx_code [*, sb:ptr, c0:int, c1:int | to:int] -> [* | sb:ptr]
 # The tokens c0 to c1, comments too, as they are written, the first line
 # indented to TO already and the others moved with it.
@@ -2504,42 +2459,28 @@ word __lx_code
                     c0 i + 1 + __lx_start __lx_indent base min base!
                 end
             end
-            to base - -1
-            let by gap in
+            to base -
+            let by in
                 c1 c0 - 1 + for i in
                     c0 i +
                     let k in
-                        # (around a token left out: one of the two gaps)
-                        gap 0 < if k else k gap __lx_newer_gap end gap!
-                        k c0 > if k __lx_dropped? else 0 end not if
-                            i if
-                                gap 1 - __lx_end gap __lx_start __lx_newlines
-                                let nl in
-                                    nl if
-                                        nl for 10 sb swap strbuf_append_char drop end
-                                        sb gap __lx_start __lx_indent by + __lx_spaces drop
-                                    else
-                                        sb __lx_a @ gap 1 - __lx_end + gap __lx_start gap 1 - __lx_end - strbuf_append drop
-                                    end
+                        i if
+                            k 1 - __lx_end k __lx_start __lx_newlines
+                            let nl in
+                                nl if
+                                    nl for 10 sb swap strbuf_append_char drop end
+                                    sb k __lx_start __lx_indent by + __lx_spaces drop
+                                else
+                                    sb __lx_a @ k 1 - __lx_end + k __lx_start k 1 - __lx_end - strbuf_append drop
                                 end
                             end
-                            -1 gap!
-                            sb __lx_a @ k __lx_start + k __lx_end k __lx_start - strbuf_append drop
                         end
+                        sb __lx_a @ k __lx_start + k __lx_end k __lx_start - strbuf_append drop
                     end
                 end
             end
         end
         sb
-    end
-end
-
-#__lx_newer_gap [*, k:int | gap:int] -> [* | gap:int]
-# The gap before a token left out, or the one after it when only that has a
-# newline.
-word __lx_newer_gap
-    let k gap in
-        k 1 - __lx_end k __lx_start __lx_newlines gap 1 - __lx_end gap __lx_start __lx_newlines 0 == and if k else gap end
     end
 end
 
@@ -2604,7 +2545,7 @@ word __lx_binds
             let l:LxLocal in
                 l.pass@ if
                     1 +
-                    sb 32 strbuf_append_char l.pass@ 2 == if l.name@ l.namen@ else l.note@ l.noten@ end strbuf_append drop
+                    sb 32 strbuf_append_char l.note@ l.noten@ strbuf_append drop
                 end
             end
         end
@@ -2628,7 +2569,7 @@ word __lx_def_text
             else
                 sb 10 strbuf_append_char ind unit + __lx_spaces drop
                 nb if
-                    sb __lx_with @ if "with" else "let" end strbuf_append names strbuf_str strbuf_append " in\n" strbuf_append ind unit 2 * + __lx_spaces drop
+                    sb "let" strbuf_append names strbuf_str strbuf_append " in\n" strbuf_append ind unit 2 * + __lx_spaces drop
                     unit 2 *
                 else unit end
                 ind +
@@ -2670,8 +2611,7 @@ word __lx_call_text
             __lx_locals @ i da_get
             let l:LxLocal in
                 l.pass@ if
-                    sb l.name@ l.namen@ strbuf_append l.how@ LX_WITH == l.pass@ 1 == and if " @" strbuf_append end
-                    32 strbuf_append_char drop
+                    sb l.name@ l.namen@ strbuf_append 32 strbuf_append_char drop
                 end
             end
         end
@@ -2771,7 +2711,7 @@ word lx_name_ok
             let c in c 32 <= c 34 == or c 35 == or c 96 == or c __lx_punct? or if "a word's name has no blanks, quotes, brackets or #" str_copy ret end end
         end
         a n _ll_number? a u8@ 39 == or a u8@ 38 == or if "'" a n str_cat "' is not a word's name" __lx_cat ret end
-        a n "word end if else elif while do for upto range begin again break continue ret let with in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope task-group task-group-ms and-if or-if compile-time priority private as kind q" __lx_in? if
+        a n "word end if else elif while do for range begin again break continue ret let in defer match try catch finally import const global struct enum bits variant macro inline preserve extern callback arena-scope task-group task-group-ms and-if or-if compile-time priority private as kind q" __lx_in? if
             "'" a n str_cat "' is a word of the language" __lx_cat ret
         end
         a n ll_find
@@ -2835,14 +2775,6 @@ word lx_plan
             # (what leaves the word or a loop at the end of it stays there)
             while p.s1@ p.s0@ > if p.s1@ __lx_text "ret break continue" __lx_in? else 0 end do p.s1@ __lx_prev p.s1! end
             d p.s0@ p.s1@ __lx_walk
-            # (`x | @`, `x @` of a with local: both or none)
-            p.s0@ "@" __lx_is? if p.s0@ __lx_prev __lx_use_at swap drop LU_AT == else 0 end
-            p.s1@ __lx_next "@" __lx_is? if p.s1@ __lx_use_at drop dup if LxLocal.how@ LX_WITH == end else 0 end
-            let before after in
-                before if p.s0@ __lx_prev p.s0! end
-                after if p.s1@ __lx_next p.s1! end
-                before after or if d p.s0@ p.s1@ __lx_walk end
-            end
             p __lx_checks
             p.why@ not if p d __lx_make end
             p.why@ not if
@@ -2859,32 +2791,24 @@ word lx_plan
 end
 
 #__lx_binding [*, p:LxPlan, b0:int | b1:int] -> [*]
-# How the new word binds the locals it is given: by a let, but by a with when
-# a let's NAME! would hide a word of that name the selection uses (c!, for a
-# local c).
+# The new word binds the locals it is given by a let, whose NAME! hides a word
+# of that name: none the selection uses (i!, for an index i).
 word __lx_binding
-    0 __lx_with!
     let p:LxPlan b0 b1 in
-        -1 1
-        let hidden values in
-            __lx_locals @ da_len for i in
-                __lx_locals @ i da_get
-                let l:LxLocal in
-                    l.pass@ if
-                        l.how@ LX_WITH == l.pass@ 1 == and not if 0 values! end
-                        l.how@ LX_LET != if
-                            b1 b0 - 1 + for j in
-                                b0 j + __lx_text
-                                let a n in
-                                    a n l __lx_sets? if b0 j + hidden! end
-                                end
+        __lx_locals @ da_len for i in
+            __lx_locals @ i da_get
+            let l:LxLocal in
+                l.pass@ l.how@ LX_LET != and if
+                    b1 b0 - 1 + for j in
+                        b0 j + __lx_text
+                        let a n in
+                            a n l __lx_sets? if
+                                p b0 j + "the new word would have a local whose NAME! hides % here: rename the local first" __lx_no_at ret
                             end
                         end
                     end
                 end
             end
-            hidden 0 < if ret end
-            values if 1 __lx_with! else p hidden "the new word would have a local whose NAME! hides % here: rename the local first" __lx_no_at end
         end
     end
 end

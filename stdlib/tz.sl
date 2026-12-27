@@ -27,13 +27,13 @@ const __TZ_HEAD 160
 #__tz_num [*, addr:ptr, len:int | i:int] -> [*, value:int, i':int | ok:flag]
 # A number of up to 3 digits at i.
 word __tz_num
-    with a n i in
+    let a n i in
         0 0
-        with v k in
-            while i @ n @ < if a @ i @ + u8@ 48 - 10 u< k @ 3 < and else 0 end do
-                v @ 10 * a @ i @ + u8@ 48 - + v swap ! i 1 +! k 1 +!
+        let v k in
+            while i n < if a i + u8@ 48 - 10 u< k 3 < and else 0 end do
+                v 10 * a i + u8@ 48 - + v! i 1 + i! k 1 + k!
             end
-            v @ i @ k @ 0 >
+            v i k 0 >
         end
     end
 end
@@ -41,22 +41,22 @@ end
 #__tz_hms [*, addr:ptr, len:int | i:int] -> [*, seconds:int, i':int | ok:flag]
 # [+|-]hh[:mm[:ss]] at i.
 word __tz_hms
-    with a n i in
-        1 i @ n @ < if
-            a @ i @ + u8@ dup 45 == if 2drop -1 i 1 +! elif 43 == if i 1 +! end
+    let a n i in
+        1 i n < if
+            a i + u8@ dup 45 == if 2drop -1 i 1 + i! elif 43 == if i 1 + i! end
         end
         let sign in
-            a @ n @ i @ __tz_num not if 2drop 0 i @ 0 ret end
-            i swap ! 3600 *
-            i @ 1 + n @ < if a @ i @ + u8@ 58 == else 0 end if
-                a @ n @ i @ 1 + __tz_num not if 2drop drop 0 i @ 0 ret end
-                i swap ! 60 * +
-                i @ 1 + n @ < if a @ i @ + u8@ 58 == else 0 end if
-                    a @ n @ i @ 1 + __tz_num not if 2drop drop 0 i @ 0 ret end
-                    i swap ! +
+            a n i __tz_num not if 2drop 0 i 0 ret end
+            i! 3600 *
+            i 1 + n < if a i + u8@ 58 == else 0 end if
+                a n i 1 + __tz_num not if 2drop drop 0 i 0 ret end
+                i! 60 * +
+                i 1 + n < if a i + u8@ 58 == else 0 end if
+                    a n i 1 + __tz_num not if 2drop drop 0 i 0 ret end
+                    i! +
                 end
             end
-            sign * i @ 1
+            sign * i 1
         end
     end
 end
@@ -64,13 +64,13 @@ end
 #__tz_name [*, addr:ptr, len:int | i:int] -> [* | i':int]
 # Skips a zone name at i: letters, or <...>.
 word __tz_name
-    with a n i in
-        i @ n @ < if a @ i @ + u8@ 60 == else 0 end if
-            while i @ n @ < if a @ i @ + u8@ 62 != else 0 end do i 1 +! end
-            i @ n @ < if i @ 1 + else i @ end ret
+    let a n i in
+        i n < if a i + u8@ 60 == else 0 end if
+            while i n < if a i + u8@ 62 != else 0 end do i 1 + i! end
+            i n < if i 1 + else i end ret
         end
-        while i @ n @ < if a @ i @ + u8@ 32 bor dup 97 >= swap 122 <= and else 0 end do i 1 +! end
-        i @
+        while i n < if a i + u8@ 32 bor dup 97 >= swap 122 <= and else 0 end do i 1 + i! end
+        i
     end
 end
 
@@ -87,27 +87,27 @@ end
 # Reads one transition rule (Mm.w.d, Jn or n, then /time) into the five
 # cells at tz + field; i' is -1 when it is wrong.
 word __tz_date
-    with tz fld a n i in
-        tz @ fld @ + 32 + 7200 !
-        i @ n @ >= if -1 ret end
-        a @ i @ + u8@
+    let tz fld a n i in
+        tz fld + 32 + 7200 !
+        i n >= if -1 ret end
+        a i + u8@
         dup 77 == if
-            drop tz @ fld @ + 0 !
-            a @ n @ i @ 1 + __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
-            a @ n @ i @ __tz_dotnum not if 2drop -1 ret end i swap ! tz @ fld @ + 16 + swap !
-            a @ n @ i @ __tz_dotnum not if 2drop -1 ret end i swap ! tz @ fld @ + 24 + swap !
+            drop tz fld + 0 !
+            a n i 1 + __tz_num not if 2drop -1 ret end i! tz fld + 8 + swap !
+            a n i __tz_dotnum not if 2drop -1 ret end i! tz fld + 16 + swap !
+            a n i __tz_dotnum not if 2drop -1 ret end i! tz fld + 24 + swap !
         elif dup 74 == if
-            drop tz @ fld @ + 1 !
-            a @ n @ i @ 1 + __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
+            drop tz fld + 1 !
+            a n i 1 + __tz_num not if 2drop -1 ret end i! tz fld + 8 + swap !
         else
-            drop tz @ fld @ + 2 !
-            a @ n @ i @ __tz_num not if 2drop -1 ret end i swap ! tz @ fld @ + 8 + swap !
+            drop tz fld + 2 !
+            a n i __tz_num not if 2drop -1 ret end i! tz fld + 8 + swap !
         end
-        i @ n @ < if a @ i @ + u8@ 47 == else 0 end if
-            a @ n @ i @ 1 + __tz_hms not if 2drop -1 ret end i swap !
-            tz @ fld @ + 32 + swap !
+        i n < if a i + u8@ 47 == else 0 end if
+            a n i 1 + __tz_hms not if 2drop -1 ret end i!
+            tz fld + 32 + swap !
         end
-        i @
+        i
     end
 end
 
@@ -120,27 +120,27 @@ word __tz_rule
         a n 0 __tz_name
         dup 0 == if drop 0 ret end
         a n rot __tz_hms not if 2drop 0 ret end
-        with i in
+        let i in
             neg dup tz 48 + swap ! tz 56 + swap 3600 + !
             tz 64 + 0 !
             tz 40 + 1 !
-            i @ n >= if 1 ret end
-            a n i @ __tz_name
-            dup i @ == if drop 0 ret end
-            i swap !
+            i n >= if 1 ret end
+            a n i __tz_name
+            dup i == if drop 0 ret end
+            i!
             tz 64 + 1 !
             # M3.2.0,M11.1.0 (the US rule) when none is given
             tz 72 + 0 ! tz 80 + 3 ! tz 88 + 2 ! tz 96 + 0 ! tz 104 + 7200 !
             tz 112 + 0 ! tz 120 + 11 ! tz 128 + 1 ! tz 136 + 0 ! tz 144 + 7200 !
-            i @ n < if a i @ + u8@ 44 != else 0 end if
-                a n i @ __tz_hms not if 2drop 0 ret end
-                i swap ! neg tz 56 + swap !
+            i n < if a i + u8@ 44 != else 0 end if
+                a n i __tz_hms not if 2drop 0 ret end
+                i! neg tz 56 + swap !
             end
-            i @ n >= if 1 ret end
-            a i @ + u8@ 44 != if 0 ret end
-            tz 72 a n i @ 1 + __tz_date dup 0 < if drop 0 ret end i swap !
-            i @ n < if a i @ + u8@ 44 == else 0 end not if 0 ret end
-            tz 112 a n i @ 1 + __tz_date dup 0 < if drop 0 ret end
+            i n >= if 1 ret end
+            a i + u8@ 44 != if 0 ret end
+            tz 72 a n i 1 + __tz_date dup 0 < if drop 0 ret end i!
+            i n < if a i + u8@ 44 == else 0 end not if 0 ret end
+            tz 112 a n i 1 + __tz_date dup 0 < if drop 0 ret end
             n ==
         end
     end
@@ -261,27 +261,27 @@ word tz_from_tzif
         a n __tz_counts? not if 0 ret end
         a 4 + u8@ 
         0 4 0
-        with ver p tsize footer in
-            ver @ 50 >= if
+        let ver p tsize footer in
+            ver 50 >= if
                 # skip the 32-bit part
                 a 32 + __tz_be32 5 * a 36 + __tz_be32 6 * + a 40 + __tz_be32 +
                 a 28 + __tz_be32 8 * + a 24 + __tz_be32 + a 20 + __tz_be32 + 44 +
-                p swap ! 8 tsize swap !
-                p @ 44 + n > if 0 ret end
-                a p @ + "TZif" drop 4 memeq not if 0 ret end
-                a p @ + n __tz_counts? not if 0 ret end
+                p! 8 tsize!
+                p 44 + n > if 0 ret end
+                a p + "TZif" drop 4 memeq not if 0 ret end
+                a p + n __tz_counts? not if 0 ret end
             end
-            a p @ + 
+            a p + 
             dup 20 + __tz_be32 over 24 + __tz_be32 2 pick 28 + __tz_be32
             3 pick 32 + __tz_be32 4 pick 36 + __tz_be32 5 pick 40 + __tz_be32
             let h isut isstd leap tcnt tycnt ccnt in
                 tycnt 1 < if 0 ret end
                 h 44 +
                 let q in
-                    q tcnt tsize @ 1 + * + tycnt 6 * + ccnt +
-                    leap tsize @ 4 + * + isstd + isut +
+                    q tcnt tsize 1 + * + tycnt 6 * + ccnt +
+                    leap tsize 4 + * + isstd + isut +
                     dup a n + > if drop 0 ret end
-                    footer swap !
+                    footer!
                     __TZ_HEAD tcnt 9 * + tycnt 8 * + halloc
                     dup __TZ_HEAD memzero
                     let tz in
@@ -290,26 +290,26 @@ word tz_from_tzif
                         tz __TZ_HEAD + tcnt cells + tz 16 + swap !
                         tz 16 + @ tcnt + tz 24 + swap !
                         tz 32 + tycnt !
-                        tcnt upto
-                            dup tsize @ * q +
-                            tsize @ 8 == if be64@ else __tz_be32 end
+                        tcnt for j in
+                            j dup tsize * q +
+                            tsize 8 == if be64@ else __tz_be32 end
                             swap cells tz 8 + @ + swap !
                         end
-                        tcnt upto
-                            dup q tcnt tsize @ * + + u8@
+                        tcnt for j in
+                            j dup q tcnt tsize * + + u8@
                             dup tycnt >= if 2drop tz hfree 0 ret end
                             swap tz 16 + @ + swap u8!
                         end
-                        tycnt upto
-                            dup 6 * q + tcnt tsize @ 1 + * + __tz_be32
+                        tycnt for j in
+                            j dup 6 * q + tcnt tsize 1 + * + __tz_be32
                             swap cells tz 24 + @ + swap !
                         end
                         # the footer: \n rule \n
-                        ver @ 50 >= footer @ a n + < and if
-                            footer @ u8@ 10 == if
-                                footer @ 1 + a n + over - 10 index_of_byte
+                        ver 50 >= footer a n + < and if
+                            footer u8@ 10 == if
+                                footer 1 + a n + over - 10 index_of_byte
                                 dup 0 > if
-                                    tz footer @ 1 + rot __tz_rule not if tz 40 + 0 ! end
+                                    tz footer 1 + rot __tz_rule not if tz 40 + 0 ! end
                                 else drop end
                             end
                         end
@@ -325,14 +325,14 @@ end
 # The zone of a TZif file: a path, or a name under /usr/share/zoneinfo
 # ("Europe/Warsaw"); 0 when it cannot be read.
 word tz_load
-    with a n in
-        "/usr/share/zoneinfo" a @ n @ path_from
+    let a n in
+        "/usr/share/zoneinfo" a n path_from
         2dup file_read
-        with pa pn fa fn ok in
-            pa @ pn @ str_free
-            ok @ not if 0 ret end
-            fa @ fn @ tz_from_tzif
-            fa @ fn @ str_free
+        let pa pn fa fn ok in
+            pa pn str_free
+            ok not if 0 ret end
+            fa fn tz_from_tzif
+            fa fn str_free
         end
     end
 end

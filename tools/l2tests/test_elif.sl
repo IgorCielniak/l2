@@ -1,7 +1,7 @@
 # elif: `c1 if A elif c2 if B else C end`, one end closing the chain
 # (docs/reference/control.md, "if, elif and else"): chains, blocks in a condition,
 # nested chains, compile-time code and macros, a chain in a block
-# stdlib/arr.sl reads (upto) to its end, an if after an else nested (an end
+# stdlib/arr.sl reads (range) to its end, an if after an else nested (an end
 # short: did you mean elif?), and the errors of an elif before no if or
 # outside an if's block.  Each test works in its scratch directory.
 #
@@ -67,21 +67,21 @@ test "an elif chain runs the same at compile time (--script)"
 end
 
 #blocks [*] -> [*, addr | len]
-# Conditions holding whole blocks (a for, a with, a match, a while; their
+# Conditions holding whole blocks (a for, a let, a match, a while; their
 # own ifs and else-chains their own), one written over several lines.
 word blocks
 "import stdlib.sl
 word pick
-    with x in
-        x @ 1 == if \"one\"
-        elif 0 3 for 1 + end x @ == if \"three\"
-        elif x @ with y in y @ 1 if 4 else 0 end + end 9 == if \"five\"
-        elif x @ match [7] => 1 [_] => 0 end if \"seven\"
+    let x in
+        x 1 == if \"one\"
+        elif 0 3 for 1 + end x == if \"three\"
+        elif x let y in y 1 if 4 else 0 end + end 9 == if \"five\"
+        elif x match [7] => 1 [_] => 0 end if \"seven\"
         elif
-            0 x @ while dup 0 > do 1 - swap 1 + swap end drop
+            0 x while dup 0 > do 1 - swap 1 + swap end drop
             9 ==
         if \"nine\"
-        elif x @ with z in z @ 10 == if 1 elif 0 if 0 else 0 end end if \"ten\"
+        elif x let z in z 10 == if 1 elif 0 if 0 else 0 end end if \"ten\"
         else \"other\"
         end
     end
@@ -103,15 +103,15 @@ end
 word nested
 "import stdlib.sl
 word two
-    with a b in
-        a @ 0 == if
-            b @ 0 == if \"00\" elif b @ 1 == if \"01\" else \"0?\" end
-        elif a @ 1 == if
-            b @ 0 == if \"10\"
-            elif b @ 1 == if \"11\"
+    let a b in
+        a 0 == if
+            b 0 == if \"00\" elif b 1 == if \"01\" else \"0?\" end
+        elif a 1 == if
+            b 0 == if \"10\"
+            elif b 1 == if \"11\"
             else \"1?\"
             end
-        elif b @ with c in c @ 0 == if 0 elif c @ 1 == if 1 else 2 end end drop a @ 2 == if
+        elif b let c in c 0 == if 0 elif c 1 == if 1 else 2 end end drop a 2 == if
             \"2x\"
         else \"??\"
         end
@@ -130,12 +130,12 @@ test "elif chains nest in branches and in conditions"
     nested script-p "00\n01\n0?\n10\n11\n1?\n2x\n??\n" assert-str=
 end
 
-test "an elif chain in the body of a block arr.sl reads (upto, foreach): one end"
+test "an elif chain in the body of a block arr.sl reads (range, foreach): one end"
 "import stdlib.sl
 import arr.sl
 word main
-    4 upto
-        dup 0 == if drop \"zero\" puts
+    0 4 range j in
+        j dup 0 == if drop \"zero\" puts
         elif dup 1 == if drop \"one\" puts
         elif 0 1 for
             drop dup 2 ==
@@ -154,7 +154,7 @@ test "elif in a compile-time word and in a macro's compile-time body"
 word ctsign
     dup 0 < if drop `-1`
     elif dup 0 == if drop `0`
-    elif with q in q @ end 100 > if `2`
+    elif let q in q end 100 > if `2`
     else `1`
     end
 end
@@ -221,8 +221,8 @@ test "an error inside an elif's branch names the elif's block"
 end
 
 test "elif is a reserved word"
-    "import stdlib.sl\nword f 1 with elif in 2 end end\nword main 0 end\n" err-p
-    "error[parser-with-invalid]: invalid variable name in 'with'" assert-contains
+    "import stdlib.sl\nword f 1 let elif in 2 end end\nword main 0 end\n" err-p
+    "error[parser-let-invalid]: invalid variable name in 'let'" assert-contains
     "word elif 1 end\nword main elif 0 end\n" err-p
     "error[parser-control-underflow]: 'elif' without a matching 'if'" assert-contains
     "macro m (elif) 1 ;\nword main 0 end\n" err-p

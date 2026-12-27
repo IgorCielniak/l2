@@ -23,7 +23,7 @@ const SIG_SETMASK 2
 #__sig_mask [*, how:int | sig:int] -> [* | res:int]
 word __sig_mask
     1 swap 1 - shl
-    with how m in how @ m 0 8 syscall.rt_sigprocmask end
+    let how m in how &m 0 8 syscall.rt_sigprocmask end
 end
 
 #sig_block [* | sig:int] -> [* | res:int]
@@ -39,9 +39,9 @@ word sig_unblock SIG_UNBLOCK swap __sig_mask end
 #sig_blocked? [* | sig:int] -> [* | flag:flag]
 # 1 when the calling thread blocks the signal.
 word sig_blocked?
-    0 with sig m in
-        SIG_BLOCK 0 m 8 syscall.rt_sigprocmask drop
-        m @ sig @ 1 - shr 1 band
+    0 let sig m in
+        SIG_BLOCK 0 &m 8 syscall.rt_sigprocmask drop
+        m sig 1 - shr 1 band
     end
 end
 
@@ -51,7 +51,7 @@ end
 word signalfd_new
     dup sig_block dup 0 < if nip as Fd ret end drop
     1 swap 1 - shl
-    with m in -1 m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 end
+    let m in -1 &m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 end
 end
 must-use
 

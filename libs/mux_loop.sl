@@ -159,7 +159,7 @@ word mux_tty_on
             c_.tty@ 21506 raw syscall.ioctl drop
             raw hfree
         end
-        c_.m@ Mux.loop@ c_.tty@ EPOLLIN q( c_ | c_ @ as MuxClient __tty_event ) ev_on_fd c_.watch!
+        c_.m@ Mux.loop@ c_.tty@ EPOLLIN q( c_ | c_ as MuxClient __tty_event ) ev_on_fd c_.watch!
         c_ mux_client_start
     end
 end

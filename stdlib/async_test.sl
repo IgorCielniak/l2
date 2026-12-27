@@ -722,16 +722,16 @@ end
 # A Unix socket whose other end this process made (or that listens).
 word __own_socket?
     0 0
-    with fd val len in
-        len 8 !
-        fd @ 1 39 val len syscall.getsockopt 0 <            # SO_DOMAIN
-        val u32@ 1 != or if 0 ret end
-        len 4 !
-        fd @ 1 30 val len syscall.getsockopt drop           # SO_ACCEPTCONN
-        val u32@ if 1 ret end
+    let fd val len in
+        8 len!
+        fd 1 39 &val &len syscall.getsockopt 0 <            # SO_DOMAIN
+        &val u32@ 1 != or if 0 ret end
+        4 len!
+        fd 1 30 &val &len syscall.getsockopt drop           # SO_ACCEPTCONN
+        &val u32@ if 1 ret end
         # (a struct ucred, 12 bytes: the process first)
-        len 12 !
-        fd @ 1 17 __fds @ __FDS_SIZE + 512 - len syscall.getsockopt drop    # SO_PEERCRED
+        12 len!
+        fd 1 17 __fds @ __FDS_SIZE + 512 - &len syscall.getsockopt drop     # SO_PEERCRED
         __fds @ __FDS_SIZE + 512 - u32@
         dup 0 == swap syscall.getpid == or
     end
@@ -1037,12 +1037,12 @@ end
 # How much of len a stream socket takes or gives at once.
 word __part
     0 0
-    with fd len val size in
-        len @ 2 < if len @ ret end
-        2 __chance not if len @ ret end
-        size 4 !
-        fd @ 1 3 val size syscall.getsockopt 0 < val u32@ 1 != or if len @ ret end   # SO_TYPE
-        2 __chance if len @ 8 min else len @ end __draw 1 +
+    let fd len val size in
+        len 2 < if len ret end
+        2 __chance not if len ret end
+        4 size!
+        fd 1 3 &val &size syscall.getsockopt 0 < &val u32@ 1 != or if len ret end    # SO_TYPE
+        2 __chance if len 8 min else len end __draw 1 +
     end
 end
 
@@ -1099,9 +1099,9 @@ const __STREAM 526337
 # other.  Waiting for them takes no time in a test-async.
 word mem_pair
     0
-    with fds in
-        1 __STREAM 0 fds syscall.socketpair 0 < if "mem_pair: no descriptors left" die end
-        fds u32@ as Fd fds 4 + u32@ as Fd
+    let fds in
+        1 __STREAM 0 &fds syscall.socketpair 0 < if "mem_pair: no descriptors left" die end
+        &fds u32@ as Fd &fds 4 + u32@ as Fd
     end
 end
 
@@ -1110,11 +1110,11 @@ end
 # others take it as they do one of net.sl's.
 word mem_listener
     0
-    with addr in
+    let addr in
         1 __STREAM 0 syscall.socket
-        addr 1 !
+        1 addr!
         # (an address of 2 bytes: the kernel gives it a name of its own)
-        dup addr 2 syscall.bind 0 < over 128 syscall.listen 0 < or if "mem_listener: no socket can be made" die end
+        dup &addr 2 syscall.bind 0 < over 128 syscall.listen 0 < or if "mem_listener: no socket can be made" die end
         as Fd
     end
 end
@@ -1125,12 +1125,12 @@ must-use
 # is accepted.
 word mem_connect
     0 128 alloc
-    with listener size buf in
-        size 110 !
-        listener @ buf @ size syscall.getsockname drop
+    let listener size buf in
+        110 size!
+        listener buf &size syscall.getsockname drop
         1 __STREAM 0 syscall.socket
-        dup buf @ size @ syscall.connect
-        buf @ 128 free
+        dup buf size syscall.connect
+        buf 128 free
         0 < if "mem_connect: the listener is closed, or 128 clients wait already" die end
         as Fd
     end

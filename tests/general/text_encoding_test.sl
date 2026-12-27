@@ -14,7 +14,7 @@ word qf 2dup q str_free end
 #qh [*, addr | len] -> [*]
 # A new string's bytes in hex, then frees it.
 word qh 2dup to_hex qf str_free end
-word showlist dup strlist_len upto over swap strlist_get q end strlist_free cr end
+word showlist dup strlist_len for j in j over swap strlist_get q end strlist_free cr end
 word main
   "key=value=x" 61 str_cut puti space q q cr
   "novalue" 61 str_cut puti space q q cr

@@ -447,7 +447,7 @@ word twice let q in q qcall q qcall end end
 word main
     3 q( dup * ) twice puti cr          # (3 * 3) * (3 * 3)
     10 let step in
-        q( step | step @ + ) let add in
+        q( step | step + ) let add in
             1 add twice puti cr
             add qfree
         end
@@ -462,9 +462,8 @@ end
 ```
 
 The second quotation takes `step` with it: the names before the `|` are copied into the
-quotation when it is made. In the quotation such a name pushes an *address*, so `step @`
-reads it, also when `step` was a `let` name. Such a quotation has memory of its own, and
-`qfree` frees it. A quotation without names has
+quotation when it is made. In the quotation `step` is that copy: a later change of the word's
+`step` does not reach it. Such a quotation has memory of its own, and `qfree` frees it. A quotation without names has
 nothing to free.
 
 Many words of the standard library take a quotation. In `weblog` one says how to sort,
@@ -591,7 +590,7 @@ end
 <summary>Hints</summary>
 
 1. The quotation gets an element and shall leave 1 to keep it. Now it drops each of them.
-2. In the quotation the name `limit` pushes an address. `limit @` is the number.
+2. In the quotation `limit` is the number, and the element is on the stack.
 
 </details>
 
@@ -606,7 +605,7 @@ import quot.sl
 #above [*, arr | limit:int] -> [* | n:int]
 word above
   let arr limit in
-    q( limit | limit @ > ) let larger in
+    q( limit | limit > ) let larger in
       arr larger da_filter
       dup da_len swap da_free
       larger qfree
@@ -615,7 +614,7 @@ word above
 end
 ```
 
-Worth keeping: a quotation that takes a name along reads it with `@`, and has to be freed with `qfree`.
+Worth keeping: a quotation that takes a name along has memory of its own, so it has to be freed with `qfree`.
 
 </details>
 

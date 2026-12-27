@@ -1,0 +1,19 @@
+error[parser-definition-unclosed]: unclosed definition at EOF
+  --> let_nested_if_without_end.sl:14:1
+     |
+  14 | end
+     | ^^^
+     | = note: a definition was opened but not closed before end-of-file
+     |
+     = help: add a matching `end` for the current definition
+error[parser-control-unclosed]: unclosed control structure at EOF
+  --> let_nested_if_without_end.sl:14:1
+     |
+  14 | end
+     | ^^^
+     | = note: control-flow blocks must be explicitly closed
+     | = note: inside 'let' block opened at 7:13
+     |
+     = help: add missing `end` tokens for open `if`/`else`/`for`/`while`/`begin` blocks
+
+2 error(s) emitted

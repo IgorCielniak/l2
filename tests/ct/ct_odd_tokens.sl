@@ -1,9 +1,9 @@
 # Tokens a rewriting rule or compile-time code makes that would not be read
 # back as themselves: with quotes, backticks, brackets, spaces, newlines,
 # control characters or an `end` in them.  Each goes through the parser
-# (next-len), a look ahead (peek-len), an injection, a with block's scan for
+# (next-len), a look ahead (peek-len), an injection, a let block's scan for
 # its end, a quotation given to a macro, and a macro's argument; its length
-# is printed each time (100 more in the with block).
+# is printed each time (100 more in the let block).
 import stdlib.sl
 #literal [* | n] -> [*]
 word literal ct-parser-current swap int>string token-with-lexeme list-new swap list-append ct-parser-inject end compile-only
@@ -21,102 +21,102 @@ word setup
     list-new "bracketed" list-append list-new "with-brackets" list-append "a \"b" list-append ct-rewrite-add-grammar drop
     list-new "n0" list-append list-new "next-len" list-append "\"half a" list-append ct-rewrite-add-grammar drop
     list-new "p0" list-append list-new "peek-len" list-append "\"half a" list-append ct-rewrite-add-grammar drop
-    list-new "w0" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "\"half a" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w0" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "\"half a" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q0" list-append list-new "run" list-append "`" list-append "next-len" list-append "\"half a" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a0" list-append list-new "len-of" list-append "\"half a" list-append ct-rewrite-add-grammar drop
     list-new "n1" list-append list-new "next-len" list-append "'q" list-append ct-rewrite-add-grammar drop
     list-new "p1" list-append list-new "peek-len" list-append "'q" list-append ct-rewrite-add-grammar drop
-    list-new "w1" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "'q" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w1" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "'q" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q1" list-append list-new "run" list-append "`" list-append "next-len" list-append "'q" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a1" list-append list-new "len-of" list-append "'q" list-append ct-rewrite-add-grammar drop
     list-new "n2" list-append list-new "next-len" list-append "`open" list-append ct-rewrite-add-grammar drop
     list-new "p2" list-append list-new "peek-len" list-append "`open" list-append ct-rewrite-add-grammar drop
-    list-new "w2" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "`open" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w2" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "`open" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q2" list-append list-new "run" list-append "`" list-append "next-len" list-append "`open" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a2" list-append list-new "len-of" list-append "`open" list-append ct-rewrite-add-grammar drop
     list-new "n3" list-append list-new "next-len" list-append "a\"b" list-append ct-rewrite-add-grammar drop
     list-new "p3" list-append list-new "peek-len" list-append "a\"b" list-append ct-rewrite-add-grammar drop
-    list-new "w3" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "a\"b" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w3" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "a\"b" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q3" list-append list-new "run" list-append "`" list-append "next-len" list-append "a\"b" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a3" list-append list-new "len-of" list-append "a\"b" list-append ct-rewrite-add-grammar drop
     list-new "n4" list-append list-new "next-len" list-append "a\nb" list-append ct-rewrite-add-grammar drop
     list-new "p4" list-append list-new "peek-len" list-append "a\nb" list-append ct-rewrite-add-grammar drop
-    list-new "w4" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "a\nb" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w4" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "a\nb" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q4" list-append list-new "run" list-append "`" list-append "next-len" list-append "a\nb" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a4" list-append list-new "len-of" list-append "a\nb" list-append ct-rewrite-add-grammar drop
     list-new "n5" list-append list-new "next-len" list-append "x`y" list-append ct-rewrite-add-grammar drop
     list-new "p5" list-append list-new "peek-len" list-append "x`y" list-append ct-rewrite-add-grammar drop
-    list-new "w5" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "x`y" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w5" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "x`y" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q5" list-append list-new "run" list-append "`" list-append "next-len" list-append "x`y" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a5" list-append list-new "len-of" list-append "x`y" list-append ct-rewrite-add-grammar drop
     list-new "n6" list-append list-new "next-len" list-append "a end b" list-append ct-rewrite-add-grammar drop
     list-new "p6" list-append list-new "peek-len" list-append "a end b" list-append ct-rewrite-add-grammar drop
-    list-new "w6" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "a end b" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w6" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "a end b" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q6" list-append list-new "run" list-append "`" list-append "next-len" list-append "a end b" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a6" list-append list-new "len-of" list-append "a end b" list-append ct-rewrite-add-grammar drop
     list-new "n7" list-append list-new "next-len" list-append "[z]" list-append ct-rewrite-add-grammar drop
     list-new "p7" list-append list-new "peek-len" list-append "[z]" list-append ct-rewrite-add-grammar drop
-    list-new "w7" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "[z]" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w7" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "[z]" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q7" list-append list-new "run" list-append "`" list-append "next-len" list-append "[z]" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a7" list-append list-new "len-of" list-append "[z]" list-append ct-rewrite-add-grammar drop
     list-new "n8" list-append list-new "next-len" list-append "a]b[" list-append ct-rewrite-add-grammar drop
     list-new "p8" list-append list-new "peek-len" list-append "a]b[" list-append ct-rewrite-add-grammar drop
-    list-new "w8" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "a]b[" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w8" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "a]b[" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q8" list-append list-new "run" list-append "`" list-append "next-len" list-append "a]b[" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a8" list-append list-new "len-of" list-append "a]b[" list-append ct-rewrite-add-grammar drop
     list-new "n9" list-append list-new "next-len" list-append "" list-append ct-rewrite-add-grammar drop
     list-new "p9" list-append list-new "peek-len" list-append "" list-append ct-rewrite-add-grammar drop
-    list-new "w9" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w9" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q9" list-append list-new "run" list-append "`" list-append "next-len" list-append "" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a9" list-append list-new "len-of" list-append "" list-append ct-rewrite-add-grammar drop
     list-new "n10" list-append list-new "next-len" list-append "" list-append ct-rewrite-add-grammar drop
     list-new "p10" list-append list-new "peek-len" list-append "" list-append ct-rewrite-add-grammar drop
-    list-new "w10" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w10" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q10" list-append list-new "run" list-append "`" list-append "next-len" list-append "" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a10" list-append list-new "len-of" list-append "" list-append ct-rewrite-add-grammar drop
     list-new "n11" list-append list-new "next-len" list-append "" list-append ct-rewrite-add-grammar drop
     list-new "p11" list-append list-new "peek-len" list-append "" list-append ct-rewrite-add-grammar drop
-    list-new "w11" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w11" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q11" list-append list-new "run" list-append "`" list-append "next-len" list-append "" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a11" list-append list-new "len-of" list-append "" list-append ct-rewrite-add-grammar drop
     list-new "n12" list-append list-new "next-len" list-append "3abc" list-append ct-rewrite-add-grammar drop
     list-new "p12" list-append list-new "peek-len" list-append "3abc" list-append ct-rewrite-add-grammar drop
-    list-new "w12" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "3abc" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w12" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "3abc" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q12" list-append list-new "run" list-append "`" list-append "next-len" list-append "3abc" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a12" list-append list-new "len-of" list-append "3abc" list-append ct-rewrite-add-grammar drop
     list-new "n13" list-append list-new "next-len" list-append "\"ab" list-append ct-rewrite-add-grammar drop
     list-new "p13" list-append list-new "peek-len" list-append "\"ab" list-append ct-rewrite-add-grammar drop
-    list-new "w13" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "\"ab" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w13" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "\"ab" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q13" list-append list-new "run" list-append "`" list-append "next-len" list-append "\"ab" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a13" list-append list-new "len-of" list-append "\"ab" list-append ct-rewrite-add-grammar drop
     list-new "n14" list-append list-new "next-len" list-append "a}b" list-append ct-rewrite-add-grammar drop
     list-new "p14" list-append list-new "peek-len" list-append "a}b" list-append ct-rewrite-add-grammar drop
-    list-new "w14" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "a}b" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w14" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "a}b" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q14" list-append list-new "run" list-append "`" list-append "next-len" list-append "a}b" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a14" list-append list-new "len-of" list-append "a}b" list-append ct-rewrite-add-grammar drop
     list-new "n15" list-append list-new "next-len" list-append "a # b" list-append ct-rewrite-add-grammar drop
     list-new "p15" list-append list-new "peek-len" list-append "a # b" list-append ct-rewrite-add-grammar drop
-    list-new "w15" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "a # b" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w15" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "a # b" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q15" list-append list-new "run" list-append "`" list-append "next-len" list-append "a # b" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a15" list-append list-new "len-of" list-append "a # b" list-append ct-rewrite-add-grammar drop
     list-new "n16" list-append list-new "next-len" list-append "it's ; \"x\"" list-append ct-rewrite-add-grammar drop
     list-new "p16" list-append list-new "peek-len" list-append "it's ; \"x\"" list-append ct-rewrite-add-grammar drop
-    list-new "w16" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "it's ; \"x\"" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w16" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "it's ; \"x\"" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q16" list-append list-new "run" list-append "`" list-append "next-len" list-append "it's ; \"x\"" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a16" list-append list-new "len-of" list-append "it's ; \"x\"" list-append ct-rewrite-add-grammar drop
     list-new "n17" list-append list-new "next-len" list-append " " list-append ct-rewrite-add-grammar drop
     list-new "p17" list-append list-new "peek-len" list-append " " list-append ct-rewrite-add-grammar drop
-    list-new "w17" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append " " list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w17" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append " " list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q17" list-append list-new "run" list-append "`" list-append "next-len" list-append " " list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a17" list-append list-new "len-of" list-append " " list-append ct-rewrite-add-grammar drop
     list-new "n18" list-append list-new "next-len" list-append "1x" list-append ct-rewrite-add-grammar drop
     list-new "p18" list-append list-new "peek-len" list-append "1x" list-append ct-rewrite-add-grammar drop
-    list-new "w18" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "1x" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w18" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "1x" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q18" list-append list-new "run" list-append "`" list-append "next-len" list-append "1x" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a18" list-append list-new "len-of" list-append "1x" list-append ct-rewrite-add-grammar drop
     list-new "n19" list-append list-new "next-len" list-append "z)" list-append ct-rewrite-add-grammar drop
     list-new "p19" list-append list-new "peek-len" list-append "z)" list-append ct-rewrite-add-grammar drop
-    list-new "w19" list-append list-new "with" list-append "k" list-append "in" list-append "next-len" list-append "z)" list-append "k" list-append "@" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
+    list-new "w19" list-append list-new "let" list-append "k" list-append "in" list-append "next-len" list-append "z)" list-append "k" list-append "+" list-append "end" list-append ct-rewrite-add-grammar drop
     list-new "q19" list-append list-new "run" list-append "`" list-append "next-len" list-append "z)" list-append "`" list-append ct-rewrite-add-grammar drop
     list-new "a19" list-append list-new "len-of" list-append "z)" list-append ct-rewrite-add-grammar drop
 end compile-only

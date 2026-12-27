@@ -8,7 +8,7 @@
 # * random token soup inside definitions: the recorded errors (codes,
 #   messages, places), or a compile;
 # * random nests of blocks (else-chains on one line or several: elif
-#   chains closed by one `end`, else-ifs nested with one per block; `with`
+#   chains closed by one `end`, else-ifs nested with one per block; `let`
 #   blocks, loops, `match`): the compiler takes the recorded ones, and
 #   those built at -O0, -O2 and with no -O run alike;
 # * random valid programs built at -O2 and at -O3 (its SSA form, checked
@@ -85,7 +85,7 @@ end
 
 #blocks-code [*, depth | in_loop] -> [*, addr | len]
 # blocks_code: 1 to 3 nested blocks that leave the stack as they found it
-# (`v` a local of the word's, when it has one); in a loop, a `break` or
+# (`v0` a local of the word's, when it has one); in a loop, a `break` or
 # `continue` may leave it from any depth (a new string).
 word blocks-code
     let depth loop in
@@ -97,9 +97,9 @@ word blocks-code
                     depth 2 > r 0.25 f< or if
                         sb part
                         loop if
-                            "1 drop,v @ drop,2 3 + drop,dup drop,dup 2 == if continue end,dup 3 > if break end"
+                            "1 drop,v0 drop,2 3 + drop,dup drop,dup 2 == if continue end,dup 3 > if break end"
                         else
-                            "1 drop,v @ drop,2 3 + drop,dup drop"
+                            "1 drop,v0 drop,2 3 + drop,dup drop"
                         end
                         44 g-pick-by +s drop
                     elif r 0.45 f< if
@@ -114,10 +114,10 @@ word blocks-code
                             sb part
                             0 2 g-int +n " if " +s depth 1 + loop blocks-code +t
                             2 da_new
-                            with at in
+                            let at in
                                 links for
                                     one if 32 else 10 end strbuf_append_char
-                                    at at @ 2 pick strbuf_len da_push !
+                                    &at at 2 pick strbuf_len da_push !
                                     "else " +s 0 2 g-int +n " if " +s depth 1 + loop blocks-code +t
                                 end
                                 0.6 g-chance if
@@ -127,14 +127,14 @@ word blocks-code
                                 " " +s
                                 one if 0.5 g-chance else 0 end
                                 if
-                                    at @ da_len for
-                                        dup strbuf_data at @ r@ 1 - da_get + "elif" memcpy 2drop
+                                    at da_len for
+                                        dup strbuf_data at r@ 1 - da_get + "elif" memcpy 2drop
                                     end
                                     "end" +s
                                 else
                                     "end" +s links for " end" +s end
                                 end
-                                at @ da_free
+                                at da_free
                             end
                             drop
                         end
@@ -147,7 +147,7 @@ word blocks-code
                         sb part "0 while dup " +s 1 3 g-int +n " < do 1 + " +s
                         depth 1 + 1 blocks-code +t " end drop" +s drop
                     elif r 0.92 f< if
-                        sb part "5 with w in " +s depth 1 + loop blocks-code +t " w @ drop end" +s drop
+                        sb part "5 let w in " +s depth 1 + loop blocks-code +t " w drop end" +s drop
                     else
                         sb part 0 3 g-int +n " match [0] => " +s depth 1 + loop blocks-code +t
                         " [1 | 2] => " +s depth 1 + loop blocks-code +t
@@ -161,16 +161,16 @@ word blocks-code
 end
 
 #blocks-program [*] -> [*, addr | len]
-# blocks_program: a word f of blocks-code inside `with v in` (7 times in 10),
-# else with `v @` written 7, and a main calling it (a new string).
+# blocks_program: a word f of blocks-code inside `let v0 in` (7 times in 10),
+# else with `v0` written 7, and a main calling it (a new string).
 word blocks-program
     0 0 blocks-code
     let b bn in
         256 strbuf_new "import stdlib.sl\nword f\n    " +s
         0.7 g-chance if
-            "with v in " +s b bn +s " end" +s
+            "let v0 in " +s b bn +s " end" +s
         else
-            b bn "v @" "7" replace +t
+            b bn "v0" "7" replace +t
         end
         "\nend\nword main 3 f 0 end\n" +s
         b bn str_free
@@ -377,17 +377,17 @@ end
 word report-line?
     2dup "  --> " starts_with? if 2drop 1 ret end
     2dup "error" starts_with? if 5 elif 2dup "warning" starts_with? if 7 else 0 end
-    with a n k in
-        k @ 0 == if 0 ret end
+    let a n k in
+        k 0 == if 0 ret end
         # an optional [code]: up to the first ]
-        n @ k @ > if
-            a @ k @ + u8@ 91 == if
-                a @ n @ "]" k @ index_of_from
+        n k > if
+            a k + u8@ 91 == if
+                a n "]" k index_of_from
                 dup 0 < if drop 0 ret end
-                1 + k swap !
+                1 + k!
             end
         end
-        a @ k @ + n @ k @ - ": " starts_with?
+        a k + n k - ": " starts_with?
     end
 end
 
@@ -406,20 +406,20 @@ word soup-report
         end
         256 strbuf_new "exit " +s rc +n
         0 err lines
-        with sb errs sl in
-            sl @ strlist_len for
-                sl @ sl @ strlist_len r@ - strlist_get
+        let sb errs sl in
+            sl strlist_len for
+                sl sl strlist_len r@ - strlist_get
                 2dup report-line? if
                     rtrim scratch "<dir>" replace
-                    2dup "error" starts_with? if errs 1 ! end
-                    sb @ 10 strbuf_append_char -rot +t drop
+                    2dup "error" starts_with? if 1 errs! end
+                    sb 10 strbuf_append_char -rot +t drop
                 else 2drop end
             end
-            sl @ strlist_free
-            rc 0 != rc 1 != and rc 0 != errs @ not and or if
-                sb @ "\n(unexpected: " +s err 300 char-tail repr-str ")" +s drop
+            sl strlist_free
+            rc 0 != rc 1 != and rc 0 != errs not and or if
+                sb "\n(unexpected: " +s err 300 char-tail repr-str ")" +s drop
             end
-            sb @ strbuf_detach
+            sb strbuf_detach
         end
     end
 end

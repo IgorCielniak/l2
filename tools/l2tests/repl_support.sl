@@ -113,24 +113,24 @@ word pty-start
                         let av in
                             av compiler-path drop !
                             0
-                            with k in
+                            let k in
                                 parts strlist_len for
                                     parts parts strlist_len r@ - strlist_get
                                     let xa xn in
-                                        xn if av k @ 1 + 8 * + xa xn str_copy drop ! k k @ 1 + ! end
+                                        xn if av k 1 + 8 * + xa xn str_copy drop ! k 1 + k! end
                                     end
                                 end
-                                av k @ 1 + 8 * + 0 !
+                                av k 1 + 8 * + 0 !
                             end
                             # (the environment: this one's, NO_COLOR=1 added)
                             0 envp
-                            with n e in
-                                while e @ n @ 8 * + @ do n n @ 1 + ! end
-                                n @ 2 + 8 * alloc
+                            let n e in
+                                while e n 8 * + @ do n 1 + n! end
+                                n 2 + 8 * alloc
                                 let env in
-                                    env e @ n @ 8 * memmove
-                                    env n @ 8 * + "NO_COLOR=1" drop !
-                                    env n @ 1 + 8 * + 0 !
+                                    env e n 8 * memmove
+                                    env n 8 * + "NO_COLOR=1" drop !
+                                    env n 1 + 8 * + 0 !
                                     scratch str_copy drop
                                     let dir in
                                         0 57 syscall
@@ -187,8 +187,8 @@ end
 #pty-key [*, pty | byte] -> [*]
 # One key (a control character) typed.
 word pty-key
-    with p b in
-        p @ b 1 pty-send
+    let p b in
+        p &b 1 pty-send
     end
 end
 
@@ -199,25 +199,25 @@ word pty-text
     16 + @ dup strbuf_data swap strbuf_len
     let a n in
         n 1 + strbuf_new
-        with sb in
+        let sb in
             0
-            with i in
-                while i @ n < do
-                    a i @ + u8@
+            let i in
+                while i n < do
+                    a i + u8@
                     let c in
                         c 27 == if
-                            i i @ 2 + !
-                            while i @ n < if a i @ + u8@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
-                                i i @ 1 + !
+                            i 2 + i!
+                            while i n < if a i + u8@ dup 'A' >= over 'Z' <= and swap dup 'a' >= swap 'z' <= and or not else 0 end do
+                                i 1 + i!
                             end
                         else
-                            c 13 != c 7 != and if sb @ c strbuf_append_char sb swap ! end
+                            c 13 != c 7 != and if sb c strbuf_append_char sb! end
                         end
                     end
-                    i i @ 1 + !
+                    i 1 + i!
                 end
             end
-            sb @ dup strbuf_data swap strbuf_len
+            sb dup strbuf_data swap strbuf_len
         end
     end
 end

@@ -286,7 +286,7 @@ error[max-stack-broken]: 'handler' promises max-stack 40, but can take 88 bytes 
 `l2 stack-depth FILE` prints the same for a whole program (see [the tools](../tools.md#how-deep-the-stacks-go)).
 
 **What is counted.** How far each stack goes below where it was when the word was called:
-a cell of the data stack is 8 bytes, a local (`let`, `with`) and a `for` are on the return stack,
+a cell of the data stack is 8 bytes, a local (`let`) and a `for` are on the return stack,
 return addresses and what `:asm` code pushes on the native stack (the word's own return address too). The
 code the optimizer left is read, so a number is that of the build: `-O0` often takes more of the data
 stack, `-O3` more of the native one. Each build checks its own. Every branch counts, also

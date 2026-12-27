@@ -28,8 +28,8 @@ end
 word first-error
     py-lines
     let sl in
-        sl strlist_len upto
-            sl swap strlist_get
+        sl strlist_len for j in
+            j sl swap strlist_get
             2dup "error" starts_with? if ret end
             2drop
         end
@@ -65,11 +65,9 @@ word replay
                 src srcn mkdir_p drop out outn mkdir_p drop
                 sc "files" json_get
                 let fs in
-                    fs json_len upto
-                        let j in
-                            src srcn fs j json_key_at path_join
-                            fs j json_at json_str file_write 0 < if "cannot write a scenario's file" fail-test end
-                        end
+                    fs json_len for j in
+                        src srcn fs j json_key_at path_join
+                        fs j json_at json_str file_write 0 < if "cannot write a scenario's file" fail-test end
                     end
                 end
                 src srcn l2s-in
@@ -116,13 +114,11 @@ test-each "scenarios as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 )
     scenarios
     let shard doc in
         doc json_len 0 assert>
-        doc json_len upto
-            let i in
-                i shard 4 shard? if
-                    doc i json_key_at
-                    doc i json_at i replay
-                    verdict-is-recorded
-                end
+        doc json_len for i in
+            i shard 4 shard? if
+                doc i json_key_at
+                doc i json_at i replay
+                verdict-is-recorded
             end
         end
     end

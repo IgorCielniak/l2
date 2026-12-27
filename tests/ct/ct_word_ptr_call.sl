@@ -7,7 +7,7 @@ word seven 7 end
     sub r12, 8
     mov qword [r12], 8
 } ;
-word local-five 0 with s in s 5 ! s @ end end
+word local-five 0 let s in 5 s! s end end
 word tail-jump &seven jmp 99 end
 
 word ct-check

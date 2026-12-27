@@ -245,7 +245,7 @@ word __compile
                                     else
                                         pid s.pid!
                                         s.m@ Mux.now@ __COMPILE_NS + s.until!
-                                        s.m@ Mux.loop@ pid q( s out began | s @ as MuxScript out @ as Fd began @ __compiled ) ev_child s.child!
+                                        s.m@ Mux.loop@ pid q( s out began | s as MuxScript out as Fd began __compiled ) ev_child s.child!
                                     end
                                 end
                             end
@@ -423,9 +423,9 @@ word __run
                     ours s.fd! said s.said_fd!
                     MuxRun.running s.state!
                     m.now@ s.began! m.now@ __ANSWER_NS + s.until! m.now@ s.look!
-                    m.loop@ s.pid@ q( s | s @ as MuxScript __ended ) ev_child s.child!
-                    m.loop@ ours EPOLLIN q( s | drop s @ as MuxScript __heard ) ev_on_fd s.watch!
-                    m.loop@ said EPOLLIN q( s | drop s @ as MuxScript __printed drop ) ev_on_fd s.said_watch!
+                    m.loop@ s.pid@ q( s | s as MuxScript __ended ) ev_child s.child!
+                    m.loop@ ours EPOLLIN q( s | drop s as MuxScript __heard ) ev_on_fd s.watch!
+                    m.loop@ said EPOLLIN q( s | drop s as MuxScript __printed drop ) ev_on_fd s.said_watch!
                 end
             end
         end

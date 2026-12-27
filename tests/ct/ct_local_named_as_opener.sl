@@ -1,5 +1,5 @@
 # A compile-only word whose locals are named as words that open blocks (arr.sl's
-# upto and range) is read as one: --no-dce does not put it into the program.
+# foreach and range) is read as one: --no-dce does not put it into the program.
 import stdlib.sl
 import arr.sl
 
@@ -9,8 +9,8 @@ compile-only
 
 #named [*, n | m] -> [* | t]
 word named
-    let range upto in
-        upto if range upto + form drop end
+    let range foreach in
+        foreach if range foreach + form drop end
         range form
     end
 end

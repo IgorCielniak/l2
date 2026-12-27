@@ -34,22 +34,22 @@ end
 # The occurrences of the word as a whole word.
 word count-word
     0 0
-    with a n wa wn count at in
-        while at @ n @ < do
-            a @ at @ + u8@ word-byte? if
+    let a n wa wn count_ at in
+        while at n < do
+            a at + u8@ word-byte? if
                 # (a word starts here: the whole of it, then past it)
-                a @ n @ at @ word-at
+                a n at word-at
                 let s e in
-                    e s - wn @ == if
-                        a @ s + wn @ wa @ wn @ streq if count count @ 1 + ! end
+                    e s - wn == if
+                        a s + wn wa wn streq if count_ 1 + count_! end
                     end
-                    at e !
+                    e at!
                 end
             else
-                at at @ 1 + !
+                at 1 + at!
             end
         end
-        count @
+        count_
     end
 end
 
@@ -93,23 +93,23 @@ end
 # A warning over each TODO.
 word todo-diagnostics
     json_new_array 0
-    with a n arr at in
-        while at @ n @ < do
-            a @ at @ + n @ at @ - "TODO" index_of
-            dup 0 < if drop arr @ ret end
-            at @ +
+    let a n arr at in
+        while at n < do
+            a at + n at - "TODO" index_of
+            dup 0 < if drop arr ret end
+            at +
             let s in
-                arr @
+                arr
                 json_new_object
-                "range" a @ n @ s lsp_position a @ n @ s 4 + lsp_position lsp_range json_set
+                "range" a n s lsp_position a n s 4 + lsp_position lsp_range json_set
                 "severity" 2 json_new_int json_set
                 "source" "notes" json_new_str json_set
                 "message" "something left to do" json_new_str json_set
-                json_push arr swap !
-                at s 4 + !
+                json_push arr!
+                s 4 + at!
             end
         end
-        arr @
+        arr
     end
 end
 

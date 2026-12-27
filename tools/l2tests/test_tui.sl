@@ -62,7 +62,7 @@ test "tui_key_decode and tui_key_name"
     "#show [*, addr | len] -> [*]
 word show
     tui_key_decode swap tui_key_name
-    with used a n in a @ n @ write_buf 32 putc used @ puti cr a @ n @ str_free end
+    let used a n in a n write_buf 32 putc used puti cr a n str_free end
 end
 
 word main
@@ -107,21 +107,21 @@ end
 test "the screen: text, wide characters, padding and tui_text"
     "word main
     4 12 tui_screen_new
-    with scr in
-        scr @ 0 0 \"hello\" TUI_BOLD tui_put puti cr
-        scr @ 1 0 \"日本語\" 0 tui_put puti cr
-        scr @ 1 7 \"wörld\" 0 tui_put puti cr
-        scr @ 2 0 \"a very long line\" 0 8 tui_put_pad
-        scr @ 2 9 \"ab\\tc\" 0 tui_put puti cr
-        scr @ 3 10 \"xyz\" 0 tui_put puti cr
-        scr @ 3 0 2 2 '#' TUI_REVERSE tui_fill
-        scr @ 0 0 tui_cell TUI_BOLD == puti 32 putc puti cr
-        scr @ 1 0 tui_cell drop puti 32 putc scr @ 1 1 tui_cell drop puti cr
+    let scr in
+        scr 0 0 \"hello\" TUI_BOLD tui_put puti cr
+        scr 1 0 \"日本語\" 0 tui_put puti cr
+        scr 1 7 \"wörld\" 0 tui_put puti cr
+        scr 2 0 \"a very long line\" 0 8 tui_put_pad
+        scr 2 9 \"ab\\tc\" 0 tui_put puti cr
+        scr 3 10 \"xyz\" 0 tui_put puti cr
+        scr 3 0 2 2 '#' TUI_REVERSE tui_fill
+        scr 0 0 tui_cell TUI_BOLD == puti 32 putc puti cr
+        scr 1 0 tui_cell drop puti 32 putc scr 1 1 tui_cell drop puti cr
         \"日本語x\" tui_width puti 32 putc \"é\" tui_width puti cr
         \"日本語\" 5 tui_fit puti drop cr
-        scr @ tui_text write_buf
-        scr @ tui_rows puti 32 putc scr @ tui_cols puti cr
-        scr @ 2 3 tui_screen_resize scr @ tui_text write_buf
+        scr tui_text write_buf
+        scr tui_rows puti 32 putc scr tui_cols puti cr
+        scr 2 3 tui_screen_resize scr tui_text write_buf
     end
     0
 end
@@ -148,16 +148,16 @@ end
 test "rendering draws what changed"
     "word main
     2 10 tui_screen_new
-    with scr in
-        scr @ 0 0 \"abc\" 0 tui_put drop
-        scr @ tui_render
+    let scr in
+        scr 0 0 \"abc\" 0 tui_put drop
+        scr tui_render
         \"|\" write_buf
-        scr @ tui_render
+        scr tui_render
         \"|\" write_buf
-        scr @ 1 4 \"Z\" TUI_BOLD TUI_RED tui_fg tui_put drop
-        scr @ tui_render
+        scr 1 4 \"Z\" TUI_BOLD TUI_RED tui_fg tui_put drop
+        scr tui_render
         \"|\" write_buf
-        scr @ tui_invalidate scr @ tui_render
+        scr tui_invalidate scr tui_render
     end
     0
 end
@@ -219,19 +219,19 @@ test "the list, the view, the input and the bars"
     "#item [*, scr, row, col, width, index | selected] -> [*]
 word item
     if TUI_REVERSE else 0 end
-    with scr r c w i a in
-        scr @ r @ c @ \"item \" a @ tui_put
-        with x in scr @ r @ x @ i @ int>str a @ c @ w @ + x @ - tui_put_pad end
+    let scr r c w i a in
+        scr r c \"item \" a tui_put
+        let x in scr r x i int>str a c w + x - tui_put_pad end
     end
 end
 
 #type [*, inp, addr | len] -> [*]
 word type
-    with inp s n in
+    let inp s n in
         0
-        while dup n @ < do
-            s @ over + n @ 2 pick - utf8_decode
-            with cp size in inp @ cp @ tui_input_key drop size @ + end
+        while dup n < do
+            s over + n 2 pick - utf8_decode
+            let cp size in inp cp tui_input_key drop size + end
         end
         drop
     end
@@ -239,65 +239,65 @@ end
 
 word main
     8 30 tui_screen_new
-    with scr in
+    let scr in
         tui_list_new
-        with l in
-            l @ 20 tui_list_set_count
-            l @ scr @ 0 0 4 12 &item tui_list_draw
-            l @ TUI_KEY_PGDN tui_list_key puti 32 putc
-            l @ TUI_KEY_DOWN tui_list_key puti 32 putc
-            l @ 'x' tui_list_key puti 32 putc
-            l @ TUI_KEY_END tui_list_key drop l @ tui_list_sel puti 32 putc
-            l @ TUI_KEY_HOME tui_list_key drop l @ TUI_KEY_PGDN tui_list_key drop
-            l @ TUI_KEY_DOWN tui_list_key drop
-            l @ scr @ 0 0 4 12 &item tui_list_draw
-            l @ tui_list_sel puti 32 putc l @ tui_list_top puti cr
+        let l in
+            l 20 tui_list_set_count
+            l scr 0 0 4 12 &item tui_list_draw
+            l TUI_KEY_PGDN tui_list_key puti 32 putc
+            l TUI_KEY_DOWN tui_list_key puti 32 putc
+            l 'x' tui_list_key puti 32 putc
+            l TUI_KEY_END tui_list_key drop l tui_list_sel puti 32 putc
+            l TUI_KEY_HOME tui_list_key drop l TUI_KEY_PGDN tui_list_key drop
+            l TUI_KEY_DOWN tui_list_key drop
+            l scr 0 0 4 12 &item tui_list_draw
+            l tui_list_sel puti 32 putc l tui_list_top puti cr
         end
         tui_view_new
-        with v in
-            v @ \"Title\" TUI_BOLD tui_view_add
-            v @ \"some longer text that needs wrapping in the view\\nsecond line\\nthird\\nfourth\\nfifth\" 0 tui_view_add
-            v @ tui_view_line_count puti 32 putc
-            v @ \"line\" TUI_UNDERLINE tui_view_highlight
-            v @ scr @ 0 13 6 17 tui_view_draw
-            v @ tui_view_rows puti 32 putc
-            v @ 1 tui_view_find puti 32 putc
-            v @ 1 tui_view_find puti 32 putc
-            v @ tui_view_top puti 32 putc
-            v @ TUI_KEY_END tui_view_key puti 32 putc v @ tui_view_top puti cr
-            v @ 0 tui_view_set_top
-            v @ scr @ 0 13 6 17 tui_view_draw
+        let v in
+            v \"Title\" TUI_BOLD tui_view_add
+            v \"some longer text that needs wrapping in the view\\nsecond line\\nthird\\nfourth\\nfifth\" 0 tui_view_add
+            v tui_view_line_count puti 32 putc
+            v \"line\" TUI_UNDERLINE tui_view_highlight
+            v scr 0 13 6 17 tui_view_draw
+            v tui_view_rows puti 32 putc
+            v 1 tui_view_find puti 32 putc
+            v 1 tui_view_find puti 32 putc
+            v tui_view_top puti 32 putc
+            v TUI_KEY_END tui_view_key puti 32 putc v tui_view_top puti cr
+            v 0 tui_view_set_top
+            v scr 0 13 6 17 tui_view_draw
         end
         tui_input_new
-        with inp in
-            inp @ \"héllo wo\" type
-            inp @ 23 tui_input_key puti 32 putc
-            inp @ TUI_KEY_LEFT tui_input_key puti 32 putc
-            inp @ TUI_KEY_BACKSPACE tui_input_key puti 32 putc
-            inp @ 'X' tui_input_key puti 32 putc
-            inp @ TUI_KEY_ENTER tui_input_key puti 32 putc
-            inp @ TUI_KEY_ESC tui_input_key puti 32 putc
-            inp @ tui_input_text write_buf 32 putc inp @ tui_input_cursor puti cr
-            inp @ 1 tui_input_key drop inp @ 11 tui_input_key drop inp @ tui_input_text puts
-            inp @ \"ab\" tui_input_set inp @ \"cd\" type inp @ tui_input_text puts
-            inp @ scr @ 7 0 5 TUI_UNDERLINE tui_input_draw
+        let inp in
+            inp \"héllo wo\" type
+            inp 23 tui_input_key puti 32 putc
+            inp TUI_KEY_LEFT tui_input_key puti 32 putc
+            inp TUI_KEY_BACKSPACE tui_input_key puti 32 putc
+            inp 'X' tui_input_key puti 32 putc
+            inp TUI_KEY_ENTER tui_input_key puti 32 putc
+            inp TUI_KEY_ESC tui_input_key puti 32 putc
+            inp tui_input_text write_buf 32 putc inp tui_input_cursor puti cr
+            inp 1 tui_input_key drop inp 11 tui_input_key drop inp tui_input_text puts
+            inp \"ab\" tui_input_set inp \"cd\" type inp tui_input_text puts
+            inp scr 7 0 5 TUI_UNDERLINE tui_input_draw
         end
-        scr @ 6 0 \"q quit  / search  Enter open\" TUI_BOLD 0 30 tui_hints puti cr
-        scr @ 6 0 tui_cell TUI_BOLD == puti 32 putc puti cr
-        scr @ 6 1 tui_cell puti 32 putc puti cr
-        scr @ tui_text write_buf
-        scr @ tui_clear
+        scr 6 0 \"q quit  / search  Enter open\" TUI_BOLD 0 30 tui_hints puti cr
+        scr 6 0 tui_cell TUI_BOLD == puti 32 putc puti cr
+        scr 6 1 tui_cell puti 32 putc puti cr
+        scr tui_text write_buf
+        scr tui_clear
         strlist_new \"one\" strlist_push \"two\" strlist_push \"three\" strlist_push
-        with names in
-            scr @ 0 0 names @ 1 0 TUI_REVERSE tui_tabs puti 32 putc
-            names @ 0 7 tui_tab_at puti 32 putc names @ 0 0 tui_tab_at puti 32 putc names @ 0 29 tui_tab_at puti cr
-            scr @ 0 6 tui_cell TUI_REVERSE == puti 32 putc puti 32 putc
-            scr @ 0 0 tui_cell puti 32 putc puti cr
+        let names in
+            scr 0 0 names 1 0 TUI_REVERSE tui_tabs puti 32 putc
+            names 0 7 tui_tab_at puti 32 putc names 0 0 tui_tab_at puti 32 putc names 0 29 tui_tab_at puti cr
+            scr 0 6 tui_cell TUI_REVERSE == puti 32 putc puti 32 putc
+            scr 0 0 tui_cell puti 32 putc puti cr
         end
-        scr @ 1 0 5 12 \"Box\" TUI_BOLD tui_box
-        scr @ 7 \"status\" TUI_REVERSE tui_bar
-        scr @ 7 29 tui_cell TUI_REVERSE == puti 32 putc puti cr
-        scr @ tui_text write_buf
+        scr 1 0 5 12 \"Box\" TUI_BOLD tui_box
+        scr 7 \"status\" TUI_REVERSE tui_bar
+        scr 7 29 tui_cell TUI_REVERSE == puti 32 putc puti cr
+        scr tui_text write_buf
     end
     0
 end
@@ -665,29 +665,29 @@ end
 test "a view's spans"
     "word main
     3 20 tui_screen_new
-    with scr in
+    let scr in
         tui_view_new
-        with v in
-            v @ \"hello span world\" 0 tui_view_add
-            v @ 0 6 4 TUI_BOLD tui_view_span
-            v @ scr @ 0 0 2 20 tui_view_draw
-            scr @ 0 6 tui_cell TUI_BOLD == puti 32 putc drop
-            scr @ 0 9 tui_cell TUI_BOLD == puti 32 putc drop
-            scr @ 0 10 tui_cell TUI_BOLD == puti 32 putc drop
-            scr @ 0 5 tui_cell 0 == puti cr drop
-            v @ tui_view_span_clear
-            v @ scr @ 0 0 2 20 tui_view_draw
-            scr @ 0 6 tui_cell 0 == puti cr drop
+        let v in
+            v \"hello span world\" 0 tui_view_add
+            v 0 6 4 TUI_BOLD tui_view_span
+            v scr 0 0 2 20 tui_view_draw
+            scr 0 6 tui_cell TUI_BOLD == puti 32 putc drop
+            scr 0 9 tui_cell TUI_BOLD == puti 32 putc drop
+            scr 0 10 tui_cell TUI_BOLD == puti 32 putc drop
+            scr 0 5 tui_cell 0 == puti cr drop
+            v tui_view_span_clear
+            v scr 0 0 2 20 tui_view_draw
+            scr 0 6 tui_cell 0 == puti cr drop
             # (wrapped: the span on the row its bytes went to)
-            v @ tui_view_clear
-            v @ \"aaaa bbbb cccc\" 0 tui_view_add
-            v @ 0 5 4 TUI_UNDERLINE tui_view_span
-            v @ scr @ 0 0 3 7 tui_view_draw
-            scr @ 1 0 tui_cell TUI_UNDERLINE == puti 32 putc drop
-            scr @ 1 3 tui_cell TUI_UNDERLINE == puti 32 putc drop
-            scr @ 0 0 tui_cell 0 == puti 32 putc drop
-            scr @ 2 0 tui_cell 0 == puti cr drop
-            v @ tui_view_free
+            v tui_view_clear
+            v \"aaaa bbbb cccc\" 0 tui_view_add
+            v 0 5 4 TUI_UNDERLINE tui_view_span
+            v scr 0 0 3 7 tui_view_draw
+            scr 1 0 tui_cell TUI_UNDERLINE == puti 32 putc drop
+            scr 1 3 tui_cell TUI_UNDERLINE == puti 32 putc drop
+            scr 0 0 tui_cell 0 == puti 32 putc drop
+            scr 2 0 tui_cell 0 == puti cr drop
+            v tui_view_free
         end
     end
     0
@@ -730,23 +730,23 @@ end
 test "24-bit colours, underline styles, the cursor's shape, the title"
     "word main
     1 20 tui_screen_new
-    with scr in
+    let scr in
         0 tui_truecolor
-        scr @ 0 0 \"a\" 0 255 128 0 tui_rgb tui_fg TUI_UNDERCURL bor tui_put drop
-        scr @ 0 1 \"b\" 0 255 128 0 tui_rgb tui_bg TUI_STRIKE bor tui_put drop
-        scr @ TUI_CURSOR_BAR tui_cursor_shape
-        scr @ tui_render 124 putc
+        scr 0 0 \"a\" 0 255 128 0 tui_rgb tui_fg TUI_UNDERCURL bor tui_put drop
+        scr 0 1 \"b\" 0 255 128 0 tui_rgb tui_bg TUI_STRIKE bor tui_put drop
+        scr TUI_CURSOR_BAR tui_cursor_shape
+        scr tui_render 124 putc
         1 tui_truecolor
-        scr @ tui_invalidate scr @ tui_render 124 putc
-        scr @ tui_render 124 putc
+        scr tui_invalidate scr tui_render 124 putc
+        scr tui_render 124 putc
         255 128 0 tui_rgb puti 32 putc 1 2 3 tui_rgb puti 32 putc 255 128 0 tui_rgb puti 124 putc
         0 tui_truecolor
         0 200 200 200 tui_rgb tui_fg
-        with a in scr @ 0 0 \"c\" a @ tui_put drop end
-        scr @ tui_render 124 putc
+        let a in scr 0 0 \"c\" a tui_put drop end
+        scr tui_render 124 putc
         \"a\\tb\" tui_title 124 putc
         \"hi\" tui_clipboard
-        scr @ tui_screen_free
+        scr tui_screen_free
     end
     0
 end
@@ -779,24 +779,24 @@ test "splits, popups, the menu and Unicode widths"
     0 80 -20 0 tui_split puti 32 putc puti 32 putc puti 32 putc puti cr
     80 25 tui_percent puti cr
     8 20 tui_screen_new
-    with scr in
-        scr @ 6 15 4 10 tui_menu_place swap puti 32 putc puti cr
-        scr @ 0 0 2 6 tui_menu_place swap puti 32 putc puti cr
+    let scr in
+        scr 6 15 4 10 tui_menu_place swap puti 32 putc puti cr
+        scr 0 0 2 6 tui_menu_place swap puti 32 putc puti cr
         tui_list_new
         strlist_new \"alpha\" strlist_push \"beta\" strlist_push \"gamma\" strlist_push
-        with l items in
-            l @ 3 tui_list_set_count l @ 1 tui_list_select
-            l @ scr @ 1 2 items @ 0 TUI_REVERSE tui_menu_draw
-            scr @ 3 4 tui_cell nip TUI_REVERSE band puti 32 putc
-            scr @ 4 4 tui_cell nip TUI_REVERSE band puti cr
-            items @ strlist_free l @ tui_list_free
+        let l items in
+            l 3 tui_list_set_count l 1 tui_list_select
+            l scr 1 2 items 0 TUI_REVERSE tui_menu_draw
+            scr 3 4 tui_cell nip TUI_REVERSE band puti 32 putc
+            scr 4 4 tui_cell nip TUI_REVERSE band puti cr
+            items strlist_free l tui_list_free
         end
-        scr @ 7 0 \"x\" 0 tui_put drop
-        scr @ 0 0 3 5 \"\" 0 tui_popup
-        scr @ 3 1 tui_cell nip TUI_DIM band puti cr
-        scr @ 6 0 20 0 tui_hline
-        scr @ tui_text 2dup write_buf str_free
-        scr @ tui_screen_free
+        scr 7 0 \"x\" 0 tui_put drop
+        scr 0 0 3 5 \"\" 0 tui_popup
+        scr 3 1 tui_cell nip TUI_DIM band puti cr
+        scr 6 0 20 0 tui_hline
+        scr tui_text 2dup write_buf str_free
+        scr tui_screen_free
     end
     0
 end
@@ -826,28 +826,28 @@ test "grapheme clusters: width, cells, wrapping and the line editor"
     \"aéb\" tui_width puti 32 putc \"🇵🇱🇵🇱\" tui_width puti cr
     \"ééé\" 2 tui_fit puti drop 32 putc \"👩‍👩‍👧👩‍👩‍👧\" 3 tui_fit puti drop cr
     2 12 tui_screen_new
-    with scr in
-        scr @ 0 0 \"aé👩‍👩‍👧🇵🇱❤️z\" 0 tui_put puti cr
-        scr @ 0 1 tui_cell drop puti 32 putc scr @ 0 1 tui_cell_text write_buf 32 putc scr @ 0 1 tui_cell_text nip puti cr
-        scr @ 0 2 tui_cell_text nip puti 32 putc scr @ 0 3 tui_cell drop puti 32 putc scr @ 0 4 tui_cell_text nip puti cr
-        scr @ 0 0 12 TUI_BOLD tui_attr_range
-        scr @ 0 1 tui_cell nip TUI_BOLD == puti cr
-        scr @ 1 3 \"ééé\" 0 6 tui_put_pad drop
-        scr @ tui_text write_buf
-        scr @ 0 0 \"👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧\" 0 5 tui_put_clip puti cr
+    let scr in
+        scr 0 0 \"aé👩‍👩‍👧🇵🇱❤️z\" 0 tui_put puti cr
+        scr 0 1 tui_cell drop puti 32 putc scr 0 1 tui_cell_text write_buf 32 putc scr 0 1 tui_cell_text nip puti cr
+        scr 0 2 tui_cell_text nip puti 32 putc scr 0 3 tui_cell drop puti 32 putc scr 0 4 tui_cell_text nip puti cr
+        scr 0 0 12 TUI_BOLD tui_attr_range
+        scr 0 1 tui_cell nip TUI_BOLD == puti cr
+        scr 1 3 \"ééé\" 0 6 tui_put_pad drop
+        scr tui_text write_buf
+        scr 0 0 \"👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧\" 0 5 tui_put_clip puti cr
     end
     \"x👩‍👩‍👧y🇵🇱\" 6 tui_wrap
-    with rows in rows @ da_len puti cr end
+    let rows in rows da_len puti cr end
     tui_input_new
-    with inp in
-        inp @ \"aé👩‍👩‍👧🇵🇱❤️\" tui_input_set
-        inp @ tui_input_cursor puti cr
-        inp @ TUI_KEY_LEFT tui_input_key drop inp @ tui_input_cursor puti cr
-        inp @ TUI_KEY_LEFT tui_input_key drop inp @ tui_input_cursor puti cr
-        inp @ TUI_KEY_BACKSPACE tui_input_key drop inp @ tui_input_text nip puti 32 putc inp @ tui_input_cursor puti cr
-        inp @ TUI_KEY_RIGHT tui_input_key drop inp @ tui_input_cursor puti cr
-        inp @ TUI_KEY_BACKSPACE tui_input_key drop inp @ tui_input_text nip puti 32 putc inp @ tui_input_cursor puti cr
-        inp @ tui_input_free
+    let inp in
+        inp \"aé👩‍👩‍👧🇵🇱❤️\" tui_input_set
+        inp tui_input_cursor puti cr
+        inp TUI_KEY_LEFT tui_input_key drop inp tui_input_cursor puti cr
+        inp TUI_KEY_LEFT tui_input_key drop inp tui_input_cursor puti cr
+        inp TUI_KEY_BACKSPACE tui_input_key drop inp tui_input_text nip puti 32 putc inp tui_input_cursor puti cr
+        inp TUI_KEY_RIGHT tui_input_key drop inp tui_input_cursor puti cr
+        inp TUI_KEY_BACKSPACE tui_input_key drop inp tui_input_text nip puti 32 putc inp tui_input_cursor puti cr
+        inp tui_input_free
     end
     0
 end
@@ -889,9 +889,9 @@ end
 
 word main
     open_pipe
-    with r w in
-        r @ 0 syscall.dup2 drop r @ close drop
-        wfd w @ !
+    let r w in
+        r 0 syscall.dup2 drop r close drop
+        wfd w !
     end
     wfd @ \"a\\e[A\\e\" write_all drop
     ev_new loop swap !
@@ -987,8 +987,8 @@ test "l2docs lists the library's words when stdout is not a terminal"
 end
 
 test "l2docs lists the references' entries (--tab)"
-    "--tab lang with" l2docs ok
-    out "with locals              Locals and scopes  [" assert-contains
+    "--tab lang locals" l2docs ok
+    out "let locals               Locals and scopes  [" assert-contains
     out "docs/reference/locals.md:" assert-contains
     "--tab ct ct-lang-activate" l2docs ok
     out "ct-lang-activate         [* | name] -> [* | changed]  [" assert-starts-with
@@ -1033,8 +1033,8 @@ end
 test "l2docs on a screen: the tabs, the help and the filters"
     "2" "30x100" screen
     out "Lexical syntax" assert-contains
-    "2/with\n\r\r" "30x100" screen
-    out "with locals" assert-contains out "Category      Locals and scopes" assert-contains
+    "2/let loc\n\r\r" "30x100" screen
+    out "let locals" assert-contains out "Category      Locals and scopes" assert-contains
     "3/ct-lang-act\n\r\r" "20x100" screen
     out "Section       " assert-contains out "ct-lang-deactivate" assert-contains
     "3/compile-time\n\r\ro" "20x100" screen
@@ -1194,7 +1194,7 @@ test "l2docs: navigation (files, marks, go to, the references' links)"
     "'z" "8x100" screen
     out "no such mark" assert-contains
     # (a word the language reference names opens in the library)
-    "2/with\r\r\t\r" "40x100" screen
+    "2/let\r\r\t\r" "40x100" screen
     out "Stack effect" assert-contains out "File          stdlib/" assert-contains
 end
 

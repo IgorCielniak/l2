@@ -55,7 +55,7 @@ end
 compile-only
 
 #closing? [*, op | way-out] -> [* | flag]
-# What a block's end compiles: the leaving of a with, a try or a finally, a
+# What a block's end compiles: the leaving of a let, a try or a finally, a
 # deferred body (written before the way out), or an operation at an `end`.
 word closing?
     let op out in

@@ -882,7 +882,7 @@ end
 # One of the free registers for v (a mask of the places; -1: there is none).
 word ir_fp_choose
     0 
-    let L:IrLower v free i in 0 with avoid in
+    let L:IrLower v free i in 0 let avoid in
         free 0 == if -1 ret end
         begin
             L v free i ir_fp_hint
@@ -894,10 +894,10 @@ word ir_fp_choose
         L.b@ IrBuilder.values.data@ v IrValue.[]
         let val:IrValue in
             val.kind@ 39 == if
-                L val.b@ ir_fp_place dup 0 >= if avoid 1 rot shl ! else drop end
-            elif val.kind@ 40 == if avoid L val ir_simd_avoid ! end
+                L val.b@ ir_fp_place dup 0 >= if &avoid 1 rot shl ! else drop end
+            elif val.kind@ 40 == if L val ir_simd_avoid avoid! end
         end
-        free avoid @ bnot band dup 0 == if drop free end ctz64
+        free avoid bnot band dup 0 == if drop free end ctz64
     end end
 end
 
@@ -907,7 +907,7 @@ end
 # there is none left.
 word ir_allocate_fp
     0 0 0 0 0 
-    let L:IrLower vs n i j used in 0 0 0 0 with every acall arcall soft in
+    let L:IrLower vs n i j used in 0 0 0 0 let every acall arcall soft in
         L.nvals@ 1 + 8 ir_calloc vs!
         while i L.nvals@ < do
             i ir_float? if L i ir_needs_loc else 0 end if
@@ -917,10 +917,10 @@ word ir_allocate_fp
         end
         g_ir_sort_ctx L !
         n if vs n 8 &ir_cmp_start_q c-qsort end
-        every 0xfffc00 !
+        0xfffc00 every!
         # (xmm12 and xmm13 are what vectors are worked on in)
-        L.b@ ir_has_simd? if every 0x3ffc00 ! end
-        ir_stress_forbid__n @ dup 0 >= over 14 < and if every every @ 1 3 pick shl 1 - 10 shl band ! drop else drop end
+        L.b@ ir_has_simd? if 0x3ffc00 every! end
+        ir_stress_forbid__n @ dup 0 >= over 14 < and if &every every 1 3 pick shl 1 - 10 shl band ! drop else drop end
         0 i!
         while i n < do
             vs i 8 * + @
@@ -938,17 +938,17 @@ word ir_allocate_fp
                     end
                     j 1 + j!
                 end
-                acall 0 ! arcall 0 ! soft 0 !
-                L v acall arcall soft ir_forbidden
+                0 acall! 0 arcall! 0 soft!
+                L v &acall &arcall &soft ir_forbidden
                 let hard in
-                    L v every @ used hard bor soft @ bor bnot band ir_fp_choose
-                    acall @ arcall @ or
+                    L v every used hard bor soft bor bnot band ir_fp_choose
+                    acall arcall or
                     over 0 < if
-                        2drop L v every @ used hard bor bnot band ir_fp_choose 1
+                        2drop L v every used hard bor bnot band ir_fp_choose 1
                     end
                     let r save in
                         r 0 < if
-                            L v vs i every @ hard soft @ bor bnot band ir_fp_evict r!
+                            L v vs i every hard soft bor bnot band ir_fp_evict r!
                         end
                         r 0 >= if
                             L.loc@ v 8 * + r !

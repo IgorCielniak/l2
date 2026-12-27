@@ -32,11 +32,9 @@ word limit-source
         4096 strbuf_new "import stdlib.sl\n" strbuf_append
         n nn "bomb" streq if
             # m0 expands to m1 m1, ..., m39 to m40 m40, and m40 to 1
-            40 upto
-                let i in
-                    "macro m" strbuf_append i strbuf_append_int " () m" strbuf_append
-                    i 1 + strbuf_append_int " m" strbuf_append i 1 + strbuf_append_int " ;\n" strbuf_append
-                end
+            40 for i in
+                "macro m" strbuf_append i strbuf_append_int " () m" strbuf_append
+                i 1 + strbuf_append_int " m" strbuf_append i 1 + strbuf_append_int " ;\n" strbuf_append
             end
             "macro m40 () 1 ;\nword main m0 0 end\n" strbuf_append strbuf_detach ret
         end
@@ -49,11 +47,9 @@ word limit-source
         n nn "inlinechain" streq if
             # i0 to i1999, each inline word copying the one before it
             "inline word i0 1 + end\n" strbuf_append
-            1999 upto
-                let i in
-                    "inline word i" strbuf_append i 1 + strbuf_append_int " i" strbuf_append
-                    i strbuf_append_int " 1 + end\n" strbuf_append
-                end
+            1999 for i in
+                "inline word i" strbuf_append i 1 + strbuf_append_int " i" strbuf_append
+                i strbuf_append_int " 1 + end\n" strbuf_append
             end
             "word main 0 i1999 drop 0 end\n" strbuf_append strbuf_detach ret
         end

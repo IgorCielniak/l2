@@ -24,23 +24,23 @@ word mixes 0 swap for r@ 7 r@ 3 + mix + end end noinline
 #sum [*, a | n] -> [* | s]
 word sum
     0 0
-    with a n i s in
-        while i @ n @ < do
-            s s @ a @ i @ 8 * + @ + !
-            i i @ 1 + !
+    let a n i s in
+        while i n < do
+            s a i 8 * + @ + s!
+            i 1 + i!
         end
-        s @ i @ +
+        s i +
     end
 end noinline
 
 #fill [*, a | n] -> [*]
 word fill
     0
-    with a n i in
+    let a n i in
         begin
-            a @ i @ 8 * + i @ 3 * i @ bxor !
-            i i @ 1 + !
-            i @ n @ == if break end
+            a i 8 * + i 3 * i bxor !
+            i 1 + i!
+            i n == if break end
         again
     end
 end noinline
@@ -54,20 +54,20 @@ end noinline
 # (its middle clause is never taken)
 word odd
     0 0
-    with a n i s in
-        while i @ n @ < do
-            a @ i @ 8 * + @
+    let a n i s in
+        while i n < do
+            a i 8 * + @
             dup 0 < if
                 puti cr
-                s s @ 100 * i @ - 7 / !
-                i i @ 2 * !
-                s @ puti cr
+                s 100 * i - 7 / s!
+                i 2 * i!
+                s puti cr
             else
-                s @ 3 * + 1000003 % s swap !
+                s 3 * + 1000003 % s!
             end
-            i i @ 1 + !
+            i 1 + i!
         end
-        s @
+        s
     end
 end noinline
 

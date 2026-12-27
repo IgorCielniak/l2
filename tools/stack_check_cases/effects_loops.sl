@@ -11,15 +11,15 @@ end
 # An input more, for something else.
 #eats-for-under [*, a | n:int] -> [*]
 word eats-for-under
-    for with by in by @ drop end end drop
+    for let by in by drop end end drop
 end
 
-# upto pushes its index: nothing takes it.
-#leaves-upto [* | n:int] -> [*]
-word leaves-upto upto 1 drop end end
+# The index pushed: nothing takes it.
+#leaves-index [* | n:int] -> [*]
+word leaves-index for j in j 1 drop end end
 
-#eats-upto [* | n:int] -> [*]
-word eats-upto upto + drop end end
+#eats-over-index [* | n:int] -> [*]
+word eats-over-index for j in j + drop end end
 
 #leaves-while [* | n:int] -> [*]
 word leaves-while

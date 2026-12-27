@@ -19,19 +19,19 @@ end
 #git-repo [*, name, name_len, file, file_len, text | text_len] -> [*]
 # A git repository NAME (in the scratch directory) with one file, committed.
 word git-repo
-    with na nn fa fn ta tn in
-        na @ nn @ mkdir-scratch 2drop
-        na @ nn @ "/" str_cat fa @ fn @ str_cat ta @ tn @ write-scratch 2drop
-        "cd " na @ nn @ str_cat " && git init -q -b main && git add . && git -c user.email=t@t -c user.name=t commit -qm one" str_cat sh-ok
+    let na nn fa fn ta tn in
+        na nn mkdir-scratch 2drop
+        na nn "/" str_cat fa fn str_cat ta tn write-scratch 2drop
+        "cd " na nn str_cat " && git init -q -b main && git add . && git -c user.email=t@t -c user.name=t commit -qm one" str_cat sh-ok
     end
 end
 
 #commit [*, repo, repo_len, file, file_len, text | text_len] -> [*]
 # The file changed in the repository and committed.
 word commit
-    with na nn fa fn ta tn in
-        na @ nn @ "/" str_cat fa @ fn @ str_cat ta @ tn @ write-scratch 2drop
-        "cd " na @ nn @ str_cat " && git -c user.email=t@t -c user.name=t commit -qam more" str_cat sh-ok
+    let na nn fa fn ta tn in
+        na nn "/" str_cat fa fn str_cat ta tn write-scratch 2drop
+        "cd " na nn str_cat " && git -c user.email=t@t -c user.name=t commit -qam more" str_cat sh-ok
     end
 end
 

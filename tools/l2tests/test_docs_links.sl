@@ -47,12 +47,12 @@ word without-code
     lines
     let ls in
         4096 strbuf_new 0
-        with fence in
+        let fence in
             ls strlist_foreach
                 let l:str in
                     l ltrim "```" starts_with? if
-                        fence fence @ not !
-                    elif fence @ not if
+                        fence not fence!
+                    elif fence not if
                         l strbuf_append
                     end
                     10 strbuf_append_char
@@ -97,22 +97,22 @@ end
 word anchors
     page-text without-code lines
     strlist_new strlist_new
-    with ls out seen in
-        ls @ strlist_foreach
+    let ls out_ seen_ in
+        ls strlist_foreach
             let l:str in
                 l Heading.matches? not if continue end
                 l 32 str_cut drop 2swap 2drop trim anchor
                 let a:str in
-                    0 seen @ strlist_foreach a streq + end
+                    0 seen_ strlist_foreach a streq + end
                     let k in
                         a k 0 > if "-" str_cat k int>str str_cat end
-                        out @ -rot strlist_push out swap !
+                        out_ -rot strlist_push out_!
                     end
-                    seen @ a strlist_push seen swap !
+                    seen_ a strlist_push seen_!
                 end
             end
         end
-        out @
+        out_
     end
 end
 
@@ -124,17 +124,17 @@ word links
     Link.size halloc dup Link.size memzero
     let text:str m:Link in
         strlist_new
-        with out in
+        let out_ in
             while m text Link.next do
                 m.target@
                 let t:str in
                     t "://" contains? t "mailto:" starts_with? or not if
-                        out out @ t strlist_push !
+                        out_ t strlist_push out_!
                     end
                 end
             end
             m hfree
-            out @
+            out_
         end
     end
 end

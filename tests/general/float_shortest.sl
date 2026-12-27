@@ -45,7 +45,7 @@ end
 word main
     2024 seed!
     # the powers of 2, whose neighbours are not as far on both sides
-    1023 120 - 1023 121 + range 52 shl show end
+    1023 120 - 1023 121 + range j in j 52 shl show end
     900 for
         7 rnd match
             [0] => bits dup as float fnan? if drop 1 end

@@ -205,13 +205,17 @@ end
 
 #missing [*] -> [*, addr | len]
 word missing
-"[int -> int]
+"import gvars.sl
+[int -> int]
 word has 1 + end
 # (a comment that says nothing of it)
 word hasnt 1 end
 #old [*] -> [* | n]
 word old 1 end
-word hasnt2 1 end
+word __hasnt2 1 end
+# (these are not written with word)
+const ROOM 5
+global count
 word main 0 end
 "
 end
@@ -426,6 +430,26 @@ word main 0 end
     out "\tasks\t Fd\t\n" assert-contains
     out "\tsame\t\t\n" assert-contains
     out "\tchosen\t ?\t ptr int\n" assert-contains
+end
+
+test "--emit-types: the callers know better than arithmetic"
+    "import stdlib.sl
+import gvars.sl
+global room
+word rest 7 band end
+word inner + 1 + end
+word through 8 inner end
+word filled over + 1 - 7 c! end
+word count 7 band end
+word main
+    room rest puti room through ignore 16 alloc dup 16 filled drop 16 free 5 count puti
+    0
+end
+" "--emit-types" compiled ok
+    out "\trest\t ptr\t" assert-contains
+    out "\tthrough\t ptr\t" assert-contains
+    out "\tfilled\t ptr int\t ptr" assert-contains
+    out "\tcount\t int\t int" assert-contains
 end
 
 test "an :asm word with an empty body has the operands of its effect"

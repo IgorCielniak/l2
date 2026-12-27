@@ -390,7 +390,7 @@ end
 # A program on a pseudo-terminal, its output drawn on its screen (vt.sl),
 # the buffer's text the lines that went off it, then the screen's.
 struct Term
-    field pid 8
+    field pid Pid
     field fd 8                  # the master (-1 once its output ended)
     field w 8                   # the loop's watchers of the master and of the program's end
     field cw 8
@@ -6297,7 +6297,7 @@ word rec-path
     end
 end
 
-#rec-read [*, addr | len] -> [*, pid, text, text_len | ok]
+#rec-read [*, addr | len] -> [*, pid:Pid, text, text_len | ok]
 # A recovery copy: the pid of the lev that wrote it and its text (a new
 # string).
 word rec-read
@@ -6306,7 +6306,7 @@ word rec-read
         fa @ fn @ "lev-recover " starts_with? not if fa @ fn @ str_free 0 0 0 0 ret end
         fa @ fn @ 10 index_of_byte
         with e1 in
-            fa @ 12 + e1 @ 12 - parse_int not if drop 0 end
+            fa @ 12 + e1 @ 12 - parse_int not if drop 0 end as Pid
             # (its file's path on the second line, then the text)
             fa @ e1 @ + 1 + fn @ e1 @ - 1 - 10 index_of_byte e1 @ + 1 +
             with e2 in
@@ -6324,7 +6324,7 @@ global g_rec_pid                # in the process a crash writes a copy with: lev
 # The pid of the lev whose recovery copies these are.
 word rec-pid g_rec_pid @ dup 0 == if drop getpid end end
 
-#rec-other? [* | pid] -> [* | flag]
+#rec-other? [* | pid:Pid] -> [* | flag]
 # Whether the pid is another lev's that still runs.
 word rec-other? dup rec-pid != over 0 > and if 0 kill 0 == else drop 0 end end
 
@@ -6615,7 +6615,7 @@ word rec-notice
                 pa pn rec-read if
                     let pid ta tn in
                         pid rec-other? if
-                            b buf-name "another lev (pid " pid int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
+                            b buf-name "another lev (pid " pid as int int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
                         else
                             b.tb@ tb_text 2dup ta tn streq -rot str_free
                             if pa pn unlink drop
@@ -10732,7 +10732,7 @@ word asm-build
     let pa pn in
         pa pn path_dir
         let da dn in
-            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-asm-" strbuf_append
+            64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-asm-" strbuf_append
             pa pn path_base_of strbuf_append strbuf_detach
             let xa xn in
                 da dn xa xn path_join
@@ -11379,7 +11379,7 @@ word check-buf
         find-compiler
         b buf-abs
         let pa pn in
-            64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int 45 strbuf_append_char
+            64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int 45 strbuf_append_char
             pa pn path_base_of strbuf_append strbuf_detach
             2dup pa pn path_dir 2swap path_join 2swap str_free
             let xa xn in
@@ -11520,7 +11520,7 @@ struct Ls
     field conf 8
     field root 8                # the project's directory (a string it owns)
     field rootn 8
-    field pid 8
+    field pid Pid
     field infd 8                # its stdin, stdout and stderr (-1: closed)
     field outfd 8
     field errfd 8
@@ -12365,7 +12365,7 @@ word lsp-init-params
         s.root@ s.rootn@ lsp_path_to_uri
         let ua un in
             json_new_object
-            "processId" getpid json_new_int json_set
+            "processId" getpid as int json_new_int json_set
             "clientInfo" json_new_object "name" "lev" json_new_str json_set json_set
             "rootUri" ua un json_new_str json_set
             "rootPath" s.root@ s.rootn@ json_new_str json_set
@@ -12954,7 +12954,7 @@ word lsp-status
             g_lsp_servers @ swap da_get
             let s:Ls in
                 sb s lsp-name strbuf_append ": " strbuf_append s lsp-state-name strbuf_append
-                s.pid@ if " (pid " strbuf_append s.pid@ strbuf_append_int 41 strbuf_append_char end
+                s.pid@ if " (pid " strbuf_append s.pid@ as int strbuf_append_int 41 strbuf_append_char end
                 " in " strbuf_append s.root@ s.rootn@ strbuf_append 10 strbuf_append_char drop
             end
         end
@@ -19268,7 +19268,7 @@ word live-pids
                 2dup "l2-live-" starts_with? if 8 - swap 8 + swap parse_int else 2drop 0 0 end
                 if
                     # (not one whose program was killed)
-                    dup 0 kill 0 < if drop else pid! k 1 + k! end
+                    dup as Pid 0 kill 0 < if drop else pid! k 1 + k! end
                 else drop end
             end
             dl dl_free
@@ -19460,7 +19460,7 @@ word run-output
     g_run_out @ if g_run_out @ g_run_out_n @ ret end
     64 strbuf_new
     "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
-    "/lev-run-" strbuf_append getpid strbuf_append_int
+    "/lev-run-" strbuf_append getpid as int strbuf_append_int
     strbuf_detach g_run_out_n! g_run_out!
     g_run_out @ g_run_out_n @
 end
@@ -19694,7 +19694,7 @@ word ex-expand
     find-compiler
     cbuf buf-abs
     let pa pn in
-        64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-x-" strbuf_append
+        64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-x-" strbuf_append
         pa pn path_base_of strbuf_append strbuf_detach
         2dup pa pn path_dir 2swap path_join 2swap str_free
         let xa xn in

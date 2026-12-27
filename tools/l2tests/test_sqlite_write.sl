@@ -869,16 +869,22 @@ word step
     end
 end
 
+#_sq_put [*, fd:Fd, buf:ptr, n:int | off:int] -> [* | err:int]
 priority 1
 word _sq_put let fd buf n off in 0 fd off buf n step ?ret drop fd buf n off syscall.pwrite64 dup n == if drop 0 end end end
+#_sq_sync [* | fd:Fd] -> [* | err:int]
 priority 1
 word _sq_sync let fd in 1 fd 0 0 0 step ?ret drop 0 end end
+#_sq_cut [*, fd:Fd | size:int] -> [* | err:int]
 priority 1
 word _sq_cut let fd size in 2 fd size 0 0 step ?ret drop fd size syscall.ftruncate end end
+#_sq_make [*, path:str | mode:int] -> [* | fd:int]
 priority 1
-word _sq_make let path:str mode in 3 -1 0 0 0 step ?ret drop path O_RDWR O_CREAT bor O_TRUNC bor mode open_file end end
+word _sq_make let path:str mode in 3 -1 0 0 0 step ?ret drop path O_RDWR O_CREAT bor O_TRUNC bor mode open_file as int end end
+#_sq_remove [* | path:str] -> [* | err:int]
 priority 1
 word _sq_remove let path:str in 4 -1 0 0 0 step ?ret drop path unlink end end
+#_sq_sync_dir [* | path:str] -> [*]
 priority 1
 word _sq_sync_dir let path:str in 5 -1 0 0 0 step drop end end
 

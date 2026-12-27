@@ -103,7 +103,7 @@ end
 
 # A thread's calls
 struct TrThread
-    field tid int
+    field tid Pid
     field calls ptr             # (a dyn_arr of TrCall)
     field paused int            # how long it was held for the calls, in ns
     field stops int
@@ -1500,10 +1500,10 @@ callback void tr-on-int(int sig)
 word tr-on-tick drop end
 callback void tr-on-tick(int sig)
 
-#tr-waits? [* | tid:int] -> [* | flag]
+#tr-waits? [* | tid:Pid] -> [* | flag]
 # The thread sleeps in a system call.
 word tr-waits?
-    int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
     2dup ") S " contains? -rot str_free
 end
 

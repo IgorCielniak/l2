@@ -325,7 +325,7 @@ word lv-paths
     g_lv_base @ if ret end
     64 strbuf_new
     "TMPDIR" getenv drop dup 0 == if 2drop "/tmp" end strbuf_append
-    "/lev-live-" strbuf_append getpid strbuf_append_int strbuf_detach g_lv_basen! g_lv_base!
+    "/lev-live-" strbuf_append getpid as int strbuf_append_int strbuf_detach g_lv_basen! g_lv_base!
 end
 
 #lv-path [*, end | end_len] -> [*, path | path_len]
@@ -797,7 +797,7 @@ word lv-build
             end
             b buf-abs
             let pa pn in
-                64 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-live-" strbuf_append pa pn path_base_of strbuf_append strbuf_detach
+                64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-live-" strbuf_append pa pn path_base_of strbuf_append strbuf_detach
                 2dup pa pn path_dir 2swap path_join g_lv_copyn! g_lv_copy! str_free
                 g_lv_copy @ g_lv_copyn @ sb strbuf_str file_write sb strbuf_free
                 0 < if

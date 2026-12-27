@@ -1,6 +1,6 @@
 # errno - the Linux error numbers: constants, names and messages
 #
-#   "/nope" O_RDONLY 0 open_file      # -2
+#   "/nope" O_RDONLY 0 open_file as int      # -2
 #   dup errno_name puts               # ENOENT
 #   strerror puts                     # No such file or directory
 #

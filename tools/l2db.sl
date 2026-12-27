@@ -312,7 +312,7 @@ word out-back g_hidden @ if g_hidden @ close ignore 0 g_hidden! end end
 # A line said.
 word say put "\n" put end
 
-#say-int [* | n] -> [*]
+#say-int [* | n:int] -> [*]
 word say-int int>str put end
 
 #say-hex [* | n] -> [*]
@@ -322,10 +322,10 @@ word say-hex "0x" put int>hex put end
 #  The process
 # ---------------------------------------------------------------------------
 
-#pt [*, request:int, pid:int, addr:any | data:any] -> [* | result:int]
+#pt [*, request:int, pid:Pid, addr:any | data:any] -> [* | result:int]
 word pt g_core @ if core-pt else syscall.ptrace end end
 
-#peek [* | addr] -> [* | cell]
+#peek [* | addr:int] -> [* | cell]
 # The cell at the address in the program (0 when it cannot be read).
 word peek
     g_cell @ 0 !
@@ -371,7 +371,7 @@ end
 # which may wait for another.
 
 struct Thr
-    field tid int
+    field tid Pid
     field num int               # its number (thread N)
     field run int               # it runs (2: the main thread ended before the others)
     field sig int               # the signal it gets when it goes on
@@ -393,7 +393,7 @@ word thr-count g_thrs @ da_len end
 #thr-at [* | i] -> [* | thr]
 word thr-at g_thrs @ swap da_get end
 
-#thr-find [* | tid] -> [* | thr]
+#thr-find [* | tid:Pid] -> [* | thr]
 # The thread, or 0.
 word thr-find
     let id in
@@ -402,7 +402,7 @@ word thr-find
     end
 end
 
-#thr-new [* | tid] -> [* | thr]
+#thr-new [* | tid:Pid] -> [* | thr]
 # A thread (stopped) more.
 word thr-new
     Thr.size halloc
@@ -431,18 +431,18 @@ word thrs-clear
     g_thrs @ da_clear g_thrs! 0 g_thr_n!
 end
 
-#proc-path [*, pid, name | name_len] -> [*, addr | len]
+#proc-path [*, pid:Pid, name | name_len] -> [*, addr | len]
 # "/proc/PID/NAME".
-word proc-path let pid a n in "/proc/" pid int>str str_cat "/" str_cat a n str_cat end end
+word proc-path let pid a n in "/proc/" pid as int int>str str_cat "/" str_cat a n str_cat end end
 
-#task? [* | tid] -> [* | flag]
+#task? [* | tid:Pid] -> [* | flag]
 # A thread of the program has the id.
-word task? int>str "task/" 2swap str_cat g_pid @ -rot proc-path exists? end
+word task? as int int>str "task/" 2swap str_cat g_pid @ -rot proc-path exists? end
 
-#thr-gone? [* | tid] -> [* | flag]
+#thr-gone? [* | tid:Pid] -> [* | flag]
 # The main thread ended (a zombie until the others have).
 word thr-gone?
-    int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 1 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 1 ret end
     let a n in
         # (PID (NAME) STATE: a name may have a parenthesis)
         a n ")" last_index_of
@@ -567,7 +567,7 @@ global g_tickbuf                # the timer's, and what is asked of the kernel (
 word on-wait-tick drop end
 callback void on-wait-tick(int sig)
 
-#wait-for [* | pid] -> [*, pid | status]
+#wait-for [* | pid:Pid] -> [*, pid:Pid | status]
 # waitpid of a thread or process (-1: any) that is about to say something.
 # SIGINT, SIGTERM and SIGHUP are blocked while a program attached to has int3s
 # in it, or for wait-polled: so a wait that does not end is looked at each 100 ms.
@@ -793,7 +793,7 @@ word thrs-stop
     let d in
         d 0 < if ret end
         d dl_len for i in
-            d i dl_name parse_int drop
+            d i dl_name parse_int drop as Pid
             let id in
                 id thr-find not if
                     id wait-for
@@ -989,7 +989,7 @@ end
 # l2db ends: so does the program it started, one attached to goes on.
 word end-it g_attached @ if leave-it else kill-it end end
 
-#exe-of [* | pid] -> [*, addr | len]
+#exe-of [* | pid:Pid] -> [*, addr | len]
 # The path of the file the process runs (" (deleted)" after it when it is
 # no more there), "" when that cannot be known.
 word exe-of
@@ -1108,8 +1108,8 @@ word cannot-attach
         pid "status" proc-path file_read not if 2drop "" str_copy end
         let a n in
             a n "State:" status-field "Z" streq if "it ended (its parent has not taken note yet)" say ret end
-            a n "TracerPid:" status-field parse_int drop
-            let tr in tr if "it is debugged already, by process " put tr say-int " (" put tr exe-of put ")" say ret end end
+            a n "TracerPid:" status-field parse_int drop as Pid
+            let tr in tr if "it is debugged already, by process " put tr as int say-int " (" put tr exe-of put ")" say ret end end
             a n "Uid:" status-field parse_int drop syscall.geteuid
             let owner me in
                 owner me != me 0 != and if "it belongs to another user (" put owner say-int "): run l2db as that user or as root" say ret end
@@ -1147,7 +1147,7 @@ word status-field
     end
 end
 
-#thrs-seize [* | pid] -> [* | error]
+#thrs-seize [* | pid:Pid] -> [* | error]
 # Every thread of the process traced, and stopped.
 word thrs-seize
     let pid in
@@ -1160,7 +1160,7 @@ word thrs-seize
             let d in
                 d 0 < if drop -3 ret end
                 d dl_len for i in
-                    d i dl_name parse_int drop
+                    d i dl_name parse_int drop as Pid
                     let id in
                         id thr-find not if
                             # (refused: made by a traced one, and so traced already)
@@ -1223,19 +1223,19 @@ end
 #cmd-attach [*, addr | len] -> [*]
 # attach PID: a program that runs, stopped where it is.
 word cmd-attach
-    trim parse_int
+    trim parse_int swap as Pid swap
     let pid ok in
         ok pid 0 > and not if "attach PID: the number of a process (pgrep NAME, l2 live)" say ret end
         g_pid @ if "a program is debugged already (detach or kill ends that)" say ret end
-        pid "status" proc-path file_read not if 2drop "no process " put pid say-int "" say ret end
-        "Tgid:" status-field parse_int drop
-        let main_ in main_ pid != if pid say-int " is a thread of process " put main_ say-int ": attach " put main_ say-int "" say ret end end
+        pid "status" proc-path file_read not if 2drop "no process " put pid as int say-int "" say ret end
+        "Tgid:" status-field parse_int drop as Pid
+        let main_ in main_ pid != if pid as int say-int " is a thread of process " put main_ as int say-int ": attach " put main_ as int say-int "" say ret end end
         pid getpid == if "that is l2db itself" say ret end
         pid exe-of 2dup " (deleted)" ends_with? if 10 - end
         let xa xn in
             xn 0 == if pid -1 cannot-attach ret end
             pid "exe" proc-path elf_open dup if l2-elf? else drop 0 end not if
-                "process " put pid say-int " runs " put xa xn put ", which is not an L2 program l2db knows: it has no symbols of one (or was built with --strip)" say ret
+                "process " put pid as int say-int " runs " put xa xn put ", which is not an L2 program l2db knows: it has no symbols of one (or was built with --strip)" say ret
             end
             unload pid "exe" proc-path load not if ret end
             pid thrs-seize
@@ -1251,7 +1251,7 @@ word cmd-attach
                 0 g_said! t look-at t.tid@ g_said!
             end
             1 g_ran! "attach" reason 0 g_hide!
-            "Attached to " put pid say-int ", " put xa xn put
+            "Attached to " put pid as int say-int ", " put xa xn put
             thr-count 1 > if " (" put thr-count say-int " threads)" put end ", stopped in" say
             cmd-where
             # (list's place: the innermost line of the program)
@@ -1282,7 +1282,7 @@ word cmd-threads
             i thr-at
             let t:Thr in
                 t.tid@ was == if "* " else "  " end put
-                t.num@ say-int "  " put t.tid@ say-int "  " put
+                t.num@ say-int "  " put t.tid@ as int say-int "  " put
                 t.run@ 2 == if "(ended)" say
                 else
                     t look-at

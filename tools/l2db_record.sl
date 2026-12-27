@@ -56,7 +56,7 @@ const W_END 255                 # (no more)
 
 # A copy
 struct Ck
-    field pid 8
+    field pid Pid
     field ev 8                  # the next system call's number
     field from 8                # the copy before (0: none), and
     field ways 8                # the way from it to this one,
@@ -688,7 +688,7 @@ end
 # The copy after one of g_rc_cks (0: it is the last).
 word ck-after ck-index 1 + dup ck-count < if g_rc_cks @ swap da_get else drop 0 end end
 
-#kb-of [*, pid, name | name_len] -> [* | kb]
+#kb-of [*, pid:Pid, name | name_len] -> [* | kb]
 # A line of its /proc/PID/smaps_rollup.
 word kb-of
     let p na nn in
@@ -707,11 +707,11 @@ word kb-of
     end
 end
 
-#proc-file [*, pid, name | name_len] -> [*, addr, len | ok]
+#proc-file [*, pid:Pid, name | name_len] -> [*, addr, len | ok]
 # Its /proc/PID/name, a new string.
 word proc-file
     let p na nn in
-        64 strbuf_new "/proc/" strbuf_append p strbuf_append_int "/" strbuf_append na nn strbuf_append
+        64 strbuf_new "/proc/" strbuf_append p as int strbuf_append_int "/" strbuf_append na nn strbuf_append
         let sb in sb strbuf_str file_read sb strbuf_free end
     end
 end
@@ -944,7 +944,7 @@ word sys-kept
     end
 end
 
-#out-add [*, mem, address | len] -> [* | mem]
+#out-add [*, mem:ptr, address | len] -> [* | mem:ptr]
 # What the kernel wrote there kept: the address, the length, the bytes.
 word out-add
     let m a n in

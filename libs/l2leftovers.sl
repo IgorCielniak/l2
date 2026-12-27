@@ -101,15 +101,15 @@ word __random?
     end
 end
 
-#scratch_fits [*, name:str | pattern:str] -> [* | pid:int]
+#scratch_fits [*, name:str | pattern:str] -> [* | pid:Pid]
 # Whether the name is one of the pattern: the process id in it, 0 with none, -1 when it is not.
 word scratch_fits
     let n:str pat:str in
         pat '#' index_of_byte let i in
             i 0 >= if
-                n pat.ptr i starts_with? not if -1 ret end
+                n pat.ptr i starts_with? not if -1 as Pid ret end
                 i while dup n.len < if n.ptr over + c@ is_digit? else 0 end do 1 + end let e in
-                    e i == if -1 ret end
+                    e i == if -1 as Pid ret end
                     n.ptr e + n.len e - pat.ptr i 1 + + pat.len i 1 + - let rest:str want:str in
                         want "-*" streq if
                             rest "-" starts_with? if rest.ptr 1 + rest.len 1 - __random? else 0 end
@@ -117,15 +117,15 @@ word scratch_fits
                             # (lev-live-PID and lev-hex-PID have an ending)
                             rest want streq want.len 0 == rest "." starts_with? and or
                         end
-                        not if -1 ret end
+                        not if -1 as Pid ret end
                     end
-                    n.ptr i + e i - parse_int drop
+                    n.ptr i + e i - parse_int drop as Pid
                 end
                 ret
             end
         end
         pat.len 1 - let i in
-            n pat.ptr i starts_with? if n.ptr i + n.len i - __random? else 0 end if 0 else -1 end
+            n pat.ptr i starts_with? if n.ptr i + n.len i - __random? else 0 end if 0 else -1 end as Pid
         end
     end
 end

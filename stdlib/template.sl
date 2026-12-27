@@ -44,25 +44,25 @@ import ct_store.sl
 #  The words of the kinds without their own
 # ---------------------------------------------------------------------------
 
-#int.eq [*, a | b] -> [* | flag:flag]
+#int.eq [*, a:any | b:any] -> [* | flag:flag]
 word int.eq == end
 
-#int.less [*, a | b] -> [* | flag:flag]
+#int.less [*, a:any | b:any] -> [* | flag:flag]
 # a is less than b, as signed numbers.
 word int.less < end
 
-#int.hash [* | v] -> [* | hash:int]
+#int.hash [* | v:any] -> [* | hash:int]
 # The same for the same number, not negative; its low bits depend on all of v's.
 word int.hash
     dup 32 shr bxor 0x9e3779b97f4a7c15 * dup 32 shr bxor 0x7fffffffffffffff band
 end
 wrapping
 
-#ptr.eq [*, a | b] -> [* | flag:flag]
+#ptr.eq [*, a:ptr | b:ptr] -> [* | flag:flag]
 # The same address.
 word ptr.eq == end
 
-#ptr.hash [* | v] -> [* | hash:int]
+#ptr.hash [* | v:ptr] -> [* | hash:int]
 word ptr.hash int.hash end
 
 # ---------------------------------------------------------------------------

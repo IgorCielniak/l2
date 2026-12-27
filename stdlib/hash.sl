@@ -65,7 +65,7 @@ __hash_emit_data
 
 #fnv1a64_update [*, hash:int, addr:ptr | len:int] -> [* | hash:int]
 # Feeds len more bytes into an FNV-1a hash (start from FNV1A64_INIT).
-:asm fnv1a64_update [*, hash:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | hash2:rax] {
+:asm fnv1a64_update [*, hash:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | hash2:int:rax] {
     mov rdx, 0x100000001b3 ; the FNV prime
     test rcx, rcx
     jz .done
@@ -91,7 +91,7 @@ end
 #crc32_update [*, crc:int, addr:ptr | len:int] -> [* | crc:int]
 # Feeds len more bytes into a CRC-32 (IEEE 802.3, as zlib's crc32): start
 # from 0, and the result of each call goes into the next.
-:asm crc32_update [*, crc:int:r9, addr:ptr:rsi | len:int:r8] -> [* | crc2:rax] {
+:asm crc32_update [*, crc:int:r9, addr:ptr:rsi | len:int:r8] -> [* | crc2:int:rax] {
     lea rdi, [rel l2_crc32_table]
     cmp dword [rdi + 8192], 0
     jne .ready
@@ -1071,7 +1071,7 @@ end
 
 #adler32_update [*, adler:int, addr:ptr | len:int] -> [* | adler:int]
 # Adds the bytes to an Adler-32 checksum (start from 1).
-:asm adler32_update [*, adler:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | adler2:rax] {
+:asm adler32_update [*, adler:int:rax, addr:ptr:rsi | len:int:rcx] -> [* | adler2:int:rax] {
     movzx r8d, ax                  ; the sum of the bytes
     shr eax, 16
     mov r9d, eax                   ; the sum of those sums

@@ -22,6 +22,7 @@ struct Found
     field zero int          # an output: 0 on some way
     field sum int           # a number is added to it
     field given int         # what the callers give it (-1: more than one kind)
+    field guess int         # its kind is arithmetic's: the callers know better
 end
 
 #kx-table [* | entry:Entry] -> [* | founds:ptr]
@@ -103,7 +104,8 @@ word kx-used
         c kx-arg? k 0xffff band 0 != and not if ret end
         c kx-sum? not if c kx-first k sure kx-note ret end
         k kx-address? if
-            c kx-first K-PTR 1 kx-note c kx-second K-INT 1 kx-note
+            # (with a number known added to it, it is the address)
+            c kx-first K-PTR c kx-second if 1 else 2 end kx-note c kx-second K-INT 1 kx-note
         elif k kd-form 1 == if
             c kx-first K-INT 1 kx-note c kx-second K-INT 1 kx-note
         end
@@ -121,7 +123,10 @@ end
 #kx-given [*, i:int | c] -> [*]
 # The word called (kw-callee) gets the value as its input i, of no kind known.
 word kx-given
-    dup KC-ZERO band if drop 0 else kc-one kc-id end
+    dup KC-ZERO band if drop 0
+    # (a global's name, a word's address)
+    elif dup KC-WORD band 0 != over kc-one kc-id 0 == and if drop K-PTR
+    else kc-one kc-id end
     let i k in
         k 0 == if ret end
         kw-callee @ kx-table
@@ -131,6 +136,13 @@ word kx-given
             let f:Found in f.given@ if f.given@ k kx-both else k end f.given! end
         end
     end
+end
+
+#kx-guess? [* | i:int] -> [* | flag]
+# The kind of input i of the word called is a guess.
+word kx-guess?
+    kw-callee @ kx-table
+    let i fs in fs if fs i Found.[] Found.guess@ else 0 end end
 end
 
 #kx-text [*, c1, c2 | kind] -> [*]
@@ -191,6 +203,17 @@ word kx-compare
         b KC-LIT band if
             o.a@ c@ dup '<' == swap '>' == or if a K-INT 1 kx-used end
         else a b kc-id 2 kx-used end
+    end
+end
+
+#kx-round-start [*] -> [*]
+# What the callers give is found anew: before, it may have been a guess.
+word kx-round-start
+    nwords @ for i in
+        i 8 * kx-tab @ + @ i 8 * kf-tab @ + @
+        let fs s:Sig in
+            fs s 100 >= and if s.ins@ 0xffffffff band for k in fs k Found.[] 0 Found.given! end end
+        end
     end
 end
 
@@ -274,6 +297,8 @@ word kx-sigs
                             n 0 >= m 0 >= and n 60 < and m 60 < and e fx-read fx-ok @ not and if n m kx-blank-sig else 1 end
                         end
                     end
+                    # (a global's name)
+                    dup 100 >= if dup Sig.ins@ 0 == over Sig.outs@ 1 == and else 0 end if e.name@ e.name_len@ gv-global? if dup 0 kf-cell K-PTR SigCell.kind! end end
                     i 8 * kf-tab @ + swap !
                 end
             end
@@ -327,6 +352,8 @@ word kx-with-given
         g 0 == g k == or g -1 != g 0xffff band K-STR == and or if k ret end
         # (a kind over int, a descriptor: with arithmetic it is a number)
         k K-INT == sure 1 == and if g -1 == if 0 elif g kd-form 4 == g kc-root K-INT == and if k else g end ret end
+        # (nor is a sum of two an address where a number is given)
+        k kx-address? sure 1 == and if g -1 == if 0 ret end g kd-form 1 == if g ret end end
         k kx-address? k kc-id K-PTR != and if
             g -1 == if K-PTR ret end
             g kx-address? g k kd-under? not and k g kd-under? not and if K-PTR ret end
@@ -376,14 +403,20 @@ word kx-apply
                                 end
                                 f.sure@ f.given@ kx-with-given
                                 c.kind!
+                                f.sure@ 1 == if 1 f.guess! end
+                            # (what the callers give is known by now)
+                            elif f.guess@ f.given@ 0 != and if
+                                c.kind@ 1 f.given@ kx-with-given c.kind!
                             end
                             # (a number is added to it: one too, or an address if
                             # that is what it is given)
                             kx-level @ 0 <= f.sum@ 0 != and c.kind@ 0 == and f.sure@ 0 == and if
                                 f.given@ kx-address? f.given@ 0 > and if K-PTR elif f.given@ -1 != if K-INT else 0 end
                                 c.kind!
+                                1 f.guess!
                             end
-                            own c.kind@ 0 == and f.sure@ 0 == and f.given@ 0 > and if f.given@ c.kind! end
+                            # (an :asm word that only moves it takes anything)
+                            own c.kind@ 0 == and f.sure@ 0 == and dict i Entry.[] Entry.flags@ 16 band 0 == and f.given@ 0 > and if f.given@ c.kind! end
                         end
                     end
                     nout for k in

@@ -2068,7 +2068,7 @@ word of-this-test
     end
 end
 
-#stays-behind [* | test:int] -> [*]
+#stays-behind [* | test:Pid] -> [*]
 # A process beside the test: when the test ended, in whatever way, it ends
 # what the test started and removes its place.  (A server is a session of its
 # own, so nothing else would end it.)
@@ -2133,7 +2133,7 @@ word types let master:Fd keys:str in keys unescape let t:str in master t write_a
 
 #on-terminal [*, args:str | q:Quot] -> [*]
 # Runs the program on a terminal of 20 rows and 80 columns with a plain shell:
-# q [*, vt:VT, master:Fd | pid:int] -> [*] is to end it.
+# q [*, vt:VT, master:Fd | pid:Pid] -> [*] is to end it.
 word on-terminal
     let given:str q in
         a-place
@@ -2153,24 +2153,24 @@ word on-terminal
     end
 end
 
-#alive? [* | pid:int] -> [* | flag:flag]
+#alive? [* | pid:Pid] -> [* | flag:flag]
 # Whether the process is there and no zombie.
 word alive?
     let pid in pid mux_stat let state group sid ok in ok if state 'Z' != else 0 end end end
 end
 
-#ends? [* | pid:int] -> [* | flag:flag]
+#ends? [* | pid:Pid] -> [* | flag:flag]
 # Waits for it to be gone.
 word ends? let pid in 1000 for pid alive? not if 1 ret end 10 sleep_ms end 0 end end
 
-#is-the-sleep? [* | pid:int] -> [* | flag:flag]
+#is-the-sleep? [* | pid:Pid] -> [* | flag:flag]
 word is-the-sleep?
     "/proc/%d/cmdline" sprintf let path:str in
         path file_read ignore let line:str in line "sleep" starts_with? line str_free path str_free end
     end
 end
 
-#said-pid [*, vt:VT, master:Fd | name:str] -> [* | pid:int]
+#said-pid [*, vt:VT, master:Fd | name:str] -> [* | pid:Pid]
 # The number after `NAME=` on the screen.
 word said-pid
     let vt:VT master:Fd name:str in
@@ -2182,13 +2182,13 @@ word said-pid
                         from s.ptr s.len + from - '>' str_cut let n:str rest:str closed in n parse_int closed and end
                     end
                     s str_free
-                end if want str_free ret end
+                end if as Pid want str_free ret end
                 drop
                 vt master 20 hears
             end
             want str_free
         end
-        0
+        0 as Pid
     end
 end
 
@@ -2274,10 +2274,10 @@ word mux-ok mux ok out end
 #mux-fails [* | args:str] -> [* | err:str]
 word mux-fails mux code 0 != assert-true err end
 
-#server-pid [*] -> [* | pid:int]
+#server-pid [*] -> [* | pid:Pid]
 # 0 for none.
 word server-pid
-    "display-message -p #{pid}" mux code if 0 else out trim parse_int drop end
+    "display-message -p #{pid}" mux code if 0 else out trim parse_int drop as Pid end
 end
 
 #with-server [* | q:Quot] -> [*]
@@ -2294,7 +2294,7 @@ word with-server
 end
 
 #attached [*, args:str, rows:int, cols:int | q:Quot] -> [*]
-# Runs the program on a terminal: q [*, vt:VT, master:Fd | pid:int] -> [*] is
+# Runs the program on a terminal: q [*, vt:VT, master:Fd | pid:Pid] -> [*] is
 # to end it.
 word attached
     let given:str rows cols q in
@@ -2499,7 +2499,7 @@ test "the end of the server ends all programs but those that ignore a hang-up"
         "capture-pane -p" "shell>" until-out
         "send-keys" mux-cmd "trap '' HUP TERM; sleep 1000 & echo a$((40+2))b; while :; do sleep 1; done" cmd_arg "Enter" cmd_arg run ok
         "capture-pane -p" "a42b" until-out
-        "display-message -p #{pane_pid}" mux-ok trim parse_int drop server-pid let sh_ server in
+        "display-message -p #{pane_pid}" mux-ok trim parse_int drop as Pid server-pid let sh_ server in
             "kill-server" mux-ok "" assert-str=
             sh_ ends? assert-true
             server ends? assert-true

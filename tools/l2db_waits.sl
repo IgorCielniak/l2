@@ -104,7 +104,7 @@ word wt-lib?
     end
 end
 
-#wt-user-at [*, rip, hide, stack, cells | live] -> [*, address, hide | ok]
+#wt-user-at [*, rip, hide:int, stack:ptr, cells | live] -> [*, address, hide:int | ok]
 # The first frame in the user's own files, from the code at rip on through
 # the return addresses in the cells (live: they are in the program).
 word wt-user-at
@@ -129,7 +129,7 @@ word wt-user-at
                 begin
                     i 1 + i!
                     i n >= if 0 0 0 ret end
-                    p i 8 * + live if peek else @ end
+                    p i 8 * + live if as int peek else @ end
                     let v in v g_text_lo @ > v g_text_hi @ <= and if v 1 - a! break end end
                 again
             again
@@ -139,7 +139,7 @@ end
 
 #wt-user-now [*] -> [*, address, hide | ok]
 # ... of the thread whose registers g_regs has.
-word wt-user-now rip g_hide @ rsp 512 g_base_rsp @ rsp - 8 / 0 max min 1 wt-user-at end
+word wt-user-now rip g_hide @ rsp as ptr 512 g_base_rsp @ rsp - 8 / 0 max min 1 wt-user-at end
 
 #wt-place-put [*, address | hide] -> [*]
 # "at FILE:LINE (WORD)", or "in WORD".

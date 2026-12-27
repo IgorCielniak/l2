@@ -106,7 +106,7 @@ word binding
             fd tcp_check
             fd sock_close
             # nobody listens on the port any more
-            sa tcp_connect_sa puti cr
+            sa tcp_connect_sa as int puti cr
         end
         # listen on a UDP socket: EOPNOTSUPP
         AF_INET SOCK_DGRAM sock_open
@@ -187,7 +187,7 @@ word udp
     # a port bound twice
     INADDR_LOOPBACK 0 udp_bind
     let fd in
-        INADDR_LOOPBACK fd sock_local_port udp_bind puti cr
+        INADDR_LOOPBACK fd sock_local_port udp_bind as int puti cr
         fd sock_close
     end
     16 alloc
@@ -196,7 +196,7 @@ word udp
         ip6 0 udp6_bind ip6 0 udp6_bind udp_pair
         ip6 0 udp6_bind
         let fd in
-            ip6 fd sock_local_port udp6_bind puti cr
+            ip6 fd sock_local_port udp6_bind as int puti cr
             fd sock_close
         end
         ip6 16 free

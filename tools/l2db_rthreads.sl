@@ -63,7 +63,7 @@ const WT_FUTEX 'f'              # none of those: a futex
 # A thread
 struct Rt
     field num 8                 # its number (thread N)
-    field tid 8
+    field tid Pid
     field st 8                  # RT_...
     field pend 8                # what waitpid said of it
     field ctid 8                # the cell that is 0 when it ends (0: none)
@@ -389,10 +389,10 @@ word rt-exit
     end
 end
 
-#rt-zombie? [* | tid] -> [* | flag]
+#rt-zombie? [* | tid:Pid] -> [* | flag]
 word rt-zombie? rt-state dup 0 == swap 'Z' == or end
 
-#rt-state [* | tid] -> [* | letter]
+#rt-state [* | tid:Pid] -> [* | letter]
 # What the kernel says it does: 'S' it waits, 'R' it runs, 't' it stands,
 # 'Z' it has ended; 0 when it is gone.
 word rt-state
@@ -1736,7 +1736,7 @@ end
 word rt-thread-say
     let t:Rt in
         rt-set nip t.num@ == if "* " else "  " end put
-        t.num@ say-int "  " put t.tid@ say-int "  " put
+        t.num@ say-int "  " put t.tid@ as int say-int "  " put
         rip g_hide @ frame-put wt-from "" say
     end
 end

@@ -67,15 +67,15 @@ word main
     dup "id" json_get json_int puti space                       # 7: the first of two
     dup "list" json_get json_len puti space                     # 3
     dup "list" json_get 2 json_at json_int puti space           # 30
-    dup "list" json_get 3 json_at puti space                    # 0: out of range
-    dup "list" json_get -1 json_at puti space                   # 0
+    dup "list" json_get 3 json_at as int puti space                    # 0: out of range
+    dup "list" json_get -1 json_at as int puti space                   # 0
     dup "obj" json_get "k" json_get json_str write_buf space    # v
     dup "nope" json_get "k" json_get 0 json_at json_type puti space    # -1: missing all the way
     dup "obj" json_get json_type puti space                     # 6
     dup json_len puti space                                     # 4
     dup 1 json_key_at write_buf space                           # list
     dup 9 json_key_at nip puti space                            # 0
-    dup "list" json_get "x" json_get puti cr                    # 0: not an object
+    dup "list" json_get "x" json_get as int puti cr                    # 0: not an object
     json_free
     "[\"s\", 5, true, null, 1.25]" json_parse
     0 while dup 5 < do
@@ -123,7 +123,7 @@ word main
     # ── into an arena of the caller's ──
     4096 arena_new_heap
     dup arena_mark
-    over "[1, {\"a\": \"b\"}" json_parse_in puti space          # 0: an error
+    over "[1, {\"a\": \"b\"}" json_parse_in as int puti space          # 0: an error
     over arena_mark == puti space                               # 1: the arena as it was
     dup "[1, {\"a\": \"bc\"}]" json_parse_in
     "q" json_new_str json_push                                  # a heap node in it
@@ -168,7 +168,7 @@ word main
         buf 512 91 memset_bytes buf 512 + 512 93 memset_bytes
         buf 1024 json_parse dup 0 != puti space json_free
         buf 513 91 memset_bytes buf 513 + 513 93 memset_bytes
-        buf 1026 json_parse puti space json_error write_buf space json_error_pos puti cr
+        buf 1026 json_parse as int puti space json_error write_buf space json_error_pos puti cr
         buf 2048 free
     end
 

@@ -17,7 +17,7 @@ word show dup dec_to_str 2dup write_buf str_free space dec_free end
 word num dec_parse not if "not a number" puts end end
 
 #try_text [*, addr:ptr | len:int] -> [*]
-word try_text dec_parse if show else "refused:" write_buf int>str write_buf space end end
+word try_text dec_parse if show else "refused:" write_buf as int int>str write_buf space end end
 
 #pays [*, total:Dec | days:int] -> [*]
 # A total over some days, to the cent, and what the rounding leaves over.

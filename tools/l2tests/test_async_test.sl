@@ -303,10 +303,10 @@ end
     out "012345" starts_with? 0 assert=
 end
 
-#ended? [* | pid:int] -> [* | flag:flag]
+#ended? [* | pid:Pid] -> [* | flag:flag]
 # No such process, or one that is only still to be waited for.
 word ended?
-    int>str let n:str in
+    as int int>str let n:str in
         "/proc/" n str_cat "/stat" str_cat file_read not if 2drop 1 ret end
         let t:str in t ") Z" contains? end
     end
@@ -335,7 +335,7 @@ end
                 c pid cmd_wait_status drop
                 pids strlist_len 2 assert=
                 2 for i in
-                    pids i strlist_get parse_int assert-true let p in
+                    pids i strlist_get parse_int assert-true as Pid let p in
                         500 for p ended? if break end 20 sleep_ms end
                         p ended? dup not if p SIGKILL kill ignore end
                         assert-true

@@ -382,7 +382,7 @@ end
 #  What killed programs left
 # ---------------------------------------------------------------------------
 
-#pid_gone? [* | pid:int] -> [* | flag:flag]
+#pid_gone? [* | pid:Pid] -> [* | flag:flag]
 # No process has the id, of no user.
 word pid_gone? 0 syscall.kill -3 == end
 
@@ -402,7 +402,7 @@ word socket_refused?
     end
 end
 
-#live_dead? [*, path:str | pid:int] -> [* | flag:flag]
+#live_dead? [*, path:str | pid:Pid] -> [* | flag:flag]
 # The socket of a --live program with that process id is the user's, and the
 # program is gone.  (The id may be another process's by now: nobody listens
 # then.  A program that starts has its socket a moment before it listens.)
@@ -425,7 +425,7 @@ word live_dead_remove
                     name "l2-live-" starts_with? if name.ptr 8 + name.len 8 - parse_int else 0 0 end let pid ok in
                         ok not if continue end
                         d name path_join let p:str in
-                            p pid live_dead? if p unlink 0 == if n 1 + n! end end
+                            p pid as Pid live_dead? if p unlink 0 == if n 1 + n! end end
                             p str_free
                         end
                     end
@@ -449,7 +449,7 @@ word __temp_dead_remove
                         k 0 == if continue end
                         k while dup name.len < if name.ptr over + c@ is_digit? else 0 end do 1 + end let e in
                             name.ptr k + e k - parse_int let pid ok in
-                                ok if pid pid_gone? else 0 end not if continue end
+                                ok if pid as Pid pid_gone? else 0 end not if continue end
                             end
                         end
                         d name path_join let p:str in

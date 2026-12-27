@@ -11,7 +11,7 @@ import ./l2top.sl
 import ./bpf_net.sl
 
 # What each process had sent and received at the read before.
-make NetHad Map(int NetUse)
+make NetHad Map(Pid NetUse)
 global __net_had
 
 #top_net_open [* | t:Top] -> [*]
@@ -32,7 +32,7 @@ word top_net_open
     end
 end
 
-#__net_grew [*, pid:int, sent:int | received:int] -> [*, sent:int | received:int]
+#__net_grew [*, pid:Pid, sent:int | received:int] -> [*, sent:int | received:int]
 # What came since the read before.
 word __net_grew
     let pid sent received in
@@ -48,7 +48,7 @@ word __net_grew
     end
 end
 
-#__net_ended [* | pid:int] -> [*]
+#__net_ended [* | pid:Pid] -> [*]
 # Its number may be given again.
 word __net_ended
     let pid in

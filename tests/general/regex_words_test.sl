@@ -45,7 +45,7 @@ word main
         "year" d.year@ show "month" d.month@ show "day" d.day@ show "all" d.all@ show
         d.year@ parse_int drop 1 + puti cr
     end
-    "none" Date.search puti " " write_buf "none" Date.matches? puti " " write_buf TEXT Date.matches? puti cr
+    "none" Date.search as int puti " " write_buf "none" Date.matches? puti " " write_buf TEXT Date.matches? puti cr
     # every match, in a place of our own
     Pair.size halloc dup Pair.size memzero let m:Pair in
         while m TEXT Pair.next do

@@ -52,7 +52,7 @@ word made_gzip
         sb strbuf_str GzipHead.parse let g:GzipHead in 64 strbuf_new g GzipHead.show dup strbuf_str puts strbuf_free g GzipHead.free end
         # (its header damaged: its own check tells)
         sb strbuf_data 14 + 'E' c!
-        sb strbuf_str GzipHead.parse puti " " write_buf format_error puts
+        sb strbuf_str GzipHead.parse as int puti " " write_buf format_error puts
         h GzipHead.free sb strbuf_free
     end
 end
@@ -77,8 +77,8 @@ word zips
             end
             z ZipFile.free
         end
-        a n 40 - ZipFile.parse puti " " write_buf format_error puts
-        a 10 ZipFile.parse puti " " write_buf format_error puts
+        a n 40 - ZipFile.parse as int puti " " write_buf format_error puts
+        a 10 ZipFile.parse as int puti " " write_buf format_error puts
     end
 end
 
@@ -96,7 +96,7 @@ word pngs
         end
         # (a byte of the second chunk's data)
         a 45 + let p in p p c@ 1 bxor c! end
-        a n PngFile.parse puti " " write_buf format_error puts
+        a n PngFile.parse as int puti " " write_buf format_error puts
         format_error_at puti cr
     end
 end
@@ -122,10 +122,10 @@ word dnses
                     sb strbuf_str DnsMessage.parse let g:DnsMessage in
                         256 strbuf_new g DnsMessage.show dup strbuf_str puts strbuf_free g DnsMessage.free
                     end
-                    sb strbuf_str 1 - DnsMessage.parse puti " " write_buf format_error puts
+                    sb strbuf_str 1 - DnsMessage.parse as int puti " " write_buf format_error puts
                     # (a name that does not end)
                     sb strbuf_data 12 + 63 c!
-                    sb strbuf_str DnsMessage.parse puti " " write_buf format_error puts
+                    sb strbuf_str DnsMessage.parse as int puti " " write_buf format_error puts
                     r DnsMessage.free a DnsRecord.free sb strbuf_free
                 end
                 m DnsMessage.free
@@ -144,7 +144,7 @@ word main
     ZIP decoded let a n in a n zips a hfree end
     PNG decoded let a n in a n pngs a hfree end
     dnses
-    "Pngfile" format_named puti cr
+    "Pngfile" format_named as int puti cr
     "PngFile" format_named &PngFile.fields == puti cr
     0
 end

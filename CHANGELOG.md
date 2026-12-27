@@ -15,6 +15,8 @@ l2c's said `(l2c)`).
   the word leaves. A loop of any number of rounds that leaves cells is told when the effect says how many (in a comment too: a warning); `...` is
   any number. The REPL checks each input: a word with a wrong effect is not defined, a call with a wrong type is a warning.
 - `kind Errno int error`: a kind whose values say that something failed. `bool` is another name of `flag`, and `type NAME BASE` of `kind NAME BASE`.
+- `puti`, `putu`, `memeq`, the hash words and others in assembly check what they are given: `1.5 puti`, a printed address and a printed `Fd` are told (`fd as int puti`).
+- `kind Pid int` in `linux.sl`: a process's or thread's id (`fork`, `waitpid`, `kill`, `cmd_spawn`, ...). A number from a text or a file is one with `as Pid`.
 - `--emit-types` prints the types of what each word takes and leaves, found in its code and its callers.
 - The stack check and the kinds follow a `match` through each of its clauses, and a call with a literal format (`"%d of %s" printf`) by what the format takes: a word with one was taken at its comment's word before. That
   found mistakes here: `l2 extract` could not take a list `[ a b ]` out of a word, and what a sandboxed `fuzz.sl` run tells of a system call it has no name for was wrong.

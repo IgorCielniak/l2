@@ -655,7 +655,7 @@ struct Trial
     field name str
     field options str
     field source str
-    field pid int
+    field pid Pid
     field out Fd
     field cmd ptr
 end
@@ -823,7 +823,7 @@ end
 
 #fnv2 [*, addr:ptr, n:int, h:int | h2] -> [*, h' | h2']
 # As the compiler names a file of the build cache by what is in it (its bc-fnv2).
-:asm fnv2 [*, addr:ptr:rsi, n:int:rcx, h:r8 | h2:r9] -> [*, h':r8 | h2':r9] {
+:asm fnv2 [*, addr:ptr:rsi, n:int:rcx, h:int:r8 | h2:r9] -> [*, h:r8 | h2:r9] {
     mov rdx, 1099511628211
     test rcx, rcx
     jle .done
@@ -1071,7 +1071,7 @@ word check-processes
                                 # (the id is the first number of the line)
                                 names name strlist_has? not if continue end
                                 state "Z" starts_with? if continue end
-                                parent reaper? not if continue end
+                                parent as Pid reaper? not if continue end
                                 pid "/proc/%d" sprintf lstat st-uid g_uid @ == and not if continue end
                                 name "find" streq if pid find-program? not if continue end end
                                 name "l2mux" streq if
@@ -1090,7 +1090,7 @@ word check-processes
     end
 end
 
-#reaper? [* | pid:int] -> [* | flag:flag]
+#reaper? [* | pid:Pid] -> [* | flag:flag]
 # Whether a process only takes over those whose parent has ended.  (In a container
 # process 1 may be a shell, which started them.)
 word reaper?
@@ -1099,13 +1099,13 @@ word reaper?
     end
 end
 
-#find-program? [* | pid:int] -> [* | flag:flag]
+#find-program? [* | pid:Pid] -> [* | flag:flag]
 # The program that l2 find built, not find(1).
 word find-program?
     "/proc/%d/exe" sprintf let p:str in g_reader @ p proc_link if "/l2/find/" contains? else 2drop 0 end end
 end
 
-#mux-reachable? [* | pid:int] -> [* | flag:flag]
+#mux-reachable? [* | pid:Pid] -> [* | flag:flag]
 # Whether a server's socket is still where its clients look: its number is in
 # /proc/net/unix with the path.
 word mux-reachable?

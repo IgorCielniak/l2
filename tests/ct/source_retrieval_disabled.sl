@@ -7,6 +7,6 @@ word source_probe
 end
 
 word main
-    "source_probe" meta-runtime-get-source puti cr puti cr
+    "source_probe" meta-runtime-get-source puti cr as int puti cr
     0
 end

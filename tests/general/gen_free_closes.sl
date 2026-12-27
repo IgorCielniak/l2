@@ -186,7 +186,7 @@ word main
         gen_free
         arena_current == puti cr
     end
-    arena_current puti cr
+    arena_current as int puti cr
     # (nothing is left behind: at most 256 tries run at once)
     0 300 for &plain gen_new dup gen_next drop swap gen_free + end puti cr
     600 for &quiet gen_new dup gen_next 2drop gen_free end

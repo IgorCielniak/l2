@@ -10,7 +10,7 @@ enum Big a 0x100 b end
 enum Shade dark_red light_blue end
 enum One only end
 
-#show [* | n] -> [*]
+#show [* | n:any] -> [*]
 word show puti 32 putc end
 
 #temperature [* | c] -> [*]

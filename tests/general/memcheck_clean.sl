@@ -19,7 +19,7 @@ word main
     100 hrealloc dup @ puti cr           # 7
     8 hrealloc dup @ puti cr             # 7
     hfree
-    0 24 hrealloc 0 hrealloc puti cr     # a block and its free: 0
+    0 24 hrealloc 0 hrealloc as int puti cr     # a block and its free: 0
     # sma
     10 salloc dup 9 + 65 c! 4000 srealloc dup 9 + c@ puti cr sfree   # 65
     # blk: a small block grown into a mapping and back

@@ -175,14 +175,14 @@ word main
     -9223372036854775807 1 - big_from_int p cr
     "7" big_parse drop dup 100 big_pow p big_free cr
     "-3" big_parse drop dup 5 big_pow p big_free cr
-    "" big_parse puti puti cr
-    "-" big_parse puti puti cr
-    "12a" big_parse puti puti cr
-    "+" big_parse puti puti cr
-    " 1" big_parse puti puti cr
+    "" big_parse puti as int puti cr
+    "-" big_parse puti as int puti cr
+    "12a" big_parse puti as int puti cr
+    "+" big_parse puti as int puti cr
+    " 1" big_parse puti as int puti cr
     "+42" big_parse drop p cr
     "-0" big_parse drop p cr
-    "1" big_parse drop "0" big_parse drop 2dup big_divmod puti puti cr big_free big_free
+    "1" big_parse drop "0" big_parse drop 2dup big_divmod as int puti as int puti cr big_free big_free
     halloc_count puti cr
     0
 end

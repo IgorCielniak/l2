@@ -12,14 +12,14 @@ import tls.sl
 # host name is refused (host mismatch), one not verifying connects; the
 # close notification reads as 0.
 
-#pair [*] -> [*, a | b]
+#pair [*] -> [*, a:Fd | b:Fd]
 # Two connected non-blocking stream sockets.
 word pair
     16 alloc
     let sv in
         AF_UNIX SOCK_STREAM O_NONBLOCK bor 0 sv syscall.socketpair drop
-        sv @ 4294967295 band
-        sv 4 + @ 4294967295 band
+        sv @ 4294967295 band as Fd
+        sv 4 + @ 4294967295 band as Fd
         sv 16 free
     end
 end

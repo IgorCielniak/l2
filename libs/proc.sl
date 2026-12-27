@@ -298,11 +298,11 @@ end
 # ---------------------------------------------------------------------------
 
 struct ProcStat
-    field pid i64
+    field pid Pid
     field name ptr              # at most 15 bytes, and any bytes
     field name_len i64
     field state i64             # 'R', 'S', 'D', 'Z', 'T', 'I', ...
-    field parent i64
+    field parent Pid
     field ticks i64             # the processor time it used
     field nice i64
     field threads i64
@@ -317,12 +317,12 @@ word ProcStat.parse
         # (the name may hold spaces, newlines and parentheses)
         s '(' index_of_byte s ')' last_index_of_byte let open close_ in
             open 0 < close_ open < or if 0 ret end
-            s.ptr open proc_num 2drop p.pid!
+            s.ptr open proc_num 2drop as Pid p.pid!
             s.ptr open + 1 + p.name!  close_ open - 1 - p.name_len!
             s.ptr close_ + 1 + s.len close_ - 1 - s!
         end
         s scan_word s! 0 == if drop 0 ret end c@ p.state!
-        s proc_num s! p.parent!
+        s proc_num s! as Pid p.parent!
         s 9 scan_skip s!                            # pgrp ... cmajflt
         s proc_num s! let user in s proc_num s! user + p.ticks! end
         s 3 scan_skip s!                            # cutime cstime priority
@@ -465,7 +465,7 @@ word proc_pids
     end
 end
 
-#proc_open_stat [*, r:ProcReader | pid:int] -> [* | fd:Fd]
+#proc_open_stat [*, r:ProcReader | pid:Pid] -> [* | fd:Fd]
 # /proc/PID/stat, open, for proc_stat_again: reading it again and again is
 # half as much work as opening it each time, and it stays this process's
 # also when its number is given to another.  A negative errno when it is
@@ -475,7 +475,7 @@ word proc_open_stat
         r.buf@ r.root@ r.root_len@ memcpy 2drop
         r.buf@ r.root_len@ + let at in
             at "/proc/" memcpy 2drop
-            pid int>str let digits:str in
+            pid as int int>str let digits:str in
                 at 6 + digits memcpy 2drop
                 at 6 + digits.len + "/stat\0" memcpy 2drop
             end

@@ -98,9 +98,9 @@ make UniqColor Uniq(Color)
 make UniqMeters Uniq(Meters)
 make UniqPtr Uniq(ptr)
 kind Odd int
-#Odd.eq [*, a | b] -> [* | flag]
+#Odd.eq [*, a:Odd | b:Odd] -> [* | flag]
 word Odd.eq 1 band swap 1 band == end
-#Odd.hash [* | v] -> [* | hash]
+#Odd.hash [* | v:Odd] -> [* | hash]
 word Odd.hash 1 band end
 make UniqOdd Uniq(Odd)
 template Best(T) needs T.less word Best.of let a b in a b T.less if b else a end end end end

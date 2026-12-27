@@ -759,7 +759,7 @@ word make-trees
     let b bn in
         b bn mkdir_p 0 < if "cannot make " b bn str_cat fail end
         b bn stale-dirs
-        b bn getpid int>str path_join str_copy g_dirn! g_dir!
+        b bn getpid as int int>str path_join str_copy g_dirn! g_dir!
         g_dir @ g_dirn @ mkdir_p ignore
         1 g_trees!
         "tree" worktree-add

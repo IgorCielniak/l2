@@ -107,7 +107,7 @@ struct MuxJob
     field line str
     field said str              # the last line of what it wrote
     field since i64             # when it was started last, 0: never
-    field pid i64               # 0: it does not run
+    field pid Pid               # 0: it does not run
     field out Fd                # a file in memory
     field watch ptr
 end
@@ -152,7 +152,7 @@ struct MuxPane
     field w MuxWindow*
     field id i64
     field vt VT*
-    field pid i64
+    field pid Pid
     field fd Fd                 # -1: closed
     field watch ptr             # evloop's
     field child ptr
@@ -771,11 +771,11 @@ end
 const __TIOCGPGRP 21519
 const __FIONREAD 21531
 
-#mux_stat [* | pid:int] -> [*, state:int, group:int, session:int | ok:flag]
+#mux_stat [* | pid:Pid] -> [*, state:int, group:int, session:int | ok:flag]
 # What /proc says of a process: its state's letter, group and session.
 word mux_stat
     let pid in
-        "/proc/" pid int>str str_cat 2dup "/stat" str_cat 2swap str_free let path:str in
+        "/proc/" pid as int int>str str_cat 2dup "/stat" str_cat 2swap str_free let path:str in
             512 halloc let buf in
                 defer buf hfree path str_free end
                 path buf 511 file_read_into let n in
@@ -798,11 +798,11 @@ word mux_stat
     end
 end
 
-#__hup_ignored? [* | pid:int] -> [* | flag:flag]
+#__hup_ignored? [* | pid:Pid] -> [* | flag:flag]
 # Whether the process ignores SIGHUP (it was started with nohup).
 word __hup_ignored?
     let pid in
-        "/proc/" pid int>str str_cat 2dup "/status" str_cat 2swap str_free let path:str in
+        "/proc/" pid as int int>str str_cat 2dup "/status" str_cat 2swap str_free let path:str in
             path file_read let text:str ok in
                 path str_free
                 text "SigIgn:" index_of let at in
@@ -824,7 +824,7 @@ word mux_session_pids
                 dl dl_len for i in
                     dl i dl_name parse_int let pid ok in
                         ok pid 0 > and if
-                            pid mux_stat let state group session known in
+                            pid as Pid mux_stat let state group session known in
                                 known session sid == and state 'Z' != and if list pid da_push list! end
                             end
                         end
@@ -837,13 +837,13 @@ word mux_session_pids
     end
 end
 
-#mux_front_group [* | p:MuxPane] -> [* | group:int]
+#mux_front_group [* | p:MuxPane] -> [* | group:Pid]
 # The process group in the foreground of the pane's terminal, 0 for none.
 word mux_front_group
     let p:MuxPane in
-        p.fd@ 0 < if 0 ret end
+        p.fd@ 0 < if 0 as Pid ret end
         0 with n in
-            p.fd@ __TIOCGPGRP n syscall.ioctl 0 < if 0 else n @ 0xffffffff band end
+            p.fd@ __TIOCGPGRP n syscall.ioctl 0 < if 0 else n @ 0xffffffff band end as Pid
         end
     end
 end
@@ -854,7 +854,7 @@ word mux_program
     let p:MuxPane in
         p mux_front_group let group in
             group 0 <= if "" str_copy ret end
-            "/proc/" group int>str str_cat 2dup "/comm" str_cat 2swap str_free let path:str in
+            "/proc/" group as int int>str str_cat 2dup "/comm" str_cat 2swap str_free let path:str in
                 path file_read let text:str ok in
                     path str_free
                     ok not if "" str_copy ret end
@@ -871,7 +871,7 @@ word mux_pane_dir
     let p:MuxPane in
         p mux_front_group let group in
             group 0 > if
-                "/proc/" group int>str str_cat 2dup "/cwd" str_cat 2swap str_free let path:str in
+                "/proc/" group as int int>str str_cat 2dup "/cwd" str_cat 2swap str_free let path:str in
                     4096 halloc let buf in
                         path 0 _fs_cpath buf 4096 syscall.readlink let n in
                             path str_free
@@ -1174,7 +1174,7 @@ word __pane_new
     end
 end
 
-#__hang_up [* | group:int] -> [*]
+#__hang_up [* | group:Pid] -> [*]
 # SIGHUP for a process group, which a stopped one gets too.
 word __hang_up let group in group 0 > if group neg SIGHUP kill ignore group neg SIGCONT kill ignore end end end
 
@@ -1219,7 +1219,7 @@ word __pane_end
     end
 end
 
-#__spared? [*, pid:int | front:int] -> [* | flag:flag]
+#__spared? [*, pid:Pid | front:int] -> [* | flag:flag]
 # Whether a process may outlive its pane: one started with nohup in the
 # background.
 word __spared?

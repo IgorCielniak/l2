@@ -21,7 +21,7 @@ word thirds
 end noinline
 
 word main
-    1.0 3.0 thirds swap puti cr puti cr
+    1.0 3.0 thirds swap as int puti cr as int puti cr
     1.0 3.0 thirds f== puti cr
     0
 end

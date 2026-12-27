@@ -26,7 +26,7 @@ word main
     2000000 halloc dup in_static puti 32 putc
     dup 1999999 + 7 c! hfree
     _h_static_used@ puti cr
-    hfree _h_static_used@ puti 32 putc _h_regions@ puti cr
+    hfree _h_static_used@ puti 32 putc _h_regions@ as int puti cr
     # the static region given back (empty) while a mapping is in use, then
     # taken again when the heap grows
     16 halloc 2000000 halloc

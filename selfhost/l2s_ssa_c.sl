@@ -7349,7 +7349,7 @@ end
 
 #ir_gvn_hash [* | key:IrKey] -> [* | h]
 # A hash of a value numbering key's 80 bytes.
-:asm ir_gvn_hash [* | key:rsi] -> [* | h:rax] {
+:asm ir_gvn_hash [* | key:IrKey:rsi] -> [* | h:rax] {
     xor eax, eax
     mov rdx, 0x9E3779B97F4A7C15
     xor ecx, ecx

@@ -159,7 +159,7 @@ end
 # siginfo is after it.
 word core-in-report? 112 + R_RIP + @ word-at "__l2_crash" streq end
 
-#core-pt [*, request:int, pid:int, addr:any | data:any] -> [* | result:int]
+#core-pt [*, request:int, pid:Pid, addr:any | data:any] -> [* | result:int]
 # ptrace's requests that only look; the others fail.
 word core-pt
     let what id a to in

@@ -146,7 +146,7 @@ word rf-forget g_rf @ if g_rf @ rp_free 0 g_rf! end end
 # string).
 word rf-copy-name
     let pa pn in
-        32 strbuf_new ".lev-" strbuf_append getpid strbuf_append_int "-rep-" strbuf_append pa pn path_base_of strbuf_append
+        32 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-rep-" strbuf_append pa pn path_base_of strbuf_append
         let sb in pa pn path_dir sb strbuf_str path_join sb strbuf_free end
     end
 end

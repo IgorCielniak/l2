@@ -378,7 +378,7 @@ end
 
 word main
   100 total puti cr
-  arena_current puti cr
+  arena_current as int puti cr
   0
 end
 ```

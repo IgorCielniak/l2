@@ -11,7 +11,7 @@ import net.sl
 # lines, glob patterns, the PATH lookup, pipes, signal names, JSON strings
 # and whole socket reads and writes.
 
-#p [* | n] -> [*]
+#p [* | n:any] -> [*]
 word p puti 32 putc end
 
 #show [*, addr | len] -> [*]

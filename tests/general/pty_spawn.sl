@@ -29,7 +29,7 @@ word main
     # a program PATH does not have: 0 and -2 (ENOENT)
     "no-such-program-of-l2s" cmd_new
     let cmd in
-        cmd 24 80 pty_spawn swap puti " " write_buf puti cr
+        cmd 24 80 pty_spawn swap as int puti " " write_buf as int puti cr
         cmd cmd_free
     end
     0

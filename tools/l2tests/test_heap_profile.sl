@@ -406,7 +406,7 @@ test "what has grown in a program that runs"
         c cmd_spawn_pipes
         let pid in_ out_ in
             pid 0 assert>
-            "--attach " pid int>str str_cat
+            "--attach " pid as int int>str str_cat
             let look lookn in
                 out_ ready
                 look lookn heap-report "the first look" ok
@@ -432,7 +432,7 @@ test "what has grown in a program that runs"
         c cmd_free
     end
     "--attach 1" heap-report code 1 assert=
-    "--attach " getpid int>str str_cat heap-report code 1 assert= err "is not built with --heap-profile" assert-contains
+    "--attach " getpid as int int>str str_cat heap-report code 1 assert= err "is not built with --heap-profile" assert-contains
 end
 
 test-each "what it does not go with" ( "--profile" "each needs the program to itself" ) ( "--check-memory" "each has the allocators to itself" ) ( "--leak-check" "l2prof --heap --leaks" ) ( "--artifact shared" "only a program" )

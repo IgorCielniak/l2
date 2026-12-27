@@ -326,7 +326,7 @@ end
 
 struct __Try
     field at int            # which of the pass's changes
-    field pid int           # the child that looks at it
+    field pid Pid           # the child that looks at it
     field holds int         # what it found (-1: not yet)
     field text str
 end

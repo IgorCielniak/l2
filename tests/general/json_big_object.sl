@@ -23,12 +23,12 @@ word main
     end
     dup json_len puti cr                       # 20000
     dup check puti cr                           # 20000
-    dup "20001" json_get puti cr                # 0 (no member)
+    dup "20001" json_get as int puti cr                # 0 (no member)
     dup "7" 70 json_new_int json_set drop      # replaced, not added
     dup json_len puti cr                        # 20000
     dup "7" json_get json_int puti cr           # 70
     dup "8" json_remove puti cr                 # 1
-    dup "8" json_get puti cr                    # 0
+    dup "8" json_get as int puti cr                    # 0
     dup "9" json_get json_int puti cr           # 9: the members after 8 moved
     dup json_len puti cr                        # 19999
     dup "8" 80 json_new_int json_set drop

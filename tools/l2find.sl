@@ -163,7 +163,7 @@ word build-program
         "word main 0 end\n" whole if "import find_all.sl\n" str_cat end
         g_file @ if "import " str_cat g_file @ g_filen @ str_cat "\n" str_cat end
         let text:str in d "words.sl" path_join text write-new end
-        d "build-" getpid int>str str_cat path_join let tmp:str in
+        d "build-" getpid as int int>str str_cat path_join let tmp:str in
             g_compiler @ g_compilern @ cmd_new "L2_COMMAND" "find" cmd_env
             d "words.sl" path_join cmd_arg "-p" cmd_arg "find" cmd_arg
             g_build @ strlist_len for i in g_build @ i strlist_get cmd_arg end

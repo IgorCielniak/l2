@@ -2945,7 +2945,7 @@ word __ll_str_local?
     end
 end
 
-#__ll_step [*, file, i, kind, text, text_len, stack | locals] -> [* | stack]
+#__ll_step [*, file, i, kind, text, text_len, stack:ptr | locals] -> [* | stack:ptr]
 # The stack after token i (0: not known from here on).
 word __ll_step
     with f i kind ta tn st locals in

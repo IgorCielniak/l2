@@ -138,7 +138,7 @@ kind Metres int
 template Q(T)
     struct Q field v T end
     #Q.set [*, q:Q | v:T] -> [*]
-    word Q.set swap Q.v! end
+    word Q.set Q.v! end
     #Q.get [* | q:Q] -> [* | v:T]
     word Q.get Q.v@ as float end
     #Q.more [* | q:Q] -> [*]

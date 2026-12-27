@@ -31,7 +31,7 @@ end
 #tmp-path [*, addr | len] -> [*, addr | len]
 # /tmp/l2_tls_more_PID_NAME, a new string.
 word tmp-path
-    "/tmp/l2_tls_more_" getpid int>str str_cat "_" str_cat 2swap str_cat
+    "/tmp/l2_tls_more_" getpid as int int>str str_cat "_" str_cat 2swap str_cat
 end
 
 #serve [*, ctx | fd] -> [* | code]

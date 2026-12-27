@@ -818,44 +818,44 @@ word c-command
         sp 0 < if n sp! end
         a sp a sp + n sp - trim
         let ca cn aa an in
-            ca cn "break" "b" is? if aa an c-break 0 ret end
-            ca cn "delete" "d" is? if aa an c-delete 0 ret end
-            ca cn "info" "i" is? if c-info 0 ret end
-            ca cn "run" "r" is? if c-gone 1 g_ran! "run" c-go 0 ret end
-            ca cn "continue" "c" is? if c-stopped? if 1 g_ran! "run" c-go end 0 ret end
-            ca cn "step" "s" is? if 1 g_ran! c_pid @ if "step" else "start" end c-go 0 ret end
-            ca cn "next" "n" is? if 1 g_ran! c_pid @ if "next" else "start" end c-go 0 ret end
-            ca cn "stepi" "si" is? if 1 g_ran! c_pid @ if "stepi" else "start" end c-go 0 ret end
-            ca cn "finish" "f" is? if c-stopped? if 1 g_ran! "finish" c-go end 0 ret end
-            ca cn "until" "u" is? if
+            ca cn "break" "b" is-cmd? if aa an c-break 0 ret end
+            ca cn "delete" "d" is-cmd? if aa an c-delete 0 ret end
+            ca cn "info" "i" is-cmd? if c-info 0 ret end
+            ca cn "run" "r" is-cmd? if c-gone 1 g_ran! "run" c-go 0 ret end
+            ca cn "continue" "c" is-cmd? if c-stopped? if 1 g_ran! "run" c-go end 0 ret end
+            ca cn "step" "s" is-cmd? if 1 g_ran! c_pid @ if "step" else "start" end c-go 0 ret end
+            ca cn "next" "n" is-cmd? if 1 g_ran! c_pid @ if "next" else "start" end c-go 0 ret end
+            ca cn "stepi" "si" is-cmd? if 1 g_ran! c_pid @ if "stepi" else "start" end c-go 0 ret end
+            ca cn "finish" "f" is-cmd? if c-stopped? if 1 g_ran! "finish" c-go end 0 ret end
+            ca cn "until" "u" is-cmd? if
                 an if 1 g_ran! aa an 1 c-break-add drop "run" c-go else "until LINE" say end 0 ret
             end
-            ca cn "errors" "errors" is? if
+            ca cn "errors" "errors" is-cmd? if
                 aa an "off" streq if 0 c_errors! elif aa an "on" streq if 1 c_errors! end
                 c_pid @ if c_errors @ if "errors 1" else "errors 0" end c-send end
                 c_errors @ if "it stops at errors" else "it does not stop at errors" end say 0 ret
             end
-            ca cn "watch" "w" is? if
+            ca cn "watch" "w" is-cmd? if
                 an 0 == if "watch EXPR" say 0 ret end
                 c_watches @ aa an str_copy strlist_push c_watches!
                 g_ctl @ not c_stop @ 0 != and if c-show-watches end 0 ret
             end
-            ca cn "unwatch" "uw" is? if aa an c-unwatch 0 ret end
-            ca cn "list" "l" is? if aa an c-list 0 ret end
-            ca cn "kill" "k" is? if c-gone 0 ret end
-            ca cn "quit" "q" is? if 1 ret end
-            ca cn "help" "h" is? if c-help say 0 ret end
+            ca cn "unwatch" "uw" is-cmd? if aa an c-unwatch 0 ret end
+            ca cn "list" "l" is-cmd? if aa an c-list 0 ret end
+            ca cn "kill" "k" is-cmd? if c-gone 0 ret end
+            ca cn "quit" "q" is-cmd? if 1 ret end
+            ca cn "help" "h" is-cmd? if c-help say 0 ret end
             "where bt frame fr stack .s rstack .r locals lo print p text t" ca cn word-index 0 < if
                 "x regs" ca cn word-index 0 >= if ca cn put " is for a program: compile-time code runs in the compiler" say 0 ret end
                 "unknown command '" put ca cn put "' (help lists them)" say 0 ret
             end
             c-stopped? not if 0 ret end
-            ca cn "where" "bt" is? if c-where 0 ret end
-            ca cn "frame" "fr" is? if aa an c-set-frame 0 ret end
-            ca cn "stack" ".s" is? if c-stop "stack" json_get c-show-cells 0 ret end
-            ca cn "rstack" ".r" is? if c-stop "rstack" json_get c-show-cells 0 ret end
-            ca cn "locals" "lo" is? if c-locals 0 ret end
-            ca cn "text" "t" is? if c-emitted 0 ret end
+            ca cn "where" "bt" is-cmd? if c-where 0 ret end
+            ca cn "frame" "fr" is-cmd? if aa an c-set-frame 0 ret end
+            ca cn "stack" ".s" is-cmd? if c-stop "stack" json_get c-show-cells 0 ret end
+            ca cn "rstack" ".r" is-cmd? if c-stop "rstack" json_get c-show-cells 0 ret end
+            ca cn "locals" "lo" is-cmd? if c-locals 0 ret end
+            ca cn "text" "t" is-cmd? if c-emitted 0 ret end
             # (print)
             an 0 == if "print EXPR" say 0 ret end
             aa an c-eval drop
@@ -983,8 +983,8 @@ word c-while
                 a c parse_int drop a c + n c - trim
                 let id ca cn in
                     ca cn "pause" streq if "pause" c-send id "" c-note
-                    elif ca cn "kill" "k" is? if c_pid @ 9 kill ignore id "" c-note
-                    elif ca cn "quit" "q" is? if c-gone 0 exit
+                    elif ca cn "kill" "k" is-cmd? if c_pid @ 9 kill ignore id "" c-note
+                    elif ca cn "quit" "q" is-cmd? if c-gone 0 exit
                     elif ca cn "break " starts_with? ca cn "delete" starts_with? or if
                         g_text @ g_new_bp @ g_ran @
                         let text new ran in

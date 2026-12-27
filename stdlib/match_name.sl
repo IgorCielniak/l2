@@ -344,12 +344,26 @@ word __mn-ct?
 end
 compile-only
 
-#__mn-ahead? [* | end:int] -> [* | flag]
-# Whether a pattern before the position end has a name.  (Most matches have
-# none: this is all that is done for them.)
+#__mn-last [*, toks | end:int] -> [* | at:int]
+# The parser's position after the last `]` of toks, whose `end` ends at end; 0 when
+# they have none.
+word __mn-last
+    let toks end_ in
+        toks list-length for
+            toks r@ 1 - list-get token-lexeme "]" string-equal? if end_ 1 - toks list-length - r@ + ret end
+        end
+    end
+    0
+end
+compile-only
+
+#__mn-ahead? [* | last:int] -> [* | flag]
+# Whether a pattern up to the position last has a name.  (Most matches have
+# none: this is all that is done for them.  What is after the match is not
+# read: its next `]` may be far.)
 word __mn-ahead?
-    let end_ in
-        while "]" ct-parser-collect-until swap let pat in ct-parser-get-pos end_ < and dup if pat __mn-named? if drop 1 ret end end end do end
+    let last in
+        while ct-parser-get-pos last < do "]" ct-parser-collect-until drop __mn-named? if 1 ret end end
     end
     0
 end
@@ -366,7 +380,7 @@ word _mn-at-match
         ct-parser-collect-block ct-parser-get-pos
         let toks found end_ in
             back ct-parser-restore drop
-            found and-if end_ __mn-ahead? end
+            found and-if toks end_ __mn-last __mn-ahead? end
             back ct-parser-restore drop
             not if 0 ret end
             toks __mn-clauses

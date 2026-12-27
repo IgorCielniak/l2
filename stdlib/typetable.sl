@@ -415,7 +415,7 @@ word _ts_value
     end
 end
 
-#_ts_bits [*, sb:ptr, v | T:TypeInfo] -> [* | sb:ptr]
+#_ts_bits [*, sb:ptr, v:int | T:TypeInfo] -> [* | sb:ptr]
 # The names of v's bits, those without one as a number.
 word _ts_bits
     dup type_name 0 let sb v ty:TypeInfo a n some in

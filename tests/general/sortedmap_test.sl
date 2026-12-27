@@ -15,17 +15,17 @@ word show_node
     dup 0 == if drop "none" write_buf else dup sm_node_key puti '=' putc sm_node_value puti end space
 end
 
-#check_order [*, prev, ok, key | value] -> [*, prev | ok]
+#check_order [*, prev, ok, key:int | value] -> [*, prev | ok]
 # Clears ok when a key is not above the previous one.
 word check_order
     drop rot over < rot and
 end
 
-#sum_kv [*, total, key | value] -> [* | total]
+#sum_kv [*, total, key:int | value:int] -> [* | total]
 word sum_kv + +
 end
 
-#desc [*, a | b] -> [* | n]
+#desc [*, a:int | b:int] -> [* | n]
 # Descending order.
 word desc
     swap 2dup < if 2drop -1 else > end

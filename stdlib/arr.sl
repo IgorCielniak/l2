@@ -827,7 +827,7 @@ word map
     end
 end
 
-#bsearch [*, addr:ptr, len:int | x] -> [* | index:int]
+#bsearch [*, addr:ptr, len:int | x:int] -> [* | index:int]
 # The index of x among the len ascending qword elements at addr, or -1 when
 # it is not there.  With repeated values, any matching index may be returned.
 word bsearch
@@ -940,7 +940,7 @@ word sort_by
     end
 end
 
-#lower_bound [*, addr:ptr, n:int | x] -> [* | index:int]
+#lower_bound [*, addr:ptr, n:int | x:int] -> [* | index:int]
 # The first index of the n ascending cells at addr whose cell is not less
 # than x (signed): where x would be inserted before its equals; n when
 # all are less.
@@ -958,7 +958,7 @@ word lower_bound
     end
 end
 
-#upper_bound [*, addr:ptr, n:int | x] -> [* | index:int]
+#upper_bound [*, addr:ptr, n:int | x:int] -> [* | index:int]
 # The first index of the n ascending cells at addr whose cell is greater
 # than x (signed): where x would be inserted after its equals; n when none
 # is.

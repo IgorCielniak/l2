@@ -513,7 +513,7 @@ word median
     end
 end
 
-#spread [*, da | m] -> [* | e]
+#spread [*, da | m:int] -> [* | e]
 # The error of the median m of the numbers: from the median of their
 # distances to it, which a run that something else disturbed does not move.
 # (1.4826 * 1.2533 of it, by the square root of how many)
@@ -528,7 +528,7 @@ word spread
     end
 end
 
-#compare [*, limit | whole] -> [*, d | e]
+#compare [*, limit:int | whole] -> [*, d | e]
 # How much slower the step is than GOOD, in millionths, and that number's
 # error: pairs of runs until the error is a third of its distance to limit
 # (with whole: a sixth of the number itself), at most g_pairs.

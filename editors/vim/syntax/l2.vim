@@ -162,9 +162,9 @@ syn match l2EffectName /#\zs[^ \t\[]\+/ contained
 syn match l2EffectArrow /->\|[|*]\|\.\.\./ contained
 
 syn match l2Delimiter /[()\[\]{},]/
-" [int int -> int] above a word, R:[...] behind it (after l2Delimiter: of two that
-" start at one place the later one counts)
-syn match l2Effect /^\s*\zs\[\_[^*"\]]*->\_[^\]]*\]\(\_s*R:\s*\(\[\_[^\]]*\]\|?\)\)\?/ contains=l2EffectArrow,l2Comment
+" [*, int | int] -> [* | int] above a word, R: [*] -> [*] behind it (after
+" l2Delimiter: of two that start at one place the later one counts)
+syn match l2Effect /^\s*\zs\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\(\_s*||\_s*\[\_s*\*\_[^\]]*\]\)*\(\_s*R:\_s*\(\[\_s*\*\_[^\]]*\]\_s*->\_s*\[\_s*\*\_[^\]]*\]\|?\)\)\?/ contains=l2EffectArrow,l2Comment
 " S.tags[], S.tags@[]: one word, its [] too
 syn match l2ArrayWord /[^ \t()\[\]{};,#"'`]\+\[\]/
 

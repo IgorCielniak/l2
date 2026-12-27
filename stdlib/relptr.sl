@@ -728,30 +728,31 @@ word __rp-words
                 target "str" string-equal? if "s:str"
                 else
                     nil "p:" target __rp-scalar if "ptr" else target end __rp-join
-                    one not if " n:int" string-append end
+                    one not if " | n:int" string-append end
                 end
                 form "rel" string-equal? if "4" "rel@" "rel!" elif one if "8" "rel64@" "rel64!" else "16" "_relpair@" "_relpair!" end
                 let gives step load store in
+                    # (in an effect, on top of what is below it)
                     list-new S list-append
-                    gives list-append
+                    one target "str" string-equal? or if " | " else ", " end gives string-append list-append
                     p "offset" __rp-get let at in at if nil at int>string " + " __rp-join else "" end end list-append
                     step list-append load list-append store list-append
                     nil S "." p "path" __rp-get __rp-join
                     let names w in
                         p "count" __rp-get 0 < if
                             out w "@" string-append "$3$5" names __rp-fill
-                            "[s:$1 -> $2]" names __rp-fill
+                            "[* | s:$1] -> [*$2]" names __rp-fill
                             "What the field points to." __rp-word
                             out w "!" string-append one if "swap $3swap $6" else "rot $3-rot $6" end names __rp-fill
-                            "[s:$1 $2 -> ]" names __rp-fill
+                            "[*, s:$1$2] -> [*]" names __rp-fill
                             "Makes the field point to it (nil: 0)." __rp-word
                             ret
                         end
                         out w "@[]" string-append "$4 * + $3$5" names __rp-fill
-                        "[s:$1 i:int -> $2]" names __rp-fill
+                        "[*, s:$1 | i:int] -> [*$2]" names __rp-fill
                         "What element i of the array points to." __rp-word
                         out w "![]" string-append one if "-rot $4 * + $3swap $6" else "2swap $4 * + $3-rot $6" end names __rp-fill
-                        "[s:$1 i:int $2 -> ]" names __rp-fill
+                        "[*, s:$1, i:int$2] -> [*]" names __rp-fill
                         "Makes element i of the array point to it (nil: 0)." __rp-word
                     end
                 end
@@ -843,27 +844,27 @@ word _rel-words
                     out nil "word " S ".__layout let _c in _c &$1.__layout \"$2{$3}\" _rel_layout_add if $4end end end\n" __rp-join names __rp-fill list-append
                     nil "word " S ".__visit let _v _s in $5end end\n" __rp-join names __rp-fill list-append drop
                     out S ".new_in" string-append "$1.size rel_alloc" names __rp-fill
-                    "[b:RelBlock -> s:$1]" names __rp-fill "A zeroed one in the block." __rp-own
+                    "[* | b:RelBlock] -> [* | s:$1]" names __rp-fill "A zeroed one in the block." __rp-own
                     out S ".array_in" string-append "$1.size * rel_alloc" names __rp-fill
-                    "[b:RelBlock n:int -> s:$1]" names __rp-fill "n zeroed ones in the block, one after the other." __rp-own
+                    "[*, b:RelBlock | n:int] -> [* | s:$1]" names __rp-fill "n zeroed ones in the block, one after the other." __rp-own
                     out S ".layout" string-append "&$1.__layout _rel_layout" names __rp-fill
-                    "[ -> hash:int]" "A hash of the places of all fields, of the structs its pointers lead to too." __rp-own
+                    "[*] -> [* | hash:int]" "A hash of the places of all fields, of the structs its pointers lead to too." __rp-own
                     out S ".seal" string-append "$1.layout _rel_seal" names __rp-fill
-                    "[b:RelBlock root:$1 version:int -> addr:ptr len:int]" names __rp-fill
+                    "[*, b:RelBlock, root:$1 | version:int] -> [*, addr:ptr | len:int]" names __rp-fill
                     "The block as the bytes of a file, in place: root is what S.root gives." __rp-own
                     out S ".save" string-append "let _b _r _v _p:str in _p _b _r _v $1.seal file_write_atomic end" names __rp-fill
-                    "[b:RelBlock root:$1 version:int path:str -> err:int]" names __rp-fill
+                    "[*, b:RelBlock, root:$1, version:int | path:str] -> [* | err:int]" names __rp-fill
                     "Writes the block to a file, whole or not at all: 0, or a negative errno." __rp-own
                     out S ".at" string-append "$1.layout $1.size _rel_at as RelFile" names __rp-fill
-                    "[addr:ptr len:int version:int -> m:RelFile]" "A file's bytes in memory, looked at as by S.open: addr, or what is wrong (rel_error)." __rp-own
+                    "[*, addr:ptr, len:int | version:int] -> [* | m:RelFile]" "A file's bytes in memory, looked at as by S.open: addr, or what is wrong (rel_error)." __rp-own
                     out S ".open" string-append "$1.layout $1.size _rel_open as RelFile" names __rp-fill
-                    "[path:str version:int -> m:RelFile]" "The file mapped, to read only, when its head says that it is of this version and these structs; else what is wrong, below 0 (rel_error)." __rp-own
+                    "[*, path:str | version:int] -> [* | m:RelFile]" "The file mapped, to read only, when its head says that it is of this version and these structs; else what is wrong, below 0 (rel_error)." __rp-own
                     out S ".open_checked" string-append "$1.open $1.size &$1.__visit _rel_open_checked" names __rp-fill
-                    "[path:str version:int -> m:RelFile]" "As S.open, with the checksum and every pointer checked." __rp-own
+                    "[*, path:str | version:int] -> [* | m:RelFile]" "As S.open, with the checksum and every pointer checked." __rp-own
                     out S ".verify" string-append "$1.size &$1.__visit _rel_verify" names __rp-fill
-                    "[m:RelFile -> bool]" "Every pointer that can be reached from the root stays inside the file." __rp-own
+                    "[* | m:RelFile] -> [* | bool]" "Every pointer that can be reached from the root stays inside the file." __rp-own
                     out S ".root" string-append "as ptr dup 40 + @ dup if + else nip end" names __rp-fill
-                    "[m:RelFile -> s:$1]" names __rp-fill "The struct saved as the root (0: none)." __rp-own
+                    "[* | m:RelFile] -> [* | s:$1]" names __rp-fill "The struct saved as the root (0: none)." __rp-own
                 end
                 out "" string-join "<relptr.sl>" ct-tokenizer-run list-new let toks new in
                     toks list-length for i in new at toks i list-get token-lexeme token-with-lexeme list-append drop end

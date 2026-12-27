@@ -612,7 +612,7 @@ test "--check: other effects are told, and what does not compile stays out"
     "lib.sl" read-scratch "0 over ==" assert-contains
 end
 
-#sh-ok [*, command | len] -> [*]
+#sh-ok [*, command:ptr | len] -> [*]
 # A shell command in the scratch directory.
 word sh-ok let c n in "/bin/sh" cmd_new "-c" cmd_arg c n cmd_arg scratch cmd_cwd 60000 cmd_timeout run ok end end
 

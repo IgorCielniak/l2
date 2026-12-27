@@ -27,7 +27,8 @@ CLI and runs generate, the corpus and a parse of every .sl file in the
 repository when `tree-sitter` is on the PATH.
 
 What the tree looks like
-  Definitions: word_definition (name, body, end), asm_definition (name,
+  Definitions: effect ([*, int | int] -> [* | int] above a word),
+  word_definition (name, body, end), asm_definition (name,
   effects, body: asm_body), macro_definition (name, parameters, body ;),
   struct_definition (struct / cstruct / cunion with field_declaration),
   enum_definition (enum / bits: name, member, value), variant_definition

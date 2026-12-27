@@ -1071,7 +1071,7 @@ word dap-fields
     end
 end
 
-#field-text [*, sb, address, fields | i] -> [*, sb | done]
+#field-text [*, sb, address:int, fields | i] -> [*, sb | done]
 # A field that has a text's address, the one beside it its length: the text.
 word field-text
     let sb a l i in
@@ -1742,7 +1742,7 @@ word dap-write-memory
     end
 end
 
-#dap-objdump [*, from | to] -> [* | lines]
+#dap-objdump [*, from:int | to] -> [* | lines]
 # objdump's lines for the code from FROM to before TO (a strlist).
 word dap-objdump
     let from to in

@@ -110,7 +110,7 @@ word area
     « * dup»  +
 end
 word main 3 4 area puti cr 0 end
-" "[w:int h:int -> a:int b:int]
+" "[*, w:int | h:int] -> [*, a:int | b:int]
 word part * dup end
 
 #area [*, w:int | h:int] -> [* | a:int]
@@ -123,7 +123,7 @@ end
 
 test "a list is one cell, and what is in it is taken with it"
     "word main 3 let n in «[ n 4 5 ]» let a in a @ a 16 + @ + puti cr end end 0 end
-" "[n:int -> list:ptr]
+" "[* | n:int] -> [* | list:ptr]
 word part
     let n in
         [ n 4 5 ]
@@ -147,7 +147,7 @@ word sum
     end
 end
 word main 2 cells alloc let a in a 3 ! a 8 + 4 ! a 2 sum puti cr end 0 end
-" "[p:ptr i:int -> x:any]
+" "[*, p:ptr | i:int] -> [* | x:any]
 word part
     8 * + @    # the cell
     dup *
@@ -180,7 +180,7 @@ word clamp-sum
     end
 end
 word main 3 4 5 clamp-sum puti cr 1 2 5 clamp-sum puti cr 0 end
-" "[a:int b:int top:int -> top2:int]
+" "[*, a:int, b:int | top:int] -> [* | top2:int]
 word part
     let a b top in
         # at most top
@@ -214,7 +214,7 @@ word count
     end
 end
 word main 100 count puti cr 0 end
-" "[n:int m:any -> x:any n:int]
+" "[*, n:int | m:any] -> [*, x:any | n:int]
 word part
     let n m in
         n 2 / n!
@@ -250,7 +250,7 @@ word squares2
     end
 end
 word main 4 squares puti cr 4 squares2 puti cr 0 end
-" "[s:any i:int -> x:any]
+" "[*, s:any | i:int] -> [* | x:any]
 word part
     let s i in
         i i * s +
@@ -290,7 +290,7 @@ word main 4 squares puti cr 4 squares2 puti cr 0 end
         s
     end
 end
-[s:any i:int -> x:any]
+[*, s:any | i:int] -> [* | x:any]
 word part
     let s i in
         i i * s +
@@ -321,7 +321,7 @@ word more
     end
 end
 word main \"  hi \" show 5 more puti cr 0 end
-" "[a:ptr n:int -> ]
+" "[*, a:ptr | n:int] -> [*]
 word part trim puts end
 
 word show
@@ -356,7 +356,7 @@ word main \"  hi \" show 5 more puti cr 0 end
         a @ n @ trim puts
     end
 end
-[n:ptr -> ]
+[* | n:ptr] -> [*]
 word part
     let n in
         n n @ 1 + !
@@ -383,7 +383,7 @@ test "a with local that has the name of the byte store"
     end
 end
 word main 8 alloc 'a' fill 0 end
-" "[p:any u8:any -> ]
+" "[*, p:any | u8:any] -> [*]
 word part
     with p u8 in
         p @ u8 @ u8!
@@ -412,7 +412,7 @@ word check
     puti cr
 end
 word main -4 sign puti cr 3 check 12 check 0 end
-" "[n:int -> x:int]
+" "[* | n:int] -> [* | x:int]
 word part
     dup 0 < if drop -1 ret end
     0 > if 1 else 0 end
@@ -443,7 +443,7 @@ word sign
     dup 0 < if drop -1 ret end
     0 > if 1 else 0 end
 end
-[a:any -> ]
+[* | a:any] -> [*]
 word part drop \"too big\" puts 1 exit end
 noreturn
 
@@ -461,7 +461,7 @@ test "the word's modifiers go along"
 end
 inline
 word main 4 twice puti cr 0 end
-" "[a:any -> x:any]
+" "[* | a:any] -> [* | x:any]
 inline word part dup + end
 
 word twice
@@ -479,7 +479,7 @@ test "a word that starts within a word, blanks and comments around"
 end
 word trap 10 + end
 word main f puti cr 0 end
-" "[n:any -> x:int]
+" "[* | n:any] -> [* | x:int]
 word part
     2 + # two
 end
@@ -497,7 +497,7 @@ word main f puti cr 0 end
 end
 word trap 10 + end
 word main f puti cr 0 end
-" "[a:int -> x:any]
+" "[* | a:int] -> [* | x:any]
 word part trap end
 
 word f
@@ -514,7 +514,7 @@ test "a list of values is one cell, its address"
     «[7 8] @ puti» cr
 end
 word main firsts 0 end
-" "[ -> ]
+" "[*] -> [*]
 word part [7 8] @ puti end
 
 word firsts
@@ -536,7 +536,7 @@ test "a match, a string of two cells and a loop as a whole"
 end
 word dots let n in n for i in \".\" write_buf end cr end end
 word main 2 name 7 name 3 dots 0 end
-" "[n:any -> a:ptr b:int]
+" "[* | n:any] -> [*, a:ptr | b:int]
 word part
     match
         [1] => \"one\"
@@ -573,7 +573,7 @@ word main 2 name 7 name 3 dots 0 end
         end puts
     end
 end
-[n:int -> ]
+[* | n:int] -> [*]
 word part for i in \".\" write_buf end end
 
 word dots let n in n part cr end end

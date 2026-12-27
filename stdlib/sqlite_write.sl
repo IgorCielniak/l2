@@ -693,7 +693,7 @@ word __sq_append
     end
 end
 
-#__sq_varint! [*, p:ptr | x] -> [* | p':ptr]
+#__sq_varint! [*, p:ptr | x:int] -> [* | p':ptr]
 # Writes a number of 1 to 9 bytes; p' is after it.
 word __sq_varint!
     let p x in

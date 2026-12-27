@@ -104,7 +104,7 @@ word __sm_height
 end
 wrapping
 
-#__sm_search_int [*, sm:ptr | key] -> [* | node:ptr]
+#__sm_search_int [*, sm:ptr | key:int] -> [* | node:ptr]
 # __sm_search in a map of signed integers.
 word __sm_search_int
     over 32 + @ 2 pick 24 + @ 8 * 0

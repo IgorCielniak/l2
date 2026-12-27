@@ -17,19 +17,19 @@ struct Node
     field x int
     field next Node*
 end
-[int -> ptr|0]
+[* | int] -> [* | ptr|0]
 word look dup 0 == if drop 0 else halloc end end
-[int -> Node|0]
+[* | int] -> [* | Node|0]
 word node look as Node end
-[int -> int|Errno]
+[* | int] -> [* | int|Errno]
 word num dup 0 < if ret end 1 + end
-[int -> ptr|0 int]
+[* | int] -> [*, ptr|0 | int]
 word text look 5 end
-[ptr -> ]
+[* | ptr] -> [*]
 word want 0 ! end
-[ptr|0 -> ]
+[* | ptr|0] -> [*]
 word may drop end
-[ptr -> ]
+[* | ptr] -> [*]
 word asks dup if as int puti else drop end end
 "
 
@@ -64,33 +64,33 @@ end
 word silent "maybe" 2swap told "" assert-str= code 0 assert= end
 
 test "a result that may be 0, used without a test"
-    "maybe" "[ -> ]\nword a 1 look @ puti end" told
+    "maybe" "[*] -> [*]\nword a 1 look @ puti end" told
     "3:15 `look` may leave 0 (nothing found) here: test it before `@`\n" assert-str=
-    "maybe" "[ -> ]\nword a 1 look let p in p @ puti p @ puti end end" told
+    "maybe" "[*] -> [*]\nword a 1 look let p in p @ puti p @ puti end end" told
     "3:26 `look` may leave 0 (nothing found) here: test it before `@`\n" assert-str=
-    "maybe" "[ -> ]\nword a 1 node let n:Node in\n n.x@ puti end end" told
+    "maybe" "[*] -> [*]\nword a 1 node let n:Node in\n n.x@ puti end end" told
     "4:2 `node` (line 3) may leave 0 (nothing found) here: test it before `Node.x@`\n" assert-str=
-    "maybe" "[ -> ]\nword a 1 look 5 ! end" told "test it before `!`" assert-contains
-    "maybe" "[ -> ]\nword a 1 look want end" told "test it before `want`" assert-contains
+    "maybe" "[*] -> [*]\nword a 1 look 5 ! end" told "test it before `!`" assert-contains
+    "maybe" "[*] -> [*]\nword a 1 look want end" told "test it before `want`" assert-contains
 end
 
 test "a result that may be an error, used without a test"
-    "maybe" "[ -> ]\nword a 1 num 3 + puti end" told
+    "maybe" "[*] -> [*]\nword a 1 num 3 + puti end" told
     "3:16 `num` may leave an error (a negative number) here: test it before `+`\n" assert-str=
-    "maybe" "[ -> ]\nword a 1 num halloc hfree end" told "test it before `halloc`" assert-contains
+    "maybe" "[*] -> [*]\nword a 1 num halloc hfree end" told "test it before `halloc`" assert-contains
 end
 
 test "tested on one way only, and used where it is 0"
-    "maybe" "[int -> ]\nword a let c in 1 look let p in c if p 0 == if ret end end p @ puti end end end" told "3:62 " assert-starts-with
-    "maybe" "[ -> ]\nword a 1 look dup 0 == if @ puti else drop end end" told "3:27 " assert-starts-with
+    "maybe" "[* | int] -> [*]\nword a let c in 1 look let p in c if p 0 == if ret end end p @ puti end end end" told "3:62 " assert-starts-with
+    "maybe" "[*] -> [*]\nword a 1 look dup 0 == if @ puti else drop end end" told "3:27 " assert-starts-with
 end
 
 test "a value returned: the word's own effect says so"
-    "maybe" "[ -> ptr]\nword a 1 look end" told
+    "maybe" "[*] -> [* | ptr]\nword a 1 look end" told
     "`look` may leave 0 (nothing found), and `a` returns it: write `T|0` in its effect, or test it before" assert-contains
-    "maybe" "[ -> int]\nword a 1 num ?ret 4 + end" told
+    "maybe" "[*] -> [* | int]\nword a 1 num ?ret 4 + end" told
     "`num` may leave an error (a negative number), and `a` returns it: write `T|Errno` in its effect, or test it before" assert-contains
-    "[ -> ptr|0]\nword a 1 look end\n[ -> int|Errno]\nword b 1 num ?ret 4 + end" silent
+    "[*] -> [* | ptr|0]\nword a 1 look end\n[*] -> [* | int|Errno]\nword b 1 num ?ret 4 + end" silent
     # (an effect that is still a comment cannot say it)
     "#a [*] -> [* | p:ptr]\nword a 1 look end" silent
 end
@@ -112,26 +112,26 @@ test-each "what is a test"
     ( "1 num let r in r 0 assert>= r 4 + puti end" )
     ( "1 num let r in r -2 == if ret end r 1 + puti end" )
     let a n in
-        "[ -> ]\nword a " a n str_cat " end" str_cat silent
+        "[*] -> [*]\nword a " a n str_cat " end" str_cat silent
     end
 end
 
 test "what is no use, and `as T`: it is there"
-    "[ -> ]\nword a 1 look may end" silent
-    "[ -> ]\nword a 1 look asks end" silent
-    "[ -> ]\nword a 1 look 0 != puti 1 look as int puti end" silent
-    "global g\n[ -> ]\nword a 1 look g! end" silent
+    "[*] -> [*]\nword a 1 look may end" silent
+    "[*] -> [*]\nword a 1 look asks end" silent
+    "[*] -> [*]\nword a 1 look 0 != puti 1 look as int puti end" silent
+    "global g\n[*] -> [*]\nword a 1 look g! end" silent
     # (the address of a text with its length: `0 0` is the empty one)
-    "[ -> ]\nword a 1 text puts end" silent
-    "[ -> ]\nword a 1 text let a n in n if a n puts end end end" silent
+    "[*] -> [*]\nword a 1 text puts end" silent
+    "[*] -> [*]\nword a 1 text let a n in n if a n puts end end end" silent
     # (tested on all ways that meet: a flag the check does not follow may say which it was)
-    "[ -> ]\nword a 1 look let p in p if p @ else 0 end if p @ puti end end end" silent
-    "[ -> ]\nword a 1 look let p in p if 1 puti end p @ puti end end" silent
-    "[ -> ]\nword a 1 node as Node let n:Node in n.x@ puti end end" silent
+    "[*] -> [*]\nword a 1 look let p in p if p @ else 0 end if p @ puti end end end" silent
+    "[*] -> [*]\nword a 1 look let p in p if 1 puti end p @ puti end end" silent
+    "[*] -> [*]\nword a 1 node as Node let n:Node in n.x@ puti end end" silent
 end
 
 test "off by itself and in -W all, and turned off again"
-    "maybe" "[ -> ]\nword a 1 look @ puti end" told 2drop
+    "maybe" "[*] -> [*]\nword a 1 look @ puti end" told 2drop
     scratch l2s-in "maybe.sl --no-cache --check" args run err "maybe" assert-not-contains
     scratch l2s-in "maybe.sl --no-cache --check -W all" args run err "warning-maybe" assert-not-contains
     scratch l2s-in "maybe.sl --no-cache --check -W maybe -W no-maybe" args run err "" assert-str=

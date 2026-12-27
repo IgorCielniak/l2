@@ -336,10 +336,10 @@ import gvars.sl
 global price
 
 # Where the value of a key is, if there is one.
-[key:int -> ptr|0]
+[* | key:int] -> [* | ptr|0]
 word find-price 3 == if price else 0 end end
 
-[ -> ]
+[*] -> [*]
 word show 3 find-price @ puti cr end
 
 word main 42 price! show 0 end

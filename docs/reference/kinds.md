@@ -24,7 +24,7 @@ of its own over `int`.
   may name one declared later). Declaring a name again as the same kind is accepted.
 - `type NAME BASE` is the same as `kind NAME BASE`, in a file without a word `type` of its own.
 - `kind NAME BASE error` marks a kind whose values say that something failed (`kind Errno int error`).
-  In an effect it stands behind the value it comes instead of: `[path:str -> Fd|Errno]`.
+  In an effect it stands behind the value it comes instead of: `[* | path:str] -> [* | Fd|Errno]`.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
 - In an effect comment an item is `NAME` or `NAME:KIND`; one of a tuple stands for its cells:
   `[* | s:str]` is two.

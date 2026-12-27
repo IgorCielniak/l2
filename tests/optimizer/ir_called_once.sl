@@ -47,7 +47,7 @@ word early
     end
 end
 
-#fact-ish [*, n | acc] -> [* | r]
+#fact-ish [*, n | acc:int] -> [* | r]
 # Calls itself.
 word fact-ish
     let n acc in
@@ -60,7 +60,7 @@ word fact-ish
     end
 end
 
-#ping [*, n | x] -> [* | r]
+#ping [*, n | x:int] -> [* | r]
 # These two: each named once by the other.
 word ping
     let n x in
@@ -71,7 +71,7 @@ word ping
         n 1 - x pong
     end
 end
-#pong [*, n | x] -> [* | r]
+#pong [*, n | x:int] -> [* | r]
 word pong
     let n x in
         n 0 <= if x 1 + ret end
@@ -94,7 +94,7 @@ word shape
     end
 end
 
-#stacky [*, a, b, c | d] -> [*, e, f | g]
+#stacky [*, a, b, c | d:int] -> [*, e, f | g]
 # On the stack: more cells than its result.
 word stacky
     rot swap over + >r rot rot over + swap r> + swap

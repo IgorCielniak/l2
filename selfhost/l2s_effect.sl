@@ -1,16 +1,17 @@
-# Stack effects written above a word: `[dst:ptr src:ptr int -> ptr int]`.
+# Stack effects written above a word: `[*, dst:ptr, src:ptr | int] -> [*, ptr | int]`.
 #
-#   EFFECT  [ SIDE -> SIDE || SIDE ... ]  R:[ SIDE -> SIDE ]   (or R:?)
+#   EFFECT  SIDE -> SIDE || SIDE ...  R: SIDE -> SIDE   (or R: ?)
+#   SIDE    [*, ITEM, ITEM | ITEM], the last one the top of the stack; [*] nothing
 #   ITEM    TYPE, NAME:TYPE, and for :asm words a register behind it;
 #           `own` or `tmp` before it; a letter is any type, the same letter the
-#           same one; (SIDE -> SIDE) is code with that effect, ptr(SIDE -> SIDE)
+#           same one; (T T -> T) is code with that effect, ptr(T T -> T)
 #           a word's address with it; TYPE|OTHER the value or OTHER in one cell;
-#           `...` any number of cells, `n...` as many as the input n says
+#           `NAME ...` any number of cells, or as many as the input NAME says
 #
-# The last item of a side is the top of the stack.  The effect is kept with the
-# word defined next (Def.effect).  What reads an effect (fx-line-from, kf-side,
-# asm-decl-read) reads its form as a comment has it, which is made here once:
-# `[*, dst:ptr, src:ptr, p1:int] -> [*, :ptr, :int]`.
+# The effect is kept with the word defined next (Def.effect).  What reads an
+# effect (fx-line-from, kf-side, asm-decl-read) reads its form as a comment has
+# it, with names for the types that stand alone, which is made here once:
+# `[*, dst:ptr, src:ptr | :int] -> [*, :ptr | :int]`.
 
 global ef-pend                  # the effect read for the next definition (0: none)
 global ef-now                   # the one being read
@@ -20,6 +21,8 @@ global ef-names                 # an item without a name gets one (p and its num
 global ef-soft                  # 1: an error is not told, 2: there was one
 global ef-codes                 # the code in the effect ef-form read
 global ef-count                 # the items read, which name those without a name
+global ef-loose                 # 1: an item alone may be a name
+global ef-from                  # where the effect starts
 
 #ef-more [*] -> [* | flag]
 word ef-more ef-p @ ef-e @ < if ef-p @ u8@ 0 != else 0 end end
@@ -56,11 +59,28 @@ word ef-fail
     end
 end
 
+#ef-at? [*, text:ptr | n:int] -> [* | flag]
+# That text of two bytes is next.
+word ef-at? let t n in ef-p @ ef-e @ 1 - < if ef-p @ n t n s= else 0 end end end
+
+#ef-at-bars? [*] -> [* | flag]
+# A `||` is next.
+word ef-at-bars? "||" ef-at? end
+
+#ef-at-bar? [*] -> [* | flag]
+# A `|` with nothing right behind it is next: it parts items.
+word ef-at-bar?
+    ef-c '|' == if
+        ef-p @ 1 + ef-e @ < if ef-p @ 1 + u8@ dup 33 < swap "|[]," rot byte-in? or else 1 end
+    else 0 end
+end
+
 #ef-word [*] -> [*, addr:ptr | n:int]
-# A word of the effect: up to a blank, a bracket or a comment.
+# A word of the effect: up to a blank, a comma, a bracket, a comment, or a `|`
+# that is not in a `T|0`.
 word ef-word
     ef-p @
-    while ef-c dup 32 > swap "()[]#," rot byte-in? not and do 1 ef-p+! end
+    while ef-c dup 32 > swap "()[]#," rot byte-in? not and if ef-at-bar? not else 0 end do 1 ef-p+! end
     ef-p @ over -
 end
 
@@ -97,7 +117,7 @@ word ef-code
         let s from in
             ef-p @ from!
             1 ef-p+!
-            ')' ef-sides
+            ef-code-sides
             ct-tb s + ct-tb-n @ s - c-copy-n
             let t tn in
                 ct-tb-n s !
@@ -115,8 +135,8 @@ word ef-code
 end
 
 #ef-one-line [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
-# A copy of the text without its comments, one blank for each run of blanks, none
-# inside a bracket but beside an arrow.
+# A copy of the text without its comments, one blank for each run of blanks (two
+# before `R:`), none inside a bracket but beside an arrow, nor before a comma.
 word ef-one-line
     ct-tb-n @
     let a n s in
@@ -130,10 +150,11 @@ word ef-one-line
                     let before in
                         before ' ' == before '(' == or if 0
                         else before '[' != a i + n i - fx-trim 2 min "->" s= or end
-                        if ' ' tb-byte end
+                        # (two before `R:`)
+                        if ' ' tb-byte before ']' == a i + n i - fx-trim 2 min "R:" s= and if ' ' tb-byte end end
                     end
                 else
-                    dup ']' == over ')' == or ct-tb-n @ s 2 + >= and if
+                    dup ']' == over ')' == or over ',' == or ct-tb-n @ s 2 + >= and if
                         ct-tb ct-tb-n @ + 2 - let end_ in
                             end_ 1 + u8@ ' ' == end_ u8@ '>' != and if ct-tb-n ct-tb-n @ 1 - ! end
                         end
@@ -196,10 +217,16 @@ word ef-held
     end
 end
 
+#ef-type? [*, addr:ptr | n:int] -> [* | flag]
+# There is a type of that name.
+word ef-type? kd-init kd-find-last-exact 0 >= end
+
+global ef-dots          # the item just read is any number of cells
+
 #ef-item [*] -> [*]
 # An item, written to ct-tb in the comments' form.
 word ef-item
-    1 ef-count+!
+    1 ef-count+! 0 ef-dots!
     0 0 0 0 0
     let m mn na nn start in
         ef-p @ start!
@@ -235,18 +262,27 @@ word ef-item
                 m mn na nn ef-code
                 if "WordAddr" else "Quot" end tb-append
                 ef-c ')' == if 1 ef-p+! end
-                ret
+                # (a `...` in the brackets is the code's)
+                0 ef-dots! ret
             end
-            # (`...` and `n...`)
-            a n "..." ef-ends? if
-                n 3 > if a n 3 - tb-append ' ' tb-byte end "..." tb-append ret
+            # (`...`, `n ...` and `n...`)
+            a n "..." ef-ends? if n 3 - n! 1
+            else ef-p @ ef-skip ef-p @ let back at in
+                ef-word "..." s= dup not if back ef-p! end
+            end end
+            if
+                1 ef-dots! n if a n tb-append ' ' tb-byte end "..." tb-append ret
             end
             m mn ef-mark-out
-            a n ef-digits? if a n tb-append ret end
+            a n ef-digits? if
+                start n "[effect-invalid] a number is no type (a value that may be 0 is `T|0`, without blanks)" ef-fail ret
+            end
             a n ':' index_of_byte
             let c in
                 c 0 < if
                     a n ef-type-text ef-letter? if a tb-byte-at ret end
+                    # (in a text as comments have it, one that is no type is a name)
+                    ef-loose @ if a n ef-type-text ef-type? not else 0 end if a n tb-append ret end
                     ef-names @ if 0 0 ef-name-out end ':' tb-byte a n ef-type-text tb-append ret
                 end
                 c 0 == c 1 + n == or if start n "[effect-invalid] a name and a type: NAME:TYPE" ef-fail ret end
@@ -278,45 +314,213 @@ end
 #tb-byte-at [* | addr] -> [*]
 word tb-byte-at u8@ tb-byte end
 
-#ef-side [* | close:int] -> [* | end]
-# Items up to what ends the side: 1 the `->`, 2 a `||`, 3 the closing bracket.
+#ef-code-side [*] -> [* | end]
+# The items of code in an effect, `(int int -> int)`, up to what ends the side:
+# 1 the `->`, 2 a `||`, 3 the closing bracket.
+word ef-code-side
+    "[*" tb-append
+    begin
+        ef-skip
+        ef-c
+        let c in
+            c 0 == if
+                ef-p @ 1 - 1 "[effect-invalid] the effect has no closing bracket" ef-fail 3 ret
+            end
+            c ')' == if ']' tb-byte 3 ret end
+            "->" ef-at? if 2 ef-p+! ']' tb-byte 1 ret end
+            ef-at-bars? if 2 ef-p+! ']' tb-byte 2 ret end
+            c '*' == c '|' == or c ',' == or if
+                ef-p @ 1 "[effect-invalid] code in an effect has only types, a blank between them: (int int -> int)" ef-fail 3 ret
+            end
+            c ']' == c '[' == or if
+                ef-p @ 1 "[effect-invalid] an unexpected bracket in the effect" ef-fail 3 ret
+            end
+        end
+        ", " tb-append ef-item
+    again
+end
+
+#ef-code-sides [*] -> [*]
+# T T -> T || T ..., up to the bracket that closes them.
+word ef-code-sides
+    ef-code-side 1 != if
+        ef-p @ 1 "[effect-invalid] expected -> between what the code takes and what it leaves" ef-fail ret
+    end
+    " -> " tb-append
+    while ef-code-side dup 2 == do drop " || " tb-append end
+    1 == if ef-p @ 2 - 2 "[effect-invalid] a second -> in the effect" ef-fail end
+end
+
+#ef-side [*] -> [* | ok:flag]
+# `[*, ITEM, ITEM | ITEM]` (0: it is not written so).
 word ef-side
-    let close in
-        "[*" tb-append
+    ef-skip ef-c '[' == not if 0 ret end
+    1 ef-p+! ef-skip
+    ef-c '*' == not if 0 ret end
+    1 ef-p+! "[*" tb-append
+    0
+    let last in
         begin
-            ef-skip
-            ef-c
+            ef-skip ef-c
             let c in
-                c 0 == if
-                    ef-p @ 1 - 1 "[effect-invalid] the effect has no closing bracket" ef-fail 3 ret
-                end
-                c close == if ']' tb-byte 3 ret end
-                ef-p @ ef-e @ 1 - < if
-                    ef-p @ 2 "->" s= if 2 ef-p+! ']' tb-byte 1 ret end
-                    ef-p @ 2 "||" s= if 2 ef-p+! ']' tb-byte 2 ret end
-                end
-                c '*' == c '|' == or c ',' == or if
-                    ef-p @ 1 "[effect-invalid] an effect above a word has only types, a blank between them: [int int -> int]" ef-fail 3 ret
-                end
-                c ']' == c ')' == or c '[' == or if
-                    ef-p @ 1 "[effect-invalid] an unexpected bracket in the effect" ef-fail 3 ret
+                c ']' == if 1 ef-p+! ']' tb-byte 1 ret end
+                # (nothing behind the top of the stack)
+                last c ',' == c '|' == or not or ef-at-bars? or if 0 ret end
+                1 ef-p+! ef-skip
+                ef-c "]|,*" rot byte-in? ef-c 0 == or if 0 ret end
+                c '|' == ef-tb-part ef-item
+                # (a `|` stands before the top, which is one cell, and only there)
+                c '|' == if
+                    ef-dots @ if 0 ret end 1 last!
+                else
+                    ef-dots @ not if ef-skip ef-c ']' == if 0 ret end end
                 end
             end
-            ", " tb-append ef-item
         again
     end
 end
 
-#ef-sides [* | close:int] -> [*]
-# SIDE -> SIDE || SIDE ..., up to the bracket that closes them.
+#ef-sides [*] -> [* | ok:flag]
+# SIDE -> SIDE || SIDE ...
 word ef-sides
-    let close in
-        close ef-side 1 != if
-            ef-p @ 1 "[effect-invalid] expected -> between what the word takes and what it leaves" ef-fail ret
+    ef-side not if 0 ret end
+    ef-skip "->" ef-at? not if 0 ret end
+    2 ef-p+! " -> " tb-append
+    begin
+        ef-side not if 0 ret end
+        ef-p @ ef-skip
+        ef-at-bars? not if
+            "->" ef-at? if drop ef-p @ 2 "[effect-invalid] a second -> in the effect" ef-fail 1 ret end
+            ef-p! 1 ret
         end
-        " -> " tb-append
-        while close ef-side dup 2 == do drop " || " tb-append end
-        1 == if ef-p @ 2 - 2 "[effect-invalid] a second -> in the effect" ef-fail end
+        drop 2 ef-p+! " || " tb-append
+    again
+end
+
+#ef-whole [*] -> [* | ok:flag]
+# An effect with its return stack's, written to ct-tb (0: it is not written so).
+word ef-whole
+    ef-sides not if 0 ret end
+    ef-p @ ef-skip
+    "R:" ef-at? not if ef-p! 1 ret end drop
+    2 ef-p+! ef-skip
+    "  R: " tb-append
+    ef-c '?' == if 1 ef-p+! '?' tb-byte 1 ret end
+    ef-c '[' == not if ef-p @ 1 "[effect-invalid] R: is followed by the return stack's effect in brackets, or by ?" ef-fail 1 ret end
+    ef-sides
+end
+
+global ef-joined        # a `T | 0` was meant as `T|0`
+
+#ef-tb-right [* | from:ptr] -> [* | ok:flag]
+# The effect at the text written as it should be: its items, whatever stands
+# between them (0: it has no `->` or does not end).
+word ef-tb-right
+    ef-p @ 0 0 0 0 0 0 0
+    let back a n ta tn bars arrow rpart in
+        ef-p! 0 ef-joined! "[*" tb-append
+        begin
+            ef-skip ef-c
+            let c in
+                c 0 == c ')' == or if break end
+                "->" ef-at? ef-at-bars? or if
+                    a n ta tn 1 ef-tb-item 0 n! 0 tn! 0 bars!
+                    "->" ef-at? if 1 arrow! "] -> [*" else "] || [*" end tb-append
+                    2 ef-p+!
+                elif c ']' == if
+                    1 ef-p+! ef-skip
+                    "->" ef-at? ef-at-bars? or not if
+                        arrow not if break end
+                        a n ta tn 1 ef-tb-item 0 n! 0 tn! 0 bars! ']' tb-byte
+                        rpart if 0 else "R:" ef-at? end not if back ef-p! 1 ret end
+                        2 ef-p+! ef-skip
+                        "  R: " tb-append
+                        ef-c '?' == if '?' tb-byte back ef-p! 1 ret end
+                        "[*" tb-append 0 arrow! 1 rpart!
+                    end
+                elif c "[,*" rot byte-in? if 1 ef-p+!
+                elif c '|' == if 1 ef-p+! bars 1 + bars!
+                else
+                    ef-p @ ef-past-item ef-p @ over -
+                    let at an in
+                        at an "word" s= at an ":asm" s= or if break end
+                        # (T | 0 is T|0, and so is what stands behind the top)
+                        n bars and tn 0 == and if bars 1 > at an ef-digits? or at an ':' index_of_byte 0 < and else 0 end if
+                            at ta! an tn! 1 ef-joined!
+                        else
+                            a n ta tn 0 ef-tb-item 0 tn!
+                            at a! an n!
+                        end
+                    end
+                end
+            end
+        again
+        back ef-p! 0
+    end
+end
+
+#ef-past-item [*] -> [*]
+# Past an item, with its mark, its brackets and its `...`.
+word ef-past-item
+    ef-p @
+    let at in
+        ef-word
+        ef-c '(' == if
+            0
+            let depth in
+                begin
+                    ef-c dup 0 == if drop break end
+                    dup '(' == if depth 1 + depth! end
+                    ')' == if depth 1 - depth! end
+                    1 ef-p+! depth 0 == if break end
+                again
+            end
+        end
+        2dup "own" s= -rot "tmp" s= or if ef-skip ef-c "]|,)" rot byte-in? not if ef-past-item end ret end
+        ef-p @ dup at == if drop 1 ef-p+! ret end
+        ef-skip ef-word "..." s= if drop else ef-p! end
+    end
+end
+
+#ef-tb-item [*, addr:ptr, n:int, other:ptr, other-n:int | top:int] -> [*]
+# `, ITEM`, or ` | ITEM` for the one on top of the stack, with the `|OTHER`
+# there is (nothing for none).
+word ef-tb-item
+    let a n ta tn top in
+        n 0 == if ret end
+        top a n "..." ef-ends? not and ef-tb-part
+        a n ef-one-line tb-append
+        tn if '|' tb-byte ta tn tb-append end
+    end
+end
+
+#ef-tb-part [* | top:flag] -> [*]
+# What stands before an item of a side.
+word ef-tb-part if " | " else ", " end tb-append end
+
+#ef-unreadable [*] -> [*]
+# The error for an effect that is not written as effects are: with the line
+# that is meant, when that is seen.
+word ef-unreadable
+    ef-soft @ if 2 ef-soft! ret end
+    ct-tb-n @
+    let s in
+        ef-from @ ef-tb-right
+        let seen in
+            ct-tb s + ct-tb-n @ s - c-copy-n
+            let r rn in
+                ct-tb-n s !
+                "[effect-invalid] " tb-append
+                seen ef-joined @ and if "`T|0` has no blanks around its `|` (with blanks it stands before the top of the stack): "
+                else "an effect is written " end tb-append
+                seen if r rn else "[*, int | int] -> [* | int]" end tb-append
+            end
+        end
+        ef-from @ ef-e @ over - 2dup '\n' index_of_byte dup 0 < if drop else nip end
+        2dup '#' index_of_byte dup 0 < if drop else nip end fx-trim
+        ct-tb s + ct-tb-n @ s - c-copy-n
+        ct-tb-n s !
+        ef-fail
     end
 end
 
@@ -334,7 +538,11 @@ word ef-starts?
                 c '"' == if 0 ret end
                 c '(' == c '[' == or if depth 1 + depth! end
                 c ')' == c ']' == or if depth 1 - depth! end
-                depth 0 < if 0 ret end
+                depth 0 < if
+                    # (`[int] -> [int]`)
+                    while p stop < if p 1 + p! p u8@ c-space? else 0 end do end
+                    p 1 + stop < if p 2 "->" s= else 0 end ret
+                end
                 c '-' == p 1 + u8@ '>' == and if 1 ret end
                 p 1 + p!
             end
@@ -443,18 +651,7 @@ word ef-form
     ct-tb-n @
     let a n now s in
         a ef-p! a n + ef-e! 0 ef-count! 0 ef-names! 1 ef-soft!
-        ef-skip
-        ef-c '[' == if
-            1 ef-p+! ']' ef-sides
-            ef-c ']' == if 1 ef-p+! else 2 ef-soft! end
-            ef-p @ ef-skip
-            ef-p @ ef-e @ 2 - <= if ef-p @ 2 "R:" s= else 0 end if
-                drop
-                2 ef-p+! ef-skip
-                "  R: " tb-append
-                ef-c '?' == if '?' tb-byte 1 ef-p+! elif ef-c '[' == if 1 ef-p+! ']' ef-sides 1 ef-p+! else 2 ef-soft! end
-            else ef-p! end
-        else 2 ef-soft! end
+        ef-whole not if 2 ef-soft! end
         ef-soft @ 0 ef-soft!
         ef-now @ Effect.codes@
         let codes:GivenCode in
@@ -492,22 +689,32 @@ word rp-past-effect
 end
 
 #rp-open-bracket? [*, text:ptr | n:int] -> [* | flag]
-# An input of the REPL starts with a `[` that is not closed yet.
+# An input of the REPL starts with a `[` that is not closed yet, or with an effect
+# that has no second side yet.
 word rp-open-bracket?
-    rp-trim 0 0
-    let a n i depth in
+    rp-trim 0 0 0
+    let a n i depth more in
         n if a u8@ '[' == else 0 end not if 0 ret end
-        while i n < do
-            a i + u8@
-            let c in
-                c '#' == if while i n < if a i + u8@ '\n' != else 0 end do i 1 + i! end end
-                c '"' == if 0 ret end
-                c '[' == if depth 1 + depth! end
-                c ']' == if depth 1 - depth! depth 0 == if 0 ret end end
+        # (`[*` starts an effect: a `->` and a side have to come)
+        a 1 + n 1 - rp-trim if u8@ '*' == else drop 0 end 0
+        let effect arrow in
+            while i n < do
+                a i + u8@
+                let c in
+                    c '#' == if while i n < if a i + u8@ '\n' != else 0 end do i 1 + i! end end
+                    c '"' == if 0 ret end
+                    depth 0 == c '-' == c '|' == or and if 1 more! c '-' == if 1 arrow! end end
+                    depth 0 == i 0 > and c '[' != and c "-|># \t\r\n" rot byte-in? not and if 0 ret end
+                    c '[' == if depth 1 + depth! end
+                    c ']' == if
+                        depth 1 - depth!
+                        depth 0 == if effect if arrow not more! else 0 ret end end
+                    end
+                end
+                i 1 + i!
             end
-            i 1 + i!
+            depth 0 > more or
         end
-        1
     end
 end
 
@@ -561,26 +768,11 @@ end
 word effect-read
     ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
     Effect.size halloc dup Effect.size 0 fill-bytes ef-now!
-    tok @ 1 + ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e! 0 ef-count! 0 ef-lettered!
+    tok @ ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e! 0 ef-count! 0 ef-lettered!
     tok @ ct-tb-n @ lineno @
     let from s line in
-        ']' ef-sides
-        ef-c ']' == not if ct-tb-n s ! ret end
-        1 ef-p+!
-        ef-p @
-        ef-skip
-        let q in
-            ef-p @ 2 + ef-e @ <= if ef-p @ 2 "R:" s= else 0 end if
-                2 ef-p+! ef-skip
-                "  R: " tb-append
-                ef-c '?' == if 1 ef-p+! '?' tb-byte
-                elif ef-c '[' == if
-                    1 ef-p+! ']' ef-sides 1 ef-p+!
-                else
-                    ef-p @ 1 "[effect-invalid] R: is followed by the return stack's effect in brackets, or by ?" ef-fail ret
-                end
-            else q ef-p! end
-        end
+        from ef-from!
+        ef-whole not if ct-tb-n s ! ef-unreadable ret end
         ef-now @
         let e:Effect in
             ct-tb s + ct-tb-n @ s - c-copy-n e.form_len! e.form!
@@ -687,14 +879,42 @@ global ef-miss                  # -W effect-missing (1), --no-effects (2)
 
 #ef-types-known [*] -> [*]
 # The types in the effects of the program's own words that no check has read (an
-# :asm word that nobody calls): one that there is not is an error too.
+# :asm word that nobody calls; `xs:float ...`): one that there is not is an
+# error too.
 word ef-types-known
     kd-off @ kf-tab @ 0 == or if ret end
     kf-tabn @ nwords @ min for i in
-        kf-tab @ i 8 * + @ 0 == if
-            dict i Entry.[] let e:Entry in
-                e lw-rec let r:Def in
-                    r.effect@ if r.file@ own-file? else 0 end if e kf-of drop end
+        dict i Entry.[] let e:Entry in
+            e lw-rec let r:Def in
+                r.effect@ if r.file@ own-file? else 0 end if
+                    kf-tab @ i 8 * + @ 0 == if e kf-of drop end
+                    r.effect@ let f:Effect in
+                        f.form@ f.form_len@ fx-dots? if r.file@ kd-file ! e f.form@ f.form_len@ ef-dots-known end
+                    end
+                end
+            end
+        end
+    end
+end
+
+#ef-dots-known [*, entry:Entry, form:ptr | n:int] -> [*]
+# The types of the items `NAME:TYPE ...`.
+word ef-dots-known
+    let e:Entry a n in
+        0
+        let colon in
+            n for i in
+                a i + u8@
+                match
+                    [':'] => i 1 + colon!
+                    [',' | '|' | ']'] => 0 colon!
+                    [' '] =>
+                        # (its ` ...`)
+                        colon if i colon > a i + 1 + u8@ '.' == and else 0 end if
+                            a colon + i colon -
+                            let t tn in t tn kd-file @ kd-resolve 0 < if e t tn kw-unknown-kind end end
+                        end
+                    [_] =>
                 end
             end
         end
@@ -858,53 +1078,40 @@ end
 #ef-next-item [*, p:ptr | stop:ptr] -> [*, start:ptr, end:ptr | kind:int]
 # The next part of an effect's text: 1 an item, 2 a `->` or a `||`, 3 its end.
 word ef-next-item
-    let p stop in
+    ef-p @ ef-e @
+    let p stop p0 e0 in
+        p ef-p! stop ef-e!
         begin
-            while p stop < if p u8@ c-space? else 0 end do p 1 + p! end
-            p stop < if p u8@ '#' == else 0 end not if break end
-            while p stop < if p u8@ '\n' != else 0 end do p 1 + p! end
+            ef-skip
+            ef-c "[*,]" rot byte-in? ef-c '|' == ef-at-bars? not and or not if break end
+            1 ef-p+!
         again
-        p stop >= if p p 3 ret end
-        p u8@ ']' == if p p 3 ret end
-        stop p - 1 > if p 2 "->" s= p 2 "||" s= or else 0 end if p dup 2 + 2 ret end
-        p 0
-        let q depth in
-            while q stop < do
-                q u8@ let c in
-                    c '(' == if depth 1 + depth! end
-                    c ')' == if depth 1 - depth! end
-                    depth 0 <= c c-space? c ']' == or and if break end
-                end
-                q 1 + q!
-            end
-            # (own ptr)
-            p q p - 2dup "own" s= -rot "tmp" s= or if q stop ef-next-item 1 == if 1 ret end 2drop end
-            p q 1
+        ef-p @
+        let at in
+            ef-c 0 == "R:" ef-at? or if 3 elif "->" ef-at? ef-at-bars? or if 2 ef-p+! 2 else ef-past-item 1 end
+            at ef-p @ rot p0 ef-p! e0 ef-e!
         end
     end
 end
 
 #ef-side-text [*, effect:Effect | side:int] -> [*, at:ptr | n:int]
-# What the effect's text has before its `->` (1) or after it (2); the arrow
-# itself when that is nothing.
+# What the effect's text has before its `->` (1) or after it (2), the brackets
+# with it.
 word ef-side-text
     let e:Effect side in
-        e.text@ 1 + e.text@ e.text_len@ + 0 0 0 1
-        let p stop from to arrow now in
+        e.text@ e.text@ e.text_len@ + e.text@ 0
+        let p stop from:ptr to in
             begin
                 p stop ef-next-item let a b k in
-                    k 3 == if break end
-                    k 2 == if
-                        arrow not if a arrow! end
-                        now 1 + now!
-                    elif now side == side 2 == now 2 > and or if
-                        from not if a from! end
-                        b to!
+                    k 2 == a 2 "->" s= and if
+                        side 1 == if from a over - fx-trim ret end
+                        b from! from to!
+                    elif k 3 == if
+                        from a over - fx-trim ret
                     end
                     b p!
                 end
             again
-            from if from to from - else arrow 2 end
         end
     end
 end
@@ -913,7 +1120,7 @@ end
 # The type of the item with that number in the effect's text, from 0.
 word ef-item-text
     let e:Effect k in
-        e.text@ 1 + e.text@ e.text_len@ +
+        e.text@ e.text@ e.text_len@ +
         let p stop in
             begin
                 p stop ef-next-item let a b what in
@@ -946,12 +1153,20 @@ word ef-word-in
         wn 0 > if
             n wn - 1 + 0 max for i in
                 a i + wn w wn s= if
-                    i if a i + 1 - u8@ " :[(" rot byte-in? else 1 end
-                    i wn + n < if a i + wn + u8@ dup 32 <= swap ":|])" rot byte-in? or else 1 end and if i ret end
+                    i if a i + 1 - u8@ " :[(,|" rot byte-in? else 1 end
+                    i wn + n < if a i + wn + u8@ dup 32 <= swap ":|])," rot byte-in? or else 1 end and if i ret end
                 end
             end
         end
         -1
+    end
+end
+
+#ef-parts? [* | at:ptr] -> [* | flag]
+# What stands before an item in an effect's form is there: a comma, or a `|` (no `||`).
+word ef-parts?
+    let p in
+        p u8@ ',' == p u8@ '|' == p 1 + u8@ '|' != and p 1 - u8@ '|' != and or
     end
 end
 
@@ -962,7 +1177,7 @@ word ef-type-place
         w lw-rec Def.effect@
         let e:Effect in
             at e.form@ < at e.form@ e.form_len@ + >= or if e e.text@ e.text_len@
-            else e e -1 at e.form@ - for i in e.form@ i + u8@ ',' == if 1 + end end ef-item-text end
+            else e e -1 at e.form@ - for i in e.form@ i + ef-parts? if 1 + end end ef-item-text end
             let a an in
                 # (the type alone, where it is written as it is)
                 a an at n ef-word-in let k in

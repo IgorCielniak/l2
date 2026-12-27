@@ -72,36 +72,20 @@ end
 #may-marks [*, fact:MaybeFact, text | n] -> [*]
 # The items of an effect as it is written that have a `|`.
 word may-marks
-    let f:MaybeFact a n in
-        a n '[' index_of_byte 1 + 0 0 let i nth outs in
-            i 0 == if ret end
-            while i n < do
-                a i + u8@ let c in
-                    c c-space? if i 1 + i! continue end
-                    c '#' == if while i n < if a i + u8@ '\n' != else 0 end do i 1 + i! end continue end
-                    c ']' == if ret end
-                    c '(' == if
-                        # (code: a cell)
-                        0 let deep in
-                            while i n < do
-                                a i + u8@ '(' == if deep 1 + deep! end
-                                a i + u8@ ')' == if deep 1 - deep! end
-                                i 1 + i!
-                                deep 0 == if break end
-                            end
-                        end
-                        nth 1 + nth! continue
+    let f:MaybeFact p n in
+        p n + 0 0
+        let stop outs nth in
+            begin
+                p stop ef-next-item let a b kind in
+                    b p!
+                    kind 3 == if ret end
+                    kind 2 == if
+                        a 2 "||" s= if ret end
+                        1 outs! 0 nth! continue
                     end
-                end
-                i while dup n < if a over + u8@ dup c-space? not swap dup ']' != swap '(' != and and else 0 end do 1 + end
-                let e in
-                    a i + e i - let t tn in
-                        e i!
-                        t tn "->" s= if 1 outs! 0 nth! continue end
-                        t tn "||" s= if ret end
-                        t tn "own" s= t tn "tmp" s= or if continue end
-                        # (the item before a bracket: `cmp:(...)`)
-                        i n < if a i + u8@ '(' == else 0 end if continue end
+                    a b a - may-unmarked let t tn in
+                        # (code with its effect has no other value)
+                        t tn '(' index_of_byte 0 >= if nth 1 + nth! continue end
                         t tn '|' index_of_byte let bar in
                             t bar 0 < if tn else bar end let base bn in
                                 ct-tb-n @ let s in
@@ -123,8 +107,16 @@ word may-marks
                         end
                     end
                 end
-            end
+            again
         end
+    end
+end
+
+#may-unmarked [*, item:ptr | n:int] -> [*, item:ptr | n:int]
+# An item without its own or tmp.
+word may-unmarked
+    let a n in
+        n 4 > if a 4 "own " s= a 4 "tmp " s= or else 0 end if a 4 + n 4 - fx-trim else a n end
     end
 end
 

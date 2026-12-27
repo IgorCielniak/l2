@@ -15,7 +15,7 @@ word sum let p in 7 80 for 31 * p r@ 1 - + u8@ + 1000000007 % end end end
 #mixed [*, p | h] -> [* | h']
 word mixed swap sum + 31 * 1000000007 % end
 
-#lengths-0 [*, p | h] -> [* | h']
+#lengths-0 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
 word lengths-0
     let p h in
@@ -79,7 +79,7 @@ word lengths-0
     end
 end
 
-#lengths-1 [*, p | h] -> [* | h']
+#lengths-1 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
 word lengths-1
     let p h in
@@ -135,7 +135,7 @@ word lengths-1
     end
 end
 
-#lengths-2 [*, p | h] -> [* | h']
+#lengths-2 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
 word lengths-2
     let p h in
@@ -191,7 +191,7 @@ word lengths-2
     end
 end
 
-#lengths-3 [*, p | h] -> [* | h']
+#lengths-3 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
 word lengths-3
     let p h in
@@ -239,7 +239,7 @@ word lengths-3
     end
 end
 
-#lengths-4 [*, p | h] -> [* | h']
+#lengths-4 [*, p | h:int] -> [* | h']
 # p's bytes copied by each length, up, down, onto themselves and apart.
 word lengths-4
     let p h in

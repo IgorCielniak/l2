@@ -1,6 +1,7 @@
-# l2effect - the stack effects written above words, `[dst:ptr src:ptr int -> ptr]`,
-# for the tools: where one stands, its text on one line, and its items in the
-# form comments have them (`[*, dst:ptr, src:ptr | :int] -> [* | :ptr]`).
+# l2effect - the stack effects written above words,
+# `[*, dst:ptr, src:ptr | int] -> [* | ptr]`, for the tools: where one stands,
+# its text on one line, and its items without what a tool does not count
+# (`[*, dst:ptr, src:ptr | :int] -> [* | :ptr]`).
 #
 #   text len at _ll_effect_above      # start end found
 #   text len _ll_one_line             # a new string
@@ -87,42 +88,62 @@ word _ll_no_register
 end
 
 #_ll_effect_at [*, text, text_len | at] -> [* | end]
-# An effect written above a word, `[int -> int]` with its return stack's
-# (`R:[int -> ]`) behind it, starts at the offset: where it ends (-1: none
-# does).
+# An effect written above a word, `[* | int] -> [* | int]` with its return stack's
+# (`R: [* | int] -> [*]`) behind it, starts at the offset: where it ends (-1:
+# none does).
 word _ll_effect_at
     let a n at in
-        at n < if a at + u8@ '[' == else 0 end not if -1 ret end
-        # (a comment's starts with a *)
-        at 1 + n < if a at + 1 + u8@ '*' == if -1 ret end end
-        0 0 at 0 0
-        let depth arrow i stop rpart in
-            while i n < do
-                a i + u8@
-                let c in
-                    c '#' == if
-                        while i n < if a i + u8@ 10 != else 0 end do i 1 + i! end
-                    else
-                        c '[' == c '(' == or if depth 1 + depth! end
-                        c ']' == c ')' == or if depth 1 - depth! end
-                        c '>' == if depth 1 == a i + 1 - u8@ '-' == and if 1 arrow! end end
-                        i 1 + i!
-                        depth 0 == if
-                            arrow not if -1 ret end
-                            i stop!
-                            rpart if i ret end
-                            # (R:[...] or R:? after it, a comment and lines between)
-                            a n i __ll_blank_end i!
-                            i 2 + n < if a i + 2 "R:" streq else 0 end not if stop ret end
-                            a n i 2 + __ll_blank_end i!
-                            i n < if a i + u8@ '?' == else 0 end if i 1 + ret end
-                            i n < if a i + u8@ '[' == else 0 end not if stop ret end
-                            1 rpart! 0 arrow!
-                        end
-                    end
-                end
+        a n at __ll_sides_end
+        let stop in
+            stop 0 < if -1 ret end
+            # (R: [...] or R: ? after it, a comment and lines between)
+            a n stop __ll_blank_end
+            let i in
+                i 2 + n < if a i + 2 "R:" streq else 0 end not if stop ret end
+                a n i 2 + __ll_blank_end i!
+                i n < if a i + u8@ '?' == else 0 end if i 1 + ret end
+                a n i __ll_sides_end dup 0 < if drop stop end
             end
-            -1
+        end
+    end
+end
+
+#__ll_side_end [*, text, text_len | at] -> [* | end]
+# Where a side of an effect, `[*, a | b]`, ends (-1: none starts there).
+word __ll_side_end
+    let a n i in
+        i n < if a i + u8@ '[' == else 0 end not if -1 ret end
+        a n i 1 + __ll_blank_end i!
+        i n < if a i + u8@ '*' == else 0 end not if -1 ret end
+        while i n < do
+            a i + u8@
+            let c in
+                c '#' == if while i n < if a i + u8@ 10 != else 0 end do i 1 + i! end
+                elif c '[' == if -1 ret
+                elif i 1 + i! c ']' == if i ret end
+            end
+        end
+        -1
+    end
+end
+
+#__ll_sides_end [*, text, text_len | at] -> [* | end]
+# Where `SIDE -> SIDE || SIDE ...` ends (-1: none starts there).
+word __ll_sides_end
+    let a n at in
+        a n at __ll_side_end
+        let i in
+            i 0 < if -1 ret end
+            a n i __ll_blank_end i!
+            i 2 + n < if a i + 2 "->" streq else 0 end not if -1 ret end
+            begin
+                a n a n i 2 + __ll_blank_end __ll_side_end
+                let stop in
+                    stop 0 < if -1 ret end
+                    a n stop __ll_blank_end i!
+                    i 2 + n < if a i + 2 "||" streq else 0 end not if stop ret end
+                end
+            again
         end
     end
 end
@@ -160,10 +181,10 @@ word _ll_effect_above
                             elif ta tn _ll_modifier_line? not if 0 0 0 ret end
                         end
                         last 0 >= tn 0 > and if
-                            ta u8@ '[' == if
-                                a last ta a - _ll_effect_at
+                            # (a later line may start with a side too)
+                            ta u8@ '[' == if a last ta a - _ll_effect_at else -1 end
+                            dup 0 < if drop else
                                 let stop in
-                                    stop 0 < if 0 0 0 ret end
                                     a last stop __ll_blank_end last < if 0 0 0 ret end
                                     ta a - stop 1 ret
                                 end
@@ -184,8 +205,8 @@ word __ll_code_part
 end
 
 #_ll_one_line [*, text | len] -> [*, addr | len]
-# An effect on one line, without comments, one blank where some may be (a new
-# string).
+# An effect on one line, without comments, one blank where some may be and two
+# before `R:` (a new string).
 word _ll_one_line
     let a n in
         n 8 + strbuf_new 0 0
@@ -198,15 +219,27 @@ word _ll_one_line
                 end
                 i n < if
                     a i + u8@ i 1 + n < if a i + 1 + u8@ else 0 end
-                    let c d in
-                        c '-' == d '>' == and if
-                            sb " ->" strbuf_append sb! i 2 + i! 1 gap!
+                    sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ else '[' end
+                    let c d l in
+                        # (a `|` alone, not in a `T|0`: blanks around it)
+                        c '|' == gap l '*' == or d 33 < or d '|' == or and
+                        if
+                            sb 32 strbuf_append_char c strbuf_append_char sb! i 1 + i!
+                            d '|' == if sb d strbuf_append_char sb! i 1 + i! end
+                            1 gap!
+                        elif c '-' == d '>' == and if
+                            l '(' != if sb 32 strbuf_append_char sb! end
+                            sb "->" strbuf_append sb! i 2 + i! 1 gap!
                         else
-                            # (none before a closing bracket, nor after an opening one)
-                            sb strbuf_len if sb strbuf_data sb strbuf_len + 1 - u8@ else '[' end
-                            let l in
-                                c ']' == c ')' == or l '>' != and l '[' == or l '(' == or gap not or
-                                not if sb 32 strbuf_append_char sb! end
+                            l ']' == if
+                                c 'R' == if sb "  " strbuf_append sb! else sb 32 strbuf_append_char sb! end
+                            else
+                                # (none before a comma and a closing bracket, nor after an opening one)
+                                l '>' == if c ')' == not
+                                elif l '[' == l '(' == or c ']' == or c ')' == or c ',' == or if 0
+                                # (a blank behind `R:`)
+                                else gap l ',' == or l ':' == c '[' == and or end
+                                if sb 32 strbuf_append_char sb! end
                             end
                             sb c strbuf_append_char sb! i 1 + i! 0 gap!
                         end
@@ -219,45 +252,24 @@ word _ll_one_line
 end
 
 #ll_effect_form [*, effect | len] -> [*, addr | len]
-# An effect as comments have it,
-# (a new string): what reads the items of an effect reads this.
+# An effect whose items are NAME:TYPE, or :TYPE for a type alone (a new string):
+# what reads the items of an effect reads this.
 #
 #   own T, tmp T    the item without its mark
 #   T|OTHER         T
 #   (int -> int)    :Quot, ptr(int -> int) :ptr
-#   n...            `...`, a side not known
+#   NAME ...        `...`, a side not known
 word ll_effect_form
     let a n in
-        # (an extern's, `[long x] -> [long]`, has its arrow between two brackets)
-        n 1 > if a u8@ '[' == a 1 + u8@ '*' != and else 0 end
-        if a n "->" index_of let k in k 0 > if a k '(' index_of_byte 0 >= a k ']' index_of_byte 0 < or else 0 end end else 0 end
-        not if a n str_copy ret end
-        n 64 + strbuf_new 1
+        n 64 + strbuf_new 0
         let sb i in
-            "[*" sb -rot strbuf_append sb!
             while i n < do
-                a n i __ll_blank_end i!
-                i n < if
-                    a i + u8@
-                    let c in
-                        c ']' == if
-                            sb __ll_side_top "]" strbuf_append sb!
-                            i 1 + n i - 1 - a rot + swap trim
-                            let ra rn in
-                                ra rn "R:" starts_with? if
-                                    ra 2 + rn 2 - trim ll_effect_form
-                                    let fa fn in sb "  R: " strbuf_append fa fn strbuf_append sb! fa fn str_free end
-                                end
-                            end
-                            n i!
-                        elif c '-' == if
-                            sb __ll_side_top "] -> [*" strbuf_append sb! i 2 + i!
-                        elif c '|' == a i + 1 + u8@ '|' == and if
-                            sb __ll_side_top "] || [*" strbuf_append sb! i 2 + i!
-                        else
-                            sb a n i __ll_form_item i! sb!
-                        end
-                    end
+                a i + u8@
+                let c in
+                    c "[]*,|->?" rot index_of_byte 0 >= if sb c strbuf_append_char sb! i 1 + i!
+                    elif c 32 <= c '#' == or if sb 32 strbuf_append_char sb! a n i __ll_blank_end i!
+                    elif a n i "R:" __ll_text_at? if sb "R:" strbuf_append sb! i 2 + i!
+                    else sb a n i __ll_form_item i! sb! end
                 end
             end
             sb strbuf_detach
@@ -265,33 +277,42 @@ word ll_effect_form
     end
 end
 
-#__ll_side_top [* | sb] -> [* | sb]
-# The side's last item is the top of the stack: ` | ` before it.
-word __ll_side_top
-    let sb in
-        sb strbuf_str 2dup ',' last_index_of_byte
-        let a n k in
-            a n '[' last_index_of_byte k > if sb ret end
-            a k + 2 + n k - 2 - str_copy
-            let t tn in
-                sb k strbuf_truncate " | " strbuf_append t tn strbuf_append t tn str_free
-            end
+#__ll_text_at? [*, text, text_len, at, word | word_len] -> [* | flag]
+word __ll_text_at?
+    let a n i w wn in i wn + n <= if a i + wn w wn streq else 0 end end
+end
+
+#__ll_item_end [*, text, text_len | at] -> [* | end]
+# Past a word of an item: up to a blank, a comma, a bracket, or a `|` that is not
+# that of a `T|0` or `T|Errno`.
+word __ll_item_end
+    let a n i in
+        while i n < if a i + u8@ dup 32 > swap ",[]()" rot index_of_byte 0 < and else 0 end do
+            a i + u8@ '|' == if i 1 + n < if a i + 1 + u8@ dup '0' == swap dup 'A' >= swap 'Z' <= and or else 0 end not if i ret end end
+            i 1 + i!
         end
+        i
     end
 end
 
 #__ll_form_item [*, sb, text, text_len | at] -> [*, sb | end]
-# An item of an effect, to the buffer as `, NAME:TYPE`.
+# An item of an effect, to the buffer as NAME:TYPE.
 word __ll_form_item
     let sb a n i in
-        i
+        a n i __ll_item_end
+        # (what is no item goes as it is)
+        dup i == if drop sb a i + u8@ strbuf_append_char i 1 + ret end
         let j in
-            while j n < if a j + u8@ dup 32 > swap dup '(' != swap dup ')' != swap ']' != and and and else 0 end do j 1 + j! end
             a i + j i -
             let t tn in
-                # (own, tmp)
-                t tn "own" streq t tn "tmp" streq or if sb a n a n j __ll_blank_end __ll_form_item ret end
-                sb ", " strbuf_append sb!
+                # (own, tmp: an item may have that name)
+                t tn "own" streq t tn "tmp" streq or if
+                    a n j __ll_blank_end
+                    let k in
+                        k n < if a k + u8@ ",]|" rot index_of_byte 0 < else 0 end
+                        if sb a n k __ll_form_item ret end
+                    end
+                end
                 j n < if a j + u8@ '(' == else 0 end if
                     # (code, to its closing bracket)
                     0
@@ -307,18 +328,27 @@ word __ll_form_item
                     else sb t tn strbuf_append t tn ":" ends_with? if "Quot" else "" end end
                     strbuf_append j ret
                 end
+                # (any number of cells)
                 t tn "..." ends_with? if sb "..." strbuf_append j ret end
+                a n j __ll_blank_end
+                let k in a n k "..." __ll_text_at? if sb "..." strbuf_append k 3 + ret end end
                 # (T|OTHER)
                 t tn '|' index_of_byte let k in k 0 > if k tn! end end
-                # (a type alone, also with its register; a letter and a number are
-                # as they are)
-                t tn _ll_no_register
-                let u un in
-                    u un ':' index_of_byte 0 < un 1 == u u8@ dup 'a' >= swap 'z' <= and and not and u un parse_int nip not and
-                    if sb ":" strbuf_append sb! end
-                end
+                # (a type alone, also with its register; a comment's may be a name)
+                t tn __ll_type_alone? if sb ":" strbuf_append sb! end
                 sb t tn strbuf_append j
             end
         end
+    end
+end
+
+#__ll_type_alone? [*, item | len] -> [* | flag]
+# The item is a type without a name: a built-in one, or one with a capital first.
+word __ll_type_alone?
+    _ll_no_register
+    let a n in
+        a n ':' index_of_byte 0 >= if 0 ret end
+        n 0 > if a u8@ dup 'A' >= swap 'Z' <= and else 0 end if 1 ret end
+        "int float bool str ptr any flag byte" a n _ll_word_in?
     end
 end

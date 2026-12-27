@@ -71,7 +71,7 @@ word extracted-one
     let a n in
         a n "#sum_sq" index_of
         let i in
-            a i "[p:ptr i:int -> x:any]
+            a i "[*, p:ptr | i:int] -> [* | x:any]
 word cell-sq
     8 * + @    # the cell
     dup *
@@ -110,7 +110,7 @@ end
 
 test "a place before the word the selection is in"
     "import stdlib.sl\nword a 2 3 * 1 + end\nword b 2 3 * 5 + end\nword main a b + end\n" "3Gf2vf*gxsix\ry"
-    "import stdlib.sl\nword a six 1 + end\n[ -> x:int]\nword six 2 3 * end\n\nword b six 5 + end\nword main a b + end\n" leaves
+    "import stdlib.sl\nword a six 1 + end\n[*] -> [* | x:int]\nword six 2 3 * end\n\nword b six 5 + end\nword main a b + end\n" leaves
 end
 
 test "why not, and nothing changed"

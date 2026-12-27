@@ -159,7 +159,7 @@ end
 # siginfo is after it.
 word core-in-report? 112 + R_RIP + @ word-at "__l2_crash" streq end
 
-#core-pt [*, request:int, pid:Pid, addr:any | data:any] -> [* | result:int]
+#core-pt [*, request:int, pid:Pid, addr:int | data:ptr] -> [* | result:int]
 # ptrace's requests that only look; the others fail.
 word core-pt
     let what id a to in
@@ -192,7 +192,7 @@ word core-copy
     end
 end
 
-#core-first-info [*, from, to, room | rip] -> [* | found]
+#core-first-info [*, from:int, to:int, room | rip] -> [* | found]
 # An L2 program's own report of a fault ends by giving itself the signal again,
 # so the kernel's last word is not the first: that one is still where the
 # handler ran, a siginfo after the ucontext that has the place of the crash.
@@ -322,7 +322,7 @@ word core-aux
     end
 end
 
-#core-file-at [* | address] -> [*, path | len]
+#core-file-at [* | address:int] -> [*, path | len]
 # The file mapped at the address ("": none, or not known).
 word core-file-at
     let a in
@@ -488,7 +488,7 @@ word core-argv
     end
 end
 
-#core-text [* | address] -> [*, addr | len]
+#core-text [* | address:int] -> [*, addr | len]
 # The program's text there, up to its NUL (a new string).
 word core-text
     64 strbuf_new let a sb in

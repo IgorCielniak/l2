@@ -72,7 +72,7 @@ end
 @timeout 300000
 test "gX: the name asked for, all places replaced, one undo, and the words compared"
     PRICES ":repeated\r\ngXcost\r\n:w\r\n:same\r" lev-on
-    "e.sl" read-scratch "[x:int y:int -> x2:int]\nword cost\n    let x y in\n" assert-contains
+    "e.sl" read-scratch "[*, x:int | y:int] -> [* | x2:int]\nword cost\n    let x y in\n" assert-contains
     "e.sl" read-scratch "x y > if x y cost else 0 end\n" assert-contains
     "e.sl" read-scratch "        x y cost 7 +\n" assert-contains
     "e.sl" read-scratch "        x y cost *\n" assert-contains

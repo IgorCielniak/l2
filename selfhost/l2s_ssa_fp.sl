@@ -105,7 +105,7 @@ word ir_fp_op
     end
 end
 
-#ir_fp_body [*, body | first, last] -> [* | text]
+#ir_fp_body [*, body | first:int, last] -> [* | text]
 # The body without its first lines and without its last ones.
 word ir_fp_body
     let s a z in

@@ -906,7 +906,7 @@ end
 
 test "a wrong effect above a word is told of the last body"
     "\"a\" named \"dup\" ct-def-replace \"b\" named \"1 +\" ct-def-replace"
-    "[any -> any]\nword a 1 + end\n[any -> any]\nword b dup end\nword main 1 a b drop drop 0 end\n" replacing
+    "[* | any] -> [* | any]\nword a 1 + end\n[* | any] -> [* | any]\nword b dup end\nword main 1 a b drop drop 0 end\n" replacing
     let s sn in
         "p" s sn "--check" build
         code 1 assert=
@@ -1269,7 +1269,7 @@ test "code outside of definitions: errors are where they are written"
 end
 
 test "code outside of definitions: an effect after it is the next word's"
-    "3 puti\n[int -> int]\nword w 1 + end\n4 w puti\n" top code 0 assert=
+    "3 puti\n[* | int] -> [* | int]\nword w 1 + end\n4 w puti\n" top code 0 assert=
 end
 
 test "code outside of definitions: without the word it is an error, an eval and the REPL run theirs themselves"

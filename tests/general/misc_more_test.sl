@@ -16,7 +16,7 @@ import str.sl
 #show [* | da] -> [* | da]
 word show dup da_data over da_len put_cells end
 
-#add_to [*, acc | x] -> [* | acc]
+#add_to [*, acc | x:int] -> [* | acc]
 word add_to + end
 
 #by_desc [*, a | b] -> [* | order]

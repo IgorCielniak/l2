@@ -1573,7 +1573,7 @@ word __pg-scanner
                 m "    xor eax, eax\n.out:\n" __pg-out
                 nil "\n    mov rsi, [rdi]\n    mov rdx, [rdi + 8]\n" m "classes" __pg-get if "    mov rcx, [rdi + 16]\n" else "" end m "asm" __pg-get "" string-join __pg-join let body in
                     m name
-                    capture if "[peg:Peg:rdi -> addr:ptr:r8 len:int:r9 ok:int:rax]" else "[peg:Peg:rdi -> ok:int:rax]" end
+                    capture if "[* | peg:Peg:rdi] -> [*, addr:ptr:r8, len:int:r9 | ok:int:rax]" else "[* | peg:Peg:rdi] -> [* | ok:int:rax]" end
                     body __pg-make-asm
                 end
                 name
@@ -1594,7 +1594,7 @@ word __pg-peeker
             m "asm" list-new map-set "classes" 0 map-set "label" 0 map-set "capturing" 0 map-set drop
             m "skip" __pg-get nil? not if m m "skip" __pg-get ".fail" 0 __pg-asm m ".fail:\n    mov [rdi], rsi\n" __pg-out end
             m "    mov eax, 256\n    cmp rsi, rdx\n    jae .out\n    movzx eax, byte [rsi]\n.out:\n" __pg-out
-            m name "[peg:Peg:rdi -> byte:int:rax]"
+            m name "[* | peg:Peg:rdi] -> [* | byte:int:rax]"
             nil "\n    mov rsi, [rdi]\n    mov rdx, [rdi + 8]\n" m "classes" __pg-get if "    mov rcx, [rdi + 16]\n" else "" end m "asm" __pg-get "" string-join __pg-join
             __pg-make-asm
             name
@@ -1640,7 +1640,7 @@ word __pg-data
         end
         out m "node-names" __pg-get "\n" string-join "\n" string-append __pg-db
         out "\n.out:\n" __pg-add
-        m m "__data" __pg-own "[ -> data:ptr:rax]" out "" string-join __pg-make-asm
+        m m "__data" __pg-own "[*] -> [* | data:ptr:rax]" out "" string-join __pg-make-asm
     end
 end
 compile-only
@@ -1940,9 +1940,21 @@ compile-only
 word __pg-effect ct-definition-set-kinds drop end
 compile-only
 
+#__pg-side [* | items] -> [* | text]
+# A side of an effect with those items: "[*, a:int | b:int]".
+word __pg-side
+    let items in
+        "[*" items list-length for i in
+            i 1 + items list-length == if " | " else ", " end string-append items i list-get string-append
+        end
+        "]" string-append
+    end
+end
+compile-only
+
 #__pg-result [* | def] -> [* | text]
-# " v:KIND" of an effect, or "".
-word __pg-result "kind" __pg-get let k in k "" string-equal? if "" else " v:" k string-append end end end
+# What the word of a rule leaves: "[*, v:KIND | ok:int]", or "[* | ok:int]".
+word __pg-result "kind" __pg-get let k in k "" string-equal? if "[* | ok:int]" else nil "[*, v:" k " | ok:int]" __pg-join end end end
 compile-only
 
 #__pg-text? [*, m | e] -> [* | flag]
@@ -2026,7 +2038,7 @@ word __pg-rule
                     m d __pg-finish
                 end
             end
-            m "effects" __pg-get name nil "[peg:Peg ->" d __pg-result " ok:int]" __pg-join map-set drop
+            m "effects" __pg-get name "[* | peg:Peg] -> " d __pg-result string-append map-set drop
         end
     end
 end
@@ -2075,8 +2087,10 @@ word __pg-op-words
                         m peg if "end end" else "end" end __pg-put
                         kind "" string-equal? if "int" else kind end let k in
                             m "effects" __pg-get n
-                            nil "[a:" k o "assoc" __pg-get dup "left" string-equal? swap "right" string-equal? or if nil " b:" k __pg-join else "" end
-                            peg if " peg:Peg" else "" end " -> v:" k "]" __pg-join map-set drop
+                            list-new nil "a:" k __pg-join list-append
+                            o "assoc" __pg-get dup "left" string-equal? swap "right" string-equal? or if nil "b:" k __pg-join list-append end
+                            peg if "peg:Peg" list-append end
+                            __pg-side nil swap " -> [* | v:" k "]" __pg-join map-set drop
                         end
                         o "call" peg if "peg " n string-append else n end map-set drop
                     end
@@ -2173,8 +2187,8 @@ word __pg-operator-rule
                 tree not if m "end" __pg-put end
                 m "end" __pg-put
                 m d __pg-finish
-                nil d __pg-result " ok:int]" __pg-join let res in
-                    m "effects" __pg-get name nil "[peg:Peg ->" res __pg-join map-set at nil "[peg:Peg min:int ->" res __pg-join map-set drop
+                d __pg-result let res in
+                    m "effects" __pg-get name "[* | peg:Peg] -> " res string-append map-set at "[*, peg:Peg | min:int] -> " res string-append map-set drop
                 end
             end
         end
@@ -2210,7 +2224,11 @@ word __pg-parse
                         kind "" string-equal? not if m "end" __pg-put end
                         ctx nil? not if m "end" __pg-put end
                         m "effects" __pg-get name
-                        nil "[text:str" ctx nil? if "" else nil " " ctx m "ctx-kind" __pg-get dup "" string-equal? if drop "any" end __pg-local __pg-join end " ->" kind "" string-equal? if "" else nil " v:" kind __pg-join end " err:str]" __pg-join
+                        list-new "text:str" list-append
+                        ctx nil? not if ctx m "ctx-kind" __pg-get dup "" string-equal? if drop "any" end __pg-local list-append end
+                        __pg-side " -> " string-append
+                        list-new kind "" string-equal? not if "v:" kind string-append list-append end "err:str" list-append
+                        __pg-side string-append
                         map-set drop
                     end
                 end
@@ -2218,7 +2236,7 @@ word __pg-parse
             tree if
                 m "kind_name" __pg-own m "show" __pg-own m "__data" __pg-own let kn sh data in
                     m nil "word " kn " " data " NAMES-AT + swap _peg_line end word " sh " " data " NAMES-AT + _peg_show end" __pg-join __pg-put
-                    m "effects" __pg-get kn "[kind:int -> str]" map-set sh "[sb:ptr node:PegNode -> sb:ptr]" map-set drop
+                    m "effects" __pg-get kn "[* | kind:int] -> [* | str]" map-set sh "[*, sb:ptr | node:PegNode] -> [* | sb:ptr]" map-set drop
                 end
             end
         end

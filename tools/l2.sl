@@ -1434,7 +1434,7 @@ word cmd-fuzz
     end
 end command "fuzz"
 
-#cmd-extract [* | args] -> [* | code]
+#cmd-extract [* | args:ptr] -> [* | code]
 # Code made a word (tools/l2extract.sl), with the compiler this driver would
 # take and this driver, whose `fuzz` it uses.
 word cmd-extract
@@ -1496,7 +1496,7 @@ word test-laws
     end
 end
 
-#cmd-test [* | args] -> [* | code]
+#cmd-test [* | args:ptr] -> [* | code]
 # Builds and runs each test (tests/*.sl of the project, or the paths
 # given): its output must be NAME.expected's, else it must exit with 0.
 # The laws of the project, and those of a test file, are tested too.
@@ -2081,7 +2081,7 @@ word cmd-bisect "l2bisect" cmd-tool end command "bisect"
 word cmd-reduce "l2reduce" cmd-tool-exec end command "reduce"
 word cmd-upgrade "l2upgrade" cmd-tool end command "upgrade"
 
-#cmd-rewrite [* | args] -> [* | code]
+#cmd-rewrite [* | args:ptr] -> [* | code]
 # l2 rewrite PATTERN REPLACEMENT [FILE|DIR]...; --check gets the compiler the
 # other commands use.
 word cmd-rewrite

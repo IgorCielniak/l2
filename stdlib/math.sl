@@ -30,7 +30,7 @@ word signum
     dup 0 > swap 0 < -
 end
 
-#cmp [*, a | b] -> [* | n:int]
+#cmp [*, a:int | b:int] -> [* | n:int]
 # -1 when a < b, 0 when they are equal, 1 when a > b (signed).
 word cmp
     2dup < if 2drop -1 else > end

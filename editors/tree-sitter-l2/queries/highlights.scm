@@ -163,6 +163,8 @@
 
 (effect_comment) @comment.documentation
 
+(effect) @type
+
 (string) @string
 
 (escape_sequence) @string.escape

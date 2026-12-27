@@ -291,7 +291,7 @@ word pairs-src
     end
 end
 
-#label-end [*, text, len | at] -> [* | end]
+#label-end [*, text:ptr, len | at:int] -> [* | end]
 # The end of the name at at.
 word label-end
     let a n i in
@@ -300,7 +300,7 @@ word label-end
     end
 end
 
-#labels-numbered [*, asm | len] -> [*, addr | len]
+#labels-numbered [*, asm:ptr | len] -> [*, addr | len]
 # The assembly, each label of the compiler's (L_ir12_3) as the number of its
 # first use: what is left is the code and its constants.
 word labels-numbered

@@ -1022,7 +1022,7 @@ word tb_undo_time
     end
 end
 
-#tb_undo_at_time [*, tb | seconds] -> [* | n]
+#tb_undo_at_time [*, tb | seconds:int] -> [* | n]
 # The number of the last change made at or before the time (seconds since
 # 1970; 0: the text as opened), -1 when the text was opened after it.
 word tb_undo_at_time

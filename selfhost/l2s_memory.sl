@@ -1130,7 +1130,7 @@ word mz-moves?
     end
 end
 
-#mz-unknown-call [*, fact:MemFact, entry:Entry | after] -> [*]
+#mz-unknown-call [*, fact:MemFact, entry:Entry | after:int] -> [*]
 # A word of which nothing is known: it keeps what it takes (after: the depth
 # the stack check gives after it).
 word mz-unknown-call
@@ -1192,7 +1192,7 @@ word mz-made
     end
 end
 
-#mz-format-call [*, entry:Entry | after] -> [*]
+#mz-format-call [*, entry:Entry | after:int] -> [*]
 # printf and the like: the arguments a literal format takes are only read (after: the
 # depth after it).
 word mz-format-call

@@ -25,7 +25,7 @@ word read_mem
     end
 end
 
-#deepest [*, pid:Pid, low | top] -> [* | bytes]
+#deepest [*, pid:Pid, low | top:int] -> [* | bytes]
 # From top down to the last cell that is not the pattern's any more.
 word deepest
     dup 2 pick - let pid low top size in

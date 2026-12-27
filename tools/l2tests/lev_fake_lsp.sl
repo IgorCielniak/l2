@@ -532,7 +532,7 @@ word inlay-hint
     end
 end
 
-#sem-push [*, arr, line, ch, pline, pch, len | type] -> [*, arr, line | ch]
+#sem-push [*, arr, line, ch, pline:int, pch:int, len | type] -> [*, arr, line | ch]
 # A token's five numbers, relative to the one before.
 word sem-push
     let arr l c pl pc k t in

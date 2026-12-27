@@ -274,7 +274,7 @@ word __elf_sleb dup 16 sleb_decode rot + end
 # Past the NUL-ended string at p.
 word __elf_skip_str while dup u8@ do 1 + end 1 + end
 
-#__elf_line_unit [*, lines, p | end] -> [*]
+#__elf_line_unit [*, lines, p | end:ptr] -> [*]
 # A line number program (its unit's bytes from p, after its length, to
 # end) run: its rows added.
 word __elf_line_unit

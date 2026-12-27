@@ -89,7 +89,7 @@ library's files and the examples.
                       all (every tab's entries at once), files, examples
     --query TEXT      the search to start with (as the QUERY arguments)
     --effect EFFECT   only the words whose stack effect has the shape of EFFECT,
-                      as '[ptr int -> int]': the same number of
+                      as '[*, ptr | int] -> [* | int]': the same number of
                       inputs and outputs (names are ignored, * is the rest,
                       spaces do not matter); the f filter's in: and out:
     --mouse           take mouse clicks and the wheel
@@ -1208,7 +1208,7 @@ end
 #fence? [*, addr | len] -> [* | flag]
 word fence? ltrim "```" starts_with? end
 
-#md-summary [*, from | to] -> [*, addr | len]
+#md-summary [*, from:int | to] -> [*, addr | len]
 # The first sentence of a section's first paragraph (a new string).
 word md-summary
     0 with from to fence in
@@ -1243,7 +1243,7 @@ word md-summary
     end
 end
 
-#md-file [* | line] -> [* | k]
+#md-file [* | line:int] -> [* | k]
 # The chapter a line of g_md (1 the first) is in: an index in g_mdfiles.
 word md-file
     let line in
@@ -1252,7 +1252,7 @@ word md-file
     end
 end
 
-#add-lang [*, name, name_len, cat, cat_len, from, to | line] -> [*]
+#add-lang [*, name, name_len, cat, cat_len, from:int, to | line:int] -> [*]
 # A section, when it has text.
 word add-lang
     let na nn ca cn from to line in
@@ -4465,7 +4465,7 @@ word main
                             va vn effect-counts
                             let ni no in
                                 ni 0 < no 0 < and if
-                                    "l2docs: --effect takes a stack effect, as '[ptr int -> int]'" die
+                                    "l2docs: --effect takes a stack effect, as '[*, ptr | int] -> [* | int]'" die
                                 end
                                 g_fargs ni ! g_frets no !
                             end

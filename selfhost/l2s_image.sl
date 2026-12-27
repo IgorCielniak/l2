@@ -531,7 +531,7 @@ word im-list-maps
     end
 end
 
-#im-pages [*, from:any, to:any | opened:flag] -> [*]
+#im-pages [*, from:ptr, to:ptr | opened:flag] -> [*]
 # Every page written that has something; readable already: opened.
 word im-pages
     let from to opened in
@@ -540,7 +540,7 @@ word im-pages
     end
 end
 
-#im-core [*, from:any, to:any | opened:flag] -> [* | ok:flag]
+#im-core [*, from:ptr, to:ptr | opened:flag] -> [* | ok:flag]
 # im-map-pages for a large mapping before Linux 6.7: mincore, a byte a page and
 # the empty parts at once.  It does not know pages that are swapped out: 0 when
 # this process has some.
@@ -615,7 +615,7 @@ word im-map-pages
                 again
             end
             # (the log's terabyte takes seconds so)
-            to from - 0x40000000 > if from to opened im-core if ret end end
+            to from - 0x40000000 > if from as ptr to as ptr opened im-core if ret end end
             while from to < do
                 to from - 12 shr IM-TEXT-SIZE 3 shr min
                 let n in

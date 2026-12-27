@@ -75,7 +75,7 @@ word __ll_punct?
     end
 end
 
-global __ll_forms        # an smap: an effect written above a word -> which of the texts is its form
+global __ll_forms        # an smap: an effect -> which of the texts is its form (-1: it is the form)
 global __ll_form_texts   # the texts, as comments have effects (a string list; freed by ll_free)
 global __ll_hole_t      # the token list with a hole (0: none)
 global __ll_hole_at     # the tokens before it
@@ -158,7 +158,7 @@ end
 # The text's tokens (comments included), in order.
 word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
 
-#__ll_lex [*, addr, len, toks, at, line, lstart, asm, old, i, from | delta] -> [*, toks | i]
+#__ll_lex [*, addr, len, toks, at:int, line:int, lstart, asm, old, i, from:int | delta:int] -> [*, toks | i]
 # The text's tokens from the offset AT on added to TOKS (its line, where
 # the line starts, and an :asm head's state there).  With an OLD token
 # list (not 0) it stops at the first token on a line that starts after
@@ -1337,7 +1337,7 @@ word __ll_hole_move
     end
 end
 
-#__ll_splice [*, toks, i, j, new, off | line] -> [* | toks]
+#__ll_splice [*, toks, i, j, new, off:int | line:int] -> [* | toks]
 # The tokens i up to j of the list replaced by NEW's; those after them OFF
 # bytes and LINE lines further.
 word __ll_splice
@@ -1370,7 +1370,7 @@ word __ll_splice
     end
 end
 
-#__ll_same_start [*, a, b | n] -> [* | k]
+#__ll_same_start [*, a:ptr, b | n] -> [* | k]
 # How many of the first n bytes of the two texts are the same.
 word __ll_same_start
     let a b n in
@@ -1383,7 +1383,7 @@ word __ll_same_start
     end
 end
 
-#__ll_same_end [*, a, b | n] -> [* | k]
+#__ll_same_end [*, a:ptr, b | n] -> [* | k]
 # How many of the n bytes before a and before b are the same, from the end.
 word __ll_same_end
     let a b n in
@@ -1488,7 +1488,7 @@ word __ll_files_same?
     1
 end
 
-#__ll_shift_defs [*, p, from, off, text | text_len] -> [*]
+#__ll_shift_defs [*, p, from:int, off:int, text | text_len] -> [*]
 # The document's definitions after a change of the bytes from p up to FROM
 # of the text it had: those after it OFF bytes further, and the effects the
 # comments around it may give looked for again.
@@ -1594,7 +1594,7 @@ word __ll_update
     end
 end
 
-#__ll_quiet? [*, i, j, p, aq, a, n, b, m, new | line] -> [* | flag]
+#__ll_quiet? [*, i, j, p:int, aq, a, n, b, m, new | line] -> [* | flag]
 # Whether replacing the document's tokens i up to j by the NEW ones, after a
 # change of its text's (a) bytes from p up to aq to the text b, leaves its
 # definitions as they are but for where they are.
@@ -1946,18 +1946,19 @@ word ll_body
 end
 
 #__ll_kept_form [*, effect | len] -> [*, addr | len]
-# The effect in the comments' form, when that is another text (else 0 0).
+# The effect's form (ll_effect_form), when that is another text (else 0 0).
 word __ll_kept_form
     let a n in
-        n 1 > if a u8@ '[' == a 1 + u8@ '*' != and else 0 end not if 0 0 ret end
+        # (an extern's, `[long x] -> [long]`, is C's)
+        a n "[*" starts_with? not if 0 0 ret end
         __ll_forms @ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
         __ll_forms @ a n smap_find
-        if __ll_form_texts @ swap strlist_get ret end drop
+        if dup 0 < if drop 0 0 ret end __ll_form_texts @ swap strlist_get ret end drop
         a n ll_effect_form
         let fa fn in
-            fa fn a n streq if fa fn str_free 0 0 ret end
+            fa fn a n streq if __ll_forms @ a n -1 smap_set __ll_forms! fa fn str_free 0 0 ret end
             fa fn _ll_effect_in fa fn str_free
-            not if 2drop 0 0 ret end
+            not if 2drop __ll_forms @ a n -1 smap_set __ll_forms! 0 0 ret end
             let ga gn in
                 __ll_forms @ a n __ll_form_texts @ strlist_len smap_set __ll_forms!
                 __ll_form_texts @ ga gn strlist_push __ll_form_texts!
@@ -1987,8 +1988,7 @@ word _ll_items
             ret
         end
         drop
-        # (one written above a word: read in the comments' form, which is kept, the
-        # items point into it)
+        # (read in its form, which is kept: the items point into it)
         a n __ll_kept_form
         let fa fn in
             fa if fa fn na nn _ll_items ret end

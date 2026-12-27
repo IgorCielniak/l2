@@ -78,8 +78,7 @@ compile-only
 # One side of an effect, `[*, a:int | b]`, with a fixed number of cells.
 word __hk-side?
     string-strip let s in
-        # (one written above a word is a pair of brackets around both sides)
-        s "[" string-starts-with? s "]" string-ends-with? or
+        s "[" string-starts-with? s "]" string-ends-with? and
         s "..." string-contains? s "||" string-contains? or not and
     end
 end

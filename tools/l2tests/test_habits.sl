@@ -197,13 +197,13 @@ end
 
 test "an effect after the word's name"
     "import stdlib.sl\nword get [*, a | b] -> [* | c] + end\nword main 1 2 get end\n"
-    "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" says
+    "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
     "import stdlib.sl\nword get [* | p] -> [* | n] @ end\nword main 1 get end\n"
-    "an effect is a comment before the word: `#NAME [*, a | b] -> [* | c]`" says
+    "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
     "import stdlib.sl\nword get [a:int b:int -> int] + end\nword main 1 2 get end\n"
-    "an effect stands on the line above the word, types with a blank between them: `[a:int b:int -> int]`" says
+    "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
     "import stdlib.sl\nword get [ptr -> int] @ end\nword main 1 get end\n"
-    "an effect stands on the line above the word, types with a blank between them: `[a:int b:int -> int]`" says
+    "an effect stands on the line above the word: `[*, a:int | b:int] -> [* | int]`" says
     "6 3 | puti" in-main "write `bor`" says
 end
 

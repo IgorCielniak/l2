@@ -6,7 +6,7 @@ import set.sl
 # caller's stack, the string set's own copies, clear and free; and
 # hashmap.sl's hm_each.
 
-#sum_up [*, total | x] -> [* | total]
+#sum_up [*, total | x:int] -> [* | total]
 word sum_up +
 end
 

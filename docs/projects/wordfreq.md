@@ -226,7 +226,7 @@ end
 1. `f.words@ name intern` leaves the table and the word's number. `nip` drops the table.
 2. The number of a new word is the length of the array: `id f.counts@ da_len ==`. Then push a 0:
    `f.counts@ 0 da_push f.counts!`. The array may move, so the address is stored again.
-3. `f.counts@ dup id da_get 1 + id da_set_at` adds one at the place `id`.
+3. `f.counts@ id over id da_get 1 + da_set_at` adds one at the place `id`.
 4. `to_lower` leaves a new string. Free it at the end; `intern` has made its own copy.
 
 </details>

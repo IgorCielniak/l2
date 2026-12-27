@@ -324,7 +324,7 @@ end
    `open code code_len da_push open!`, and then `code Op.jz 0 add_op`. The 0 is filled in later.
 2. `da_pop` leaves the array and the last element; `nip` drops the array.
 3. In `close_loop`, `code code_len` is the index the `]` will have. `da_set_at` takes the array, the
-   value and then the index: `code.args@ code code_len start da_set_at`. Do that before `add_op`.
+   index and then the value: `code.args@ start code code_len da_set_at`. Do that before `add_op`.
 4. `[Op.jz] => cell u8@ 0 == if arg pc! end`. The `pc 1 +` after it goes behind the bracket.
 
 </details>

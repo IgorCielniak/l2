@@ -847,6 +847,14 @@ test "each l2 command has a help and refuses an unknown option"
     "ls none proj" sh-ok out "none:\n\nproj:\nproject.sl\n" assert-str=
 end
 
+# (the tool's source is tools/migrate.sl)
+test "l2 migrate builds its tool when the tree has none"
+    require-l2s
+    "R=" root str_cat "; mkdir tree tree/build && ln -s $R/stdlib $R/libs $R/selfhost $R/tools tree && cp $R/build/l2 tree/build && tree/build/l2 migrate --list-rules" str_cat sh-ok
+    out "bytes: " assert-contains
+    "ls tree/build/l2migrate" sh-ok
+end
+
 test "the help of an l2 command's parts, and what is the program's"
     require-l2s
     "hp" mkdir-scratch 2drop

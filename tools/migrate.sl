@@ -3316,7 +3316,7 @@ word od-named-after
         while p tn < do
             t p + tn p - w wn index_of dup 0 < if drop ret end
             p + p!
-            p 0 == if 1 else t p + 1 - u8@ dup is_alnum? swap '_' == or not p 2 >= if t p + 2 - u8@ '\\' == or end end
+            p 0 == if 1 else t p + 1 - u8@ let b in b is_alnum? b '_' == or b '-' == or not end p 2 >= if t p + 2 - u8@ '\\' == or end end
             p wn + p!
             t p + u8@ ' ' == and if
                 t p + tn p - ltrim let a n in
@@ -4337,6 +4337,8 @@ word wt-step
             " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
             # (a number is one, whatever another file names a word)
             a n am-number? if wt_mine @ if wt_mine @ a n smap_has? nip not else 1 end if i 1 + d 1 + ret end end
+            # (in a text a letter or two stand for a value)
+            wt_part @ wt_whole @ not and wt_rule @ 4 == and n 3 < and a u8@ is_alpha? and if i 1 + d 1 + ret end
             a n wt-effect let e in
                 e 0 >= if d e wt-apply let now in now 0 < if -1 0 else i 1 + now end end ret end
             end
@@ -4557,20 +4559,38 @@ end
 
 #wt-cut-name [*, i, what | what_len] -> [*]
 # The name at token i taken out, with the blanks up to the next token.
-word wt-cut-name
-    let i wh whn in
-        i tok-off i tok-len + while dup cur_text_n @ < if cur_text @ over + u8@ ' ' == else 0 end do 1 + end
-        let to in
-            # (the last of its line: the blanks before it go, not the line's end)
-            i tok-off
-            cur_text @ to + u8@ 10 == if while dup 0 > if cur_text @ over + 1 - u8@ ' ' == else 0 end do 1 - end end
-            let from in
-                from 0 > if cur_text @ from + 1 - u8@ 10 == else 0 end cur_text @ to + u8@ 10 == and if
+word wt-cut-name let i wh whn in i i 1 + wh whn wt-cut end end
+
+#wt-end? [* | at] -> [* | flag]
+# Whether the text ends there, or the line.  (In a string's text a blank stands
+# for the \ of an escape.)
+word wt-end?
+    let at in
+        at cur_text_n @ >= if 1 ret end
+        cur_text @ at + u8@ 10 == if 1 ret end
+        wt_part @ at 1 + cur_text_n @ < and if cur_text @ at + u8@ ' ' == cur_text @ at + 1 + u8@ 10 == and else 0 end
+    end
+end
+
+#wt-cut [*, i, j, what | what_len] -> [*]
+# The tokens i..j-1 taken out, with the blanks up to the next one.
+word wt-cut
+    let i j wh whn in
+        i tok-off j 1 - tok-off j 1 - tok-len + let from to in
+            while to wt-end? not if cur_text @ to + u8@ ' ' == else 0 end do
+                # (a string's \")
+                wt_part @ if to 1 + cur_text_n @ < if cur_text @ to + 1 + u8@ '"' == else 0 end if break end end
+                to 1 + to!
+            end
+            to wt-end? if
+                # (the last of its line: the blanks before it go, not the line's end)
+                while from 0 > if cur_text @ from + 1 - u8@ ' ' == else 0 end do from 1 - from! end
+                from 0 > if cur_text @ from + 1 - u8@ 10 == else 0 end to cur_text_n @ < and wt_part @ not and if
                     # (alone on its line: the line goes)
                     to 1 + to!
                 end
-                wt_base @ from + to from - "" wh whn edit
             end
+            wt_base @ from + to from - "" wh whn edit
         end
     end
 end
@@ -6576,22 +6596,6 @@ word cn-edited?
     end
 end
 
-#cn-cut [*, i, j, what | what_len] -> [*]
-# The tokens i..j-1 taken out, with the blanks up to the next one.
-word cn-cut
-    let i j wh whn in
-        i tok-off j 1 - tok-off j 1 - tok-len + let from to in
-            while to cur_text_n @ < if cur_text @ to + u8@ ' ' == else 0 end do to 1 + to! end
-            to cur_text_n @ >= if 1 else cur_text @ to + u8@ 10 == end if
-                # (the last of its line: the blanks before it go, or the line)
-                while from 0 > if cur_text @ from + 1 - u8@ ' ' == else 0 end do from 1 - from! end
-                from 0 > if cur_text @ from + 1 - u8@ 10 == else 0 end to cur_text_n @ < and if to 1 + to! end
-            end
-            wt_base @ from + to from - "" wh whn edit
-        end
-    end
-end
-
 #cn-forget-cuts [* | n] -> [*]
 # What the walk wrote after the first n freed.
 word cn-forget-cuts
@@ -6627,12 +6631,12 @@ word cn-dropped
                         end
                     end
                     from 1 - "not if" "an if with nothing before its else" wt-replace
-                    from to 1 + "an if with nothing before its else" cn-cut ret
+                    from to 1 + "an if with nothing before its else" wt-cut ret
                 end
             end
         end
         from 0 > to wt_n @ < and if from 1 - "else" tok= to "end" tok= and else 0 end if from 1 - from! end
-        from to "the container's drop goes" cn-cut
+        from to "the container's drop goes" wt-cut
     end
 end
 
@@ -6706,7 +6710,7 @@ word cn-change
             s 0 > if
                 s 1 - "dup" tok= if
                     s 1 - wt-at s 1 - wt-after cn-edited? not if
-                        s 1 - s "the container stays by itself" cn-cut
+                        s 1 - s "the container stays by itself" wt-cut
                         i nw nn wh whn wt-replace ret
                     end
                 end
@@ -6714,7 +6718,7 @@ word cn-change
                     cur_text @ i tok-off + i tok-len + i 1 + tok-off i tok-off - i tok-len - let g gn in
                         g gn trim nip 0 == g gn 10 index_of_byte 0 < and if
                             i nw nn wh whn wt-replace
-                            i 1 + i 2 + "the container stays by itself" cn-cut ret
+                            i 1 + i 2 + "the container stays by itself" wt-cut ret
                         end
                     end
                 end
@@ -6746,7 +6750,7 @@ word cn-token
                     amp what CnWord.renamed != and if i wt-at CN_WHY_ADDRESS undecided ret end
                     a n cn-name let nw nn in
                         a n " -> " str_cat 2dup nw nn str_cat 2swap str_free let wh whn in
-                            what CnWord.renamed == wt_part @ wt_n @ 1 == and or if
+                            what CnWord.renamed == wt_part @ wt_whole @ not and i 0 == and or if
                                 i wt-at amp + n nw nn wh whn edit
                             elif wt_part @ wt_whole @ not and i in_ 1 - cn-args 0 < and if
                                 i wt-at CN_WHY_SPAN undecided

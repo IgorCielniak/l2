@@ -101,7 +101,7 @@ word __ini_skip?
     c@ dup 59 == swap 35 == or
 end
 
-#ini_parse [*, addr:ptr | len:int] -> [*, ini:ptr | err_line:int]
+#ini_parse [*, addr:ptr | len:int] -> [*, own ini:ptr | err_line:int]
 # Reads INI text: the ini (free it with ini_free, also after an error),
 # and 0, or the number of the first line that is none of the forms (from
 # 1; the lines before it are read).

@@ -40,7 +40,7 @@ struct BuildDiag
     field length int
 end
 
-#l2_build_new [*] -> [* | b:ptr]
+#l2_build_new [*] -> [* | own b:ptr]
 # A build of nothing yet; l2_build_free lets it go.
 :asm l2_build_new {
 extern l2s_build
@@ -117,7 +117,7 @@ extern l2s_build
 }
 ;
 
-#l2_build_output [* | b:ptr] -> [*, addr:ptr | n:int]
+#l2_build_output [* | b:ptr] -> [*, tmp addr:ptr | n:int]
 # What else the last run wrote (output of compile-time code, the assembly
 # with --emit-asm -o -), there until the next run.
 :asm l2_build_output {

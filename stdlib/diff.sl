@@ -57,7 +57,7 @@ word __diff_push >r da_push r> da_push end
 # Whether line i of a and line j of b are the same.
 word __diff_eq? >r >r strlist_get r> r> strlist_get streq end
 
-#diff_lines [*, a:ptr | b:ptr] -> [* | edits:ptr]
+#diff_lines [*, a:ptr | b:ptr] -> [* | own edits:ptr]
 # The edits turning the string list a into the string list b (free them
 # with diff_free).
 word diff_lines
@@ -388,7 +388,7 @@ word diff_write
     end
 end
 
-#diff_text [*, a_addr:ptr, a_len:int, b_addr:ptr, b_len:int | context:int] -> [*, addr:ptr | len:int]
+#diff_text [*, a_addr:ptr, a_len:int, b_addr:ptr, b_len:int | context:int] -> [*, own addr:ptr | len:int]
 # The line diff of two texts (diff_write with that context), as a new
 # string (free it with str_free); "" when their lines are the same.
 word diff_text
@@ -411,7 +411,7 @@ end
 #  Unified diffs
 # ---------------------------------------------------------------------------
 
-#diff_keep_lines [*, addr:ptr | len:int] -> [* | sl:ptr]
+#diff_keep_lines [*, addr:ptr | len:int] -> [* | own sl:ptr]
 # The text's lines, each with its newline (the last one without, when the
 # text does not end with one), as parts of the text: what diff_unified
 # writes.  Free the list with strlist_free.

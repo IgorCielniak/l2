@@ -39,7 +39,7 @@ word dq_empty? 24 + @ 0 == end
 # two).
 word dq_cap 8 + @ end
 
-#dq_new_in [*, cap_hint:int | A:ptr] -> [* | dq:ptr]
+#dq_new_in [*, cap_hint:int | A:ptr] -> [* | own dq:ptr]
 # As dq_new, its memory from the allocator A (blk.sl; 0 is dq_new's own): the
 # deque keeps it for its growth and dq_free.
 word dq_new_in
@@ -56,7 +56,7 @@ word dq_new_in
 end
 must-use
 
-#dq_new [* | cap_hint:int] -> [* | dq:ptr]
+#dq_new [* | cap_hint:int] -> [* | own dq:ptr]
 # An empty deque with room for cap_hint cells (rounded up to a power of
 # two, at least 8).
 word dq_new

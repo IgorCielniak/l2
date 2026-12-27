@@ -310,12 +310,12 @@ end
 #  String lists, splitting and joining
 # ---------------------------------------------------------------------------
 
-#strlist_new [*] -> [* | sl:ptr]
+#strlist_new [*] -> [* | own sl:ptr]
 # An empty string list.
 word strlist_new 16 da_new end
 must-use
 
-#strlist_push [*, sl:ptr, addr:ptr | len:int] -> [* | sl:ptr]
+#strlist_push [*, own sl:ptr, addr:ptr | len:int] -> [* | own sl:ptr]
 # Adds a string at the end (the list may move: use the one returned).
 word strlist_push >r da_push r> da_push end
 
@@ -331,7 +331,7 @@ word strlist_get 2 * 2dup da_get -rot 1 + da_get end
 # Frees the list (the strings it points to are not freed).
 word strlist_free da_free end
 
-#split [*, addr:ptr, len:int, sep_addr:ptr | sep_len:int] -> [* | sl:ptr]
+#split [*, addr:ptr, len:int, sep_addr:ptr | sep_len:int] -> [* | own sl:ptr]
 # The parts of the string between occurrences of sep, as a string list of
 # parts of the string itself.  Empty parts are kept ("a,,b" gives a, "",
 # b); an empty sep gives the whole string as the only part.
@@ -350,7 +350,7 @@ word split
     end
 end
 
-#split_char [*, addr:ptr, len:int | byte:byte] -> [* | sl:ptr]
+#split_char [*, addr:ptr, len:int | byte:byte] -> [* | own sl:ptr]
 # The parts of the string between occurrences of the byte (see split).
 word split_char
     0 with s n c pos in
@@ -366,7 +366,7 @@ word split_char
     end
 end
 
-#lines [*, addr:ptr | len:int] -> [* | sl:ptr]
+#lines [*, addr:ptr | len:int] -> [* | own sl:ptr]
 # The lines of a text, as a string list of parts of it (free it with
 # strlist_free): split at each newline, where a final newline ends the
 # last line and does not start another ("" has no lines).  A carriage
@@ -379,7 +379,7 @@ word lines
     end
 end
 
-#join [*, sl:ptr, sep_addr:ptr | sep_len:int] -> [*, addr:ptr | len:int]
+#join [*, sl:ptr, sep_addr:ptr | sep_len:int] -> [*, own addr:ptr | len:int]
 # The strings of the list with sep between them, as a new string.
 word join
     with sl sep m in
@@ -397,7 +397,7 @@ end
 #  New strings
 # ---------------------------------------------------------------------------
 
-#str_copy [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#str_copy [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string (NUL-terminated); free it with str_free.
 word str_copy
     0 max
@@ -407,7 +407,7 @@ word str_copy
     end
 end
 
-#str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, addr:ptr | len:int]
+#str_cat [*, addr:ptr, len:int, addr2:ptr | len2:int] -> [*, own addr:ptr | len:int]
 # A new string: the first followed by the second (free it with str_free).
 word str_cat
     let a an b bn in
@@ -478,16 +478,16 @@ word to_upper! 2dup 'a' __ascii_flip end
 # Turns the ASCII letters of the string to lower case, in place.
 word to_lower! 2dup 'A' __ascii_flip end
 
-#to_upper [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#to_upper [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string with its ASCII letters in upper case.
 word to_upper str_copy to_upper! end
 
-#to_lower [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#to_lower [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string with its ASCII letters in lower case (free it with
 # str_free).
 word to_lower str_copy to_lower! end
 
-#replace [*, addr:ptr, len:int, old_addr:ptr, old_len:int, new_addr:ptr | new_len:int] -> [*, addr:ptr | len:int]
+#replace [*, addr:ptr, len:int, old_addr:ptr, old_len:int, new_addr:ptr | new_len:int] -> [*, own addr:ptr | len:int]
 # A copy of the string with every (non-overlapping) occurrence of old
 # replaced by new; an empty old replaces nothing.
 word replace
@@ -652,7 +652,7 @@ __str_reserve
 }
 ;
 
-#int>base [*, n | base:int] -> [*, addr:ptr | len:int]
+#int>base [*, n | base:int] -> [*, tmp addr:ptr | len:int]
 # n as an unsigned number in base 2 to 36 (lowercase letters), in a static
 # buffer that the next int>str, int>hex or int>base call overwrites; ""
 # for another base.
@@ -663,11 +663,11 @@ word int>base
     end
 end
 
-#int>hex [* | n] -> [*, addr:ptr | len:int]
+#int>hex [* | n] -> [*, tmp addr:ptr | len:int]
 # n in hexadecimal (unsigned, lowercase, no prefix), as int>base.
 word int>hex 16 int>base end
 
-#int>str [* | n] -> [*, addr:ptr | len:int]
+#int>str [* | n] -> [*, tmp addr:ptr | len:int]
 # n in signed decimal, as int>base.
 word int>str
     __str_num_buf swap                  # buf n
@@ -1012,7 +1012,7 @@ end
 }
 ;
 
-#split_ws [*, addr:ptr | len:int] -> [* | sl:ptr]
+#split_ws [*, addr:ptr | len:int] -> [* | own sl:ptr]
 # The fields of the string between runs of white space (is_space?), none
 # empty, as a string list of parts of it (free it with strlist_free).
 word split_ws
@@ -1111,7 +1111,7 @@ word nearest_in
     end
 end
 
-#did_you_mean [*, name:ptr, name_len:int, names:ptr | names_len:int] -> [*, addr:ptr | len:int]
+#did_you_mean [*, name:ptr, name_len:int, names:ptr | names_len:int] -> [*, own addr:ptr | len:int]
 # " (did you mean NAME?)" for the end of a message about an unknown name (an
 # option's up to its =), as a new string (free it with str_free); "" when
 # nearest_in has none.
@@ -1124,7 +1124,7 @@ word did_you_mean
     end
 end
 
-#str_repeat [*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
+#str_repeat [*, addr:ptr, len:int | n:int] -> [*, own addr:ptr | len:int]
 # The string n times over, as a new string (free it with str_free).
 word str_repeat
     with a k n in
@@ -1134,7 +1134,7 @@ word str_repeat
     end
 end
 
-#pad_left [*, addr:ptr, len:int, width:int | byte:byte] -> [*, addr:ptr | len:int]
+#pad_left [*, addr:ptr, len:int, width:int | byte:byte] -> [*, own addr:ptr | len:int]
 # A new string (free it with str_free): the string with copies of the
 # byte before it up to width bytes (a longer string as it is).
 word pad_left
@@ -1145,7 +1145,7 @@ word pad_left
     end
 end
 
-#pad_right [*, addr:ptr, len:int, width:int | byte:byte] -> [*, addr:ptr | len:int]
+#pad_right [*, addr:ptr, len:int, width:int | byte:byte] -> [*, own addr:ptr | len:int]
 # A new string (free it with str_free): the string with copies of the
 # byte after it up to width bytes.
 word pad_right
@@ -1175,7 +1175,7 @@ word __str_blank?
     drop 1
 end
 
-#indent [*, addr:ptr, len:int | n:int] -> [*, addr:ptr | len:int]
+#indent [*, addr:ptr, len:int | n:int] -> [*, own addr:ptr | len:int]
 # A new string (free it with str_free): n spaces before each line that is
 # not blank (only spaces, tabs and carriage returns), as Python's
 # textwrap.indent.
@@ -1197,7 +1197,7 @@ word indent
     end
 end
 
-#dedent [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#dedent [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A new string (free it with str_free), as Python's textwrap.dedent: the
 # spaces and tabs all lines that are not blank begin with taken away, and
 # lines of only spaces and tabs emptied.
@@ -1271,7 +1271,7 @@ word __str_esc_byte
     end
 end
 
-#str_escape [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+#str_escape [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 # A new string (free it with str_free): the string as the inside of a C
 # string literal, \n \t \r \0 \" \\ for those bytes and \xHH for the
 # other control bytes (bytes from 128 on stay as they are).
@@ -1315,7 +1315,7 @@ word _str_code_point
     end
 end
 
-#str_unescape [*, addr:ptr | len:int] -> [*, addr:ptr, len:int | ok:flag]
+#str_unescape [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:flag]
 # A new string (free it with str_free) with the C escapes of the string
 # read: \n \t \r \0 \a \b \f \v \e \\ \" \', \xHH and \u{H...} (a code point,
 # UTF-8); ok is 0 (and the string what was read before it) at a backslash
@@ -1429,7 +1429,7 @@ word strlist_each
     end
 end
 
-#strlist_extend [*, sl:ptr | other:ptr] -> [* | sl:ptr]
+#strlist_extend [*, own sl:ptr | other:ptr] -> [* | own sl:ptr]
 # Adds the strings of the list other at the end of sl (the list may move:
 # use the one returned).
 word strlist_extend

@@ -2424,6 +2424,17 @@ word __ll_walk_clause
     end
 end
 
+#__ll_walk_is [*, w:StackWalk, i | to] -> [* | next]
+# An is? at token i (is.sl): its elements are none of the stack's.
+word __ll_walk_is
+    let w:StackWalk i to in
+        w w.file@ i 2 + _ll_tok_kind LK_STRING == if 2 else 1 end __ll_walk_pop w "flag" __ll_walk_push
+        i 2 +
+        while dup to < if w.file@ over _ll_tok_text "]" streq not else 0 end do 1 + end
+        1 +
+    end
+end
+
 #__ll_walk_block [*, w:StackWalk, i | to] -> [* | next]
 # Token i when it opens, divides or ends a block, or leaves one: the token
 # to go on at, 0 when it is none of these.
@@ -2466,6 +2477,7 @@ word __ll_walk_block
             a n "begin" streq if w BK_BEGIN -1 __ll_walk_open drop ret end
             a n __ll_loop? if drop w i to __ll_walk_loop ret end
             a n "match" streq if w i to __ll_walk_match ret end
+            a n "is?" streq w.file@ i 1 + _ll_tok_text "[" streq and if drop w i to __ll_walk_is ret end
             a n "=>" streq w BK_MATCH __ll_walk_kind? and if
                 # (after a guard)
                 w __ll_walk_leave __ll_st_free b.saved@ __ll_st_copy w __ll_walk_st! ret
@@ -2507,7 +2519,7 @@ end
 # Whether `l2 stack` has a line for the word of a block: one that changes
 # the stack where it stands.
 word __ll_walk_shown?
-    _ll_tok_text 2dup __ll_loop? -rot "if do loop-index" 2swap _ll_word_in? or
+    _ll_tok_text 2dup __ll_loop? -rot "if do loop-index is?" 2swap _ll_word_in? or
 end
 
 #_ll_leaves? [*, file | i] -> [* | flag]

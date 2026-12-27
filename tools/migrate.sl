@@ -3859,6 +3859,12 @@ global wt_files     # each file's (a da of smaps, 0: none)
 global wt_trails    # the comments after code: their offsets in the file
 global wt_given     # the names the loops got: block, name, its length each
 global wt_deep      # per byte: how much less deep the line that starts there gets
+global is_els       # the elements of the chain being read (address and length each)
+global is_keep     # the texts of the ranges in it (a string list)
+global is_first     # its first token
+global is_wide      # how many tokens its value is
+global is_took      # 1: it takes the value
+global is_made      # 1: the file has a chain written anew
 global wt_texts     # the strings of the text read: offset, length each
 
 const WT_WHY_END "no end found for this block: write it by hand"
@@ -3867,6 +3873,7 @@ const WT_WHY_COPIED "the name hides a word the block uses, and a quotation keeps
 const WT_WHY_LEFT "a string with what looks like the old form, not read as code: write it by hand"
 const AM_WHY_COMMENT "a comment before the store: write it by hand"
 const AM_WHY_CHANGES "the code between may change it (a word that is given its address, or not known): x V + x! is V x+! when it does not"
+const IS_WHY_COMMENT "a comment in the chain: write it by hand"
 const WT_WHY_RSTACK "the body reads the return stack, where a for keeps other cells: write it by hand"
 
 #wt-at [* | i] -> [* | offset]
@@ -4860,6 +4867,266 @@ word wt-loop
     end
 end
 
+# ---- The rule is ----
+
+#is-count [*] -> [* | n:int]
+word is-count is_els @ da_len 2 / end
+
+#is-el [* | k:int] -> [*, text | len]
+# Element k as it is written.
+word is-el 2 * let k in is_els @ k da_get is_els @ k 1 + da_get end end
+
+#is-gap? [*, i | j] -> [* | flag]
+# Only blanks between token i and token j after it.
+word is-gap? let i j in i tok-off i tok-len + j tok-off wt-blank? end end
+
+#is-const? [*, text | len] -> [* | flag]
+# The text is a constant's name as they are written: BIG_ONE, Color.red.
+word is-const?
+    let a n in
+        a u8@ 'A' - 26 u< not if 0 ret end
+        a n '.' index_of_byte let dot in
+            dot 0 > if
+                a n + 1 - u8@ let c in c '@' == c '!' == or c ']' == or end if 0 ret end
+            else
+                n for i in a i + u8@ let c in c 'A' - 26 u< c '0' - 10 u< or c '_' == or not if 0 ret end end end
+            end
+        end
+        a n wt-effect let e in e 1 == e -1 == or end
+    end
+end
+
+#is-element? [* | i] -> [* | flag]
+# Token i can stand between the [ ] of is? as it is.
+word is-element?
+    let i in
+        i wt_n @ >= if 0 ret end
+        i tok-kind Kind.char == if 1 ret end
+        i tok-kind Kind.plain != if 0 ret end
+        wt_of @ i cell@ dup if WtName.sort@ WtSort.value == ret end drop
+        wt_dot @ i cell@ if 0 ret end
+        i tok-text let a n in a n parse_int nip a n is-const? or end
+    end
+end
+
+#is-value [*, i, first | depth] -> [* | n:int]
+# How many tokens at i give the value again that the chain's first ones, at
+# first, gave; as many as a flag's place each has depth results over the value
+# (0: none).  is_took is 1 when they take it.
+word is-value
+    let i first depth in
+        first "dup" tok= if
+            i first == if 1 ret end
+            i "over" wt-code= depth 1 == and if 1 ret end
+            i "2" wt-code= i 1 + "pick" wt-code= and depth 2 == and if 2 ret end
+            i "swap" wt-code= depth 1 == and i "rot" wt-code= depth 2 == and or if 1 is_took! 1 ret end
+            0 ret
+        end
+        is_wide @ for k in
+            i k + wt_n @ < if i k + tok-text first k + tok-text streq i k + tok-code? and else 0 end not if 0 ret end
+        end
+        is_wide @
+    end
+end
+
+#is-names [* | i] -> [* | n:int]
+# How many tokens the value at token i is: a dup, a local or a field of one, or
+# the two cells of a text (0: none that is read without a side effect).
+word is-names
+    let i in
+        i "dup" tok= if 1 ret end
+        i tok-kind Kind.plain != if 0 ret end
+        wt_dot @ i cell@ if
+            i tok-text let a n in a n + 1 - u8@ '@' == a n '[' index_of_byte 0 < and if 1 ret end end
+        end
+        wt_of @ i cell@ let nm:WtName in
+            nm 0 == if 0 ret end
+            i 1 + wt_n @ < if i 1 + tok-kind Kind.string == else 0 end if nm.sort@ WtSort.pair == ret end
+            nm.sort@ WtSort.value != if 0 ret end
+            i 2 + wt_n @ < if i 2 + tok-kind Kind.string == wt_of @ i 1 + cell@ 0 != and else 0 end if 2 else 1 end
+        end
+    end
+end
+
+# What a result of a part of a chain is.
+enum IsPart
+    set         # whether the value is one of some elements
+    least       # whether it is E or more
+    most        # whether it is E or less
+end
+
+#is-part [* | i] -> [* | part]
+# The part token i, an element, and the operator after it are (-1: none).
+word is-part
+    let i in
+        i 1 + wt_n @ >= if -1 ret end
+        i tok-kind Kind.string == if i 1 + "streq" tok= is_first @ "dup" tok= not and if IsPart.set as int else -1 end ret end
+        i is-element? not if -1 ret end
+        i 1 + "==" tok= if IsPart.set as int ret end
+        i 1 + ">=" tok= if IsPart.least as int ret end
+        i 1 + "<=" tok= if IsPart.most as int ret end
+        -1
+    end
+end
+
+#is-joins? [*, parts | i] -> [* | flag]
+# The or or the and at token i makes one part of the two on top.
+word is-joins?
+    let ps i in
+        ps da_len let n in
+            n 2 < if 0 ret end
+            ps n 2 - da_get ps n 1 - da_get let a b in
+                i "or" tok= if a IsPart.set == b IsPart.set == and ret end
+                i "and" tok= not if 0 ret end
+                a IsPart.least == b IsPart.most == and a IsPart.most == b IsPart.least == and or not if 0 ret end
+                # (a range: of two numbers or characters, in their order)
+                is-count let m in
+                    m 2 - is-el m 1 - is-el a IsPart.most == if 2swap end
+                    let lo lon hi hin in
+                        lo lon is-number hi hin is-number let x okx y oky in okx oky and x y <= and end not if 0 ret end
+                        lo lon ".." str_cat 2dup hi hin str_cat 2swap str_free let t tn in
+                            is_els @ m 2 - 2 * da_truncate t da_push tn da_push is_els! is_keep @ t tn strlist_push is_keep!
+                        end
+                    end
+                end
+                1
+            end
+        end
+    end
+end
+
+#is-number [*, text | len] -> [*, value | ok]
+# A number's or a character's value (of \xHH and \u{H} none).
+word is-number
+    let a n in
+        a u8@ '\'' != if a n parse_int ret end
+        n 3 == if a 1 + u8@ 1 ret end
+        n 4 == a 1 + u8@ '\\' == and if
+            a 2 + u8@ match
+                ['n'] => 10 1
+                ['t'] => 9 1
+                ['r'] => 13 1
+                ['0'] => 0 1
+                ['e'] => 27 1
+                ['\\' | '\'' | '"'] => a 2 + u8@ 1
+                [_] => 0 0
+            end
+            ret
+        end
+        0 0
+    end
+end
+
+#is-chain [* | i] -> [* | end]
+# Where the chain that starts at token i ends (its last token, -1: none is
+# here): its elements in is_els, is_took 1 when it takes the value.
+word is-chain
+    let i in
+        i is_first! i is-names is_wide! 0 is_took!
+        is_wide @ 0 == if -1 ret end
+        8 da_new i -1 0 0 let ps at end_ took count in
+            while at wt_n @ < do
+                ps da_len 2 >= at "or" tok= at "and" tok= or and if
+                    ps at is-joins? not if break end
+                    at "and" tok= let range in
+                        ps da_pop drop da_pop drop IsPart.set as int da_push ps!
+                    end
+                    at 1 + at!
+                else
+                    is_took @ if break end
+                    at i ps da_len is-value let n in
+                        n 0 == if break end
+                        at n + is-part let part in
+                            part 0 < if is_took @ took is_took! drop break end
+                            ps part da_push ps!
+                            at n + tok-text let t tn in is_els @ t da_push tn da_push is_els! end
+                            at n + 2 + at!
+                        end
+                    end
+                end
+                ps da_len 1 == if ps 0 da_get IsPart.set == else 0 end if
+                    is-count count! at 1 - end_! is_took @ took!
+                end
+            end
+            ps da_free
+            took is_took!
+            is_els @ count 2 * da_truncate is_els!
+            # (one test alone stays, a range does not)
+            count 0 == if -1 end_! end
+            count 1 == if 0 is-el ".." contains? not if -1 end_! end end
+            end_
+        end
+    end
+end
+
+#is-write [*, i | end] -> [*]
+# The chain from token i to token end written as V is? [ ... ].
+word is-write
+    let i end_ in
+        end_ i - for k in i k + i k + 1 + is-gap? not if i wt-at IS_WHY_COMMENT undecided ret end end
+        256 strbuf_new let sb in
+            is_took @ not if is_wide @ for k in sb i k + tok-text strbuf_append " " strbuf_append drop end end
+            sb "is? [" strbuf_append drop
+            cur_text @ i tok-off 10 last_index_of_byte 1 + let line in
+                i tok-off line - sb strbuf_len + let col in
+                    is-count for k in
+                        k is-el let t tn in
+                            k if
+                                col tn + 100 > if
+                                    # (a long one goes on on the next line, a step deeper)
+                                    sb " |\n" strbuf_append line wt-indent 4 + for " " strbuf_append end drop line wt-indent 4 + col!
+                                else sb " | " strbuf_append drop col 3 + col! end
+                            end
+                            sb t tn strbuf_append drop col tn + col!
+                        end
+                    end
+                end
+            end
+            sb "]" strbuf_append drop
+            i wt-at end_ wt-after over - sb strbuf_str "a chain of == and or -> is? [ ]" edit
+            sb strbuf_free
+        end
+        1 is_made!
+    end
+end
+
+#is-imports [*] -> [*]
+# import is.sl after the file's first imports.
+word is-imports
+    -1 ntoks for i in
+        i "import" tok= i 1 + ntoks < and if
+            i 1 + "is.sl" tok= if drop ret end
+            drop i 1 +
+        elif i "word" tok= if break end
+    end
+    let at in at 0 >= if at wt-after 0 "\nimport is.sl" "import is.sl" edit end end
+end
+
+#is-file [*] -> [*]
+# (Not in the files stdlib.sl is made of, which is.sl is read after, nor where
+# a word has the name.)
+word is-file
+    0 is_made! 0 wt_base! 0 wt_part!
+    0 ntoks 1 - for i in
+        i "import" tok= i 1 + "stdlib.sl" tok= and if drop 1 end
+        i "word" tok= i 1 + "is?" tok= and if drop 0 break end
+    end
+    not if ret end
+    lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
+    wt_files @ cur_i @ da_get wt_mine!
+    wt-scan 32 da_new is_els! strlist_new is_keep!
+    0 while dup wt_n @ < do
+        is_els @ da_clear is_els!
+        dup is-chain let end_ in
+            end_ 0 >= if dup end_ is-write drop end_ end
+        end
+        1 +
+    end drop
+    is_els @ da_free is_keep @ strlist_free
+    wt-unscan lt_open @ smap_free 0 wt_mine!
+    is_made @ if is-imports end
+end
+
 # ---- Texts ----
 
 #wt-note-texts [*] -> [*]
@@ -5476,6 +5743,8 @@ word rules
     &wt-prepare &range-file add-rule
     "add" "x V + x! and x V - x! (V a number), x a let name or a field of the struct in one, written V x+! (in Markdown files too)"
     &wt-prepare &add-file add-rule
+    "is" "c A == c B == or, and c A >= c B <= and in it, where c is a local, a field of one or a value dup and over give again, written c is? [A | C..D] (is.sl, which the file gets an import of)"
+    &wt-prepare &is-file add-rule
 end
 
 # ---------------------------------------------------------------------------
@@ -5676,7 +5945,7 @@ end
 # which the library is not ready for (quot.sl without L2_QUOT_LET).
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif with upto range add " r_names @ r strlist_get wt-listed? not if r_on @ 1 r da_set end end
+        r_names @ strlist_len for r in " elif with upto range add is " r_names @ r strlist_get wt-listed? not if r_on @ 1 r da_set end end
         1 ret
     end
     o_rules @ strlist_len upto

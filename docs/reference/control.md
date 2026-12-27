@@ -374,6 +374,47 @@ name in a later clause is a second local, a copy, which `-O3` removes: use one n
 where it matters. In `immediate` and `compile-only` words, where `match` tests the tokens that
 follow, a clause cannot give the value a name: that is an error, as without the library.
 
+## One of some values: `is?`
+
+`is.sl` has `is?`. `V is? [A | B | C..D]` takes `V` and leaves 1 when it is one of the elements,
+else 0:
+
+```l2
+import stdlib.sl
+import is.sl
+
+word blank? is? [' ' | '\t' | '\r' | '\n'] end
+word name-char? is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_'] end
+word opens? is? ["if" | "while" | "for"] end        # a string: two cells
+
+word main
+  ' ' blank? puti 'x' blank? puti cr
+  '_' name-char? puti '-' name-char? puti cr
+  "while" opens? puti "end" opens? puti cr
+  7 let limit in
+    7 is? [limit | 0 | 100..199] if "a limit" puts end
+  end
+  0
+end
+```
+
+```output
+10
+10
+10
+a limit
+```
+
+An element is what a `match` clause has: a number or a character, a range of them (both ends
+are in it), or the name of a `const` or of an enum's member. A local's name stands for its value. Or all
+elements are strings; `V` is then an address and a length. `dup is? [...]` keeps the value.
+A mistake between the brackets is the error `is-invalid`.
+
+For numbers the code has no jumps. Elements side by side become one range, a range is one
+comparison, and four or more that lie within 64 of each other are one test of a bit. It costs no
+more than `c A == c B == or` written out, and less with ranges or many elements. For strings it is a `match`,
+so it does not work with the strings of `immediate` and `compile-only` words; with their numbers it does.
+
 ## `match` in compile-time code
 
 In a macro body and in compile-time code (immediate and compile-only words),

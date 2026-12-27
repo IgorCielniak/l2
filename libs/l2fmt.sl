@@ -34,7 +34,7 @@ import fs.sl
 import diff.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, ';', '}', ')'; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
@@ -47,6 +47,7 @@ global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (th
 global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
 global __lf_derive      # the line of a derive whose `for` was not read, plus 1
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
+global __lf_is          # 1 after an is? (is.sl), whose [ opens a block its ] closes
 global __lf_lineno      # the line being formatted
 global __lf_elif        # the depths at which an elif waits for the if continuing its chain (a dyn array)
 
@@ -376,6 +377,9 @@ end
 word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
+        __lf_is @ 0 __lf_is! if a n "[" streq if ']' __lf_push ret end end
+        __lf_top ']' == if a n + 1 - c@ ']' == if __lf_pop end ret end
+        a n "is?" streq if 1 __lf_is! ret end
         __lf_top 'N' == if a n __lf_end? if __lf_pop end ret end
         # (enum.sl's forms, at the top level: a word of that name opens none)
         __lf_top 0 == __lf_top 'P' == or if
@@ -703,6 +707,7 @@ word __lf_format_line
                     t tn "do" streq __lf_depth 0 > and or
                     t tn ";" streq or t tn "}" streq or
                     __lf_quot @ if t tn ")" streq __lf_top ')' == and or end
+                    t tn "]" streq __lf_top ']' == and or
                     t tn "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
                     if __lf_depth 0 > if level __lf_open_level ! end end
                     # (an :asm word's head going on: one level in, but its `{`)
@@ -806,7 +811,7 @@ word l2fmt_blocks_start
         __lf_loops a n "word upto" __lf_defines? a n "word range" __lf_defines? or not !
         __lf_try a n "word try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
         __lf_quot a n "word q" __lf_defines? not !
-        0 __lf_named! 0 __lf_derive!
+        0 __lf_named! 0 __lf_derive! 0 __lf_is!
         a n __lf_extras
         __lf_stack @ dup if da_free else drop end
         16 da_new __lf_stack!
